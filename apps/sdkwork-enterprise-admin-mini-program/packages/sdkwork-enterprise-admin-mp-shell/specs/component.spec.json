@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-mp-shell",
+    "displayName": "SDKWork Enterprise Admin Mini Program Shell",
+    "version": "0.1.0",
+    "type": "mini-program-package",
+    "root": "apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-shell",
+    "domain": "enterprise",
+    "capability": "shell",
+    "surface": "app",
+    "languages": [
+      "typescript"
+    ],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": [
+      "package.json"
+    ]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and public port inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md",
+      "purpose": "Cross-client package taxonomy and dependency direction."
+    },
+    {
+      "file": "MINI_PROGRAM_APP_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MINI_PROGRAM_APP_ARCHITECTURE_SPEC.md",
+      "purpose": "Mini program shell and route projection rules."
+    },
+    {
+      "file": "APP_MINI_PROGRAM_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_MINI_PROGRAM_UI_SPEC.md",
+      "purpose": "Page state, navigation, service, and upload behavior."
+    },
+    {
+      "file": "FRONTEND_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "purpose": "Frontend shell package boundaries."
+    },
+    {
+      "file": "UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "purpose": "UI layering and injected service ports."
+    },
+    {
+      "file": "I18N_SPEC.md",
+      "path": "../../../../../sdkwork-specs/I18N_SPEC.md",
+      "purpose": "User-facing copy and safe error presentation."
+    },
+    {
+      "file": "APP_COMPOSITION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
+      "purpose": "Injected runtime and service composition."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Drive uploader delegation through injected clients."
+    },
+    {
+      "file": "DRIVE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/DRIVE_SPEC.md",
+      "purpose": "Drive uploader ownership and attribution boundaries."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript contracts."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Mini program UI and Drive uploader verification."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-shell",
+    "publicExports": [
+      "."
+    ],
+    "providedPorts": [
+      {
+        "name": "enterprise-admin-mp-shell",
+        "export": "."
+      }
+    ],
+    "requiredPorts": [
+      {
+        "name": "enterprise-admin-mp-core",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-mp-core"
+      },
+      {
+        "name": "enterprise-admin-mp-commons",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-mp-commons"
+      },
+      {
+        "name": "mini-program-appbase-runtime",
+        "export": ".",
+        "provider": "@sdkwork/appbase-mini-program"
+      }
+    ],
+    "runtimeEntrypoints": [
+      "src/index.ts",
+      "src/pages/pageFactory.ts",
+      "src/services/driveUploadService.ts"
+    ],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [],
+    "dependencyApiExports": [],
+    "dependencyApiSurfaces": [],
+    "events": [],
+    "configKeys": [
+      "package.json#sdkwork"
+    ]
+  },
+  "integration": {
+    "authority": "Global SDKWork specs remain authoritative.",
+    "dependencyPolicy": "Shell renders page state and consumes config, media, navigation, session, and upload ports injected by bootstrap. It does not construct SDK clients or import generated SDK packages.",
+    "sdkPolicy": "No raw HTTP client, manual auth header, platform global, or independent TokenManager is permitted in shell source.",
+    "sessionPolicy": "Authentication redirects and sign-out UI consume the core session service; shell does not persist tokens or implement IAM operations.",
+    "uploadPolicy": "Shell consumes a Drive upload port bound at the composition root to the application upload declaration and delegates only to the injected Drive client's uploader.uploadAttachment method. It does not own attribution literals or implement presign, object-key, provider-session, upload-part, bucket, or provider SDK flows.",
+    "uiPolicy": "The page factory preserves explicit busy, validation-error, upload, completed, failed, retry, and unauthenticated states. Native page files remain thin projections."
+  },
+  "verification": {
+    "commands": [
+      "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-mini-program",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-shell typecheck",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-shell test"
+    ]
+  },
+  "metadata": {
+    "standardVersion": "2026-11-28"
+  }
+}

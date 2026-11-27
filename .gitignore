@@ -1,0 +1,79 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+target/
+build/
+apps/sdkwork-enterprise-admin-mini-program/src/app.js
+apps/sdkwork-enterprise-admin-mini-program/src/platform/runtimeModule.js
+apps/sdkwork-enterprise-admin-mini-program/src/pages/login/index.js
+apps/sdkwork-enterprise-admin-mini-program/src/pages/overview/index.js
+apps/sdkwork-enterprise-admin-mini-program/src/pages/components/index.js
+apps/sdkwork-enterprise-admin-mini-program/src/pages/files/index.js
+apps/sdkwork-enterprise-admin-mini-program/src/runtime/enterprise-admin-app.js
+apps/sdkwork-enterprise-admin-mini-program/src/runtime/runtime-env.js
+apps/sdkwork-enterprise-admin-mini-program/src/runtime/build-manifest.json
+coverage/
+*.tsbuildinfo
+*.js.map
+*.d.ts.map
+
+# Dart/Flutter generated state
+apps/sdkwork-enterprise-admin-flutter-mobile/lib/generated/
+apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_core/lib/generated/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+*.iml
+
+# Android/Gradle generated state
+.gradle/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# HarmonyOS generated state
+.hvigor/
+oh_modules/
+
+# Apple generated state
+DerivedData/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+
+# Signing material
+*.jks
+*.keystore
+*.mobileprovision
+
+# Local environment and secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local tool and OS state
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# Scaffold-managed local state
+.sdkwork/local/
+.sdkwork/tmp/
+.sdkwork/cache/
+.sdkwork/secrets/
+.sdkwork/manual-backups/
+
+# Database and runtime state
+*.sqlite
+*.sqlite3
+*.db

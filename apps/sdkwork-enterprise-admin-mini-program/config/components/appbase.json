@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.integration",
+  "component": "appbase",
+  "title": "Appbase Foundation",
+  "enabled": true,
+  "sdk": {
+    "family": null,
+    "apiSurface": null,
+    "credentialMode": null,
+    "package": "@sdkwork/appbase-mini-program"
+  },
+  "permissions": [],
+  "config": {
+    "errorRecovery": true,
+    "theme": "system",
+    "featureRegistry": true
+  },
+  "runtime": {
+    "architecture": "mini-program",
+    "mode": "runtime",
+    "supported": true,
+    "reason": null
+  }
+}

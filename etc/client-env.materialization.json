@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.client-env-materialization",
+  "application": "sdkwork-enterprise-admin",
+  "command": "node ../sdkwork-specs/tools/materialize-client-env.mjs --root .",
+  "deploymentConfig": "sdkwork.deployment.config.json",
+  "sourceIdentity": {
+    "deploymentProfileKeys": [
+      "SDKWORK_ENTERPRISE_ADMIN_DEPLOYMENT_PROFILE"
+    ],
+    "environmentKeys": [
+      "SDKWORK_ENTERPRISE_ADMIN_ENVIRONMENT"
+    ],
+    "profileIdKeys": [
+      "SDKWORK_ENTERPRISE_ADMIN_PROFILE_ID"
+    ]
+  },
+  "surfaces": [
+    {
+      "id": "sdkwork-enterprise-admin-pc",
+      "root": "apps/sdkwork-enterprise-admin-pc",
+      "format": "vite",
+      "runtimeTarget": "browser",
+      "identityPrefixes": [
+        "VITE_SDKWORK_ENTERPRISE_ADMIN"
+      ],
+      "bindings": {
+        "VITE_SDKWORK_API_BASE_URL": {
+          "sources": [
+            "VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL"
+          ],
+          "required": true
+        }
+      },
+      "requiredOutputKeys": [
+        "VITE_SDKWORK_API_BASE_URL",
+        "VITE_SDKWORK_ENVIRONMENT",
+        "VITE_SDKWORK_DEPLOYMENT_PROFILE",
+        "VITE_SDKWORK_PROFILE_ID",
+        "VITE_SDKWORK_RUNTIME_TARGET"
+      ],
+      "accessToken": {
+        "appIdEnv": "SDKWORK_DEPLOY_APPLICATION_ID",
+        "tenantId": "100001",
+        "organizationId": "0",
+        "permissionScope": [
+          "iam:self"
+        ]
+      }
+    },
+    {
+      "id": "sdkwork-enterprise-admin-h5",
+      "root": "apps/sdkwork-enterprise-admin-h5",
+      "format": "vite",
+      "runtimeTarget": "browser",
+      "identityPrefixes": [
+        "VITE_SDKWORK_ENTERPRISE_ADMIN"
+      ],
+      "bindings": {
+        "VITE_SDKWORK_API_BASE_URL": {
+          "sources": [
+            "VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL"
+          ],
+          "required": true
+        }
+      },
+      "requiredOutputKeys": [
+        "VITE_SDKWORK_API_BASE_URL",
+        "VITE_SDKWORK_ENVIRONMENT",
+        "VITE_SDKWORK_DEPLOYMENT_PROFILE",
+        "VITE_SDKWORK_PROFILE_ID",
+        "VITE_SDKWORK_RUNTIME_TARGET"
+      ],
+      "accessToken": {
+        "appIdEnv": "SDKWORK_DEPLOY_APPLICATION_ID",
+        "tenantId": "100001",
+        "organizationId": "0",
+        "permissionScope": [
+          "iam:self"
+        ]
+      }
+    },
+    {
+      "id": "sdkwork-enterprise-admin-mini-program",
+      "root": "apps/sdkwork-enterprise-admin-mini-program",
+      "format": "mini-program",
+      "runtimeTarget": "mini-program",
+      "identityPrefixes": [
+        "SDKWORK_ENTERPRISE_ADMIN"
+      ],
+      "bindings": {
+        "SDKWORK_API_BASE_URL": {
+          "sources": [
+            "SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "SDKWORK_ENTERPRISE_ADMIN_CLIENT_TRANSPORT_HTTP_URL"
+          ],
+          "required": true
+        },
+        "SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL": {
+          "sources": [
+            "SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "SDKWORK_ENTERPRISE_ADMIN_CLIENT_TRANSPORT_HTTP_URL"
+          ],
+          "required": true
+        }
+      },
+      "requiredOutputKeys": [
+        "SDKWORK_API_BASE_URL",
+        "SDKWORK_ENVIRONMENT",
+        "SDKWORK_DEPLOYMENT_PROFILE",
+        "SDKWORK_PROFILE_ID",
+        "SDKWORK_RUNTIME_TARGET"
+      ],
+      "accessToken": {
+        "appIdEnv": "SDKWORK_DEPLOY_APPLICATION_ID",
+        "tenantId": "100001",
+        "organizationId": "0",
+        "permissionScope": [
+          "iam:self"
+        ]
+      }
+    },
+    {
+      "id": "sdkwork-enterprise-admin-flutter-mobile",
+      "root": "apps/sdkwork-enterprise-admin-flutter-mobile",
+      "format": "flutter",
+      "runtimeTarget": "flutter-android",
+      "identityPrefixes": [
+        "SDKWORK_ENTERPRISE_ADMIN"
+      ],
+      "bindings": {
+        "SDKWORK_API_BASE_URL": {
+          "sources": [
+            "SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "SDKWORK_ENTERPRISE_ADMIN_CLIENT_TRANSPORT_HTTP_URL"
+          ],
+          "required": true
+        },
+        "SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL": {
+          "sources": [
+            "SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
+            "SDKWORK_ENTERPRISE_ADMIN_CLIENT_TRANSPORT_HTTP_URL"
+          ],
+          "required": true
+        }
+      },
+      "requiredOutputKeys": [
+        "SDKWORK_API_BASE_URL",
+        "SDKWORK_ENVIRONMENT",
+        "SDKWORK_DEPLOYMENT_PROFILE",
+        "SDKWORK_PROFILE_ID",
+        "SDKWORK_RUNTIME_TARGET"
+      ],
+      "accessToken": {
+        "appIdEnv": "SDKWORK_DEPLOY_APPLICATION_ID",
+        "tenantId": "100001",
+        "organizationId": "0",
+        "permissionScope": [
+          "iam:self"
+        ]
+      }
+    }
+  ]
+}

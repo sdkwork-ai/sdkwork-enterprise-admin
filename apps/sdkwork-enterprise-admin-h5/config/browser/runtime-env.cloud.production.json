@@ -1,0 +1,12 @@
+{
+  "deploymentProfile": "cloud",
+  "environment": "production",
+  "profileId": "cloud.production",
+  "runtimeTarget": "browser",
+  "browserOriginMode": "cross-origin",
+  "appApiBaseUrl": "https://api.sdkwork.com",
+  "backendApiBaseUrl": "https://api.sdkwork.com",
+  "driveAppApiBaseUrl": "https://api.sdkwork.com",
+  "appbaseAppApiBaseUrl": "https://api.sdkwork.com",
+  "VITE_SDKWORK_API_BASE_URL": "https://api.sdkwork.com"
+}

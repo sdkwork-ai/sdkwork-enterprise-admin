@@ -1,0 +1,154 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  createSdkworkPublicApplicationAccessTokenVitePlugin,
+  type PublicApplicationAccessTokenVitePlugin,
+} from '@sdkwork/iam-credential-entry/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { resolveBrowserDistOutDir } from '../../../sdkwork-specs/tools/browser-dist-layout.mjs';
+import { resolveViteRuntimeProfile } from '../../../sdkwork-specs/tools/vite-runtime-profile.mjs';
+
+const ENV_DIR = fileURLToPath(new URL('.', import.meta.url));
+
+function adaptPublicTokenPlugin(plugin: PublicApplicationAccessTokenVitePlugin): Plugin {
+  return {
+    name: plugin.name,
+    configureServer(server) {
+      plugin.configureServer({
+        middlewares: {
+          use(handler) {
+            server.middlewares.use((request, response, next) => {
+              handler(
+                request.url === undefined ? {} : { url: request.url },
+                response,
+                next,
+              );
+            });
+          },
+        },
+      });
+    },
+    generateBundle() {
+      plugin.generateBundle.call({
+        emitFile: (file) => this.emitFile(file),
+      });
+    },
+    transformIndexHtml: plugin.transformIndexHtml,
+  };
+}
+
+function readBrowserRuntimeSource(
+  profileId: string,
+  deploymentProfile: string,
+  environment: string,
+): string {
+  const value: unknown = JSON.parse(readFileSync(
+    new URL(`./config/browser/runtime-env.${profileId}.json`, import.meta.url),
+    'utf8',
+  ));
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`Invalid browser runtime source for ${profileId}.`);
+  }
+
+  const source = value as Record<string, unknown>;
+  const expectedOriginMode = deploymentProfile === 'standalone' ? 'same-origin' : 'cross-origin';
+  if (
+    source.profileId !== profileId
+    || source.deploymentProfile !== deploymentProfile
+    || source.environment !== environment
+    || source.runtimeTarget !== 'browser'
+    || source.browserOriginMode !== expectedOriginMode
+  ) {
+    throw new Error(`Browser runtime identity does not match ${profileId}.`);
+  }
+
+  const baseUrlKeys = ['appApiBaseUrl', 'driveAppApiBaseUrl', 'appbaseAppApiBaseUrl'] as const;
+  const apiBaseUrl = source.VITE_SDKWORK_API_BASE_URL;
+  if (typeof apiBaseUrl !== 'string' || !apiBaseUrl.trim()) {
+    throw new Error(`Browser runtime source for ${profileId} requires VITE_SDKWORK_API_BASE_URL.`);
+  }
+  for (const key of baseUrlKeys) {
+    if (source[key] !== apiBaseUrl) {
+      throw new Error(`Browser runtime source for ${profileId} has a mismatched ${key}.`);
+    }
+  }
+  return apiBaseUrl;
+}
+
+export default defineConfig(({ mode, command }) => {
+  const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, process.env);
+  const env = loadEnv(mode, ENV_DIR, ['SDKWORK_', 'VITE_']);
+  const runtimeApiBaseUrl = readBrowserRuntimeSource(profileId, deploymentProfile, environment);
+  const apiBaseUrl = command === 'serve'
+    ? env.SDKWORK_DEV_API_BASE_URL_OVERRIDE ?? runtimeApiBaseUrl
+    : runtimeApiBaseUrl;
+  const port = Number(env.SDKWORK_DEV_PORT ?? '4174');
+
+  return {
+    base: './',
+    envDir: ENV_DIR,
+    plugins: [
+      adaptPublicTokenPlugin(createSdkworkPublicApplicationAccessTokenVitePlugin({
+        ...(env.SDKWORK_ACCESS_TOKEN !== undefined
+          ? { accessToken: env.SDKWORK_ACCESS_TOKEN }
+          : {}),
+        applicationId: 'sdkwork-enterprise-admin',
+        environment,
+        profileId,
+      })),
+      react(),
+    ],
+    resolve: {
+      dedupe: ['react', 'react-dom', '@sdkwork/sdk-common', '@sdkwork/utils'],
+    },
+    optimizeDeps: {
+      exclude: [
+        '@sdkwork/appbase-mobile-react',
+        '@sdkwork/drive-app-sdk',
+        '@sdkwork/iam-app-sdk',
+        '@sdkwork/iam-credential-entry',
+        '@sdkwork/sdk-common',
+        '@sdkwork/utils',
+      ],
+    },
+    define: {
+      'import.meta.env.VITE_SDKWORK_DEPLOYMENT_PROFILE': JSON.stringify(deploymentProfile),
+      'import.meta.env.VITE_SDKWORK_ENVIRONMENT': JSON.stringify(environment),
+      'import.meta.env.VITE_SDKWORK_PROFILE_ID': JSON.stringify(profileId),
+      'import.meta.env.VITE_SDKWORK_RUNTIME_TARGET': JSON.stringify('browser'),
+      'import.meta.env.VITE_SDKWORK_API_BASE_URL': JSON.stringify(apiBaseUrl),
+    },
+    server: {
+      host: '127.0.0.1',
+      port,
+      strictPort: true,
+    },
+    preview: {
+      host: '127.0.0.1',
+      port,
+      strictPort: true,
+    },
+    build: {
+      outDir: resolveBrowserDistOutDir(environment, deploymentProfile),
+      emptyOutDir: true,
+      sourcemap: true,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const normalizedId = id.replaceAll('\\', '/');
+            if (/\/(?:react|react-dom|scheduler)\//u.test(normalizedId)) return 'react-vendor';
+            if (normalizedId.includes('/sdkwork-iam/')) return 'sdkwork-iam';
+            if (normalizedId.includes('/sdkwork-drive/')) return 'sdkwork-drive';
+            if (normalizedId.includes('/sdkwork-appbase/')) return 'sdkwork-appbase';
+            if (
+              normalizedId.includes('/sdkwork-sdk-commons/')
+              || normalizedId.includes('/sdkwork-utils/')
+            ) return 'sdkwork-shared';
+            return undefined;
+          },
+        },
+      },
+    },
+  };
+});

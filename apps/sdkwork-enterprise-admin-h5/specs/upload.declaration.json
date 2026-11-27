@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "appId": "sdkwork-enterprise-admin",
+  "declarations": [
+    {
+      "appResourceType": "enterprise.attachment",
+      "appResourceIdKind": "application",
+      "scene": "enterprise-admin-attachment",
+      "source": "enterprise-admin-h5",
+      "uploadProfileCode": "attachment",
+      "retention": "long_term",
+      "purpose": "Enterprise Admin H5 attachment uploaded for application file management."
+    }
+  ]
+}

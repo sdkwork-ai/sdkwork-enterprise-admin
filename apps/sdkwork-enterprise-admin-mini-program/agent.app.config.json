@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 3,
+  "kind": "agent.app",
+  "app": {
+    "key": "sdkwork-enterprise-admin-mini-program",
+    "name": "sdkwork-enterprise-admin-mini-program",
+    "displayName": "SDKWork Enterprise Admin Mini Program",
+    "description": "Native WeChat mini program surface for SDKWork Enterprise Admin.",
+    "vendor": "SDKWork",
+    "officialWebsiteUrl": "https://sdkwork.com/apps/sdkwork-enterprise-admin",
+    "supportUrl": "https://sdkwork.com/support",
+    "privacyPolicyUrl": "https://sdkwork.com/privacy",
+    "termsOfServiceUrl": "https://sdkwork.com/terms",
+    "iconUrl": "https://cdn.sdkwork.com/apps/sdkwork-enterprise-admin/assets/icon-1024.png",
+    "appType": "APP_UNIAPP",
+    "versionSource": "package.json",
+    "identifiers": {
+      "packageName": null,
+      "bundleId": null,
+      "desktopAppId": null,
+      "containerImage": null
+    }
+  },
+  "backend": {
+    "platform": "MP_WEIXIN",
+    "appId": "sdkwork-enterprise-admin",
+    "ownerMode": "tenant",
+    "grantMode": "current",
+    "accessTokenPermissionScope": [
+      "iam:self"
+    ]
+  },
+  "runtime": {
+    "family": "mini-program",
+    "framework": "weixin-mini-program",
+    "runtimes": [
+      "MP_WEIXIN"
+    ],
+    "defaultPlatform": "MP_WEIXIN",
+    "defaultArchitecture": "mini-program",
+    "targetPlatforms": [
+      "mini-program"
+    ],
+    "clientArchitectures": [
+      "mini-program"
+    ],
+    "supportedDeploymentProfiles": [
+      "standalone",
+      "cloud"
+    ],
+    "defaultDeploymentProfile": "standalone"
+  },
+  "media": {
+    "icons": {
+      "primary": {
+        "id": "sdkwork-enterprise-admin-mini-program-primary-icon",
+        "type": "ICON",
+        "purpose": "PRIMARY",
+        "url": "https://cdn.sdkwork.com/apps/sdkwork-enterprise-admin/assets/icon-1024.png",
+        "platform": "MP_WEIXIN",
+        "locale": "en-US",
+        "enabled": true,
+        "metadata": {
+          "sharedApplicationAsset": true
+        }
+      },
+      "platform": []
+    },
+    "screenshots": [],
+    "previews": [],
+    "metadata": {
+      "assetVersion": "0.1.0",
+      "defaultLocale": "en-US"
+    }
+  },
+  "publish": {
+    "status": "DRAFT",
+    "preLaunch": true,
+    "installSkill": false,
+    "platforms": [
+      "MP_WEIXIN"
+    ],
+    "installPlatforms": [
+      "MP_WEIXIN"
+    ],
+    "stores": [],
+    "config": {
+      "workspaceRoot": "apps/sdkwork-enterprise-admin-mini-program",
+      "framework": "weixin-mini-program",
+      "managedBy": "sdkwork-scaffold"
+    }
+  },
+  "artifacts": {
+    "installConfig": {
+      "packages": [],
+      "metadata": {
+        "workspaceRoot": "apps/sdkwork-enterprise-admin-mini-program",
+        "framework": "weixin-mini-program",
+        "packageManager": "pnpm",
+        "releaseBuildDeferred": true,
+        "releaseBuildDeferredReason": "Runtime projection is verified by the mini-program build script; WeChat release packaging and upload are not authored."
+      }
+    }
+  },
+  "release": {
+    "currentVersion": "0.1.0",
+    "defaultChannel": "DEV",
+    "latest": {
+      "DEV": "0.1.0"
+    },
+    "notes": [
+      {
+        "version": "0.1.0",
+        "releaseChannel": "DEV",
+        "title": "SDKWork Enterprise Admin Mini Program 0.1.0",
+        "summary": "Native WeChat runtime with shared IAM session and Drive upload boundaries.",
+        "content": "Initial mini-program surface contracts, runtime packages, host adapters, and environment projections.",
+        "highlights": [
+          "Native WeChat host-only platform adapters",
+          "One shared IAM and Drive token manager",
+          "Drive-backed attachment uploads",
+          "Ten secret-free runtime profiles"
+        ],
+        "packageIds": [],
+        "current": true,
+        "forceUpdate": false,
+        "minSupportedVersion": "0.1.0",
+        "metadata": {}
+      }
+    ]
+  },
+  "security": {
+    "checksumRequired": false,
+    "signatureRequired": false,
+    "sbomRequired": false
+  },
+  "devApp": {
+    "build": {
+      "targets": []
+    },
+    "sourceRoot": "apps/sdkwork-enterprise-admin-mini-program"
+  },
+  "metadata": {
+    "status": "scaffold",
+    "deploymentConfig": "etc/sdkwork.deployment.config.json",
+    "architectureSpec": "MINI_PROGRAM_APP_ARCHITECTURE_SPEC.md",
+    "runtimeTarget": "mini-program",
+    "appTypeNote": "APP_MANIFEST_SPEC PlusProjectType has no native mini-program member. APP_UNIAPP is the required closed-set compatibility value; this root is native WeChat (weixin-mini-program), not a uni-app project."
+  }
+}

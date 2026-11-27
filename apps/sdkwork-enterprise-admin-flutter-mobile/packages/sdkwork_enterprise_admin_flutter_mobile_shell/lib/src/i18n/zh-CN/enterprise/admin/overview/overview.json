@@ -1,0 +1,9 @@
+{
+  "overview.title": "概览",
+  "overview.welcomeTitle": "企业管理",
+  "overview.welcomeBody": "移动端认证基础工程已就绪。",
+  "overview.sessionTitle": "会话已同步",
+  "overview.sessionBody": "统一会话服务保持 IAM 与 Drive 凭据一致。",
+  "overview.routesTitle": "可用功能",
+  "overview.logout": "退出登录"
+}

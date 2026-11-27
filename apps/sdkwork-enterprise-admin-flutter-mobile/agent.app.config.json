@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 3,
+  "kind": "agent.app",
+  "app": {
+    "key": "sdkwork-enterprise-admin-flutter-mobile",
+    "name": "SDKWork Enterprise Admin Flutter Mobile",
+    "displayName": "SDKWork Enterprise Admin Flutter Mobile",
+    "description": "Flutter mobile administration surface for SDKWork Enterprise Admin.",
+    "vendor": "SDKWork",
+    "officialWebsiteUrl": "https://sdkwork.com/apps/sdkwork-enterprise-admin",
+    "supportUrl": "https://sdkwork.com/support",
+    "privacyPolicyUrl": "https://sdkwork.com/privacy",
+    "termsOfServiceUrl": "https://sdkwork.com/terms",
+    "iconUrl": "https://cdn.sdkwork.com/apps/sdkwork-enterprise-admin/assets/icon-1024.png",
+    "appType": "APP_FLUTTER",
+    "versionSource": "pubspec.yaml",
+    "identifiers": {
+      "packageName": "com.sdkwork.enterpriseadmin",
+      "bundleId": "com.sdkwork.enterpriseadmin",
+      "desktopAppId": null,
+      "containerImage": null
+    }
+  },
+  "backend": {
+    "ownerMode": "tenant",
+    "grantMode": "current",
+    "platform": "APP_ANDROID",
+    "appId": "sdkwork-enterprise-admin",
+    "accessTokenPermissionScope": [
+      "iam:self"
+    ]
+  },
+  "runtime": {
+    "family": "mobile",
+    "framework": "flutter",
+    "runtimes": [
+      "APP_ANDROID",
+      "APP_IOS"
+    ],
+    "defaultPlatform": "APP_ANDROID",
+    "defaultArchitecture": "flutter",
+    "targetPlatforms": [
+      "flutter"
+    ],
+    "clientArchitectures": [
+      "flutter"
+    ],
+    "supportedDeploymentProfiles": [
+      "standalone",
+      "cloud"
+    ],
+    "defaultDeploymentProfile": "standalone"
+  },
+  "media": {
+    "icons": {
+      "primary": {
+        "id": "sdkwork-enterprise-admin-flutter-primary-icon",
+        "type": "ICON",
+        "url": "https://cdn.sdkwork.com/apps/sdkwork-enterprise-admin/assets/icon-1024.png",
+        "platform": "APP",
+        "locale": "en-US",
+        "enabled": true,
+        "metadata": {
+          "sharedApplicationAsset": true
+        }
+      },
+      "platform": []
+    },
+    "screenshots": [],
+    "previews": [],
+    "metadata": {
+      "assetVersion": "0.1.0",
+      "defaultLocale": "en-US"
+    }
+  },
+  "publish": {
+    "status": "DRAFT",
+    "preLaunch": true,
+    "installSkill": false,
+    "platforms": [
+      "APP_ANDROID",
+      "APP_IOS"
+    ],
+    "installPlatforms": [],
+    "config": {
+      "workspaceRoot": "apps/sdkwork-enterprise-admin-flutter-mobile",
+      "framework": "flutter",
+      "managedBy": "sdkwork-enterprise-admin-client-app-surfaces"
+    }
+  },
+  "artifacts": {
+    "installConfig": {
+      "packages": [],
+      "metadata": {
+        "workspaceRoot": "apps/sdkwork-enterprise-admin-flutter-mobile",
+        "framework": "flutter",
+        "releaseBuildDeferred": true,
+        "releaseBuildDeferredReason": "Native Android and iOS runners are not included in this source-only scaffold."
+      }
+    }
+  },
+  "release": {
+    "currentVersion": "0.1.0",
+    "defaultChannel": "BETA",
+    "latest": {
+      "BETA": "0.1.0"
+    },
+    "notes": [
+      {
+        "version": "0.1.0",
+        "channel": "BETA",
+        "current": true,
+        "packageIds": []
+      }
+    ]
+  },
+  "security": {
+    "checksumRequired": true,
+    "signatureRequired": false,
+    "sbomRequired": true
+  },
+  "devApp": {
+    "build": {
+      "targets": []
+    },
+    "sourceRoot": "apps/sdkwork-enterprise-admin-flutter-mobile"
+  },
+  "metadata": {
+    "standardOwner": "sdkwork-enterprise-admin",
+    "initializedAt": "2026-11-28T00:00:00Z",
+    "deploymentConfig": "etc/sdkwork.deployment.config.json",
+    "architectureSpec": "FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+    "runtimeTarget": "flutter-android"
+  }
+}

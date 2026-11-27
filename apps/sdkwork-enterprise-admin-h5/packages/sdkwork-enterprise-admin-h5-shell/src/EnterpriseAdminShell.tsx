@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
+import { ENTERPRISE_ADMIN_H5_ROUTES, type DriveUploadPort, type H5SessionService } from '@sdkwork/enterprise-admin-h5-core';
+
+import { ComponentsPage } from './pages/ComponentsPage.js';
+import { FilesPage } from './pages/FilesPage.js';
+import { LoginPage } from './pages/LoginPage.js';
+import { OverviewPage } from './pages/OverviewPage.js';
+import type { H5RuntimeConfig } from '@sdkwork/enterprise-admin-h5-core';
+
+type Tab = 'overview' | 'components' | 'files';
+
+export interface EnterpriseAdminShellProps {
+  readonly config: H5RuntimeConfig;
+  readonly sessionService: H5SessionService;
+  readonly uploadPort: DriveUploadPort;
+}
+
+export function EnterpriseAdminShell({ config, sessionService, uploadPort }: EnterpriseAdminShellProps) {
+  const [signedIn, setSignedIn] = useState(() => sessionService.current() !== null);
+  const [tab, setTab] = useState<Tab>('overview');
+
+  if (!signedIn) {
+    return <LoginPage sessionService={sessionService} onSignedIn={() => setSignedIn(true)} />;
+  }
+
+  return (
+    <div className="mobile-shell">
+      <header className="app-header">
+        <div>
+          <p className="eyebrow">SDKWork</p>
+          <h1>{h5Message('enterprise.admin.h5.app.title')}</h1>
+          <p>{h5Message('enterprise.admin.h5.app.subtitle')}</p>
+        </div>
+        <button
+          className="text-button"
+          type="button"
+          onClick={() => {
+            void sessionService.logout()
+              .catch(() => undefined)
+              .finally(() => setSignedIn(false));
+          }}
+        >
+          {h5Message('enterprise.admin.h5.auth.signout')}
+        </button>
+      </header>
+      <main className="page-viewport">
+        {tab === 'overview' ? <OverviewPage config={config} /> : null}
+        {tab === 'components' ? <ComponentsPage /> : null}
+        {tab === 'files' ? <FilesPage uploadPort={uploadPort} /> : null}
+      </main>
+      <nav className="bottom-tabs" aria-label="Primary">
+        {ENTERPRISE_ADMIN_H5_ROUTES.map((route) => (
+          <button
+            key={route.id}
+            type="button"
+            aria-current={tab === route.tab ? 'page' : undefined}
+            onClick={() => setTab(route.tab)}
+          >
+            <span aria-hidden="true">{route.tab === 'overview' ? '◉' : route.tab === 'components' ? '◇' : '⇧'}</span>
+            {h5Message(`enterprise.admin.h5.nav.${route.tab}`)}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}

@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-mp-commons",
+    "displayName": "SDKWork Enterprise Admin Mini Program Commons",
+    "version": "0.1.0",
+    "type": "mini-program-package",
+    "root": "apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-commons",
+    "domain": "enterprise",
+    "capability": "commons",
+    "surface": "shared-mini-program-runtime",
+    "languages": [
+      "typescript"
+    ],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": [
+      "package.json"
+    ]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and public port inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "MINI_PROGRAM_APP_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MINI_PROGRAM_APP_ARCHITECTURE_SPEC.md",
+      "purpose": "Mini program commons package placement."
+    },
+    {
+      "file": "APP_MINI_PROGRAM_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_MINI_PROGRAM_UI_SPEC.md",
+      "purpose": "Shared mini program UI and i18n boundaries."
+    },
+    {
+      "file": "FRONTEND_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "purpose": "Frontend commons package boundaries."
+    },
+    {
+      "file": "UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "purpose": "Shared UI contract layering."
+    },
+    {
+      "file": "I18N_SPEC.md",
+      "path": "../../../../../sdkwork-specs/I18N_SPEC.md",
+      "purpose": "Fragmented user-facing copy and message lookup."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript contracts."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Focused package verification."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-commons",
+    "publicExports": [
+      "."
+    ],
+    "providedPorts": [
+      {
+        "name": "enterprise-admin-mp-messages",
+        "export": "."
+      }
+    ],
+    "requiredPorts": [],
+    "runtimeEntrypoints": [],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [],
+    "dependencyApiExports": [],
+    "dependencyApiSurfaces": [],
+    "events": [],
+    "configKeys": [
+      "package.json#sdkwork"
+    ]
+  },
+  "integration": {
+    "authority": "Global SDKWork specs remain authoritative.",
+    "dependencyPolicy": "Commons contains fragmented localized copy and message lookup only; it does not construct SDK clients or own session, navigation, storage, or upload state.",
+    "sdkPolicy": "No generated SDK, HTTP transport, or platform-global dependency is permitted in this package.",
+    "i18nPolicy": "Authored messages remain under src/i18n/en-US/enterprise/admin/<capability>.ts; the root export is a thin assembly."
+  },
+  "verification": {
+    "commands": [
+      "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-mini-program",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-commons typecheck",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-commons test"
+    ]
+  },
+  "metadata": {
+    "standardVersion": "2026-11-28"
+  }
+}

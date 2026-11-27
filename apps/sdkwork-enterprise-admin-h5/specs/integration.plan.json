@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.scaffold.architecture-integration",
+  "architecture": "h5",
+  "title": "H5",
+  "kindName": "mobile",
+  "language": "typescript",
+  "runtime": {
+    "family": "mobile",
+    "framework": "react-h5",
+    "defaultPlatform": "H5",
+    "defaultArchitecture": "h5"
+  },
+  "components": [
+    {
+      "id": "iam",
+      "title": "IAM & Session",
+      "supported": true,
+      "mode": "linked",
+      "language": "typescript",
+      "packageName": "@sdkwork/iam-app-sdk",
+      "sdkPath": "../sdkwork-iam/sdks/sdkwork-iam-app-sdk/sdkwork-iam-app-sdk-typescript",
+      "reason": null
+    },
+    {
+      "id": "appbase",
+      "title": "Appbase Foundation",
+      "supported": true,
+      "mode": "runtime",
+      "language": "typescript",
+      "packageName": "@sdkwork/appbase-mobile-react",
+      "sdkPath": "../sdkwork-appbase/packages/mobile-react/foundation/sdkwork-appbase-mobile-react",
+      "reason": null
+    },
+    {
+      "id": "drive",
+      "title": "Drive & Upload",
+      "supported": true,
+      "mode": "linked",
+      "language": "typescript",
+      "packageName": "@sdkwork/drive-app-sdk",
+      "sdkPath": "../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript",
+      "reason": null
+    }
+  ]
+}

@@ -1,0 +1,356 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "sdkwork-enterprise-admin-flutter-mobile",
+    "displayName": "SDKWork Enterprise Admin Flutter Mobile",
+    "version": "0.1.0",
+    "type": "flutter-app",
+    "root": "apps/sdkwork-enterprise-admin-flutter-mobile",
+    "domain": "enterprise",
+    "capability": "enterprise-admin",
+    "surface": "app",
+    "languages": [
+      "dart",
+      "flutter"
+    ],
+    "generated": false,
+    "private": true,
+    "status": "draft",
+    "manifests": [
+      "pubspec.yaml",
+      "package.json"
+    ]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "APPLICATION_SPEC.md",
+      "path": "../../../../sdkwork-specs/APPLICATION_SPEC.md",
+      "purpose": "Application composition boundaries."
+    },
+    {
+      "file": "APP_MANIFEST_SPEC.md",
+      "path": "../../../../sdkwork-specs/APP_MANIFEST_SPEC.md",
+      "purpose": "Repository application identity and release declaration authority."
+    },
+    {
+      "file": "APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md",
+      "path": "../../../../sdkwork-specs/APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md",
+      "purpose": "Cross-client root, package, route, and dependency direction."
+    },
+    {
+      "file": "FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+      "path": "../../../../sdkwork-specs/FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+      "purpose": "Flutter application root and package architecture."
+    },
+    {
+      "file": "APP_FLUTTER_UI_SPEC.md",
+      "path": "../../../../sdkwork-specs/APP_FLUTTER_UI_SPEC.md",
+      "purpose": "Flutter UI, SDK injection, security, and test rules."
+    },
+    {
+      "file": "FRONTEND_SPEC.md",
+      "path": "../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "purpose": "Frontend package and service boundaries."
+    },
+    {
+      "file": "FRONTEND_CODE_SPEC.md",
+      "path": "../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
+      "purpose": "Authored Flutter implementation discipline."
+    },
+    {
+      "file": "UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "purpose": "UI layering and package placement."
+    },
+    {
+      "file": "APP_COMPOSITION_SPEC.md",
+      "path": "../../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
+      "purpose": "Runtime composition and injected package ports."
+    },
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contracts and public port inventory."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure and generated-output integrity."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical application, package, and identifier naming."
+    },
+    {
+      "file": "DART_CODE_SPEC.md",
+      "path": "../../../../sdkwork-specs/DART_CODE_SPEC.md",
+      "purpose": "Strict Dart and deterministic Flutter test contracts."
+    },
+    {
+      "file": "CONFIG_SPEC.md",
+      "path": "../../../../sdkwork-specs/CONFIG_SPEC.md",
+      "purpose": "Typed runtime configuration and target vocabulary."
+    },
+    {
+      "file": "SOURCE_CONFIG_SPEC.md",
+      "path": "../../../../sdkwork-specs/SOURCE_CONFIG_SPEC.md",
+      "purpose": "Source configuration and deployment descriptor ownership."
+    },
+    {
+      "file": "ENVIRONMENT_SPEC.md",
+      "path": "../../../../sdkwork-specs/ENVIRONMENT_SPEC.md",
+      "purpose": "Flutter profile carriers and public credential rules."
+    },
+    {
+      "file": "DEPLOYMENT_SPEC.md",
+      "path": "../../../../sdkwork-specs/DEPLOYMENT_SPEC.md",
+      "purpose": "Deployment profiles and runtime-target boundaries."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Generated SDK consumption and shared session-token propagation."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../../../../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK ownership and public package entrypoints."
+    },
+    {
+      "file": "IAM_LOGIN_INTEGRATION_SPEC.md",
+      "path": "../../../../sdkwork-specs/IAM_LOGIN_INTEGRATION_SPEC.md",
+      "purpose": "IAM-owned login, current-session validation, refresh, and logout."
+    },
+    {
+      "file": "APP_ACCESS_TOKEN_SPEC.md",
+      "path": "../../../../sdkwork-specs/APP_ACCESS_TOKEN_SPEC.md",
+      "purpose": "Public application access-token bootstrap contract."
+    },
+    {
+      "file": "APP_PERMISSION_COMPOSITION_SPEC.md",
+      "path": "../../../../sdkwork-specs/APP_PERMISSION_COMPOSITION_SPEC.md",
+      "purpose": "Dependency permission-catalog inheritance."
+    },
+    {
+      "file": "DRIVE_SPEC.md",
+      "path": "../../../../sdkwork-specs/DRIVE_SPEC.md",
+      "purpose": "Drive Uploader-only transfer and non-replayed upload recovery."
+    },
+    {
+      "file": "I18N_SPEC.md",
+      "path": "../../../../sdkwork-specs/I18N_SPEC.md",
+      "purpose": "Authored locale fragments and generated localization projections."
+    },
+    {
+      "file": "SECURITY_SPEC.md",
+      "path": "../../../../sdkwork-specs/SECURITY_SPEC.md",
+      "purpose": "Token handling and fail-closed runtime behavior."
+    },
+    {
+      "file": "PRIVACY_SPEC.md",
+      "path": "../../../../sdkwork-specs/PRIVACY_SPEC.md",
+      "purpose": "Secure session and user-data handling."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Focused Flutter, session, upload, and architecture verification."
+    }
+  ],
+  "contracts": {
+    "layerRole": "runtime-composition",
+    "publicExports": [],
+    "providedPorts": [],
+    "requiredPorts": [
+      {
+        "name": "enterprise-admin-flutter-core",
+        "export": ".",
+        "provider": "sdkwork_enterprise_admin_flutter_mobile_core"
+      },
+      {
+        "name": "enterprise-admin-flutter-commons",
+        "export": ".",
+        "provider": "sdkwork_enterprise_admin_flutter_mobile_commons"
+      },
+      {
+        "name": "enterprise-admin-flutter-shell",
+        "export": ".",
+        "provider": "sdkwork_enterprise_admin_flutter_mobile_shell"
+      },
+      {
+        "name": "appbase-flutter-runtime",
+        "export": "package:sdkwork_appbase_flutter/sdkwork_appbase_flutter.dart",
+        "provider": "sdkwork_appbase_flutter"
+      }
+    ],
+    "runtimeEntrypoints": [
+      "lib/main.dart",
+      "package.json#scripts.analyze",
+      "package.json#scripts.test",
+      "package.json#scripts.i18n:check",
+      "package.json#scripts.env:generate"
+    ],
+    "routeManifest": null,
+    "routeRegistry": "packages/sdkwork_enterprise_admin_flutter_mobile_core/lib/src/routes/route_contribution.dart",
+    "packageCount": 3,
+    "sdkClients": [],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-iam-app-sdk",
+        "role": "iam-app-capability",
+        "required": true,
+        "dependencyMode": "consumer-sdk",
+        "permissionModuleId": "iam-kernel",
+        "surface": "app-api",
+        "credentialMode": "authenticated-app-api",
+        "packageName": "sdkwork_iam_app_sdk",
+        "architecture": "flutter"
+      },
+      {
+        "workspace": "sdkwork-drive-app-sdk",
+        "role": "drive-app-capability",
+        "required": true,
+        "dependencyMode": "consumer-sdk",
+        "permissionModuleId": "drive",
+        "surface": "app-api",
+        "credentialMode": "authenticated-app-api",
+        "packageName": "sdkwork_drive_app_sdk_generated_flutter",
+        "architecture": "flutter"
+      },
+      {
+        "workspace": "drive_uploader_composed",
+        "role": "drive-uploader-facade",
+        "required": true,
+        "dependencyMode": "consumer-composed",
+        "surface": null,
+        "credentialMode": null,
+        "packageName": "drive_uploader_composed",
+        "architecture": "flutter"
+      }
+    ],
+    "permissionComposition": {
+      "inheritanceMode": "module-catalog-with-overrides",
+      "moduleCatalogRefs": [
+        {
+          "moduleId": "iam-kernel",
+          "manifestRef": "../../../sdkwork-iam/iam/modules/iam-kernel/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "drive",
+          "manifestRef": "../../../sdkwork-iam/iam/modules/drive/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        }
+      ],
+      "routePermissionHints": {
+        "inheritFromOpenApi": true,
+        "inheritFromModuleManifests": true,
+        "overrides": []
+      },
+      "consumerPolicy": {
+        "forbidLocalPermissionCatalogForDependencyDomains": true,
+        "allowExplicitOverridesOnly": true,
+        "allowFrontendHintsWithoutServerDuplication": true
+      }
+    },
+    "dependencyApiExports": [],
+    "dependencyApiSurfaces": [
+      {
+        "dependencyWorkspace": "sdkwork-iam-app-sdk",
+        "sdkFamily": "sdkwork-iam-app-sdk",
+        "apiAuthority": "sdkwork-iam-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "package:sdkwork_iam_app_sdk/sdkwork_iam_app_sdk.dart",
+        "requiredBaseUrlKey": "SDKWORK_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "packages/sdkwork_enterprise_admin_flutter_mobile_core/lib/src/sdk/sdk_factories.dart",
+          "packages/sdkwork_enterprise_admin_flutter_mobile_core/lib/src/sdk/iam_session_adapter.dart"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-drive-app-sdk",
+        "sdkFamily": "sdkwork-drive-app-sdk",
+        "apiAuthority": "sdkwork-drive-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "package:drive_uploader_composed/drive_uploader_composed.dart",
+        "requiredBaseUrlKey": "SDKWORK_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "packages/sdkwork_enterprise_admin_flutter_mobile_core/lib/src/sdk/sdk_factories.dart",
+          "packages/sdkwork_enterprise_admin_flutter_mobile_core/lib/src/sdk/drive_attachment_uploader.dart"
+        ]
+      }
+    ],
+    "events": [],
+    "configKeys": [
+      "../../agent.app.config.json",
+      "../../../specs/components.selected.json",
+      "pubspec.yaml",
+      "package.json",
+      "config/components/iam.json",
+      "config/components/appbase.json",
+      "config/components/drive.json",
+      "config/app/runtime.config.example.json",
+      "config/host/flutter.android.example.json",
+      "config/host/flutter.ios.example.json",
+      "env/sdkwork.<profileId>.json",
+      "etc/sdkwork.deployment.config.json"
+    ]
+  },
+  "integration": {
+    "authority": "Global SDKWork specs remain authoritative; the repository manifest owns application identity and this local contract narrows only the Flutter surface.",
+    "dependencyPolicy": "The thin root composes public core, commons, and shell package ports. Core owns SDK construction and session adapters; shell consumes injected public ports only.",
+    "sdkPolicy": "Generated IAM and Drive SDKs remain generator-owned path overrides. One session service synchronizes both clients; UI never constructs raw HTTP clients or auth headers.",
+    "sessionPolicy": "Secure-storage sessions are validated through IAM current-session retrieval. Refresh is single-flight, and terminal failures clear tokens, storage, and sensitive state.",
+    "uploadPolicy": "Host pickers return bytes only. DriveAttachmentUploader delegates exclusively to drive_uploader_composed client.uploader.uploadAttachment, and uploads never replay after refresh.",
+    "configPolicy": "Ten env profiles select flutter-android and materialize typed AppEnvConfig through scripts/build-runtime.mjs. Placeholder credentials fail closed.",
+    "tlsPolicy": "Canonical TLS source and test templates stay byte-identical; SdkworkTlsTrust.installForApp() is the first executable statement in main().",
+    "releasePolicy": "Source-only: no Android/iOS runner, installable artifact, or published-platform claim is materialized."
+  },
+  "verification": {
+    "commands": [
+      "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-flutter-mobile --strict",
+      "node ../sdkwork-specs/tools/check-permission-composition.mjs --root .",
+      "pnpm --dir apps/sdkwork-enterprise-admin-flutter-mobile env:check",
+      "pnpm --dir apps/sdkwork-enterprise-admin-flutter-mobile analyze",
+      "pnpm --dir apps/sdkwork-enterprise-admin-flutter-mobile test",
+      "pnpm --dir apps/sdkwork-enterprise-admin-flutter-mobile i18n:check",
+      "node scripts/check-flutter-tls.mjs"
+    ]
+  },
+  "metadata": {
+    "applicationIdentity": "../../agent.app.config.json#app.key",
+    "componentSelection": "../../../specs/components.selected.json",
+    "runtimeTarget": "flutter-android",
+    "deploymentProfiles": [
+      "standalone",
+      "cloud"
+    ],
+    "environments": [
+      "development",
+      "test",
+      "staging",
+      "demo",
+      "production"
+    ],
+    "presentationStatePattern": "controllers",
+    "sourceOnly": true,
+    "publishedPlatforms": [],
+    "browserPublicDirectoryRequired": false
+  }
+}

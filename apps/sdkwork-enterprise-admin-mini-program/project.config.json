@@ -1,0 +1,11 @@
+{
+  "miniprogramRoot": "src/",
+  "projectname": "sdkwork-enterprise-admin-mini-program",
+  "appid": "touristappid",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "minified": true
+  },
+  "compileType": "miniprogram"
+}

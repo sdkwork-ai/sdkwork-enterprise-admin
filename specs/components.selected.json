@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.scaffold.component-selection",
+  "generatedAt": "2026-11-28T00:00:00.000Z",
+  "architectures": [
+    "pc",
+    "h5",
+    "mini-program",
+    "flutter"
+  ],
+  "components": [
+    {
+      "id": "iam",
+      "title": "IAM & Session",
+      "category": "foundation",
+      "repo": "sdkwork-iam",
+      "kind": "sdk",
+      "sdkFamily": "sdkwork-iam-app-sdk",
+      "permissionModuleId": "iam-kernel",
+      "config": {
+        "loginMode": "embedded",
+        "sessionPersistence": "secure-storage",
+        "refreshSession": true,
+        "socialLogin": {
+          "enabledProviders": [
+            "apple",
+            "google",
+            "meta",
+            "github",
+            "x",
+            "wechat"
+          ],
+          "providerLabels": {
+            "apple": "Apple",
+            "google": "Google",
+            "meta": "Meta",
+            "github": "GitHub",
+            "x": "X",
+            "wechat": "WeChat"
+          },
+          "redirectUri": "sdkwork://oauth/callback"
+        }
+      },
+      "permissions": [],
+      "architectures": {
+        "pc": {
+          "supported": true,
+          "mode": "linked",
+          "language": "typescript",
+          "packageName": "@sdkwork/iam-app-sdk",
+          "sdkPath": "../sdkwork-iam/sdks/sdkwork-iam-app-sdk/sdkwork-iam-app-sdk-typescript",
+          "reason": null
+        },
+        "h5": {
+          "supported": true,
+          "mode": "linked",
+          "language": "typescript",
+          "packageName": "@sdkwork/iam-app-sdk",
+          "sdkPath": "../sdkwork-iam/sdks/sdkwork-iam-app-sdk/sdkwork-iam-app-sdk-typescript",
+          "reason": null
+        },
+        "mini-program": {
+          "supported": true,
+          "mode": "linked",
+          "language": "typescript",
+          "packageName": "@sdkwork/iam-app-sdk",
+          "sdkPath": "../sdkwork-iam/sdks/sdkwork-iam-app-sdk/sdkwork-iam-app-sdk-typescript",
+          "reason": null
+        },
+        "flutter": {
+          "supported": true,
+          "mode": "linked",
+          "language": "dart",
+          "packageName": "sdkwork_iam_app_sdk",
+          "sdkPath": "../sdkwork-iam/sdks/sdkwork-iam-app-sdk/sdkwork-iam-app-sdk-flutter/generated/server-openapi",
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "appbase",
+      "title": "Appbase Foundation",
+      "category": "foundation",
+      "repo": "sdkwork-appbase",
+      "kind": "runtime",
+      "sdkFamily": null,
+      "permissionModuleId": "appbase",
+      "config": {
+        "errorRecovery": true,
+        "theme": "system",
+        "featureRegistry": true
+      },
+      "permissions": [],
+      "architectures": {
+        "pc": {
+          "supported": true,
+          "mode": "runtime",
+          "language": "typescript",
+          "packageName": "@sdkwork/appbase-pc-react",
+          "sdkPath": "../sdkwork-appbase/packages/pc-react/foundation/sdkwork-appbase-pc-react",
+          "reason": null
+        },
+        "h5": {
+          "supported": true,
+          "mode": "runtime",
+          "language": "typescript",
+          "packageName": "@sdkwork/appbase-mobile-react",
+          "sdkPath": "../sdkwork-appbase/packages/mobile-react/foundation/sdkwork-appbase-mobile-react",
+          "reason": null
+        },
+        "mini-program": {
+          "supported": true,
+          "mode": "runtime",
+          "language": "typescript",
+          "packageName": "@sdkwork/appbase-mini-program",
+          "sdkPath": "../sdkwork-appbase/packages/mini-program/foundation/sdkwork-appbase-mini-program",
+          "reason": null
+        },
+        "flutter": {
+          "supported": true,
+          "mode": "runtime",
+          "language": "dart",
+          "packageName": "sdkwork_appbase_flutter",
+          "sdkPath": "../sdkwork-appbase/packages/mobile-flutter/foundation/sdkwork_appbase_flutter",
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "drive",
+      "title": "Drive & Upload",
+      "category": "content",
+      "repo": "sdkwork-drive",
+      "kind": "sdk",
+      "sdkFamily": "sdkwork-drive-app-sdk",
+      "permissionModuleId": "drive",
+      "config": {
+        "uploadProfile": "attachment",
+        "maxInlineUploadBytes": 10485760
+      },
+      "permissions": [],
+      "architectures": {
+        "pc": {
+          "supported": true,
+          "mode": "linked",
+          "language": "typescript",
+          "packageName": "@sdkwork/drive-app-sdk",
+          "sdkPath": "../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript",
+          "reason": null
+        },
+        "h5": {
+          "supported": true,
+          "mode": "linked",
+          "language": "typescript",
+          "packageName": "@sdkwork/drive-app-sdk",
+          "sdkPath": "../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript",
+          "reason": null
+        },
+        "mini-program": {
+          "supported": true,
+          "mode": "linked",
+          "language": "typescript",
+          "packageName": "@sdkwork/drive-app-sdk",
+          "sdkPath": "../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript",
+          "reason": null
+        },
+        "flutter": {
+          "supported": true,
+          "mode": "linked",
+          "language": "dart",
+          "packageName": "sdkwork_drive_app_sdk_generated_flutter",
+          "sdkPath": "../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-flutter/generated/server-openapi",
+          "reason": null
+        }
+      }
+    }
+  ]
+}

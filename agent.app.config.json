@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 3,
+  "kind": "agent.app",
+  "app": {
+    "key": "sdkwork-enterprise-admin",
+    "name": "sdkwork-enterprise-admin",
+    "displayName": "SDKWork Enterprise Admin",
+    "description": "SDKWork enterprise administration console.",
+    "officialWebsiteUrl": "https://sdkwork.com/apps/sdkwork-enterprise-admin",
+    "appType": "APP_REACT",
+    "identifiers": {
+      "packageName": "com.sdkwork.enterpriseadmin",
+      "bundleId": "com.sdkwork.enterpriseadmin",
+      "desktopAppId": "com.sdkwork.enterpriseadmin",
+      "containerImage": "sdkwork/enterprise-admin"
+    }
+  },
+  "backend": {},
+  "runtime": {
+    "family": "web",
+    "framework": "react",
+    "defaultPlatform": "WEB",
+    "defaultArchitecture": "x64",
+    "clientArchitectures": [
+      "pc-web",
+      "h5",
+      "mini-program",
+      "flutter"
+    ],
+    "supportedDeploymentProfiles": [
+      "standalone",
+      "cloud"
+    ],
+    "defaultDeploymentProfile": "standalone"
+  },
+  "media": {
+    "icons": {
+      "primary": {
+        "id": "sdkwork-enterprise-admin-primary-icon",
+        "type": "ICON",
+        "purpose": "PRIMARY",
+        "path": "assets/media/icons/icon-1024.png",
+        "url": "https://cdn.sdkwork.com/apps/sdkwork-enterprise-admin/assets/icon-1024.png",
+        "platform": "WEB",
+        "locale": "en-US",
+        "width": 1024,
+        "height": 1024,
+        "format": "PNG",
+        "fileSizeBytes": 25482,
+        "alphaChannel": false,
+        "sortOrder": 0,
+        "enabled": true,
+        "metadata": {
+          "scaffoldIcon": true,
+          "note": "Scaffold-generated geometric icon. Replace with designed brand media before catalog or store publication."
+        }
+      },
+      "platform": []
+    },
+    "screenshots": [],
+    "previews": [],
+    "metadata": {
+      "standard": "sdkwork-app-assets.v1",
+      "assetVersion": "0.1.0",
+      "defaultLocale": "en-US",
+      "generatedPlaceholder": true
+    }
+  },
+  "publish": {
+    "status": "DRAFT",
+    "platforms": [
+      "WEB",
+      "H5",
+      "MP_WEIXIN",
+      "APP_IOS",
+      "APP_ANDROID"
+    ],
+    "installPlatforms": [
+      "WEB",
+      "APP_IOS",
+      "APP_ANDROID"
+    ],
+    "stores": []
+  },
+  "artifacts": {
+    "installConfig": {
+      "packages": []
+    }
+  },
+  "release": {
+    "currentVersion": "0.1.0",
+    "latest": {
+      "DEV": "0.1.0",
+      "STABLE": "0.1.0"
+    },
+    "notes": [
+      {
+        "version": "0.1.0",
+        "releaseChannel": "DEV",
+        "title": "SDKWork Enterprise Admin 0.1.0",
+        "summary": "Initial SDKWork PC, H5, mini-program, and Flutter administration surfaces.",
+        "content": "Repository baseline and multi-surface application shells initialized from sdkwork-scaffold.",
+        "highlights": [
+          "Standard repository layout and Canon documentation",
+          "PC React/Vite and phone-first H5 application shells",
+          "Native WeChat mini-program runtime projection",
+          "Flutter mobile shell with canonical TLS trust bootstrap",
+          "Shared IAM session and Drive uploader boundaries",
+          "Standard pnpm command surface"
+        ],
+        "packageIds": [],
+        "publishedAt": "2026-11-27T15:39:35.920Z",
+        "current": true,
+        "forceUpdate": false,
+        "minSupportedVersion": "0.1.0",
+        "metadata": {}
+      }
+    ],
+    "defaultChannel": "DEV"
+  },
+  "security": {
+    "checksumRequired": false,
+    "signatureRequired": false,
+    "sbomRequired": false
+  },
+  "devApp": {
+    "enabled": true
+  },
+  "metadata": {
+    "status": "scaffold",
+    "deploymentConfig": "etc/sdkwork.deployment.config.json",
+    "scaffold": {
+      "generator": "sdkwork-scaffold",
+      "version": "1.5.0",
+      "generatedAt": "2026-11-27T15:39:35.920Z",
+      "architectures": [
+        "pc",
+        "h5",
+        "mini-program",
+        "flutter"
+      ],
+      "components": [
+        "iam",
+        "appbase",
+        "drive"
+      ],
+      "primaryArchitecture": "pc"
+    }
+  }
+}

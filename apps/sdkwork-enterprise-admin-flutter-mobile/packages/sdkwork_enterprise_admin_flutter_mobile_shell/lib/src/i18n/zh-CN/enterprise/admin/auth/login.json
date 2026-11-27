@@ -1,0 +1,20 @@
+{
+  "auth.title": "登录",
+  "auth.subtitle": "使用您的 SDKWork 企业账号。",
+  "auth.accountLabel": "账号",
+  "auth.accountHint": "邮箱、手机号或用户名",
+  "auth.passwordLabel": "密码",
+  "auth.passwordHint": "请输入密码",
+  "auth.showPassword": "显示密码",
+  "auth.hidePassword": "隐藏密码",
+  "auth.submit": "登录",
+  "auth.submitting": "正在登录…",
+  "auth.validationAccountRequired": "请输入账号。",
+  "auth.validationPasswordRequired": "请输入密码。",
+  "auth.errorInvalidCredentials": "账号或密码不正确。",
+  "auth.errorContextSelection": "请在 IAM  continuation 流程中选择租户或组织。",
+  "auth.errorOffline": "无法连接 IAM，请检查网络后重试。",
+  "auth.errorForbidden": "此账号不允许登录。",
+  "auth.errorUnknown": "登录未完成，请稍后重试。",
+  "auth.privacyNote": "会话凭据仅保存在操作系统安全存储中。"
+}

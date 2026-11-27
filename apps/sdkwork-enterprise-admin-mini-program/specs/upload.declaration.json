@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "appId": "sdkwork-enterprise-admin",
+  "declarations": [
+    {
+      "appResourceType": "enterprise.attachment",
+      "appResourceIdKind": "application",
+      "scene": "enterprise-admin-attachment",
+      "source": "enterprise-admin-mini-program",
+      "uploadProfileCode": "attachment",
+      "retention": "long_term",
+      "purpose": "Enterprise Admin Mini Program attachment uploaded for application file management."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "files.title": "文件",
+  "files.subtitle": "仅选择文件，上传协议由 Drive Uploader 负责。",
+  "files.choose": "选择附件",
+  "files.chooseAnother": "重新选择",
+  "files.uploading": "正在上传…",
+  "files.progress": "已上传 {progress}%",
+  "files.readyTitle": "可以上传",
+  "files.successTitle": "上传完成",
+  "files.successBody": "Drive 引用：{uri}",
+  "files.permissionTitle": "需要权限",
+  "files.permissionBody": "请允许文件访问或 Drive 上传权限后重试。",
+  "files.offlineTitle": "当前离线",
+  "files.offlineBody": "请恢复网络连接后重试。",
+  "files.rejectedTitle": "文件不被接受",
+  "files.rejectedBody": "请选择非空且不超过 50 MiB 的受支持文件。",
+  "files.unknownTitle": "上传失败",
+  "files.unknownBody": "上传未完成，请稍后重试。",
+  "files.retry": "重试",
+  "files.cancel": "取消",
+  "files.emptyTitle": "尚未选择附件",
+  "files.emptyBody": "选择文件后通过 Drive 上传。"
+}

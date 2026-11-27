@@ -1,0 +1,12 @@
+{
+  "components.title": "Components",
+  "components.subtitle": "Selected SDKWork foundations and their ownership boundaries.",
+  "components.iamTitle": "IAM & session",
+  "components.iamBody": "Generated app SDK, password login, secure restoration, and refresh.",
+  "components.driveTitle": "Drive Uploader",
+  "components.driveBody": "Composed attachment upload with presign, multipart, progress, and retry.",
+  "components.appbaseTitle": "Appbase",
+  "components.appbaseBody": "Foundation pickers and localized error recovery surfaces.",
+  "components.commonsTitle": "Commons",
+  "components.commonsBody": "Material theme, full-width cards, and reusable state views."
+}

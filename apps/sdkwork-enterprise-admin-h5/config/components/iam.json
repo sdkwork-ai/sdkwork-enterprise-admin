@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.integration",
+  "component": "iam",
+  "title": "IAM & Session",
+  "enabled": true,
+  "sdk": {
+    "family": "sdkwork-iam-app-sdk",
+    "apiSurface": "app",
+    "credentialMode": "authenticated-app-api",
+    "package": "@sdkwork/iam-app-sdk"
+  },
+  "permissions": [],
+  "config": {
+    "loginMode": "embedded",
+    "sessionPersistence": "browser-local-storage",
+    "currentSessionValidation": "iam-current-session",
+    "refreshSession": true
+  },
+  "runtime": {
+    "architecture": "h5",
+    "mode": "linked",
+    "supported": true,
+    "reason": null
+  }
+}

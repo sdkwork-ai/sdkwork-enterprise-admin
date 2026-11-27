@@ -1,0 +1,105 @@
+import manifest from "../../agent.app.config.json";
+import uploadDeclaration from "../../specs/upload.declaration.json";
+import {
+  createWeixinCodeHost,
+  createWeixinMediaHost,
+  createWeixinNavigationHost,
+  createWeixinSessionStorage,
+  installWeixinFetchRuntime,
+} from "@sdkwork/enterprise-admin-mp-host";
+import {
+  createMpSdkClients,
+  createMpSessionService,
+  ENTERPRISE_ADMIN_MP_HOME_PAGE_PATH,
+  ENTERPRISE_ADMIN_MP_LOGIN_PAGE_PATH,
+  ENTERPRISE_ADMIN_MP_ROUTES,
+  readMpRuntimeConfig,
+  resolveMpRoutePagePath,
+  type MpNavigationHost,
+  type MpRuntimeConfig,
+  type MpRuntimeEnvironment,
+  type MpSessionService,
+} from "@sdkwork/enterprise-admin-mp-core";
+import { createDriveUploadPort, createMpPageFactory } from "@sdkwork/enterprise-admin-mp-shell";
+
+export interface EnterpriseAdminMpRuntime {
+  readonly config: MpRuntimeConfig;
+  readonly createPage: ReturnType<typeof createMpPageFactory>;
+  readonly navigation: MpNavigationHost;
+  readonly routes: typeof ENTERPRISE_ADMIN_MP_ROUTES;
+  readonly sessionService: MpSessionService;
+}
+
+export class MpCompositionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MpCompositionError";
+  }
+}
+
+function resolveUploadAttribution() {
+  if (uploadDeclaration.appId !== manifest.backend.appId) {
+    throw new MpCompositionError("The Drive upload declaration does not match the application identity.");
+  }
+  const declaration = uploadDeclaration.declarations.find(
+    (entry) => entry.uploadProfileCode === "attachment",
+  );
+  if (!declaration || declaration.appResourceIdKind !== "application") {
+    throw new MpCompositionError("The mini program attachment upload declaration is missing or invalid.");
+  }
+  return {
+    appResourceType: declaration.appResourceType,
+    appResourceId: manifest.backend.appId,
+    scene: declaration.scene,
+    source: declaration.source,
+  };
+}
+
+let runtime: EnterpriseAdminMpRuntime | undefined;
+
+export function bootstrapEnterpriseAdminMpRuntime(
+  environment: MpRuntimeEnvironment,
+): EnterpriseAdminMpRuntime {
+  if (runtime) {
+    return runtime;
+  }
+  installWeixinFetchRuntime();
+  const config = readMpRuntimeConfig(environment);
+  const clients = createMpSdkClients(config);
+  const navigation = createWeixinNavigationHost();
+  const media = createWeixinMediaHost();
+  const sessionService = createMpSessionService({
+    applicationAccessToken: config.accessToken,
+    client: clients.iam,
+    codeHost: createWeixinCodeHost(),
+    storage: createWeixinSessionStorage(),
+    tokenManager: clients.tokenManager,
+  });
+  sessionService.restore();
+  const uploadPort = createDriveUploadPort(clients.drive, resolveUploadAttribution());
+  runtime = {
+    config,
+    createPage: createMpPageFactory({ config, media, navigation, sessionService, uploadPort }),
+    navigation,
+    routes: ENTERPRISE_ADMIN_MP_ROUTES,
+    sessionService,
+  };
+  return runtime;
+}
+
+export function getEnterpriseAdminMpRuntime(): EnterpriseAdminMpRuntime {
+  if (!runtime) {
+    throw new Error("Enterprise admin mini program runtime has not been bootstrapped.");
+  }
+  return runtime;
+}
+
+export function resolveEnterpriseAdminMpLaunchPagePath(authenticated: boolean): string {
+  return authenticated ? ENTERPRISE_ADMIN_MP_HOME_PAGE_PATH : ENTERPRISE_ADMIN_MP_LOGIN_PAGE_PATH;
+}
+
+export function resolveEnterpriseAdminMpRoutePagePath(routeId: string): string {
+  return resolveMpRoutePagePath(routeId);
+}
+
+export { ENTERPRISE_ADMIN_MP_ROUTES };

@@ -1,0 +1,6 @@
+{
+  "platform": "ios",
+  "fileSelection": "system-picker-bytes-only",
+  "sessionStorage": "os-backed-secure-storage",
+  "uploadProtocolOwner": "drive_uploader_composed"
+}

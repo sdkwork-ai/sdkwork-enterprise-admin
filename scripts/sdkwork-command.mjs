@@ -1,0 +1,539 @@
+#!/usr/bin/env node
+
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SPECS_TOOLS = path.resolve(ROOT, '../sdkwork-specs/tools');
+const APPS_ROOT = path.join(ROOT, 'apps');
+const SESSION_FILE = path.join(ROOT, '.sdkwork', 'tmp', 'dev-session.json');
+const PNPM = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+const PNPM_EXECPATH = process.env.npm_execpath;
+const APP_NAME_PREFIX = 'sdkwork-enterprise-admin-';
+const ENVIRONMENT_ALIASES = new Map([
+  ['dev', 'development'],
+  ['development', 'development'],
+  ['test', 'test'],
+  ['staging', 'staging'],
+  ['demo', 'demo'],
+  ['prod', 'production'],
+  ['production', 'production'],
+]);
+const CLEAN_TARGETS = [
+  'apps/sdkwork-enterprise-admin-pc/dist',
+  'apps/sdkwork-enterprise-admin-h5/dist',
+  'apps/sdkwork-enterprise-admin-flutter-mobile/build',
+  'apps/sdkwork-enterprise-admin-flutter-mobile/.dart_tool',
+];
+
+function fail(message) {
+  console.error(`error: ${message}`);
+  return 1;
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/u, ''));
+}
+
+function parseArguments(argv) {
+  const flags = {};
+  const positional = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const item = argv[index];
+    if (!item.startsWith('--')) {
+      positional.push(item);
+      continue;
+    }
+    const [name, inline] = item.slice(2).split('=', 2);
+    if (inline !== undefined) {
+      flags[name] = inline;
+    } else if (argv[index + 1] && !argv[index + 1].startsWith('--')) {
+      flags[name] = argv[index + 1];
+      index += 1;
+    } else {
+      flags[name] = true;
+    }
+  }
+  return { command: positional[0] ?? 'check', flags };
+}
+
+function listApplications() {
+  if (!fs.existsSync(APPS_ROOT)) return [];
+  return fs.readdirSync(APPS_ROOT, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith(APP_NAME_PREFIX))
+    .map((entry) => {
+      const directory = path.join(APPS_ROOT, entry.name);
+      const packagePath = path.join(directory, 'package.json');
+      if (!fs.existsSync(packagePath)) return null;
+      const manifest = readJson(packagePath);
+      const suffix = entry.name.slice(APP_NAME_PREFIX.length);
+      const kind = manifest.sdkwork?.kind
+        ?? (suffix === 'flutter-mobile' ? 'flutter' : 'web');
+      return {
+        directory,
+        name: manifest.name,
+        kind,
+        surface: manifest.sdkwork?.surface ?? suffix,
+        architecture: manifest.sdkwork?.architecture
+          ?? (suffix === 'flutter-mobile' ? 'flutter' : suffix),
+        runtimeTarget: manifest.sdkwork?.runtimeTarget
+          ?? (kind === 'web' ? 'browser' : kind === 'flutter' ? 'flutter-android' : suffix),
+        devPort: Number(manifest.sdkwork?.devPort ?? 4173),
+      };
+    })
+    .filter(Boolean)
+    .sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function run(command, args, cwd, env = {}, shell = undefined) {
+  const result = spawnSync(command, args, {
+    cwd,
+    stdio: 'inherit',
+    env: { ...process.env, ...env },
+    shell: shell ?? (process.platform === 'win32' && command === PNPM),
+    windowsHide: true,
+  });
+  if (result.error) throw result.error;
+  return result.status ?? 1;
+}
+
+function pnpmInvocation(args) {
+  if (PNPM_EXECPATH) {
+    if (/\.(?:cjs|mjs|js)$/iu.test(PNPM_EXECPATH)) {
+      return { command: process.execPath, args: [PNPM_EXECPATH, ...args], shell: false };
+    }
+    return { command: PNPM_EXECPATH, args, shell: false };
+  }
+  return { command: PNPM, args, shell: process.platform === 'win32' };
+}
+
+function runPnpm(args, cwd, env = {}) {
+  const invocation = pnpmInvocation(args);
+  return run(invocation.command, invocation.args, cwd, env, invocation.shell);
+}
+
+function normalizeEnvironment(value, fallback) {
+  const token = String(value ?? fallback).trim();
+  const environment = ENVIRONMENT_ALIASES.get(token);
+  if (!environment) {
+    throw new Error(`environment must be one of ${[...ENVIRONMENT_ALIASES.keys()].join(', ')}`);
+  }
+  return environment;
+}
+
+function runtimeEnvironment(flags, defaultEnvironment) {
+  const deploymentProfile = String(flags['deployment-profile'] ?? 'standalone');
+  if (!['standalone', 'cloud'].includes(deploymentProfile)) {
+    throw new Error('deployment-profile must be standalone or cloud');
+  }
+  const environment = normalizeEnvironment(flags.environment, defaultEnvironment);
+  const profileId = `${deploymentProfile}.${environment}`;
+  return {
+    SDKWORK_DEPLOYMENT_PROFILE: deploymentProfile,
+    SDKWORK_ENVIRONMENT: environment,
+    SDKWORK_PROFILE_ID: profileId,
+    SDKWORK_ENTERPRISE_ADMIN_DEPLOYMENT_PROFILE: deploymentProfile,
+    SDKWORK_ENTERPRISE_ADMIN_ENVIRONMENT: environment,
+    SDKWORK_ENTERPRISE_ADMIN_PROFILE_ID: profileId,
+  };
+}
+
+function selectedApplications(flags) {
+  const apps = listApplications();
+  const architecture = flags.architecture ? String(flags.architecture) : null;
+  const runtimeTarget = flags['runtime-target'] ? String(flags['runtime-target']) : null;
+  return apps
+    .filter((app) => (
+      (architecture === null || app.architecture === architecture)
+      && (
+        runtimeTarget === null
+        || app.runtimeTarget === runtimeTarget
+        || (
+          app.kind === 'flutter'
+          && ['flutter-ios', 'flutter-android'].includes(runtimeTarget)
+        )
+      )
+    ))
+    .map((app) => (
+      app.kind === 'flutter' && runtimeTarget
+        ? { ...app, runtimeTarget }
+        : app
+    ));
+}
+
+function withApplications(flags, callback, emptyMessage) {
+  const apps = selectedApplications(flags);
+  if (apps.length === 0) {
+    return fail(emptyMessage);
+  }
+  let status = 0;
+  for (const app of apps) {
+    const result = callback(app);
+    if (result !== 0) status = result;
+  }
+  return status;
+}
+
+function runFlutter(args, directory, env) {
+  return run('flutter', args, directory, env, process.platform === 'win32');
+}
+
+function typecheck(flags) {
+  const env = runtimeEnvironment(flags, 'development');
+  return withApplications(flags, (app) => {
+    if (app.kind === 'web' || app.kind === 'mini-program') {
+      return runPnpm(['run', 'typecheck'], app.directory, env);
+    }
+    if (app.kind === 'flutter') {
+      const i18nStatus = runPnpm(['run', 'i18n:check'], app.directory, env);
+      if (i18nStatus !== 0) return i18nStatus;
+      return runFlutter(['analyze'], app.directory, env);
+    }
+    return fail(`unsupported application kind: ${app.kind}`);
+  }, 'no application surfaces matched the requested architecture.');
+}
+
+function buildBrowser(app, flags) {
+  const environment = normalizeEnvironment(flags.environment, 'production');
+  const deploymentProfile = String(flags['deployment-profile'] ?? 'standalone');
+  const args = [
+    path.join(SPECS_TOOLS, 'build-browser-client.mjs'),
+    '--root', '.',
+    '--architecture', app.architecture,
+    '--environment', environment,
+    '--deployment-profile', deploymentProfile,
+  ];
+  return run(process.execPath, args, ROOT, runtimeEnvironment(flags, 'production'));
+}
+
+function requireFlutterRunner(app, platform) {
+  const runner = path.join(app.directory, platform);
+  if (!fs.existsSync(runner)) {
+    return fail(
+      `${app.name} has no ${platform} runner; native ${platform} packaging is not delivered by this source-only scaffold.`,
+    );
+  }
+  return 0;
+}
+
+function build(flags) {
+  const env = runtimeEnvironment(flags, 'production');
+  if (!flags.architecture && !flags['runtime-target']) {
+    return withApplications({ ...flags, architecture: 'pc' }, (app) => (
+      buildBrowser(app, flags)
+    ), 'no default PC application surface found.');
+  }
+  return withApplications(flags, (app) => {
+    if (app.kind === 'web') return buildBrowser(app, flags);
+    if (app.kind === 'mini-program') {
+      const typecheckStatus = runPnpm(['run', 'typecheck'], app.directory, env);
+      if (typecheckStatus !== 0) return typecheckStatus;
+      return run(process.execPath, [
+        'scripts/build-runtime.mjs',
+        '--deployment-profile', env.SDKWORK_DEPLOYMENT_PROFILE,
+        '--environment', env.SDKWORK_ENVIRONMENT,
+      ], app.directory, env);
+    }
+    if (app.kind === 'flutter') {
+      const platform = app.runtimeTarget === 'flutter-android' ? 'android' : 'ios';
+      const runnerStatus = requireFlutterRunner(app, platform);
+      if (runnerStatus !== 0) return runnerStatus;
+      if (platform === 'ios' && process.platform !== 'darwin') {
+        return fail('iOS Flutter builds require macOS with Xcode.');
+      }
+      const envStatus = runPnpm(['run', 'env:generate'], app.directory, env);
+      if (envStatus !== 0) return envStatus;
+      return runFlutter([
+        'build', platform,
+        '--dart-define-from-file', `env/sdkwork.${env.SDKWORK_PROFILE_ID}.json`,
+      ], app.directory, env);
+    }
+    return fail(`unsupported application kind: ${app.kind}`);
+  }, 'no application surfaces matched the requested build target.');
+}
+
+function test(flags) {
+  const env = runtimeEnvironment(flags, 'development');
+  const nodeStatus = run(process.execPath, [
+    '--test',
+    'tests/*.test.mjs',
+    'apps/*/tests/*.test.mjs',
+    'apps/*/packages/*/tests/*.test.mjs',
+  ], ROOT, env);
+  if (nodeStatus !== 0) return nodeStatus;
+  return withApplications({ ...flags, architecture: flags.architecture ?? 'flutter' }, (app) => (
+    runFlutter(['test'], app.directory, env)
+  ), 'no Flutter application surface found.');
+}
+
+function runSpecCheck(tool, args = []) {
+  const toolPath = path.join(SPECS_TOOLS, tool);
+  if (!fs.existsSync(toolPath)) return fail(`required sdkwork-specs tool is missing: ${toolPath}`);
+  console.log(`checking ${tool}`);
+  const status = run(process.execPath, [toolPath, ...args], ROOT);
+  return status === 0 ? status : fail(`${tool} failed`);
+}
+
+function standardsCheck() {
+  const checks = [
+    ['check-workspace-layout.mjs', ['--root', '.']],
+    ['check-repository-docs-standard.mjs', ['--root', '.']],
+    ['check-app-manifest-standard.mjs', ['--root', '.']],
+    ['check-pnpm-script-standard.mjs', ['--root', '.']],
+    ['check-browser-build-scripts.mjs', ['--root', '.']],
+    ['check-workspace-packages-layout.mjs', ['--root', '.', '--mode', 'enforce']],
+    ['check-workspace-federation-paths.mjs', ['--root', '.']],
+    ['check-app-assets-standard.mjs', ['--root', '.']],
+    ['check-source-config-standard.mjs', ['--root', '.']],
+    ['check-vite-workspace-aliases.mjs', ['--root', '.']],
+    ['check-application-layering.mjs', ['--root', '.']],
+    ['check-topology-deployment-profiles.mjs', ['--root', '.']],
+    ['check-destructive-operation-patterns.mjs', ['--workspace', '.']],
+    ['verify-repo.mjs', ['--root', '.']],
+    ['audit-repository-baseline.mjs', ['--root', '.']],
+  ];
+  for (const [tool, args] of checks) {
+    const status = runSpecCheck(tool, args);
+    if (status !== 0) return status;
+  }
+  const tlsStatus = run(process.execPath, [path.join(ROOT, 'scripts/check-flutter-tls.mjs')], ROOT);
+  return tlsStatus === 0 ? 0 : fail('exact Flutter TLS trust check failed');
+}
+
+function check(flags) {
+  const typecheckStatus = typecheck(flags);
+  if (typecheckStatus !== 0) return typecheckStatus;
+  const clientEnvStatus = run(process.execPath, [
+    path.join(ROOT, 'scripts', 'materialize-client-env.mjs'), '--check',
+  ], ROOT, runtimeEnvironment(flags, 'development'));
+  if (clientEnvStatus !== 0) return clientEnvStatus;
+  return standardsCheck();
+}
+
+function verify(flags) {
+  const checkStatus = check(flags);
+  if (checkStatus !== 0) return checkStatus;
+  const testStatus = test(flags);
+  if (testStatus !== 0) return testStatus;
+  for (const architecture of ['pc', 'h5', 'mini-program']) {
+    const status = build({ ...flags, architecture, 'runtime-target': undefined });
+    if (status !== 0) return status;
+  }
+  return 0;
+}
+
+function containedCleanTarget(relativePath) {
+  const resolved = path.resolve(ROOT, relativePath);
+  const relative = path.relative(ROOT, resolved);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error(`refusing to clean path outside repository: ${relativePath}`);
+  }
+  if (!fs.existsSync(resolved)) return null;
+  if (fs.lstatSync(resolved).isSymbolicLink()) {
+    throw new Error(`refusing to clean symbolic link: ${relativePath}`);
+  }
+  return resolved;
+}
+
+function clean() {
+  for (const relativePath of CLEAN_TARGETS) {
+    const target = containedCleanTarget(relativePath);
+    if (target === null) continue;
+    fs.rmSync(target, { recursive: true });
+    console.log(`removed generated artifacts: ${relativePath}`);
+  }
+  const miniClean = path.join(APPS_ROOT, 'sdkwork-enterprise-admin-mini-program', 'scripts', 'clean.mjs');
+  if (fs.existsSync(miniClean)) {
+    const status = run(process.execPath, [miniClean], ROOT);
+    if (status !== 0) return status;
+  }
+  const session = containedCleanTarget('.sdkwork/tmp/dev-session.json');
+  if (session !== null) {
+    fs.unlinkSync(session);
+    console.log('removed development session registry: .sdkwork/tmp/dev-session.json');
+  }
+  return 0;
+}
+
+function writeSession(session) {
+  fs.mkdirSync(path.dirname(SESSION_FILE), { recursive: true });
+  fs.writeFileSync(SESSION_FILE, `${JSON.stringify(session, null, 2)}\n`, 'utf8');
+}
+
+function readSession() {
+  if (!fs.existsSync(SESSION_FILE)) return null;
+  try {
+    return readJson(SESSION_FILE);
+  } catch {
+    return null;
+  }
+}
+
+function terminate(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGTERM');
+  } catch {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      // The recorded process already exited.
+    }
+  }
+}
+
+function stop() {
+  const session = readSession();
+  if (!session) {
+    console.log('no development session registered');
+    return 0;
+  }
+  for (const child of session.children ?? []) terminate(child.pid);
+  const target = containedCleanTarget('.sdkwork/tmp/dev-session.json');
+  if (target !== null) fs.unlinkSync(target);
+  console.log(`stopped ${(session.children ?? []).length} development process(es)`);
+  return 0;
+}
+
+function dev(flags) {
+  const env = runtimeEnvironment(flags, 'development');
+  const apps = selectedApplications(flags);
+  if (apps.length !== 1) {
+    return fail('dev requires exactly one matching application surface.');
+  }
+  const app = apps[0];
+  if (app.kind === 'mini-program') {
+    const typecheckStatus = runPnpm(['run', 'typecheck'], app.directory, env);
+    if (typecheckStatus !== 0) return typecheckStatus;
+    const status = run(process.execPath, [
+      'scripts/build-runtime.mjs',
+      '--deployment-profile', env.SDKWORK_DEPLOYMENT_PROFILE,
+      '--environment', env.SDKWORK_ENVIRONMENT,
+    ], app.directory, env);
+    if (status === 0) {
+      console.log(`open ${path.relative(ROOT, app.directory)} in WeChat DevTools`);
+    }
+    return status;
+  }
+  if (app.kind === 'flutter') {
+    const platform = app.runtimeTarget === 'flutter-android' ? 'android' : 'ios';
+    const runnerStatus = requireFlutterRunner(app, platform);
+    if (runnerStatus !== 0) return runnerStatus;
+    if (platform === 'ios' && process.platform !== 'darwin') {
+      return fail('iOS Flutter development requires macOS with Xcode.');
+    }
+    const envStatus = runPnpm(['run', 'env:generate'], app.directory, env);
+    if (envStatus !== 0) return envStatus;
+    return runFlutter([
+      'run', '-d', platform,
+      '--dart-define-from-file', `env/sdkwork.${env.SDKWORK_PROFILE_ID}.json`,
+    ], app.directory, env);
+  }
+  if (app.kind !== 'web') return fail(`unsupported development target: ${app.kind}`);
+
+  const existing = readSession();
+  if (existing) {
+    const running = (existing.children ?? []).filter((child) => {
+      try {
+        process.kill(child.pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (running.length > 0) {
+      return fail('a development session is already running; run "pnpm stop" first.');
+    }
+    const stale = containedCleanTarget('.sdkwork/tmp/dev-session.json');
+    if (stale !== null) fs.unlinkSync(stale);
+  }
+
+  const devEnv = {
+    ...process.env,
+    ...env,
+    VITE_SDKWORK_DEPLOYMENT_PROFILE: env.SDKWORK_DEPLOYMENT_PROFILE,
+    VITE_SDKWORK_ENVIRONMENT: env.SDKWORK_ENVIRONMENT,
+    VITE_SDKWORK_PROFILE_ID: env.SDKWORK_PROFILE_ID,
+    VITE_SDKWORK_RUNTIME_TARGET: 'browser',
+    SDKWORK_DEV_API_BASE_URL_OVERRIDE: env.SDKWORK_DEPLOYMENT_PROFILE === 'standalone'
+      ? '/'
+      : process.env.SDKWORK_LOCAL_PLATFORM_API_GATEWAY_HTTP_URL ?? 'http://127.0.0.1:3900',
+  };
+  const invocation = pnpmInvocation([
+    'exec', 'vite', '--host', '127.0.0.1', '--port', String(app.devPort), '--strictPort',
+    '--mode', env.SDKWORK_PROFILE_ID,
+  ]);
+  const child = spawn(invocation.command, invocation.args, {
+    cwd: app.directory,
+    stdio: 'inherit',
+    env: devEnv,
+    detached: process.platform !== 'win32',
+    shell: invocation.shell,
+    windowsHide: true,
+  });
+  const children = [{ pid: child.pid, name: app.name, surface: app.surface, port: app.devPort }];
+  writeSession({ startedAt: new Date().toISOString(), children });
+  child.on('error', (error) => console.error(`[${app.name}] failed to start: ${error.message}`));
+  console.log(`development surface: ${app.surface}:${app.devPort} (${env.SDKWORK_PROFILE_ID})`);
+
+  let stopping = false;
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    for (const item of children) terminate(item.pid);
+    const target = containedCleanTarget('.sdkwork/tmp/dev-session.json');
+    if (target !== null) fs.unlinkSync(target);
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  return 0;
+}
+
+async function main() {
+  const { command, flags } = parseArguments(process.argv.slice(2));
+  switch (command) {
+    case 'dev':
+      process.exitCode = dev(flags);
+      return;
+    case 'stop':
+      process.exitCode = stop();
+      return;
+    case 'build':
+      process.exitCode = build(flags);
+      return;
+    case 'typecheck':
+      process.exitCode = typecheck(flags);
+      return;
+    case 'test':
+      process.exitCode = test(flags);
+      return;
+    case 'check':
+      process.exitCode = check(flags);
+      return;
+    case 'verify':
+      process.exitCode = verify(flags);
+      return;
+    case 'clean':
+      process.exitCode = clean();
+      return;
+    case 'help':
+    case '--help':
+      console.log('Usage: node scripts/sdkwork-command.mjs <dev|stop|build|typecheck|test|check|verify|clean> [--architecture <pc|h5|mini-program|flutter>] [--runtime-target <target>] [--deployment-profile <standalone|cloud>] [--environment <name>]');
+      return;
+    default:
+      process.exitCode = fail(`unknown command "${command}"`);
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  process.exitCode = fail(error instanceof Error ? error.message : String(error));
+}

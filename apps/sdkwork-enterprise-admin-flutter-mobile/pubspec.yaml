@@ -1,0 +1,43 @@
+name: sdkwork_enterprise_admin_flutter_mobile
+description: SDKWork Enterprise Admin Flutter mobile composition root.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+
+workspace:
+  - packages/sdkwork_enterprise_admin_flutter_mobile_core
+  - packages/sdkwork_enterprise_admin_flutter_mobile_commons
+  - packages/sdkwork_enterprise_admin_flutter_mobile_shell
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  file_picker: ^10.3.3
+  flutter_secure_storage: ^9.2.4
+  sdkwork_enterprise_admin_flutter_mobile_commons: ^0.1.0
+  sdkwork_enterprise_admin_flutter_mobile_core: ^0.1.0
+  sdkwork_enterprise_admin_flutter_mobile_shell: ^0.1.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+
+dependency_overrides:
+  sdkwork_common_flutter:
+    path: ../../../sdkwork-sdk-commons/sdkwork-sdk-common-flutter
+  sdkwork_iam_app_sdk:
+    path: ../../../sdkwork-iam/sdks/sdkwork-iam-app-sdk/sdkwork-iam-app-sdk-flutter/generated/server-openapi
+  sdkwork_drive_app_sdk_generated_flutter:
+    path: ../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-flutter/generated/server-openapi
+  drive_uploader_composed:
+    path: ../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-flutter/composed/drive_uploader_composed
+  sdkwork_appbase_flutter:
+    path: ../../../sdkwork-appbase/packages/mobile-flutter/foundation/sdkwork_appbase_flutter

@@ -1,0 +1,4 @@
+{
+  "desc": "SDKWork Enterprise Admin mini program",
+  "rules": [{ "action": "allow", "page": "*" }]
+}

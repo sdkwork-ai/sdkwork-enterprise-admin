@@ -1,0 +1,22 @@
+name: sdkwork_enterprise_admin_flutter_mobile_core
+description: Runtime configuration, session, SDK, route, and host ports for Enterprise Admin Flutter.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+
+resolution: workspace
+
+dependencies:
+  drive_uploader_composed: ^0.1.0
+  flutter:
+    sdk: flutter
+  sdkwork_common_flutter: ^1.0.0
+  sdkwork_drive_app_sdk_generated_flutter: ^0.1.0
+  sdkwork_iam_app_sdk: ^1.0.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

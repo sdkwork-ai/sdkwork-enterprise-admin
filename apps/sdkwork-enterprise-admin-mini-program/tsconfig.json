@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["miniprogram-api-typings", "node"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "types/**/*.d.ts",
+    "packages/*/src/**/*.ts",
+    "packages/*/tests/**/*.ts"
+  ]
+}

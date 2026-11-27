@@ -1,0 +1,12 @@
+{
+  "deploymentProfile": "standalone",
+  "environment": "demo",
+  "profileId": "standalone.demo",
+  "runtimeTarget": "browser",
+  "browserOriginMode": "same-origin",
+  "appApiBaseUrl": "/",
+  "backendApiBaseUrl": "/",
+  "driveAppApiBaseUrl": "/",
+  "appbaseAppApiBaseUrl": "/",
+  "VITE_SDKWORK_API_BASE_URL": "/"
+}

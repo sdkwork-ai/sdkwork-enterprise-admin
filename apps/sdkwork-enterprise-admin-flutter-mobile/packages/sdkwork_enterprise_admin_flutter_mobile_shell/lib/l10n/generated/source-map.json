@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "locales": [
+    "en-US",
+    "zh-CN"
+  ],
+  "sources": [
+    {
+      "file": "lib/src/i18n/en-US/enterprise/admin/auth/login.json",
+      "sha256": "c2b722742af9f11b2beb54cbded6b9a42751825e796949ea0061519958deb9f7"
+    },
+    {
+      "file": "lib/src/i18n/en-US/enterprise/admin/components/components.json",
+      "sha256": "335bf4b6acad374b534760ec6271c4f122ebc40e1846ea581b500b9fca2a675e"
+    },
+    {
+      "file": "lib/src/i18n/en-US/enterprise/admin/files/files.json",
+      "sha256": "694be03eff3d3b09891cdd8f68a618422b9e229482c59f5859a34820ff31ed1e"
+    },
+    {
+      "file": "lib/src/i18n/en-US/enterprise/admin/navigation/navigation.json",
+      "sha256": "d130fe3ddf5c23ca97b9f229d9302a7cc094f48de4948bfbb238f7f5bad9237d"
+    },
+    {
+      "file": "lib/src/i18n/en-US/enterprise/admin/overview/overview.json",
+      "sha256": "8b92f52625634205dc4da69757466627488257f867198f2e7fdd2343bf89c957"
+    },
+    {
+      "file": "lib/src/i18n/en-US/enterprise/admin/states/states.json",
+      "sha256": "2b8931d4fac3575138fc44c0ead4599f1a04b043a518a704177b6ef5951ad0cb"
+    },
+    {
+      "file": "lib/src/i18n/zh-CN/enterprise/admin/auth/login.json",
+      "sha256": "e46e6a4ac765dd8b4a396da7816891c1ce7ae50bb1a3ab7191b9d172bc561198"
+    },
+    {
+      "file": "lib/src/i18n/zh-CN/enterprise/admin/components/components.json",
+      "sha256": "64bfad3819c836611f609054342355d07e28cd02bf0510d2b0ae19890715d847"
+    },
+    {
+      "file": "lib/src/i18n/zh-CN/enterprise/admin/files/files.json",
+      "sha256": "0a1c57f7c98390bd75a2ec1b3a20d2994d43e1f8885ad74c4b2c1dff8b7bf5c5"
+    },
+    {
+      "file": "lib/src/i18n/zh-CN/enterprise/admin/navigation/navigation.json",
+      "sha256": "e80730e1616f84b6964989e366eb3d43ab20636ce235a783ca040942103afc3a"
+    },
+    {
+      "file": "lib/src/i18n/zh-CN/enterprise/admin/overview/overview.json",
+      "sha256": "38c4c8d615212633315a73851e8525580680835a14f51f2b682d2de993b2b8f5"
+    },
+    {
+      "file": "lib/src/i18n/zh-CN/enterprise/admin/states/states.json",
+      "sha256": "d0c78472d418e2911201e2cbb4dc27cbba77c8db771b0f3b55904a8a1c14b6f2"
+    }
+  ]
+}

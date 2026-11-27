@@ -1,0 +1,15 @@
+<view class="page">
+  <view class="brand">{{title}}</view>
+  <view class="card">
+    <view class="label">Profile</view>
+    <view class="value">{{profileId}}</view>
+    <view class="label">Environment</view>
+    <view class="value">{{environment}}</view>
+  </view>
+  <view class="card">
+    <button class="row" data-route-id="app.enterprise.admin.components" bindtap="onNavigate">Components</button>
+    <button class="row" data-route-id="app.enterprise.admin.files" bindtap="onNavigate">Files</button>
+    <button class="secondary" bindtap="onSignOut">Sign out</button>
+  </view>
+  <view wx:if="{{errorText}}" class="error">{{errorText}}</view>
+</view>

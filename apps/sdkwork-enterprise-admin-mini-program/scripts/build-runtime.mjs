@@ -1,0 +1,117 @@
+import * as esbuild from "esbuild";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { values } = parseArgs({
+  args: process.argv.slice(2),
+  options: {
+    "deployment-profile": { type: "string", default: "standalone" },
+    environment: { type: "string", default: "development" },
+  },
+  strict: true,
+});
+const deploymentProfile = values["deployment-profile"];
+const environment = values.environment;
+if (!["standalone", "cloud"].includes(deploymentProfile)) {
+  throw new Error("--deployment-profile must be standalone or cloud.");
+}
+if (!["development", "test", "staging", "demo", "production"].includes(environment)) {
+  throw new Error("--environment must be development, test, staging, demo, or production.");
+}
+const profileId = `${deploymentProfile}.${environment}`;
+const runtimeConfigPath = path.join(appRoot, "config", "mini-program", `runtime-env.${profileId}.json`);
+if (!existsSync(runtimeConfigPath)) {
+  throw new Error(`Missing mini program profile ${runtimeConfigPath}; run client environment materialization first.`);
+}
+const runtimeConfig = JSON.parse(readFileSync(runtimeConfigPath, "utf8").replace(/^\uFEFF/u, ""));
+for (const [key, expected] of Object.entries({
+  SDKWORK_DEPLOYMENT_PROFILE: deploymentProfile,
+  SDKWORK_ENVIRONMENT: environment,
+  SDKWORK_PROFILE_ID: profileId,
+  SDKWORK_RUNTIME_TARGET: "mini-program",
+})) {
+  if (runtimeConfig[key] !== expected) {
+    throw new Error(`${runtimeConfigPath} must declare ${key}=${expected}.`);
+  }
+}
+const accessToken = runtimeConfig.SDKWORK_ACCESS_TOKEN;
+if (typeof accessToken !== "string" || accessToken.split(".").length !== 3) {
+  throw new Error(`${runtimeConfigPath} must contain a three-part SDKWORK_ACCESS_TOKEN.`);
+}
+
+const runtimeDir = path.join(appRoot, "src", "runtime");
+mkdirSync(runtimeDir, { recursive: true });
+const bundlePath = path.join(runtimeDir, "enterprise-admin-app.js");
+await esbuild.build({
+  entryPoints: [path.join(appRoot, "src", "bootstrap", "runtimeBundle.ts")],
+  bundle: true,
+  outfile: bundlePath,
+  platform: "browser",
+  format: "cjs",
+  target: "es2020",
+  legalComments: "none",
+  logLevel: "info",
+});
+
+const projectionEntries = [
+  "src/app.ts",
+  "src/platform/runtimeModule.ts",
+  "src/pages/login/index.ts",
+  "src/pages/overview/index.ts",
+  "src/pages/components/index.ts",
+  "src/pages/files/index.ts",
+].map((entry) => path.join(appRoot, entry));
+await esbuild.build({
+  entryPoints: projectionEntries,
+  bundle: false,
+  outdir: path.join(appRoot, "src"),
+  outbase: path.join(appRoot, "src"),
+  platform: "browser",
+  format: "cjs",
+  target: "es2020",
+  legalComments: "none",
+  logLevel: "info",
+});
+
+const loaded = { exports: {} };
+const factory = new Function("module", "exports", "require", readFileSync(bundlePath, "utf8"));
+factory(loaded, loaded.exports, (specifier) => {
+  throw new Error(`Mini program runtime bundle must be self-contained; received require(${JSON.stringify(specifier)}).`);
+});
+const runtime = loaded.exports;
+const routes = runtime.ENTERPRISE_ADMIN_MP_ROUTES;
+if (!routes || routes.length === 0) {
+  throw new Error("Mini program runtime bundle did not export route contributions.");
+}
+for (const route of routes) {
+  const pageRoot = path.join(appRoot, "src", route.pagePath);
+  for (const suffix of [".ts", ".js", ".wxml", ".wxss"]) {
+    if (!existsSync(`${pageRoot}${suffix}`)) {
+      throw new Error(`Route ${route.pagePath} is missing ${suffix}.`);
+    }
+  }
+}
+
+const appJsonPath = path.join(appRoot, "src", "app.json");
+const appJson = JSON.parse(readFileSync(appJsonPath, "utf8"));
+const nextAppJson = {
+  ...appJson,
+  pages: routes.map((route) => route.pagePath),
+};
+writeFileSync(appJsonPath, `${JSON.stringify(nextAppJson, null, 2)}\n`, "utf8");
+writeFileSync(path.join(runtimeDir, "runtime-env.js"), `module.exports = ${JSON.stringify(runtimeConfig, null, 2)};\n`, "utf8");
+writeFileSync(path.join(runtimeDir, "build-manifest.json"), `${JSON.stringify({
+  appKey: "sdkwork-enterprise-admin-mini-program",
+  deploymentProfile,
+  environment,
+  profileId,
+  runtimeTarget: "mini-program",
+  platform: "MP_WEIXIN",
+  bundle: "src/runtime/enterprise-admin-app.js",
+  pages: nextAppJson.pages,
+}, null, 2)}\n`, "utf8");
+console.log(`Enterprise Admin mini program built: ${profileId} (${routes.length} pages).`);

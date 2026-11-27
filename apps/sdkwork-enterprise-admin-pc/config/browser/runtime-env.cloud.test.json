@@ -1,0 +1,12 @@
+{
+  "deploymentProfile": "cloud",
+  "environment": "test",
+  "profileId": "cloud.test",
+  "runtimeTarget": "browser",
+  "browserOriginMode": "cross-origin",
+  "appApiBaseUrl": "https://api-test.sdkwork.com",
+  "backendApiBaseUrl": "https://api-test.sdkwork.com",
+  "driveAppApiBaseUrl": "https://api-test.sdkwork.com",
+  "appbaseAppApiBaseUrl": "https://api-test.sdkwork.com",
+  "VITE_SDKWORK_API_BASE_URL": "https://api-test.sdkwork.com"
+}

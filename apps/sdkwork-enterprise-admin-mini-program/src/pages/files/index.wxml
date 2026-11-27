@@ -1,0 +1,12 @@
+<view class="page">
+  <view class="brand">{{title}}</view>
+  <view wx:if="{{errorText}}" class="error">{{errorText}}</view>
+  <view class="card">
+    <view class="label">Drive upload</view>
+    <view class="value">{{uploadText}}</view>
+    <button class="primary" loading="{{busy}}" bindtap="onChooseImage">Choose image</button>
+    <button wx:if="{{uploadStatus === 'failed'}}" class="secondary" bindtap="onRetry">Retry</button>
+    <view wx:if="{{nodeId}}" class="reference">{{nodeId}}</view>
+  </view>
+  <button class="row" data-route-id="app.enterprise.admin.overview" bindtap="onNavigate">Back to overview</button>
+</view>

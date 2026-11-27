@@ -1,0 +1,11 @@
+schemaVersion: 1
+kind: sdkwork.docs.index
+repository: sdkwork-enterprise-admin
+canon:
+  prd: docs/product/prd/PRD.md
+  techArchitecture: docs/architecture/tech/TECH_ARCHITECTURE.md
+entries: []
+domains:
+  - name: enterprise
+    path: docs/domains/enterprise/
+    owner: sdkwork-platform

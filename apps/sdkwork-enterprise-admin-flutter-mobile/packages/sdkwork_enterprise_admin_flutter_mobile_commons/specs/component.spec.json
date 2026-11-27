@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "sdkwork_enterprise_admin_flutter_mobile_commons",
+    "displayName": "SDKWork Enterprise Admin Flutter Mobile Commons",
+    "version": "0.1.0",
+    "type": "flutter-package",
+    "root": "apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_commons",
+    "domain": "enterprise",
+    "capability": "commons",
+    "surface": "app",
+    "languages": [
+      "dart",
+      "flutter"
+    ],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": [
+      "pubspec.yaml"
+    ]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and public port inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Reusable module ownership and dependency direction."
+    },
+    {
+      "file": "FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+      "purpose": "Flutter commons placement and package boundaries."
+    },
+    {
+      "file": "APP_FLUTTER_UI_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/APP_FLUTTER_UI_SPEC.md",
+      "purpose": "Domain-neutral Flutter widget rules."
+    },
+    {
+      "file": "FRONTEND_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "purpose": "Frontend package boundaries."
+    },
+    {
+      "file": "FRONTEND_CODE_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
+      "purpose": "Authored widget implementation discipline."
+    },
+    {
+      "file": "UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "purpose": "Shared UI layering."
+    },
+    {
+      "file": "I18N_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/I18N_SPEC.md",
+      "purpose": "User-facing copy and localization boundaries."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical Dart package and identifier naming."
+    },
+    {
+      "file": "DART_CODE_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/DART_CODE_SPEC.md",
+      "purpose": "Strict Dart widget contracts."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Focused package verification."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-commons",
+    "publicExports": [
+      "."
+    ],
+    "providedPorts": [
+      {
+        "name": "enterprise-admin-flutter-theme",
+        "export": "."
+      },
+      {
+        "name": "enterprise-admin-flutter-ui-primitives",
+        "export": "."
+      }
+    ],
+    "requiredPorts": [],
+    "runtimeEntrypoints": [],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [],
+    "permissionComposition": {},
+    "dependencyApiExports": [],
+    "dependencyApiSurfaces": [],
+    "events": [],
+    "configKeys": [
+      "pubspec.yaml"
+    ]
+  },
+  "integration": {
+    "authority": "Global SDKWork specs remain authoritative.",
+    "dependencyPolicy": "Commons contains domain-neutral theme and UI primitives only; it does not construct SDK clients, own session state, or implement business screens.",
+    "sdkPolicy": "No generated SDK, raw HTTP client, or manual auth-header construction is permitted.",
+    "publicApiPolicy": "Only the package-root Dart barrel is public."
+  },
+  "verification": {
+    "commands": [
+      "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-flutter-mobile --strict",
+      "pnpm --dir apps/sdkwork-enterprise-admin-flutter-mobile analyze",
+      "pnpm --dir apps/sdkwork-enterprise-admin-flutter-mobile test"
+    ]
+  },
+  "metadata": {
+    "packageName": "sdkwork_enterprise_admin_flutter_mobile_commons",
+    "publicLibrary": "lib/sdkwork_enterprise_admin_flutter_mobile_commons.dart",
+    "workspaceRoot": "apps/sdkwork-enterprise-admin-flutter-mobile"
+  }
+}

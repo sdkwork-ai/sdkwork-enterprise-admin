@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.integration",
+  "component": "iam",
+  "title": "IAM & Session",
+  "enabled": true,
+  "sdk": {
+    "family": "sdkwork-iam-app-sdk",
+    "apiSurface": "app",
+    "credentialMode": "authenticated-app-api",
+    "package": "sdkwork_iam_app_sdk"
+  },
+  "permissions": [],
+  "config": {
+    "loginMode": "embedded",
+    "sessionPersistence": "secure-storage",
+    "currentSessionValidation": "iam-current-session",
+    "refreshSession": true,
+    "socialLogin": {
+      "enabledProviders": [
+        "apple",
+        "google",
+        "meta",
+        "github",
+        "x",
+        "wechat"
+      ],
+      "providerLabels": {
+        "apple": "Apple",
+        "google": "Google",
+        "meta": "Meta",
+        "github": "GitHub",
+        "x": "X",
+        "wechat": "WeChat"
+      },
+      "redirectUri": "sdkwork://oauth/callback"
+    }
+  },
+  "runtime": {
+    "architecture": "flutter",
+    "mode": "linked",
+    "supported": true,
+    "reason": null
+  }
+}

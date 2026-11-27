@@ -1,0 +1,9 @@
+{
+  "overview.title": "Overview",
+  "overview.welcomeTitle": "Enterprise Admin",
+  "overview.welcomeBody": "Your authenticated mobile foundation is ready.",
+  "overview.sessionTitle": "Session synchronized",
+  "overview.sessionBody": "One session service keeps IAM and Drive credentials aligned.",
+  "overview.routesTitle": "Available surfaces",
+  "overview.logout": "Sign out"
+}

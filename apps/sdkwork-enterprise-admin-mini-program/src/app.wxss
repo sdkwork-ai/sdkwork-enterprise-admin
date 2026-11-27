@@ -1,0 +1,99 @@
+page {
+  min-height: 100%;
+  background: #f6f7fb;
+  color: #18181b;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.page {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: calc(32rpx + env(safe-area-inset-top)) 28rpx calc(40rpx + env(safe-area-inset-bottom));
+}
+
+.brand {
+  margin: 12rpx 0 28rpx;
+  font-size: 44rpx;
+  font-weight: 700;
+}
+
+.card {
+  margin-bottom: 24rpx;
+  padding: 28rpx;
+  border: 1rpx solid #e4e4e7;
+  border-radius: 24rpx;
+  background: #ffffff;
+}
+
+.label {
+  margin-bottom: 8rpx;
+  color: #71717a;
+  font-size: 24rpx;
+}
+
+.value {
+  margin-bottom: 22rpx;
+  font-size: 30rpx;
+  word-break: break-all;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 20rpx;
+  padding: 22rpx;
+  border: 1rpx solid #d4d4d8;
+  border-radius: 16rpx;
+  background: #fafafa;
+}
+
+button {
+  margin: 0 0 18rpx;
+  font-size: 28rpx;
+}
+
+.primary {
+  background: #18181b;
+  color: #ffffff;
+}
+
+.secondary {
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+.row {
+  background: #ffffff;
+  color: #18181b;
+  text-align: left;
+}
+
+.error {
+  margin-bottom: 22rpx;
+  padding: 20rpx;
+  border-radius: 16rpx;
+  background: #fff1f2;
+  color: #be123c;
+  font-size: 26rpx;
+}
+
+.component-row {
+  display: flex;
+  align-items: center;
+  min-height: 72rpx;
+}
+
+.component-dot {
+  width: 14rpx;
+  height: 14rpx;
+  margin-right: 18rpx;
+  border-radius: 50%;
+  background: #16a34a;
+}
+
+.reference {
+  margin-top: 20rpx;
+  color: #3f3f46;
+  font-size: 24rpx;
+  word-break: break-all;
+}

@@ -1,0 +1,296 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const APP_CODE = 'enterprise-admin';
+const EXPECTED_ARCHITECTURES = ['pc', 'h5', 'mini-program', 'flutter'];
+const EXPECTED_COMPONENTS = ['iam', 'appbase', 'drive'];
+const ENVIRONMENTS = ['development', 'test', 'staging', 'demo', 'production'];
+const DEPLOYMENT_PROFILES = ['standalone', 'cloud'];
+const PROFILES = DEPLOYMENT_PROFILES.flatMap((deploymentProfile) =>
+  ENVIRONMENTS.map((environment) => `${deploymentProfile}.${environment}`),
+);
+const ARCHITECTURES = [
+  {
+    id: 'pc',
+    root: 'apps/sdkwork-enterprise-admin-pc',
+    packageName: 'sdkwork-enterprise-admin-pc',
+    entrypoint: 'src/main.tsx',
+    runtimeDirectory: 'config/browser',
+    runtimeFile: (profile) => `runtime-env.${profile}.json`,
+    browser: true,
+  },
+  {
+    id: 'h5',
+    root: 'apps/sdkwork-enterprise-admin-h5',
+    packageName: 'sdkwork-enterprise-admin-h5',
+    entrypoint: 'src/main.tsx',
+    runtimeDirectory: 'config/browser',
+    runtimeFile: (profile) => `runtime-env.${profile}.json`,
+    browser: true,
+  },
+  {
+    id: 'mini-program',
+    root: 'apps/sdkwork-enterprise-admin-mini-program',
+    packageName: 'sdkwork-enterprise-admin-mini-program',
+    entrypoint: 'src/app.ts',
+    runtimeDirectory: 'config/mini-program',
+    runtimeFile: (profile) => `runtime-env.${profile}.json`,
+    browser: false,
+  },
+  {
+    id: 'flutter',
+    root: 'apps/sdkwork-enterprise-admin-flutter-mobile',
+    packageName: 'sdkwork-enterprise-admin-flutter-mobile',
+    entrypoint: 'lib/main.dart',
+    runtimeDirectory: 'env',
+    runtimeFile: (profile) => `sdkwork.${profile}.json`,
+    browser: false,
+  },
+];
+const TYPESCRIPT_PACKAGES = [
+  ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-core', '@sdkwork/enterprise-admin-pc-core', 'pc-react'],
+  ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell', '@sdkwork/enterprise-admin-pc-shell', 'pc-react'],
+  ['apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-commons', '@sdkwork/enterprise-admin-h5-commons', 'h5-react'],
+  ['apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-core', '@sdkwork/enterprise-admin-h5-core', 'h5-react'],
+  ['apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-shell', '@sdkwork/enterprise-admin-h5-shell', 'h5-react'],
+  ['apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-commons', '@sdkwork/enterprise-admin-mp-commons', 'mini-program'],
+  ['apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-core', '@sdkwork/enterprise-admin-mp-core', 'mini-program'],
+  ['apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-host', '@sdkwork/enterprise-admin-mp-host', 'mini-program'],
+  ['apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-shell', '@sdkwork/enterprise-admin-mp-shell', 'mini-program'],
+];
+const FLUTTER_PACKAGES = [
+  'apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_commons',
+  'apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_core',
+  'apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_shell',
+];
+
+function readJson(relativePath) {
+  return JSON.parse(fs.readFileSync(path.join(ROOT, relativePath), 'utf8').replace(/^\uFEFF/u, ''));
+}
+
+function readText(relativePath) {
+  return fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
+}
+
+function assertExists(relativePath) {
+  assert.ok(fs.existsSync(path.join(ROOT, relativePath)), `missing ${relativePath}`);
+}
+
+function containsFile(relativeDirectory, suffix) {
+  return fs.readdirSync(path.join(ROOT, relativeDirectory), { withFileTypes: true })
+    .some((entry) => (
+      entry.isDirectory()
+        ? containsFile(path.join(relativeDirectory, entry.name), suffix)
+        : entry.name.endsWith(suffix)
+    ));
+}
+
+function pubspecName(relativePath) {
+  const match = /^name:\s*([a-z0-9_]+)\s*$/mu.exec(readText(relativePath));
+  assert.ok(match, `missing Dart package name in ${relativePath}`);
+  return match[1];
+}
+
+function profileValue(source, key) {
+  const match = new RegExp(`^${key}=(.*)$`, 'mu').exec(source);
+  return match?.[1]?.trim();
+}
+
+test('repository declares all four SDKWork client architectures', () => {
+  const manifest = readJson('agent.app.config.json');
+  assert.equal(manifest.schemaVersion, 3);
+  assert.equal(manifest.kind, 'agent.app');
+  assert.equal(manifest.app.key, `sdkwork-${APP_CODE}`);
+  assert.equal(manifest.app.appType, 'APP_REACT');
+  assert.deepEqual(manifest.metadata.scaffold.architectures, EXPECTED_ARCHITECTURES);
+  assert.deepEqual(manifest.metadata.scaffold.components, EXPECTED_COMPONENTS);
+  assert.equal(manifest.metadata.deploymentConfig, 'etc/sdkwork.deployment.config.json');
+});
+
+test('every architecture root is a registered workspace with local contracts', () => {
+  const workspace = readText('pnpm-workspace.yaml');
+  assert.match(workspace, /apps\/\*/u);
+  assert.match(workspace, /apps\/\*\/packages\/\*/u);
+  for (const architecture of ARCHITECTURES) {
+    const manifest = readJson(`${architecture.root}/package.json`);
+    assert.equal(manifest.name, architecture.packageName);
+    assert.equal(manifest.private, true);
+    assertExists(`${architecture.root}/AGENTS.md`);
+    assertExists(`${architecture.root}/README.md`);
+    assertExists(`${architecture.root}/specs/README.md`);
+    assertExists(`${architecture.root}/specs/component.spec.json`);
+    assertExists(`${architecture.root}/etc/sdkwork.deployment.config.json`);
+    assertExists(`${architecture.root}/${architecture.entrypoint}`);
+  }
+});
+
+test('TypeScript packages expose standard SDKWork contracts and tests', () => {
+  for (const [packageRoot, name, architecture] of TYPESCRIPT_PACKAGES) {
+    const manifest = readJson(`${packageRoot}/package.json`);
+    const spec = readJson(`${packageRoot}/specs/component.spec.json`);
+    const appRoot = packageRoot.split('/packages/')[0];
+    const appManifest = readJson(`${appRoot}/package.json`);
+    assert.equal(manifest.name, name);
+    assert.equal(manifest.private, true);
+    assert.equal(manifest.type, 'module');
+    assert.equal(manifest.sdkwork.architecture, architecture);
+    assert.ok(manifest.exports['.']);
+    assert.equal(appManifest.dependencies[name], 'workspace:*');
+    assertExists(`${packageRoot}/README.md`);
+    assert.equal(spec.component.name, name);
+    assert.equal(spec.component.root, packageRoot);
+    assert.ok(spec.canonicalSpecs.length > 0);
+    assert.ok(spec.verification.commands.length > 0);
+    assert.ok(fs.readdirSync(path.join(ROOT, packageRoot, 'tests')).some((file) => file.endsWith('.test.mjs')));
+  }
+});
+
+test('PC and H5 cores publish all required public entrypoints', () => {
+  for (const architectureId of ['pc', 'h5']) {
+    const architecture = ARCHITECTURES.find((item) => item.id === architectureId);
+    const core = readJson(`${architecture.root}/packages/sdkwork-enterprise-admin-${architectureId}-core/package.json`);
+    for (const entrypoint of ['.', './sdk', './modules', './host', './session', './composition']) {
+      assert.ok(core.exports[entrypoint], `${architectureId} core missing ${entrypoint}`);
+    }
+  }
+});
+
+test('Flutter packages expose authored library and component contracts', () => {
+  const appManifest = readText('apps/sdkwork-enterprise-admin-flutter-mobile/pubspec.yaml');
+  for (const packageRoot of FLUTTER_PACKAGES) {
+    const name = pubspecName(`${packageRoot}/pubspec.yaml`);
+    const spec = readJson(`${packageRoot}/specs/component.spec.json`);
+    assertExists(`${packageRoot}/README.md`);
+    assertExists(`${packageRoot}/lib/${name}.dart`);
+    assert.equal(spec.component.name, name);
+    assert.equal(spec.component.root, packageRoot);
+    assert.ok(spec.canonicalSpecs.length > 0);
+    assert.ok(spec.verification.commands.length > 0);
+    assert.match(appManifest, new RegExp(`^\\s+${name}:`, 'mu'));
+    assert.ok(containsFile(`${packageRoot}/test`, '_test.dart'), `${packageRoot} has no Dart tests`);
+  }
+});
+
+test('all ten runtime profiles exist for every client root', () => {
+  for (const architecture of ARCHITECTURES) {
+    for (const profile of PROFILES) {
+      const runtime = readJson(`${architecture.root}/${architecture.runtimeDirectory}/${architecture.runtimeFile(profile)}`);
+      assert.equal(
+        architecture.browser ? runtime.profileId : runtime.SDKWORK_PROFILE_ID,
+        profile,
+      );
+      assert.equal(
+        architecture.browser ? runtime.deploymentProfile : runtime.SDKWORK_DEPLOYMENT_PROFILE,
+        profile.split('.')[0],
+      );
+      assert.equal(
+        architecture.browser ? runtime.environment : runtime.SDKWORK_ENVIRONMENT,
+        profile.split('.')[1],
+      );
+      if (architecture.browser) {
+        assert.equal(runtime.runtimeTarget, 'browser');
+        assert.equal(runtime.VITE_SDKWORK_ACCESS_TOKEN, undefined);
+        assert.equal(runtime.SDKWORK_ACCESS_TOKEN, undefined);
+        const materialized = readText(`${architecture.root}/.env.${profile}`);
+        const token = profileValue(materialized, 'SDKWORK_ACCESS_TOKEN');
+        assert.equal(token?.split('.').length, 3);
+        assert.equal(profileValue(materialized, 'VITE_SDKWORK_ACCESS_TOKEN'), undefined);
+      } else {
+        assert.equal(runtime.SDKWORK_ACCESS_TOKEN?.split('.').length, 3);
+      }
+    }
+  }
+});
+
+test('component selection resolves into all app-level configurations', () => {
+  const selection = readJson('specs/components.selected.json');
+  assert.deepEqual(selection.architectures, EXPECTED_ARCHITECTURES);
+  assert.deepEqual(selection.components.map((component) => component.id), EXPECTED_COMPONENTS);
+  for (const architecture of ARCHITECTURES) {
+    for (const component of selection.components) {
+      const config = readJson(`${architecture.root}/config/components/${component.id}.json`);
+      const resolution = component.architectures[architecture.id];
+      assert.equal(config.component, component.id);
+      assert.equal(config.enabled, true);
+      assert.equal(config.runtime.architecture, architecture.id);
+      assert.equal(config.runtime.supported, resolution.supported);
+      assert.equal(config.runtime.mode, resolution.mode);
+      if (resolution.mode === 'linked') {
+        assert.equal(config.sdk.package, resolution.packageName);
+      }
+    }
+  }
+});
+
+test('Drive uploads stay behind the generated SDK uploader boundary on every surface', () => {
+  const adapters = [
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell/src/services/driveUploadService.ts',
+    'apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-core/src/driveUpload.ts',
+    'apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-core/src/driveUpload.ts',
+    'apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_core/lib/src/sdk/drive_attachment_uploader.dart',
+  ];
+  for (const adapter of adapters) {
+    const source = readText(adapter);
+    assert.match(source, /uploadAttachment/u, `${adapter} must delegate to Drive Uploader`);
+    assert.doesNotMatch(source, /\bfetch\s*\(/u);
+    assert.doesNotMatch(source, /Authorization/u);
+    assert.doesNotMatch(source, /presign(?:ed)?Url/u);
+  }
+});
+
+test('browser build commands cover both deployment profiles and five environments', () => {
+  const scripts = readJson('package.json').scripts;
+  for (const architecture of ['pc', 'h5']) {
+    for (const suffix of ['dev', 'test', 'staging', 'demo', 'prod']) {
+      assert.equal(typeof scripts[`build:${architecture}:${suffix}`], 'string');
+      assert.equal(typeof scripts[`build:${architecture}:${suffix}:cloud`], 'string');
+    }
+  }
+});
+
+test('Flutter TLS bootstrap and generated environment contracts remain explicit', () => {
+  const main = readText('apps/sdkwork-enterprise-admin-flutter-mobile/lib/main.dart');
+  assert.ok(main.indexOf('SdkworkTlsTrust.installForApp()') < main.indexOf('WidgetsFlutterBinding.ensureInitialized()'));
+  assert.ok(main.indexOf('WidgetsFlutterBinding.ensureInitialized()') < main.indexOf('runApp('));
+  const runtime = readText('apps/sdkwork-enterprise-admin-flutter-mobile/lib/bootstrap/runtime.dart');
+  assert.match(runtime, /AppEnvConfig\.applicationPublicHttpUrl/u);
+  assert.match(runtime, /AppEnvConfig\.accessToken/u);
+  assert.doesNotMatch(runtime, /String\.fromEnvironment/u);
+});
+
+test('standard root command surface is complete', () => {
+  const manifest = readJson('package.json');
+  for (const script of [
+    'dev',
+    'dev:standalone',
+    'dev:cloud',
+    'stop',
+    'build',
+    'test',
+    'check',
+    'verify',
+    'clean',
+    'api:assembly:materialize',
+    'api:assembly:validate',
+  ]) {
+    assert.equal(typeof manifest.scripts[script], 'string', `missing script ${script}`);
+  }
+  assert.equal(manifest.scripts.dev, 'pnpm dev:standalone');
+});
+
+test('Canon documentation exists', () => {
+  for (const relativePath of [
+    'docs/README.md',
+    'docs/product/prd/PRD.md',
+    'docs/architecture/tech/TECH_ARCHITECTURE.md',
+    'docs/INDEX.yaml',
+    'docs/components/README.md',
+    'specs/component.spec.json',
+  ]) {
+    assertExists(relativePath);
+  }
+});

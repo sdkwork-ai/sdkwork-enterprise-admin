@@ -1,0 +1,10 @@
+<view class="page login-page">
+  <view class="brand">{{title}}</view>
+  <view wx:if="{{errorText}}" class="error">{{errorText}}</view>
+  <view class="card">
+    <input class="input" value="{{account}}" bindinput="onAccountInput" placeholder="Account" />
+    <input class="input" type="password" value="{{password}}" bindinput="onPasswordInput" placeholder="Password" />
+    <button class="primary" loading="{{busy}}" bindtap="onLogin">Sign in</button>
+    <button class="secondary" loading="{{busy}}" bindtap="onWechatLogin">Sign in with WeChat</button>
+  </view>
+</view>

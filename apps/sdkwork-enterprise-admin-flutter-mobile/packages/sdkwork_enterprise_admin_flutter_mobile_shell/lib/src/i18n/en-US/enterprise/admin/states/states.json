@@ -1,0 +1,19 @@
+{
+  "states.loadingTitle": "Loading",
+  "states.loadingBody": "Restoring your secure session…",
+  "states.emptyTitle": "Nothing here",
+  "states.emptyBody": "There is no content to display.",
+  "states.errorTitle": "Something went wrong",
+  "states.errorBody": "The operation could not be completed.",
+  "states.retry": "Retry",
+  "states.home": "Home",
+  "states.reference": "Reference",
+  "states.boundaryTitle": "Application error",
+  "states.boundaryBody": "The screen could not be rendered. Retry to rebuild the application.",
+  "states.permissionTitle": "Permission required",
+  "states.permissionBody": "Grant the required permission and retry.",
+  "states.offlineTitle": "You are offline",
+  "states.offlineBody": "Check your connection and retry.",
+  "states.unknownTitle": "Unexpected error",
+  "states.unknownBody": "An unexpected error occurred. Retry later."
+}

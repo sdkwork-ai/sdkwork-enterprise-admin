@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.scaffold.instance",
+  "generator": "sdkwork-scaffold",
+  "generatorVersion": "1.5.0",
+  "generatedAt": "2026-11-27T15:39:35.920Z",
+  "application": {
+    "code": "enterprise-admin",
+    "name": "SDKWork Enterprise Admin",
+    "owner": "sdkwork-platform",
+    "domain": "enterprise",
+    "appType": "APP_REACT",
+    "architectures": [
+      "pc"
+    ],
+    "surfaces": [
+      "pc"
+    ],
+    "components": [
+      "iam",
+      "appbase",
+      "drive"
+    ],
+    "componentMode": "linked"
+  }
+}

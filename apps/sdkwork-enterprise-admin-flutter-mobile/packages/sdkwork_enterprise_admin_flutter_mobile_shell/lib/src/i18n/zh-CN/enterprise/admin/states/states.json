@@ -1,0 +1,19 @@
+{
+  "states.loadingTitle": "加载中",
+  "states.loadingBody": "正在恢复安全会话…",
+  "states.emptyTitle": "暂无内容",
+  "states.emptyBody": "当前没有可显示的内容。",
+  "states.errorTitle": "发生错误",
+  "states.errorBody": "操作未能完成。",
+  "states.retry": "重试",
+  "states.home": "首页",
+  "states.reference": "引用",
+  "states.boundaryTitle": "应用错误",
+  "states.boundaryBody": "页面无法渲染，请重试以重建应用。",
+  "states.permissionTitle": "需要权限",
+  "states.permissionBody": "请授予所需权限后重试。",
+  "states.offlineTitle": "当前离线",
+  "states.offlineBody": "请检查网络连接后重试。",
+  "states.unknownTitle": "意外错误",
+  "states.unknownBody": "发生意外错误，请稍后重试。"
+}

@@ -1,0 +1,12 @@
+{
+  "components.title": "组件",
+  "components.subtitle": "已选用的 SDKWork 基础能力及其职责边界。",
+  "components.iamTitle": "IAM 与会话",
+  "components.iamBody": "生成的应用 SDK、密码登录、安全恢复与刷新。",
+  "components.driveTitle": "Drive Uploader",
+  "components.driveBody": "组合式附件上传，负责预签名、分片、进度与重试。",
+  "components.appbaseTitle": "Appbase",
+  "components.appbaseBody": "基础选择器与本地化错误恢复界面。",
+  "components.commonsTitle": "Commons",
+  "components.commonsBody": "Material 主题、全宽卡片与可复用状态视图。"
+}

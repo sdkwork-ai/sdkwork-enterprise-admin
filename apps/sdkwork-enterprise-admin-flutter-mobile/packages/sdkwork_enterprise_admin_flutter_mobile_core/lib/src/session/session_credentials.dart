@@ -1,0 +1,224 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+/// Private session snapshot persisted only through secure storage.
+///
+/// This is an application-domain normalization of generated response data, not
+/// a copied wire DTO. Tokens are redacted from [toString]. Token claims are used
+/// only for coherence checks; IAM current-session validation remains the trust
+/// boundary for restored sessions.
+@immutable
+class SessionCredentials {
+  const SessionCredentials._({
+    required this.accessToken,
+    required this.authToken,
+    required this.tenantId,
+    required this.userId,
+    required this.organizationId,
+    required this.loginScope,
+    required this.sessionId,
+    this.refreshToken,
+  });
+
+  /// Validates a normalized application-domain session snapshot.
+  factory SessionCredentials.normalized({
+    required String accessToken,
+    required String authToken,
+    required String tenantId,
+    required String userId,
+    required String organizationId,
+    required String loginScope,
+    required String sessionId,
+    String? refreshToken,
+  }) {
+    final String? normalizedAccessToken = _string(accessToken);
+    final String? normalizedAuthToken = _string(authToken);
+    final String? normalizedTenantId = _string(tenantId);
+    final String? normalizedUserId = _string(userId);
+    final String? normalizedOrganizationId = _string(organizationId);
+    final String? normalizedLoginScope = _string(loginScope);
+    final String? normalizedSessionId = _string(sessionId);
+    if (normalizedAccessToken == null ||
+        normalizedAuthToken == null ||
+        normalizedTenantId == null ||
+        normalizedUserId == null ||
+        normalizedOrganizationId == null ||
+        normalizedLoginScope == null ||
+        normalizedSessionId == null) {
+      throw const FormatException('Session snapshot is incomplete.');
+    }
+    _validateLoginScope(
+      loginScope: normalizedLoginScope,
+      organizationId: normalizedOrganizationId,
+    );
+    final SessionCredentials credentials = SessionCredentials._(
+      accessToken: normalizedAccessToken,
+      authToken: normalizedAuthToken,
+      tenantId: normalizedTenantId,
+      userId: normalizedUserId,
+      organizationId: normalizedOrganizationId,
+      loginScope: normalizedLoginScope,
+      sessionId: normalizedSessionId,
+      refreshToken: _string(refreshToken),
+    );
+    credentials._validateTokenCoherence();
+    return credentials;
+  }
+
+  /// Restores a session from its secure-storage JSON record.
+  factory SessionCredentials.fromJson(String source) {
+    final Object? decoded = jsonDecode(source);
+    if (decoded is! Map<String, Object?>) {
+      throw const FormatException('Session record must be an object.');
+    }
+    final String? accessToken = _string(decoded['accessToken']);
+    final String? authToken = _string(decoded['authToken']);
+    final String? userId = _string(decoded['userId']);
+    final String? tenantId = _string(decoded['tenantId']);
+    final String? organizationId = _string(decoded['organizationId']);
+    final String? loginScope = _string(decoded['loginScope']);
+    final String? sessionId = _string(decoded['sessionId']);
+    if (accessToken == null ||
+        authToken == null ||
+        userId == null ||
+        tenantId == null ||
+        organizationId == null ||
+        loginScope == null ||
+        sessionId == null) {
+      throw const FormatException('Session record is incomplete.');
+    }
+    return SessionCredentials.normalized(
+      accessToken: accessToken,
+      authToken: authToken,
+      userId: userId,
+      tenantId: tenantId,
+      organizationId: organizationId,
+      loginScope: loginScope,
+      sessionId: sessionId,
+      refreshToken: _string(decoded['refreshToken']),
+    );
+  }
+
+  /// Session access token used by IAM and Drive protected calls.
+  final String accessToken;
+
+  /// Session authorization token used by IAM and Drive.
+  final String authToken;
+
+  /// Tenant identity validated by IAM.
+  final String tenantId;
+
+  /// User identity validated by IAM.
+  final String userId;
+
+  /// Explicit IAM organization context; "0" denotes personal login.
+  final String organizationId;
+
+  /// IAM login scope: TENANT or ORGANIZATION.
+  final String loginScope;
+
+  /// IAM session identifier used for token/context coherence checks.
+  final String sessionId;
+
+  /// Private refresh token; never exposed to widgets.
+  final String? refreshToken;
+
+  /// Serializes private values for the secure-storage adapter only.
+  String toJson() => jsonEncode(<String, Object?>{
+    'accessToken': accessToken,
+    'authToken': authToken,
+    'tenantId': tenantId,
+    'userId': userId,
+    'organizationId': organizationId,
+    'loginScope': loginScope,
+    'sessionId': sessionId,
+    'refreshToken': refreshToken,
+  });
+
+  static String? _string(Object? value) {
+    if (value is! String) return null;
+    final String normalized = value.trim();
+    return normalized.isEmpty ? null : normalized;
+  }
+
+  static void _validateLoginScope({
+    required String loginScope,
+    required String organizationId,
+  }) {
+    if (loginScope == 'TENANT') {
+      if (organizationId != '0') {
+        throw const FormatException(
+          'TENANT sessions require the personal organization sentinel "0".',
+        );
+      }
+      return;
+    }
+    if (loginScope == 'ORGANIZATION' &&
+        organizationId.isNotEmpty &&
+        organizationId != '0') {
+      return;
+    }
+    throw const FormatException('Session login scope is invalid.');
+  }
+
+  void _validateTokenCoherence() {
+    final Map<String, Object?> authClaims = _decodeClaims(authToken);
+    final Map<String, Object?> accessClaims = _decodeClaims(accessToken);
+    final Map<String, String> expected = <String, String>{
+      'tenant_id': tenantId,
+      'organization_id': organizationId,
+      'login_scope': loginScope,
+      'user_id': userId,
+      'session_id': sessionId,
+    };
+    for (final MapEntry<String, String> claim in expected.entries) {
+      if (authClaims[claim.key] != claim.value ||
+          accessClaims[claim.key] != claim.value) {
+        throw const FormatException(
+          'Session tokens and AppContext identity claims disagree.',
+        );
+      }
+    }
+    const List<String> sharedScopeClaims = <String>[
+      'app_id',
+      'environment',
+      'deployment_profile',
+      'runtime_target',
+      'profile_id',
+    ];
+    for (final String key in sharedScopeClaims) {
+      final Object? authValue = authClaims[key];
+      final Object? accessValue = accessClaims[key];
+      if (authValue != null &&
+          accessValue != null &&
+          authValue != accessValue) {
+        throw const FormatException(
+          'Session token application scope claims disagree.',
+        );
+      }
+    }
+  }
+
+  static Map<String, Object?> _decodeClaims(String token) {
+    final List<String> parts = token.split('.');
+    if (parts.length != 3) {
+      throw const FormatException('Session tokens must be compact JWTs.');
+    }
+    final String normalized = parts[1].replaceAll('=', '');
+    final String padded = normalized.padRight(
+      ((normalized.length + 3) ~/ 4) * 4,
+      '=',
+    );
+    final Object? decoded = jsonDecode(utf8.decode(base64Url.decode(padded)));
+    if (decoded is! Map<String, Object?>) {
+      throw const FormatException('Session token claims must be an object.');
+    }
+    return decoded;
+  }
+
+  @override
+  String toString() =>
+      'SessionCredentials(userId: $userId, tenantId: $tenantId, '
+      'organizationId: $organizationId, tokens: <redacted>)';
+}

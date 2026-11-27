@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "sdkwork-enterprise-admin-mini-program",
+    "displayName": "SDKWork Enterprise Admin Mini Program",
+    "version": "0.1.0",
+    "type": "mini-program-app",
+    "root": "apps/sdkwork-enterprise-admin-mini-program",
+    "domain": "enterprise",
+    "capability": "enterprise-admin",
+    "surface": "app",
+    "languages": [
+      "typescript",
+      "wxml",
+      "wxss"
+    ],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": [
+      "package.json",
+      "agent.app.config.json",
+      "project.config.json",
+      "src/app.json"
+    ]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "APPLICATION_SPEC.md",
+      "path": "../../../sdkwork-specs/APPLICATION_SPEC.md",
+      "purpose": "Application composition boundaries."
+    },
+    {
+      "file": "APP_MANIFEST_SPEC.md",
+      "path": "../../../sdkwork-specs/APP_MANIFEST_SPEC.md",
+      "purpose": "App Standard v3 identity and release declaration."
+    },
+    {
+      "file": "APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md",
+      "path": "../../../sdkwork-specs/APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md",
+      "purpose": "Cross-client root, package, route, and dependency direction."
+    },
+    {
+      "file": "MINI_PROGRAM_APP_ARCHITECTURE_SPEC.md",
+      "path": "../../../sdkwork-specs/MINI_PROGRAM_APP_ARCHITECTURE_SPEC.md",
+      "purpose": "Native mini program root architecture and host boundary."
+    },
+    {
+      "file": "APP_MINI_PROGRAM_UI_SPEC.md",
+      "path": "../../../sdkwork-specs/APP_MINI_PROGRAM_UI_SPEC.md",
+      "purpose": "Mini program package, route, service, and interaction rules."
+    },
+    {
+      "file": "FRONTEND_SPEC.md",
+      "path": "../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "purpose": "Frontend package and composition rules."
+    },
+    {
+      "file": "UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "purpose": "UI layering and injected service boundaries."
+    },
+    {
+      "file": "APP_COMPOSITION_SPEC.md",
+      "path": "../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
+      "purpose": "Runtime composition and dependency injection."
+    },
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contracts and public port inventory."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure and build integrity."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical application and package naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript and public package exports."
+    },
+    {
+      "file": "CONFIG_SPEC.md",
+      "path": "../../../sdkwork-specs/CONFIG_SPEC.md",
+      "purpose": "Typed runtime and component configuration."
+    },
+    {
+      "file": "SOURCE_CONFIG_SPEC.md",
+      "path": "../../../sdkwork-specs/SOURCE_CONFIG_SPEC.md",
+      "purpose": "Source configuration and deployment descriptor ownership."
+    },
+    {
+      "file": "ENVIRONMENT_SPEC.md",
+      "path": "../../../sdkwork-specs/ENVIRONMENT_SPEC.md",
+      "purpose": "Native WeChat runtime profile format and identity."
+    },
+    {
+      "file": "DEPLOYMENT_SPEC.md",
+      "path": "../../../sdkwork-specs/DEPLOYMENT_SPEC.md",
+      "purpose": "Client deployment profiles and artifact boundaries."
+    },
+    {
+      "file": "APP_ACCESS_TOKEN_SPEC.md",
+      "path": "../../../sdkwork-specs/APP_ACCESS_TOKEN_SPEC.md",
+      "purpose": "Public application access-token bootstrap contract."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Generated SDK consumption and shared token propagation."
+    },
+    {
+      "file": "IAM_LOGIN_INTEGRATION_SPEC.md",
+      "path": "../../../sdkwork-specs/IAM_LOGIN_INTEGRATION_SPEC.md",
+      "purpose": "IAM-owned login, session, and centralized token state."
+    },
+    {
+      "file": "APP_PERMISSION_COMPOSITION_SPEC.md",
+      "path": "../../../sdkwork-specs/APP_PERMISSION_COMPOSITION_SPEC.md",
+      "purpose": "Module-catalog permission inheritance."
+    },
+    {
+      "file": "DRIVE_SPEC.md",
+      "path": "../../../sdkwork-specs/DRIVE_SPEC.md",
+      "purpose": "Drive uploader delegation and ownership boundaries."
+    },
+    {
+      "file": "SECURITY_SPEC.md",
+      "path": "../../../sdkwork-specs/SECURITY_SPEC.md",
+      "purpose": "Token handling and native security boundaries."
+    },
+    {
+      "file": "PRIVACY_SPEC.md",
+      "path": "../../../sdkwork-specs/PRIVACY_SPEC.md",
+      "purpose": "Session and user-data handling."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Mini program architecture, UI, and Drive verification."
+    }
+  ],
+  "contracts": {
+    "layerRole": "runtime-composition",
+    "publicExports": [
+      "."
+    ],
+    "providedPorts": [
+      {
+        "name": "enterprise-admin-mini-program-application",
+        "export": "."
+      }
+    ],
+    "requiredPorts": [
+      {
+        "name": "enterprise-admin-mp-core",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-mp-core"
+      },
+      {
+        "name": "enterprise-admin-mp-shell",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-mp-shell"
+      },
+      {
+        "name": "enterprise-admin-mp-host",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-mp-host"
+      },
+      {
+        "name": "mini-program-appbase-runtime",
+        "export": ".",
+        "provider": "@sdkwork/appbase-mini-program"
+      }
+    ],
+    "runtimeEntrypoints": [
+      "src/app.ts",
+      "src/bootstrap/runtime.ts",
+      "package.json#scripts.dev",
+      "package.json#scripts.build"
+    ],
+    "routeManifest": null,
+    "routeRegistry": "packages/sdkwork-enterprise-admin-mp-core/src/routes.ts",
+    "packageCount": 4,
+    "sdkClients": [],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-iam-app-sdk",
+        "permissionModuleId": "iam-kernel",
+        "surface": "app-api",
+        "credentialMode": "authenticated-app-api",
+        "packageName": "@sdkwork/iam-app-sdk",
+        "architecture": "mini-program"
+      },
+      {
+        "workspace": "sdkwork-drive-app-sdk",
+        "permissionModuleId": "drive",
+        "surface": "app-api",
+        "credentialMode": "authenticated-app-api",
+        "packageName": "@sdkwork/drive-app-sdk",
+        "architecture": "mini-program"
+      }
+    ],
+    "permissionComposition": {
+      "inheritanceMode": "module-catalog-with-overrides",
+      "moduleCatalogRefs": [
+        {
+          "moduleId": "iam-kernel",
+          "manifestRef": "../../../sdkwork-iam/iam/modules/iam-kernel/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "drive",
+          "manifestRef": "../../../sdkwork-iam/iam/modules/drive/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        }
+      ],
+      "bootstrapAccessTokenScope": {
+        "inheritFrom": "agent.app.config.json#backend.accessTokenPermissionScope",
+        "supplement": [],
+        "overrideReplace": false
+      },
+      "routePermissionHints": {
+        "inheritFromOpenApi": true,
+        "inheritFromModuleManifests": true,
+        "overrides": []
+      },
+      "consumerPolicy": {
+        "forbidLocalPermissionCatalogForDependencyDomains": true,
+        "allowExplicitOverridesOnly": true,
+        "allowFrontendHintsWithoutServerDuplication": true
+      }
+    },
+    "dependencyApiExports": [],
+    "dependencyApiSurfaces": [
+      {
+        "dependencyWorkspace": "sdkwork-iam-app-sdk",
+        "sdkFamily": "sdkwork-iam-app-sdk",
+        "apiAuthority": "sdkwork-iam-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/iam-app-sdk",
+        "requiredBaseUrlKey": "SDKWORK_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "packages/sdkwork-enterprise-admin-mp-core/src/sdk/clients.ts",
+          "packages/sdkwork-enterprise-admin-mp-core/src/session/session.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-drive-app-sdk",
+        "sdkFamily": "sdkwork-drive-app-sdk",
+        "apiAuthority": "sdkwork-drive-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/drive-app-sdk",
+        "requiredBaseUrlKey": "SDKWORK_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "packages/sdkwork-enterprise-admin-mp-core/src/sdk/clients.ts",
+          "packages/sdkwork-enterprise-admin-mp-core/src/driveUpload.ts",
+          "packages/sdkwork-enterprise-admin-mp-shell/src/services/driveUploadService.ts"
+        ]
+      }
+    ],
+    "events": [],
+    "configKeys": [
+      "agent.app.config.json",
+      "config/components/iam.json",
+      "config/components/appbase.json",
+      "config/components/drive.json",
+      "config/mini-program/runtime-env.<profileId>.json",
+      "etc/sdkwork.deployment.config.json",
+      "project.config.json",
+      "src/app.json",
+      "scripts/build-runtime.mjs"
+    ]
+  },
+  "integration": {
+    "authority": "Global SDKWork specs remain authoritative; local mini program contracts may narrow but not weaken them.",
+    "dependencyPolicy": "The root composes public package ports. Core owns SDK construction and framework-neutral contracts; shell consumes injected ports; host owns all wx.* access.",
+    "sdkPolicy": "IAM and Drive receive one shared TokenManager. UI and services never create raw HTTP clients or manual auth headers.",
+    "sessionPolicy": "Session commits persist normalized state before in-memory and TokenManager updates. Restore normalizes cached WeChat storage and fails closed to the public application token; no network current-session validation is claimed.",
+    "uploadPolicy": "Shell attribution delegates only to client.uploader.uploadAttachment. No app-local presign, object-key, provider-session, upload-part, or provider SDK implementation is permitted.",
+    "hostPolicy": "Native pages are thin projections. Only @sdkwork/enterprise-admin-mp-host may access wx.*.",
+    "configurationPolicy": "All ten source profiles are indexed by the component deployment descriptor. The build selects one profile and emits generated runtime and projection artifacts; generated output is never hand-edited."
+  },
+  "verification": {
+    "commands": [
+      "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-mini-program",
+      "node ../sdkwork-specs/tools/check-source-config-standard.mjs --root apps/sdkwork-enterprise-admin-mini-program --enforce-profile-identity",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program typecheck",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program test",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program build"
+    ]
+  },
+  "metadata": {
+    "standardVersion": "2026-11-28"
+  }
+}

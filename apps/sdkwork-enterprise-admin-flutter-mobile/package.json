@@ -1,0 +1,28 @@
+{
+  "name": "sdkwork-enterprise-admin-flutter-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tooling metadata only; Flutter pubspec owns Dart dependencies.",
+  "scripts": {
+    "i18n:generate": "node scripts/generate-i18n.mjs",
+    "i18n:check": "node scripts/generate-i18n.mjs --check",
+    "env:generate": "node scripts/build-runtime.mjs",
+    "env:check": "node scripts/build-runtime.mjs --check",
+    "tls:check": "node ../../scripts/check-flutter-tls.mjs",
+    "build": "node scripts/build-runtime.mjs",
+    "analyze": "node scripts/build-runtime.mjs && flutter analyze",
+    "test": "node scripts/build-runtime.mjs && flutter test test packages/sdkwork_enterprise_admin_flutter_mobile_commons/test packages/sdkwork_enterprise_admin_flutter_mobile_core/test packages/sdkwork_enterprise_admin_flutter_mobile_shell/test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sdkwork": {
+    "kind": "flutter",
+    "surface": "flutter-mobile",
+    "architecture": "flutter",
+    "componentType": "flutter-app",
+    "runtimeTarget": "flutter-android",
+    "architectureSpec": "FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md"
+  }
+}

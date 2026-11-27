@@ -1,0 +1,48 @@
+import 'package:flutter/foundation.dart';
+import 'package:sdkwork_enterprise_admin_flutter_mobile_core/sdkwork_enterprise_admin_flutter_mobile_core.dart';
+
+/// Presentation state for the password-login form.
+class LoginController extends ChangeNotifier {
+  LoginController(this._session);
+
+  final EnterpriseAdminSessionService _session;
+  bool _busy = false;
+  SessionFailure? _failure;
+
+  /// Whether a login request is in flight.
+  bool get busy => _busy;
+
+  /// Sanitized failure mapped to localized copy by the page.
+  SessionFailure? get failure => _failure;
+
+  /// Submits credentials through the one application session service.
+  Future<bool> login({
+    required String account,
+    required String password,
+  }) async {
+    if (_busy) return false;
+    _busy = true;
+    _failure = null;
+    notifyListeners();
+    try {
+      await _session.login(account: account, password: password);
+      return true;
+    } on SessionFailure catch (failure) {
+      _failure = failure;
+      return false;
+    } catch (_) {
+      _failure = SessionFailure.unknown;
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Clears stale validation feedback before a new submission.
+  void clearFailure() {
+    if (_failure == null) return;
+    _failure = null;
+    notifyListeners();
+  }
+}

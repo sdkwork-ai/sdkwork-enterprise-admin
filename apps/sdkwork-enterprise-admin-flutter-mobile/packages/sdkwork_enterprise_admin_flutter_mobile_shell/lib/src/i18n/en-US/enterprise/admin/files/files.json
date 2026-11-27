@@ -1,0 +1,23 @@
+{
+  "files.title": "Files",
+  "files.subtitle": "Select a file; Drive Uploader owns the transfer protocol.",
+  "files.choose": "Choose attachment",
+  "files.chooseAnother": "Choose another",
+  "files.uploading": "Uploading…",
+  "files.progress": "{progress}% uploaded",
+  "files.readyTitle": "Ready to upload",
+  "files.successTitle": "Upload complete",
+  "files.successBody": "Drive reference: {uri}",
+  "files.permissionTitle": "Permission required",
+  "files.permissionBody": "Allow file access or Drive upload permission, then retry.",
+  "files.offlineTitle": "You are offline",
+  "files.offlineBody": "Reconnect and retry the attachment upload.",
+  "files.rejectedTitle": "File not accepted",
+  "files.rejectedBody": "Choose a non-empty file no larger than 50 MiB with a supported type.",
+  "files.unknownTitle": "Upload failed",
+  "files.unknownBody": "The upload could not be completed. Retry later.",
+  "files.retry": "Retry",
+  "files.cancel": "Cancel",
+  "files.emptyTitle": "No attachment selected",
+  "files.emptyBody": "Choose a file to upload through Drive."
+}

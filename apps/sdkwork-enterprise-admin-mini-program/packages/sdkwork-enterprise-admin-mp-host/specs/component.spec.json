@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-mp-host",
+    "displayName": "SDKWork Enterprise Admin Mini Program Host",
+    "version": "0.1.0",
+    "type": "mini-program-package",
+    "root": "apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-host",
+    "domain": "enterprise",
+    "capability": "host",
+    "surface": "app",
+    "languages": [
+      "typescript"
+    ],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": [
+      "package.json"
+    ]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and public port inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md",
+      "purpose": "Cross-client host package taxonomy."
+    },
+    {
+      "file": "MINI_PROGRAM_APP_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MINI_PROGRAM_APP_ARCHITECTURE_SPEC.md",
+      "purpose": "Native platform host and adapter boundary."
+    },
+    {
+      "file": "APP_MINI_PROGRAM_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_MINI_PROGRAM_UI_SPEC.md",
+      "purpose": "Typed host capabilities and platform-global isolation."
+    },
+    {
+      "file": "FRONTEND_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "purpose": "Frontend host package boundaries."
+    },
+    {
+      "file": "UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "purpose": "Host adapter and UI layering."
+    },
+    {
+      "file": "APP_COMPOSITION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
+      "purpose": "Host port injection into runtime composition."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Platform fetch adaptation for generated SDK transports."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript adapter contracts."
+    },
+    {
+      "file": "SECURITY_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SECURITY_SPEC.md",
+      "purpose": "Platform storage and credential handling boundaries."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Host adapter and platform-boundary verification."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-host",
+    "publicExports": [
+      ".",
+      "./weixin",
+      "./weixin/fetch",
+      "./weixin/storage",
+      "./weixin/media",
+      "./weixin/navigation"
+    ],
+    "providedPorts": [
+      {
+        "name": "enterprise-admin-mp-weixin-host",
+        "export": "."
+      },
+      {
+        "name": "enterprise-admin-mp-weixin-adapters",
+        "export": "./weixin"
+      },
+      {
+        "name": "enterprise-admin-mp-weixin-fetch",
+        "export": "./weixin/fetch"
+      },
+      {
+        "name": "enterprise-admin-mp-weixin-storage",
+        "export": "./weixin/storage"
+      },
+      {
+        "name": "enterprise-admin-mp-weixin-media",
+        "export": "./weixin/media"
+      },
+      {
+        "name": "enterprise-admin-mp-weixin-navigation",
+        "export": "./weixin/navigation"
+      }
+    ],
+    "requiredPorts": [
+      {
+        "name": "enterprise-admin-mp-core-host-contracts",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-mp-core"
+      }
+    ],
+    "runtimeEntrypoints": [
+      "src/weixin/fetch.ts",
+      "src/weixin/storage.ts",
+      "src/weixin/media.ts",
+      "src/weixin/navigation.ts"
+    ],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [],
+    "dependencyApiExports": [],
+    "dependencyApiSurfaces": [],
+    "events": [],
+    "configKeys": [
+      "package.json#sdkwork"
+    ]
+  },
+  "integration": {
+    "authority": "Global SDKWork specs remain authoritative.",
+    "dependencyPolicy": "Host adapters implement core's storage, media, navigation, and WeChat-code interfaces. Feature packages depend on those interfaces, never on platform globals.",
+    "sdkPolicy": "The fetch adapter translates wx.request for generated SDK transports; it does not construct business SDK clients, assemble business authorization, or expose raw HTTP helpers to features.",
+    "hostPolicy": "This is the only authored package permitted to access wx.*. It owns no login/session orchestration, upload lifecycle, presign, object-key, provider-session, or business route behavior.",
+    "storagePolicy": "WeChat storage is exposed through MpSessionStorage. This contract does not claim encryption or a stronger native secure-storage facility than the adapter implements."
+  },
+  "verification": {
+    "commands": [
+      "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-mini-program",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-host typecheck",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-host test"
+    ]
+  },
+  "metadata": {
+    "standardVersion": "2026-11-28"
+  }
+}
