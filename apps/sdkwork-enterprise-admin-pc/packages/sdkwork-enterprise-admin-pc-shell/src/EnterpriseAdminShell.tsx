@@ -7,7 +7,7 @@ import {
 } from '@sdkwork/enterprise-admin-pc-core';
 import { CommandPalette } from './components/CommandPalette.js';
 import { ConsoleIcon } from './components/ConsoleIcon.js';
-import type { ConsoleThemeMode } from '../hooks/useConsoleTheme.js';
+import type { ConsoleThemeMode } from './hooks/useConsoleTheme.js';
 import { shellCommonZhCn } from './i18n/zh-CN/shell/common.js';
 
 interface EnterpriseAdminShellProps {
@@ -68,7 +68,6 @@ export function EnterpriseAdminShell({
 
   return (
     <div className={`ea-app${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}>
-      <a className="ea-skip-link" href="#main-content">{shellCommonZhCn.skipToContent}</a>
       {mobileOpen ? <button className="ea-sidebar-backdrop" type="button" aria-label="关闭导航" onClick={() => setMobileOpen(false)} /> : null}
       <aside className="ea-sidebar" aria-label="企业控制台导航">
         <div className="ea-brand">

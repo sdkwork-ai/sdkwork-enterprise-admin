@@ -11,7 +11,7 @@ const DownloadsPage = lazy(() => import('./pages/DashboardPages').then((module) 
 const AnalyticsPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.AnalyticsPage })));
 const AccountEgressPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.AccountEgressPage })));
 const ClientCapabilitiesPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.ClientCapabilitiesPage })));
-const MemberUsagePage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.UsageBreakdownPage })));
+const MemberUsagePage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.MemberUsagePage })));
 const OrganizationUsagePage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.OrganizationUsagePage })));
 const ApplicationUsagePage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.ApplicationUsagePage })));
 

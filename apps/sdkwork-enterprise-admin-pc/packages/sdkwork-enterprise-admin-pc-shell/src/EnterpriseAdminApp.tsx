@@ -12,6 +12,7 @@ import { EnterpriseAdminShell } from './EnterpriseAdminShell.js';
 import { PageLoading } from './components/PageLoading.js';
 import { useConsoleTheme } from './hooks/useConsoleTheme.js';
 import { consolePageRegistry } from './pageRegistry.js';
+import './styles.css';
 
 export interface EnterpriseAdminAppProps {
   readonly runtime: EnterpriseAdminRuntimeStatus;
