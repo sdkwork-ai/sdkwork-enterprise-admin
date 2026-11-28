@@ -11,10 +11,16 @@
     "domain": "enterprise",
     "appType": "APP_REACT",
     "architectures": [
-      "pc"
+      "pc",
+      "h5",
+      "mini-program",
+      "flutter"
     ],
     "surfaces": [
-      "pc"
+      "pc",
+      "h5",
+      "mini-program",
+      "flutter"
     ],
     "components": [
       "iam",

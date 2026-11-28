@@ -9,6 +9,7 @@ import { loadTypeScriptModule } from "./helpers/typescript.mjs";
 const appRoot = fileURLToPath(new URL("../", import.meta.url));
 const repositoryRoot = path.resolve(appRoot, "../..");
 const coreRoot = path.join(appRoot, "packages/sdkwork-enterprise-admin-mp-core");
+const driveRoot = path.join(appRoot, "packages/sdkwork-enterprise-admin-mp-drive");
 const hostRoot = path.join(appRoot, "packages/sdkwork-enterprise-admin-mp-host");
 const profileIds = [
   "standalone.development",
@@ -34,6 +35,12 @@ const packageDefinitions = [
     name: "@sdkwork/enterprise-admin-mp-core",
     capability: "core",
     exports: [".", "./sdk", "./modules", "./host", "./session", "./composition"],
+  },
+  {
+    directory: "sdkwork-enterprise-admin-mp-drive",
+    name: "@sdkwork/enterprise-admin-mp-drive",
+    capability: "drive",
+    exports: ["."],
   },
   {
     directory: "sdkwork-enterprise-admin-mp-host",
@@ -88,7 +95,7 @@ const [
   loadTypeScriptModule(path.join(coreRoot, "src/config.ts")),
   loadTypeScriptModule(path.join(coreRoot, "src/sdk/clients.ts")),
   loadTypeScriptModule(path.join(coreRoot, "src/session/session.ts")),
-  loadTypeScriptModule(path.join(appRoot, "packages/sdkwork-enterprise-admin-mp-shell/src/services/driveUploadService.ts")),
+  loadTypeScriptModule(path.join(driveRoot, "src/index.ts")),
   loadTypeScriptModule(path.join(appRoot, "packages/sdkwork-enterprise-admin-mp-commons/src/i18n/index.ts")),
 ]);
 
@@ -136,6 +143,11 @@ test("component contracts exist and match package identities and public exports"
     assert.equal(surface.runtimeMode, "remote-sdk");
   }
   assert.doesNotMatch(JSON.stringify(rootSpec), /VITE_|browser-local-storage|public\/runtime-env/u);
+  assert.ok(rootManifest.dependencies["@sdkwork/enterprise-admin-mp-drive"]);
+  assert.deepEqual(readJson("packages/sdkwork-enterprise-admin-mp-drive/package.json").dependencies, {
+    "@sdkwork/enterprise-admin-mp-core": "workspace:*",
+  });
+  assert.ok(readJson("packages/sdkwork-enterprise-admin-mp-shell/package.json").dependencies["@sdkwork/enterprise-admin-mp-drive"]);
 
   const specs = [rootSpec];
   for (const definition of packageDefinitions) {
@@ -417,6 +429,9 @@ test("IAM and Drive share one core-owned token manager and session boundary", as
   assert.ok(bootstrap.includes("createMpSdkClients(config)"));
   assert.ok(bootstrap.includes("tokenManager: clients.tokenManager"));
   assert.ok(bootstrap.includes("createDriveUploadPort(clients.drive, resolveUploadAttribution())"));
+  assert.ok(bootstrap.includes('from "@sdkwork/enterprise-admin-mp-drive"'));
+  assert.ok(bootstrap.includes("createDriveCapability({ media, uploadPort })"));
+  assert.ok(bootstrap.includes("createMpPageFactory({ config, drive, navigation, sessionService })"));
   assert.equal((bootstrap.match(/createMpSessionService\(/gu) ?? []).length, 1);
 
   const originalFetch = globalThis.fetch;
@@ -539,9 +554,15 @@ test("Drive upload delegates only to the generated uploader and has no provider 
       assert.doesNotMatch(source, pattern, `Forbidden Drive provider lifecycle in ${filePath}`);
     }
   }
-  const uploadSource = readText("packages/sdkwork-enterprise-admin-mp-shell/src/services/driveUploadService.ts");
+  const uploadSource = readText("packages/sdkwork-enterprise-admin-mp-drive/src/services/driveUploadService.ts");
   assert.equal((uploadSource.match(/client\.uploader\.uploadAttachment/gu) ?? []).length, 1);
   assert.doesNotMatch(uploadSource, /client\.http|fetch\s*\(|\bwx\s*\./iu);
+  const shellUploadSource = readText("packages/sdkwork-enterprise-admin-mp-shell/src/services/driveUploadService.ts");
+  assert.match(shellUploadSource, /from "@sdkwork\/enterprise-admin-mp-drive"/u);
+  assert.doesNotMatch(shellUploadSource, /uploadAttachment|chooseImage|client\.uploader/u);
+  const pageFactorySource = readText("packages/sdkwork-enterprise-admin-mp-shell/src/pages/pageFactory.ts");
+  assert.match(pageFactorySource, /runtime\.drive\.uploadImage\(\)/u);
+  assert.doesNotMatch(pageFactorySource, /runtime\.media|runtime\.uploadPort|uploadAttachment/iu);
   assert.match(readText("packages/sdkwork-enterprise-admin-mp-core/src/driveUpload.ts"), /uploadSessionId/u);
 });
 

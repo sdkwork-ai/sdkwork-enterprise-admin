@@ -170,6 +170,11 @@
         "provider": "@sdkwork/enterprise-admin-mp-shell"
       },
       {
+        "name": "enterprise-admin-mp-drive",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-mp-drive"
+      },
+      {
         "name": "enterprise-admin-mp-host",
         "export": ".",
         "provider": "@sdkwork/enterprise-admin-mp-host"
@@ -188,7 +193,7 @@
     ],
     "routeManifest": null,
     "routeRegistry": "packages/sdkwork-enterprise-admin-mp-core/src/routes.ts",
-    "packageCount": 4,
+    "packageCount": 5,
     "sdkClients": [],
     "sdkDependencies": [
       {
@@ -276,7 +281,7 @@
         "coverageEvidence": [
           "packages/sdkwork-enterprise-admin-mp-core/src/sdk/clients.ts",
           "packages/sdkwork-enterprise-admin-mp-core/src/driveUpload.ts",
-          "packages/sdkwork-enterprise-admin-mp-shell/src/services/driveUploadService.ts"
+          "packages/sdkwork-enterprise-admin-mp-drive/src/services/driveUploadService.ts"
         ]
       }
     ],
@@ -295,10 +300,10 @@
   },
   "integration": {
     "authority": "Global SDKWork specs remain authoritative; local mini program contracts may narrow but not weaken them.",
-    "dependencyPolicy": "The root composes public package ports. Core owns SDK construction and framework-neutral contracts; shell consumes injected ports; host owns all wx.* access.",
+    "dependencyPolicy": "The root composes public package ports. Core owns SDK construction and framework-neutral contracts; Drive owns upload use cases and the uploader adapter; shell consumes injected capability ports; host owns all wx.* access.",
     "sdkPolicy": "IAM and Drive receive one shared TokenManager. UI and services never create raw HTTP clients or manual auth headers.",
     "sessionPolicy": "Session commits persist normalized state before in-memory and TokenManager updates. Restore normalizes cached WeChat storage and fails closed to the public application token; no network current-session validation is claimed.",
-    "uploadPolicy": "Shell attribution delegates only to client.uploader.uploadAttachment. No app-local presign, object-key, provider-session, upload-part, or provider SDK implementation is permitted.",
+    "uploadPolicy": "The drive capability receives root-bound attribution and delegates only to client.uploader.uploadAttachment. No app-local presign, object-key, provider-session, upload-part, or provider SDK implementation is permitted.",
     "hostPolicy": "Native pages are thin projections. Only @sdkwork/enterprise-admin-mp-host may access wx.*.",
     "configurationPolicy": "All ten source profiles are indexed by the component deployment descriptor. The build selects one profile and emits generated runtime and projection artifacts; generated output is never hand-edited."
   },
@@ -306,8 +311,9 @@
     "commands": [
       "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-mini-program",
       "node ../sdkwork-specs/tools/check-source-config-standard.mjs --root apps/sdkwork-enterprise-admin-mini-program --enforce-profile-identity",
-      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program typecheck",
-      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program test",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-drive typecheck",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-drive test",
+      "pnpm --dir apps/sdkwork-enterprise-admin-mini-program check",
       "pnpm --dir apps/sdkwork-enterprise-admin-mini-program build"
     ]
   },

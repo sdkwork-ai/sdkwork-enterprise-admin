@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-h5-drive",
+    "displayName": "SDKWork Enterprise Admin H5 Drive",
+    "version": "0.1.0",
+    "type": "node-package",
+    "root": "apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-drive",
+    "domain": "enterprise",
+    "capability": "drive",
+    "surface": "app",
+    "languages": [
+      "typescript",
+      "react"
+    ],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": [
+      "package.json"
+    ]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and public port inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Capability ownership and dependency boundaries."
+    },
+    {
+      "file": "APP_H5_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_H5_ARCHITECTURE_SPEC.md",
+      "purpose": "H5 capability package placement."
+    },
+    {
+      "file": "APP_MOBILE_REACT_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_MOBILE_REACT_UI_SPEC.md",
+      "purpose": "Mobile screens, hooks, state, and interaction."
+    },
+    {
+      "file": "APP_COMPOSITION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
+      "purpose": "Injected runtime ports and composition ownership."
+    },
+    {
+      "file": "FRONTEND_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "purpose": "UI-service-SDK flow and feature package boundaries."
+    },
+    {
+      "file": "FRONTEND_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
+      "purpose": "Authored React implementation rules."
+    },
+    {
+      "file": "UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "purpose": "H5 feature ownership and SDK boundary."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Drive uploader composition through injected ports."
+    },
+    {
+      "file": "DRIVE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/DRIVE_SPEC.md",
+      "purpose": "Uploader delegation and application upload declaration."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK consumption and ownership."
+    },
+    {
+      "file": "I18N_SPEC.md",
+      "path": "../../../../../sdkwork-specs/I18N_SPEC.md",
+      "purpose": "Safe localized user-facing copy."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical package and capability naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript and React contracts."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Focused capability verification."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [
+      "."
+    ],
+    "providedPorts": [
+      {
+        "name": "enterprise-admin-h5-drive",
+        "export": "."
+      }
+    ],
+    "requiredPorts": [
+      {
+        "name": "drive-upload-port",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-h5-core"
+      },
+      {
+        "name": "enterprise-admin-h5-commons",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-h5-commons"
+      }
+    ],
+    "runtimeEntrypoints": [
+      "src/index.ts"
+    ],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [],
+    "dependencyApiExports": [],
+    "dependencyApiSurfaces": [],
+    "events": [],
+    "configKeys": [
+      "package.json#sdkwork"
+    ]
+  },
+  "integration": {
+    "authority": "Global SDKWork specs remain authoritative.",
+    "dependencyPolicy": "Drive owns its page, hook, and service. It consumes core and commons only through public package exports; shell mounts the capability without owning its business behavior.",
+    "sdkPolicy": "The injected DriveUploadPort is the only upload boundary. The capability does not import generated SDKs, construct clients, or define upload attribution.",
+    "uploadPolicy": "The application composition root derives attribution from specs/upload.declaration.json. No raw HTTP, auth header, presign, object-key, or provider lifecycle implementation is permitted.",
+    "uiPolicy": "File selection and upload progress remain transient. Loading, success, failure, and retry states use safe localized copy."
+  },
+  "verification": {
+    "commands": [
+      "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-h5",
+      "node ../sdkwork-specs/tools/check-frontend-composition.mjs --root apps/sdkwork-enterprise-admin-h5",
+      "node ../sdkwork-specs/tools/check-application-layering.mjs --root apps/sdkwork-enterprise-admin-h5",
+      "pnpm --dir apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-drive typecheck",
+      "pnpm --dir apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-drive test"
+    ]
+  },
+  "metadata": {
+    "standardVersion": "2026-11-28"
+  }
+}

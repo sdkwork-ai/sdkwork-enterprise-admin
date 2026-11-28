@@ -596,8 +596,8 @@ class EnterpriseAdminLocalizations {
       )!;
 
   static const List<Locale> supportedLocales = <Locale>[
-    Locale('en-US'),
-    Locale('zh-CN'),
+    Locale('en', 'US'),
+    Locale('zh', 'CN'),
   ];
 }
 

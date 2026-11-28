@@ -5,7 +5,7 @@
     "name": "@sdkwork/enterprise-admin-mp-core",
     "displayName": "SDKWork Enterprise Admin Mini Program Core",
     "version": "0.1.0",
-    "type": "mini-program-package",
+    "type": "node-package",
     "root": "apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-core",
     "domain": "enterprise",
     "capability": "core",
@@ -294,10 +294,10 @@
   },
   "integration": {
     "authority": "Global SDKWork specs remain authoritative.",
-    "dependencyPolicy": "Core owns generated SDK construction and exposes narrow framework-neutral ports to the composition root, host, and shell.",
+    "dependencyPolicy": "Core owns generated SDK construction and exposes narrow framework-neutral ports to the composition root, host, Drive capability, and shell.",
     "sdkPolicy": "IAM and Drive share one TokenManager created in src/sdk/clients.ts. No other authored package creates a TokenManager.",
     "sessionPolicy": "Persist normalized sessions before in-memory and TokenManager mutation. Cached restore fails closed to the public application token; this package does not claim network current-session validation.",
-    "uploadPolicy": "Core defines DriveUploadInput, DriveUploadResult, and DriveUploadPort only. Shell implements the generated uploader delegation.",
+    "uploadPolicy": "Core defines DriveUploadInput, DriveUploadResult, and DriveUploadPort only. The drive capability package implements generated uploader delegation and use-case orchestration.",
     "hostPolicy": "Core defines host interfaces and never calls wx.* or other platform globals."
   },
   "verification": {

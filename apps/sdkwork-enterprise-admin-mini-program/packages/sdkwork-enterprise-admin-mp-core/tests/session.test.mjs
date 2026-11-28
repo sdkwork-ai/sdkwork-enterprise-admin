@@ -34,7 +34,7 @@ function createStorage(initialValue = null) {
 function createHarness(options = {}) {
   const tokenManager = createTokenManager({ accessToken: "stale.token" });
   const storage = createStorage(options.stored ?? null);
-  const calls = { create: [], remove: 0 };
+  const calls = { create: [], remove: 0, restore: 0 };
   const client = {
     auth: {
       sessions: {
@@ -48,6 +48,13 @@ function createHarness(options = {}) {
           async delete() {
             calls.remove += 1;
             if (options.logoutError) throw options.logoutError;
+          },
+          async retrieve() {
+            calls.restore += 1;
+            if (options.restoreError) throw options.restoreError;
+            return options.currentResponse ?? {
+              data: { item: { accessToken: "current.access", authToken: "current.auth" } },
+            };
           },
         },
       },
@@ -142,26 +149,63 @@ test("failed session persistence leaves the previous in-memory public session in
   assert.equal(harness.tokenManager.getAuthToken(), undefined);
 });
 
-test("construction and missing or invalid restore establish the public application token", () => {
+test("construction and missing or invalid restore establish the public application token", async () => {
   for (const stored of [null, "not-json", JSON.stringify({ accessToken: "incomplete" })]) {
     const harness = createHarness({ stored });
     assert.equal(harness.tokenManager.getAccessToken(), APPLICATION_TOKEN);
-    assert.equal(harness.service.restore(), false);
+    assert.equal(await harness.service.restore(), false);
     assert.equal(harness.service.isAuthenticated(), false);
     assert.equal(harness.tokenManager.getAccessToken(), APPLICATION_TOKEN);
     assert.equal(harness.tokenManager.getAuthToken(), undefined);
     assert.equal(harness.storage.read(), null);
+    assert.equal(harness.calls.restore, 0);
   }
 });
 
-test("restore accepts a complete nested persisted session", () => {
+test("restore validates a complete persisted session through IAM before committing it", async () => {
   const harness = createHarness({
-    stored: JSON.stringify({ item: { data: { accessToken: "saved.access", authToken: "saved.auth" } } }),
+    stored: JSON.stringify({
+      item: { data: { accessToken: "saved.access", authToken: "saved.auth", refreshToken: "saved.refresh" } },
+    }),
   });
-  assert.equal(harness.service.restore(), true);
+  assert.equal(await harness.service.restore(), true);
+  assert.equal(harness.calls.restore, 1);
   assert.equal(harness.service.isAuthenticated(), true);
-  assert.equal(harness.tokenManager.getAccessToken(), "saved.access");
-  assert.equal(harness.tokenManager.getAuthToken(), "saved.auth");
+  assert.equal(harness.tokenManager.getAccessToken(), "current.access");
+  assert.equal(harness.tokenManager.getAuthToken(), "current.auth");
+  assert.equal(harness.tokenManager.getRefreshToken(), "saved.refresh");
+});
+
+test("failed restore persistence clears validated credentials and fails closed", async () => {
+  const harness = createHarness({
+    stored: JSON.stringify({ accessToken: "saved.access", authToken: "saved.auth" }),
+  });
+  harness.storage.set = () => { throw new Error("storage full"); };
+  assert.equal(await harness.service.restore(), false);
+  assert.equal(harness.calls.restore, 1);
+  assert.equal(harness.service.isAuthenticated(), false);
+  assert.equal(harness.tokenManager.getAccessToken(), APPLICATION_TOKEN);
+  assert.equal(harness.tokenManager.getAuthToken(), undefined);
+  assert.equal(harness.tokenManager.getRefreshToken(), undefined);
+});
+
+test("failed current-session validation clears the cached session and fails closed", async () => {
+  for (const options of [
+    { restoreError: new Error("unauthorized") },
+    { currentResponse: { data: { item: { accessToken: "incomplete" } } } },
+  ]) {
+    const harness = createHarness({
+      ...options,
+      stored: JSON.stringify({ accessToken: "saved.access", authToken: "saved.auth" }),
+    });
+    assert.equal(await harness.service.restore(), false);
+    assert.equal(harness.calls.restore, 1);
+    assert.equal(harness.service.isAuthenticated(), false);
+    assert.equal(harness.storage.read(), null);
+    assert.equal(harness.tokenManager.getAccessToken(), APPLICATION_TOKEN);
+    assert.equal(harness.tokenManager.getAuthToken(), undefined);
+    assert.equal(harness.tokenManager.getRefreshToken(), undefined);
+  }
 });
 
 test("logout clears local state and restores the public token when remote deletion fails", async () => {

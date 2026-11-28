@@ -3,8 +3,8 @@ export function PageLoading() {
     <section className="ea-loading" role="status" aria-live="polite">
       <span className="ea-spinner" aria-hidden="true" />
       <div>
-        <strong>Loading workspace</strong>
-        <p>Preparing the selected administration surface.</p>
+        <strong>正在加载管理页面</strong>
+        <p>正在准备当前企业配置…</p>
       </div>
     </section>
   );

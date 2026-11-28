@@ -21,8 +21,11 @@ apps/sdkwork-enterprise-admin-h5/
     sdkwork-enterprise-admin-h5-commons/
       src/                    shared localized copy
       tests/                  focused Node tests
+    sdkwork-enterprise-admin-h5-drive/
+      src/                    files page, upload hook, and upload service
+      tests/                  capability service and boundary tests
     sdkwork-enterprise-admin-h5-shell/
-      src/                    mobile shell, pages, hooks, and styles
+      src/                    mobile shell, navigation, session screens, and styles
       tests/                  source-contract tests
   config/
     browser/                  ten public profile/environment contracts
@@ -39,7 +42,8 @@ apps/sdkwork-enterprise-admin-h5/
 
 - `@sdkwork/enterprise-admin-h5-core` exposes `.`, `./sdk`, `./modules`, `./host`, `./session`, and `./composition`. It owns the single shared TokenManager, IAM session service, and Drive uploader adapter.
 - `@sdkwork/enterprise-admin-h5-commons` exposes shared message lookup only.
-- `@sdkwork/enterprise-admin-h5-shell` renders the working mobile UI and consumes injected session/upload ports. It does not import generated SDK packages.
+- `@sdkwork/enterprise-admin-h5-drive` owns the Drive files page, upload hook, and upload service. It consumes the injected core `DriveUploadPort` and shared message catalog through public package entrypoints.
+- `@sdkwork/enterprise-admin-h5-shell` owns navigation, layout, and session screens and mounts the Drive capability. Legacy Drive modules are thin re-exports only; shell does not own upload business behavior or import generated SDK packages.
 
 ## Runtime And Session Rules
 
@@ -55,10 +59,17 @@ apps/sdkwork-enterprise-admin-h5/
 From this application root:
 
 ```bash
+pnpm dev
+pnpm dev:standalone
+pnpm dev:cloud
+pnpm dev:browser:standalone
+pnpm dev:browser:cloud
 pnpm typecheck
 pnpm test
 pnpm check
 pnpm build
+pnpm build:browser:staging
+pnpm build:browser:prod
 pnpm verify
 ```
 
@@ -71,6 +82,8 @@ pnpm --dir apps/sdkwork-enterprise-admin-h5 build
 ```
 
 Build output uses `dist/<deployment-profile>/<environment-alias>/`; the default production output is `dist/standalone/prod`. Environment aliases are `dev`, `test`, `staging`, `demo`, and `prod`.
+
+Development and builds require `SDKWORK_DEPLOY_APPLICATION_ID` or `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_H5` to identify this deployment installation. The committed placeholder token is intentionally rejected by the IAM bootstrap plugin until the real anchor is supplied.
 
 ## Boundaries
 

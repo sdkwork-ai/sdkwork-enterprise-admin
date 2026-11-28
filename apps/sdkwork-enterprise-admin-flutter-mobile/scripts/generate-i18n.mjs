@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -130,7 +130,7 @@ lines.push(
   '  static EnterpriseAdminLocalizations of(BuildContext context) =>',
   '      Localizations.of<EnterpriseAdminLocalizations>(context, EnterpriseAdminLocalizations)!;',
   '',
-  '  static const List<Locale> supportedLocales = <Locale>[Locale(\'en-US\'), Locale(\'zh-CN\')];',
+  '  static const List<Locale> supportedLocales = <Locale>[Locale(\'en\', \'US\'), Locale(\'zh\', \'CN\')];',
   '}',
   '',
   '/// Loads deterministic generated messages for the active locale.',
@@ -222,12 +222,13 @@ if (!checkOnly) {
     fs.writeFileSync(file, content);
   }
   const dartFile = path.join(outputRoot, 'shell_localizations.dart');
-  if (process.platform === 'win32') {
-    execFileSync(process.env.ComSpec ?? 'cmd.exe', [
-      '/d', '/s', '/c', `dart.bat format "${dartFile}"`,
-    ], { stdio: 'pipe' });
-  } else {
-    execFileSync('dart', ['format', dartFile], { stdio: 'pipe' });
+  const result = spawnSync('dart', ['format', dartFile], {
+    stdio: 'pipe',
+    shell: process.platform === 'win32',
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(result.stderr?.toString() || `dart format failed with exit ${result.status ?? 1}`);
   }
   console.log(`Generated ${canonicalKeys.length} messages for ${localeRoots.join(', ')}.`);
 } else {

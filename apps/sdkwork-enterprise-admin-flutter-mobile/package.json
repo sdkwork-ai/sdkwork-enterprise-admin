@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Tooling metadata only; Flutter pubspec owns Dart dependencies.",
   "scripts": {
+    "dev": "pnpm --dir ../.. exec node scripts/sdkwork-command.mjs dev --architecture flutter",
     "i18n:generate": "node scripts/generate-i18n.mjs",
     "i18n:check": "node scripts/generate-i18n.mjs --check",
     "env:generate": "node scripts/build-runtime.mjs",
@@ -12,7 +13,10 @@
     "tls:check": "node ../../scripts/check-flutter-tls.mjs",
     "build": "node scripts/build-runtime.mjs",
     "analyze": "node scripts/build-runtime.mjs && flutter analyze",
-    "test": "node scripts/build-runtime.mjs && flutter test test packages/sdkwork_enterprise_admin_flutter_mobile_commons/test packages/sdkwork_enterprise_admin_flutter_mobile_core/test packages/sdkwork_enterprise_admin_flutter_mobile_shell/test"
+    "test": "node scripts/build-runtime.mjs && flutter test test packages/sdkwork_enterprise_admin_flutter_mobile_commons/test packages/sdkwork_enterprise_admin_flutter_mobile_core/test packages/sdkwork_enterprise_admin_flutter_mobile_drive/test packages/sdkwork_enterprise_admin_flutter_mobile_shell/test",
+    "check": "pnpm i18n:check && pnpm env:check && pnpm tls:check && pnpm analyze",
+    "verify": "pnpm check && pnpm test && pnpm build",
+    "clean": "pnpm --dir ../.. run clean --architecture flutter"
   },
   "engines": {
     "node": ">=20"

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Page projection and Drive upload orchestration for the Enterprise Admin WeChat mini program.",
+  "description": "Page projection and presentation for the Enterprise Admin WeChat mini program.",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -25,7 +25,8 @@
   "dependencies": {
     "@sdkwork/appbase-mini-program": "workspace:*",
     "@sdkwork/enterprise-admin-mp-commons": "workspace:*",
-    "@sdkwork/enterprise-admin-mp-core": "workspace:*"
+    "@sdkwork/enterprise-admin-mp-core": "workspace:*",
+    "@sdkwork/enterprise-admin-mp-drive": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

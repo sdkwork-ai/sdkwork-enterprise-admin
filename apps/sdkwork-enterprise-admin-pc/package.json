@@ -23,7 +23,9 @@
     "preview": "pnpm exec vite preview --mode standalone.production",
     "typecheck": "node ../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
     "test": "node --test tests/*.test.mjs packages/*/tests/*.test.mjs",
-    "clean": "pnpm --dir ../.. clean"
+    "check": "pnpm typecheck && pnpm test",
+    "verify": "pnpm check && pnpm build",
+    "clean": "pnpm --dir ../.. run clean --architecture pc"
   },
   "dependencies": {
     "@sdkwork/appbase-pc-react": "workspace:*",

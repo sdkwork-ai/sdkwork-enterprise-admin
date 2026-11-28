@@ -58,7 +58,7 @@ export interface MpSessionService {
   login(account: string, password: string): Promise<MpSession>;
   loginWithWechatCode(): Promise<MpSession>;
   logout(): Promise<void>;
-  restore(): boolean;
+  restore(): Promise<boolean>;
 }
 
 export function createMpSessionService(input: {
@@ -139,7 +139,7 @@ export function createMpSessionService(input: {
         removeStoredSession();
       }
     },
-    restore() {
+    async restore() {
       let raw: string | null;
       try {
         raw = input.storage.get(MP_SESSION_STORAGE_KEY);
@@ -151,21 +151,49 @@ export function createMpSessionService(input: {
         resetToApplicationSession();
         return false;
       }
+      let cached: MpSession | undefined;
       try {
-        const session = normalizeMpSession(JSON.parse(raw) as unknown);
-        if (session) {
-          commit(session);
-          return true;
-        }
+        cached = normalizeMpSession(JSON.parse(raw) as unknown);
       } catch {
-        // Invalid JSON and failed persistence both fall back to the public application session.
+        cached = undefined;
       }
+      if (!cached) {
+        try {
+          removeStoredSession();
+        } catch {
+          resetToApplicationSession();
+        }
+        return false;
+      }
+      input.tokenManager.setTokens({
+        accessToken: cached.accessToken,
+        authToken: cached.authToken,
+        ...(cached.refreshToken ? { refreshToken: cached.refreshToken } : {}),
+      });
+      let validated: MpSession | undefined;
       try {
-        removeStoredSession();
+        validated = normalizeMpSession(await input.client.auth.sessions.current.retrieve());
+      } catch {
+        validated = undefined;
+      }
+      if (!validated) {
+        try {
+          removeStoredSession();
+        } catch {
+          resetToApplicationSession();
+        }
+        return false;
+      }
+      const restored = validated.refreshToken || !cached.refreshToken
+        ? validated
+        : { ...validated, refreshToken: cached.refreshToken };
+      try {
+        commit(restored);
       } catch {
         resetToApplicationSession();
+        return false;
       }
-      return false;
+      return true;
     },
   };
 }

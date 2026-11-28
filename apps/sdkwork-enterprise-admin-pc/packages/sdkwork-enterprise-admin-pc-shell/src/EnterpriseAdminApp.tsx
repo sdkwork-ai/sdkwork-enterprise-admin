@@ -1,38 +1,55 @@
-import { lazy, Suspense, useState } from 'react';
-import type {
-  DriveUploadPort,
-  EnterpriseAdminRuntimeStatus,
-  WorkspaceSectionId,
+import { Suspense, useEffect, useState } from 'react';
+import {
+  createConsoleHash,
+  parseConsoleHash,
+  resolveConsoleNavigation,
+  type ConsolePageId,
+  type ConsolePort,
+  type DriveUploadPort,
+  type EnterpriseAdminRuntimeStatus,
 } from '@sdkwork/enterprise-admin-pc-core';
-import { EnterpriseAdminShell } from './EnterpriseAdminShell';
-import { PageLoading } from './components/PageLoading';
-import './styles.css';
-
-const OverviewPage = lazy(() => import('./pages/OverviewPage').then((module) => ({ default: module.OverviewPage })));
-const ComponentsPage = lazy(() => import('./pages/ComponentsPage').then((module) => ({ default: module.ComponentsPage })));
-const FilesPage = lazy(() => import('./pages/FilesPage').then((module) => ({ default: module.FilesPage })));
+import { EnterpriseAdminShell } from './EnterpriseAdminShell.js';
+import { PageLoading } from './components/PageLoading.js';
+import { useConsoleTheme } from './hooks/useConsoleTheme.js';
+import { consolePageRegistry } from './pageRegistry.js';
 
 export interface EnterpriseAdminAppProps {
   readonly runtime: EnterpriseAdminRuntimeStatus;
   readonly uploadPort: DriveUploadPort | null;
   readonly sessionAuthenticated: boolean;
+  readonly consolePort: ConsolePort;
 }
 
-export function EnterpriseAdminApp({ runtime, uploadPort, sessionAuthenticated }: EnterpriseAdminAppProps) {
-  const [activeSection, setActiveSection] = useState<WorkspaceSectionId>('overview');
+export function EnterpriseAdminApp({ consolePort }: EnterpriseAdminAppProps) {
+  const [activePage, setActivePage] = useState<ConsolePageId>(() => parseConsoleHash(window.location.hash));
+  const theme = useConsoleTheme();
+
+  useEffect(() => {
+    const handleHashChange = (): void => setActivePage(parseConsoleHash(window.location.hash));
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const navigate = (pageId: ConsolePageId): void => {
+    if (parseConsoleHash(window.location.hash) === pageId) {
+      setActivePage(pageId);
+      return;
+    }
+    window.location.hash = createConsoleHash(pageId);
+  };
+
+  const ActivePage = consolePageRegistry[activePage];
 
   return (
     <EnterpriseAdminShell
-      activeSection={activeSection}
-      profile={runtime.profile}
-      environment={runtime.environment}
-      sessionAuthenticated={sessionAuthenticated}
-      onNavigate={setActiveSection}
+      activePage={activePage}
+      navigation={resolveConsoleNavigation(activePage)}
+      onNavigate={navigate}
+      themeMode={theme.mode}
+      onToggleTheme={theme.toggleTheme}
     >
       <Suspense fallback={<PageLoading />}>
-        {activeSection === 'overview' && <OverviewPage runtime={runtime} sessionAuthenticated={sessionAuthenticated} />}
-        {activeSection === 'components' && <ComponentsPage runtime={runtime} />}
-        {activeSection === 'files' && <FilesPage uploadPort={uploadPort} />}
+        <ActivePage pageId={activePage} port={consolePort} onNavigate={navigate} />
       </Suspense>
     </EnterpriseAdminShell>
   );

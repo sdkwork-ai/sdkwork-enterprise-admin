@@ -2,35 +2,36 @@
 
 Flutter foundation for the Enterprise Admin mobile surface. The root package is
 only bootstrap, providers, routing, and host adapters. Runtime behavior lives in
-`core`, reusable UI foundations in `commons`, and screens/presentation state in
-`shell`.
+`core`, reusable UI foundations in `commons`, Drive upload presentation state in
+`drive`, and screens/navigation in `shell`.
 
 ## Source-only status
 
 This source package intentionally contains no Android/iOS runners, installable
-artifacts, or published-platform declaration. `publish.platforms` stays empty
-until runners and signed artifacts exist. Existing profile carriers must be
-materialized by the canonical SDKWork token tool before a runnable build is
-produced; placeholder or missing credentials fail closed. Never commit private
-session, auth, or refresh tokens.
+artifacts, or published-platform release. Android and iOS remain declared draft
+targets only; `artifacts.installConfig.packages` stays empty until runners and
+signed artifacts exist. Existing profile carriers must be materialized by the
+canonical SDKWork token tool before a runnable build is produced; placeholder or
+missing credentials fail closed. Never commit private session, auth, or refresh
+tokens.
 
 ## Commands
 
 Run from this directory:
 
 ```bash
-flutter pub get
-node scripts/generate-i18n.mjs
-dart format --output=none --set-exit-if-changed lib packages test
-flutter analyze
-flutter test
+pnpm install
+pnpm check
+pnpm test
+pnpm build
+pnpm verify
 ```
 
-For a device run, first materialize a canonical
-`env/sdkwork.<deployment-profile>.<environment>.json`, then use
-`--dart-define-from-file=<profile>` with the Flutter command. Required keys are
-`SDKWORK_API_BASE_URL`, `SDKWORK_ACCESS_TOKEN`,
-`SDKWORK_DEPLOYMENT_PROFILE`, and `SDKWORK_ENVIRONMENT`.
+`pnpm build` materializes the typed runtime environment; it does not produce an
+APK or IPA. Repository-root `dev:flutter-*` and `build:flutter-*` commands fail
+explicitly while native runners are absent. After runners are delivered, select
+a canonical `env/sdkwork.<deployment-profile>.<environment>.json` with
+`--dart-define-from-file=<profile>`.
 
 ## Boundaries
 

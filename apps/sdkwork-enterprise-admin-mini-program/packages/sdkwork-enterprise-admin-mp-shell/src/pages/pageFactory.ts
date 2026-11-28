@@ -1,12 +1,11 @@
 import { SdkworkMiniProgramOptionPickerModel } from "@sdkwork/appbase-mini-program";
 import { mpMessage } from "@sdkwork/enterprise-admin-mp-commons";
+import type { DriveCapability } from "@sdkwork/enterprise-admin-mp-drive";
 import {
   ENTERPRISE_ADMIN_MP_HOME_PAGE_PATH,
   ENTERPRISE_ADMIN_MP_LOGIN_PAGE_PATH,
   ENTERPRISE_ADMIN_MP_ROUTES,
   resolveMpRoutePagePath,
-  type DriveUploadPort,
-  type MpMediaHost,
   type MpNavigationHost,
   type MpRuntimeConfig,
   type MpSessionService,
@@ -34,10 +33,9 @@ export interface MpPageInstance {
 
 export interface MpShellRuntime {
   readonly config: MpRuntimeConfig;
-  readonly media: MpMediaHost;
+  readonly drive: DriveCapability;
   readonly navigation: MpNavigationHost;
   readonly sessionService: MpSessionService;
-  readonly uploadPort: DriveUploadPort;
 }
 
 interface MpNavigationEvent {
@@ -152,11 +150,7 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         if (this.data.busy) return;
         this.setData({ busy: true, errorText: "", nodeId: "", uploadStatus: "uploading", uploadText: mpMessage("enterprise.admin.mp.files.uploading") });
         try {
-          const file = await runtime.media.chooseImage();
-          const result = await runtime.uploadPort.uploadAttachment({
-            file,
-            originalFileName: file.name,
-          });
+          const result = await runtime.drive.uploadImage();
           this.setData({
             nodeId: result.nodeId ?? result.uploadItemId,
             uploadStatus: "completed",

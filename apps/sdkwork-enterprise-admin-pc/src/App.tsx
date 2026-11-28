@@ -19,6 +19,7 @@ export default function App() {
       runtime={composition.runtime}
       uploadPort={composition.uploadPort}
       sessionAuthenticated={sessionAuthenticated}
+      consolePort={composition.consolePort}
     />
   );
 }

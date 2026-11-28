@@ -22,10 +22,10 @@ const ENVIRONMENT_ALIASES = new Map([
   ['production', 'production'],
 ]);
 const CLEAN_TARGETS = [
-  'apps/sdkwork-enterprise-admin-pc/dist',
-  'apps/sdkwork-enterprise-admin-h5/dist',
-  'apps/sdkwork-enterprise-admin-flutter-mobile/build',
-  'apps/sdkwork-enterprise-admin-flutter-mobile/.dart_tool',
+  { architecture: 'pc', relativePath: 'apps/sdkwork-enterprise-admin-pc/dist' },
+  { architecture: 'h5', relativePath: 'apps/sdkwork-enterprise-admin-h5/dist' },
+  { architecture: 'flutter', relativePath: 'apps/sdkwork-enterprise-admin-flutter-mobile/build' },
+  { architecture: 'flutter', relativePath: 'apps/sdkwork-enterprise-admin-flutter-mobile/.dart_tool' },
 ];
 
 function fail(message) {
@@ -189,6 +189,8 @@ function typecheck(flags) {
     if (app.kind === 'flutter') {
       const i18nStatus = runPnpm(['run', 'i18n:check'], app.directory, env);
       if (i18nStatus !== 0) return i18nStatus;
+      const envStatus = runPnpm(['run', 'env:generate'], app.directory, env);
+      if (envStatus !== 0) return envStatus;
       return runFlutter(['analyze'], app.directory, env);
     }
     return fail(`unsupported application kind: ${app.kind}`);
@@ -263,9 +265,9 @@ function test(flags) {
     'apps/*/packages/*/tests/*.test.mjs',
   ], ROOT, env);
   if (nodeStatus !== 0) return nodeStatus;
-  return withApplications({ ...flags, architecture: flags.architecture ?? 'flutter' }, (app) => (
-    runFlutter(['test'], app.directory, env)
-  ), 'no Flutter application surface found.');
+  return withApplications(flags, (app) => (
+    runPnpm(['run', 'test'], app.directory, env)
+  ), 'no application surfaces matched the requested architecture.');
 }
 
 function runSpecCheck(tool, args = []) {
@@ -317,7 +319,11 @@ function verify(flags) {
   if (checkStatus !== 0) return checkStatus;
   const testStatus = test(flags);
   if (testStatus !== 0) return testStatus;
-  for (const architecture of ['pc', 'h5', 'mini-program']) {
+  const architectures = flags.architecture || flags['runtime-target']
+    ? null
+    : ['pc', 'h5', 'mini-program'];
+  if (architectures === null) return build(flags);
+  for (const architecture of architectures) {
     const status = build({ ...flags, architecture, 'runtime-target': undefined });
     if (status !== 0) return status;
   }
@@ -337,22 +343,28 @@ function containedCleanTarget(relativePath) {
   return resolved;
 }
 
-function clean() {
-  for (const relativePath of CLEAN_TARGETS) {
-    const target = containedCleanTarget(relativePath);
-    if (target === null) continue;
-    fs.rmSync(target, { recursive: true });
-    console.log(`removed generated artifacts: ${relativePath}`);
+function clean(flags) {
+  const architecture = flags.architecture ? String(flags.architecture) : null;
+  for (const target of CLEAN_TARGETS) {
+    if (architecture !== null && target.architecture !== architecture) continue;
+    const resolved = containedCleanTarget(target.relativePath);
+    if (resolved === null) continue;
+    fs.rmSync(resolved, { recursive: true });
+    console.log(`removed generated artifacts: ${target.relativePath}`);
   }
-  const miniClean = path.join(APPS_ROOT, 'sdkwork-enterprise-admin-mini-program', 'scripts', 'clean.mjs');
-  if (fs.existsSync(miniClean)) {
-    const status = run(process.execPath, [miniClean], ROOT);
-    if (status !== 0) return status;
+  if (architecture === null || architecture === 'mini-program') {
+    const miniClean = path.join(APPS_ROOT, 'sdkwork-enterprise-admin-mini-program', 'scripts', 'clean.mjs');
+    if (fs.existsSync(miniClean)) {
+      const status = run(process.execPath, [miniClean], ROOT);
+      if (status !== 0) return status;
+    }
   }
-  const session = containedCleanTarget('.sdkwork/tmp/dev-session.json');
-  if (session !== null) {
-    fs.unlinkSync(session);
-    console.log('removed development session registry: .sdkwork/tmp/dev-session.json');
+  if (architecture === null) {
+    const session = containedCleanTarget('.sdkwork/tmp/dev-session.json');
+    if (session !== null) {
+      fs.unlinkSync(session);
+      console.log('removed development session registry: .sdkwork/tmp/dev-session.json');
+    }
   }
   return 0;
 }
@@ -521,7 +533,7 @@ async function main() {
       process.exitCode = verify(flags);
       return;
     case 'clean':
-      process.exitCode = clean();
+      process.exitCode = clean(flags);
       return;
     case 'help':
     case '--help':

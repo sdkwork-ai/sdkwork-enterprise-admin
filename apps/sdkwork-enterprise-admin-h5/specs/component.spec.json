@@ -177,6 +177,11 @@
         "provider": "@sdkwork/enterprise-admin-h5-shell"
       },
       {
+        "name": "enterprise-admin-h5-drive",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-h5-drive"
+      },
+      {
         "name": "mobile-appbase-runtime",
         "export": ".",
         "provider": "@sdkwork/appbase-mobile-react"
@@ -189,7 +194,7 @@
     ],
     "routeManifest": null,
     "routeRegistry": "packages/sdkwork-enterprise-admin-h5-core/src/modules/index.ts",
-    "packageCount": 3,
+    "packageCount": 4,
     "sdkClients": [],
     "sdkDependencies": [
       {
@@ -293,15 +298,15 @@
   },
   "integration": {
     "authority": "Global SDKWork specs remain authoritative; local H5 contracts may narrow but not weaken them.",
-    "dependencyPolicy": "The root composes public package ports. Core owns SDK construction and framework-neutral adapters; shell consumes injected ports only.",
+    "dependencyPolicy": "The root composes public package ports. Core owns SDK construction and framework-neutral adapters; Drive owns its page, hook, and service; shell mounts capability pages and consumes injected ports only.",
     "sdkPolicy": "IAM and Drive receive one shared TokenManager. UI never creates raw HTTP clients or manual auth headers.",
     "sessionPolicy": "Cached sessions are only validation inputs. IAM current-session retrieval is required before authenticated UI renders.",
     "uploadPolicy": "Upload attribution comes from specs/upload.declaration.json and delegates only to the generated Drive uploader."
   },
   "verification": {
     "commands": [
-      "node ../../../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-h5",
-      "node ../../../sdkwork-specs/tools/check-frontend-composition.mjs --root apps/sdkwork-enterprise-admin-h5",
+      "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-h5",
+      "node ../sdkwork-specs/tools/check-frontend-composition.mjs --root apps/sdkwork-enterprise-admin-h5",
       "pnpm --dir apps/sdkwork-enterprise-admin-h5 typecheck",
       "pnpm --dir apps/sdkwork-enterprise-admin-h5 test"
     ]

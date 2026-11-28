@@ -14,9 +14,10 @@ const globalData = {
 
 App({
   globalData,
-  onLaunch() {
+  async onLaunch() {
     try {
       const runtime = runtimeModule.bootstrapEnterpriseAdminMpRuntime(runtimeEnv);
+      await runtime.sessionService.restore();
       globalData.runtimeReady = true;
       globalData.sdkworkProfileId = runtime.config.profileId;
       runtime.navigation.reLaunch(

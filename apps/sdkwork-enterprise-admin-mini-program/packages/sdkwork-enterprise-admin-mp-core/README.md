@@ -15,7 +15,7 @@ Framework-neutral runtime contracts for the Enterprise Admin native WeChat mini 
 
 Core is the only authored package that constructs generated SDK clients or creates a TokenManager. `createMpSdkClients()` passes the same instance to IAM and Drive. The session service receives that instance, persists normalized sessions before mutating runtime state, and restores the public application token on failed restore or logout.
 
-Cached restore normalizes persisted WeChat storage; it does not perform or claim network current-session validation. Core defines the Drive upload port and result types but does not implement uploads or platform APIs. Route contributions describe the four root-package page projections without API URLs or SDK method names.
+Cached restore normalizes persisted WeChat storage; it does not perform or claim network current-session validation. Core defines the Drive upload port and result types but does not implement uploads or platform APIs. `@sdkwork/enterprise-admin-mp-drive` owns the generated uploader adapter and Drive use cases. Route contributions describe the four root-package page projections without API URLs or SDK method names.
 
 ## Verification
 

@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "sdkwork_enterprise_admin_flutter_mobile_drive",
+    "displayName": "SDKWork Enterprise Admin Flutter Mobile Drive",
+    "version": "0.1.0",
+    "type": "flutter-package",
+    "root": "apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_drive",
+    "domain": "enterprise",
+    "capability": "drive",
+    "surface": "app",
+    "languages": [
+      "dart",
+      "flutter"
+    ],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": [
+      "pubspec.yaml"
+    ]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and public port inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Capability ownership and dependency direction."
+    },
+    {
+      "file": "FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+      "purpose": "Flutter capability package placement and public boundaries."
+    },
+    {
+      "file": "APP_FLUTTER_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_FLUTTER_UI_SPEC.md",
+      "purpose": "Flutter controller, state, SDK injection, and security rules."
+    },
+    {
+      "file": "FRONTEND_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "purpose": "Frontend feature and service boundaries."
+    },
+    {
+      "file": "FRONTEND_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
+      "purpose": "Authored Flutter implementation discipline."
+    },
+    {
+      "file": "UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "purpose": "UI layering and injected service ports."
+    },
+    {
+      "file": "APP_COMPOSITION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
+      "purpose": "Feature consumption through core public exports."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "SDK access through injected core ports only."
+    },
+    {
+      "file": "DRIVE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/DRIVE_SPEC.md",
+      "purpose": "Drive Uploader-only transfer and stable reference semantics."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure and public exports."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical Dart package and identifier naming."
+    },
+    {
+      "file": "DART_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/DART_CODE_SPEC.md",
+      "purpose": "Strict Dart controller and immutable-state contracts."
+    },
+    {
+      "file": "SECURITY_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SECURITY_SPEC.md",
+      "purpose": "Token-free presentation state and safe failure handling."
+    },
+    {
+      "file": "PRIVACY_SPEC.md",
+      "path": "../../../../../sdkwork-specs/PRIVACY_SPEC.md",
+      "purpose": "Sensitive upload-state clearing and data minimization."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Focused capability and architecture verification."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [
+      "."
+    ],
+    "providedPorts": [
+      {
+        "name": "enterprise-admin-flutter-drive",
+        "export": "."
+      }
+    ],
+    "requiredPorts": [
+      {
+        "name": "enterprise-admin-flutter-core",
+        "export": ".",
+        "provider": "sdkwork_enterprise_admin_flutter_mobile_core"
+      }
+    ],
+    "runtimeEntrypoints": [
+      "lib/src/controllers/attachment_upload_controller.dart"
+    ],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [],
+    "permissionComposition": {},
+    "dependencyApiExports": [],
+    "dependencyApiSurfaces": [],
+    "events": [],
+    "configKeys": [
+      "pubspec.yaml"
+    ]
+  },
+  "integration": {
+    "authority": "Global SDKWork specs remain authoritative.",
+    "dependencyPolicy": "Drive consumes only core package-root ports for file selection, attachment upload, and stable upload-reference persistence.",
+    "sdkPolicy": "The capability never constructs generated SDK clients, calls raw HTTP, assembles auth headers, or implements presign, object-key, provider, or upload-part lifecycle logic.",
+    "uploadPolicy": "The controller owns transient presentation state and delegates every transfer to the injected AttachmentUploader; only stable Drive references are persisted through the core store.",
+    "publicApiPolicy": "Only the package-root Dart barrel is public; cross-package lib/src imports are forbidden."
+  },
+  "verification": {
+    "commands": [
+      "node ../sdkwork-specs/tools/check-component-port-bindings.mjs --root apps/sdkwork-enterprise-admin-flutter-mobile --strict",
+      "pnpm --dir apps/sdkwork-enterprise-admin-flutter-mobile check",
+      "pnpm --dir apps/sdkwork-enterprise-admin-flutter-mobile test"
+    ]
+  },
+  "metadata": {
+    "packageName": "sdkwork_enterprise_admin_flutter_mobile_drive",
+    "publicLibrary": "lib/sdkwork_enterprise_admin_flutter_mobile_drive.dart",
+    "workspaceRoot": "apps/sdkwork-enterprise-admin-flutter-mobile",
+    "presentationStatePattern": "controllers"
+  }
+}

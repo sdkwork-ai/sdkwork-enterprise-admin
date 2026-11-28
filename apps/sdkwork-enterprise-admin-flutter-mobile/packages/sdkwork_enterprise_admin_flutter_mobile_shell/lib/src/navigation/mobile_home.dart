@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:sdkwork_enterprise_admin_flutter_mobile_core/sdkwork_enterprise_admin_flutter_mobile_core.dart';
+import 'package:sdkwork_enterprise_admin_flutter_mobile_drive/sdkwork_enterprise_admin_flutter_mobile_drive.dart';
 
-import '../controllers/attachment_upload_controller.dart';
 import '../i18n/manifest.dart';
 import '../pages/components_page.dart';
 import '../pages/files_page.dart';

@@ -5,7 +5,7 @@
     "name": "@sdkwork/enterprise-admin-mp-shell",
     "displayName": "SDKWork Enterprise Admin Mini Program Shell",
     "version": "0.1.0",
-    "type": "mini-program-package",
+    "type": "node-package",
     "root": "apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-shell",
     "domain": "enterprise",
     "capability": "shell",
@@ -69,7 +69,7 @@
     {
       "file": "APP_SDK_INTEGRATION_SPEC.md",
       "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
-      "purpose": "Drive uploader delegation through injected clients."
+      "purpose": "Consumption of composed Drive capability ports."
     },
     {
       "file": "DRIVE_SPEC.md",
@@ -94,7 +94,7 @@
     {
       "file": "TEST_SPEC.md",
       "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
-      "purpose": "Mini program UI and Drive uploader verification."
+      "purpose": "Mini program UI projection and Drive capability verification."
     }
   ],
   "contracts": {
@@ -123,6 +123,11 @@
         "name": "mini-program-appbase-runtime",
         "export": ".",
         "provider": "@sdkwork/appbase-mini-program"
+      },
+      {
+        "name": "enterprise-admin-mp-drive",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-mp-drive"
       }
     ],
     "runtimeEntrypoints": [
@@ -142,10 +147,10 @@
   },
   "integration": {
     "authority": "Global SDKWork specs remain authoritative.",
-    "dependencyPolicy": "Shell renders page state and consumes config, media, navigation, session, and upload ports injected by bootstrap. It does not construct SDK clients or import generated SDK packages.",
+    "dependencyPolicy": "Shell renders page state and consumes config, navigation, session, and Drive capability ports injected by bootstrap. It does not construct SDK clients or import generated SDK packages.",
     "sdkPolicy": "No raw HTTP client, manual auth header, platform global, or independent TokenManager is permitted in shell source.",
     "sessionPolicy": "Authentication redirects and sign-out UI consume the core session service; shell does not persist tokens or implement IAM operations.",
-    "uploadPolicy": "Shell consumes a Drive upload port bound at the composition root to the application upload declaration and delegates only to the injected Drive client's uploader.uploadAttachment method. It does not own attribution literals or implement presign, object-key, provider-session, upload-part, bucket, or provider SDK flows.",
+    "uploadPolicy": "Shell calls the injected DriveCapability.uploadImage use case and projects its result into page state. The drive capability owns media selection, upload-port orchestration, and generated uploader delegation; shell owns no attribution literals or provider lifecycle implementation.",
     "uiPolicy": "The page factory preserves explicit busy, validation-error, upload, completed, failed, retry, and unauthenticated states. Native page files remain thin projections."
   },
   "verification": {

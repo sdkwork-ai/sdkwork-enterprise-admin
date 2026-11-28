@@ -40,13 +40,44 @@ test('all authored packages and the application root have component contracts', 
     'packages/sdkwork-enterprise-admin-h5-core/specs/component.spec.json',
     'packages/sdkwork-enterprise-admin-h5-commons/specs/component.spec.json',
     'packages/sdkwork-enterprise-admin-h5-shell/specs/component.spec.json',
+    'packages/sdkwork-enterprise-admin-h5-drive/specs/component.spec.json',
   ];
   for (const path of contracts) {
     const contract = readJson(path);
     assert.ok(contract.component.name, path);
     assert.ok(contract.component.type, path);
+    for (const canonicalSpec of contract.canonicalSpecs) {
+      assert.ok(existsSync(join(appRoot, '../..', contract.component.root, canonicalSpec.path)), `${path}: ${canonicalSpec.file}`);
+    }
   }
   assert.equal(readJson('specs/component.spec.json').component.type, 'h5-app');
+});
+
+test('Drive is an H5 capability consumed through public package entrypoints', () => {
+  const driveContract = readJson('packages/sdkwork-enterprise-admin-h5-drive/specs/component.spec.json');
+  assert.equal(driveContract.component.type, 'node-package');
+  assert.equal(driveContract.component.capability, 'drive');
+  assert.equal(driveContract.component.surface, 'app');
+  assert.equal(driveContract.contracts.layerRole, 'frontend-feature');
+  assert.deepEqual(driveContract.contracts.publicExports, ['.']);
+  assert.deepEqual(driveContract.contracts.sdkDependencies, []);
+  assert.ok(driveContract.contracts.requiredPorts.some((port) => (
+    port.name === 'drive-upload-port' && port.provider === '@sdkwork/enterprise-admin-h5-core'
+  )));
+
+  const rootContract = readJson('specs/component.spec.json');
+  assert.equal(rootContract.contracts.packageCount, 4);
+  assert.ok(rootContract.contracts.requiredPorts.some((port) => (
+    port.provider === '@sdkwork/enterprise-admin-h5-drive'
+  )));
+  for (const relativePath of ['package.json', 'packages/sdkwork-enterprise-admin-h5-shell/package.json']) {
+    const packageJson = readJson(relativePath);
+    assert.equal(packageJson.dependencies['@sdkwork/enterprise-admin-h5-drive'], 'workspace:*');
+  }
+  for (const name of ['core', 'commons']) {
+    const packageJson = readJson(`packages/sdkwork-enterprise-admin-h5-${name}/package.json`);
+    assert.equal(packageJson.dependencies?.['@sdkwork/enterprise-admin-h5-drive'], undefined);
+  }
 });
 
 test('all ten browser contracts are public, internally consistent, and token-free', () => {

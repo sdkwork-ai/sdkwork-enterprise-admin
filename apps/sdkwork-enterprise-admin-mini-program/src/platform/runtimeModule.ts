@@ -1,4 +1,4 @@
-import type { MpRuntimeEnvironment, MpRouteContribution } from "@sdkwork/enterprise-admin-mp-core";
+import type { MpRuntimeEnvironment, MpRouteContribution, MpSessionService } from "@sdkwork/enterprise-admin-mp-core";
 
 declare const require: (moduleId: string) => unknown;
 
@@ -6,7 +6,7 @@ interface EnterpriseAdminMpRuntimeInstance {
   readonly config: { readonly profileId: string };
   createPage(routeId: string): Record<string, unknown>;
   readonly navigation: { reLaunch(pagePath: string): void };
-  readonly sessionService: { isAuthenticated(): boolean };
+  readonly sessionService: MpSessionService;
 }
 
 export interface EnterpriseAdminMpRuntimeModule {

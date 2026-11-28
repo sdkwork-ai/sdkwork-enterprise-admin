@@ -8,7 +8,7 @@ SDKWork Enterprise Admin is an SDKWork application initialized from `sdkwork-sca
 - Owner: `sdkwork-platform`
 - Domain: `enterprise`
 - App type: `APP_REACT`
-- Architectures: pc
+- Architectures: pc, h5, mini-program, flutter
 - Components: iam, appbase, drive
 
 ## What Is Initialized
@@ -23,7 +23,10 @@ SDKWork Enterprise Admin is an SDKWork application initialized from `sdkwork-sca
 
 Application roots:
 
-- `pc` — PC: Large-screen browser and desktop renderer.
+- `pc` — PC: Large-screen browser renderer.
+- `h5` — H5: Phone-first browser renderer.
+- `mini-program` — Native WeChat mini program with TypeScript source packages.
+- `flutter` — Flutter mobile source packages with Android/iOS host contracts; native runners are not delivered yet.
 
 ## Quick Start
 
@@ -37,7 +40,20 @@ pnpm verify     # check + test + build
 pnpm stop       # stop development servers started by this repository
 ```
 
-`pnpm dev`, `pnpm build`, and `pnpm stop` operate on web/tablet surfaces. Native iOS, Android, HarmonyOS, Flutter, and mini-program roots keep their own toolchain commands and are generated with the same component contracts.
+`pnpm dev` and `pnpm build` select the default PC surface. Surface-specific entrypoints are:
+
+```bash
+pnpm --dir apps/sdkwork-enterprise-admin-h5 dev:browser:standalone
+pnpm dev:mini-program:standalone
+pnpm dev:flutter-android:standalone
+pnpm build:h5:prod
+pnpm build:mini-program:prod
+pnpm build:flutter-android:prod
+```
+
+`pnpm verify` runs standards and type checks, local tests, PC/H5/mini-program production builds, and Flutter analysis/tests. The Flutter root is source-only: native `build:flutter-*` commands fail explicitly until Android/iOS runners and signed release artifacts are delivered.
+
+Browser development and production builds require this installation's deploy application id in `SDKWORK_DEPLOY_APPLICATION_ID` or a surface-scoped `SDKWORK_DEPLOY_APPLICATION_ID_<SURFACE>` variable. Committed `__SDKWORK_DEPLOY_APPLICATION_ID__` tokens are source placeholders, not runnable credentials; materialization and browser bootstrap fail closed until the real anchor is supplied.
 
 The generated project expects the canonical SDKWork workspace layout:
 
@@ -79,7 +95,7 @@ Do not copy global standards into this repository. Local `specs/` directories na
 - [docs/README.md](docs/README.md) — product, architecture, and engineering documentation.
 - [docs/components/README.md](docs/components/README.md) — integrated component catalog and constraints.
 - [specs/components.selected.json](specs/components.selected.json) — machine component selection and per-architecture SDK resolution.
-- [apps/sdkwork-enterprise-admin-pc/config/components/](apps/sdkwork-enterprise-admin-pc/config/components/) — per-component runtime configuration.
+- `apps/sdkwork-enterprise-admin-*/config/components/` — per-component runtime configuration for each surface.
 - [agent.app.config.json](agent.app.config.json) — application identity and release declaration.
 - `etc/` — source-controlled deployment/runtime profiles.
 - `apis/`, `sdks/`, `crates/` — API contracts, generated SDK families, and backend crates when those capabilities are added.
@@ -94,8 +110,8 @@ Regeneration metadata is recorded in `.sdkwork/scaffold.json`. Do not use `--for
 
 | Component | Id | Category | SDK family | Supported architectures |
 | --- | --- | --- | --- | --- |
-| IAM & Session | `iam` | foundation | `sdkwork-iam-app-sdk` | pc |
-| Appbase Foundation | `appbase` | foundation | runtime package | pc |
-| Drive & Upload | `drive` | content | `sdkwork-drive-app-sdk` | pc |
+| IAM & Session | `iam` | foundation | `sdkwork-iam-app-sdk` | pc, h5, mini-program, flutter |
+| Appbase Foundation | `appbase` | foundation | runtime package | pc, h5, mini-program, flutter |
+| Drive & Upload | `drive` | content | `sdkwork-drive-app-sdk` | pc, h5, mini-program, flutter |
 
 <!-- components:end -->

@@ -19,6 +19,7 @@ apps/sdkwork-enterprise-admin-mini-program/
   src/                         native App bootstrap, route projections, and generated runtime
   packages/
     sdkwork-enterprise-admin-mp-core/
+    sdkwork-enterprise-admin-mp-drive/
     sdkwork-enterprise-admin-mp-commons/
     sdkwork-enterprise-admin-mp-shell/
     sdkwork-enterprise-admin-mp-host/
@@ -41,7 +42,8 @@ apps/sdkwork-enterprise-admin-mini-program/
 | --- | --- | --- |
 | `@sdkwork/enterprise-admin-mp-core` | `.`, `./sdk`, `./modules`, `./host`, `./session`, `./composition` | Typed runtime config, route contributions, SDK construction, shared session, composition, and Drive upload port contracts. |
 | `@sdkwork/enterprise-admin-mp-commons` | `.` | Fragmented localized messages and `mpMessage()` lookup only. |
-| `@sdkwork/enterprise-admin-mp-shell` | `.` | Page factory, page state, and Drive uploader adapter over injected ports. |
+| `@sdkwork/enterprise-admin-mp-shell` | `.` | Page factory, page state, interactions, and Drive capability consumption. |
+| `@sdkwork/enterprise-admin-mp-drive` | `.` | Drive image-selection use case and generated uploader adapter over injected ports. |
 | `@sdkwork/enterprise-admin-mp-host` | `.`, `./weixin`, `./weixin/fetch`, `./weixin/storage`, `./weixin/media`, `./weixin/navigation` | The only package permitted to access `wx.*`; fetch, storage, media, navigation, and login-code adapters. |
 
 The root bootstrap composes these public package ports. Business behavior stays in packages; native page files are thin `Page(...)` projections of core route contributions.
@@ -62,13 +64,13 @@ All four routes belong to the WeChat root package. The build assembles `app.json
 - Core creates exactly one `TokenManager` and injects it into both generated IAM and Drive clients.
 - Password login delegates to `client.auth.sessions.create`; WeChat login exchanges the host-provided code through `client.oauth.miniProgramSessions.create`.
 - Session commits persist normalized state before updating in-memory state and the shared TokenManager.
-- Restore normalizes cached WeChat storage and fails closed to the public application token for missing or invalid data. It does not claim network current-session validation.
+- Restore normalizes cached WeChat storage, validates it against IAM `auth.sessions.current`, and fails closed to the public application token when validation or persistence fails.
 - Logout removes local session state and restores the public application token even when remote deletion fails.
 - `SDKWORK_ACCESS_TOKEN` is public bootstrap material. Session access tokens, auth tokens, and refresh tokens never enter committed runtime profiles.
 
 ## Drive Uploads
 
-The shell selects images through `MpMediaHost` and delegates only to the injected Drive port. The composition root binds attribution from `specs/upload.declaration.json` and `agent.app.config.json#backend.appId`; presentation code does not restate upload identity. The app does not implement presigning, object keys, provider upload sessions, upload parts, bucket access, or provider SDK flows. Returning the generated uploader's `uploadSessionId` is result reporting, not app-local session implementation.
+The Drive capability selects images through `MpMediaHost` and delegates only to the injected `DriveUploadPort`. The composition root binds attribution from `specs/upload.declaration.json` and `agent.app.config.json#backend.appId`; shell calls `DriveCapability.uploadImage()` and owns presentation state only. The app does not implement presigning, object keys, provider upload sessions, upload parts, bucket access, or provider SDK flows. Returning the generated uploader's `uploadSessionId` is result reporting, not app-local session implementation.
 
 ## Configuration And Build
 
@@ -84,9 +86,14 @@ Generated `src/runtime/*.js`, `src/runtime/build-manifest.json`, and JavaScript 
 From the repository root:
 
 ```bash
+pnpm --dir apps/sdkwork-enterprise-admin-mini-program dev
+pnpm --dir apps/sdkwork-enterprise-admin-mini-program dev:cloud
 pnpm --dir apps/sdkwork-enterprise-admin-mini-program typecheck
 pnpm --dir apps/sdkwork-enterprise-admin-mini-program test
+pnpm --dir apps/sdkwork-enterprise-admin-mini-program check
 pnpm --dir apps/sdkwork-enterprise-admin-mini-program build
+pnpm --dir apps/sdkwork-enterprise-admin-mini-program build:mini-program:staging
+pnpm --dir apps/sdkwork-enterprise-admin-mini-program verify
 ```
 
-The default build selects `standalone.development`. Select another profile with `--deployment-profile <standalone|cloud> --environment <development|test|staging|demo|production>`. WeChat release packaging, signing, and upload tooling are intentionally not authored.
+The default build selects `standalone.production`. Select another profile with `--deployment-profile <standalone|cloud> --environment <development|test|staging|demo|production>`. WeChat release packaging, signing, and upload tooling are intentionally not authored.

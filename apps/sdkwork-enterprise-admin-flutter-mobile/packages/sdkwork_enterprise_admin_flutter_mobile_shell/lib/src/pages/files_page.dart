@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:sdkwork_enterprise_admin_flutter_mobile_commons/sdkwork_enterprise_admin_flutter_mobile_commons.dart';
 import 'package:sdkwork_enterprise_admin_flutter_mobile_core/sdkwork_enterprise_admin_flutter_mobile_core.dart';
+import 'package:sdkwork_enterprise_admin_flutter_mobile_drive/sdkwork_enterprise_admin_flutter_mobile_drive.dart';
 
-import '../controllers/attachment_upload_controller.dart';
 import '../i18n/manifest.dart';
-import '../state/upload_state.dart';
 
 /// Attachment selection and upload presentation over injected host ports.
 class FilesPage extends StatelessWidget {

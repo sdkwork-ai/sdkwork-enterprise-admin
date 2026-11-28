@@ -24,102 +24,102 @@
   "canonicalSpecs": [
     {
       "file": "COMPONENT_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
       "purpose": "Component contract and public port inventory."
     },
     {
       "file": "MODULE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
       "purpose": "Reusable module ownership and dependency direction."
     },
     {
       "file": "FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
       "purpose": "Flutter core placement and runtime boundaries."
     },
     {
       "file": "APP_FLUTTER_UI_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/APP_FLUTTER_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_FLUTTER_UI_SPEC.md",
       "purpose": "Flutter SDK injection and security rules."
     },
     {
       "file": "FRONTEND_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_SPEC.md",
       "purpose": "Frontend service and SDK boundaries."
     },
     {
       "file": "FRONTEND_CODE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
       "purpose": "Authored frontend implementation discipline."
     },
     {
       "file": "UI_ARCHITECTURE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
       "purpose": "Framework-neutral runtime and UI separation."
     },
     {
       "file": "APP_COMPOSITION_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
       "purpose": "Runtime composition and injected ports."
     },
     {
       "file": "APP_SDK_INTEGRATION_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
       "purpose": "Generated SDK construction and shared token synchronization."
     },
     {
       "file": "SDK_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/SDK_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SDK_SPEC.md",
       "purpose": "Generated SDK ownership and package entrypoints."
     },
     {
       "file": "IAM_LOGIN_INTEGRATION_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/IAM_LOGIN_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/IAM_LOGIN_INTEGRATION_SPEC.md",
       "purpose": "IAM session validation, refresh, and terminal clearing."
     },
     {
       "file": "APP_PERMISSION_COMPOSITION_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/APP_PERMISSION_COMPOSITION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PERMISSION_COMPOSITION_SPEC.md",
       "purpose": "Dependency permission catalog inheritance."
     },
     {
       "file": "CONFIG_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/CONFIG_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CONFIG_SPEC.md",
       "purpose": "Typed runtime configuration."
     },
     {
       "file": "DRIVE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/DRIVE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/DRIVE_SPEC.md",
       "purpose": "Drive Uploader delegation and upload recovery."
     },
     {
       "file": "CODE_STYLE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
       "purpose": "Authored source structure."
     },
     {
       "file": "NAMING_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
       "purpose": "Canonical Dart package and identifier naming."
     },
     {
       "file": "DART_CODE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/DART_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/DART_CODE_SPEC.md",
       "purpose": "Strict Dart contracts and deterministic tests."
     },
     {
       "file": "SECURITY_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/SECURITY_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SECURITY_SPEC.md",
       "purpose": "Token and secure-storage handling."
     },
     {
       "file": "PRIVACY_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/PRIVACY_SPEC.md",
+      "path": "../../../../../sdkwork-specs/PRIVACY_SPEC.md",
       "purpose": "Session and upload-reference data minimization."
     },
     {
       "file": "TEST_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
       "purpose": "Focused package and architecture verification."
     }
   ],
@@ -189,6 +189,7 @@
       }
     ],
     "runtimeEntrypoints": [
+      "lib/composition/index.dart",
       "lib/src/sdk/sdk_factories.dart",
       "lib/src/session/session_service.dart",
       "lib/src/session/session_recovery_coordinator.dart",
@@ -221,16 +222,6 @@
         "packageName": "sdkwork_drive_app_sdk_generated_flutter",
         "surface": "app-api",
         "credentialMode": "authenticated-app-api",
-        "architecture": "flutter"
-      },
-      {
-        "workspace": "drive_uploader_composed",
-        "role": "drive-uploader-facade",
-        "required": true,
-        "dependencyMode": "consumer-composed",
-        "packageName": "drive_uploader_composed",
-        "surface": null,
-        "credentialMode": null,
         "architecture": "flutter"
       }
     ],

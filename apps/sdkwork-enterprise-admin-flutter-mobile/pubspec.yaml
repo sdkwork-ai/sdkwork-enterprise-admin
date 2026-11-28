@@ -9,6 +9,7 @@ environment:
 workspace:
   - packages/sdkwork_enterprise_admin_flutter_mobile_core
   - packages/sdkwork_enterprise_admin_flutter_mobile_commons
+  - packages/sdkwork_enterprise_admin_flutter_mobile_drive
   - packages/sdkwork_enterprise_admin_flutter_mobile_shell
 
 dependencies:
@@ -20,6 +21,7 @@ dependencies:
   flutter_secure_storage: ^9.2.4
   sdkwork_enterprise_admin_flutter_mobile_commons: ^0.1.0
   sdkwork_enterprise_admin_flutter_mobile_core: ^0.1.0
+  sdkwork_enterprise_admin_flutter_mobile_drive: ^0.1.0
   sdkwork_enterprise_admin_flutter_mobile_shell: ^0.1.0
 
 dev_dependencies:

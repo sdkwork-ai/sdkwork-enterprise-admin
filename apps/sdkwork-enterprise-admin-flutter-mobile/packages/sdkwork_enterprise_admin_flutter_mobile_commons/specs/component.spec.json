@@ -24,62 +24,62 @@
   "canonicalSpecs": [
     {
       "file": "COMPONENT_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
       "purpose": "Component contract and public port inventory."
     },
     {
       "file": "MODULE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
       "purpose": "Reusable module ownership and dependency direction."
     },
     {
       "file": "FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
       "purpose": "Flutter commons placement and package boundaries."
     },
     {
       "file": "APP_FLUTTER_UI_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/APP_FLUTTER_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_FLUTTER_UI_SPEC.md",
       "purpose": "Domain-neutral Flutter widget rules."
     },
     {
       "file": "FRONTEND_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_SPEC.md",
       "purpose": "Frontend package boundaries."
     },
     {
       "file": "FRONTEND_CODE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
       "purpose": "Authored widget implementation discipline."
     },
     {
       "file": "UI_ARCHITECTURE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
       "purpose": "Shared UI layering."
     },
     {
       "file": "I18N_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/I18N_SPEC.md",
+      "path": "../../../../../sdkwork-specs/I18N_SPEC.md",
       "purpose": "User-facing copy and localization boundaries."
     },
     {
       "file": "CODE_STYLE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
       "purpose": "Authored source structure."
     },
     {
       "file": "NAMING_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
       "purpose": "Canonical Dart package and identifier naming."
     },
     {
       "file": "DART_CODE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/DART_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/DART_CODE_SPEC.md",
       "purpose": "Strict Dart widget contracts."
     },
     {
       "file": "TEST_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
       "purpose": "Focused package verification."
     }
   ],

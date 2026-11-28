@@ -20,7 +20,11 @@ import {
   type MpRuntimeEnvironment,
   type MpSessionService,
 } from "@sdkwork/enterprise-admin-mp-core";
-import { createDriveUploadPort, createMpPageFactory } from "@sdkwork/enterprise-admin-mp-shell";
+import {
+  createDriveCapability,
+  createDriveUploadPort,
+} from "@sdkwork/enterprise-admin-mp-drive";
+import { createMpPageFactory } from "@sdkwork/enterprise-admin-mp-shell";
 
 export interface EnterpriseAdminMpRuntime {
   readonly config: MpRuntimeConfig;
@@ -75,11 +79,11 @@ export function bootstrapEnterpriseAdminMpRuntime(
     storage: createWeixinSessionStorage(),
     tokenManager: clients.tokenManager,
   });
-  sessionService.restore();
   const uploadPort = createDriveUploadPort(clients.drive, resolveUploadAttribution());
+  const drive = createDriveCapability({ media, uploadPort });
   runtime = {
     config,
-    createPage: createMpPageFactory({ config, media, navigation, sessionService, uploadPort }),
+    createPage: createMpPageFactory({ config, drive, navigation, sessionService }),
     navigation,
     routes: ENTERPRISE_ADMIN_MP_ROUTES,
     sessionService,

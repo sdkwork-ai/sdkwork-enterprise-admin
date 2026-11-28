@@ -56,15 +56,18 @@ const TYPESCRIPT_PACKAGES = [
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell', '@sdkwork/enterprise-admin-pc-shell', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-commons', '@sdkwork/enterprise-admin-h5-commons', 'h5-react'],
   ['apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-core', '@sdkwork/enterprise-admin-h5-core', 'h5-react'],
+  ['apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-drive', '@sdkwork/enterprise-admin-h5-drive', 'h5-react'],
   ['apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-shell', '@sdkwork/enterprise-admin-h5-shell', 'h5-react'],
   ['apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-commons', '@sdkwork/enterprise-admin-mp-commons', 'mini-program'],
   ['apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-core', '@sdkwork/enterprise-admin-mp-core', 'mini-program'],
+  ['apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-drive', '@sdkwork/enterprise-admin-mp-drive', 'mini-program'],
   ['apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-host', '@sdkwork/enterprise-admin-mp-host', 'mini-program'],
   ['apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-shell', '@sdkwork/enterprise-admin-mp-shell', 'mini-program'],
 ];
 const FLUTTER_PACKAGES = [
   'apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_commons',
   'apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_core',
+  'apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_drive',
   'apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_shell',
 ];
 
@@ -89,6 +92,16 @@ function containsFile(relativeDirectory, suffix) {
     ));
 }
 
+function listComponentSpecs(relativeDirectory) {
+  return fs.readdirSync(path.join(ROOT, relativeDirectory), { withFileTypes: true })
+    .flatMap((entry) => {
+      if (['.dart_tool', 'build', 'dist', 'generated', 'node_modules'].includes(entry.name)) return [];
+      const relativePath = path.posix.join(relativeDirectory, entry.name);
+      if (entry.isDirectory()) return listComponentSpecs(relativePath);
+      return relativePath.endsWith('/specs/component.spec.json') ? [relativePath] : [];
+    });
+}
+
 function pubspecName(relativePath) {
   const match = /^name:\s*([a-z0-9_]+)\s*$/mu.exec(readText(relativePath));
   assert.ok(match, `missing Dart package name in ${relativePath}`);
@@ -111,6 +124,15 @@ test('repository declares all four SDKWork client architectures', () => {
   assert.equal(manifest.metadata.deploymentConfig, 'etc/sdkwork.deployment.config.json');
 });
 
+test('scaffold provenance stays aligned with the four-architecture manifest', () => {
+  const manifest = readJson('agent.app.config.json');
+  const scaffold = readJson('.sdkwork/scaffold.json');
+  assert.deepEqual(scaffold.application.architectures, EXPECTED_ARCHITECTURES);
+  assert.deepEqual(scaffold.application.surfaces, EXPECTED_ARCHITECTURES);
+  assert.deepEqual(scaffold.application.architectures, manifest.metadata.scaffold.architectures);
+  assert.deepEqual(scaffold.application.components, EXPECTED_COMPONENTS);
+});
+
 test('every architecture root is a registered workspace with local contracts', () => {
   const workspace = readText('pnpm-workspace.yaml');
   assert.match(workspace, /apps\/\*/u);
@@ -125,6 +147,59 @@ test('every architecture root is a registered workspace with local contracts', (
     assertExists(`${architecture.root}/specs/component.spec.json`);
     assertExists(`${architecture.root}/etc/sdkwork.deployment.config.json`);
     assertExists(`${architecture.root}/${architecture.entrypoint}`);
+  }
+});
+
+test('application roots expose stable lifecycle and verification commands', () => {
+  for (const architecture of ARCHITECTURES) {
+    const { scripts } = readJson(`${architecture.root}/package.json`);
+    for (const script of ['dev', 'build', 'test', 'check', 'verify']) {
+      assert.equal(typeof scripts[script], 'string', `${architecture.id} missing ${script}`);
+    }
+    const buildAlias = /^pnpm (build(?::[\w-]+)*)$/u.exec(scripts.build)?.[1];
+    if (buildAlias) {
+      assert.equal(typeof scripts[buildAlias], 'string', `${architecture.id} build references missing ${buildAlias}`);
+    }
+    const staticCheck = architecture.id === 'flutter' ? 'analyze' : 'typecheck';
+    assert.equal(typeof scripts[staticCheck], 'string', `${architecture.id} missing ${staticCheck}`);
+  }
+
+  const h5 = readJson('apps/sdkwork-enterprise-admin-h5/package.json').scripts;
+  assert.equal(h5.dev, 'pnpm dev:standalone');
+  assert.equal(h5['dev:browser:standalone'], 'pnpm dev:standalone');
+  assert.equal(h5['dev:browser:cloud'], 'pnpm dev:cloud');
+  assert.match(h5['dev:standalone'], /--architecture h5/u);
+  assert.match(h5['dev:cloud'], /--deployment-profile cloud/u);
+
+  const miniProgram = readJson('apps/sdkwork-enterprise-admin-mini-program/package.json').scripts;
+  assert.equal(miniProgram.dev, 'pnpm dev:standalone');
+  assert.equal(miniProgram.build, 'pnpm build:mini-program:prod');
+  assert.match(miniProgram['build:mini-program:prod'], /--environment production/u);
+
+  const flutter = readJson('apps/sdkwork-enterprise-admin-flutter-mobile/package.json').scripts;
+  for (const script of ['i18n:check', 'env:check', 'tls:check']) {
+    assert.equal(typeof flutter[script], 'string', `flutter missing ${script}`);
+  }
+});
+
+test('component contracts resolve canonical specs and manifests from their declared roots', () => {
+  const specPaths = ['specs/component.spec.json', ...listComponentSpecs('apps')];
+  for (const specPath of specPaths) {
+    const spec = readJson(specPath);
+    const componentRoot = path.resolve(ROOT, spec.component.root);
+    for (const canonical of spec.canonicalSpecs) {
+      assert.equal(path.basename(canonical.path), canonical.file, `${specPath} has a mismatched spec filename`);
+      assert.ok(
+        fs.existsSync(path.resolve(componentRoot, canonical.path)),
+        `${specPath} references missing ${canonical.path}`,
+      );
+    }
+    for (const manifest of spec.component.manifests) {
+      assert.ok(
+        fs.existsSync(path.resolve(componentRoot, manifest)),
+        `${specPath} references missing manifest ${manifest}`,
+      );
+    }
   }
 });
 
@@ -252,6 +327,24 @@ test('browser build commands cover both deployment profiles and five environment
   }
 });
 
+test('mini-program and Flutter production build aliases remain explicit', () => {
+  const scripts = readJson('package.json').scripts;
+  for (const script of [
+    'build:mini-program',
+    'build:mini-program:staging',
+    'build:mini-program:prod',
+    'build:flutter-android',
+    'build:flutter-android:prod',
+    'build:flutter-ios',
+    'build:flutter-ios:prod',
+  ]) {
+    assert.equal(typeof scripts[script], 'string', `missing script ${script}`);
+  }
+  assert.match(scripts['build:mini-program:prod'], /--environment production/u);
+  assert.match(scripts['build:flutter-android:prod'], /--runtime-target flutter-android/u);
+  assert.match(scripts['build:flutter-ios:prod'], /--runtime-target flutter-ios/u);
+});
+
 test('Flutter TLS bootstrap and generated environment contracts remain explicit', () => {
   const main = readText('apps/sdkwork-enterprise-admin-flutter-mobile/lib/main.dart');
   assert.ok(main.indexOf('SdkworkTlsTrust.installForApp()') < main.indexOf('WidgetsFlutterBinding.ensureInitialized()'));
@@ -260,6 +353,46 @@ test('Flutter TLS bootstrap and generated environment contracts remain explicit'
   assert.match(runtime, /AppEnvConfig\.applicationPublicHttpUrl/u);
   assert.match(runtime, /AppEnvConfig\.accessToken/u);
   assert.doesNotMatch(runtime, /String\.fromEnvironment/u);
+
+  const rootScripts = readJson('package.json').scripts;
+  assert.equal(rootScripts['format:dart'], 'node scripts/format-dart.mjs');
+  const formatter = readText('scripts/format-dart.mjs');
+  assert.match(formatter, /lib\/bootstrap\/sdkwork_tls_trust\.dart/u);
+  assert.match(formatter, /test\/bootstrap\/sdkwork_tls_trust_test\.dart/u);
+  assert.match(formatter, /'generated'/u);
+});
+
+test('mini-program restore validates cached sessions before authenticated routing', () => {
+  const session = readText('apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-core/src/session/session.ts');
+  assert.match(session, /restore\(\): Promise<boolean>/u);
+  assert.match(session, /auth\.sessions\.current\.retrieve\(\)/u);
+  const app = readText('apps/sdkwork-enterprise-admin-mini-program/src/app.ts');
+  assert.match(app, /await runtime\.sessionService\.restore\(\)/u);
+  assert.ok(app.indexOf('await runtime.sessionService.restore()') < app.indexOf('resolveEnterpriseAdminMpLaunchPagePath'));
+});
+
+test('source-only release metadata does not claim published install artifacts', () => {
+  const manifest = readJson('agent.app.config.json');
+  assert.equal(manifest.publish.status, 'DRAFT');
+  assert.equal(manifest.publish.preLaunch, true);
+  assert.deepEqual(manifest.artifacts.installConfig.packages, []);
+  assert.equal(manifest.release.notes[0].publishedAt, undefined);
+  assert.deepEqual(manifest.release.latest, { DEV: '0.1.0' });
+});
+
+test('root dispatcher generates Flutter inputs and respects architecture filters', () => {
+  const dispatcher = readText('scripts/sdkwork-command.mjs');
+  assert.match(dispatcher, /runPnpm\(\['run', 'env:generate'\], app\.directory, env\)/u);
+  assert.doesNotMatch(dispatcher, /architecture: flags\.architecture \?\? 'flutter'/u);
+  assert.match(dispatcher, /return withApplications\(flags, \(app\) => \(\s*runPnpm\(\['run', 'test'\], app\.directory, env\)/u);
+  assert.match(dispatcher, /const architectures = flags\.architecture \|\| flags\['runtime-target'\]/u);
+});
+
+test('client environment checks do not fabricate deployment identity', () => {
+  const wrapper = readText('scripts/materialize-client-env.mjs');
+  assert.match(wrapper, /\['materialize-topology-env\.mjs', 'check-app-access-token-env\.mjs'\]/u);
+  assert.doesNotMatch(wrapper, /__SDKWORK_DEPLOY_APPLICATION_ID__/u);
+  assert.doesNotMatch(wrapper, /process\.env\.SDKWORK_DEPLOY_APPLICATION_ID/u);
 });
 
 test('standard root command surface is complete', () => {

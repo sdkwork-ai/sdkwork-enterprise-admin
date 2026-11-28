@@ -5,7 +5,7 @@
     "name": "@sdkwork/enterprise-admin-mp-host",
     "displayName": "SDKWork Enterprise Admin Mini Program Host",
     "version": "0.1.0",
-    "type": "mini-program-package",
+    "type": "node-package",
     "root": "apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-host",
     "domain": "enterprise",
     "capability": "host",

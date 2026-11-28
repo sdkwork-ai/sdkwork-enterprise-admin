@@ -24,82 +24,92 @@
   "canonicalSpecs": [
     {
       "file": "COMPONENT_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
       "purpose": "Component contract and public port inventory."
     },
     {
       "file": "MODULE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
       "purpose": "Reusable module ownership and dependency direction."
     },
     {
       "file": "FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FLUTTER_APP_MOBILE_ARCHITECTURE_SPEC.md",
       "purpose": "Flutter shell placement and navigation boundaries."
     },
     {
       "file": "APP_FLUTTER_UI_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/APP_FLUTTER_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_FLUTTER_UI_SPEC.md",
       "purpose": "Flutter screens, controllers, navigation, and security."
     },
     {
       "file": "FRONTEND_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/FRONTEND_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_SPEC.md",
       "purpose": "Frontend package and service boundaries."
     },
     {
       "file": "FRONTEND_CODE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
       "purpose": "Authored Flutter implementation discipline."
     },
     {
       "file": "UI_ARCHITECTURE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/UI_ARCHITECTURE_SPEC.md",
       "purpose": "UI layering and injected service ports."
     },
     {
+      "file": "APP_COMPOSITION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
+      "purpose": "Capability consumption through package public entrypoints."
+    },
+    {
       "file": "APP_SDK_INTEGRATION_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
       "purpose": "SDK access through injected core ports only."
     },
     {
+      "file": "DRIVE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/DRIVE_SPEC.md",
+      "purpose": "Drive capability ownership and Uploader-only transport."
+    },
+    {
       "file": "IAM_LOGIN_INTEGRATION_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/IAM_LOGIN_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/IAM_LOGIN_INTEGRATION_SPEC.md",
       "purpose": "Login/session presentation and logout behavior."
     },
     {
       "file": "I18N_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/I18N_SPEC.md",
+      "path": "../../../../../sdkwork-specs/I18N_SPEC.md",
       "purpose": "Package-local locale fragments and generated projections."
     },
     {
       "file": "CODE_STYLE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
       "purpose": "Authored source structure."
     },
     {
       "file": "NAMING_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
       "purpose": "Canonical Dart package and identifier naming."
     },
     {
       "file": "DART_CODE_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/DART_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/DART_CODE_SPEC.md",
       "purpose": "Strict Dart UI and controller contracts."
     },
     {
       "file": "SECURITY_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/SECURITY_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SECURITY_SPEC.md",
       "purpose": "Token-free presentation state and safe error handling."
     },
     {
       "file": "PRIVACY_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/PRIVACY_SPEC.md",
+      "path": "../../../../../sdkwork-specs/PRIVACY_SPEC.md",
       "purpose": "Sensitive UI-state clearing."
     },
     {
       "file": "TEST_SPEC.md",
-      "path": "../../../../../../sdkwork-specs/TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
       "purpose": "Focused shell contract verification."
     }
   ],
@@ -121,6 +131,11 @@
         "provider": "sdkwork_enterprise_admin_flutter_mobile_core"
       },
       {
+        "name": "enterprise-admin-flutter-drive",
+        "export": ".",
+        "provider": "sdkwork_enterprise_admin_flutter_mobile_drive"
+      },
+      {
         "name": "enterprise-admin-flutter-commons",
         "export": ".",
         "provider": "sdkwork_enterprise_admin_flutter_mobile_commons"
@@ -132,7 +147,8 @@
       }
     ],
     "runtimeEntrypoints": [
-      "lib/src/navigation/mobile_home.dart"
+      "lib/src/navigation/mobile_home.dart",
+      "lib/src/pages/files_page.dart"
     ],
     "routeManifest": null,
     "sdkClients": [],
@@ -147,10 +163,10 @@
   },
   "integration": {
     "authority": "Global SDKWork specs remain authoritative.",
-    "dependencyPolicy": "Shell renders pages and consumes injected session, upload, picker, registry, and commons ports through public package entrypoints.",
-    "sdkPolicy": "Shell does not construct generated SDK clients, call raw HTTP, assemble auth headers, or own upload attribution and transport.",
+    "dependencyPolicy": "Shell renders pages and navigation and consumes injected core, commons, and Drive capability ports through public package entrypoints.",
+    "sdkPolicy": "Shell does not construct generated SDK clients, call raw HTTP, assemble auth headers, or own upload attribution, transport, controller, or upload state.",
     "sessionPolicy": "Logout clears sensitive presentation state and delegates terminal session clearing to the one core session service.",
-    "uiPolicy": "Controllers own presentation orchestration; pages handle loading, empty, validation, permission, offline, unknown-error, and success states. Tab roots use paired outline and filled icons.",
+    "uiPolicy": "Shell-owned login presentation stays in LoginController; FilesPage renders Drive capability loading, empty, permission, offline, unknown-error, and success states. Tab roots use paired outline and filled icons.",
     "i18nPolicy": "Authored fragments stay under lib/src/i18n/<locale>/<domain>/<capability>/; lib/l10n output is generated.",
     "publicApiPolicy": "Only the package-root Dart barrel is public; cross-package lib/src imports are forbidden."
   },

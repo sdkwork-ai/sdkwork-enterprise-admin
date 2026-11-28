@@ -1,1 +1,1 @@
-export { createDriveUploadPort } from '@sdkwork/enterprise-admin-h5-core';
+export { createDriveUploadPort } from '@sdkwork/enterprise-admin-h5-drive';

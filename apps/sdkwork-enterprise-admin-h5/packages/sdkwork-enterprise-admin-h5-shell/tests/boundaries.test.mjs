@@ -18,10 +18,10 @@ function listTypeScriptFiles(directory) {
   });
 }
 
-test('shell keeps the Drive adapter in core and avoids generated SDK/raw HTTP imports', () => {
+test('shell keeps Drive behavior in the capability and avoids generated SDK/raw HTTP imports', () => {
   assert.equal(
     readSource('src/services/driveUploadService.ts').trim(),
-    "export { createDriveUploadPort } from '@sdkwork/enterprise-admin-h5-core';",
+    "export { createDriveUploadPort } from '@sdkwork/enterprise-admin-h5-drive';",
   );
   for (const path of listTypeScriptFiles(join(shellRoot, 'src'))) {
     const source = readFileSync(path, 'utf8');
@@ -31,13 +31,22 @@ test('shell keeps the Drive adapter in core and avoids generated SDK/raw HTTP im
   }
 });
 
-test('upload page consumes injected attribution instead of duplicating declaration values', () => {
-  const source = readSource('src/pages/FilesPage.tsx');
-  assert.doesNotMatch(source, /appResourceType|appResourceId|enterprise-admin-attachment/u);
-  assert.match(source, /useDriveUpload\(uploadPort, input\)/u);
-  const hookSource = readSource('src/hooks/useDriveUpload.ts');
-  assert.match(hookSource, /uploadPort\.uploadAttachment\(/u);
-  assert.doesNotMatch(hookSource, /error\.message/u);
+test('shell mounts Drive through its public entry and retains only compatibility re-exports', () => {
+  assert.equal(
+    readSource('src/pages/FilesPage.tsx').trim(),
+    "export { FilesPage } from '@sdkwork/enterprise-admin-h5-drive';",
+  );
+  assert.equal(
+    readSource('src/hooks/useDriveUpload.ts').trim(),
+    "export { useDriveUpload, type DriveUploadState } from '@sdkwork/enterprise-admin-h5-drive';",
+  );
+  const shellSource = readSource('src/EnterpriseAdminShell.tsx');
+  assert.match(shellSource, /import \{ FilesPage \} from '@sdkwork\/enterprise-admin-h5-drive'/u);
+  assert.match(shellSource, /<FilesPage uploadPort=\{uploadPort\} \/>/u);
+  assert.doesNotMatch(shellSource, /appResourceType|appResourceId|enterprise-admin-attachment/u);
+  const indexSource = readSource('src/index.ts');
+  assert.match(indexSource, /createDriveUploadService/u);
+  assert.match(indexSource, /useDriveUpload/u);
 });
 
 test('logout remains local-first and handles remote rejection', () => {

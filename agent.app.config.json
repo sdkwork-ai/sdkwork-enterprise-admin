@@ -68,6 +68,7 @@
   },
   "publish": {
     "status": "DRAFT",
+    "preLaunch": true,
     "platforms": [
       "WEB",
       "H5",
@@ -84,14 +85,18 @@
   },
   "artifacts": {
     "installConfig": {
-      "packages": []
+      "packages": [],
+      "metadata": {
+        "sourceOnly": true,
+        "releaseBuildDeferred": true,
+        "releaseBuildDeferredReason": "Installable packages are not produced by this source-only scaffold."
+      }
     }
   },
   "release": {
     "currentVersion": "0.1.0",
     "latest": {
-      "DEV": "0.1.0",
-      "STABLE": "0.1.0"
+      "DEV": "0.1.0"
     },
     "notes": [
       {
@@ -109,7 +114,6 @@
           "Standard pnpm command surface"
         ],
         "packageIds": [],
-        "publishedAt": "2026-11-27T15:39:35.920Z",
         "current": true,
         "forceUpdate": false,
         "minSupportedVersion": "0.1.0",

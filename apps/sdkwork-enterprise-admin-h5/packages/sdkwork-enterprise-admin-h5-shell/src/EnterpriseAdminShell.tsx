@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
 import { ENTERPRISE_ADMIN_H5_ROUTES, type DriveUploadPort, type H5SessionService } from '@sdkwork/enterprise-admin-h5-core';
+import { FilesPage } from '@sdkwork/enterprise-admin-h5-drive';
 
 import { ComponentsPage } from './pages/ComponentsPage.js';
-import { FilesPage } from './pages/FilesPage.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { OverviewPage } from './pages/OverviewPage.js';
 import type { H5RuntimeConfig } from '@sdkwork/enterprise-admin-h5-core';

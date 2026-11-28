@@ -7,9 +7,10 @@ import {
   createRuntimeComponentStatus,
   normalizeOptionalText,
   type DriveUploadPort,
+  type ConsolePort,
   type EnterpriseAdminRuntimeStatus,
 } from '@sdkwork/enterprise-admin-pc-core';
-import { createDriveUploadPort } from '@sdkwork/enterprise-admin-pc-shell';
+import { createDriveUploadPort, createLocalConsoleService } from '@sdkwork/enterprise-admin-pc-shell';
 import { readAppRuntimeEnvironment } from '../appbase/runtime';
 import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 
@@ -17,6 +18,7 @@ export interface EnterpriseAdminComposition {
   readonly runtime: EnterpriseAdminRuntimeStatus;
   readonly uploadPort: DriveUploadPort | null;
   readonly authRuntime: SdkworkAppbasePcAuthRuntimeComposition | null;
+  readonly consolePort: ConsolePort;
 }
 
 export function createEnterpriseAdminComposition(): EnterpriseAdminComposition {
@@ -56,6 +58,7 @@ export function createEnterpriseAdminComposition(): EnterpriseAdminComposition {
     },
     uploadPort: driveClient === null ? null : createDriveUploadPort(driveClient),
     authRuntime,
+    consolePort: createLocalConsoleService(),
   };
 }
 
