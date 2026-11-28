@@ -119,6 +119,11 @@
         "provider": "@sdkwork/auth-runtime-pc-react"
       },
       {
+        "name": "sdkwork-messaging-app-sdk",
+        "export": "@sdkwork/messaging-app-sdk",
+        "provider": "@sdkwork/messaging-app-sdk"
+      },
+      {
         "name": "sdkwork-i18n-provider",
         "export": "@sdkwork/i18n-pc-react",
         "provider": "@sdkwork/i18n-pc-react"
@@ -129,7 +134,7 @@
       "package.json#scripts.build"
     ],
     "routeManifest": null,
-    "sdkClients": ["SdkworkBackendClient", "IamSdkworkBackendClient"],
+    "sdkClients": ["SdkworkBackendClient", "IamSdkworkBackendClient", "AgentsSdkworkBackendClient", "MessagingAppClient"],
     "sdkDependencies": [
       {
         "workspace": "sdkwork-iam-app-sdk",
@@ -148,8 +153,24 @@
         "architecture": "pc"
       },
       {
+        "workspace": "sdkwork-messaging-app-sdk",
+        "permissionModuleId": "messaging",
+        "surface": "app-api",
+        "credentialMode": "authenticated-app-api",
+        "packageName": "@sdkwork/messaging-app-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-agents-backend-sdk",
+        "permissionModuleId": "enterprise.agents",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/agents-backend-sdk",
+        "architecture": "pc"
+      },
+      {
         "workspace": "sdkwork-enterprise-admin-backend-sdk",
-        "permissionModuleId": "enterprise.settings",
+        "permissionModuleId": "enterprise-settings",
         "surface": "backend-api",
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/enterprise-admin-backend-sdk",
@@ -164,7 +185,54 @@
         "architecture": "pc"
       }
     ],
-    "permissionComposition": {},
+    "permissionComposition": {
+      "inheritanceMode": "module-catalog-with-overrides",
+      "applicationModule": {
+        "manifestRef": "../../specs/iam.module.manifest.json"
+      },
+      "moduleCatalogRefs": [
+        {
+          "moduleId": "iam-kernel",
+          "manifestRef": "../../../sdkwork-iam/iam/modules/iam-kernel/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "drive",
+          "manifestRef": "../../../sdkwork-iam/iam/modules/drive/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "messaging",
+          "manifestRef": "../../../sdkwork-iam/iam/modules/messaging/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "agents",
+          "manifestRef": "../../../sdkwork-agents/specs/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": true
+        },
+        {
+          "moduleId": "enterprise-settings",
+          "manifestRef": "../../specs/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        }
+      ],
+      "routePermissionHints": {
+        "inheritFromOpenApi": true,
+        "inheritFromModuleManifests": true,
+        "overrides": []
+      },
+      "consumerPolicy": {
+        "forbidLocalPermissionCatalogForDependencyDomains": true,
+        "allowExplicitOverridesOnly": true,
+        "allowFrontendHintsWithoutServerDuplication": true
+      }
+    },
     "dependencyApiExports": [],
     "dependencyApiSurfaces": [],
     "events": [],

@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { validateDeploy } from '../../sdkwork-specs/tools/deploy/validate.mjs';
+import { resolveDefaultBuildDeploymentProfile } from '../scripts/sdkwork-command.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_CODE = 'enterprise-admin';
@@ -301,6 +303,58 @@ test('component selection resolves into all app-level configurations', () => {
   }
 });
 
+test('all enterprise-admin surfaces require an organization login', () => {
+  const selection = readJson('specs/components.selected.json');
+  const iamSelection = selection.components.find((component) => component.id === 'iam');
+  assert.equal(iamSelection?.config.requiredLoginScope, 'ORGANIZATION');
+
+  for (const architecture of ARCHITECTURES) {
+    const iam = readJson(`${architecture.root}/config/components/iam.json`);
+    assert.equal(iam.config.requiredLoginScope, 'ORGANIZATION', `${architecture.id}: organization-only IAM configuration`);
+  }
+});
+
+test('backend settings operations require organization membership in authored and materialized contracts', () => {
+  const authoredPath = 'apis/backend-api/enterprise/sdkwork-enterprise-admin-backend-api.openapi.yaml';
+  const derivedPath = 'sdks/sdkwork-enterprise-admin-backend-sdk/openapi/sdkwork-enterprise-admin-backend-api.sdkgen.yaml';
+
+  for (const contractPath of [authoredPath, derivedPath]) {
+    const contract = readText(contractPath);
+    for (const operationId of ['preferences.retrieve', 'preferences.update']) {
+      const operationPattern = new RegExp(`operationId:\\s*${operationId.replace('.', '\\.')}[\\s\\S]*?x-sdkwork-required-surface:\\s*organizationMember`);
+      assert.match(contract, operationPattern, `${contractPath}: ${operationId} requires organization membership`);
+    }
+    assert.doesNotMatch(contract, /x-sdkwork-required-surface:\s*enterpriseOperator/u);
+  }
+});
+
+test('application-owned settings permissions are declared in the IAM module catalog', () => {
+  const manifest = readJson('specs/iam.module.manifest.json');
+  assert.equal(manifest.moduleId, 'enterprise-settings');
+  assert.deepEqual(
+    manifest.permissions.catalog.map((permission) => permission.code),
+    ['enterprise.settings.read', 'enterprise.settings.update'],
+  );
+});
+
+test('application permission composition references existing dependency catalogs', () => {
+  for (const owner of ['.', 'apps/sdkwork-enterprise-admin-pc']) {
+    const component = readJson(`${owner}/specs/component.spec.json`);
+    const composition = component.contracts.permissionComposition;
+    assert.equal(composition.inheritanceMode, 'module-catalog-with-overrides');
+    assert.equal(composition.consumerPolicy.forbidLocalPermissionCatalogForDependencyDomains, true);
+    assert.equal(composition.consumerPolicy.allowExplicitOverridesOnly, true);
+    assert.ok(composition.moduleCatalogRefs.length > 0);
+
+    for (const catalogRef of composition.moduleCatalogRefs) {
+      const manifestPath = path.join(owner, catalogRef.manifestRef);
+      const manifest = readJson(path.relative(ROOT, manifestPath));
+      assert.equal(manifest.moduleId, catalogRef.moduleId, `${owner}: ${catalogRef.moduleId} catalog identity`);
+      assert.equal(catalogRef.inheritPermissions, true, `${owner}: ${catalogRef.moduleId} permission inheritance`);
+    }
+  }
+});
+
 test('Drive uploads stay behind the generated SDK uploader boundary on every surface', () => {
   const adapters = [
     'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell/src/services/driveUploadService.ts',
@@ -324,6 +378,55 @@ test('browser build commands cover both deployment profiles and five environment
       assert.equal(typeof scripts[`build:${architecture}:${suffix}`], 'string');
       assert.equal(typeof scripts[`build:${architecture}:${suffix}:cloud`], 'string');
     }
+  }
+});
+
+test('default production builds select cloud while named lifecycle builds keep both profiles', () => {
+  assert.equal(readJson('agent.app.config.json').runtime.defaultDeploymentProfile, 'cloud');
+  assert.equal(readJson('apps/sdkwork-enterprise-admin-h5/agent.app.config.json').runtime.defaultDeploymentProfile, 'cloud');
+  assert.equal(resolveDefaultBuildDeploymentProfile(), 'cloud');
+
+  const rootScripts = readJson('package.json').scripts;
+  assert.equal(rootScripts.build, 'node scripts/sdkwork-command.mjs build --architecture pc --runtime-target browser');
+  assert.doesNotMatch(rootScripts.build, /--deployment-profile/u);
+
+  for (const architecture of ['pc', 'h5']) {
+    const scripts = readJson(`apps/sdkwork-enterprise-admin-${architecture}/package.json`).scripts;
+    assert.equal(scripts.build, 'pnpm build:prod:cloud');
+    assert.equal(scripts.preview, 'pnpm exec vite preview --mode cloud.production');
+    assert.match(scripts['build:prod:cloud'], /--deployment-profile cloud/u);
+    assert.doesNotMatch(scripts['build:prod'], /--deployment-profile cloud/u);
+  }
+
+  const h5Scripts = readJson('apps/sdkwork-enterprise-admin-h5/package.json').scripts;
+  assert.equal(h5Scripts['build:browser'], 'pnpm build:prod:cloud');
+  assert.equal(h5Scripts['build:browser:staging'], 'pnpm build:staging:cloud');
+  assert.equal(h5Scripts['build:browser:prod'], 'pnpm build:prod:cloud');
+});
+
+test('deployment commands validate both production profiles and keep side effects explicit', () => {
+  const scripts = readJson('package.json').scripts;
+  for (const phase of ['plan', 'apply', 'rollback', 'validate']) {
+    assert.match(scripts[`deploy:${phase}`], /deployctl\.mjs/u);
+    assert.match(scripts[`deploy:${phase}:standalone`], /--profile standalone\.production/u);
+    assert.match(scripts[`deploy:${phase}:cloud`], /--profile cloud\.production/u);
+  }
+  for (const phase of ['apply', 'rollback']) {
+    assert.doesNotMatch(scripts[`deploy:${phase}`], /--environment/u);
+    assert.doesNotMatch(scripts[`deploy:${phase}:cloud`], /--environment/u);
+  }
+
+  const defaultPlan = validateDeploy(ROOT);
+  assert.equal(defaultPlan.ok, true, defaultPlan.errors.join('\n'));
+  assert.equal(defaultPlan.profileId, 'cloud.production');
+  for (const profile of ['standalone.production', 'cloud.production']) {
+    const plan = validateDeploy(ROOT, profile);
+    assert.equal(plan.ok, true, plan.errors.join('\n'));
+    assert.equal(plan.deployment.deploymentProfile, profile.split('.')[0]);
+    assert.equal(plan.deployment.environment, 'production');
+    assert.equal(plan.deployment.deliveryKind, 'static-web');
+    assert.equal(plan.deployment.deploymentDriver, 'nginx');
+    assert.equal(plan.layout, 'binary-package');
   }
 });
 

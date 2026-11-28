@@ -15,6 +15,14 @@ class LoginController extends ChangeNotifier {
   /// Sanitized failure mapped to localized copy by the page.
   SessionFailure? get failure => _failure;
 
+  /// Whether the session service is awaiting an explicit organization choice.
+  bool get requiresOrganizationSelection =>
+      _session.requiresOrganizationSelection;
+
+  /// Token-free choices projected from the private core challenge.
+  List<LoginContextOrganizationChoice> get organizationChoices =>
+      _session.organizationChoices;
+
   /// Submits credentials through the one application session service.
   Future<bool> login({
     required String account,
@@ -37,6 +45,35 @@ class LoginController extends ChangeNotifier {
       _busy = false;
       notifyListeners();
     }
+  }
+
+  /// Continues only the organization explicitly selected by the user.
+  Future<bool> continueWithOrganization(String organizationId) async {
+    if (_busy) return false;
+    _busy = true;
+    _failure = null;
+    notifyListeners();
+    try {
+      await _session.continueWithOrganization(organizationId);
+      return true;
+    } on SessionFailure catch (failure) {
+      _failure = failure;
+      return false;
+    } catch (_) {
+      _failure = SessionFailure.unknown;
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Discards the private continuation and returns to password sign-in.
+  Future<void> cancelOrganizationSelection() async {
+    if (_busy) return;
+    _failure = null;
+    await _session.cancelOrganizationSelection();
+    notifyListeners();
   }
 
   /// Clears stale validation feedback before a new submission.

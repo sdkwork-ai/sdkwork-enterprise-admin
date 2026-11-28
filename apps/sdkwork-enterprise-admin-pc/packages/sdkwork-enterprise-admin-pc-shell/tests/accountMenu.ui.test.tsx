@@ -29,6 +29,7 @@ function createAccount(overrides: Partial<EnterpriseAdminAccount> = {}): Enterpr
   return {
     error: false,
     isSigningOut: false,
+    organization: { id: 'org-1', name: 'Analytical Engines Ltd' },
     retry: vi.fn(),
     signOut: vi.fn().mockResolvedValue(undefined),
     status: 'ready',
@@ -52,6 +53,8 @@ describe('enterprise admin account menu', () => {
     expect(within(trigger).getByText('Ada Lovelace')).toBeTruthy();
     expect(screen.getByText('ada@example.com')).toBeTruthy();
     expect(screen.queryByText('Current administrator')).toBeNull();
+    expect(screen.getByLabelText('Current organization').textContent).toContain('Analytical Engines Ltd');
+    expect(screen.getByLabelText('Current organization').querySelector('svg')).toBeNull();
     expect(trigger.querySelector('img')?.getAttribute('src')).toBe('https://example.com/avatar.png');
   });
 

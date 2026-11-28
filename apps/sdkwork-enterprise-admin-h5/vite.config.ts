@@ -77,8 +77,9 @@ function readBrowserRuntimeSource(
 }
 
 export default defineConfig(({ mode, command }) => {
-  const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, process.env);
-  const env = loadEnv(mode, ENV_DIR, ['SDKWORK_', 'VITE_']);
+  const env = { ...loadEnv(mode, ENV_DIR, ['SDKWORK_', 'VITE_']), ...process.env };
+  const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, env);
+  const deploymentApplicationId = env.SDKWORK_DEPLOY_APPLICATION_ID?.trim();
   const runtimeApiBaseUrl = readBrowserRuntimeSource(profileId, deploymentProfile, environment);
   const apiBaseUrl = command === 'serve'
     ? env.SDKWORK_DEV_API_BASE_URL_OVERRIDE ?? runtimeApiBaseUrl
@@ -93,7 +94,9 @@ export default defineConfig(({ mode, command }) => {
         ...(env.SDKWORK_ACCESS_TOKEN !== undefined
           ? { accessToken: env.SDKWORK_ACCESS_TOKEN }
           : {}),
-        applicationId: 'sdkwork-enterprise-admin',
+        ...(deploymentApplicationId
+          ? { applicationId: deploymentApplicationId }
+          : { applicationId: 'sdkwork-enterprise-admin' }),
         environment,
         profileId,
       })),

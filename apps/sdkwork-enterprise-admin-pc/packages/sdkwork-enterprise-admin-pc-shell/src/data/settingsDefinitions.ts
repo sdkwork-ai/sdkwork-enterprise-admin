@@ -7,12 +7,32 @@ const email = (id: string, label: string, defaultValue = ''): ConsoleField => ({
 const url = (id: string, label: string, defaultValue = ''): ConsoleField => ({ id, label, type: 'url', defaultValue });
 const toggle = (id: string, label: string, defaultValue: boolean, description?: string): ConsoleField => ({ id, label, type: 'switch', defaultValue, ...(description === undefined ? {} : { description }) });
 const select = (id: string, label: string, defaultValue: string, options: readonly string[], description?: string): ConsoleField => ({
-  id, label, type: 'select', defaultValue, ...(description === undefined ? {} : { description }),
-  options: options.map((value) => ({ value, label: `option.${value}` })),
+  id, label, type: 'select', defaultValue: settingOptionCode(defaultValue), ...(description === undefined ? {} : { description }),
+  options: options.map((value) => ({ value: settingOptionCode(value), label: `option.${value}` })),
 });
 const section = (id: string, title: string, description: string, fields: readonly ConsoleField[]): ConsoleSettingsSection => ({ id, title, description, fields });
 const label = (id: string): string => `field.${id}.label`;
 const description = (id: string): string => `field.${id}.description`;
+
+const settingOptionCodes: Readonly<Record<string, string>> = {
+  '允许规则优先': 'allow-first', '拒绝规则优先': 'deny-first',
+  'AI 助理': 'assistant', '企业知识': 'knowledge', '应用中心': 'apps', '企业网盘': 'drive',
+  '欢迎与快速开始': 'welcome', '企业知识助手': 'knowledge-assistant', '研发效能助手': 'engineering-assistant', '通用助理': 'general-assistant',
+  '1 天': '1d', '7 天': '7d', '30 天': '30d', '永久': 'never',
+  '自动安装安全更新': 'security-auto', '提示后安装': 'ask', '完全手动': 'manual',
+  '全员': 'everyone', '指定部门': 'departments', '灰度成员': 'canary',
+  '1 小时': '1h', '4 小时': '4h', '8 小时': '8h', '24 小时': '24h',
+  '姓名、部门、时间': 'name-department-time', '仅姓名': 'name-only', '姓名、账号': 'name-account',
+  '允许自由复制': 'copy-allowed', '只允许粘贴到客户端': 'paste-client-only', '完全禁止': 'blocked',
+  '公网访问': 'public', '企业内网': 'intranet', '专线网络': 'private-line',
+  'Credit 计量': 'credit', 'Token 计量': 'token', '按席位计量': 'seat',
+};
+
+function settingOptionCode(value: string): string {
+  if (value in settingOptionCodes) return settingOptionCodes[value] ?? value;
+  const canonical = [...Object.entries(shellSettingsEnUs.options)].find(([, label]) => label === value)?.[0];
+  return canonical === undefined ? value : settingOptionCodes[canonical] ?? canonical;
+}
 
 const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly ConsoleSettingsSection[]>>> = {
   'account-visibility': [
@@ -152,10 +172,13 @@ export function localizeConsoleSettingsSections(pageId: ConsolePageId, locale: C
     fields: entry.fields.map((field) => ({
       ...field,
       label: messages[field.label] ?? field.label,
-      defaultValue: field.type === 'select' ? field.defaultValue : localizeSettingDefault(field.defaultValue, locale),
+      defaultValue: localizeSettingDefault(field.defaultValue, locale),
       ...(field.description === undefined ? {} : { description: messages[field.description] ?? field.description }),
       ...(field.options === undefined ? {} : {
-        options: field.options.map((option) => ({ ...option, label: options[option.value] ?? option.value })),
+        options: field.options.map((option) => {
+          const canonical = Object.entries(settingOptionCodes).find(([, code]) => code === option.value)?.[0] ?? option.value;
+          return { ...option, label: options[canonical] ?? canonical };
+        }),
       }),
     })),
   }));
@@ -163,6 +186,14 @@ export function localizeConsoleSettingsSections(pageId: ConsolePageId, locale: C
 
 export function getConsoleSettingsSections(pageId: ConsolePageId, locale: ConsoleLocale = 'zh-CN'): readonly ConsoleSettingsSection[] {
   return localizeConsoleSettingsSections(pageId, locale);
+}
+
+export function normalizeConsoleSettingsValues(
+  sections: readonly ConsoleSettingsSection[],
+  values: Readonly<Record<string, ConsoleSettingValue>>,
+): Readonly<Record<string, ConsoleSettingValue>> {
+  const normalized = localizeConsoleSettingsValues(sections, values, 'zh-CN');
+  return Object.fromEntries(sections.flatMap((section) => section.fields.map((field) => [field.id, normalized[field.id] ?? field.defaultValue])));
 }
 
 export function localizeConsoleSettingsValues(
@@ -173,7 +204,9 @@ export function localizeConsoleSettingsValues(
   const fields = new Map(sections.flatMap((entry) => entry.fields.map((field) => [field.id, field] as const)));
   return Object.fromEntries(Object.entries(values).map(([id, value]) => {
     const field = fields.get(id);
-    if (field === undefined || field.type === 'select' || typeof field.defaultValue !== 'string' || typeof value !== 'string') return [id, value];
+    if (field === undefined || typeof value !== 'string') return [id, value];
+    if (field.type === 'select') return [id, settingOptionCode(value)];
+    if (typeof field.defaultValue !== 'string') return [id, value];
     const canonical = localizeSettingDefault(field.defaultValue, 'zh-CN');
     const localized = localizeSettingDefault(canonical, locale);
     return [id, value === canonical || value === localized ? localized : value];

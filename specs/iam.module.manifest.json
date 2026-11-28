@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.iam.module",
+  "moduleId": "enterprise-settings",
+  "catalogVersion": "1.0.0",
+  "domain": "enterprise",
+  "owner": "sdkwork-enterprise-admin",
+  "displayName": "Enterprise Admin Settings Module",
+  "permissions": {
+    "catalog": [
+      {
+        "code": "enterprise.settings.read",
+        "name": "Read enterprise admin settings",
+        "resource": "settings",
+        "action": "read",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementCode": null
+      },
+      {
+        "code": "enterprise.settings.update",
+        "name": "Update enterprise admin settings",
+        "resource": "settings",
+        "action": "update",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementCode": null
+      }
+    ],
+    "openapiAuthorities": [
+      "apis/backend-api/enterprise/sdkwork-enterprise-admin-backend-api.openapi.yaml"
+    ]
+  },
+  "roles": {
+    "domainStandardRoles": [],
+    "roleGrantExtensions": [],
+    "roleExclusions": [],
+    "assignability": [],
+    "bootstrapDefaults": []
+  },
+  "directory": {
+    "organizationTemplates": [],
+    "departmentTemplates": [],
+    "positionTemplates": [],
+    "membershipTemplates": []
+  },
+  "policyConditions": {
+    "supportedAttributes": []
+  },
+  "oauthScopeMappings": [],
+  "dependencies": {
+    "requiresModules": [
+      "iam-kernel"
+    ]
+  }
+}

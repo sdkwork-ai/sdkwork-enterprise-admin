@@ -9,7 +9,7 @@
     "root": ".",
     "domain": "enterprise",
     "capability": "enterprise-admin",
-    "surface": "app",
+    "surface": "backend-admin",
     "languages": ["typescript","react"],
     "generated": false,
     "manifests": ["package.json", "agent.app.config.json"]
@@ -82,7 +82,7 @@
     "sdkDependencies": [
       {
         "workspace": "sdkwork-enterprise-admin-backend-sdk",
-        "permissionModuleId": "enterprise.settings",
+        "permissionModuleId": "enterprise-settings",
         "surface": "backend-api",
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/enterprise-admin-backend-sdk",
@@ -105,7 +105,42 @@
         "architecture": "pc"
       }
     ],
-    "permissionComposition": {},
+    "permissionComposition": {
+      "inheritanceMode": "module-catalog-with-overrides",
+      "applicationModule": {
+        "manifestRef": "specs/iam.module.manifest.json"
+      },
+      "moduleCatalogRefs": [
+        {
+          "moduleId": "enterprise-settings",
+          "manifestRef": "specs/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "iam-kernel",
+          "manifestRef": "../sdkwork-iam/iam/modules/iam-kernel/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "agents",
+          "manifestRef": "../sdkwork-agents/specs/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": true
+        }
+      ],
+      "routePermissionHints": {
+        "inheritFromOpenApi": true,
+        "inheritFromModuleManifests": true,
+        "overrides": []
+      },
+      "consumerPolicy": {
+        "forbidLocalPermissionCatalogForDependencyDomains": true,
+        "allowExplicitOverridesOnly": true,
+        "allowFrontendHintsWithoutServerDuplication": true
+      }
+    },
     "dependencyApiExports": [],
     "dependencyApiSurfaces": [],
     "events": [],

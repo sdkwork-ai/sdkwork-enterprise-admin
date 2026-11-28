@@ -38,8 +38,10 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
   final SessionTokenSynchronizer _tokens;
   final Future<void> Function()? _clearSensitiveState;
   SessionCredentials? _session;
+  LoginContextSelectionChallenge? _pendingChallenge;
   SessionStatus _status = SessionStatus.uninitialized;
   bool _initializing = false;
+  bool _continuationInFlight = false;
   bool _disposed = false;
   Future<void>? _refreshFlight;
 
@@ -48,6 +50,22 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
 
   /// Whether a validated interactive session is installed.
   bool get isAuthenticated => _status == SessionStatus.authenticated;
+
+  /// Token-free AppContext projection of the installed session.
+  EnterpriseAdminAppContext? get appContext {
+    final SessionCredentials? session = _session;
+    return session == null
+        ? null
+        : EnterpriseAdminAppContext.fromSession(session);
+  }
+
+  /// Whether IAM is waiting for an explicit organization choice.
+  bool get requiresOrganizationSelection => _pendingChallenge != null;
+
+  /// Organization choices only; the private continuation token stays in core.
+  List<LoginContextOrganizationChoice> get organizationChoices =>
+      _pendingChallenge?.organizations ??
+      const <LoginContextOrganizationChoice>[];
 
   /// Restores and validates secure-storage state exactly once.
   ///
@@ -65,7 +83,10 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
       }
       final SessionCredentials candidate = SessionCredentials.fromJson(record);
       final SessionCredentials validated = await _iam.current(candidate);
-      await _install(validated);
+      await _install(
+        validated,
+        expectedOrganizationId: candidate.organizationId,
+      );
     } catch (_) {
       await _clearLocalState();
     } finally {
@@ -82,18 +103,61 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
     if (normalizedAccount.isEmpty || password.isEmpty) {
       throw SessionFailure.invalidCredentials;
     }
+    _pendingChallenge = null;
     try {
       final SessionCredentials session = await _iam.login(
         account: normalizedAccount,
         password: password,
       );
       await _install(session);
+    } on ContextSelectionFailure catch (failure) {
+      await _clearLocalState();
+      _pendingChallenge = failure.challenge;
+      rethrow;
     } catch (error) {
       await _clearLocalState();
       if (error is SessionFailure) rethrow;
       throw classifySessionFailure(error);
     }
   }
+
+  /// Continues the current challenge only for an explicitly offered organization.
+  Future<void> continueWithOrganization(String organizationId) async {
+    final LoginContextSelectionChallenge? challenge = _pendingChallenge;
+    if (challenge == null) {
+      throw SessionFailure.contextSelectionRequired;
+    }
+    final String normalizedOrganizationId = organizationId.trim();
+    if (challenge.organization(normalizedOrganizationId) == null) {
+      throw SessionFailure.invalidResponse;
+    }
+    if (_continuationInFlight) {
+      throw SessionFailure.invalidResponse;
+    }
+    _continuationInFlight = true;
+    try {
+      // Continuation is credential entry: never retain a previous business token.
+      _tokens.clearSession();
+      final SessionCredentials session = await _iam.continueWithOrganization(
+        challenge: challenge,
+        organizationId: normalizedOrganizationId,
+      );
+      await _install(session, expectedOrganizationId: normalizedOrganizationId);
+    } catch (error) {
+      // Preserve the in-memory challenge for a transient retry, but never keep
+      // partial credentials. A second challenge cannot be chained implicitly.
+      await _clearLocalState(
+        clearPendingChallenge: error is ContextSelectionFailure,
+      );
+      if (error is SessionFailure) rethrow;
+      throw classifySessionFailure(error);
+    } finally {
+      _continuationInFlight = false;
+    }
+  }
+
+  /// Cancels an in-memory challenge and returns to public bootstrap context.
+  Future<void> cancelOrganizationSelection() => _clearLocalState();
 
   /// Refreshes the current session; concurrent callers share one IAM request.
   ///
@@ -119,7 +183,7 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
   Future<void> _refreshAndInstall(SessionCredentials current) async {
     try {
       final SessionCredentials refreshed = await _iam.refresh(current);
-      await _install(refreshed);
+      await _install(refreshed, expectedOrganizationId: current.organizationId);
     } catch (error) {
       await _clearLocalState();
       if (error is SessionFailure) rethrow;
@@ -146,7 +210,14 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
     await _clearLocalState();
   }
 
-  Future<void> _install(SessionCredentials session) async {
+  Future<void> _install(
+    SessionCredentials session, {
+    String? expectedOrganizationId,
+  }) async {
+    if (expectedOrganizationId != null &&
+        session.organizationId != expectedOrganizationId) {
+      throw SessionFailure.invalidResponse;
+    }
     // Persistence is the commit gate: no new in-memory credential is installed
     // until the normalized session has been durably accepted by the host.
     await _storage.write(session.toJson());
@@ -156,11 +227,13 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
       throw SessionFailure.invalidResponse;
     }
     _session = session;
+    _pendingChallenge = null;
     _setStatus(SessionStatus.authenticated);
   }
 
-  Future<void> _clearLocalState() async {
+  Future<void> _clearLocalState({bool clearPendingChallenge = true}) async {
     _session = null;
+    if (clearPendingChallenge) _pendingChallenge = null;
     try {
       _tokens.clearSession();
     } catch (_) {
@@ -192,6 +265,7 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _session = null;
+    _pendingChallenge = null;
     _tokens.clearSession();
     super.dispose();
   }

@@ -1,8 +1,13 @@
 import { z } from 'zod';
 import type { SdkworkAppbasePcAuthSessionBridgeSession } from '@sdkwork/auth-runtime-pc-react';
+import { assertIamSessionLoginScope } from '@sdkwork/auth-runtime-pc-react';
 import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 
 export const ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY = 'sdkwork.enterprise-admin.authSession.v1';
+export const ENTERPRISE_ADMIN_AUTH_SESSION_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
+export const ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE = 'ORGANIZATION' as const;
+
+const tokenSchema = z.string().trim().min(1);
 
 const contextSchema = z.object({
   appId: z.string(),
@@ -21,14 +26,17 @@ const contextSchema = z.object({
 }).passthrough();
 
 const sessionSchema = z.object({
-  accessToken: z.string().optional(),
-  authToken: z.string().optional(),
+  accessToken: tokenSchema,
+  authToken: tokenSchema,
   context: contextSchema.optional(),
   expiresAt: z.union([z.number(), z.string()]).optional(),
   refreshToken: z.string().optional(),
+  retentionExpiresAt: z.number().int().positive().optional(),
   sessionId: z.string().optional(),
   user: z.unknown().optional(),
 }).passthrough();
+
+type AuthSession = z.infer<typeof sessionSchema>;
 
 interface AuthSessionStorage {
   getItem(key: string): string | null;
@@ -36,28 +44,67 @@ interface AuthSessionStorage {
   setItem(key: string, value: string): void;
 }
 
-export function createEnterpriseAdminAuthSessionStore(options: { storage?: AuthSessionStorage } = {}) {
+interface EnterpriseAdminAuthSessionStoreOptions {
+  now?: () => number;
+  storage?: AuthSessionStorage;
+}
+
+export function createEnterpriseAdminAuthSessionStore(options: EnterpriseAdminAuthSessionStoreOptions = {}) {
   const storage = options.storage ?? createBrowserAuthSessionStorage();
+  const now = options.now ?? Date.now;
   const clear = (): void => {
-    storage.removeItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY);
-    sessionTokenManager.clearTokens();
+    try {
+      storage.removeItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY);
+    } finally {
+      sessionTokenManager.clearTokens();
+    }
   };
 
   return {
     clear,
     clearSession: clear,
     commitSession(session: SdkworkAppbasePcAuthSessionBridgeSession): void {
-      const parsed = sessionSchema.parse(session);
-      storage.setItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY, JSON.stringify(parsed));
-      if (parsed.accessToken && parsed.authToken) {
-        const expiresAt = toTimestamp(parsed.expiresAt);
-        sessionTokenManager.setTokens({
-          accessToken: parsed.accessToken,
-          authToken: parsed.authToken,
-          ...(parsed.refreshToken ? { refreshToken: parsed.refreshToken } : {}),
-          ...(expiresAt === undefined ? {} : { expiresAt }),
-        });
+      const parsed = sessionSchema.safeParse(session);
+      if (!parsed.success) {
+        clear();
+        throw new Error('A complete dual-token IAM session is required.');
       }
+      const current = parsed.data;
+      const expiresAt = toTimestamp(current.expiresAt);
+      if (current.expiresAt !== undefined && expiresAt === undefined) {
+        clear();
+        throw new Error('The IAM session expiry is invalid.');
+      }
+      if (expiresAt !== undefined && expiresAt <= now()) {
+        clear();
+        throw new Error('The IAM session has expired.');
+      }
+      try {
+        assertIamSessionLoginScope(current.context, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE);
+      } catch (reason) {
+        clear();
+        throw reason;
+      }
+
+      const previous = readStoredSession(storage);
+      const sessionId = current.sessionId ?? current.context?.sessionId;
+      const previousSessionId = previous?.sessionId ?? previous?.context?.sessionId;
+      const retentionExpiresAt = sessionId !== undefined
+        && sessionId === previousSessionId
+        && previous?.accessToken === current.accessToken
+        && previous?.authToken === current.authToken
+        && previous?.refreshToken === current.refreshToken
+        ? previous.retentionExpiresAt ?? now() + ENTERPRISE_ADMIN_AUTH_SESSION_RETENTION_MS
+        : now() + ENTERPRISE_ADMIN_AUTH_SESSION_RETENTION_MS;
+      if (retentionExpiresAt <= now()) {
+        clear();
+        throw new Error('The retained IAM session has expired.');
+      }
+
+      storage.setItem(
+        ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY,
+        JSON.stringify({ ...current, retentionExpiresAt }),
+      );
     },
     readSession(): SdkworkAppbasePcAuthSessionBridgeSession | null {
       const raw = storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY);
@@ -67,25 +114,46 @@ export function createEnterpriseAdminAuthSessionStore(options: { storage?: AuthS
         clear();
         return null;
       }
-      if (parsed.data.accessToken && parsed.data.authToken) {
-        const expiresAt = toTimestamp(parsed.data.expiresAt);
-        sessionTokenManager.setTokens({
-          accessToken: parsed.data.accessToken,
-          authToken: parsed.data.authToken,
-          ...(parsed.data.refreshToken ? { refreshToken: parsed.data.refreshToken } : {}),
-          ...(expiresAt === undefined ? {} : { expiresAt }),
-        });
+      const session = parsed.data;
+      const expiresAt = toTimestamp(session.expiresAt);
+      const expired = (session.expiresAt !== undefined && expiresAt === undefined)
+        || (expiresAt !== undefined && expiresAt <= now())
+        || session.retentionExpiresAt === undefined
+        || session.retentionExpiresAt <= now();
+      if (expired) {
+        clear();
+        return null;
       }
-      return toAuthSession(parsed.data);
+      try {
+        assertIamSessionLoginScope(session.context, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE);
+      } catch {
+        clear();
+        return null;
+      }
+
+      sessionTokenManager.setTokens({
+        accessToken: session.accessToken,
+        authToken: session.authToken,
+        ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
+        ...(expiresAt === undefined ? {} : { expiresAt }),
+      });
+      return toAuthSession(session);
     },
   };
 }
 
-function toAuthSession(session: z.infer<typeof sessionSchema>): SdkworkAppbasePcAuthSessionBridgeSession {
+function readStoredSession(storage: AuthSessionStorage): AuthSession | null {
+  const raw = storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY);
+  if (raw === null) return null;
+  const parsed = sessionSchema.safeParse(parseStoredValue(raw));
+  return parsed.success ? parsed.data : null;
+}
+
+function toAuthSession(session: AuthSession): SdkworkAppbasePcAuthSessionBridgeSession {
   const context = session.context;
   return {
-    ...(session.accessToken === undefined ? {} : { accessToken: session.accessToken }),
-    ...(session.authToken === undefined ? {} : { authToken: session.authToken }),
+    accessToken: session.accessToken,
+    authToken: session.authToken,
     ...(context === undefined ? {} : {
       context: {
         appId: context.appId,

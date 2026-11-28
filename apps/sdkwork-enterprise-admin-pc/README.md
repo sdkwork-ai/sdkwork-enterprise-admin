@@ -66,7 +66,7 @@ pnpm test
 
 ## Build Output
 
-`vite build` writes `dist/<deployment-profile>/<environment>/index.html` plus hashed assets. The default is `dist/standalone/prod`.
+`vite build` writes `dist/<deployment-profile>/<environment>/index.html` plus hashed assets. The default production output is `dist/cloud/prod`; explicit standalone builds remain available through `build:prod`.
 
 ## Boundaries
 

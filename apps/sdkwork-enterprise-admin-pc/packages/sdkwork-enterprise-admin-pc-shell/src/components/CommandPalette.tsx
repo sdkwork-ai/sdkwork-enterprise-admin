@@ -16,6 +16,8 @@ interface CommandPaletteProps {
 export function CommandPalette({ onClose, onNavigate }: CommandPaletteProps) {
   const [keyword, setKeyword] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const { locale } = useConsoleLocale();
   const messages = locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs;
   const navigation = useMemo(() => localizeConsoleNavigation(locale), [locale]);
@@ -30,11 +32,11 @@ export function CommandPalette({ onClose, onNavigate }: CommandPaletteProps) {
   useEffect(() => {
     inputRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') closeRef.current();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, []);
 
   return (
     <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>

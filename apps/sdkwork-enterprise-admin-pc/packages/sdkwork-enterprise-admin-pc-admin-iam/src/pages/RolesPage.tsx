@@ -81,7 +81,7 @@ export function RolesPage({ service, locale }: RolesPageProps) {
         <div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.title}</h2><p>{messages.description}</p></div>
         <div className="ea-page-actions"><button className="ea-button is-primary" type="button" onClick={() => openDrawer({ type: 'create' })}>+ {messages.create}</button></div>
       </section>
-      {error !== null ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{toErrorMessage(error, messages)}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
+      {error !== null ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{toErrorMessage(error, messages, 'role')}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
       {notice !== null ? <div className="ea-message is-success" role="status"><strong>{messages.success}</strong><p>{formatRoleMessage(messages[notice.key], Object.fromEntries(Object.entries(notice.values ?? {}).map(([key, value]) => [key, typeof value === 'number' ? new Intl.NumberFormat(locale).format(value) : value])))}</p><button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
 
       <div className="ea-roles-layout">
@@ -148,7 +148,7 @@ function RoleFormDrawer({ role, messages, error, onClose, onSave }: {
       <header className="ea-drawer-header"><div><h2 id={titleId}>{role === null ? messages.createTitle : messages.editTitle}</h2><p>{role === null ? messages.createHint : messages.editHint}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button></header>
       <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
         <div className="ea-drawer-body">
-          {validation !== null || error !== null ? <div className="ea-message is-error" role="alert">{validation !== null ? messages.required : toErrorMessage(error, messages)}</div> : null}
+          {validation !== null || error !== null ? <div className="ea-message is-error" role="alert">{validation !== null ? messages.required : toErrorMessage(error, messages, 'role')}</div> : null}
           <label className="ea-form-field"><span>{messages.roleName}</span><input ref={nameInputRef} value={name} onChange={(event) => setName(event.target.value)} required /></label>
           <label className="ea-form-field"><span>{messages.roleCode}</span><input value={code} onChange={(event) => setCode(event.target.value)} required /></label>
           {role !== null ? <label className="ea-form-field"><span>{messages.status}</span><select value={status} onChange={(event) => setStatus(event.target.value === 'disabled' ? 'disabled' : 'active')}><option value="active">{messages.active}</option><option value="disabled">{messages.disabled}</option></select></label> : null}

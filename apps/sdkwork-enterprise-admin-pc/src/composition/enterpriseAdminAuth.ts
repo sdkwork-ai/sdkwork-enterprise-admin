@@ -2,11 +2,12 @@ import {
   createSdkworkAppbasePcAuthRuntime,
   type SdkworkAppbasePcAuthRuntimeComposition,
 } from '@sdkwork/auth-runtime-pc-react';
-import { createClient as createEnterpriseAdminBackendClient, type SdkworkBackendClient } from '@sdkwork/enterprise-admin-backend-sdk';
-import { createClient as createAgentsBackendClient, type SdkworkBackendClient as AgentsBackendClient } from '@sdkwork/agents-backend-sdk';
+import type { SdkworkBackendClient } from '@sdkwork/enterprise-admin-backend-sdk';
+import type { SdkworkBackendClient as AgentsBackendClient } from '@sdkwork/agents-backend-sdk';
 import { createSdkworkIamRuntimeAuthController, type SdkworkAuthController } from '@sdkwork/auth-pc-react';
-import { createDriveAppClient, type SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
-import { createClient as createIamBackendClient, type SdkworkBackendClient as IamBackendClient } from '@sdkwork/iam-backend-sdk';
+import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
+import type { SdkworkBackendClient as IamBackendClient } from '@sdkwork/iam-backend-sdk';
+import { createClient as createMessagingClient, type SdkworkAppClient as MessagingAppClient } from '@sdkwork/messaging-app-sdk';
 import {
   createRuntimeComponentStatus,
   getConsoleLocale,
@@ -17,16 +18,18 @@ import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 import { readAppRuntimeEnvironment, toIamEnvironment } from '../appbase/runtime';
 import { appRuntimeZhCn } from '../i18n/zh-CN/enterprise/app/runtime.js';
 import { appRuntimeEnUs } from '../i18n/en-US/enterprise/app/runtime.js';
-import { createEnterpriseAdminAuthSessionStore } from './authSession';
+import { createEnterpriseAdminAuthSessionStore, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE } from './authSession';
 
 export interface EnterpriseAdminAuthClients {
   readonly driveClient: SdkworkDriveAppClient | null;
   readonly backendClient: SdkworkBackendClient | null;
   readonly iamBackendClient: IamBackendClient | null;
+  readonly messagingClient: MessagingAppClient | null;
   readonly agentsBackendClient: AgentsBackendClient | null;
 }
 
-export interface EnterpriseAdminAuthComposition extends EnterpriseAdminAuthClients {
+export interface EnterpriseAdminAuthComposition {
+  readonly messagingClient: MessagingAppClient | null;
   readonly runtime: EnterpriseAdminRuntimeStatus;
   readonly authRuntime: SdkworkAppbasePcAuthRuntimeComposition | null;
   readonly authController: SdkworkAuthController | null;
@@ -37,13 +40,10 @@ export function createEnterpriseAdminAuthComposition(): EnterpriseAdminAuthCompo
   const messages = getRuntimeMessages();
   const apiBaseUrl = normalizeOptionalText(environment.apiBaseUrl);
   const backendApiBaseUrl = normalizeOptionalText(environment.backendApiBaseUrl);
-  const driveClient = apiBaseUrl === null ? null : createDriveClient(apiBaseUrl);
-  const backendClient = backendApiBaseUrl === null ? null : createBackendClient(backendApiBaseUrl);
-  const iamBackendClient = backendApiBaseUrl === null ? null : createIamClient(backendApiBaseUrl);
-  const agentsBackendClient = backendApiBaseUrl === null ? null : createAgentsClient(backendApiBaseUrl);
+  const messagingClient = apiBaseUrl === null ? null : createMessagingAppClient(apiBaseUrl);
   const authRuntime = apiBaseUrl === null
     ? null
-    : createAuthRuntime(apiBaseUrl, driveClient, backendClient, iamBackendClient, agentsBackendClient, environment);
+    : createAuthRuntime(apiBaseUrl, messagingClient, environment);
   const authController = authRuntime === null
     ? null
     : createSdkworkIamRuntimeAuthController({ getRuntime: () => authRuntime.runtime });
@@ -64,21 +64,28 @@ export function createEnterpriseAdminAuthComposition(): EnterpriseAdminAuthCompo
         createRuntimeComponentStatus({
           id: 'iam-backend',
           label: 'IAM Backend',
-          available: iamBackendClient !== null,
+          available: backendApiBaseUrl !== null,
           configuredDetail: messages.iamBackendConfigured,
           unconfiguredDetail: messages.iamBackendUnconfigured,
         }),
         createRuntimeComponentStatus({
           id: 'agents-backend',
           label: 'Agents Backend',
-          available: agentsBackendClient !== null,
+          available: backendApiBaseUrl !== null,
           configuredDetail: messages.agentsBackendConfigured,
           unconfiguredDetail: messages.agentsBackendUnconfigured,
         }),
         createRuntimeComponentStatus({
+          id: 'messaging',
+          label: 'Messaging',
+          available: messagingClient !== null,
+          configuredDetail: messages.messagingConfigured,
+          unconfiguredDetail: messages.messagingUnconfigured,
+        }),
+        createRuntimeComponentStatus({
           id: 'enterprise-backend',
           label: 'Enterprise Backend',
-          available: backendClient !== null,
+          available: backendApiBaseUrl !== null,
           configuredDetail: messages.enterpriseBackendConfigured,
           unconfiguredDetail: messages.enterpriseBackendUnconfigured,
         }),
@@ -92,16 +99,13 @@ export function createEnterpriseAdminAuthComposition(): EnterpriseAdminAuthCompo
         createRuntimeComponentStatus({
           id: 'drive',
           label: 'Drive',
-          available: driveClient !== null,
+          available: apiBaseUrl !== null,
           configuredDetail: messages.driveConfigured,
           unconfiguredDetail: messages.driveUnconfigured,
         }),
       ],
     },
-    driveClient,
-    backendClient,
-    iamBackendClient,
-    agentsBackendClient,
+    messagingClient,
     authRuntime,
     authController,
   };
@@ -118,38 +122,8 @@ function configureSdkLocale(client: { readonly http: object }): void {
   client.http.setLocaleProvider(getConsoleLocale);
 }
 
-function createBackendClient(baseUrl: string): SdkworkBackendClient {
-  const client = createEnterpriseAdminBackendClient({
-    baseUrl,
-    authMode: 'dual-token',
-    tokenManager: sessionTokenManager,
-  });
-  configureSdkLocale(client);
-  return client;
-}
-
-function createIamClient(baseUrl: string): IamBackendClient {
-  const client = createIamBackendClient({
-    baseUrl,
-    authMode: 'dual-token',
-    tokenManager: sessionTokenManager,
-  });
-  configureSdkLocale(client);
-  return client;
-}
-
-function createAgentsClient(baseUrl: string): AgentsBackendClient {
-  const client = createAgentsBackendClient({
-    baseUrl,
-    authMode: 'dual-token',
-    tokenManager: sessionTokenManager,
-  });
-  configureSdkLocale(client);
-  return client;
-}
-
-function createDriveClient(baseUrl: string): SdkworkDriveAppClient {
-  const client = createDriveAppClient({
+function createMessagingAppClient(baseUrl: string): MessagingAppClient {
+  const client = createMessagingClient({
     baseUrl,
     tokenManager: sessionTokenManager,
   });
@@ -159,10 +133,7 @@ function createDriveClient(baseUrl: string): SdkworkDriveAppClient {
 
 function createAuthRuntime(
   baseUrl: string,
-  driveClient: SdkworkDriveAppClient | null,
-  backendClient: SdkworkBackendClient | null,
-  iamBackendClient: IamBackendClient | null,
-  agentsBackendClient: AgentsBackendClient | null,
+  messagingClient: MessagingAppClient | null,
   environment: ReturnType<typeof readAppRuntimeEnvironment>,
 ): SdkworkAppbasePcAuthRuntimeComposition {
   return createSdkworkAppbasePcAuthRuntime({
@@ -174,11 +145,10 @@ function createAuthRuntime(
     },
     baseUrls: { appbaseAppApiBaseUrl: baseUrl },
     tokenManager: sessionTokenManager,
+    requiredLoginScope: ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE,
     localeProvider: getConsoleLocale,
+    ...(messagingClient === null ? {} : { messagingClient }),
     sessionBridge: createEnterpriseAdminAuthSessionStore(),
-    sdkClients: [driveClient, backendClient, iamBackendClient, agentsBackendClient].filter(
-      (client): client is SdkworkDriveAppClient | SdkworkBackendClient | IamBackendClient | AgentsBackendClient => client !== null,
-    ),
     sessionAuth: true,
   });
 }

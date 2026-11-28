@@ -2,8 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setConsoleLocale, type ConsolePort } from '@sdkwork/enterprise-admin-pc-core';
 import { CollectionPage } from '../src/components/CollectionPage';
+import { CommandPalette } from '../src/components/CommandPalette';
 import { ConsoleLocaleProvider } from '../src/components/ConsoleLocaleContext';
+import { SettingsPage } from '../src/components/SettingsPage';
 import { getConsoleCollection } from '../src/data/collectionDefinitions';
+import { getConsoleSettingsSections } from '../src/data/settingsDefinitions';
 import { OrganizationMembersPage } from '../src/pages/OrganizationMembersPage';
 import { createLocalOrganizationService } from '../src/services/localOrganizationService';
 import { createLocalConsoleService } from '../src/services/localConsoleService';
@@ -102,5 +105,63 @@ describe('collection locale switching', () => {
     const englishService = createLocalConsoleService({ locale: () => 'en-US' });
     const result = await englishService.list({ collectionId: 'models', keyword: 'Custom model', status: 'all', category: 'all', page: 1, pageSize: 8 });
     expect(result.items.find((entry) => entry.id === created.id)?.updatedAt).toBe(timestamp);
+  });
+});
+
+describe('settings and preview locale switching', () => {
+  it('keeps select values stable while translating labels and saving codes', async () => {
+    const port = createPort();
+    vi.mocked(port.readSettings).mockResolvedValue({ values: { sessionTimeout: '8 小时' } });
+    vi.mocked(port.saveSettings).mockImplementation(async (values) => ({ values }));
+    const view = render(<ConsoleLocaleProvider><SettingsPage title="Security" description="Security settings" sections={getConsoleSettingsSections('security', 'en-US')} port={port} /></ConsoleLocaleProvider>);
+
+    const select = await screen.findByLabelText('Session timeout');
+    expect(select).toBeInstanceOf(HTMLSelectElement);
+    expect((select as HTMLSelectElement).value).toBe('8h');
+    expect(screen.getByRole('option', { name: '8 hours' }).getAttribute('value')).toBe('8h');
+
+    act(() => setConsoleLocale('zh-CN'));
+    view.rerender(<ConsoleLocaleProvider><SettingsPage title="安全" description="安全设置" sections={getConsoleSettingsSections('security', 'zh-CN')} port={port} /></ConsoleLocaleProvider>);
+
+    expect(screen.getByLabelText('会话超时时间')).toBe(select);
+    expect(screen.getByRole('option', { name: '8 小时' }).getAttribute('value')).toBe('8h');
+    expect(port.readSettings).toHaveBeenCalledTimes(1);
+    fireEvent.change(select, { target: { value: '4h' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+    await waitFor(() => expect(port.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ sessionTimeout: '4h' })));
+  });
+
+  it('retranslates loaded preview records without requesting them again', async () => {
+    localStorage.clear();
+    setConsoleLocale('zh-CN');
+    const port = createLocalConsoleService();
+    const list = vi.spyOn(port, 'list');
+    render(
+      <ConsoleLocaleProvider>
+        <CollectionPage definition={getConsoleCollection('models', 'zh-CN')} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+
+    expect(await screen.findByText('平衡推理能力与响应速度，适用于日常研发与办公')).toBeTruthy();
+    const calls = list.mock.calls.length;
+    act(() => setConsoleLocale('en-US'));
+
+    expect(await screen.findByText('Balanced reasoning and speed for everyday engineering and office work')).toBeTruthy();
+    expect(screen.queryByText('平衡推理能力与响应速度，适用于日常研发与办公')).toBeNull();
+    expect(list).toHaveBeenCalledTimes(calls);
+  });
+
+  it('does not steal command palette focus when the close callback changes', () => {
+    setConsoleLocale('en-US');
+    const view = render(<ConsoleLocaleProvider><CommandPalette onClose={vi.fn()} onNavigate={vi.fn()} /></ConsoleLocaleProvider>);
+    const input = screen.getByRole('textbox');
+    input.focus();
+    fireEvent.change(input, { target: { value: 'agent' } });
+
+    view.rerender(<ConsoleLocaleProvider><CommandPalette onClose={vi.fn()} onNavigate={vi.fn()} /></ConsoleLocaleProvider>);
+
+    expect(screen.getByRole('textbox')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByDisplayValue('agent')).toBe(input);
   });
 });

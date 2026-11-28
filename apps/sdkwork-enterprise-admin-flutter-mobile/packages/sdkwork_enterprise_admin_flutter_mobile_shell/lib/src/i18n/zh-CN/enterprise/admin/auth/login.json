@@ -12,7 +12,7 @@
   "auth.validationAccountRequired": "请输入账号。",
   "auth.validationPasswordRequired": "请输入密码。",
   "auth.errorInvalidCredentials": "账号或密码不正确。",
-  "auth.errorContextSelection": "请在 IAM  continuation 流程中选择租户或组织。",
+  "auth.errorContextSelection": "请选择一个已启用且已验证的组织以继续。",
   "auth.errorOffline": "无法连接 IAM，请检查网络后重试。",
   "auth.errorForbidden": "此账号不允许登录。",
   "auth.errorUnknown": "登录未完成，请稍后重试。",

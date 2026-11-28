@@ -13,6 +13,7 @@
   "permissions": [],
   "config": {
     "loginMode": "embedded",
+    "requiredLoginScope": "ORGANIZATION",
     "sessionPersistence": "secure-storage",
     "currentSessionValidation": "iam-current-session",
     "refreshSession": true,

@@ -37,6 +37,8 @@ dependency_overrides:
     path: ../../../sdkwork-sdk-commons/sdkwork-sdk-common-flutter
   sdkwork_iam_app_sdk:
     path: ../../../sdkwork-iam/sdks/sdkwork-iam-app-sdk/sdkwork-iam-app-sdk-flutter/generated/server-openapi
+  sdkwork_iam_flutter_mobile_auth:
+    path: ../../../sdkwork-iam/apps/sdkwork-iam-flutter-mobile/packages/sdkwork_iam_flutter_mobile_auth
   sdkwork_drive_app_sdk_generated_flutter:
     path: ../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-flutter/generated/server-openapi
   drive_uploader_composed:

@@ -79,10 +79,10 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
         <section className="ea-panel">
           <header className="ea-panel-heading"><div><p className="ea-eyebrow">{messages.recentActivity}</p><h3>{messages.recentActivity}</h3></div><button className="ea-text-button" type="button" onClick={() => onNavigate('admin-logs')}>{messages.allLogs}</button></header>
           <div className="ea-activity-list">
-            <Activity avatar="林" title={formatMessage(messages.rolePermissionsUpdated, { name: messages.memberLinZhiyuan })} detail={formatMessage(messages.rolePermissionsDetail, { count: formatNumber(14) })} time={{ type: 'minutes', value: 10 }} />
-            <Activity avatar="系" title={messages.automaticSeatAssignment} detail={formatMessage(messages.automaticSeatDetail, { count: formatNumber(3) })} time={{ type: 'minutes', value: 42 }} />
-            <Activity avatar="苏" title={formatMessage(messages.watermarkEnabled, { name: messages.memberSuNian })} detail={messages.watermarkDetail} time={{ type: 'hours', value: 2 }} />
-            <Activity avatar="研" title={formatMessage(messages.agentVersionPublished, { name: messages.agentEngineeringEffectiveness })} detail={messages.agentVersionDetail} time={{ type: 'yesterday', value: new Date(2026, 10, 27, 18, 30) }} />
+            <Activity avatar={[...messages.memberLinZhiyuan][0] ?? '·'} title={formatMessage(messages.rolePermissionsUpdated, { name: messages.memberLinZhiyuan })} detail={formatMessage(messages.rolePermissionsDetail, { count: formatNumber(14) })} time={{ type: 'minutes', value: 10 }} />
+            <Activity avatar={[...messages.automaticSeatAssignment][0] ?? '·'} title={messages.automaticSeatAssignment} detail={formatMessage(messages.automaticSeatDetail, { count: formatNumber(3) })} time={{ type: 'minutes', value: 42 }} />
+            <Activity avatar={[...messages.memberSuNian][0] ?? '·'} title={formatMessage(messages.watermarkEnabled, { name: messages.memberSuNian })} detail={messages.watermarkDetail} time={{ type: 'hours', value: 2 }} />
+            <Activity avatar={[...messages.agentEngineeringEffectiveness][0] ?? '·'} title={formatMessage(messages.agentVersionPublished, { name: messages.agentEngineeringEffectiveness })} detail={messages.agentVersionDetail} time={{ type: 'yesterday', value: new Date(2026, 10, 27, 18, 30) }} />
           </div>
         </section>
       </div>

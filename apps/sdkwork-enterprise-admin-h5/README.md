@@ -81,7 +81,7 @@ pnpm --dir apps/sdkwork-enterprise-admin-h5 test
 pnpm --dir apps/sdkwork-enterprise-admin-h5 build
 ```
 
-Build output uses `dist/<deployment-profile>/<environment-alias>/`; the default production output is `dist/standalone/prod`. Environment aliases are `dev`, `test`, `staging`, `demo`, and `prod`.
+Build output uses `dist/<deployment-profile>/<environment-alias>/`; the default production output is `dist/cloud/prod`. Environment aliases are `dev`, `test`, `staging`, `demo`, and `prod`; explicit standalone builds remain available through `build:prod`.
 
 Development and builds require `SDKWORK_DEPLOY_APPLICATION_ID` or `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_H5` to identify this deployment installation. The committed placeholder token is intentionally rejected by the IAM bootstrap plugin until the real anchor is supplied.
 

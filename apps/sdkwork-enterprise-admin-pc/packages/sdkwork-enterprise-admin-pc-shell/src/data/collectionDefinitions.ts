@@ -33,7 +33,7 @@ const categoryField = (collectionId: ConsoleCollectionId, options: readonly stri
 });
 const ownerField: ConsoleField = {
   id: 'owner', label: 'field.owner.label', type: 'text', required: true,
-  placeholder: 'field.owner.placeholder', defaultValue: '全员',
+  placeholder: 'field.owner.placeholder', defaultValue: 'everyone',
 };
 const statusField: ConsoleField = {
   id: 'status', label: 'field.status.label', type: 'select', defaultValue: 'active',
@@ -273,9 +273,7 @@ export function localizeConsoleCollection(id: ConsoleCollectionId, locale: Conso
     columns: definition.columns.map((column) => ({ ...column, label: messages[column.label] ?? column.label })),
     fields: definition.fields.map((field) => ({
       ...localizeField(field, messages),
-      defaultValue: field.id === 'owner' && typeof field.defaultValue === 'string'
-        ? categories[field.defaultValue] ?? field.defaultValue
-        : field.defaultValue,
+      defaultValue: field.defaultValue,
       ...(field.options === undefined ? {} : {
         options: field.options.map((option) => ({
           ...option,
@@ -286,12 +284,17 @@ export function localizeConsoleCollection(id: ConsoleCollectionId, locale: Conso
   };
 }
 
+function canonicalCategory(value: string): string {
+  if (value in shellCollectionZhCn.categories) return value;
+  return Object.entries(shellCollectionEnUs.categories).find(([, label]) => label === value)?.[0] ?? value;
+}
+
 export function localizeConsoleCategory(_id: ConsoleCollectionId, value: string, locale: ConsoleLocale): string {
-  return categoryMessages(locale)[value] ?? value;
+  return categoryMessages(locale)[canonicalCategory(value)] ?? value;
 }
 
 export function localizeConsoleOwner(_id: ConsoleCollectionId, value: string, locale: ConsoleLocale): string {
-  return categoryMessages(locale)[value] ?? value;
+  return categoryMessages(locale)[canonicalCategory(value)] ?? value;
 }
 
 export function localizeConsoleRecordStatus(id: ConsoleCollectionId, status: ConsoleRecordStatus, locale: ConsoleLocale): string {

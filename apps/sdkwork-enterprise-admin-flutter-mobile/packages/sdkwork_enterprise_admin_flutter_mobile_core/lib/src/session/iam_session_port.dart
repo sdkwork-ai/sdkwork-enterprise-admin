@@ -9,6 +9,15 @@ abstract interface class IamSessionPort {
     required String password,
   });
 
+  /// Continues a login-context challenge for one explicitly offered organization.
+  ///
+  /// Implementations use the generated canonical login-context operation with
+  /// bootstrap credentials. The continuation token is not a business API token.
+  Future<SessionCredentials> continueWithOrganization({
+    required LoginContextSelectionChallenge challenge,
+    required String organizationId,
+  });
+
   /// Validates a restored session through the generated current-session API.
   Future<SessionCredentials> current(SessionCredentials candidate);
 

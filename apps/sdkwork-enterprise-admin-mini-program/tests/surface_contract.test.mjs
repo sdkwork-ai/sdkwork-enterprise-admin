@@ -330,6 +330,7 @@ test("component integration config projects the repository selection authority t
     ...selected.get("iam").config,
     sessionPersistence: "wechat-storage",
   });
+  assert.equal(iam.config.requiredLoginScope, "ORGANIZATION");
   assert.equal("currentSessionValidation" in iam.config, false);
   assert.equal(iam.sdk.credentialMode, "authenticated-app-api");
   assert.equal(readJson("config/components/drive.json").sdk.credentialMode, "authenticated-app-api");
@@ -417,6 +418,30 @@ test("four core route contributions project to native root-package pages and bui
   }
 });
 
+test("organization login remains explicit, transient, and fail-closed in the native projection", () => {
+  const loginTemplate = readText("src/pages/login/index.wxml");
+  const pageFactory = readText("packages/sdkwork-enterprise-admin-mp-shell/src/pages/pageFactory.ts");
+  const sessionSource = readText("packages/sdkwork-enterprise-admin-mp-core/src/session/session.ts");
+  const appSource = readText("src/app.ts");
+  const coreSpec = readJson("packages/sdkwork-enterprise-admin-mp-core/specs/component.spec.json");
+  const rootSpec = readJson("specs/component.spec.json");
+
+  assert.match(loginTemplate, /wx:if="\{\{organizationSelectionRequired\}\}"/u);
+  assert.match(loginTemplate, /data-organization-id="\{\{item\.organizationId\}\}"/u);
+  assert.match(loginTemplate, /disabled="\{\{busy \|\| !selectedOrganizationId \|\| organizations\.length === 0\}\}"/u);
+  assert.match(pageFactory, /selectedOrganizationId: ""/u);
+  assert.match(pageFactory, /runtime\.sessionService\.continueOrganizationLogin/u);
+  assert.doesNotMatch(pageFactory, /organizations\s*\[\s*0\s*\]/u);
+  assert.match(sessionSource, /auth\.sessions\.loginContextSelection\.create/u);
+  assert.match(sessionSource, /auth\.sessions\.organizationSelection\.create/u);
+  assert.match(sessionSource, /assertMpSessionLoginScope/u);
+  assert.match(sessionSource, /auth\.sessions\.current\.retrieve/u);
+  assert.doesNotMatch(sessionSource, /console\./u);
+  assert.doesNotMatch(appSource, /error\.message|String\(error\)/u);
+  assert.match(coreSpec.integration.sessionPolicy, /auth\.sessions\.current\.retrieve/u);
+  assert.match(rootSpec.integration.sessionPolicy, /ORGANIZATION/u);
+});
+
 test("IAM and Drive share one core-owned token manager and session boundary", async () => {
   const tokenManagerCreators = authoredSourceFiles.filter((file) => /\bcreateTokenManager\s*\(/u.test(readFileSync(file, "utf8")));
   assert.deepEqual(tokenManagerCreators, [path.join(coreRoot, "src/sdk/clients.ts")]);
@@ -428,6 +453,9 @@ test("IAM and Drive share one core-owned token manager and session boundary", as
   const bootstrap = readText("src/bootstrap/runtime.ts");
   assert.ok(bootstrap.includes("createMpSdkClients(config)"));
   assert.ok(bootstrap.includes("tokenManager: clients.tokenManager"));
+  assert.ok(bootstrap.includes('from "../../config/components/iam.json"'));
+  assert.ok(bootstrap.includes("requiredLoginScope: resolveRequiredLoginScope()"));
+  assert.ok(bootstrap.includes('if (scope !== "ORGANIZATION")'));
   assert.ok(bootstrap.includes("createDriveUploadPort(clients.drive, resolveUploadAttribution())"));
   assert.ok(bootstrap.includes('from "@sdkwork/enterprise-admin-mp-drive"'));
   assert.ok(bootstrap.includes("createDriveCapability({ media, uploadPort })"));
@@ -467,6 +495,19 @@ test("IAM and Drive share one core-owned token manager and session boundary", as
 
     let stored;
     let persistedBeforeTokenMutation = false;
+    const organizationContext = {
+      appId: "enterprise-admin",
+      authLevel: "password",
+      dataScope: ["organization:o1"],
+      deploymentMode: "saas",
+      environment: "test",
+      loginScope: "ORGANIZATION",
+      organizationId: "o1",
+      permissionScope: ["enterprise:read"],
+      sessionId: "session-1",
+      tenantId: "tenant-1",
+      userId: "user-1",
+    };
     const storage = {
       get() { return stored ?? null; },
       set(key, value) {
@@ -482,21 +523,43 @@ test("IAM and Drive share one core-owned token manager and session boundary", as
         auth: {
           sessions: {
             async create() {
-              return { data: { session: { accessToken: "session.access", authToken: "session.auth" } } };
+              return {
+                data: {
+                  session: {
+                    accessToken: "session.access",
+                    authToken: "session.auth",
+                    context: organizationContext,
+                  },
+                },
+              };
             },
           },
         },
       },
       codeHost: { async loginCode() { return "wechat-code"; } },
+      requiredLoginScope: "ORGANIZATION",
       storage,
       tokenManager: clients.tokenManager,
     });
     await service.login("account", "password");
     assert.equal(persistedBeforeTokenMutation, true);
     assert.equal(service.isAuthenticated(), true);
+    assert.deepEqual(service.getContext(), organizationContext);
     assert.equal(clients.tokenManager.getAccessToken(), "session.access");
     assert.equal(clients.tokenManager.getAuthToken(), "session.auth");
-    assert.deepEqual(JSON.parse(stored), { accessToken: "session.access", authToken: "session.auth" });
+    assert.deepEqual(JSON.parse(stored), {
+      accessToken: "session.access",
+      authToken: "session.auth",
+      context: organizationContext,
+    });
+
+    await clients.iam.http.get("/contract/selected-iam");
+    await clients.drive.http.get("/contract/selected-drive");
+    assert.equal(requests.length, 4);
+    for (const request of requests.slice(2)) {
+      assert.equal(request.accessToken, "session.access");
+      assert.equal(request.authToken, "Bearer session.auth");
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }

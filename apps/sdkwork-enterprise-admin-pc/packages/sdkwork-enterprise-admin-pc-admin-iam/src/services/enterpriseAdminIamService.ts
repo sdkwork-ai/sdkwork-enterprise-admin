@@ -42,6 +42,7 @@ export interface IamPermission {
   readonly name: string;
   readonly resource: string;
   readonly action: string;
+  readonly assigned?: boolean;
 }
 
 export interface IamPermissionResource {
@@ -463,12 +464,16 @@ export function parseIamRole(value: unknown): IamRole {
 
 export function parseIamPermission(value: unknown): IamPermission {
   if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 权限响应格式无效。');
+  if (value.assigned !== undefined && typeof value.assigned !== 'boolean') {
+    throw new EnterpriseAdminIamValidationError('IAM 权限授权状态无效。');
+  }
   return {
     id: requiredText(value.id ?? value.permissionId, 'id'),
     code: requiredText(value.code, 'code'),
     name: requiredText(value.name, 'name'),
     resource: requiredText(value.resource, 'resource'),
     action: requiredText(value.action, 'action'),
+    ...(value.assigned !== undefined ? { assigned: value.assigned } : {}),
   };
 }
 
@@ -899,7 +904,14 @@ export type EnterpriseAdminIamServiceApis = EnterpriseAdminIamApis & {
   readonly enterpriseSeatBlacklist: Pick<SdkworkBackendClient['iam']['enterpriseSeatBlacklist'], 'list' | 'create' | 'delete'>;
 };
 
-export function createEnterpriseAdminIamService(apis: EnterpriseAdminIamServiceApis): EnterpriseAdminIamService {
+export interface CreateEnterpriseAdminIamServiceOptions {
+  readonly organizationId?: string;
+}
+
+export function createEnterpriseAdminIamService(
+  apis: EnterpriseAdminIamServiceApis,
+  options: CreateEnterpriseAdminIamServiceOptions = {},
+): EnterpriseAdminIamService {
   return {
     async listUsers(query) {
       return requestIam(async () => {
@@ -1029,10 +1041,17 @@ export function createEnterpriseAdminIamService(apis: EnterpriseAdminIamServiceA
     },
     async listOrganizationMembers(query, organizationId) {
       return requestIam(async () => {
-        const organization = trimCommandText(organizationId, '组织标识');
+        const selectedOrganizationId = options.organizationId?.trim();
+        const requestedOrganizationId = trimCommandText(organizationId, '组织标识');
+        if (selectedOrganizationId === undefined || selectedOrganizationId.length === 0 || selectedOrganizationId === '0') {
+          throw new EnterpriseAdminIamValidationError('当前会话没有有效的组织上下文，请重新选择组织登录。');
+        }
+        if (requestedOrganizationId !== undefined && requestedOrganizationId !== selectedOrganizationId) {
+          throw new EnterpriseAdminIamValidationError('不能访问当前登录组织之外的组织成员。');
+        }
         const page = await apis.organizationMemberships.list({
           ...toListParams(query),
-          ...(organization !== undefined ? { organizationId: organization } : {}),
+          organizationId: selectedOrganizationId,
         });
         return toTypedListResult(page, page.pageInfo, query, parseIamOrganizationMember);
       });

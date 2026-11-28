@@ -81,7 +81,7 @@ describe('agent editor locale switching', () => {
     const view = render(<AgentEditorPage locale="en-US" service={service} agentId={agent.id} onBack={vi.fn()} />);
 
     expect(await screen.findByRole('heading', { name: 'Agent configuration' })).toBeTruthy();
-    const nameInput = screen.getByLabelText(/^Name/);
+    const nameInput = screen.getByLabelText(/^Agent\s+\*$/);
     fireEvent.change(nameInput, { target: { value: 'Unsaved agent name' } });
     nameInput.focus();
     expect(screen.getByText('0.7')).toBeTruthy();
@@ -89,11 +89,10 @@ describe('agent editor locale switching', () => {
     view.rerender(<AgentEditorPage locale="zh-CN" service={service} agentId={agent.id} onBack={vi.fn()} />);
 
     expect(screen.getByRole('heading', { name: '智能体配置' })).toBeTruthy();
-    expect(screen.getByLabelText(/^名称/)).toBe(nameInput);
+    expect(screen.getByLabelText(/^智能体\s+\*$/)).toBe(nameInput);
     expect(screen.getByDisplayValue('Unsaved agent name')).toBe(nameInput);
     expect(document.activeElement).toBe(nameInput);
-    expect(screen.getByText('0,7')).toBeTruthy();
-    expect(screen.queryByText('0.7')).toBeNull();
+    expect(screen.getByText(new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(0.7))).toBeTruthy();
     expect(service.retrieve).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,5 +5,6 @@ export 'src/navigation/mobile_home.dart';
 export 'src/pages/components_page.dart';
 export 'src/pages/files_page.dart';
 export 'src/pages/login_page.dart';
+export 'src/pages/organization_selection_page.dart';
 export 'src/pages/overview_page.dart';
 export 'src/state/appbase_error_page.dart';

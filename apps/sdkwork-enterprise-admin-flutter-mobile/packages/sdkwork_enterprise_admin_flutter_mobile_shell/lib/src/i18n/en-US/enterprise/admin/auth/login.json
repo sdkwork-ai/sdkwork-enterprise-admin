@@ -12,7 +12,7 @@
   "auth.validationAccountRequired": "Enter your account.",
   "auth.validationPasswordRequired": "Enter your password.",
   "auth.errorInvalidCredentials": "The account or password is incorrect.",
-  "auth.errorContextSelection": "Select your tenant or organization in the IAM continuation flow.",
+  "auth.errorContextSelection": "Choose an active, verified organization to continue.",
   "auth.errorOffline": "Cannot reach IAM. Check your connection and retry.",
   "auth.errorForbidden": "Sign-in is not permitted for this account.",
   "auth.errorUnknown": "Sign-in could not be completed. Retry later.",

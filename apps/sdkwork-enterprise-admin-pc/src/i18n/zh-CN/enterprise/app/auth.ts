@@ -5,6 +5,8 @@ export const authZhCn = {
   unavailableHint: '请检查运行时配置后重试。',
   profileFailed: '无法加载当前账号资料',
   profileFailedHint: '请重试加载资料。如果问题持续存在，请重新登录。',
+  organizationLoginRequired: '必须使用已认证且已开通组织的会话登录。',
+  returnToSignIn: '返回登录',
   retryProfile: '重试加载资料',
   retry: '重新连接',
   switchToDark: '切换到深色模式',

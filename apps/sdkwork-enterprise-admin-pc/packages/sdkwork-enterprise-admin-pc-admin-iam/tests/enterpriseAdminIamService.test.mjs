@@ -285,6 +285,30 @@ test('maps server pagination and status without client tenant selectors', async 
   assert.ok(!('tenantId' in calls[0][1]));
 });
 
+test('binds organization member queries to the organization selected during login', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis, { organizationId: 'iamorg-2' });
+  const result = await service.listOrganizationMembers({ page: 1, pageSize: 8, keyword: '', status: 'all' });
+  assert.equal(result.items[0].membershipId, 'iamom-1');
+  assert.deepEqual(calls[0], ['organizationMemberships.list', { page: 1, pageSize: 8, organizationId: 'iamorg-2' }]);
+
+  await assert.rejects(
+    service.listOrganizationMembers({ page: 1, pageSize: 8, keyword: '', status: 'all' }, 'iamorg-1'),
+    /当前登录组织之外/,
+  );
+  assert.equal(calls.length, 1);
+});
+
+test('fails closed when organization member queries have no selected organization context', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await assert.rejects(
+    service.listOrganizationMembers({ page: 1, pageSize: 8, keyword: '', status: 'all' }),
+    /组织上下文/,
+  );
+  assert.equal(calls.length, 0);
+});
+
 test('sends only evidenced users and roles command fields', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminIamService(apis);
@@ -305,6 +329,18 @@ test('rejects invalid IAM commands before SDK dispatch', async () => {
   await assert.rejects(service.updateRole('iamr-1', {}), EnterpriseAdminIamValidationError);
   await assert.rejects(service.grantRolePermission('iamr-1', ' '), EnterpriseAdminIamValidationError);
   assert.equal(calls.length, 0);
+});
+
+test('preserves the server-side role assignment projection on permission pages', async () => {
+  const { apis, calls } = createApis();
+  apis.permissions.list = async (params) => {
+    calls.push(['permissions.list', params]);
+    return { items: [{ ...permission, assigned: true }], pageInfo };
+  };
+  const service = createEnterpriseAdminIamService(apis);
+  const result = await service.listPermissions({ page: 1, pageSize: 8, resource: 'iam.roles', roleId: 'iamr-1' });
+  assert.equal(result.items[0].assigned, true);
+  assert.deepEqual(calls, [['permissions.list', { page: 1, pageSize: 8, resource: 'iam.roles', roleId: 'iamr-1' }]]);
 });
 
 test('retrieves roles and paginates the permission catalog and role permissions through IAM', async () => {
@@ -467,7 +503,7 @@ test('rejects invalid seat management commands before SDK dispatch', async () =>
 
 test('loads real organization members for scoped seat assignment', async () => {
   const { apis, calls } = createApis();
-  const service = createEnterpriseAdminIamService(apis);
+  const service = createEnterpriseAdminIamService(apis, { organizationId: 'iamorg-1' });
   const members = await service.listOrganizationMembers({ page: 1, pageSize: 30, keyword: '林' }, 'iamorg-1');
   assert.equal(members.items[0].displayName, '林知远');
   assert.deepEqual(calls, [[

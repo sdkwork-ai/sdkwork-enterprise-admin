@@ -117,10 +117,9 @@ export function EnterpriseAdminShell({
           </button>
         </div>
         <div className="ea-header-context">
-          <div className="ea-workspace-switcher">
-            <span className="ea-org-logo">企</span>
-            <span className="ea-org-copy"><strong>{messages.currentCompany}</strong><small>{messages.enterpriseManagement}</small></span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+          <div className="ea-workspace-switcher" aria-label={messages.currentOrganization}>
+            <span className="ea-org-logo" aria-hidden="true">{[...(account.organization?.name ?? account.organization?.id ?? messages.organizationUnavailable)][0] ?? '·'}</span>
+            <span className="ea-org-copy"><strong>{account.organization?.name ?? account.organization?.id ?? messages.organizationUnavailable}</strong><small>{messages.enterpriseManagement}</small></span>
           </div>
           <span className="ea-header-divider" aria-hidden="true" />
           <details className="ea-module-menu">

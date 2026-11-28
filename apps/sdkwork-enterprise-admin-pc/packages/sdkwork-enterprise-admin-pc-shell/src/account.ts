@@ -6,11 +6,17 @@ export interface EnterpriseAdminAccountUser {
   readonly username?: string;
 }
 
+export interface EnterpriseAdminAccountOrganization {
+  readonly id: string;
+  readonly name?: string;
+}
+
 export interface EnterpriseAdminAccount {
   readonly error: boolean;
   readonly isSigningOut: boolean;
+  readonly organization: EnterpriseAdminAccountOrganization | null;
   readonly retry: () => void;
   readonly signOut: () => Promise<void>;
-  readonly status: 'loading' | 'ready' | 'error';
+  readonly status: 'loading' | 'ready' | 'error' | 'organization-required';
   readonly user: EnterpriseAdminAccountUser | null;
 }

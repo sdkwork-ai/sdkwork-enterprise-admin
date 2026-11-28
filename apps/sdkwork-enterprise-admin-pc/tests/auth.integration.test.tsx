@@ -18,8 +18,12 @@ vi.mock('@sdkwork/auth-pc-react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sdkwork/auth-pc-react')>();
   return {
     ...actual,
-    SdkworkAuthPage: () => <main>Official authentication page</main>,
-    SdkworkAuthOAuthCallbackPage: () => <main>Official OAuth callback</main>,
+    SdkworkAuthPage: ({ runtimeConfig }: { runtimeConfig?: { requiredLoginScope?: string } }) => (
+      <main data-required-login-scope={runtimeConfig?.requiredLoginScope}>Official authentication page</main>
+    ),
+    SdkworkAuthOAuthCallbackPage: ({ runtimeConfig }: { runtimeConfig?: { requiredLoginScope?: string } }) => (
+      <main data-required-login-scope={runtimeConfig?.requiredLoginScope}>Official OAuth callback</main>
+    ),
   };
 });
 
@@ -27,6 +31,13 @@ const authenticatedSession: SdkworkAuthSession = {
   accessToken: 'access-token',
   authToken: 'auth-token',
   sessionId: 'session-1',
+  context: {
+    loginScope: 'ORGANIZATION',
+    organizationId: 'org-1',
+    sessionId: 'session-1',
+    tenantId: 'tenant-1',
+    userId: 'user-1',
+  },
   user: createUser(),
 };
 
@@ -41,15 +52,27 @@ function createUser(): SdkworkAuthUser {
   };
 }
 
+function createOrganizationService() {
+  return {
+    iam: {
+      organizations: {
+        retrieve: vi.fn().mockResolvedValue({ id: 'org-1', organizationId: 'org-1', name: 'Analytical Engines Ltd' }),
+      },
+    },
+  };
+}
+
 function renderAuthRoot({
   controller,
   initialPath = '/overview',
   hydrateTokenManager = vi.fn().mockResolvedValue({}),
+  getOrganization = vi.fn().mockResolvedValue({ id: 'org-1', name: 'Analytical Engines Ltd' }),
   children,
 }: {
   readonly controller: ReturnType<typeof createSdkworkAuthController>;
   readonly initialPath?: string;
   readonly hydrateTokenManager?: () => Promise<unknown>;
+  readonly getOrganization?: (organizationId: string) => Promise<unknown>;
   readonly children?: (account: EnterpriseAdminAccount) => ReactNode;
 }) {
   return render(
@@ -59,6 +82,7 @@ function renderAuthRoot({
           <EnterpriseAdminAuthRoot
             authRuntime={{ runtime: { hydrateTokenManager } }}
             controller={controller}
+            getOrganization={getOrganization}
             locale="en-US"
           >
             {(account) => children?.(account) ?? <AccountProbe account={account} />}
@@ -74,6 +98,7 @@ function AccountProbe({ account }: { readonly account: EnterpriseAdminAccount })
     <main>
       <output data-testid="account-name">{account.user?.displayName}</output>
       <output data-testid="account-email">{account.user?.email}</output>
+      <output data-testid="account-organization">{account.organization?.name ?? account.organization?.id}</output>
       <output data-testid="account-status">{account.status}</output>
       {account.error ? <button type="button" onClick={account.retry}>Retry profile</button> : null}
       <button type="button" onClick={() => { void account.signOut(); }}>Sign out</button>
@@ -89,7 +114,8 @@ describe('enterprise admin authentication boundary', () => {
 
     renderAuthRoot({ controller });
 
-    expect(await screen.findByText('Official authentication page')).toBeTruthy();
+    const authPage = await screen.findByText('Official authentication page');
+    expect(authPage.getAttribute('data-required-login-scope')).toBe('ORGANIZATION');
     expect(screen.queryByTestId('account-name')).toBeNull();
   });
 
@@ -97,15 +123,46 @@ describe('enterprise admin authentication boundary', () => {
     const getCurrentUser = vi.fn().mockResolvedValue(createUser());
     const controller = createSdkworkAuthController({
       initialState: { isBootstrapped: true, session: authenticatedSession },
-      service: { getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession), getCurrentUser },
+      service: {
+        getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession),
+        getCurrentUser,
+        ...createOrganizationService(),
+      },
     });
 
     renderAuthRoot({ controller });
 
     await waitFor(() => expect(screen.getByTestId('account-name').textContent).toBe('Ada Lovelace'));
     expect(screen.getByTestId('account-email').textContent).toBe('ada@example.com');
+    expect(screen.getByTestId('account-organization').textContent).toBe('Analytical Engines Ltd');
     expect(screen.getByTestId('account-status').textContent).toBe('ready');
     expect(getCurrentUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an authenticated personal session before loading account or organization data', async () => {
+    const getCurrentUser = vi.fn().mockResolvedValue(createUser());
+    const getOrganization = vi.fn().mockResolvedValue({ id: 'org-1', name: 'Analytical Engines Ltd' });
+    const signOut = vi.fn().mockResolvedValue(undefined);
+    const personalSession: SdkworkAuthSession = {
+      ...authenticatedSession,
+      context: { ...authenticatedSession.context, loginScope: 'TENANT', organizationId: '0' },
+    };
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: personalSession },
+      service: {
+        getCurrentSession: vi.fn().mockResolvedValue(personalSession),
+        getCurrentUser,
+        signOut,
+      },
+    });
+
+    renderAuthRoot({ controller, getOrganization });
+
+    expect(await screen.findByText('An active, verified organization session is required.')).toBeTruthy();
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(getCurrentUser).not.toHaveBeenCalled();
+    expect(getOrganization).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('account-name')).toBeNull();
   });
 
   it('keeps protected content gated while the current-user request fails and supports retry', async () => {
@@ -114,7 +171,11 @@ describe('enterprise admin authentication boundary', () => {
       .mockResolvedValueOnce(createUser());
     const controller = createSdkworkAuthController({
       initialState: { isBootstrapped: true, session: authenticatedSession },
-      service: { getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession), getCurrentUser },
+      service: {
+        getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession),
+        getCurrentUser,
+        ...createOrganizationService(),
+      },
     });
 
     renderAuthRoot({ controller });
@@ -134,6 +195,7 @@ describe('enterprise admin authentication boundary', () => {
     renderAuthRoot({ controller, initialPath: '/auth/oauth/callback?code=one-time-code' });
 
     expect(await screen.findByText('Official OAuth callback')).toBeTruthy();
+    expect(screen.getByText('Official OAuth callback').getAttribute('data-required-login-scope')).toBe('ORGANIZATION');
     expect(screen.queryByText('Official authentication page')).toBeNull();
   });
 
@@ -163,6 +225,7 @@ describe('enterprise admin authentication boundary', () => {
         getCurrentSession,
         getCurrentUser: vi.fn().mockResolvedValue(createUser()),
         signOut,
+        ...createOrganizationService(),
       },
     });
 

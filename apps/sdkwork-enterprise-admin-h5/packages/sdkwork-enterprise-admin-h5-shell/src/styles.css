@@ -196,6 +196,106 @@
   background: #fff;
 }
 
+.organization-choices {
+  display: grid;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.organization-choices legend {
+  margin-bottom: 10px;
+  color: #334155;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.organization-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  margin-bottom: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: #0f172a;
+  background: #fff;
+  cursor: pointer;
+}
+
+.organization-choice input {
+  flex: none;
+  width: 20px;
+  min-height: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  accent-color: #0369a1;
+}
+
+.organization-choice span {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.organization-choice strong {
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+}
+
+.organization-choice small,
+.selection-empty {
+  color: #64748b;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.organization-choice.is-selected {
+  border-color: #0369a1;
+  background: #f0f9ff;
+  box-shadow: inset 0 0 0 1px #0369a1;
+}
+
+.organization-choice.is-disabled {
+  color: #64748b;
+  background: #f8fafc;
+  cursor: not-allowed;
+}
+
+.organization-choice:focus-within,
+.secondary-button:focus-visible,
+.primary-button:focus-visible {
+  outline: 3px solid #7dd3fc;
+  outline-offset: 2px;
+}
+
+.selection-empty {
+  margin: 0 0 12px;
+  border-radius: 12px;
+  padding: 14px;
+  background: #f8fafc;
+}
+
+.secondary-button {
+  min-height: 44px;
+  touch-action: manipulation;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 0 18px;
+  color: #334155;
+  background: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .file-picker {
   display: grid;
   gap: 10px;

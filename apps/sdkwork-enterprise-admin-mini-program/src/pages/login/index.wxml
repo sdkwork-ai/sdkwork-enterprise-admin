@@ -1,10 +1,34 @@
 <view class="page login-page">
   <view class="brand">{{title}}</view>
-  <view wx:if="{{errorText}}" class="error">{{errorText}}</view>
-  <view class="card">
-    <input class="input" value="{{account}}" bindinput="onAccountInput" placeholder="Account" />
-    <input class="input" type="password" value="{{password}}" bindinput="onPasswordInput" placeholder="Password" />
-    <button class="primary" loading="{{busy}}" bindtap="onLogin">Sign in</button>
-    <button class="secondary" loading="{{busy}}" bindtap="onWechatLogin">Sign in with WeChat</button>
+  <view wx:if="{{errorText}}" class="error" role="alert">{{errorText}}</view>
+
+  <view wx:if="{{!organizationSelectionRequired}}" class="card">
+    <input class="input" value="{{account}}" bindinput="onAccountInput" placeholder="{{accountPlaceholder}}" />
+    <input class="input" type="password" value="{{password}}" bindinput="onPasswordInput" placeholder="{{passwordPlaceholder}}" />
+    <button class="primary" loading="{{busy}}" bindtap="onLogin">{{submitText}}</button>
+    <button class="secondary" loading="{{busy}}" bindtap="onWechatLogin">{{wechatText}}</button>
+  </view>
+
+  <view wx:if="{{organizationSelectionRequired}}" class="card">
+    <view class="selection-title">{{organizationTitle}}</view>
+    <view class="selection-description">{{organizationDescription}}</view>
+    <view wx:if="{{organizations.length === 0}}" class="empty" role="status">{{organizationEmptyText}}</view>
+    <button
+      wx:for="{{organizations}}"
+      wx:key="organizationId"
+      class="row organization-option {{selectedOrganizationId === item.organizationId ? 'selected' : ''}}"
+      disabled="{{busy}}"
+      data-organization-id="{{item.organizationId}}"
+      bindtap="onSelectOrganization"
+    >
+      {{item.displayName}}
+    </button>
+    <button
+      class="primary"
+      loading="{{busy}}"
+      disabled="{{busy || !selectedOrganizationId || organizations.length === 0}}"
+      bindtap="onContinueOrganization"
+    >{{continueOrganizationText}}</button>
+    <button class="secondary" disabled="{{busy}}" bindtap="onCancelOrganizationSelection">{{cancelOrganizationText}}</button>
   </view>
 </view>

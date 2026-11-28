@@ -6,4 +6,11 @@ export const ENTERPRISE_ADMIN_MP_LOGIN_MESSAGES = {
   "enterprise.admin.mp.login.wechat": "Sign in with WeChat",
   "enterprise.admin.mp.login.failed": "Sign in failed. Check your credentials.",
   "enterprise.admin.mp.login.wechatFailed": "WeChat sign in failed. Please retry.",
+  "enterprise.admin.mp.login.organizationTitle": "Choose an organization",
+  "enterprise.admin.mp.login.organizationDescription": "Select an active, verified organization to continue. Your selection will be used for this session.",
+  "enterprise.admin.mp.login.organizationEmpty": "No active, verified organizations are available for this account.",
+  "enterprise.admin.mp.login.organizationRequired": "This application requires an active, verified organization account.",
+  "enterprise.admin.mp.login.organizationSelectionFailed": "We could not continue with that organization. Check your selection and try again.",
+  "enterprise.admin.mp.login.continueOrganization": "Continue",
+  "enterprise.admin.mp.login.cancelOrganization": "Use another account",
 } as const;

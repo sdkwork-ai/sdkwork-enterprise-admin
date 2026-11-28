@@ -148,7 +148,9 @@
     ],
     "runtimeEntrypoints": [
       "lib/src/navigation/mobile_home.dart",
-      "lib/src/pages/files_page.dart"
+      "lib/src/pages/files_page.dart",
+      "lib/src/pages/login_page.dart",
+      "lib/src/pages/organization_selection_page.dart"
     ],
     "routeManifest": null,
     "sdkClients": [],
@@ -166,7 +168,7 @@
     "dependencyPolicy": "Shell renders pages and navigation and consumes injected core, commons, and Drive capability ports through public package entrypoints.",
     "sdkPolicy": "Shell does not construct generated SDK clients, call raw HTTP, assemble auth headers, or own upload attribution, transport, controller, or upload state.",
     "sessionPolicy": "Logout clears sensitive presentation state and delegates terminal session clearing to the one core session service.",
-    "uiPolicy": "Shell-owned login presentation stays in LoginController; FilesPage renders Drive capability loading, empty, permission, offline, unknown-error, and success states. Tab roots use paired outline and filled icons.",
+    "uiPolicy": "Shell-owned login presentation stays in LoginController; OrganizationSelectionPage requires an explicit choice, offers no personal context, and renders loading, empty, error, and retry states without receiving continuation credentials. FilesPage renders Drive capability loading, empty, permission, offline, unknown-error, and success states. Tab roots use paired outline and filled icons.",
     "i18nPolicy": "Authored fragments stay under lib/src/i18n/<locale>/<domain>/<capability>/; lib/l10n output is generated.",
     "publicApiPolicy": "Only the package-root Dart barrel is public; cross-package lib/src imports are forbidden."
   },

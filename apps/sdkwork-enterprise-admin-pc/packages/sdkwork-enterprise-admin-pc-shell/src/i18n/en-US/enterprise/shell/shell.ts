@@ -1,5 +1,5 @@
 export const shellEnUs = {
-  currentCompany: 'Current company', enterpriseManagement: 'Enterprise management', switchModule: 'Switch module', currentModule: 'Current module', module: 'Modules',
+  currentOrganization: 'Current organization', organizationUnavailable: 'Organization unavailable', enterpriseManagement: 'Enterprise management', switchModule: 'Switch module', currentModule: 'Current module', module: 'Modules',
   search: 'Search', enterpriseSession: 'Enterprise session', backendSignedOut: 'Backend API · Signed out',
   accountLoading: 'Loading account information', accountUnavailable: 'Account information is unavailable', accountLoadFailed: 'Could not load account information. Try again.',
   retry: 'Try again', signOut: 'Sign out', signingOut: 'Signing out',

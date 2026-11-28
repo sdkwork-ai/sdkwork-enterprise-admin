@@ -1,5 +1,21 @@
 import type { AuthTokenManager } from '@sdkwork/sdk-common';
 
+import {
+  isLoginEligibleOrganizationId,
+  normalizeH5LoginContextChallenge,
+  toH5OrganizationSelection,
+  type H5LoginContextChallenge,
+  type H5LoginScope,
+  type H5OrganizationSelectionRequired,
+} from './loginContext.js';
+
+export type {
+  H5LoginContextChallengeType,
+  H5LoginScope,
+  H5OrganizationChoice,
+  H5OrganizationSelectionRequired,
+} from './loginContext.js';
+
 export interface H5SessionRecord {
   readonly [key: string]: unknown;
 }
@@ -12,6 +28,7 @@ export interface H5Session {
   readonly sessionId?: string;
   readonly tenantId?: string;
   readonly organizationId?: string;
+  readonly loginScope?: H5LoginScope;
   readonly user?: H5SessionRecord;
   readonly context?: H5SessionRecord;
 }
@@ -35,6 +52,13 @@ export interface H5SessionClient {
         readonly account: string;
         readonly password: string;
       }): Promise<unknown>;
+      readonly loginContextSelection: {
+        create(body: {
+          readonly continuationToken: string;
+          readonly loginScope: 'ORGANIZATION';
+          readonly organizationId: string;
+        }): Promise<unknown>;
+      };
       readonly current: {
         retrieve(): Promise<unknown>;
         delete(): Promise<void>;
@@ -43,8 +67,17 @@ export interface H5SessionClient {
   };
 }
 
+export interface H5SessionLoginSuccess {
+  readonly kind: 'session';
+  readonly session: H5Session;
+}
+
+export type H5LoginResult = H5SessionLoginSuccess | H5OrganizationSelectionRequired;
+
 export interface H5SessionService {
-  login(account: string, password: string): Promise<H5Session>;
+  login(account: string, password: string): Promise<H5LoginResult>;
+  selectOrganization(organizationId: string): Promise<H5Session>;
+  cancelLogin(): void;
   logout(): Promise<void>;
   restore(): Promise<H5Session | null>;
   current(): H5Session | null;
@@ -53,6 +86,10 @@ export interface H5SessionService {
 export type H5SessionErrorCode =
   | 'invalid-credentials'
   | 'invalid-session'
+  | 'invalid-login-context'
+  | 'organization-selection-required'
+  | 'login-request-failed'
+  | 'organization-selection-failed'
   | 'storage-read-failed'
   | 'session-persistence-failed'
   | 'context-propagation-failed'
@@ -83,6 +120,18 @@ function optionalIdentifier(value: unknown): string | undefined {
   return optionalString(value);
 }
 
+function optionalLoginScope(value: unknown): H5LoginScope | undefined {
+  return value === 'TENANT' || value === 'ORGANIZATION' ? value : undefined;
+}
+
+function recordLoginScope(record: H5SessionRecord | undefined): H5LoginScope | undefined {
+  return optionalLoginScope(record?.loginScope) ?? optionalLoginScope(record?.login_scope);
+}
+
+function recordOrganizationId(record: H5SessionRecord | undefined): string | undefined {
+  return optionalIdentifier(record?.organizationId) ?? optionalIdentifier(record?.organization_id);
+}
+
 function normalizeRecord(value: unknown): H5SessionRecord | undefined {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
   return Object.fromEntries(Object.entries(value));
@@ -99,6 +148,12 @@ export function normalizeH5Session(value: unknown): H5Session | null {
   for (const candidate of candidates) {
     const source = normalizeRecord(candidate);
     if (!source) continue;
+    if (source.challengeType !== undefined
+      || source.challenge_type !== undefined
+      || source.continuationToken !== undefined
+      || source.continuation_token !== undefined) {
+      continue;
+    }
     const accessToken = optionalString(source.accessToken);
     const authToken = optionalString(source.authToken);
     if (!accessToken || !authToken) continue;
@@ -109,8 +164,10 @@ export function normalizeH5Session(value: unknown): H5Session | null {
     const expiresAt = optionalString(source.expiresAt);
     const sessionId = optionalString(source.sessionId) ?? optionalIdentifier(context?.sessionId);
     const tenantId = optionalIdentifier(source.tenantId) ?? optionalIdentifier(context?.tenantId);
-    const organizationId = optionalIdentifier(source.organizationId)
-      ?? optionalIdentifier(context?.organizationId);
+    const organizationId = optionalIdentifier(source.organizationId) ?? recordOrganizationId(context);
+    const loginScope = optionalLoginScope(source.loginScope)
+      ?? optionalLoginScope(source.login_scope)
+      ?? recordLoginScope(context);
 
     return {
       accessToken,
@@ -120,11 +177,22 @@ export function normalizeH5Session(value: unknown): H5Session | null {
       ...(sessionId ? { sessionId } : {}),
       ...(tenantId ? { tenantId } : {}),
       ...(organizationId ? { organizationId } : {}),
+      ...(loginScope ? { loginScope } : {}),
       ...(user ? { user } : {}),
       ...(context ? { context } : {}),
     };
   }
   return null;
+}
+
+export function isH5OrganizationSession(value: H5Session): boolean {
+  const organizationId = optionalIdentifier(value.organizationId);
+  const contextOrganizationId = optionalIdentifier(value.context?.organizationId);
+  return value.loginScope === 'ORGANIZATION'
+    && optionalLoginScope(value.context?.loginScope) === 'ORGANIZATION'
+    && Boolean(organizationId && isLoginEligibleOrganizationId(organizationId))
+    && Boolean(contextOrganizationId && isLoginEligibleOrganizationId(contextOrganizationId))
+    && organizationId === contextOrganizationId;
 }
 
 export function createH5SessionService(input: {
@@ -135,6 +203,7 @@ export function createH5SessionService(input: {
   readonly contextStore?: H5SessionContextStore;
 }): H5SessionService {
   let session: H5Session | null = null;
+  let pendingChallenge: H5LoginContextChallenge | null = null;
   const contextStore = input.contextStore ?? createMemoryH5SessionContextStore();
 
   const syncTokenManager = (value: H5Session): void => {
@@ -154,6 +223,7 @@ export function createH5SessionService(input: {
 
   const discardLocalState = async (): Promise<unknown[]> => {
     session = null;
+    pendingChallenge = null;
     resetTokenManager();
     const results = await Promise.allSettled([
       Promise.resolve().then(() => input.storage.clear()),
@@ -173,6 +243,11 @@ export function createH5SessionService(input: {
   };
 
   const commit = async (value: H5Session): Promise<H5Session> => {
+    if (!isH5OrganizationSession(value)) {
+      await discardLocalState();
+      throw new H5SessionError('invalid-session', 'Enterprise Admin requires an organization session.');
+    }
+
     try {
       input.storage.write(JSON.stringify(value));
     } catch (error) {
@@ -202,23 +277,91 @@ export function createH5SessionService(input: {
 
   return {
     async login(account, password) {
+      pendingChallenge = null;
       const normalizedAccount = account.trim();
       if (!normalizedAccount || !password) {
         throw new H5SessionError('invalid-credentials', 'Account and password are required.');
       }
-      const response = await input.client.auth.sessions.create({
-        grantType: 'password',
-        account: normalizedAccount,
-        password,
-      });
+
+      let response: unknown;
+      try {
+        response = await input.client.auth.sessions.create({
+          grantType: 'password',
+          account: normalizedAccount,
+          password,
+        });
+      } catch (error) {
+        throw new H5SessionError('login-request-failed', 'The IAM login request failed.', { cause: error });
+      }
+
+      const challenge = normalizeH5LoginContextChallenge(response);
+      if (challenge) {
+        pendingChallenge = challenge;
+        return toH5OrganizationSelection(challenge);
+      }
+
       const nextSession = normalizeH5Session(response);
-      if (!nextSession) {
-        throw new H5SessionError('invalid-session', 'IAM returned an incomplete session.');
+      if (!nextSession || !isH5OrganizationSession(nextSession)) {
+        await discardLocalState();
+        throw new H5SessionError('invalid-session', 'IAM did not return a valid organization session.');
+      }
+      return { kind: 'session', session: await commit(nextSession) };
+    },
+
+    async selectOrganization(organizationId) {
+      const challenge = pendingChallenge;
+      if (!challenge) {
+        throw new H5SessionError(
+          'organization-selection-required',
+          'Sign in again before selecting an organization.',
+        );
+      }
+
+      const selectedOrganizationId = optionalString(organizationId);
+      if (!selectedOrganizationId
+        || !isLoginEligibleOrganizationId(selectedOrganizationId)
+        || !challenge.organizations.some((choice) => choice.organizationId === selectedOrganizationId)) {
+        throw new H5SessionError(
+          'invalid-login-context',
+          'Select an organization returned by IAM.',
+        );
+      }
+
+      pendingChallenge = null;
+      let response: unknown;
+      try {
+        response = await input.client.auth.sessions.loginContextSelection.create({
+          continuationToken: challenge.continuationToken,
+          loginScope: 'ORGANIZATION',
+          organizationId: selectedOrganizationId,
+        });
+      } catch (error) {
+        throw new H5SessionError(
+          'organization-selection-failed',
+          'The organization selection request failed.',
+          { cause: error },
+        );
+      }
+
+      const nextSession = normalizeH5Session(response);
+      if (!nextSession
+        || !isH5OrganizationSession(nextSession)
+        || nextSession.organizationId !== selectedOrganizationId) {
+        await discardLocalState();
+        throw new H5SessionError(
+          'invalid-session',
+          'IAM did not return a session for the selected organization.',
+        );
       }
       return commit(nextSession);
     },
 
+    cancelLogin() {
+      pendingChallenge = null;
+    },
+
     async logout() {
+      pendingChallenge = null;
       let remoteError: unknown;
       try {
         await input.client.auth.sessions.current.delete();
@@ -232,11 +375,13 @@ export function createH5SessionService(input: {
     },
 
     async restore() {
+      pendingChallenge = null;
       let raw: string | null;
       try {
         raw = input.storage.read();
       } catch (error) {
         session = null;
+        pendingChallenge = null;
         resetTokenManager();
         await Promise.allSettled([Promise.resolve().then(() => contextStore.clear())]);
         throw new H5SessionError('storage-read-failed', 'The stored H5 session could not be read.', {
@@ -256,7 +401,7 @@ export function createH5SessionService(input: {
       } catch {
         cached = null;
       }
-      if (!cached) {
+      if (!cached || !isH5OrganizationSession(cached)) {
         const errors = await discardLocalState();
         throwIfLocalClearFailed(errors);
         return null;
@@ -269,7 +414,7 @@ export function createH5SessionService(input: {
       } catch {
         current = null;
       }
-      if (!current) {
+      if (!current || !isH5OrganizationSession(current)) {
         const errors = await discardLocalState();
         throwIfLocalClearFailed(errors);
         return null;

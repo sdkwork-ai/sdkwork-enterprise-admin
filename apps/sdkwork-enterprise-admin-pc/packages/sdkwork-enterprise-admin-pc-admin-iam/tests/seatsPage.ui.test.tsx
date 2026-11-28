@@ -80,6 +80,7 @@ describe('seat management workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm assignment' }));
     expect(await screen.findByText(/1 members processed; 1 failed/)).toBeTruthy();
     expect(service.assignSeat).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(service.listSeatBlacklist).toHaveBeenCalledTimes(2));
     const loads = service.listSeats.mock.calls.length;
     view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="zh-CN" />);
     expect(await screen.findByText(/已成功处理 1 人，1 人失败：Bob: 操作失败/)).toBeTruthy();

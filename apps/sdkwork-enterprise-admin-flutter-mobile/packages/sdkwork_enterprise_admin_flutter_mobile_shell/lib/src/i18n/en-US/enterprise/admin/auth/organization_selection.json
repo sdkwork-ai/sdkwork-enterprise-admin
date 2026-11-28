@@ -1,0 +1,12 @@
+{
+  "auth.organizationSelectionTitle": "Choose an organization",
+  "auth.organizationSelectionBody": "Your account belongs to one or more organizations.",
+  "auth.organizationSelectionInstruction": "Select the active, verified organization you want to use. No organization is selected automatically.",
+  "auth.organizationSelectionEmptyTitle": "No organization available",
+  "auth.organizationSelectionEmptyBody": "This account has no active, verified organization membership. Contact your administrator or sign in with another account.",
+  "auth.organizationSelectionContinuing": "Signing in to the selected organization…",
+  "auth.organizationSelectionContinue": "Continue",
+  "auth.organizationSelectionBack": "Back to sign in",
+  "auth.organizationSelectionExpired": "This selection has expired. Sign in again to choose an organization.",
+  "auth.organizationSelectionInvalid": "The selected organization is no longer available. Sign in again to refresh your choices."
+}

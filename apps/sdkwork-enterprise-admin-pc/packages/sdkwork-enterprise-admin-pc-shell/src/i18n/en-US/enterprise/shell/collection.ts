@@ -205,7 +205,7 @@ export const shellCollectionEnUs = {
     '知识助手': 'Knowledge assistant', '自动化': 'Automation', '公共 Credit': 'Shared Credit', '模型调用': 'Model calls',
     '企业智能体': 'Enterprise agent', '网盘容量': 'Drive storage', '日常办公': 'Daily work',
     '内部系统': 'Internal system', '数据服务': 'Data service', '第三方集成': 'Third-party integration',
-    '新购': 'New purchase', '续费': 'Renewal', '扩容': 'Expansion', '增购': 'Add-on', '默认': 'Default', '全员': 'Everyone',
+    '新购': 'New purchase', '续费': 'Renewal', '扩容': 'Expansion', '增购': 'Add-on', '默认': 'Default', '全员': 'Everyone', 'everyone': 'Everyone',
     'iam-users': 'IAM users', 'enterprise-roles': 'Enterprise roles', 'iam-role': 'IAM role',
     'system': 'System preset', 'custom-role': 'Custom role', 'system-actor': 'System',
   },

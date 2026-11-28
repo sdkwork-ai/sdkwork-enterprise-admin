@@ -5,6 +5,8 @@ export const appRuntimeEnUs = {
   iamBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable IAM administration',
   agentsBackendConfigured: 'Agents backend SDK is configured with the shared dual-token session',
   agentsBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable enterprise agents',
+  messagingConfigured: 'Messaging app SDK verification codes use the shared IAM session',
+  messagingUnconfigured: 'Set VITE_SDKWORK_API_BASE_URL to enable verification-code authentication flows',
   enterpriseBackendConfigured: 'Enterprise backend SDK is configured with the shared dual-token session',
   enterpriseBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable enterprise settings',
   appbaseConfigured: 'Appbase error boundary is mounted at the application root',

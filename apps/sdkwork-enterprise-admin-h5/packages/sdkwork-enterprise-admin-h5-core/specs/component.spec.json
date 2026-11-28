@@ -286,7 +286,7 @@
     "authority": "Global SDKWork specs remain authoritative.",
     "dependencyPolicy": "Core owns generated SDK construction and exposes narrow framework-neutral ports to the H5 composition root and shell.",
     "sdkPolicy": "IAM and Drive share one TokenManager. Credential-entry operations use the canonical wrapper and public bootstrap token.",
-    "sessionPolicy": "Persist normalized sessions before propagating context and token state; current-session validation is required during restore.",
+    "sessionPolicy": "Persist normalized organization sessions before propagating context and token state; current-session validation is required during restore. Login-context continuation stays private to the session service until IAM returns a final organization session, and personal, missing-scope, zero-organization, or incoherent sessions fail closed.",
     "uploadPolicy": "The Drive adapter accepts declaration-derived attribution and delegates only to client.uploader.uploadAttachment."
   },
   "verification": {

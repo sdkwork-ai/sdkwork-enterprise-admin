@@ -32,25 +32,58 @@ final class InvalidCredentialsFailure extends SessionFailure {
   const InvalidCredentialsFailure();
 }
 
+/// One organization explicitly offered by the IAM login-context challenge.
+@immutable
+class LoginContextOrganizationChoice {
+  const LoginContextOrganizationChoice({
+    required this.organizationId,
+    this.displayName,
+    this.name,
+  });
+
+  final String organizationId;
+  final String? displayName;
+  final String? name;
+
+  /// Safe label fallback for presentation; never contains credential values.
+  String get label => displayName?.trim().isNotEmpty == true
+      ? displayName!.trim()
+      : name?.trim().isNotEmpty == true
+      ? name!.trim()
+      : organizationId;
+}
+
 /// Private continuation metadata returned by IAM before a session exists.
 ///
 /// The continuation token is never persisted or installed into SDK clients.
+/// Widgets receive only [organizations], never this challenge or its token.
 @immutable
 class LoginContextSelectionChallenge {
   const LoginContextSelectionChallenge({
     required this.challengeType,
     required this.continuationToken,
+    this.organizations = const <LoginContextOrganizationChoice>[],
   });
 
   final String challengeType;
   final String continuationToken;
+  final List<LoginContextOrganizationChoice> organizations;
+
+  LoginContextOrganizationChoice? organization(String organizationId) {
+    final String normalized = organizationId.trim();
+    for (final LoginContextOrganizationChoice choice in organizations) {
+      if (choice.organizationId == normalized) return choice;
+    }
+    return null;
+  }
 
   @override
   String toString() =>
-      'LoginContextSelectionChallenge(type: $challengeType, token: <redacted>)';
+      'LoginContextSelectionChallenge(type: $challengeType, '
+      'organizations: ${organizations.length}, token: <redacted>)';
 }
 
-/// A tenant or organization continuation is required.
+/// An organization continuation is required.
 final class ContextSelectionFailure extends SessionFailure {
   const ContextSelectionFailure({this.challenge});
 

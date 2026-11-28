@@ -64,17 +64,18 @@ const query = { departmentId: 'dept-1', includeDescendants: true, keyword: '', s
 
 test('maps IAM organization departments and member counts', async () => {
   const { apis, calls } = createApis();
-  const port = createEnterpriseAdminOrganizationPort(apis);
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   const result = await port.listDepartments();
   assert.equal(result[0].memberCount, 1);
   assert.equal(result[1].memberCount, 2);
-  assert.deepEqual(calls[0], ['organizations.list', { page: 1, pageSize: 2 }]);
+  assert.deepEqual(calls[0], ['departments.list', { organizationId: 'org-1', page: 1, pageSize: 100 }]);
+  assert.ok(calls.every(([name]) => name !== 'organizations.list'));
   assert.ok(calls.every(([, params]) => !('tenantId' in (params ?? {}))));
 });
 
 test('uses server roster pagination for unfiltered member queries', async () => {
   const { apis, calls } = createApis();
-  const port = createEnterpriseAdminOrganizationPort(apis);
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   const result = await port.listMembers(query);
   assert.equal(result.total, 2);
   assert.deepEqual(result.items[0].departmentIds, ['dept-1', 'dept-2']);
@@ -86,7 +87,7 @@ test('uses server roster pagination for unfiltered member queries', async () => 
 
 test('filters status and candidate exclusions before client-side pagination', async () => {
   const { apis } = createApis();
-  const port = createEnterpriseAdminOrganizationPort(apis);
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   const result = await port.listMembers({ ...query, departmentId: null, status: 'locked', excludeDepartmentId: 'dept-2', pageSize: 1 });
   assert.equal(result.total, 0);
   const active = await port.listMembers({ ...query, departmentId: null, status: 'active', excludeDepartmentId: 'dept-missing', pageSize: 1 });
@@ -96,7 +97,7 @@ test('filters status and candidate exclusions before client-side pagination', as
 
 test('creates a user, organization membership and department assignments through IAM', async () => {
   const { apis, calls } = createApis();
-  const port = createEnterpriseAdminOrganizationPort(apis);
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   const result = await port.createMember({
     name: '新成员', username: 'new.user', email: 'new@example.com', phone: '', status: 'active', departmentIds: ['dept-2'], initialPassword: 'password123',
   });
@@ -114,7 +115,7 @@ test('creates a user, organization membership and department assignments through
 
 test('updates user details and replaces department relationships', async () => {
   const { apis, calls } = createApis();
-  const port = createEnterpriseAdminOrganizationPort(apis);
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   await port.updateMember('user-1', {
     name: '林知远', username: 'lin', email: 'lin@example.com', phone: '', status: 'inactive', departmentIds: ['dept-1'], initialPassword: 'must-not-reset',
   });
@@ -127,7 +128,7 @@ test('updates user details and replaces department relationships', async () => {
 
 test('adds and removes one department without dropping other memberships', async () => {
   const { apis, calls } = createApis();
-  const port = createEnterpriseAdminOrganizationPort(apis);
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   const added = await port.addMemberToDepartment('dept-2', 'user-1');
   assert.deepEqual(added.departmentIds, ['dept-1', 'dept-2']);
   const removed = await port.removeMemberFromDepartment('dept-1', 'user-1');
@@ -137,13 +138,22 @@ test('adds and removes one department without dropping other memberships', async
 
 test('rejects deleting a department that still has children', async () => {
   const { apis, calls } = createApis();
-  const port = createEnterpriseAdminOrganizationPort(apis);
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
   await assert.rejects(port.removeDepartment('dept-1'), EnterpriseAdminOrganizationError);
   assert.ok(!calls.some(([name]) => name === 'departments.delete'));
 });
 
-test('fails closed when the session has no unambiguous organization context', async () => {
-  const { apis } = createApis({ organizations: { async list() { return page([organization, { id: 'org-2', organizationId: 'org-2' }]); } } });
-  const port = createEnterpriseAdminOrganizationPort(apis);
-  await assert.rejects(port.listDepartments(), /多个组织/);
+test('uses the organization selected by the login session without listing or auto-selecting organizations', async () => {
+  const { apis, calls } = createApis({
+    organizations: { async list() { throw new Error('Organization discovery must not run.'); } },
+  });
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-2');
+  await port.listDepartments();
+  assert.ok(calls.every(([name, params]) => name !== 'organizations.list' && params?.organizationId === 'org-2'));
+});
+
+test('fails closed when the login session has no eligible organization context', () => {
+  const { apis } = createApis();
+  assert.throws(() => createEnterpriseAdminOrganizationPort(apis, '0'), /组织上下文/);
+  assert.throws(() => createEnterpriseAdminOrganizationPort(apis, ''), /组织上下文/);
 });

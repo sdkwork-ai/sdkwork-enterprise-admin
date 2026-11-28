@@ -56,6 +56,45 @@ test('logout remains local-first and handles remote rejection', () => {
   assert.match(source, /\.finally\(\(\) => setSignedIn\(false\)\)/u);
 });
 
+test('login waits for explicit organization selection before entering the authenticated shell', () => {
+  const source = readSource('src/pages/LoginPage.tsx');
+  assert.match(source, /result\.kind === 'session'/u);
+  assert.match(source, /setSelectedOrganizationId\(''\)/u);
+  assert.match(source, /selection\.organizations\.map/u);
+  assert.match(source, /checked=\{selectedOrganizationId === organization\.organizationId\}/u);
+  assert.match(source, /disabled=\{pending \|\| !selectedOrganizationId\}/u);
+  assert.match(source, /await sessionService\.selectOrganization\(selectedOrganizationId\)/u);
+  assert.match(source, /sessionService\.cancelLogin\(\)/u);
+  assert.doesNotMatch(source, /organizations\[0\]/u);
+  assert.doesNotMatch(source, /continuationToken/u);
+  assert.doesNotMatch(source, /@sdkwork\/(?:iam|drive)-app-sdk/u);
+  assert.equal((source.match(/onSignedIn\(\)/gu) ?? []).length, 2);
+});
+
+test('organization-only login disables personal scope and retains accessible choice states', () => {
+  const source = readSource('src/pages/LoginPage.tsx');
+  assert.match(source, /<fieldset className="organization-choices"/u);
+  assert.match(source, /<legend>/u);
+  assert.match(source, /value="TENANT" disabled/u);
+  assert.match(source, /role="alert"/u);
+  assert.match(source, /role="status"/u);
+  assert.match(source, /organization-choice\$\{selectedOrganizationId === organization\.organizationId \? ' is-selected'/u);
+
+  const styles = readSource('src/styles.css');
+  assert.match(styles, /\.organization-choice input/u);
+  assert.match(styles, /\.organization-choice\.is-selected/u);
+  assert.match(styles, /\.organization-choice\.is-disabled/u);
+  assert.match(styles, /\.organization-choice:focus-within/u);
+});
+
+test('all login-page message keys are authored in the H5 message catalog', () => {
+  const source = readSource('src/pages/LoginPage.tsx');
+  const messages = readSource('../sdkwork-enterprise-admin-h5-commons/src/index.ts');
+  for (const match of source.matchAll(/h5Message\('([^']+)'\)/gu)) {
+    assert.ok(messages.includes(`'${match[1]}':`), `Missing message key: ${match[1]}`);
+  }
+});
+
 test('mobile styles retain safe areas, internal scrolling, and touch-sized controls', () => {
   const source = readSource('src/styles.css');
   assert.match(source, /height:\s*100dvh/u);

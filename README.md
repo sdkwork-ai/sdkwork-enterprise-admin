@@ -37,7 +37,7 @@ pnpm dev:cloud  # use the local platform gateway for cloud.development
 pnpm prod       # run the PC dev surface against https://api.birdcoder.com
 pnpm check      # typecheck and SDKWork standards checks
 pnpm test       # local contract tests
-pnpm build      # browser/tablet artifacts under apps/*/dist/standalone/prod
+pnpm build      # default PC cloud.production artifact under apps/*/dist/cloud/prod
 pnpm verify     # check + test + build
 pnpm stop       # stop development servers started by this repository
 ```
@@ -48,7 +48,7 @@ pnpm stop       # stop development servers started by this repository
 pnpm --dir apps/sdkwork-enterprise-admin-h5 dev:browser:standalone
 pnpm dev:mini-program:standalone
 pnpm dev:flutter-android:standalone
-pnpm build:h5:prod
+pnpm build:h5:prod:cloud
 pnpm build:mini-program:prod
 pnpm build:flutter-android:prod
 ```

@@ -67,7 +67,7 @@ paths:
       x-sdkwork-request-context: WebRequestContext
       x-sdkwork-api-surface: backend-api
       x-sdkwork-permission: enterprise.settings.read
-      x-sdkwork-required-surface: enterpriseOperator
+      x-sdkwork-required-surface: organizationMember
     patch:
       tags: [enterpriseAdmin]
       summary: Update enterprise admin preferences.
@@ -132,7 +132,7 @@ paths:
       x-sdkwork-request-context: WebRequestContext
       x-sdkwork-api-surface: backend-api
       x-sdkwork-permission: enterprise.settings.update
-      x-sdkwork-required-surface: enterpriseOperator
+      x-sdkwork-required-surface: organizationMember
       requestBody:
         required: true
         content:

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 import {
   createEnterpriseAdminAuthSessionStore,
+  ENTERPRISE_ADMIN_AUTH_SESSION_RETENTION_MS,
   ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY,
 } from '../src/composition/authSession';
 
@@ -26,6 +27,8 @@ const session = {
     dataScope: [],
     deploymentMode: 'local' as const,
     environment: 'dev' as const,
+    loginScope: 'ORGANIZATION' as const,
+    organizationId: 'org-1',
     permissionScope: ['enterprise.read'],
     sessionId: 'session-1',
     tenantId: 'tenant-1',
@@ -61,6 +64,102 @@ describe('enterprise admin IAM session store', () => {
     expect(createEnterpriseAdminAuthSessionStore({ storage }).readSession()).toBeNull();
     expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
     expect(sessionTokenManager.hasToken()).toBe(false);
+  });
+
+  it('rejects incomplete sessions without persisting them and clears stale tokens', () => {
+    const storage = createStorage();
+    sessionTokenManager.setTokens({ accessToken: 'current', authToken: 'current' });
+
+    expect(() => createEnterpriseAdminAuthSessionStore({ storage }).commitSession({
+      accessToken: 'access-only',
+    })).toThrow('complete dual-token');
+
+    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
+    expect(sessionTokenManager.hasToken()).toBe(false);
+  });
+
+  it('rejects personal and platform-organization sessions before persistence', () => {
+    const storage = createStorage();
+    const store = createEnterpriseAdminAuthSessionStore({ storage });
+    const personalContext = { ...session.context, loginScope: 'TENANT' as const, organizationId: '0' };
+
+    expect(() => store.commitSession({ ...session, context: personalContext })).toThrow('active, verified organization');
+    expect(() => store.commitSession({
+      ...session,
+      context: { ...session.context, loginScope: 'ORGANIZATION' as const, organizationId: '0' },
+    })).toThrow('active, verified organization');
+    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
+    expect(sessionTokenManager.hasToken()).toBe(false);
+  });
+
+  it('clears a restored personal session before exposing its tokens', () => {
+    const storage = createStorage();
+    storage.setItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY, JSON.stringify({
+      ...session,
+      context: { ...session.context, loginScope: 'TENANT', organizationId: '0' },
+      retentionExpiresAt: Date.now() + ENTERPRISE_ADMIN_AUTH_SESSION_RETENTION_MS,
+    }));
+    sessionTokenManager.setTokens({ accessToken: 'stale', authToken: 'stale' });
+
+    expect(createEnterpriseAdminAuthSessionStore({ storage }).readSession()).toBeNull();
+    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
+    expect(sessionTokenManager.hasToken()).toBe(false);
+  });
+
+  it('does not update the token manager when durable persistence fails', () => {
+    const storage = {
+      ...createStorage(),
+      setItem: () => { throw new Error('storage unavailable'); },
+    };
+    sessionTokenManager.setTokens({ accessToken: 'current', authToken: 'current' });
+
+    expect(() => createEnterpriseAdminAuthSessionStore({ storage }).commitSession(session)).toThrow('storage unavailable');
+    expect(sessionTokenManager.getTokens()).toMatchObject({ accessToken: 'current', authToken: 'current' });
+  });
+
+  it('clears expired sessions and legacy sessions without a retention deadline', () => {
+    const storage = createStorage();
+    storage.setItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY, JSON.stringify({
+      ...session,
+      retentionExpiresAt: Date.now() - 1,
+    }));
+    expect(createEnterpriseAdminAuthSessionStore({ storage }).readSession()).toBeNull();
+    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
+
+    storage.setItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
+    expect(createEnterpriseAdminAuthSessionStore({ storage }).readSession()).toBeNull();
+    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
+  });
+
+  it('preserves the retention deadline for context-only updates but resets it for token rotation', () => {
+    const storage = createStorage();
+    let now = 1_800_000_000_000;
+    const store = () => createEnterpriseAdminAuthSessionStore({ storage, now: () => now });
+    store().commitSession(session);
+    now += 29 * 24 * 60 * 60 * 1_000;
+    store().commitSession({ ...session, user: { displayName: 'Updated' } });
+    const retained = JSON.parse(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY) ?? '{}') as { retentionExpiresAt: number };
+    expect(retained.retentionExpiresAt).toBe(1_800_000_000_000 + 30 * 24 * 60 * 60 * 1_000);
+
+    store().commitSession({ ...session, accessToken: 'rotated-access', authToken: 'rotated-auth' });
+    const rotated = JSON.parse(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY) ?? '{}') as { retentionExpiresAt: number };
+    expect(rotated.retentionExpiresAt).toBe(now + 30 * 24 * 60 * 60 * 1_000);
+    now += 2 * 24 * 60 * 60 * 1_000;
+    expect(store().readSession()).not.toBeNull();
+  });
+
+  it('rejects restoration at the 30-day retention boundary', () => {
+    const storage = createStorage();
+    const startedAt = 1_800_000_000_000;
+    createEnterpriseAdminAuthSessionStore({ storage, now: () => startedAt }).commitSession(session);
+
+    const restored = createEnterpriseAdminAuthSessionStore({
+      storage,
+      now: () => startedAt + ENTERPRISE_ADMIN_AUTH_SESSION_RETENTION_MS,
+    }).readSession();
+
+    expect(restored).toBeNull();
+    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
   });
 
   it('clears persisted and in-memory credentials on sign-out', () => {

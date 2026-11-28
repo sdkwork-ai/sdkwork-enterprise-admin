@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ConsoleField, ConsoleLocale, ConsolePort, ConsoleSettings, ConsoleSettingsSection, ConsoleSettingValue } from '@sdkwork/enterprise-admin-pc-core';
 import { ConsoleIcon } from './ConsoleIcon.js';
 import { useConsoleLocale } from './ConsoleLocaleContext.js';
 import { shellCommonUiZhCn, type ShellCommonUiMessageKey } from '../i18n/zh-CN/enterprise/shell/common-ui.js';
 import { shellCommonUiEnUs } from '../i18n/en-US/enterprise/shell/common-ui.js';
-import { localizeConsoleSettingsValues } from '../data/settingsDefinitions.js';
+import { localizeConsoleSettingsValues, normalizeConsoleSettingsValues } from '../data/settingsDefinitions.js';
 import { consoleErrorKey } from '../services/consoleErrors.js';
 
 interface SettingsPageProps {
@@ -23,6 +23,8 @@ function settingsMessages(locale: ConsoleLocale): Readonly<Record<ShellCommonUiM
 export function SettingsPage({ title, description, sections, port }: SettingsPageProps) {
   const { locale } = useConsoleLocale();
   const messages = settingsMessages(locale);
+  const sectionsRef = useRef(sections);
+  sectionsRef.current = sections;
   const [values, setValues] = useState<ConsoleSettings['values']>({});
   const [original, setOriginal] = useState<ConsoleSettings['values']>({});
   const [loading, setLoading] = useState(true);
@@ -36,8 +38,9 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
     setLoading(true);
     try {
       const settings = await port.readSettings();
-      setValues(settings.values);
-      setOriginal(settings.values);
+      const normalized = normalizeConsoleSettingsValues(sectionsRef.current, settings.values);
+      setValues(normalized);
+      setOriginal(normalized);
     } catch (reason) {
       setError({ fallback: consoleErrorKey(reason, 'settingsLoadError') });
     } finally {
@@ -52,9 +55,10 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
     setError(null);
     setSaved(false);
     try {
-      const next = await port.saveSettings(values);
-      setValues(next.values);
-      setOriginal(next.values);
+      const saved = await port.saveSettings(values);
+      const next = normalizeConsoleSettingsValues(sections, saved.values);
+      setValues(next);
+      setOriginal(next);
       setSaved(true);
     } catch (reason) {
       setError({ fallback: consoleErrorKey(reason, 'settingsSaveError') });
@@ -86,7 +90,8 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
                     <SettingField
                       key={field.id}
                       field={field}
-                      value={displayValues[field.id] ?? field.defaultValue}
+                      value={displayValues[field.id] ?? values[field.id] ?? field.defaultValue}
+                      storedValue={values[field.id] ?? field.defaultValue}
                       onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))}
                     />
                   ))}
@@ -100,7 +105,7 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
   );
 }
 
-function SettingField({ field, value, onChange }: { readonly field: ConsoleField; readonly value: ConsoleSettingValue; readonly onChange: (value: ConsoleSettingValue) => void }) {
+function SettingField({ field, value, storedValue, onChange }: { readonly field: ConsoleField; readonly value: ConsoleSettingValue; readonly storedValue: ConsoleSettingValue; readonly onChange: (value: ConsoleSettingValue) => void }) {
   const id = `ea-setting-${field.id}`;
   return (
     <div className={`ea-setting-row${field.type === 'switch' ? ' is-toggle-row' : ''}`}>
@@ -109,7 +114,7 @@ function SettingField({ field, value, onChange }: { readonly field: ConsoleField
         {field.type === 'switch' ? (
           <label className="ea-switch"><input id={id} type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} /><span /></label>
         ) : field.type === 'select' ? (
-          <select id={id} value={String(value)} onChange={(event) => onChange(event.target.value)}>{field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+          <select id={id} value={String(storedValue)} onChange={(event) => onChange(event.target.value)}>{field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
         ) : (
           <input id={id} type={field.type} value={String(value)} onChange={(event) => onChange(event.target.value)} />
         )}

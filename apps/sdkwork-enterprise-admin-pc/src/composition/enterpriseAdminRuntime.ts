@@ -38,7 +38,7 @@ export function createEnterpriseAdminConsoleComposition({
   backendClient,
   iamBackendClient,
   agentsBackendClient,
-}: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus): EnterpriseAdminConsoleComposition {
+}: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string): EnterpriseAdminConsoleComposition {
   const uploadPort = driveClient === null ? null : createDriveUploadPort(driveClient);
   const agentsService = agentsBackendClient === null
     ? createUnavailableAgentsService()
@@ -61,15 +61,14 @@ export function createEnterpriseAdminConsoleComposition({
         enterpriseSeats: iamBackendClient.iam.enterpriseSeats,
         enterpriseSeatPolicies: iamBackendClient.iam.enterpriseSeatPolicies,
         enterpriseSeatBlacklist: iamBackendClient.iam.enterpriseSeatBlacklist,
-      });
+      }, { organizationId });
   const organizationPort = iamBackendClient === null
     ? createUnavailableOrganizationPort()
     : createEnterpriseAdminOrganizationPort({
-        organizations: iamBackendClient.iam.organizations,
         departments: iamBackendClient.iam.departments,
         organizationMemberships: iamBackendClient.iam.organizationMemberships,
         users: iamBackendClient.iam.users,
-      });
+      }, organizationId);
   const iamConsolePort = iamBackendClient === null
     ? localConsolePort
     : createEnterpriseAdminIamConsolePort(localConsolePort, {
@@ -108,6 +107,7 @@ export function localizeEnterpriseAdminRuntimeStatus(
     iam: [messages.iamConfigured, messages.iamUnconfigured],
     'iam-backend': [messages.iamBackendConfigured, messages.iamBackendUnconfigured],
     'agents-backend': [messages.agentsBackendConfigured, messages.agentsBackendUnconfigured],
+    messaging: [messages.messagingConfigured, messages.messagingUnconfigured],
     'enterprise-backend': [messages.enterpriseBackendConfigured, messages.enterpriseBackendUnconfigured],
     appbase: [messages.appbaseConfigured, messages.appbaseUnconfigured],
     drive: [messages.driveConfigured, messages.driveUnconfigured],

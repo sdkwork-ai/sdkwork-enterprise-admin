@@ -20,14 +20,18 @@ Future<AppDependencies> createAppDependencies() async {
   final driveClient = createDriveAppClient(config);
   final FlutterSecureUploadReferenceStore uploadReferences =
       FlutterSecureUploadReferenceStore(config);
+  final IamDriveTokenSynchronizer tokens = createTokenSynchronizer(
+    iamClient: iamClient,
+    driveClient: driveClient,
+    config: config,
+  );
   final EnterpriseAdminSessionService session = EnterpriseAdminSessionService(
-    iam: IamSessionAdapter(iamClient),
-    storage: FlutterSecureSessionStorage(config),
-    tokens: createTokenSynchronizer(
-      iamClient: iamClient,
-      driveClient: driveClient,
-      config: config,
+    iam: IamSessionAdapter(
+      iamClient,
+      restoreBootstrapCredentials: tokens.restoreIamBootstrap,
     ),
+    storage: FlutterSecureSessionStorage(config),
+    tokens: tokens,
     clearSensitiveState: uploadReferences.clear,
   );
   final SessionRecoveryCoordinator recovery = SessionRecoveryCoordinator(

@@ -186,6 +186,11 @@
         "name": "sdkwork-common-flutter",
         "export": "package:sdkwork_common_flutter/sdkwork_common_flutter.dart",
         "provider": "sdkwork_common_flutter"
+      },
+      {
+        "name": "iam-flutter-login-context",
+        "export": "package:sdkwork_iam_flutter_mobile_auth/sdkwork_iam_flutter_mobile_auth.dart",
+        "provider": "sdkwork_iam_flutter_mobile_auth"
       }
     ],
     "runtimeEntrypoints": [
@@ -302,7 +307,7 @@
     "authority": "Global SDKWork specs remain authoritative.",
     "dependencyPolicy": "Core owns generated SDK factories and exposes narrow framework-neutral ports through one Dart package-root barrel.",
     "sdkPolicy": "Generated IAM and Drive clients are injected into adapters and share one token synchronizer. No raw HTTP or manual auth-header construction is permitted.",
-    "sessionPolicy": "One EnterpriseAdminSessionService persists before installing token state, validates restored sessions through IAM, refreshes in one flight, and clears every local surface on terminal failure.",
+    "sessionPolicy": "One EnterpriseAdminSessionService accepts ORGANIZATION sessions only, requires explicit continuation for an offered active verified organization, persists the selected AppContext before installing token state, validates restored sessions through IAM, refreshes in one flight, and clears every local surface on terminal failure. Continuation tokens remain in memory and never enter SDK business-token state.",
     "uploadPolicy": "DriveAttachmentUploader calls only client.uploader.uploadAttachment with constants generated from the application upload declaration. Upload recovery refreshes once but never replays the mutation; persisted references exclude URLs, credentials, bytes, and part state.",
     "publicApiPolicy": "Only the package-root Dart barrel is public; no ./sdk, ./session, or other subpath entrypoints are claimed."
   },

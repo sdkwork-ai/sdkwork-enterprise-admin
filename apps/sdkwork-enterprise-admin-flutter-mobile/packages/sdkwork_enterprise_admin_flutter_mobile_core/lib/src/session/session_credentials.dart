@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:sdkwork_iam_flutter_mobile_auth/sdkwork_iam_flutter_mobile_auth.dart'
+    as iam_auth;
 
 /// Private session snapshot persisted only through secure storage.
 ///
@@ -112,10 +114,10 @@ class SessionCredentials {
   /// User identity validated by IAM.
   final String userId;
 
-  /// Explicit IAM organization context; "0" denotes personal login.
+  /// Explicit active, verified IAM organization context; personal "0" is forbidden.
   final String organizationId;
 
-  /// IAM login scope: TENANT or ORGANIZATION.
+  /// Enterprise Admin accepts organization sessions only.
   final String loginScope;
 
   /// IAM session identifier used for token/context coherence checks.
@@ -146,20 +148,13 @@ class SessionCredentials {
     required String loginScope,
     required String organizationId,
   }) {
-    if (loginScope == 'TENANT') {
-      if (organizationId != '0') {
-        throw const FormatException(
-          'TENANT sessions require the personal organization sentinel "0".',
-        );
-      }
-      return;
-    }
     if (loginScope == 'ORGANIZATION' &&
-        organizationId.isNotEmpty &&
-        organizationId != '0') {
+        iam_auth.isIamLoginEligibleOrganizationId(organizationId)) {
       return;
     }
-    throw const FormatException('Session login scope is invalid.');
+    throw const FormatException(
+      'Enterprise Admin requires an organization login scope.',
+    );
   }
 
   void _validateTokenCoherence() {
@@ -221,4 +216,34 @@ class SessionCredentials {
   String toString() =>
       'SessionCredentials(userId: $userId, tenantId: $tenantId, '
       'organizationId: $organizationId, tokens: <redacted>)';
+}
+
+/// Token-free application context projected from the validated session.
+///
+/// The same fields are persisted in [SessionCredentials]; this projection does
+/// not create a second context store or require manual SDK context headers.
+@immutable
+class EnterpriseAdminAppContext {
+  const EnterpriseAdminAppContext({
+    required this.tenantId,
+    required this.userId,
+    required this.organizationId,
+    required this.loginScope,
+    required this.sessionId,
+  });
+
+  factory EnterpriseAdminAppContext.fromSession(SessionCredentials session) =>
+      EnterpriseAdminAppContext(
+        tenantId: session.tenantId,
+        userId: session.userId,
+        organizationId: session.organizationId,
+        loginScope: session.loginScope,
+        sessionId: session.sessionId,
+      );
+
+  final String tenantId;
+  final String userId;
+  final String organizationId;
+  final String loginScope;
+  final String sessionId;
 }

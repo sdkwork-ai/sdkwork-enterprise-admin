@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { EnterpriseAdminApp, useConsoleLocale, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
 import { AgentsPage } from '@sdkwork/enterprise-admin-pc-admin-agents/agents';
 import { AgentEditorPage } from '@sdkwork/enterprise-admin-pc-admin-agents/editor';
@@ -8,8 +8,13 @@ import { getSessionSnapshot, subscribeSession } from '@sdkwork/enterprise-admin-
 import {
   createEnterpriseAdminConsoleComposition,
   localizeEnterpriseAdminRuntimeStatus,
+  type EnterpriseAdminConsoleComposition,
 } from './composition/enterpriseAdminRuntime';
+import { createEnterpriseAdminConsoleClients } from './composition/enterpriseAdminConsoleClients';
 import type { EnterpriseAdminAuthComposition } from './composition/enterpriseAdminAuth';
+import { AuthStatus } from './auth/EnterpriseAdminAuthRoot';
+import { authEnUs } from './i18n/en-US/enterprise/app/auth';
+import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
 
 export default function EnterpriseAdminConsole({
   account,
@@ -20,7 +25,44 @@ export default function EnterpriseAdminConsole({
 }) {
   const { locale } = useConsoleLocale();
   const sessionAuthenticated = useSyncExternalStore(subscribeSession, getSessionSnapshot, getSessionSnapshot);
-  const [composition] = useState(() => createEnterpriseAdminConsoleComposition(auth, auth.runtime));
+  const authRuntime = auth.authRuntime;
+  const organizationId = account.organization?.id ?? null;
+  const [composition, setComposition] = useState<EnterpriseAdminConsoleComposition | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setComposition(null);
+    setFailed(false);
+    if (authRuntime === null || organizationId === null) {
+      setFailed(true);
+      return;
+    }
+    void createEnterpriseAdminConsoleClients(authRuntime, auth.messagingClient)
+      .then((clients) => {
+        if (active) setComposition(createEnterpriseAdminConsoleComposition(clients, auth.runtime, organizationId));
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [attempt, auth.messagingClient, auth.runtime, authRuntime, organizationId]);
+
+  const authMessages = locale === 'zh-CN' ? authZhCn : authEnUs;
+  if (failed) {
+    return <AuthStatus
+      actionLabel={authMessages.retry}
+      hint={authMessages.unavailableHint}
+      message={authMessages.unavailable}
+      onRetry={() => setAttempt((current) => current + 1)}
+    />;
+  }
+  if (composition === null) {
+    return <AuthStatus message={authMessages.connecting} />;
+  }
 
   return (
     <EnterpriseAdminApp

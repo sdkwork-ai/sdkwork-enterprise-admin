@@ -26,7 +26,7 @@ test('local console port filters, paginates, and persists records', async () => 
 
   const created = await port.create('accounts', { title: '测试成员', email: 'test@acme.cn', meta1: '13800000000', subtitle: '本地测试', category: '研发', owner: '成员', status: 'active' });
   assert.equal(created.title, '测试成员');
-  assert.deepEqual(created.meta, ['test@acme.cn', '13800000000', '尚未登录']);
+  assert.deepEqual(created.meta, ['test@acme.cn', '13800000000', '@not-signed-in']);
   const persisted = await port.list({ collectionId: 'accounts', keyword: '测试成员', status: 'all', category: 'all', page: 1, pageSize: 8 });
   assert.equal(persisted.total, 1);
 

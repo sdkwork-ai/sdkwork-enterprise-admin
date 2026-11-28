@@ -6,6 +6,7 @@ import 'package:sdkwork_enterprise_admin_flutter_mobile_core/sdkwork_enterprise_
 
 import '../controllers/login_controller.dart';
 import '../i18n/manifest.dart';
+import 'organization_selection_page.dart';
 
 /// Password-login screen driven by the application session service.
 class LoginPage extends StatefulWidget {
@@ -38,10 +39,21 @@ class _LoginPageState extends State<LoginPage> {
       account: _account.text,
       password: _password.text,
     );
+    if (widget.controller.requiresOrganizationSelection) {
+      _password.clear();
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (BuildContext context, Widget? child) => _buildContent(context),
+  );
+
+  Widget _buildContent(BuildContext context) {
+    if (widget.controller.requiresOrganizationSelection) {
+      return OrganizationSelectionPage(controller: widget.controller);
+    }
     final ShellMessages messages = EnterpriseAdminLocalizations.of(
       context,
     ).messages;

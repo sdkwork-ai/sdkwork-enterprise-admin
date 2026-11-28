@@ -108,6 +108,7 @@ function useDialogFocus(open: boolean, onClose: () => void, dialogRef: RefObject
 
 export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: AgentsPageProps) {
   const messages = messagesFor(locale);
+  const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [categoryCode, setCategoryCode] = useState('');
@@ -239,7 +240,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
       {errorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{errorMessage}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
       {noticeMessage ? <div className="ea-message is-success" role="status">{noticeMessage}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
       <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
-        {metrics.map((metric) => <article className="ea-metric-card" key={metric.label}><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.hint}</small></article>)}
+        {metrics.map((metric) => <article className="ea-metric-card" key={metric.label}><span>{metric.label}</span><strong>{formatNumber(metric.value)}</strong><small>{metric.hint}</small></article>)}
       </section>
       <section className="ea-panel ea-table-panel ea-agents-table-panel">
         <div className="ea-table-toolbar ea-agents-toolbar">
@@ -272,7 +273,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
             </tbody>
           </table>
         </div>
-        <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} totalPages={totalPages} loading={loading} messages={messages} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
+        <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} totalPages={totalPages} loading={loading} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
       </section>
       {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} /> : null}
       {pendingAction ? <ArchiveDialog agent={pendingAction.agent} action={pendingAction.action} busy={actionBusy} messages={messages} onClose={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void runArchiveAction()} /> : null}
@@ -289,13 +290,14 @@ function TableState({ title, description, loading = false, action }: { readonly 
   return <div className="ea-table-state">{loading ? <span className="ea-loading-dot" /> : null}<strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
 }
 
-function Pagination({ page, pageSize, total, totalPages, loading, messages, onPage, onPageSize }: { readonly page: number; readonly pageSize: number; readonly total: number; readonly totalPages: number; readonly loading: boolean; readonly messages: AgentsMessages; readonly onPage: (page: number) => void; readonly onPageSize: (size: number) => void }) {
+function Pagination({ page, pageSize, total, totalPages, loading, messages, locale, onPage, onPageSize }: { readonly page: number; readonly pageSize: number; readonly total: number; readonly totalPages: number; readonly loading: boolean; readonly messages: AgentsMessages; readonly locale: AgentsLocale; readonly onPage: (page: number) => void; readonly onPageSize: (size: number) => void }) {
   const [jump, setJump] = useState('');
+  const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
   const pages = [...new Set([1, page - 1, page, page + 1, totalPages])].filter((value) => value >= 1 && value <= totalPages).sort((a, b) => a - b);
-  return <div className="ea-pagination"><span>{formatMessage(messages.records, { total })}</span><div className="ea-pagination-controls">
-    <label className="ea-page-size-field"><select value={pageSize} disabled={loading} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size} {messages.perPage}</option>)}</select></label>
+  return <div className="ea-pagination"><span>{formatMessage(messages.records, { total: formatNumber(total) })}</span><div className="ea-pagination-controls">
+    <label className="ea-page-size-field"><select value={pageSize} disabled={loading} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{formatNumber(size)} {messages.perPage}</option>)}</select></label>
     <button className="ea-button" type="button" aria-label={messages.previousPage} disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>‹</button>
-    <div className="ea-pagination-pages">{pages.map((value, index) => <span key={value} className="ea-pagination-page-wrap">{index > 0 && value - (pages[index - 1] ?? value) > 1 ? <i className="ea-pagination-ellipsis">…</i> : null}<button className={`ea-page-number${value === page ? ' is-active' : ''}`} type="button" aria-current={value === page ? 'page' : undefined} disabled={loading} onClick={() => onPage(value)}>{value}</button></span>)}</div>
+    <div className="ea-pagination-pages">{pages.map((value, index) => <span key={value} className="ea-pagination-page-wrap">{index > 0 && value - (pages[index - 1] ?? value) > 1 ? <i className="ea-pagination-ellipsis">…</i> : null}<button className={`ea-page-number${value === page ? ' is-active' : ''}`} type="button" aria-current={value === page ? 'page' : undefined} disabled={loading} onClick={() => onPage(value)}>{formatNumber(value)}</button></span>)}</div>
     <button className="ea-button" type="button" aria-label={messages.nextPage} disabled={loading || page >= totalPages} onClick={() => onPage(page + 1)}>›</button>
     <form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(jump); if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) onPage(target); setJump(''); }}><input aria-label={messages.jumpToPage} inputMode="numeric" value={jump} onChange={(event) => setJump(event.target.value)} /><button className="ea-button" type="submit" disabled={loading || jump.length === 0}>{messages.goToPage}</button></form>
   </div></div>;

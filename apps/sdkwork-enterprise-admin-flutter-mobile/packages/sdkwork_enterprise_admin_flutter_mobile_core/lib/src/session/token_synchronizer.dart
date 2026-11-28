@@ -38,12 +38,17 @@ class IamDriveTokenSynchronizer implements SessionTokenSynchronizer {
     );
   }
 
+  /// Restores IAM credential-entry context without exposing continuation values.
+  void restoreIamBootstrap() {
+    _iamClient.setAuthToken('');
+    _iamClient.setAccessToken(_config.bootstrapAccessToken);
+  }
+
   /// Removes private credentials and restores public bootstrap context in both
   /// independent clients.
   @override
   void clearSession() {
-    _iamClient.setAuthToken('');
-    _iamClient.setAccessToken(_config.bootstrapAccessToken);
+    restoreIamBootstrap();
     _driveClient.updateTokens(
       authToken: '',
       accessToken: _config.bootstrapAccessToken,

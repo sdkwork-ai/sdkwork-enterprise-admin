@@ -14,6 +14,8 @@ import {
   type SdkworkAuthUser,
 } from '@sdkwork/auth-pc-react';
 import { SdkworkI18nProvider } from '@sdkwork/i18n-pc-react';
+import { resolveSessionLoginScope, resolveSessionOrganizationId } from '@sdkwork/auth-runtime-pc-react';
+import { ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE } from '../composition/authSession';
 import {
   useConsoleLocale,
   useConsoleThemeContext,
@@ -77,22 +79,27 @@ const AUTH_APPEARANCE: SdkworkAuthAppearanceConfig = {
 
 const AUTH_PROFILE_REQUESTS = new WeakMap<SdkworkAuthController, {
   key: string;
-  promise: ReturnType<SdkworkAuthController['service']['getCurrentUser']>;
+  promise: Promise<[SdkworkAuthUser | null, unknown]>;
 }>();
+const ORGANIZATION_SESSION_SIGN_OUTS = new WeakSet<SdkworkAuthController>();
 
 interface AuthRuntimeHydrator {
   runtime: { hydrateTokenManager(): Promise<unknown> };
 }
 
+type OrganizationReader = (organizationId: string) => Promise<unknown>;
+
 export function EnterpriseAdminAuthRoot({
   authRuntime,
   children,
   controller,
+  getOrganization,
   locale,
 }: {
   readonly authRuntime: AuthRuntimeHydrator | null;
   readonly children: (account: EnterpriseAdminAccount) => ReactNode;
   readonly controller: SdkworkAuthController;
+  readonly getOrganization: OrganizationReader;
   readonly locale: ConsoleLocale;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -129,6 +136,7 @@ export function EnterpriseAdminAuthRoot({
     basePath: '/auth',
     controller,
     homePath: '/overview',
+    runtimeConfig: { requiredLoginScope: ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE },
   };
 
   return (
@@ -160,7 +168,7 @@ export function EnterpriseAdminAuthRoot({
             homePath="/overview"
             protectedPrefixes={['/']}
           >
-            <AuthenticatedConsole controller={controller}>{(account) => children(account)}</AuthenticatedConsole>
+            <AuthenticatedConsole controller={controller} getOrganization={getOrganization}>{(account) => children(account)}</AuthenticatedConsole>
           </SdkworkAuthGate>
         } />
       </Routes>
@@ -191,49 +199,73 @@ export function AuthStatus({
 function AuthenticatedConsole({
   children,
   controller,
+  getOrganization,
 }: {
   readonly children: (account: EnterpriseAdminAccount) => ReactNode;
   readonly controller: SdkworkAuthController;
+  readonly getOrganization: OrganizationReader;
 }) {
   const state = useSdkworkAuthControllerState(controller);
   const { locale } = useConsoleLocale();
   const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
   const [attempt, setAttempt] = useState(0);
-  const [profileStatus, setProfileStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [profileStatus, setProfileStatus] = useState<'loading' | 'ready' | 'error' | 'organization-required'>('loading');
+  const [organizationName, setOrganizationName] = useState<string>();
   const sessionId = state.session?.sessionId;
   const expiresAt = state.session?.expiresAt;
+  const sessionContext = state.session?.context;
+  const organizationId = sessionContext !== undefined
+    && resolveSessionLoginScope(sessionContext) === 'ORGANIZATION'
+    ? resolveSessionOrganizationId(sessionContext)
+    : null;
 
   useEffect(() => {
     if (!state.isAuthenticated) {
       setProfileStatus('loading');
       return;
     }
+    if (organizationId === null) {
+      setProfileStatus('organization-required');
+      if (ORGANIZATION_SESSION_SIGN_OUTS.has(controller)) return;
+      ORGANIZATION_SESSION_SIGN_OUTS.add(controller);
+      void controller.signOut().catch(() => undefined);
+      return;
+    }
+    ORGANIZATION_SESSION_SIGN_OUTS.delete(controller);
     let active = true;
     setProfileStatus('loading');
-    const requestKey = `${attempt}:${sessionId ?? ''}:${expiresAt ?? ''}`;
+    setOrganizationName(undefined);
+    const requestKey = `${attempt}:${sessionId ?? ''}:${expiresAt ?? ''}:${organizationId}`;
     const cachedRequest = AUTH_PROFILE_REQUESTS.get(controller);
     const request = cachedRequest?.key === requestKey
       ? cachedRequest.promise
-      : controller.service.getCurrentUser();
+      : Promise.all([
+          controller.service.getCurrentUser(),
+          getOrganization(organizationId),
+        ]);
     if (cachedRequest?.key !== requestKey) {
       AUTH_PROFILE_REQUESTS.set(controller, { key: requestKey, promise: request });
     }
     void request.then(
-      (user) => {
+      ([user, organization]) => {
         if (!active) return;
         if (user === null) {
           setProfileStatus('error');
           return;
         }
         controller.syncUserProfile(user);
+        setOrganizationName(readOptionalTextField(organization, 'name') ?? readOptionalTextField(organization, 'displayName'));
         setProfileStatus('ready');
       },
       () => { if (active) setProfileStatus('error'); },
     );
     return () => { active = false; };
-  }, [attempt, controller, expiresAt, sessionId, state.isAuthenticated]);
+  }, [attempt, controller, expiresAt, getOrganization, organizationId, sessionId, state.isAuthenticated]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const returnToSignIn = useCallback(() => {
+    void controller.signOut().catch(() => undefined);
+  }, [controller]);
   const avatarUrl = state.user ? resolveAvatarUrl(state.user.avatar) : undefined;
   const account: EnterpriseAdminAccount = {
     error: profileStatus === 'error',
@@ -248,7 +280,20 @@ function AuthenticatedConsole({
       initials: state.user.initials,
       ...(state.user.username ? { username: state.user.username } : {}),
     },
+    organization: organizationId === null ? null : {
+      id: organizationId,
+      ...(organizationName === undefined ? {} : { name: organizationName }),
+    },
   };
+  if (profileStatus === 'organization-required') {
+    return (
+      <AuthStatus
+        actionLabel={messages.returnToSignIn}
+        message={messages.organizationLoginRequired}
+        onRetry={returnToSignIn}
+      />
+    );
+  }
   if (profileStatus === 'loading') {
     return <AuthStatus message={messages.connecting} />;
   }
@@ -265,6 +310,14 @@ function AuthenticatedConsole({
   return <>{children(account)}</>;
 }
 
+function readOptionalTextField(value: unknown, key: string): string | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const candidate: unknown = Reflect.get(value, key);
+  if (typeof candidate !== 'string') return undefined;
+  const normalized = candidate.trim();
+  return normalized.length === 0 ? undefined : normalized;
+}
+
 function resolveAvatarUrl(avatar: SdkworkAuthUser['avatar']): string | undefined {
   const candidate = avatar?.publicUrl ?? avatar?.url ?? avatar?.uri;
   if (!candidate) return undefined;
@@ -276,11 +329,11 @@ function resolveAvatarUrl(avatar: SdkworkAuthUser['avatar']): string | undefined
   }
 }
 
-function AuthHeader({ badge, className, description, title }: SdkworkAuthHeaderSlotProps) {
+function AuthHeader({ badge, className, description, style, title }: SdkworkAuthHeaderSlotProps) {
   const { locale } = useConsoleLocale();
   const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
   return (
-    <header className={mergeSdkworkAuthClassNames('ea-auth-header', className)}>
+    <header className={mergeSdkworkAuthClassNames('ea-auth-header', className)} style={style}>
       <div className="ea-auth-brand-row">
         <div className="ea-auth-brand">
           <span className="ea-auth-brand-mark" aria-hidden="true"><ServerCog size={18} /></span>

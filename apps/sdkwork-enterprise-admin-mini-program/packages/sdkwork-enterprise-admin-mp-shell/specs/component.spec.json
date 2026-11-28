@@ -149,9 +149,9 @@
     "authority": "Global SDKWork specs remain authoritative.",
     "dependencyPolicy": "Shell renders page state and consumes config, navigation, session, and Drive capability ports injected by bootstrap. It does not construct SDK clients or import generated SDK packages.",
     "sdkPolicy": "No raw HTTP client, manual auth header, platform global, or independent TokenManager is permitted in shell source.",
-    "sessionPolicy": "Authentication redirects and sign-out UI consume the core session service; shell does not persist tokens or implement IAM operations.",
+    "sessionPolicy": "Authentication redirects, explicit organization choice, continuation, and sign-out UI consume the core session service; shell does not persist tokens, retain continuation credentials, select a default organization, or implement IAM operations.",
     "uploadPolicy": "Shell calls the injected DriveCapability.uploadImage use case and projects its result into page state. The drive capability owns media selection, upload-port orchestration, and generated uploader delegation; shell owns no attribution literals or provider lifecycle implementation.",
-    "uiPolicy": "The page factory preserves explicit busy, validation-error, upload, completed, failed, retry, and unauthenticated states. Native page files remain thin projections."
+    "uiPolicy": "The page factory preserves explicit busy, credential-validation, organization-selection, empty-organization, denied, continuation-error, upload, completed, failed, retry, and unauthenticated states. Organization continuation stays disabled until the user explicitly selects a returned organization. Native page files remain thin projections."
   },
   "verification": {
     "commands": [

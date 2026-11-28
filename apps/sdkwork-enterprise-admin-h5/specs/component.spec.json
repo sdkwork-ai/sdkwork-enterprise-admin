@@ -300,7 +300,7 @@
     "authority": "Global SDKWork specs remain authoritative; local H5 contracts may narrow but not weaken them.",
     "dependencyPolicy": "The root composes public package ports. Core owns SDK construction and framework-neutral adapters; Drive owns its page, hook, and service; shell mounts capability pages and consumes injected ports only.",
     "sdkPolicy": "IAM and Drive receive one shared TokenManager. UI never creates raw HTTP clients or manual auth headers.",
-    "sessionPolicy": "Cached sessions are only validation inputs. IAM current-session retrieval is required before authenticated UI renders.",
+    "sessionPolicy": "Cached sessions are only validation inputs. IAM current-session retrieval is required before authenticated UI renders. Enterprise Admin accepts only validated organization sessions and completes login-context continuation through the generated IAM SDK before persisting the selected organization in session and AppContext.",
     "uploadPolicy": "Upload attribution comes from specs/upload.declaration.json and delegates only to the generated Drive uploader."
   },
   "verification": {

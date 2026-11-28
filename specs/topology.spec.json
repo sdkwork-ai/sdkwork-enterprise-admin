@@ -2,7 +2,7 @@
   "schemaVersion": 5,
   "kind": "sdkwork.app.topology",
   "appId": "sdkwork-enterprise-admin",
-  "applicationCode": "enterprise-admin",
+  "applicationCode": "enterprise_admin",
   "archetype": "application-client-root",
   "archetypeNotes": "PC, H5, native WeChat mini-program, and Flutter client roots own no HTTP public ingress and consume the platform API gateway.",
   "cloudPublicHosts": {

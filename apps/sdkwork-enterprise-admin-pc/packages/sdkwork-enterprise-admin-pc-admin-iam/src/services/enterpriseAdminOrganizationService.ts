@@ -10,7 +10,6 @@ import type {
 } from '@sdkwork/enterprise-admin-pc-core';
 
 export interface EnterpriseAdminOrganizationApis {
-  readonly organizations: Pick<SdkworkBackendClient['iam']['organizations'], 'list'>;
   readonly departments: Pick<SdkworkBackendClient['iam']['departments'], 'list' | 'create' | 'update' | 'delete'>;
   readonly organizationMemberships: Pick<
     SdkworkBackendClient['iam']['organizationMemberships'],
@@ -66,9 +65,17 @@ export class EnterpriseAdminOrganizationError extends Error {
   }
 }
 
-export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrganizationApis): OrganizationPort {
+export function createEnterpriseAdminOrganizationPort(
+  apis: EnterpriseAdminOrganizationApis,
+  organizationId: string,
+): OrganizationPort {
+  const selectedOrganizationId = organizationId.trim();
+  if (selectedOrganizationId.length === 0 || selectedOrganizationId === '0') {
+    throw new EnterpriseAdminOrganizationError('当前会话没有有效的组织上下文，请重新选择组织登录。');
+  }
+  const resolveOrganizationId = async (): Promise<string> => selectedOrganizationId;
   const listDepartments = async (): Promise<readonly OrganizationDepartment[]> => {
-    const organizationId = await resolveOrganizationId(apis);
+    const organizationId = await resolveOrganizationId();
     const [departments, members] = await Promise.all([
       readAllPages((page) => apis.departments.list({ organizationId, page, pageSize: PAGE_SIZE })),
       readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE })),
@@ -81,7 +88,7 @@ export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrgan
   };
 
   const listMembers = async (query: OrganizationMemberQuery): Promise<OrganizationListResult<OrganizationMember>> => {
-    const organizationId = await resolveOrganizationId(apis);
+    const organizationId = await resolveOrganizationId();
     const users = new Map((await readAllPages((page) => apis.users.list({ page, pageSize: PAGE_SIZE })))
       .map(parseUser)
       .map((user) => [user.id, user]));
@@ -147,7 +154,7 @@ export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrgan
   };
 
   const createMember = async (input: OrganizationMemberInput): Promise<OrganizationMember> => {
-    const organizationId = await resolveOrganizationId(apis);
+    const organizationId = await resolveOrganizationId();
     const command = memberCommand(input, true);
     const created = parseUser(await apis.users.create(command));
     try {
@@ -174,7 +181,7 @@ export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrgan
   };
 
   const updateMember = async (id: string, input: OrganizationMemberInput): Promise<OrganizationMember> => {
-    const organizationId = await resolveOrganizationId(apis);
+    const organizationId = await resolveOrganizationId();
     const membership = await findMembership(organizationId, id);
     const updated = parseUser(await apis.users.update(id, memberCommand(input, false)));
     await replaceDepartments(organizationId, membership.id, input.departmentIds);
@@ -189,7 +196,7 @@ export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrgan
     listDepartments,
     listMembers,
     async createDepartment(input): Promise<OrganizationDepartment> {
-      const organizationId = await resolveOrganizationId(apis);
+      const organizationId = await resolveOrganizationId();
       const created = parseDepartment(await apis.departments.create({
         organizationId,
         name: input.name.trim(),
@@ -200,7 +207,7 @@ export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrgan
       return { ...created, memberCount: 0, updatedAt: '' };
     },
     async updateDepartment(id, input): Promise<OrganizationDepartment> {
-      const organizationId = await resolveOrganizationId(apis);
+      const organizationId = await resolveOrganizationId();
       const updated = parseDepartment(await apis.departments.update(id, {
         organizationId,
         name: input.name.trim(),
@@ -210,7 +217,7 @@ export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrgan
       return { ...updated, memberCount: 0, updatedAt: '' };
     },
     async removeDepartment(id): Promise<void> {
-      const organizationId = await resolveOrganizationId(apis);
+      const organizationId = await resolveOrganizationId();
       const departments = await readAllPages((page) => apis.departments.list({ organizationId, page, pageSize: PAGE_SIZE }));
       if (departments.some((department) => text(department, 'parentDepartmentId') === id)) {
         throw new EnterpriseAdminOrganizationError('该部门仍包含子部门，请先移动或删除子部门。');
@@ -223,7 +230,7 @@ export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrgan
       await apis.users.delete(id);
     },
     async addMemberToDepartment(departmentId, memberId): Promise<OrganizationMember> {
-      const organizationId = await resolveOrganizationId(apis);
+      const organizationId = await resolveOrganizationId();
       const membership = await findMembership(organizationId, memberId);
       const current = await readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE }));
       const item = current.find((entry) => text(entry, 'userId') === memberId);
@@ -233,7 +240,7 @@ export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrgan
       return toMember({ ...item, departments: nextIds.map((id) => ({ departmentId: id })) });
     },
     async removeMemberFromDepartment(departmentId, memberId): Promise<OrganizationMember> {
-      const organizationId = await resolveOrganizationId(apis);
+      const organizationId = await resolveOrganizationId();
       const membership = await findMembership(organizationId, memberId);
       const current = await readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE }));
       const item = current.find((entry) => text(entry, 'userId') === memberId);
@@ -243,14 +250,6 @@ export function createEnterpriseAdminOrganizationPort(apis: EnterpriseAdminOrgan
       return toMember({ ...item, departments: nextIds.map((id) => ({ departmentId: id })) });
     },
   };
-}
-
-async function resolveOrganizationId(apis: EnterpriseAdminOrganizationApis): Promise<string> {
-  const result = await apis.organizations.list({ page: 1, pageSize: 2 });
-  const organizations = result.items.map((item) => text(item, 'organizationId') || text(item, 'id')).filter((id) => id.length > 0);
-  if (organizations.length === 0) throw new EnterpriseAdminOrganizationError('当前账号没有可管理的组织。');
-  if (organizations.length > 1) throw new EnterpriseAdminOrganizationError('当前账号可访问多个组织，请使用带组织上下文的会话后重试。');
-  return organizations[0] ?? '';
 }
 
 async function readAllPages<T>(fetchPage: (page: number) => Promise<{

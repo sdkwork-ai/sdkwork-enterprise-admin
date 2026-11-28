@@ -296,7 +296,7 @@
     "authority": "Global SDKWork specs remain authoritative.",
     "dependencyPolicy": "Core owns generated SDK construction and exposes narrow framework-neutral ports to the composition root, host, Drive capability, and shell.",
     "sdkPolicy": "IAM and Drive share one TokenManager created in src/sdk/clients.ts. No other authored package creates a TokenManager.",
-    "sessionPolicy": "Persist normalized sessions before in-memory and TokenManager mutation. Cached restore fails closed to the public application token; this package does not claim network current-session validation.",
+    "sessionPolicy": "Persist only complete dual-token sessions with an ORGANIZATION AppContext before in-memory and TokenManager mutation. Login-context challenges and continuation tokens remain transient, require explicit organization continuation, and are never committed as business sessions. TENANT, platform-organization, missing-context, malformed, and network-invalid restored sessions fail closed to the public application token; restore validates through auth.sessions.current.retrieve.",
     "uploadPolicy": "Core defines DriveUploadInput, DriveUploadResult, and DriveUploadPort only. The drive capability package implements generated uploader delegation and use-case orchestration.",
     "hostPolicy": "Core defines host interfaces and never calls wx.* or other platform globals."
   },

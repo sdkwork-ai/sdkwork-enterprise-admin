@@ -16,6 +16,16 @@ abstract class ShellMessages {
   String get auth_errorOffline;
   String get auth_errorUnknown;
   String get auth_hidePassword;
+  String get auth_organizationSelectionBack;
+  String get auth_organizationSelectionBody;
+  String get auth_organizationSelectionContinue;
+  String get auth_organizationSelectionContinuing;
+  String get auth_organizationSelectionEmptyBody;
+  String get auth_organizationSelectionEmptyTitle;
+  String get auth_organizationSelectionExpired;
+  String get auth_organizationSelectionInstruction;
+  String get auth_organizationSelectionInvalid;
+  String get auth_organizationSelectionTitle;
   String get auth_passwordHint;
   String get auth_passwordLabel;
   String get auth_privacyNote;
@@ -99,7 +109,7 @@ class ShellMessagesEnUs extends ShellMessages {
 
   @override
   String get auth_errorContextSelection =>
-      "Select your tenant or organization in the IAM continuation flow.";
+      "Choose an active, verified organization to continue.";
 
   @override
   String get auth_errorForbidden =>
@@ -119,6 +129,43 @@ class ShellMessagesEnUs extends ShellMessages {
 
   @override
   String get auth_hidePassword => "Hide password";
+
+  @override
+  String get auth_organizationSelectionBack => "Back to sign in";
+
+  @override
+  String get auth_organizationSelectionBody =>
+      "Your account belongs to one or more organizations.";
+
+  @override
+  String get auth_organizationSelectionContinue => "Continue";
+
+  @override
+  String get auth_organizationSelectionContinuing =>
+      "Signing in to the selected organization…";
+
+  @override
+  String get auth_organizationSelectionEmptyBody =>
+      "This account has no active, verified organization membership. Contact your administrator or sign in with another account.";
+
+  @override
+  String get auth_organizationSelectionEmptyTitle =>
+      "No organization available";
+
+  @override
+  String get auth_organizationSelectionExpired =>
+      "This selection has expired. Sign in again to choose an organization.";
+
+  @override
+  String get auth_organizationSelectionInstruction =>
+      "Select the active, verified organization you want to use. No organization is selected automatically.";
+
+  @override
+  String get auth_organizationSelectionInvalid =>
+      "The selected organization is no longer available. Sign in again to refresh your choices.";
+
+  @override
+  String get auth_organizationSelectionTitle => "Choose an organization";
 
   @override
   String get auth_passwordHint => "Enter your password";
@@ -355,7 +402,7 @@ class ShellMessagesZhCn extends ShellMessages {
   String get auth_accountLabel => "账号";
 
   @override
-  String get auth_errorContextSelection => "请在 IAM  continuation 流程中选择租户或组织。";
+  String get auth_errorContextSelection => "请选择一个已启用且已验证的组织以继续。";
 
   @override
   String get auth_errorForbidden => "此账号不允许登录。";
@@ -371,6 +418,38 @@ class ShellMessagesZhCn extends ShellMessages {
 
   @override
   String get auth_hidePassword => "隐藏密码";
+
+  @override
+  String get auth_organizationSelectionBack => "返回登录";
+
+  @override
+  String get auth_organizationSelectionBody => "您的账号隶属于一个或多个组织。";
+
+  @override
+  String get auth_organizationSelectionContinue => "继续";
+
+  @override
+  String get auth_organizationSelectionContinuing => "正在登录所选组织…";
+
+  @override
+  String get auth_organizationSelectionEmptyBody =>
+      "此账号没有已启用且已验证的组织成员资格。请联系管理员，或使用其他账号登录。";
+
+  @override
+  String get auth_organizationSelectionEmptyTitle => "暂无可用组织";
+
+  @override
+  String get auth_organizationSelectionExpired => "此次选择已过期。请重新登录并选择组织。";
+
+  @override
+  String get auth_organizationSelectionInstruction =>
+      "请选择您要使用的已启用且已验证的组织。系统不会自动选择组织。";
+
+  @override
+  String get auth_organizationSelectionInvalid => "所选组织已不可用。请重新登录以刷新组织列表。";
+
+  @override
+  String get auth_organizationSelectionTitle => "选择组织";
 
   @override
   String get auth_passwordHint => "请输入密码";

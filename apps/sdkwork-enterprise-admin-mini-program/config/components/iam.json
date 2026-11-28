@@ -13,6 +13,7 @@
   "permissions": [],
   "config": {
     "loginMode": "embedded",
+    "requiredLoginScope": "ORGANIZATION",
     "sessionPersistence": "wechat-storage",
     "refreshSession": true,
     "socialLogin": {

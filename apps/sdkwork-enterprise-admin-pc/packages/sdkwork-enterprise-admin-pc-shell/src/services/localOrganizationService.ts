@@ -387,7 +387,7 @@ export function createLocalOrganizationService(options: LocalOrganizationService
       const created: StoredMember = {
         id: `member-${crypto.randomUUID()}`,
         ...normalized,
-        lastActiveAt: '尚未登录',
+        lastActiveAt: '',
         updatedAt: now(),
       };
       writeStore({ ...store, members: [created, ...store.members] });

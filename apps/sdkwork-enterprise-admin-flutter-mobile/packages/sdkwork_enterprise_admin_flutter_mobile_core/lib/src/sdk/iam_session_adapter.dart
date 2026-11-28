@@ -1,4 +1,6 @@
 import 'package:sdkwork_iam_app_sdk/sdkwork_iam_app_sdk.dart' as iam;
+import 'package:sdkwork_iam_flutter_mobile_auth/sdkwork_iam_flutter_mobile_auth.dart'
+    as iam_auth;
 
 import '../session/iam_session_port.dart';
 import '../session/session_credentials.dart';
@@ -6,9 +8,13 @@ import '../session/session_failure.dart';
 
 /// Generated IAM implementation of the application session port.
 class IamSessionAdapter implements IamSessionPort {
-  const IamSessionAdapter(this._client);
+  const IamSessionAdapter(
+    this._client, {
+    required void Function() restoreBootstrapCredentials,
+  }) : _restoreBootstrapCredentials = restoreBootstrapCredentials;
 
   final iam.SdkworkAppClient _client;
+  final void Function() _restoreBootstrapCredentials;
 
   @override
   Future<SessionCredentials> login({
@@ -16,6 +22,7 @@ class IamSessionAdapter implements IamSessionPort {
     required String password,
   }) async {
     try {
+      _restoreBootstrapCredentials();
       final iam.SdkWorkResourceResponse? response = await _client.auth
           .sessionsCreate(
             iam.AppbaseSessionCreateCommand(
@@ -26,7 +33,41 @@ class IamSessionAdapter implements IamSessionPort {
           );
       return _normalizeResource(response);
     } catch (error) {
+      if (error is SessionFailure) rethrow;
       throw classifySessionFailure(error);
+    }
+  }
+
+  @override
+  Future<SessionCredentials> continueWithOrganization({
+    required LoginContextSelectionChallenge challenge,
+    required String organizationId,
+  }) async {
+    final String normalizedOrganizationId = organizationId.trim();
+    if (!iam_auth.isIamLoginEligibleOrganizationId(normalizedOrganizationId) ||
+        challenge.organization(normalizedOrganizationId) == null) {
+      throw SessionFailure.invalidResponse;
+    }
+    try {
+      _restoreBootstrapCredentials();
+      final Map<String, String> body = iam_auth
+          .buildOrganizationLoginContextSelectionBody(
+            challenge.continuationToken,
+            normalizedOrganizationId,
+          );
+      final iam.SdkWorkResourceResponse? response = await _client.auth
+          .sessionsLoginContextSelectionCreate(body);
+      final SessionCredentials session = _normalizeResource(response);
+      if (session.organizationId != normalizedOrganizationId) {
+        throw SessionFailure.invalidResponse;
+      }
+      return session;
+    } catch (error) {
+      if (error is SessionFailure) rethrow;
+      throw classifySessionFailure(
+        error,
+        unauthorized: SessionFailure.unauthenticated,
+      );
     }
   }
 
@@ -58,10 +99,7 @@ class IamSessionAdapter implements IamSessionPort {
     try {
       final iam.SdkWorkCommandResponse? response = await _client.auth
           .sessionsRefresh(<String, Object?>{'refreshToken': refreshToken});
-      return _normalizeCommand(
-        response,
-        fallbackRefreshToken: refreshToken,
-      );
+      return _normalizeCommand(response, fallbackRefreshToken: refreshToken);
     } catch (error) {
       throw classifySessionFailure(
         error,
@@ -189,26 +227,35 @@ class IamSessionAdapter implements IamSessionPort {
       _asMap(payload['data']),
     ];
     for (final Map<String, Object?> candidate in candidates) {
-      final String? challengeType = _readString(candidate, const <String>[
-        'challengeType',
-        'challenge_type',
-      ]);
-      if (challengeType == null ||
-          (challengeType != 'LOGIN_CONTEXT_SELECTION' &&
-              challengeType != 'ORGANIZATION_SELECTION')) {
-        continue;
-      }
-      final String? continuationToken = _readString(candidate, const <String>[
-        'continuationToken',
-        'continuation_token',
-      ]);
-      if (continuationToken == null) {
+      final iam_auth.IamLoginContextSelectionChallenge? parsed;
+      try {
+        parsed = iam_auth.parseIamLoginContextSelectionChallenge(candidate);
+      } on FormatException {
         throw SessionFailure.invalidResponse;
       }
-      final String validatedChallengeType = challengeType;
+      if (parsed == null) continue;
+      final Set<String> organizationIds = <String>{};
+      final List<LoginContextOrganizationChoice> organizations =
+          <LoginContextOrganizationChoice>[];
+      for (final iam_auth.IamLoginContextOrganizationChoice choice
+          in parsed.organizations) {
+        if (!organizationIds.add(choice.organizationId)) {
+          throw SessionFailure.invalidResponse;
+        }
+        organizations.add(
+          LoginContextOrganizationChoice(
+            organizationId: choice.organizationId,
+            displayName: choice.displayName,
+            name: choice.name,
+          ),
+        );
+      }
       return LoginContextSelectionChallenge(
-        challengeType: validatedChallengeType,
-        continuationToken: continuationToken,
+        challengeType: parsed.challengeType,
+        continuationToken: parsed.continuationToken,
+        organizations: List<LoginContextOrganizationChoice>.unmodifiable(
+          organizations,
+        ),
       );
     }
     return null;

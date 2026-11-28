@@ -26,6 +26,11 @@ const previewCapabilities: ConsoleCollectionCapabilities = {
 };
 
 const statusCycle: readonly ConsoleRecordStatus[] = ['active', 'active', 'active', 'pending', 'active', 'inactive', 'active', 'error'];
+const fallbackCodes = {
+  untitled: '@untitled', missingDescription: '@missing-description', defaultCategory: 'default',
+  everyone: 'everyone', missingEmail: '@missing-email', missingPhone: '@missing-phone',
+  notLoggedIn: '@not-signed-in', localPreview: '@local-preview',
+} as const;
 
 interface SeedRecordCopy {
   readonly title: string;
@@ -119,6 +124,32 @@ function sameSeedRecord(left: ConsoleRecord, candidates: readonly ConsoleRecord[
     && left.meta.every((value, index) => candidates.some((candidate) => candidate.meta[index] === value));
 }
 
+export function localizeConsoleRecord(record: ConsoleRecord, collectionId: ConsoleCollectionId, locale: ConsoleLocale): ConsoleRecord {
+  const candidates = [
+    ...createConsoleSeedRecords('zh-CN')[collectionId],
+    ...createConsoleSeedRecords('en-US')[collectionId],
+  ];
+  if (sameSeedRecord(record, candidates)) {
+    return createConsoleSeedRecords(locale)[collectionId].find((entry) => entry.id === record.id) ?? record;
+  }
+  const fallbacks = locale === 'zh-CN' ? localConsoleSeedZhCn.fallbacks : localConsoleSeedEnUs.fallbacks;
+  const localize = (value: string): string => {
+    const entry = Object.entries(fallbackCodes).find(([, code]) => code === value);
+    if (entry !== undefined) return fallbacks[entry[0] as keyof typeof fallbacks];
+    const legacy = Object.entries(localConsoleSeedZhCn.fallbacks).find(([, label]) => label === value)?.[0]
+      ?? Object.entries(localConsoleSeedEnUs.fallbacks).find(([, label]) => label === value)?.[0];
+    return legacy === undefined ? value : fallbacks[legacy as keyof typeof fallbacks];
+  };
+  return {
+    ...record,
+    title: localize(record.title),
+    subtitle: localize(record.subtitle),
+    category: localize(record.category),
+    owner: localize(record.owner),
+    meta: record.meta.map(localize),
+  };
+}
+
 function readStore(locale: ConsoleLocale): Readonly<Record<ConsoleCollectionId, readonly ConsoleRecord[]>> {
   const seed = createConsoleSeedRecords(locale);
   try {
@@ -208,16 +239,15 @@ export function createLocalConsoleService(options: LocalConsoleServiceOptions = 
     },
     async create(collectionId, values): Promise<ConsoleRecord> {
       const store = readStore(locale());
-      const messages = locale() === 'zh-CN' ? localConsoleSeedZhCn.fallbacks : localConsoleSeedEnUs.fallbacks;
       const status = values.status;
       const created: ConsoleRecord = {
         id: `${collectionId}-${crypto.randomUUID()}`,
-        title: values.title?.trim() || messages.untitled,
-        subtitle: values.subtitle?.trim() || messages.missingDescription,
-        category: values.category?.trim() || messages.defaultCategory,
-        owner: values.owner?.trim() || messages.everyone,
+        title: values.title?.trim() || fallbackCodes.untitled,
+        subtitle: values.subtitle?.trim() || fallbackCodes.missingDescription,
+        category: values.category?.trim() || fallbackCodes.defaultCategory,
+        owner: values.owner?.trim() || fallbackCodes.everyone,
         status: isRecordStatus(status) ? status : 'active',
-        meta: collectionId === 'accounts' ? [values.email?.trim() || messages.missingEmail, values.meta1?.trim() || messages.missingPhone, messages.notLoggedIn] : [messages.localPreview, now()],
+        meta: collectionId === 'accounts' ? [values.email?.trim() || fallbackCodes.missingEmail, values.meta1?.trim() || fallbackCodes.missingPhone, fallbackCodes.notLoggedIn] : [fallbackCodes.localPreview, now()],
         updatedAt: now(),
       };
       writeStore({ ...store, [collectionId]: [created, ...(store[collectionId] ?? [])] });

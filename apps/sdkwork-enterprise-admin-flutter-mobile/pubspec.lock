@@ -464,6 +464,27 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
+  sdkwork_iam_flutter_mobile_auth:
+    dependency: "direct overridden"
+    description:
+      path: "../../../sdkwork-iam/apps/sdkwork-iam-flutter-mobile/packages/sdkwork_iam_flutter_mobile_auth"
+      relative: true
+    source: path
+    version: "0.1.0"
+  sdkwork_iam_flutter_mobile_commons:
+    dependency: transitive
+    description:
+      path: "../../../sdkwork-iam/apps/sdkwork-iam-flutter-mobile/packages/sdkwork_iam_flutter_mobile_commons"
+      relative: true
+    source: path
+    version: "0.1.0"
+  sdkwork_iam_flutter_mobile_core:
+    dependency: transitive
+    description:
+      path: "../../../sdkwork-iam/apps/sdkwork-iam-flutter-mobile/packages/sdkwork_iam_flutter_mobile_core"
+      relative: true
+    source: path
+    version: "0.1.0"
   sky_engine:
     dependency: transitive
     description: flutter

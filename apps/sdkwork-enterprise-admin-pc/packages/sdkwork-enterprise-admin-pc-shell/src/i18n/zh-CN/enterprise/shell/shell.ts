@@ -1,5 +1,5 @@
 export const shellZhCn = {
-  currentCompany: '当前企业', enterpriseManagement: '企业管理', switchModule: '切换模块', currentModule: '当前模块', module: '模块',
+  currentOrganization: '当前组织', organizationUnavailable: '组织信息不可用', enterpriseManagement: '企业管理', switchModule: '切换模块', currentModule: '当前模块', module: '模块',
   search: '搜索', enterpriseSession: '企业会话', backendSignedOut: '后端 API · 未登录',
   accountLoading: '正在读取账号信息', accountUnavailable: '账号信息暂不可用', accountLoadFailed: '账号信息读取失败，请重试。',
   retry: '重试', signOut: '退出登录', signingOut: '正在退出登录',

@@ -49,6 +49,16 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/u, ''));
 }
 
+export function resolveDefaultBuildDeploymentProfile() {
+  const manifest = readJson(path.join(ROOT, 'agent.app.config.json'));
+  const deploymentProfile = String(manifest.runtime?.defaultDeploymentProfile ?? '').trim();
+  const supported = manifest.runtime?.supportedDeploymentProfiles ?? [];
+  if (!['standalone', 'cloud'].includes(deploymentProfile) || !supported.includes(deploymentProfile)) {
+    throw new Error('agent.app.config.json runtime.defaultDeploymentProfile must be a supported standalone or cloud profile');
+  }
+  return deploymentProfile;
+}
+
 function parseArguments(argv) {
   const flags = {};
   const positional = [];
@@ -209,17 +219,21 @@ function typecheck(flags) {
   }, 'no application surfaces matched the requested architecture.');
 }
 
+function buildRuntimeEnvironment(flags) {
+  const deploymentProfile = String(flags['deployment-profile'] ?? resolveDefaultBuildDeploymentProfile());
+  return runtimeEnvironment({ ...flags, 'deployment-profile': deploymentProfile }, 'production');
+}
+
 function buildBrowser(app, flags) {
-  const environment = normalizeEnvironment(flags.environment, 'production');
-  const deploymentProfile = String(flags['deployment-profile'] ?? 'standalone');
+  const env = buildRuntimeEnvironment(flags);
   const args = [
     path.join(SPECS_TOOLS, 'build-browser-client.mjs'),
     '--root', '.',
     '--architecture', app.architecture,
-    '--environment', environment,
-    '--deployment-profile', deploymentProfile,
+    '--environment', env.SDKWORK_ENVIRONMENT,
+    '--deployment-profile', env.SDKWORK_DEPLOYMENT_PROFILE,
   ];
-  return run(process.execPath, args, ROOT, runtimeEnvironment(flags, 'production'));
+  return run(process.execPath, args, ROOT, env);
 }
 
 function requireFlutterRunner(app, platform) {
@@ -233,7 +247,7 @@ function requireFlutterRunner(app, platform) {
 }
 
 function build(flags) {
-  const env = runtimeEnvironment(flags, 'production');
+  const env = buildRuntimeEnvironment(flags);
   if (!flags.architecture && !flags['runtime-target']) {
     return withApplications({ ...flags, architecture: 'pc' }, (app) => (
       buildBrowser(app, flags)

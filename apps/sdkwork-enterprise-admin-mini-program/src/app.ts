@@ -1,3 +1,4 @@
+import { mpMessage } from "@sdkwork/enterprise-admin-mp-commons";
 import type { MpRuntimeEnvironment } from "@sdkwork/enterprise-admin-mp-core";
 import { createWeixinNavigationHost } from "@sdkwork/enterprise-admin-mp-host";
 import { readEnterpriseAdminMpRuntimeModule } from "./platform/runtimeModule";
@@ -23,8 +24,8 @@ App({
       runtime.navigation.reLaunch(
         runtimeModule.resolveEnterpriseAdminMpLaunchPagePath(runtime.sessionService.isAuthenticated()),
       );
-    } catch (error: unknown) {
-      globalData.runtimeError = error instanceof Error ? error.message : String(error);
+    } catch {
+      globalData.runtimeError = mpMessage("enterprise.admin.mp.app.runtimeFailed");
       createWeixinNavigationHost().reLaunch("pages/login/index");
     }
   },

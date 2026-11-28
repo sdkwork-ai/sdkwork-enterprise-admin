@@ -229,6 +229,12 @@ class _FakeIam implements IamSessionPort {
   }) async => initial;
 
   @override
+  Future<SessionCredentials> continueWithOrganization({
+    required LoginContextSelectionChallenge challenge,
+    required String organizationId,
+  }) async => _credentials('continued');
+
+  @override
   Future<SessionCredentials> current(SessionCredentials candidate) async =>
       candidate;
 
@@ -309,8 +315,8 @@ class _UnauthorizedUploader implements DriveUploaderClient {
 SessionCredentials _credentials(String nonce) {
   final Map<String, Object?> claims = <String, Object?>{
     'tenant_id': 'tenant-1',
-    'organization_id': '0',
-    'login_scope': 'TENANT',
+    'organization_id': 'organization-1',
+    'login_scope': 'ORGANIZATION',
     'user_id': 'user-1',
     'session_id': 'session-1',
     'nonce': nonce,
@@ -323,8 +329,8 @@ SessionCredentials _credentials(String nonce) {
     authToken: 'header.$encoded.signature',
     tenantId: 'tenant-1',
     userId: 'user-1',
-    organizationId: '0',
-    loginScope: 'TENANT',
+    organizationId: 'organization-1',
+    loginScope: 'ORGANIZATION',
     sessionId: 'session-1',
     refreshToken: 'refresh-$nonce',
   );

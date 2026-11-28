@@ -5,6 +5,8 @@ export const appRuntimeZhCn = {
   iamBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用 IAM 管理',
   agentsBackendConfigured: '智能体后端 SDK 已配置共享双令牌会话',
   agentsBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用企业智能体',
+  messagingConfigured: '消息应用 SDK 验证码使用共享 IAM 会话',
+  messagingUnconfigured: '设置 VITE_SDKWORK_API_BASE_URL 以启用验证码认证流程',
   enterpriseBackendConfigured: '企业后端 SDK 已配置共享双令牌会话',
   enterpriseBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用企业设置',
   appbaseConfigured: 'Appbase 错误边界已挂载到应用根节点',

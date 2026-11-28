@@ -115,6 +115,7 @@ export default defineConfig(({ command, mode }) => {
         '@sdkwork/iam-app-sdk',
         '@sdkwork/iam-backend-sdk',
         '@sdkwork/i18n-pc-react',
+        '@sdkwork/messaging-app-sdk',
         '@sdkwork/sdk-common',
         '@sdkwork/ui-pc-react',
         '@sdkwork/utils',
@@ -149,7 +150,12 @@ export default defineConfig(({ command, mode }) => {
           manualChunks(id) {
             const normalizedId = id.replaceAll('\\', '/');
             if (/\/(?:react|react-dom|scheduler)\//u.test(normalizedId)) return 'react-vendor';
-            if (normalizedId.includes('/sdkwork-iam/')) return 'sdkwork-iam';
+            if (normalizedId.includes('/sdkwork-iam/apps/')) return 'sdkwork-iam-auth';
+            if (normalizedId.includes('/sdkwork-iam/sdks/sdkwork-iam-app-sdk/')) return 'sdkwork-iam-app-sdk';
+            if (normalizedId.includes('/sdkwork-iam/sdks/sdkwork-iam-backend-sdk/')) return 'sdkwork-iam-backend-sdk';
+            if (normalizedId.includes('/sdkwork-messaging/')) return 'sdkwork-messaging';
+            if (normalizedId.includes('/sdkwork-enterprise-admin/sdks/')) return 'sdkwork-enterprise-admin-backend-sdk';
+            if (normalizedId.includes('/sdkwork-agents/')) return 'sdkwork-agents-backend-sdk';
             if (normalizedId.includes('/sdkwork-drive/')) return 'sdkwork-drive';
             if (normalizedId.includes('/sdkwork-appbase/')) return 'sdkwork-appbase';
             if (

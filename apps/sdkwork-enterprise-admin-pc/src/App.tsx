@@ -20,6 +20,7 @@ export default function App() {
     <EnterpriseAdminAuthRoot
       authRuntime={composition.authRuntime}
       controller={composition.authController}
+      getOrganization={composition.authRuntime.runtime.service.iam.organizations.retrieve}
       locale={locale}
     >
       {(account) => (

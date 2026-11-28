@@ -31,7 +31,7 @@
       "standalone",
       "cloud"
     ],
-    "defaultDeploymentProfile": "standalone"
+    "defaultDeploymentProfile": "cloud"
   },
   "media": {
     "icons": {
