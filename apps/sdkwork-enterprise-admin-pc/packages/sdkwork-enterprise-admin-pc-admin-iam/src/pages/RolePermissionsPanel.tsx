@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamPermission, type IamRole } from '../services/enterpriseAdminIamService.ts';
-import { rolesMessagesFor, type IamLocale, type RolesMessages } from '../i18n.ts';
-import { formatRoleMessage, Pagination, TableState, toErrorMessage } from './RolePanelPrimitives.tsx';
+import { rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
+import { formatRoleMessage, formatRoleNumber, Pagination, TableState, toErrorMessage } from './RolePanelPrimitives.tsx';
 import { isWildcardPermission } from './roleWorkspaceModel.ts';
 
 const PAGE_SIZE = 8;
@@ -10,7 +10,7 @@ interface RolePermissionsPanelProps {
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
-  readonly onNotice: (message: string) => void;
+  readonly onNotice: (notice: RoleNotice) => void;
 }
 
 export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePermissionsPanelProps) {
@@ -70,7 +70,7 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
     try {
       if (action === 'grant') await service.grantRolePermission(role.id, permission.id);
       else await service.revokeRolePermission(role.id, permission.id);
-      onNotice(action === 'grant' ? messages.grantedNotice : messages.revoked);
+      onNotice({ key: action === 'grant' ? 'grantedNotice' : 'revoked' });
       await load();
     } catch (reason) {
       setError(reason);
@@ -84,8 +84,8 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
       {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
       {errorMessage !== null ? <div className="ea-message is-error" role="alert">{errorMessage}</div> : null}
       <div className="ea-permission-columns">
-        <PermissionTable title={messages.assignedPermissions} keyword={assignedKeyword} onKeyword={setAssignedKeyword} searchLabel={messages.searchAssigned} page={assignedPage} total={assigned?.total ?? 0} loading={loading} failed={failed} messages={messages} onRetry={() => void load()} onPage={setAssignedPage} emptyTitle={messages.noPermissions} emptyHint={messages.noPermissionsHint} permissions={assigned?.items ?? []} action={(permission) => <button type="button" disabled={standard || busy.length > 0} onClick={() => void mutate('revoke', permission)}>{busy === `revoke:${permission.id}` ? messages.saving : messages.revoke}</button>} />
-        <PermissionTable title={messages.permissionCatalog} keyword={catalogKeyword} onKeyword={setCatalogKeyword} searchLabel={messages.searchCatalog} page={catalogPage} total={catalog?.total ?? 0} loading={loading} failed={failed} messages={messages} onRetry={() => void load()} onPage={setCatalogPage} emptyTitle={messages.noCatalog} permissions={catalog?.items ?? []} action={(permission) => {
+        <PermissionTable title={messages.assignedPermissions} keyword={assignedKeyword} onKeyword={setAssignedKeyword} searchLabel={messages.searchAssigned} page={assignedPage} total={assigned?.total ?? 0} loading={loading} failed={failed} messages={messages} locale={locale} onRetry={() => void load()} onPage={setAssignedPage} emptyTitle={messages.noPermissions} emptyHint={messages.noPermissionsHint} permissions={assigned?.items ?? []} action={(permission) => <button type="button" disabled={standard || busy.length > 0} onClick={() => void mutate('revoke', permission)}>{busy === `revoke:${permission.id}` ? messages.saving : messages.revoke}</button>} />
+        <PermissionTable title={messages.permissionCatalog} keyword={catalogKeyword} onKeyword={setCatalogKeyword} searchLabel={messages.searchCatalog} page={catalogPage} total={catalog?.total ?? 0} loading={loading} failed={failed} messages={messages} locale={locale} onRetry={() => void load()} onPage={setCatalogPage} emptyTitle={messages.noCatalog} permissions={catalog?.items ?? []} action={(permission) => {
           const wildcard = isWildcardPermission(permission);
           return <button type="button" disabled={standard || wildcard || busy.length > 0} title={wildcard ? messages.wildcardDenied : undefined} onClick={() => void mutate('grant', permission)}>{busy === `grant:${permission.id}` ? messages.saving : messages.grant}</button>;
         }} />
@@ -94,7 +94,7 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
   );
 }
 
-function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, loading, failed, messages, onRetry, onPage, emptyTitle, emptyHint, permissions, action }: {
+function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, loading, failed, messages, locale, onRetry, onPage, emptyTitle, emptyHint, permissions, action }: {
   readonly title: string;
   readonly keyword: string;
   readonly onKeyword: (value: string) => void;
@@ -104,6 +104,7 @@ function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, 
   readonly loading: boolean;
   readonly failed: boolean;
   readonly messages: RolesMessages;
+  readonly locale: IamLocale;
   readonly onRetry: () => void;
   readonly onPage: (page: number) => void;
   readonly emptyTitle: string;
@@ -113,7 +114,7 @@ function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, 
 }) {
   return (
     <section className="ea-permission-column" aria-label={title}>
-      <header><h3>{title}</h3><span>{total}</span></header>
+      <header><h3>{title}</h3><span>{formatRoleNumber(locale, total)}</span></header>
       <label className="ea-search-field"><input value={keyword} onChange={(event) => onKeyword(event.target.value)} placeholder={searchLabel} aria-label={searchLabel} />{keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => onKeyword('')}>×</button> : null}</label>
       <div className="ea-table-scroll ea-permission-scroll">
         <table className="ea-table ea-permission-table">
@@ -126,7 +127,7 @@ function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, 
           </tbody>
         </table>
       </div>
-      <Pagination page={page} pageSize={PAGE_SIZE} total={total} totalLabel={formatRoleMessage(messages.totalPermissions, { count: total })} loading={loading} messages={messages} onPage={onPage} compact />
+      <Pagination page={page} pageSize={PAGE_SIZE} total={total} totalLabel={formatRoleMessage(messages.totalPermissions, { count: formatRoleNumber(locale, total) })} loading={loading} messages={messages} locale={locale} onPage={onPage} compact />
     </section>
   );
 }

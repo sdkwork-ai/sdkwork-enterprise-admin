@@ -108,7 +108,7 @@ export function CollectionPage({ definition: sourceDefinition, port }: Collectio
     } finally {
       setLoading(false);
     }
-  }, [capabilities, category, debouncedKeyword, definition.id, locale, page, port, status]);
+  }, [capabilities, category, debouncedKeyword, definition.id, page, port, status]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -304,12 +304,14 @@ function DeleteConfirmation({ count, onCancel, onConfirm }: { readonly count: nu
   const { locale, formatNumber } = useConsoleLocale();
   const messages = commonUiMessages(locale);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => { onCancelRef.current = onCancel; }, [onCancel]);
   useEffect(() => {
     cancelRef.current?.focus();
-    const handleKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') onCancel(); };
+    const handleKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') onCancelRef.current(); };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onCancel]);
+  }, []);
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
       <section className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ea-delete-title" aria-describedby="ea-delete-description">
@@ -351,7 +353,10 @@ function RecordDrawer({ mode, definition, source, saving, onClose, onSave }: Rec
   const [values, setValues] = useState<Readonly<Record<string, ConsoleSettingValue>>>(() => drawerValues(definition, mode));
   const dirtyFieldsRef = useRef(new Set<string>());
   const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
   const [validationFieldId, setValidationFieldId] = useState<string | null>(null);
+
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
   useEffect(() => {
     const next = drawerValues(definition, mode);
@@ -363,10 +368,10 @@ function RecordDrawer({ mode, definition, source, saving, onClose, onSave }: Rec
 
   useEffect(() => {
     closeRef.current?.focus();
-    const handleKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') onClose(); };
+    const handleKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') onCloseRef.current(); };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
+  }, []);
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();

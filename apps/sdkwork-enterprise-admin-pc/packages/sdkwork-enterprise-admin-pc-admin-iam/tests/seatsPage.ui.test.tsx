@@ -73,13 +73,18 @@ describe('seat management workspace', () => {
   it('keeps partial assignment feedback and processes every selected member', async () => {
     const service = createService();
     service.assignSeat.mockRejectedValueOnce(new Error('seat already assigned'));
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
     fireEvent.click(await screen.findByRole('button', { name: '+ Assign seat' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /Bob/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Carol/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm assignment' }));
     expect(await screen.findByText(/1 members processed; 1 failed/)).toBeTruthy();
     expect(service.assignSeat).toHaveBeenCalledTimes(2);
+    const loads = service.listSeats.mock.calls.length;
+    view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="zh-CN" />);
+    expect(await screen.findByText(/已成功处理 1 人，1 人失败：Bob: 操作失败/)).toBeTruthy();
+    expect(screen.queryByText(/1 members processed; 1 failed/)).toBeNull();
+    expect(service.listSeats).toHaveBeenCalledTimes(loads);
   });
 
   it('keeps orphan departments selectable instead of hiding them', async () => {

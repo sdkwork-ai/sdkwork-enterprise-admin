@@ -1,6 +1,6 @@
 import { useId, useRef, type KeyboardEvent } from 'react';
 import type { EnterpriseAdminIamService, IamRole } from '../services/enterpriseAdminIamService.ts';
-import type { IamLocale, RolesMessages } from '../i18n.ts';
+import type { IamLocale, RoleNotice, RolesMessages } from '../i18n.ts';
 import { RoleMembersPanel } from './RoleMembersPanel.tsx';
 import { RolePermissionsPanel } from './RolePermissionsPanel.tsx';
 import { RoleResourcesPanel } from './RoleResourcesPanel.tsx';
@@ -15,7 +15,7 @@ interface RoleWorkspaceProps {
   readonly locale: IamLocale;
   readonly activeTab: RoleWorkspaceTab;
   readonly onTabChange: (tab: RoleWorkspaceTab) => void;
-  readonly onNotice: (message: string) => void;
+  readonly onNotice: (notice: RoleNotice) => void;
 }
 
 export function RoleWorkspace({ role, service, messages, locale, activeTab, onTabChange, onNotice }: RoleWorkspaceProps) {

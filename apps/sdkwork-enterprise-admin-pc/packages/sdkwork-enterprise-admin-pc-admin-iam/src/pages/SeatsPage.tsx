@@ -365,13 +365,13 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
         <div className="ea-page-actions">
           <button className="ea-button" type="button" disabled={!canExport || dialogBusy} onClick={() => void exportMembers()}>{dialogBusy ? messages.exporting : messages.export}</button>
           {view === 'members' ? <button className="ea-button is-primary" type="button" disabled={!canAssign} onClick={() => openDialog({ kind: 'assign' })}>+ {messages.assign}</button> : null}
-          {view === 'policies' && selectedOrder !== null && selectedOrder.managementScope !== 'self' ? <button className="ea-button is-primary" type="button" disabled={!canManage || policyCatalogLoading || policyCatalogError.length > 0} onClick={() => openDialog({ kind: 'policy', policy: null })}>+ {messages.addPolicy}</button> : null}
+          {view === 'policies' && selectedOrder !== null && selectedOrder.managementScope !== 'self' ? <button className="ea-button is-primary" type="button" disabled={!canManage || policyCatalogLoading || policyCatalogError !== null} onClick={() => openDialog({ kind: 'policy', policy: null })}>+ {messages.addPolicy}</button> : null}
           {view === 'blacklist' && selectedOrder !== null && selectedOrder.managementScope !== 'self' ? <button className="ea-button is-primary" type="button" disabled={!canManage} onClick={() => openDialog({ kind: 'blacklist', member: null })}>+ {messages.addBlacklist}</button> : null}
         </div>
       </section>
       {!signedIn || tenantId === null ? <div className="ea-message is-error" role="alert">{messages.authRequired}</div> : null}
-      {pageError ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{pageError}</p><button className="ea-text-button" type="button" onClick={() => setPageError('')}>{messages.close}</button></div> : null}
-      {notice ? <div className="ea-message is-success" role="status">{notice}<button className="ea-text-button" type="button" onClick={() => setNotice('')}>{messages.close}</button></div> : null}
+      {pageError ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{pageErrorText}</p><button className="ea-text-button" type="button" onClick={() => setPageError(null)}>{messages.close}</button></div> : null}
+      {notice ? <div className="ea-message is-success" role="status">{messages[notice.key]}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
 
       <section className="ea-panel ea-seat-order-panel" aria-label={messages.order}>
         <label className="ea-form-field"><span>{messages.order}</span><select value={orderId} disabled={ordersLoading || seatOptions.length === 0} onChange={(event) => selectOrder(event.target.value)}>
@@ -380,7 +380,7 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
         </select></label>
         <label className="ea-search-field"><input value={orderKeyword} onChange={(event) => { setOrderKeyword(event.target.value); setOrderPage(1); }} placeholder={messages.searchOrders} aria-label={messages.searchOrders} /></label>
         <div className="ea-order-pagination"><button className="ea-button" type="button" disabled={ordersLoading || orderPage <= 1} onClick={() => setOrderPage((value) => value - 1)}>‹</button><span>{orderPage} / {Math.max(1, Math.ceil((orders?.total ?? 0) / ORDER_PAGE_SIZE))}</span><button className="ea-button" type="button" disabled={ordersLoading || orderPage >= Math.ceil((orders?.total ?? 0) / ORDER_PAGE_SIZE)} onClick={() => setOrderPage((value) => value + 1)}>›</button></div>
-        {ordersError ? <div className="ea-message is-error" role="alert"><p>{ordersError}</p><button className="ea-button" type="button" onClick={() => setOrderRevision((value) => value + 1)}>{messages.retry}</button></div> : null}
+        {ordersError ? <div className="ea-message is-error" role="alert"><p>{ordersErrorText}</p><button className="ea-button" type="button" onClick={() => setOrderRevision((value) => value + 1)}>{messages.retry}</button></div> : null}
         {!ordersLoading && !ordersError && seatOptions.length === 0 ? <div className="ea-seat-empty"><h3>{messages.noOrders}</h3><p>{messages.noOrdersHint}</p></div> : null}
       </section>
 
@@ -392,7 +392,7 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
           <SeatTab id="blacklist" selected={view} label={messages.blacklist} onSelect={setView} onKeyDown={(event) => handleTabKey(event, 'blacklist')} />
         </div>
         {view === 'members' ? <div id="ea-seat-panel-members" role="tabpanel" aria-labelledby="ea-seat-tab-members"><SeatMemberTable
-          result={seats} loading={seatsLoading} error={seatsError} keyword={keyword} filter={filter} selectedIds={selectedIds} policies={allPolicies}
+          result={seats} loading={seatsLoading} error={seatsErrorText} keyword={keyword} filter={filter} selectedIds={selectedIds} policies={allPolicies}
           messages={messages} locale={locale} canManage={canManage} canReleaseSelected={selectedSeats.size > 0}
           onKeyword={setKeyword} onFilter={(next) => { setFilter(next); setPage(1); }} onRetry={refresh}
           onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }}
@@ -402,13 +402,13 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
           onRelease={(seat) => openDialog({ kind: 'release', seat })} onBlacklist={(seat) => openDialog({ kind: 'blacklist', member: { userId: seat.userId, displayName: seat.displayName } })}
           onAssign={() => openDialog({ kind: 'assign' })}
         /></div> : null}
-        {view === 'policies' ? <div id="ea-seat-panel-policies" role="tabpanel" aria-labelledby="ea-seat-tab-policies"><SeatPolicyPanel result={policies} loading={policiesLoading} error={policiesError || policyCatalogError} messages={messages} locale={locale} canManage={canManage} addDisabled={policyCatalogLoading || policyCatalogError.length > 0} onRetry={refresh} onPage={setPolicyPage} onAdd={() => openDialog({ kind: 'policy', policy: null })} onEdit={(policy) => openDialog({ kind: 'policy', policy })} onDelete={(policy) => openDialog({ kind: 'deletePolicy', policy })} /></div> : null}
-        {view === 'blacklist' ? <div id="ea-seat-panel-blacklist" role="tabpanel" aria-labelledby="ea-seat-tab-blacklist"><SeatBlacklistPanel result={blacklist} loading={blacklistLoading} error={blacklistError} messages={messages} locale={locale} canManage={canManage} onRetry={refresh} onPage={setBlacklistPage} onAdd={() => openDialog({ kind: 'blacklist', member: null })} onRemove={(entry) => void removeBlacklist(entry)} /></div> : null}
+        {view === 'policies' ? <div id="ea-seat-panel-policies" role="tabpanel" aria-labelledby="ea-seat-tab-policies"><SeatPolicyPanel result={policies} loading={policiesLoading} error={policiesErrorText || policyCatalogErrorText} messages={messages} locale={locale} canManage={canManage} addDisabled={policyCatalogLoading || policyCatalogError !== null} onRetry={refresh} onPage={setPolicyPage} onAdd={() => openDialog({ kind: 'policy', policy: null })} onEdit={(policy) => openDialog({ kind: 'policy', policy })} onDelete={(policy) => openDialog({ kind: 'deletePolicy', policy })} /></div> : null}
+        {view === 'blacklist' ? <div id="ea-seat-panel-blacklist" role="tabpanel" aria-labelledby="ea-seat-tab-blacklist"><SeatBlacklistPanel result={blacklist} loading={blacklistLoading} error={blacklistErrorText} messages={messages} locale={locale} canManage={canManage} onRetry={refresh} onPage={setBlacklistPage} onAdd={() => openDialog({ kind: 'blacklist', member: null })} onRemove={(entry) => void removeBlacklist(entry)} /></div> : null}
       </> : null}
 
       {dialog?.kind === 'assign' && selectedOrder ? <SeatMemberPicker
         title={messages.assignTitle} description={messages.assignHint} messages={messages} organizationPort={organizationPort}
-        excludedUserIds={excludedUserIds} remaining={remaining} busy={dialogBusy} error={dialogError} onClose={closeDialog}
+        excludedUserIds={excludedUserIds} remaining={remaining} busy={dialogBusy} error={dialogErrorText} onClose={closeDialog}
         onSubmit={(members) => {
           if (tenantId === null || selectedOrder === null) return;
           void runMemberAction(members, async (member) => {
@@ -420,7 +420,7 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
         title={messages.addBlacklist} description={messages.blacklistHint} messages={messages} organizationPort={organizationPort}
         excludedUserIds={excludedUserIds} initialMember={dialog.member}
         reasonLabel={messages.blacklistReason} reasonPlaceholder={messages.blacklistReasonPlaceholder}
-        busy={dialogBusy} error={dialogError} onClose={closeDialog}
+        busy={dialogBusy} error={dialogErrorText} onClose={closeDialog}
         onSubmit={(members, reason) => {
           if (tenantId === null || selectedOrder === null) return;
           void runMemberAction(members, async (member) => {
@@ -428,20 +428,20 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
           }, 'blacklistAdded');
         }}
       /> : null}
-      {dialog?.kind === 'release' && tenantId ? <ReleaseSeatDialog seat={dialog.seat} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog} onConfirm={() => void runAction(() => service.releaseSeat(tenantId, selectedOrder?.id ?? dialog.seat.orderId, dialog.seat.id), 'releasedSuccess')} /> : null}
-      {dialog?.kind === 'batchRelease' && tenantId ? <BatchReleaseDialog seats={dialog.seats} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog} onConfirm={() => void runAction(async () => { await service.bulkReleaseSeats(tenantId, selectedOrder?.id ?? '', { items: dialog.seats.map((seat) => ({ seatId: seat.id })) }); }, 'batchReleaseSuccess')} /> : null}
-      {dialog?.kind === 'resize' && selectedOrder && tenantId ? <ResizeOrderDialog order={selectedOrder} activeCount={selectedOrder.activeSeatCount} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog} onConfirm={(seatName, seatCount) => void runAction(async () => {
+      {dialog?.kind === 'release' && tenantId ? <ReleaseSeatDialog seat={dialog.seat} messages={messages} busy={dialogBusy} error={dialogErrorText} onClose={closeDialog} onConfirm={() => void runAction(() => service.releaseSeat(tenantId, selectedOrder?.id ?? dialog.seat.orderId, dialog.seat.id), 'releasedSuccess')} /> : null}
+      {dialog?.kind === 'batchRelease' && tenantId ? <BatchReleaseDialog seats={dialog.seats} messages={messages} busy={dialogBusy} error={dialogErrorText} onClose={closeDialog} onConfirm={() => void runAction(async () => { await service.bulkReleaseSeats(tenantId, selectedOrder?.id ?? '', { items: dialog.seats.map((seat) => ({ seatId: seat.id })) }); }, 'batchReleaseSuccess')} /> : null}
+      {dialog?.kind === 'resize' && selectedOrder && tenantId ? <ResizeOrderDialog order={selectedOrder} activeCount={selectedOrder.activeSeatCount} messages={messages} busy={dialogBusy} error={dialogErrorText} onClose={closeDialog} onConfirm={(seatName, seatCount) => void runAction(async () => {
         const updated = await service.updateEnterpriseOrder(tenantId, selectedOrder.id, { seatName, seatCount });
         setOrders((current) => current === null ? null : { ...current, items: current.items.map((order) => order.id === updated.id ? updated : order) });
       }, 'saveSuccess')} /> : null}
       {dialog?.kind === 'policy' && selectedOrder && tenantId ? <SeatPolicyDialog
-        policy={dialog.policy} policies={allPolicies} departments={departments} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog}
+        policy={dialog.policy} policies={allPolicies} departments={departments} messages={messages} busy={dialogBusy} error={dialogErrorText} onClose={closeDialog}
         onSubmit={(departmentId, allocationType) => void runAction(async () => {
           if (dialog.policy === null) await service.createSeatPolicy(tenantId, selectedOrder.id, { departmentId, allocationType });
           else await service.updateSeatPolicy(tenantId, selectedOrder.id, dialog.policy.id, { departmentId, allocationType });
         }, dialog.policy === null ? 'policyCreated' : 'policyUpdated')}
       /> : null}
-      {dialog?.kind === 'deletePolicy' && selectedOrder && tenantId ? <DeletePolicyDialog policy={dialog.policy} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog} onConfirm={(disposition) => void runAction(() => service.deleteSeatPolicy(tenantId, selectedOrder.id, dialog.policy.id, disposition), 'policyDeleted')} /> : null}
+      {dialog?.kind === 'deletePolicy' && selectedOrder && tenantId ? <DeletePolicyDialog policy={dialog.policy} messages={messages} busy={dialogBusy} error={dialogErrorText} onClose={closeDialog} onConfirm={(disposition) => void runAction(() => service.deleteSeatPolicy(tenantId, selectedOrder.id, dialog.policy.id, disposition), 'policyDeleted')} /> : null}
     </div>
   );
 }

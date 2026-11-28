@@ -28,6 +28,7 @@ import { shellCommonUiZhCn } from '../i18n/zh-CN/enterprise/shell/common-ui.js';
 import { consoleErrorKey } from '../services/consoleErrors.js';
 
 type Messages = { readonly [Key in keyof typeof organizationMembersZhCn]: string };
+type OrganizationNotice = { readonly key: keyof Messages; readonly values?: Readonly<Record<string, string | number>> };
 type DrawerState =
   | { readonly type: 'department-create'; readonly parentId: string | null }
   | { readonly type: 'department-edit'; readonly department: OrganizationDepartment }
@@ -72,10 +73,10 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
   const [result, setResult] = useState<OrganizationListResult<OrganizationMember> | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<OrganizationNotice | null>(null);
   const [drawer, setDrawer] = useState<DrawerState>(null);
-  const [drawerError, setDrawerError] = useState('');
+  const [drawerError, setDrawerError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -123,7 +124,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
     }
     setLoading(true);
     setLoadFailed(false);
-    setError('');
+    setError(null);
     try {
       const next = await organizationPort.listMembers({
         departmentId: selectedId,
@@ -161,30 +162,30 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
   };
 
   const openDepartmentCreate = (parentId: string | null): void => {
-    setDrawerError('');
+    setDrawerError(null);
     setDrawer({ type: 'department-create', parentId });
   };
 
   const openMemberCreate = (): void => {
     if (selectedDepartment === null) return;
-    setDrawerError('');
+    setDrawerError(null);
     setDrawer({ type: 'member-create', departmentId: selectedDepartment.id });
   };
 
   const saveDepartment = async (input: OrganizationDepartmentInput): Promise<void> => {
     if (drawer === null || (drawer.type !== 'department-create' && drawer.type !== 'department-edit')) return;
     setSaving(true);
-    setDrawerError('');
+    setDrawerError(null);
     try {
       const saved = drawer.type === 'department-create'
         ? await organizationPort.createDepartment(input)
         : await organizationPort.updateDepartment(drawer.department.id, input);
       setDrawer(null);
-      setNotice(drawer.type === 'department-create' ? messages.departmentCreated : messages.departmentUpdated);
+      setNotice({ key: drawer.type === 'department-create' ? 'departmentCreated' : 'departmentUpdated' });
       if (drawer.type === 'department-create') setSelectedId(saved.id);
       await loadDepartments();
     } catch (reason) {
-      setDrawerError(toErrorMessage(reason, messages, locale));
+      setDrawerError(reason);
     } finally {
       setSaving(false);
     }
@@ -193,16 +194,16 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
   const saveMember = async (input: OrganizationMemberInput): Promise<void> => {
     if (drawer === null || (drawer.type !== 'member-create' && drawer.type !== 'member-edit')) return;
     setSaving(true);
-    setDrawerError('');
+    setDrawerError(null);
     try {
       await (drawer.type === 'member-create'
         ? organizationPort.createMember(input)
         : organizationPort.updateMember(drawer.member.id, input));
       setDrawer(null);
-      setNotice(drawer.type === 'member-create' ? messages.memberCreated : messages.memberUpdated);
+      setNotice({ key: drawer.type === 'member-create' ? 'memberCreated' : 'memberUpdated' });
       await Promise.all([loadDepartments(), loadMembers()]);
     } catch (reason) {
-      setDrawerError(toErrorMessage(reason, messages, locale));
+      setDrawerError(reason);
     } finally {
       setSaving(false);
     }
@@ -211,24 +212,24 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
   const executeConfirm = async (): Promise<void> => {
     if (confirm === null) return;
     setConfirmBusy(true);
-    setError('');
+    setError(null);
     try {
       if (confirm.type === 'department') {
         await organizationPort.removeDepartment(confirm.department.id);
-        setNotice(messages.departmentDeleted);
+        setNotice({ key: 'departmentDeleted' });
       } else if (confirm.type === 'member') {
         await organizationPort.removeMember(confirm.member.id);
         setDrawer(null);
-        setNotice(messages.memberDeleted);
+        setNotice({ key: 'memberDeleted' });
       } else {
         await organizationPort.removeMemberFromDepartment(confirm.department.id, confirm.member.id);
-        setNotice(messages.memberRemoved);
+        setNotice({ key: 'memberRemoved' });
       }
       setConfirm(null);
       await Promise.all([loadDepartments(), loadMembers()]);
     } catch (reason) {
       setConfirm(null);
-      setError(toErrorMessage(reason, messages, locale));
+      setError(reason);
     } finally {
       setConfirmBusy(false);
     }
@@ -240,7 +241,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
       await organizationPort.addMemberToDepartment(drawer.department.id, member.id);
     }
     setDrawer(null);
-    setNotice(formatMessage(messages.memberAdded, { count: formatNumber(members.length) }));
+    setNotice({ key: 'memberAdded', values: { count: members.length } });
     await Promise.all([loadDepartments(), loadMembers()]);
   };
 
@@ -251,6 +252,9 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
     inactive: messages.inactive,
     locked: messages.locked,
   };
+  const errorText = error === null ? '' : toErrorMessage(error, messages, locale);
+  const drawerErrorText = drawerError === null ? '' : toErrorMessage(drawerError, messages, locale);
+  const noticeText = notice === null ? '' : formatMessage(messages[notice.key], Object.fromEntries(Object.entries(notice.values ?? {}).map(([key, value]) => [key, typeof value === 'number' ? formatNumber(value) : value])));
 
   return (
     <div className="ea-page-stack ea-org-page">
@@ -265,8 +269,8 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
         </div>
       </section>
 
-      {error ? <div className="ea-message is-error" role="alert"><strong>{messages.loadMembersFailed}</strong><p>{error}</p></div> : null}
-      {notice ? <div className="ea-message is-success" role="status"><strong>{messages.confirm}</strong><p>{notice}</p><button className="ea-text-button" type="button" onClick={() => setNotice('')}>{messages.close}</button></div> : null}
+      {error !== null ? <div className="ea-message is-error" role="alert"><strong>{messages.loadMembersFailed}</strong><p>{errorText}</p></div> : null}
+      {notice !== null ? <div className="ea-message is-success" role="status"><strong>{messages.confirm}</strong><p>{noticeText}</p><button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
 
       <div className="ea-org-layout">
         <section className="ea-panel ea-org-tree-panel" aria-label={messages.departmentTree}>
@@ -289,7 +293,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
               onSelect: selectDepartment,
               onToggle: toggleExpanded,
               onCreateChild: (department) => openDepartmentCreate(department.id),
-              onEdit: (department) => { setDrawerError(''); setDrawer({ type: 'department-edit', department }); },
+              onEdit: (department) => { setDrawerError(null); setDrawer({ type: 'department-edit', department }); },
               onDelete: (department) => setConfirm({ type: 'department', department }),
             })}
           </div>
@@ -304,7 +308,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
               <p>{selectedDepartment === null ? messages.noDepartmentsHint : formatMessage(messages.totalMembers, { count: formatNumber(result?.total ?? 0) })}</p>
             </div>
             <div className="ea-page-actions">
-              <button className="ea-button" type="button" disabled={selectedDepartment === null} onClick={() => { if (selectedDepartment !== null) { setDrawerError(''); setDrawer({ type: 'member-existing', department: selectedDepartment }); } }}>{messages.addExistingMember}</button>
+              <button className="ea-button" type="button" disabled={selectedDepartment === null} onClick={() => { if (selectedDepartment !== null) { setDrawerError(null); setDrawer({ type: 'member-existing', department: selectedDepartment }); } }}>{messages.addExistingMember}</button>
               <button className="ea-button is-primary" type="button" disabled={selectedDepartment === null} onClick={openMemberCreate}><PlusIcon />{messages.addMember}</button>
             </div>
           </header>
@@ -334,7 +338,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
                     <td><span className={`ea-status-badge is-${member.status}`}><i />{statusLabels[member.status]}</span></td>
                     <td><span className="ea-muted">{typeof member.lastActiveAt === 'string' && member.lastActiveAt.length > 0 ? formatDate(member.lastActiveAt, { dateStyle: 'medium', timeStyle: 'short' }) : messages.notLoggedIn}</span></td>
                     <td className="ea-action-cell">
-                      <button type="button" onClick={() => { setDrawerError(''); setDrawer({ type: 'member-edit', member }); }}>{messages.editMember}</button>
+                      <button type="button" onClick={() => { setDrawerError(null); setDrawer({ type: 'member-edit', member }); }}>{messages.editMember}</button>
                       {activeDepartmentId !== null && member.departmentIds.includes(activeDepartmentId) && selectedDepartment !== null ? <button type="button" onClick={() => setConfirm({ type: 'membership', member, department: selectedDepartment })}>{messages.removeFromDepartment}</button> : null}
                     </td>
                   </tr>
@@ -362,7 +366,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
           departments={departments}
           messages={messages}
           saving={saving}
-          error={drawerError}
+          error={drawerErrorText}
           onClose={() => setDrawer(null)}
           onSave={(input) => void saveDepartment(input)}
         />
@@ -374,7 +378,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
           departments={departments}
           messages={messages}
           saving={saving}
-          error={drawerError}
+          error={drawerErrorText}
           onClose={() => setDrawer(null)}
           onSave={(input) => void saveMember(input)}
           onDelete={(member) => setConfirm({ type: 'member', member })}
@@ -514,7 +518,7 @@ function DepartmentDrawer({ mode, departments, messages, saving, error, onClose,
   const [name, setName] = useState(editing?.name ?? '');
   const [parentId, setParentId] = useState(initialParent);
   const [sortOrder, setSortOrder] = useState(String(editing?.sortOrder ?? 0));
-  const [validationError, setValidationError] = useState('');
+  const [validationError, setValidationError] = useState<'requiredName' | 'requiredMember' | 'invalidInitialPassword' | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const blockedIds = editing === null ? new Set<string>() : collectDepartmentIds(editing, departments);
   const parentOptions = useMemo(() => flattenDepartments(buildDepartmentTree(departments, locale)), [departments, locale]);
@@ -524,10 +528,10 @@ function DepartmentDrawer({ mode, departments, messages, saving, error, onClose,
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     if (name.trim().length === 0) {
-      setValidationError(messages.requiredName);
+      setValidationError('requiredName');
       return;
     }
-    setValidationError('');
+    setValidationError(null);
     onSave({ name, parentId, sortOrder: Number(sortOrder) || 0 });
   };
 
@@ -536,7 +540,7 @@ function DepartmentDrawer({ mode, departments, messages, saving, error, onClose,
       <form className="ea-drawer-form" onSubmit={submit}>
         <div className="ea-drawer-body">
           {error ? <div className="ea-message is-error" role="alert">{error}</div> : null}
-          {validationError ? <div className="ea-message is-error" role="alert">{validationError}</div> : null}
+          {validationError !== null ? <div className="ea-message is-error" role="alert">{messages[validationError]}</div> : null}
           <label className="ea-form-field"><span className="ea-form-label">{messages.departmentName}<em>*</em></span><input value={name} onChange={(event) => setName(event.target.value)} placeholder={messages.departmentName} autoFocus /></label>
           <label className="ea-form-field"><span className="ea-form-label">{messages.parentDepartment}</span><select value={parentId ?? ''} onChange={(event) => setParentId(event.target.value.length > 0 ? event.target.value : null)}><option value="">{messages.noParent}</option>{parentOptions.filter((entry) => !blockedIds.has(entry.department.id)).map((entry) => <option key={entry.department.id} value={entry.department.id}>{`${'　'.repeat(entry.depth)}${entry.department.name}`}</option>)}</select></label>
           <label className="ea-form-field"><span className="ea-form-label">{messages.sortOrder}</span><input type="number" min="0" max="9999" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} /><small>{messages.sortOrderHint}</small></label>
@@ -566,7 +570,7 @@ function MemberDrawer({ mode, departments, messages, saving, error, onClose, onS
   const [initialPassword, setInitialPassword] = useState('');
   const [status, setStatus] = useState<OrganizationMemberStatus>(editing?.status ?? 'active');
   const [departmentIds, setDepartmentIds] = useState<readonly string[]>(editing?.departmentIds ?? (mode.type === 'member-create' && mode.departmentId !== null ? [mode.departmentId] : []));
-  const [validationError, setValidationError] = useState('');
+  const [validationError, setValidationError] = useState<'requiredName' | 'requiredMember' | 'invalidInitialPassword' | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const departmentOptions = useMemo(() => flattenDepartments(buildDepartmentTree(departments, locale)), [departments, locale]);
 
@@ -579,14 +583,14 @@ function MemberDrawer({ mode, departments, messages, saving, error, onClose, onS
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     if (name.trim().length === 0 || username.trim().length === 0) {
-      setValidationError(messages.requiredMember);
+      setValidationError('requiredMember');
       return;
     }
     if (editing === null && initialPassword.length > 0 && (initialPassword.length < 8 || initialPassword.length > 64)) {
-      setValidationError(messages.invalidInitialPassword);
+      setValidationError('invalidInitialPassword');
       return;
     }
-    setValidationError('');
+    setValidationError(null);
     onSave({
       name,
       username,
@@ -603,7 +607,7 @@ function MemberDrawer({ mode, departments, messages, saving, error, onClose, onS
       <form className="ea-drawer-form" onSubmit={submit}>
         <div className="ea-drawer-body">
           {error ? <div className="ea-message is-error" role="alert">{error}</div> : null}
-          {validationError ? <div className="ea-message is-error" role="alert">{validationError}</div> : null}
+          {validationError !== null ? <div className="ea-message is-error" role="alert">{messages[validationError]}</div> : null}
           <div className="ea-form-grid">
             <label className="ea-form-field"><span className="ea-form-label">{messages.name}<em>*</em></span><input value={name} onChange={(event) => setName(event.target.value)} autoFocus /></label>
             <label className="ea-form-field"><span className="ea-form-label">{messages.username}<em>*</em></span><input value={username} onChange={(event) => setUsername(event.target.value)} /></label>
@@ -645,7 +649,7 @@ function ExistingMembersDrawer({ department, organizationPort, messages, onClose
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [addError, setAddError] = useState('');
+  const [addError, setAddError] = useState<unknown>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const pageCount = Math.max(1, Math.ceil(total / 8));
   useDialogFocus(closeRef, onClose);
@@ -692,9 +696,9 @@ function ExistingMembersDrawer({ department, organizationPort, messages, onClose
     const selectedMembers = members.filter((member) => selected.has(member.id));
     if (selectedMembers.length === 0) return;
     setAdding(true);
-    setAddError('');
+    setAddError(null);
     void onAdd(selectedMembers).catch((reason: unknown) => {
-      setAddError(toErrorMessage(reason, messages, locale));
+      setAddError(reason);
       setAdding(false);
     });
   };
@@ -703,7 +707,7 @@ function ExistingMembersDrawer({ department, organizationPort, messages, onClose
     <DrawerFrame title={messages.addExistingTitle} eyebrow={department.name} closeRef={closeRef} onClose={onClose}>
       <div className="ea-drawer-body ea-existing-member-body">
         <p className="ea-existing-description">{formatMessage(messages.addExistingDescription, { department: department.name })}</p>
-        {addError ? <div className="ea-message is-error" role="alert">{addError}</div> : null}
+        {addError !== null ? <div className="ea-message is-error" role="alert">{toErrorMessage(addError, messages, locale)}</div> : null}
         <label className="ea-search-field"><SearchIcon /><input value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} placeholder={messages.searchCandidate} aria-label={messages.searchCandidate} /></label>
         <div className="ea-existing-member-list">
           {loading ? <TableState title={messages.loadingMembers} loading /> : failed ? <TableState title={messages.loadMembersFailed} action={<button className="ea-button" type="button" onClick={() => void load()}>{messages.retry}</button>} /> : members.length === 0 ? <TableState title={messages.noCandidates} description={messages.noCandidatesHint} /> : members.map((member) => (
@@ -775,6 +779,7 @@ function Pagination({ page, pageCount, total, pageSize, loading, messages, onPag
   readonly compact?: boolean;
 }) {
   const jumpId = useId();
+  const { formatNumber } = useConsoleLocale();
   const [jumpValue, setJumpValue] = useState(String(page));
   const pages = useMemo(() => getPaginationPages(page, pageCount), [page, pageCount]);
 
@@ -789,12 +794,12 @@ function Pagination({ page, pageCount, total, pageSize, loading, messages, onPag
   return (
     <nav className={`ea-pagination${compact ? ' is-compact' : ''}`} aria-label={messages.pagination}>
       <div className="ea-pagination-summary">
-        <span>{formatMessage(messages.totalMembers, { count: total })}</span>
+        <span>{formatMessage(messages.totalMembers, { count: formatNumber(total) })}</span>
         {onPageSizeChange === undefined ? null : (
           <label className="ea-page-size-field">
             <span>{messages.pageSize}</span>
             <select value={pageSize} disabled={loading} onChange={(event) => onPageSizeChange(Number(event.target.value))}>
-              {[8, 16, 32, 64].map((value) => <option key={value} value={value}>{value}</option>)}
+              {[8, 16, 32, 64].map((value) => <option key={value} value={value}>{formatNumber(value)}</option>)}
             </select>
           </label>
         )}
@@ -806,7 +811,7 @@ function Pagination({ page, pageCount, total, pageSize, loading, messages, onPag
           <span className="ea-pagination-pages">
             {pages.map((entry) => entry === 'left' || entry === 'right'
               ? <span key={entry} className="ea-pagination-ellipsis">…</span>
-              : <button key={entry} className={`ea-page-number${entry === page ? ' is-active' : ''}`} type="button" aria-label={formatMessage(messages.pageNumber, { page: entry })} aria-current={entry === page ? 'page' : undefined} disabled={loading} onClick={() => onPageChange(entry)}>{entry}</button>)}
+              : <button key={entry} className={`ea-page-number${entry === page ? ' is-active' : ''}`} type="button" aria-label={formatMessage(messages.pageNumber, { page: entry })} aria-current={entry === page ? 'page' : undefined} disabled={loading} onClick={() => onPageChange(entry)}>{formatNumber(entry)}</button>)}
           </span>
         )}
         <button className="ea-button" type="button" disabled={page >= pageCount || loading} onClick={() => onPageChange(page + 1)}>{messages.next}</button>
@@ -814,7 +819,7 @@ function Pagination({ page, pageCount, total, pageSize, loading, messages, onPag
         <form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); jumpToPage(); }}>
           <label htmlFor={jumpId}>{messages.jumpTo}</label>
           <input id={jumpId} type="number" inputMode="numeric" min={1} max={pageCount} value={jumpValue} disabled={loading} onChange={(event) => setJumpValue(event.target.value)} onBlur={() => { if (jumpValue.trim().length > 0) jumpToPage(); }} />
-          <span>/ {pageCount}</span>
+          <span>/ {formatNumber(pageCount)}</span>
           <button className="ea-button" type="submit" disabled={loading || jumpValue.trim().length === 0}>{messages.go}</button>
         </form>
       </div>
@@ -858,12 +863,14 @@ function ConfirmDialog({ title, description, confirmLabel, busy, messages, onCan
 }
 
 function useDialogFocus(ref: RefObject<HTMLButtonElement | null>, onClose: () => void): void {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   useEffect(() => {
     ref.current?.focus();
-    const handleKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') onClose(); };
+    const handleKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') onCloseRef.current(); };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, ref]);
+  }, [ref]);
 }
 
 function flattenDepartments(nodes: readonly DepartmentNode[], depth = 0): readonly { readonly department: OrganizationDepartment; readonly depth: number }[] {

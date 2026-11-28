@@ -2,8 +2,20 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createTopologyRuntime, loadTopologySpec } from '@sdkwork/app-topology';
+import { ensureRepoBootstrapAccessToken } from '@sdkwork/iam-application-bootstrap';
+import {
+  readCredentialBundle,
+  resolveRepoBootstrapAccessTokenPaths,
+} from '@sdkwork/iam-credential-entry/node-bootstrap';
+import {
+  assertApplicationAccessToken,
+  decodeApplicationAccessToken,
+  isApplicationAccessTokenPendingAppId,
+} from '../../sdkwork-specs/tools/app-access-token.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPECS_TOOLS = path.resolve(ROOT, '../sdkwork-specs/tools');
@@ -413,8 +425,171 @@ function stop() {
   return 0;
 }
 
-function dev(flags) {
+export function resolveProductionProxyTarget(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) {
+    throw new Error(
+      'SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET is required for cloud.production; '
+      + 'declare it in etc/topology/overrides/cloud.production.env and materialize the topology env.',
+    );
+  }
+  let target;
+  try {
+    target = new URL(raw);
+  } catch {
+    throw new Error('SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET must be an absolute HTTPS origin.');
+  }
+  const authority = raw.slice(raw.indexOf('//') + 2).split(/[/?#]/u, 1)[0];
+  if (
+    target.protocol !== 'https:'
+    || !/^https:\/\//iu.test(raw)
+    || target.username !== ''
+    || target.password !== ''
+    || target.pathname !== '/'
+    || target.search !== ''
+    || target.hash !== ''
+    || target.hostname === 'localhost'
+    || target.hostname === '127.0.0.1'
+    || target.hostname === '[::1]'
+    || isIP(target.hostname.replace(/^\[|\]$/gu, '')) !== 0
+    || /:\d+$/u.test(authority)
+  ) {
+    throw new Error('SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET must be a domain-only HTTPS origin.');
+  }
+  return target.origin;
+}
+
+function isPublicApplicationAccessToken(token) {
+  try {
+    decodeApplicationAccessToken(token);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function resolveProductionCredential({ env = process.env, homeDir, backendBaseUrl } = {}) {
+  const { bundlePath } = resolveRepoBootstrapAccessTokenPaths(ROOT, 'production', 'cloud', {
+    ...(homeDir === undefined ? {} : { homeDir }),
+  });
+  const bundle = readCredentialBundle(bundlePath);
+  if (
+    bundle
+    && (bundle.environment !== 'production' || bundle.deploymentProfile !== 'cloud')
+  ) {
+    throw new Error(`production credential bundle must declare environment=production and deploymentProfile=cloud: ${bundlePath}`);
+  }
+  const processToken = env.SDKWORK_ACCESS_TOKEN?.trim();
+  const bundleToken = bundle?.accessToken?.trim();
+  if (!processToken && !bundleToken) {
+    throw new Error(
+      'SDKWORK_ACCESS_TOKEN is required for cloud.production; provision it from a private secret source '
+      + `in ${bundlePath} or the process environment.`,
+    );
+  }
+  const applicationId = String(
+    env.SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_PC
+    ?? env.SDKWORK_DEPLOY_APPLICATION_ID
+    ?? bundle?.appId
+    ?? '',
+  ).trim();
+  if (!applicationId || isApplicationAccessTokenPendingAppId(applicationId)) {
+    throw new Error(
+      'a provisioned SDKWORK_DEPLOY_APPLICATION_ID (or PC-scoped anchor) is required for cloud.production.',
+    );
+  }
+  const expected = {
+    appId: applicationId,
+    deploymentProfile: 'cloud',
+    environment: 'production',
+    loginScope: 'TENANT',
+    organizationId: '0',
+    ownershipScope: 'TENANT',
+    runtimeTarget: 'browser',
+    tenantId: '100001',
+  };
+  const candidate = processToken || bundleToken;
+  if (isPublicApplicationAccessToken(candidate)) {
+    assertApplicationAccessToken(candidate, expected);
+    return { accessToken: candidate, applicationId };
+  }
+  const lifecycle = await ensureRepoBootstrapAccessToken({
+    repoRoot: ROOT,
+    env: {
+      ...env,
+      SDKWORK_ACCESS_TOKEN: processToken || undefined,
+      SDKWORK_DEPLOY_APPLICATION_ID: applicationId,
+      SDKWORK_DEPLOYMENT_PROFILE: 'cloud',
+      SDKWORK_ENVIRONMENT: 'production',
+      SDKWORK_PROFILE_ID: 'cloud.production',
+      ...(backendBaseUrl === undefined ? {} : { SDKWORK_BACKEND_BASE_URL: backendBaseUrl }),
+    },
+    environment: 'production',
+    deploymentProfile: 'cloud',
+    tryApplicationBootstrap: false,
+    ...(homeDir === undefined ? {} : { homeDir }),
+  });
+  if (lifecycle.status !== 'configured' || !lifecycle.token) {
+    throw new Error(
+      'SDKWORK_ACCESS_TOKEN is required for cloud.production; provision it from a private secret source '
+      + `in ${bundlePath} or the process environment. ${lifecycle.reason ?? 'No reusable production credential was found.'}`,
+    );
+  }
+  assertApplicationAccessToken(lifecycle.token, expected);
+  return { accessToken: lifecycle.token, applicationId };
+}
+
+export async function assertProductionApiReachable(target, fetchImpl = fetch) {
+  let response;
+  try {
+    response = await fetchImpl(`${target}/healthz`, {
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    throw new Error(
+      `production API is unreachable at ${target}/healthz: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (!response.ok) {
+    throw new Error(`production API health check failed at ${target}/healthz with HTTP ${response.status}.`);
+  }
+}
+
+async function productionDevConfiguration(app) {
+  if (app.architecture !== 'pc') {
+    throw new Error('prod supports only the PC browser surface.');
+  }
+  const specPath = path.join(ROOT, 'specs', 'topology.spec.json');
+  const topology = createTopologyRuntime(loadTopologySpec(specPath), ROOT, specPath);
+  const profile = topology.loadProfile('cloud.production');
+  const target = resolveProductionProxyTarget(profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET);
+  const port = Number(profile.SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT must be an integer between 1 and 65535.');
+  }
+  if (profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_INGRESS_BIND !== `127.0.0.1:${port}`) {
+    throw new Error('cloud.production WEB_DEV_INGRESS_BIND must match the PC loopback renderer port.');
+  }
+  const credential = await resolveProductionCredential({ backendBaseUrl: target });
+  await assertProductionApiReachable(target);
+  return {
+    port,
+    env: {
+      SDKWORK_ACCESS_TOKEN: credential.accessToken,
+      SDKWORK_DEPLOY_APPLICATION_ID: credential.applicationId,
+      SDKWORK_DEV_API_PROXY_TARGET: target,
+    },
+  };
+}
+
+async function dev(flags) {
   const env = runtimeEnvironment(flags, 'development');
+  const production = env.SDKWORK_PROFILE_ID === 'cloud.production';
+  if (env.SDKWORK_ENVIRONMENT !== 'development' && !production) {
+    return fail('development commands support development, or cloud.production through pnpm prod.');
+  }
   const apps = selectedApplications(flags);
   if (apps.length !== 1) {
     return fail('dev requires exactly one matching application surface.');
@@ -466,19 +641,26 @@ function dev(flags) {
     if (stale !== null) fs.unlinkSync(stale);
   }
 
+  const productionConfig = production ? await productionDevConfiguration(app) : null;
+  const devPort = productionConfig?.port ?? app.devPort;
+  const proxyTarget = productionConfig?.env.SDKWORK_DEV_API_PROXY_TARGET
+    ?? (env.SDKWORK_DEPLOYMENT_PROFILE === 'standalone'
+      ? process.env.SDKWORK_DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8080'
+      : process.env.SDKWORK_LOCAL_PLATFORM_API_GATEWAY_HTTP_URL ?? 'http://127.0.0.1:3900');
   const devEnv = {
     ...process.env,
     ...env,
+    ...productionConfig?.env,
     VITE_SDKWORK_DEPLOYMENT_PROFILE: env.SDKWORK_DEPLOYMENT_PROFILE,
     VITE_SDKWORK_ENVIRONMENT: env.SDKWORK_ENVIRONMENT,
     VITE_SDKWORK_PROFILE_ID: env.SDKWORK_PROFILE_ID,
     VITE_SDKWORK_RUNTIME_TARGET: 'browser',
-    SDKWORK_DEV_API_BASE_URL_OVERRIDE: env.SDKWORK_DEPLOYMENT_PROFILE === 'standalone'
-      ? '/'
-      : process.env.SDKWORK_LOCAL_PLATFORM_API_GATEWAY_HTTP_URL ?? 'http://127.0.0.1:3900',
+    SDKWORK_DEV_API_BASE_URL_OVERRIDE: '/',
+    SDKWORK_DEV_BACKEND_API_BASE_URL_OVERRIDE: '/',
+    SDKWORK_DEV_API_PROXY_TARGET: proxyTarget,
   };
   const invocation = pnpmInvocation([
-    'exec', 'vite', '--host', '127.0.0.1', '--port', String(app.devPort), '--strictPort',
+    'exec', 'vite', '--host', '127.0.0.1', '--port', String(devPort), '--strictPort',
     '--mode', env.SDKWORK_PROFILE_ID,
   ]);
   const child = spawn(invocation.command, invocation.args, {
@@ -489,10 +671,13 @@ function dev(flags) {
     shell: invocation.shell,
     windowsHide: true,
   });
-  const children = [{ pid: child.pid, name: app.name, surface: app.surface, port: app.devPort }];
+  const children = [{ pid: child.pid, name: app.name, surface: app.surface, port: devPort }];
   writeSession({ startedAt: new Date().toISOString(), children });
   child.on('error', (error) => console.error(`[${app.name}] failed to start: ${error.message}`));
-  console.log(`development surface: ${app.surface}:${app.devPort} (${env.SDKWORK_PROFILE_ID})`);
+  console.log(`development surface: ${app.surface}:${devPort} (${env.SDKWORK_PROFILE_ID})`);
+  if (productionConfig) {
+    console.log(`production API fan-out: ${proxyTarget} (same-origin browser runtime)`);
+  }
 
   let stopping = false;
   const shutdown = () => {
@@ -512,7 +697,7 @@ async function main() {
   const { command, flags } = parseArguments(process.argv.slice(2));
   switch (command) {
     case 'dev':
-      process.exitCode = dev(flags);
+      process.exitCode = await dev(flags);
       return;
     case 'stop':
       process.exitCode = stop();
@@ -544,8 +729,10 @@ async function main() {
   }
 }
 
-try {
-  await main();
-} catch (error) {
-  process.exitCode = fail(error instanceof Error ? error.message : String(error));
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    await main();
+  } catch (error) {
+    process.exitCode = fail(error instanceof Error ? error.message : String(error));
+  }
 }

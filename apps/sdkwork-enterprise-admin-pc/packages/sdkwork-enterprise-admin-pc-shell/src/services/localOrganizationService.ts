@@ -54,7 +54,7 @@ export interface LocalOrganizationServiceOptions {
 }
 
 export function createOrganizationSeed(): OrganizationStore {
-  const timestamp = '2026-11-28 09:30';
+  const timestamp = '2026-11-28T09:30:00.000Z';
   return {
     version: 1,
     departments: [
@@ -71,35 +71,35 @@ export function createOrganizationSeed(): OrganizationStore {
     members: [
       {
         id: 'member-lin', name: '林知远', username: 'lin.zhiyuan', email: 'lin.zhiyuan@acme.cn', phone: '13800000001',
-        status: 'active', departmentIds: ['dept-company', 'dept-product', 'dept-platform'], lastActiveAt: '2026-11-28 09:42', updatedAt: timestamp,
+        status: 'active', departmentIds: ['dept-company', 'dept-product', 'dept-platform'], lastActiveAt: '2026-11-28T09:42:00.000Z', updatedAt: timestamp,
       },
       {
         id: 'member-chen', name: '陈雨桐', username: 'chen.yutong', email: 'chen.yutong@acme.cn', phone: '13800000002',
-        status: 'active', departmentIds: ['dept-market', 'dept-design'], lastActiveAt: '2026-11-28 09:18', updatedAt: timestamp,
+        status: 'active', departmentIds: ['dept-market', 'dept-design'], lastActiveAt: '2026-11-28T09:18:00.000Z', updatedAt: timestamp,
       },
       {
         id: 'member-zhou', name: '周子昂', username: 'zhou.ziang', email: 'zhou.ziang@acme.cn', phone: '13800000003',
-        status: 'active', departmentIds: ['dept-platform', 'dept-frontend'], lastActiveAt: '2026-11-27 18:36', updatedAt: timestamp,
+        status: 'active', departmentIds: ['dept-platform', 'dept-frontend'], lastActiveAt: '2026-11-27T18:36:00.000Z', updatedAt: timestamp,
       },
       {
         id: 'member-su', name: '苏念', username: 'su.nian', email: 'su.nian@acme.cn', phone: '13800000004',
-        status: 'active', departmentIds: ['dept-sales'], lastActiveAt: '2026-11-27 17:20', updatedAt: timestamp,
+        status: 'active', departmentIds: ['dept-sales'], lastActiveAt: '2026-11-27T17:20:00.000Z', updatedAt: timestamp,
       },
       {
         id: 'member-xu', name: '许清和', username: 'xu.qinghe', email: 'xu.qinghe@acme.cn', phone: '13800000005',
-        status: 'active', departmentIds: ['dept-data'], lastActiveAt: '2026-11-27 16:04', updatedAt: timestamp,
+        status: 'active', departmentIds: ['dept-data'], lastActiveAt: '2026-11-27T16:04:00.000Z', updatedAt: timestamp,
       },
       {
         id: 'member-shen', name: '沈星野', username: 'shen.xingye', email: 'shen.xingye@acme.cn', phone: '13800000006',
-        status: 'inactive', departmentIds: ['dept-design'], lastActiveAt: '2026-11-25 14:10', updatedAt: timestamp,
+        status: 'inactive', departmentIds: ['dept-design'], lastActiveAt: '2026-11-25T14:10:00.000Z', updatedAt: timestamp,
       },
       {
         id: 'member-gu', name: '顾言', username: 'gu.yan', email: 'gu.yan@acme.cn', phone: '13800000007',
-        status: 'active', departmentIds: ['dept-hr'], lastActiveAt: '2026-11-25 11:30', updatedAt: timestamp,
+        status: 'active', departmentIds: ['dept-hr'], lastActiveAt: '2026-11-25T11:30:00.000Z', updatedAt: timestamp,
       },
       {
         id: 'member-tang', name: '唐可', username: 'tang.ke', email: 'tang.ke@acme.cn', phone: '13800000008',
-        status: 'locked', departmentIds: ['dept-sales'], lastActiveAt: '2026-11-24 16:48', updatedAt: timestamp,
+        status: 'locked', departmentIds: ['dept-sales'], lastActiveAt: '2026-11-24T16:48:00.000Z', updatedAt: timestamp,
       },
     ],
   };
@@ -177,7 +177,16 @@ function readStore(): OrganizationStore {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw === null) return createOrganizationSeed();
     const parsed: unknown = JSON.parse(raw);
-    return isOrganizationStore(parsed) ? parsed : createOrganizationSeed();
+    if (!isOrganizationStore(parsed)) return createOrganizationSeed();
+    return {
+      version: 1,
+      departments: parsed.departments.map((department) => ({ ...department, updatedAt: normalizeTimestamp(department.updatedAt) })),
+      members: parsed.members.map((member) => ({
+        ...member,
+        lastActiveAt: member.lastActiveAt.length > 0 ? normalizeTimestamp(member.lastActiveAt) : member.lastActiveAt,
+        updatedAt: normalizeTimestamp(member.updatedAt),
+      })),
+    };
   } catch {
     return createOrganizationSeed();
   }
@@ -191,10 +200,13 @@ function normalize(value: string): string {
   return value.trim().toLocaleLowerCase();
 }
 
+function normalizeTimestamp(value: string): string {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : value;
+}
+
 function currentTimestamp(): string {
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(new Date()).replaceAll('/', '-');
+  return new Date().toISOString();
 }
 
 function cleanText(value: string): string {

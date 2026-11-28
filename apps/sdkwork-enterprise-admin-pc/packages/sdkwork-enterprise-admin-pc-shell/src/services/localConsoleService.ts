@@ -44,7 +44,7 @@ function buildRecords(collectionId: ConsoleCollectionId, entries: readonly SeedR
     category: localConsoleSeedZhCn[collectionId][index]?.category ?? entry.category,
     owner: entry.owner,
     meta: [...entry.meta],
-    updatedAt: `2026-11-${String(28 - (index % 12)).padStart(2, '0')} ${String(10 + (index % 8)).padStart(2, '0')}:${String((index * 7 + 16) % 60).padStart(2, '0')}`,
+    updatedAt: `2026-11-${String(28 - (index % 12)).padStart(2, '0')}T${String(10 + (index % 8)).padStart(2, '0')}:${String((index * 7 + 16) % 60).padStart(2, '0')}:00.000Z`,
   }));
 }
 
@@ -141,9 +141,10 @@ function readStore(locale: ConsoleLocale): Readonly<Record<ConsoleCollectionId, 
       if (!Array.isArray(records) || !records.every(isConsoleRecord)) return [id, seed[id]];
       const localizedSeeds = new Map(seed[id].map((entry) => [entry.id, entry]));
       return [id, records.map((entry) => {
+        const normalized = { ...entry, updatedAt: normalizeTimestamp(entry.updatedAt) };
         const canonical = canonicalSeeds.get(entry.id);
         const localized = localizedSeeds.get(entry.id);
-        return canonical !== undefined && sameSeedRecord(entry, canonical) && localized !== undefined ? { ...localized, status: entry.status } : entry;
+        return canonical !== undefined && sameSeedRecord(normalized, canonical) && localized !== undefined ? { ...localized, status: entry.status } : normalized;
       })];
     })) as Record<ConsoleCollectionId, readonly ConsoleRecord[]>;
   } catch {
@@ -163,10 +164,9 @@ function normalize(value: string): string {
   return value.trim().toLocaleLowerCase();
 }
 
-function currentTimestamp(locale: ConsoleLocale): string {
-  return new Intl.DateTimeFormat(locale, {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(new Date()).replaceAll('/', '-');
+function normalizeTimestamp(value: string): string {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : value;
 }
 
 const defaultSettings: Readonly<Record<string, ConsoleSettingValue>> = {
@@ -185,7 +185,7 @@ export interface LocalConsoleServiceOptions {
 
 export function createLocalConsoleService(options: LocalConsoleServiceOptions = {}): ConsolePort {
   const locale = (): ConsoleLocale => options.locale?.() ?? 'zh-CN';
-  const now = options.now ?? (() => currentTimestamp(locale()));
+  const now = options.now ?? (() => new Date().toISOString());
   return {
     async list(query: ConsoleListQuery): Promise<ConsoleListResult> {
       const store = readStore(locale());

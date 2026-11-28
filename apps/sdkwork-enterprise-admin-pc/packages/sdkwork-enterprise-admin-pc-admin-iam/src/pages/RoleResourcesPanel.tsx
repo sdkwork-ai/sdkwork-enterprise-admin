@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamPermission, type IamPermissionResource, type IamRole } from '../services/enterpriseAdminIamService.ts';
-import { rolesMessagesFor, type IamLocale } from '../i18n.ts';
-import { formatRoleMessage, Pagination, TableState } from './RolePanelPrimitives.tsx';
+import { rolesMessagesFor, type IamLocale, type RoleNotice } from '../i18n.ts';
+import { formatRoleMessage, formatRoleNumber, Pagination, TableState } from './RolePanelPrimitives.tsx';
 import { isWildcardPermission, rolePermissionChanges } from './roleWorkspaceModel.ts';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 
@@ -12,7 +12,7 @@ interface RoleResourcesPanelProps {
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
-  readonly onNotice: (message: string) => void;
+  readonly onNotice: (notice: RoleNotice) => void;
 }
 
 interface ResourceSelection {
@@ -65,7 +65,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   const catalog = permissionsReady ? permissionData.catalog : null;
   const assignedIds = permissionsReady ? permissionData.assignedIds : new Set<string>();
   const selectedIds = permissionsReady ? permissionData.selectedIds : new Set<string>();
-  const errorMessage = error === null ? null : formatRoleMessage(messages.resourcePartialFailure, { completed: error.completed, total: error.total });
+  const errorMessage = error === null ? null : formatRoleMessage(messages.resourcePartialFailure, { completed: formatRoleNumber(locale, error.completed), total: formatRoleNumber(locale, error.total) });
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -194,7 +194,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
         completed += 1;
         setProgress({ completed, total: changeCount });
       }
-      onNotice(messages.resourceSaved);
+      onNotice({ key: 'resourceSaved' });
     } catch {
       setError({ completed, total: changeCount });
     } finally {
@@ -210,7 +210,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
       {errorMessage !== null ? <div className="ea-message is-error" role="alert">{errorMessage}<button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
       <div className="ea-resource-columns">
         <section className="ea-resource-column" aria-label={messages.resourcesTitle}>
-          <header><h3>{messages.resourcesTitle}</h3><span>{formatRoleMessage(messages.totalResources, { count: resources?.total ?? 0 })}</span></header>
+          <header><h3>{messages.resourcesTitle}</h3><span>{formatRoleMessage(messages.totalResources, { count: formatRoleNumber(locale, resources?.total ?? 0) })}</span></header>
           <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.searchResources} aria-label={messages.searchResources} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}</label>
           <div className="ea-table-scroll ea-resource-scroll">
             <table className="ea-table ea-resource-table">
@@ -218,18 +218,18 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
               <tbody>
                 {loadingResources ? <tr><td colSpan={3}><TableState title={messages.loadingResources} loading /></td></tr>
                   : resourcesFailed ? <tr><td colSpan={3}><TableState title={messages.resourcesLoadFailed} action={<button className="ea-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
-                    : (resources?.items.length ?? 0) > 0 ? resources?.items.map((resource) => <tr key={resource.resource} className={selectedResource === resource.resource ? 'is-selected' : ''}><td><code>{resource.resource}</code></td><td>{resource.permissionCount}</td><td className="ea-action-cell"><button type="button" aria-pressed={selectedResource === resource.resource} onClick={() => selectGroup(resource.resource)}>{messages.configure}</button></td></tr>)
+                    : (resources?.items.length ?? 0) > 0 ? resources?.items.map((resource) => <tr key={resource.resource} className={selectedResource === resource.resource ? 'is-selected' : ''}><td><code>{resource.resource}</code></td><td>{formatRoleNumber(locale, resource.permissionCount)}</td><td className="ea-action-cell"><button type="button" aria-pressed={selectedResource === resource.resource} onClick={() => selectGroup(resource.resource)}>{messages.configure}</button></td></tr>)
                       : <tr><td colSpan={3}><TableState title={keyword ? messages.noResources : messages.noResourcesHint} /></td></tr>}
               </tbody>
             </table>
           </div>
-          <Pagination page={Math.min(page, resourcePageCount)} pageSize={PAGE_SIZE} total={resources?.total ?? 0} totalLabel={formatRoleMessage(messages.totalResources, { count: resources?.total ?? 0 })} loading={loadingResources} messages={messages} onPage={setPage} compact />
+          <Pagination page={Math.min(page, resourcePageCount)} pageSize={PAGE_SIZE} total={resources?.total ?? 0} totalLabel={formatRoleMessage(messages.totalResources, { count: formatRoleNumber(locale, resources?.total ?? 0) })} loading={loadingResources} messages={messages} locale={locale} onPage={setPage} compact />
         </section>
 
         <section className="ea-resource-column ea-resource-detail" aria-label={selectedResource || messages.resourcesTitle}>
-          <header><div><h3>{selectedResource || messages.selectResource}</h3><p>{selectedResource ? formatRoleMessage(messages.resourcePermissionCount, { assigned: assignedCount, total: catalog?.total ?? 0 }) : messages.selectResourceHint}</p></div></header>
+          <header><div><h3>{selectedResource || messages.selectResource}</h3><p>{selectedResource ? formatRoleMessage(messages.resourcePermissionCount, { assigned: formatRoleNumber(locale, assignedCount), total: formatRoleNumber(locale, catalog?.total ?? 0) }) : messages.selectResourceHint}</p></div></header>
           {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
-          {saving ? <div className="ea-message" role="status">{formatRoleMessage(messages.resourceSaving, { completed: progress.completed, total: progress.total })}</div> : null}
+          {saving ? <div className="ea-message" role="status">{formatRoleMessage(messages.resourceSaving, { completed: formatRoleNumber(locale, progress.completed), total: formatRoleNumber(locale, progress.total) })}</div> : null}
           <div className="ea-table-scroll ea-resource-permission-scroll">
             {selectedResource.length === 0 ? <TableState title={messages.selectResource} description={messages.selectResourceHint} />
               : <table className="ea-table ea-resource-permission-table"><thead><tr><th>{messages.select}</th><th>{messages.permission}</th><th>{messages.action}</th><th>{messages.status}</th></tr></thead><tbody>
@@ -243,9 +243,9 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
                       : <tr><td colSpan={4}><TableState title={messages.noPermissions} /></td></tr>}
               </tbody></table>}
           </div>
-          <Pagination page={Math.min(permissionPage, permissionPageCount)} pageSize={PAGE_SIZE} total={catalog?.total ?? 0} totalLabel={formatRoleMessage(messages.totalPermissions, { count: catalog?.total ?? 0 })} loading={loadingPermissions} messages={messages} onPage={(nextPage) => { setSelection((current) => ({ ...current, page: nextPage })); setPermissionData(null); setPermissionsFailed(false); setConfirming(false); }} compact />
+          <Pagination page={Math.min(permissionPage, permissionPageCount)} pageSize={PAGE_SIZE} total={catalog?.total ?? 0} totalLabel={formatRoleMessage(messages.totalPermissions, { count: formatRoleNumber(locale, catalog?.total ?? 0) })} loading={loadingPermissions} messages={messages} locale={locale} onPage={(nextPage) => { setSelection((current) => ({ ...current, page: nextPage })); setPermissionData(null); setPermissionsFailed(false); setConfirming(false); }} compact />
           <footer className="ea-resource-footer">
-            <span>{changeCount > 0 ? formatRoleMessage(messages.resourcePendingChanges, { count: changeCount }) : messages.resourceNoChanges}</span>
+            <span>{changeCount > 0 ? formatRoleMessage(messages.resourcePendingChanges, { count: formatRoleNumber(locale, changeCount) }) : messages.resourceNoChanges}</span>
             <div><button className="ea-button" type="button" disabled={!permissionsReady || busy || changeCount === 0} onClick={() => setPermissionData((current) => current === null ? null : { ...current, selectedIds: current.assignedIds })}>{messages.reset}</button><button className="ea-button is-primary" type="button" disabled={standard || !permissionsReady || busy || changeCount === 0} onClick={() => setConfirming(true)}>{messages.save}</button></div>
           </footer>
         </section>
@@ -253,7 +253,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
       {confirming ? (
         <AccessibleDialog role="alertdialog" labelledBy={saveTitleId} describedBy={saveDescriptionId} busy={saving} initialFocusRef={cancelSaveRef} onClose={() => setConfirming(false)}>
           <h2 id={saveTitleId}>{messages.resourceConfirmTitle}</h2>
-          <p id={saveDescriptionId}>{selectedResource} · {formatRoleMessage(messages.resourceConfirmHint, { grant: additions.length, revoke: removals.length })}</p>
+          <p id={saveDescriptionId}>{selectedResource} · {formatRoleMessage(messages.resourceConfirmHint, { grant: formatRoleNumber(locale, additions.length), revoke: formatRoleNumber(locale, removals.length) })}</p>
           <p>{messages.resourcesModelHint}</p>
           <div className="ea-drawer-footer">
             <button ref={cancelSaveRef} className="ea-button" type="button" disabled={saving} onClick={() => setConfirming(false)}>{messages.cancel}</button>

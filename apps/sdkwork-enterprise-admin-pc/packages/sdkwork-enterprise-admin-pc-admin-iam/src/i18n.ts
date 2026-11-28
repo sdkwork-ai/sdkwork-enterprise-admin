@@ -4,6 +4,10 @@ import { seatsZhCn, type SeatsMessages } from './i18n/zh-CN/enterprise/admin-iam
 import { seatsEnUs } from './i18n/en-US/enterprise/admin-iam/seats/seats-page.ts';
 
 export type IamLocale = 'zh-CN' | 'en-US';
+export interface RoleNotice {
+  readonly key: keyof RolesMessages;
+  readonly values?: Readonly<Record<string, string | number>>;
+}
 export type { SeatsMessages } from './i18n/zh-CN/enterprise/admin-iam/seats/seats-page.ts';
 export type { RolesMessages } from './i18n/zh-CN/enterprise/admin-iam/roles/roles-page.ts';
 

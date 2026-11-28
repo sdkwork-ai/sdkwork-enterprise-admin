@@ -10,15 +10,16 @@ import {
   type IamRoleBindingEffect,
   type IamRoleBindingScopeKind,
 } from '../services/enterpriseAdminIamService.ts';
-import { rolesMessagesFor, type IamLocale, type RolesMessages } from '../i18n.ts';
+import { rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
 import { rolesErrorMessage } from '../iamErrors.ts';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
+import { formatRoleNumber } from './RolePanelPrimitives.tsx';
 
 export interface RoleMembersPanelProps {
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
-  readonly onNotice: (message: string) => void;
+  readonly onNotice: (notice: RoleNotice) => void;
 }
 
 const PAGE_SIZES = [8, 16, 32, 64] as const;
@@ -74,7 +75,7 @@ export function RoleMembersPanel({ role, service, locale, onNotice }: RoleMember
     try {
       if (drawer === 'create') await service.createRoleBinding(role.id, command);
       else if (drawer !== null) await service.updateRoleBinding(drawer.id, command);
-      onNotice(drawer === 'create' ? messages.memberAdded : messages.memberUpdated);
+      onNotice({ key: drawer === 'create' ? 'memberAdded' : 'memberUpdated', values: { count: 1 } });
       setDrawer(null);
       setRevision((value) => value + 1);
     } catch (reason: unknown) {
@@ -91,7 +92,7 @@ export function RoleMembersPanel({ role, service, locale, onNotice }: RoleMember
     try {
       await service.deleteRoleBinding(removing.id);
       setRemoving(null);
-      onNotice(messages.memberRemoved);
+      onNotice({ key: 'memberRemoved' });
       setRevision((value) => value + 1);
     } catch (reason: unknown) {
       setRemoving(null);
@@ -106,7 +107,7 @@ export function RoleMembersPanel({ role, service, locale, onNotice }: RoleMember
       <header className="ea-org-members-header ea-role-members-header">
         <div className="ea-role-members-heading">
           <h3>{messages.membersTitle}</h3>
-          <p>{format(messages.totalMembers, { count: result?.total ?? 0 })}</p>
+          <p>{format(messages.totalMembers, { count: formatRoleNumber(locale, result?.total ?? 0) })}</p>
         </div>
         <div className="ea-page-actions">
           <button className="ea-button is-primary" type="button" disabled={saving} onClick={() => { setError(null); setDrawer('create'); }}>+ {messages.addMember}</button>
@@ -116,7 +117,7 @@ export function RoleMembersPanel({ role, service, locale, onNotice }: RoleMember
       <div className="ea-table-toolbar">
         <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.searchMembers} aria-label={messages.searchMembers} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}</label>
         <span className="ea-toolbar-spacer" />
-        <span className="ea-result-count">{format(messages.totalMembers, { count: result?.total ?? 0 })}</span>
+        <span className="ea-result-count">{format(messages.totalMembers, { count: formatRoleNumber(locale, result?.total ?? 0) })}</span>
       </div>
       <div className="ea-table-scroll">
         <table className="ea-table ea-role-member-table">
@@ -134,15 +135,15 @@ export function RoleMembersPanel({ role, service, locale, onNotice }: RoleMember
                     <td><ScopeLabel binding={binding} messages={messages} /></td>
                     <td><span className={`ea-status-badge is-${binding.effect === 'allow' ? 'active' : 'inactive'}`}><i />{binding.effect === 'allow' ? messages.allow : messages.deny}</span></td>
                     <td>{dataScopeLabel(binding.dataScopeKind, messages)}</td>
-                    <td><EffectiveWindow binding={binding} /></td>
+                    <td><EffectiveWindow binding={binding} locale={locale} /></td>
                     <td className="ea-action-cell"><button type="button" disabled={saving || binding.principalKind !== 'organization_membership'} onClick={() => { setError(null); setDrawer(binding); }}>{messages.edit}</button><button type="button" className="is-danger" disabled={saving} onClick={() => setRemoving(binding)}>{messages.removeMember}</button></td>
                   </tr>;
                 }) : <tr><td colSpan={7}><TableState title={debouncedKeyword ? messages.noMemberResults : messages.noMembers} description={debouncedKeyword ? messages.noMemberResultsHint : messages.noMembersHint} action={debouncedKeyword ? <button className="ea-button" type="button" onClick={() => setKeyword('')}>{messages.resetFilters}</button> : undefined} /></td></tr>}
           </tbody>
         </table>
       </div>
-      <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} loading={loading} messages={messages} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
-      {drawer !== null ? <RoleBindingDrawer key={drawer === 'create' ? 'create' : drawer.id} binding={drawer === 'create' ? null : drawer} role={role} service={service} messages={messages} error={error} saving={saving} onClose={() => { setDrawer(null); setError(null); }} onSave={save} /> : null}
+      <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} loading={loading} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
+      {drawer !== null ? <RoleBindingDrawer key={drawer === 'create' ? 'create' : drawer.id} binding={drawer === 'create' ? null : drawer} role={role} service={service} messages={messages} locale={locale} error={error} saving={saving} onClose={() => { setDrawer(null); setError(null); }} onSave={save} /> : null}
       {removing !== null ? (
         <AccessibleDialog role="alertdialog" labelledBy={removeTitleId} describedBy={removeDescriptionId} busy={saving} initialFocusRef={cancelRemoveRef} onClose={() => setRemoving(null)}>
           <h2 id={removeTitleId}>{messages.removeMemberTitle}</h2>
@@ -157,11 +158,12 @@ export function RoleMembersPanel({ role, service, locale, onNotice }: RoleMember
   );
 }
 
-function RoleBindingDrawer({ binding, role, service, messages, error, saving, onClose, onSave }: {
+function RoleBindingDrawer({ binding, role, service, messages, locale, error, saving, onClose, onSave }: {
   readonly binding: IamRoleBinding | null;
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly messages: RolesMessages;
+  readonly locale: IamLocale;
   readonly error: unknown;
   readonly saving: boolean;
   readonly onClose: () => void;
@@ -250,7 +252,7 @@ function RoleBindingDrawer({ binding, role, service, messages, error, saving, on
               <div className="ea-role-member-picker">
                 {membersLoading ? <TableState title={messages.loadingMembers} loading /> : membersFailed ? <TableState title={messages.membersLoadFailed} action={<button className="ea-button" type="button" onClick={() => void loadMembers()}>{messages.retry}</button>} /> : memberResult?.items.length ? memberResult.items.map((member) => <label className="ea-role-member-picker-row" key={member.membershipId}><input type="radio" name="role-member" value={member.membershipId} checked={memberId === member.membershipId} onChange={() => selectMember(member)} /><MemberIdentity name={member.displayName} subtitle={`${member.username} · ${member.email ?? '—'}`} /><span className="ea-muted">{member.organizationId}</span></label>) : <TableState title={messages.noMemberResults} />}
               </div>
-              <MemberPagination page={memberPage} total={memberResult?.total ?? 0} loading={membersLoading} messages={messages} onPage={setMemberPage} />
+              <MemberPagination page={memberPage} total={memberResult?.total ?? 0} loading={membersLoading} messages={messages} locale={locale} onPage={setMemberPage} />
             </fieldset>
             <div className="ea-role-binding-form">
               <label className="ea-form-field"><span>{messages.scopeKind}</span><select value={scopeKind} onChange={(event) => { const kind = event.target.value as IamRoleBindingScopeKind; setScopeKind(kind); if (kind === 'tenant') setScopeId('0'); }}><option value="tenant">{messages.tenantScope}</option><option value="organization">{messages.organizationScope}</option><option value="department">{messages.departmentScope}</option></select></label>
@@ -270,22 +272,23 @@ function RoleBindingDrawer({ binding, role, service, messages, error, saving, on
 
 type RoleBindingValidation = 'selectMember' | 'requiredScope' | 'invalidEffectiveWindow';
 
-function Pagination({ page, pageSize, total, loading, messages, onPage, onPageSize }: {
+function Pagination({ page, pageSize, total, loading, messages, locale, onPage, onPageSize }: {
   readonly page: number;
   readonly pageSize: number;
   readonly total: number;
   readonly loading: boolean;
   readonly messages: RolesMessages;
+  readonly locale: IamLocale;
   readonly onPage: (page: number) => void;
   readonly onPageSize?: (size: number) => void;
 }) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  return <div className="ea-pagination"><div className="ea-pagination-summary"><span>{format(messages.totalMembers, { count: total })}</span>{onPageSize ? <label className="ea-page-size-field"><span>{messages.pageSize}</span><select value={pageSize} disabled={loading} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}</select></label> : null}</div><div className="ea-pagination-controls"><button className="ea-button" type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>{messages.previous}</button><span>{page} / {pageCount}</span><button className="ea-button" type="button" disabled={loading || page >= pageCount} onClick={() => onPage(page + 1)}>{messages.next}</button></div></div>;
+  return <div className="ea-pagination"><div className="ea-pagination-summary"><span>{format(messages.totalMembers, { count: formatRoleNumber(locale, total) })}</span>{onPageSize ? <label className="ea-page-size-field"><span>{messages.pageSize}</span><select value={pageSize} disabled={loading} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{formatRoleNumber(locale, size)}</option>)}</select></label> : null}</div><div className="ea-pagination-controls"><button className="ea-button" type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>{messages.previous}</button><span>{formatRoleNumber(locale, page)} / {formatRoleNumber(locale, pageCount)}</span><button className="ea-button" type="button" disabled={loading || page >= pageCount} onClick={() => onPage(page + 1)}>{messages.next}</button></div></div>;
 }
 
-function MemberPagination({ page, total, loading, messages, onPage }: { readonly page: number; readonly total: number; readonly loading: boolean; readonly messages: RolesMessages; readonly onPage: (page: number) => void }) {
+function MemberPagination({ page, total, loading, messages, locale, onPage }: { readonly page: number; readonly total: number; readonly loading: boolean; readonly messages: RolesMessages; readonly locale: IamLocale; readonly onPage: (page: number) => void }) {
   const pageCount = Math.max(1, Math.ceil(total / 8));
-  return <div className="ea-pagination is-compact"><span>{format(messages.totalMembers, { count: total })}</span><div className="ea-pagination-controls"><button className="ea-button" type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>{messages.previous}</button><span>{page} / {pageCount}</span><button className="ea-button" type="button" disabled={loading || page >= pageCount} onClick={() => onPage(page + 1)}>{messages.next}</button></div></div>;
+  return <div className="ea-pagination is-compact"><span>{format(messages.totalMembers, { count: formatRoleNumber(locale, total) })}</span><div className="ea-pagination-controls"><button className="ea-button" type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>{messages.previous}</button><span>{formatRoleNumber(locale, page)} / {formatRoleNumber(locale, pageCount)}</span><button className="ea-button" type="button" disabled={loading || page >= pageCount} onClick={() => onPage(page + 1)}>{messages.next}</button></div></div>;
 }
 
 function MemberIdentity({ name, subtitle }: { readonly name: string; readonly subtitle: string }) {
@@ -296,8 +299,14 @@ function ScopeLabel({ binding, messages }: { readonly binding: IamRoleBinding; r
   return <div className="ea-role-member-scope"><span>{scopeKindLabel(binding.scopeKind, messages)}</span><small>{binding.scopeId}</small></div>;
 }
 
-function EffectiveWindow({ binding }: { readonly binding: IamRoleBinding }) {
-  return <div className="ea-role-member-scope"><span>{binding.effectiveFrom?.slice(0, 10) ?? '—'}</span><small>{binding.effectiveTo?.slice(0, 10) ?? '—'}</small></div>;
+function EffectiveWindow({ binding, locale }: { readonly binding: IamRoleBinding; readonly locale: IamLocale }) {
+  return <div className="ea-role-member-scope"><span>{formatEffectiveDate(binding.effectiveFrom, locale)}</span><small>{formatEffectiveDate(binding.effectiveTo, locale)}</small></div>;
+}
+
+function formatEffectiveDate(value: string | null | undefined, locale: IamLocale): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date) : '—';
 }
 
 function TableState({ title, description, loading = false, action }: { readonly title: string; readonly description?: string; readonly loading?: boolean; readonly action?: ReactNode }) {

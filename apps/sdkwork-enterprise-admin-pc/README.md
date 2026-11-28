@@ -50,7 +50,7 @@ Per-component settings live in `config/components/<id>.json`. Browser runtime va
 - `VITE_SDKWORK_DEPLOYMENT_PROFILE` — deployment profile.
 - `VITE_SDKWORK_ENVIRONMENT` — runtime environment.
 
-When the API base URL is absent, the shell remains usable and Drive upload is shown as not configured.
+Browser development serves both SDK base URLs as same-origin `/`; Vite forwards `/app/v3/api` and `/backend/v3/api` to the selected local or production upstream. Builds keep the deploy-time browser runtime document.
 
 ## Commands
 
@@ -58,6 +58,8 @@ When the API base URL is absent, the shell remains usable and Drive upload is sh
 pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck
 pnpm --dir apps/sdkwork-enterprise-admin-pc build
 pnpm dev        # from the repository root
+pnpm dev:cloud  # cloud.development through the local platform gateway
+pnpm prod       # cloud.production through same-origin fan-out to api.birdcoder.com
 pnpm check
 pnpm test
 ```

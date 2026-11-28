@@ -18,8 +18,8 @@ import {
   useConsoleLocale,
   useConsoleThemeContext,
   type ConsoleLocale,
-  type EnterpriseAdminAccount,
-} from '@sdkwork/enterprise-admin-pc-shell';
+} from '@sdkwork/enterprise-admin-pc-shell/providers';
+import type { EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
 import { authEnUs } from '../i18n/en-US/enterprise/app/auth';
 import { authZhCn } from '../i18n/zh-CN/enterprise/app/auth';
 
@@ -276,11 +276,11 @@ function resolveAvatarUrl(avatar: SdkworkAuthUser['avatar']): string | undefined
   }
 }
 
-function AuthHeader({ badge, className, description, style, title }: SdkworkAuthHeaderSlotProps) {
+function AuthHeader({ badge, className, description, title }: SdkworkAuthHeaderSlotProps) {
   const { locale } = useConsoleLocale();
   const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
   return (
-    <header className={mergeSdkworkAuthClassNames('ea-auth-header', className)} style={style}>
+    <header className={mergeSdkworkAuthClassNames('ea-auth-header', className)}>
       <div className="ea-auth-brand-row">
         <div className="ea-auth-brand">
           <span className="ea-auth-brand-mark" aria-hidden="true"><ServerCog size={18} /></span>

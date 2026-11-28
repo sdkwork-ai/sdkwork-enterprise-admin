@@ -8,6 +8,7 @@
     "dev": "pnpm --dir ../.. dev",
     "dev:standalone": "pnpm --dir ../.. dev:standalone",
     "dev:cloud": "pnpm --dir ../.. dev:cloud",
+    "prod": "pnpm --dir ../.. prod",
     "stop": "pnpm --dir ../.. stop",
     "build": "pnpm build:prod",
     "build:dev": "node ../../../sdkwork-specs/tools/build-browser-client.mjs --app-root . --environment dev",

@@ -96,7 +96,8 @@
   "contracts": {
     "layerRole": "frontend-shell",
     "publicExports": [
-      "."
+      ".",
+      "./providers"
     ],
     "providedPorts": [
       {

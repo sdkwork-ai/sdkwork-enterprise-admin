@@ -4,10 +4,10 @@ import {
   type EnterpriseAdminIamService,
   type IamRole,
 } from '../services/enterpriseAdminIamService.ts';
-import { localizedText, rolesMessagesFor, type IamLocale, type RolesMessages } from '../i18n.ts';
+import { localizedText, rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
 import { RoleListPanel } from './RoleListPanel.tsx';
 import { RoleWorkspace, type RoleWorkspaceTab } from './RoleWorkspace.tsx';
-import { toErrorMessage } from './RolePanelPrimitives.tsx';
+import { formatRoleMessage, toErrorMessage } from './RolePanelPrimitives.tsx';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 
 export interface RolesPageProps {
@@ -27,10 +27,10 @@ export function RolesPage({ service, locale }: RolesPageProps) {
   const [selectedRole, setSelectedRole] = useState<IamRole | null>(null);
   const [activeTab, setActiveTab] = useState<RoleWorkspaceTab>('members');
   const [revision, setRevision] = useState(0);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<RoleNotice | null>(null);
   const [drawer, setDrawer] = useState<DrawerState>(null);
-  const [drawerError, setDrawerError] = useState('');
+  const [drawerError, setDrawerError] = useState<unknown>(null);
   const [deleteRole, setDeleteRole] = useState<IamRole | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deleteTitleId = useId();
@@ -47,7 +47,7 @@ export function RolesPage({ service, locale }: RolesPageProps) {
   }, []);
 
   const openDrawer = (next: DrawerState): void => {
-    setDrawerError('');
+    setDrawerError(null);
     setDrawer(next);
   };
   const openPermissions = useCallback((role: IamRole): void => {
@@ -59,17 +59,17 @@ export function RolesPage({ service, locale }: RolesPageProps) {
   const confirmDelete = async (): Promise<void> => {
     if (deleteRole === null) return;
     setDeleting(true);
-    setError('');
+    setError(null);
     try {
       await service.deleteRole(deleteRole.id);
       setDeleteRole(null);
       setSelectedRole((current) => current?.id === deleteRole.id ? null : current);
       setSelectedRoleId((current) => current === deleteRole.id ? null : current);
-      setNotice(messages.deleted);
+      setNotice({ key: 'deleted' });
       setRevision((value) => value + 1);
     } catch (reason) {
       setDeleteRole(null);
-      setError(toErrorMessage(reason, messages));
+      setError(reason);
     } finally {
       setDeleting(false);
     }
@@ -81,26 +81,26 @@ export function RolesPage({ service, locale }: RolesPageProps) {
         <div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.title}</h2><p>{messages.description}</p></div>
         <div className="ea-page-actions"><button className="ea-button is-primary" type="button" onClick={() => openDrawer({ type: 'create' })}>+ {messages.create}</button></div>
       </section>
-      {error ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{error}</p><button className="ea-text-button" type="button" onClick={() => setError('')}>{messages.close}</button></div> : null}
-      {notice ? <div className="ea-message is-success" role="status"><strong>{messages.success}</strong><p>{notice}</p><button className="ea-text-button" type="button" onClick={() => setNotice('')}>{messages.close}</button></div> : null}
+      {error !== null ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{toErrorMessage(error, messages)}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
+      {notice !== null ? <div className="ea-message is-success" role="status"><strong>{messages.success}</strong><p>{formatRoleMessage(messages[notice.key], Object.fromEntries(Object.entries(notice.values ?? {}).map(([key, value]) => [key, typeof value === 'number' ? new Intl.NumberFormat(locale).format(value) : value])))}</p><button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
 
       <div className="ea-roles-layout">
-        <RoleListPanel service={service} messages={messages} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} revision={revision} />
+        <RoleListPanel service={service} messages={messages} locale={locale} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} revision={revision} />
         {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} activeTab={activeTab} onTabChange={setActiveTab} onNotice={setNotice} />
           : <section className="ea-panel ea-role-members-panel" aria-label={messages.roleConfiguration}><div className="ea-table-state ea-role-list-state"><strong>{messages.noSelectedRole}</strong><p>{messages.noSelectedRoleHint}</p></div></section>}
       </div>
 
       {drawer?.type === 'create' || drawer?.type === 'edit' ? <RoleFormDrawer role={drawer.type === 'edit' ? drawer.role : null} messages={messages} error={drawerError} onClose={() => setDrawer(null)} onSave={async (command) => {
-        setDrawerError('');
+        setDrawerError(null);
         try {
           if (drawer.type === 'edit') await service.updateRole(drawer.role.id, command);
           else await service.createRole({ code: command.code ?? '', name: command.name ?? '' });
           const created = drawer.type === 'create';
           setDrawer(null);
-          setNotice(created ? messages.created : messages.updated);
+          setNotice({ key: created ? 'created' : 'updated' });
           setRevision((value) => value + 1);
         } catch (reason) {
-          setDrawerError(toErrorMessage(reason, messages));
+          setDrawerError(reason);
         }
       }} /> : null}
 
@@ -124,21 +124,21 @@ export function RolesPage({ service, locale }: RolesPageProps) {
 function RoleFormDrawer({ role, messages, error, onClose, onSave }: {
   readonly role: IamRole | null;
   readonly messages: RolesMessages;
-  readonly error: string;
+  readonly error: unknown;
   readonly onClose: () => void;
   readonly onSave: (command: { readonly code?: string; readonly name?: string; readonly status?: 'active' | 'disabled' }) => Promise<void>;
 }) {
   const [code, setCode] = useState(role?.code ?? '');
   const [name, setName] = useState(role?.name ?? '');
   const [status, setStatus] = useState<'active' | 'disabled'>(role?.status === 'disabled' ? 'disabled' : 'active');
-  const [validation, setValidation] = useState('');
+  const [validation, setValidation] = useState<'required' | null>(null);
   const [busy, setBusy] = useState(false);
   const titleId = useId();
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    if (code.trim().length === 0 || name.trim().length === 0) { setValidation(messages.required); return; }
-    setValidation('');
+    if (code.trim().length === 0 || name.trim().length === 0) { setValidation('required'); return; }
+    setValidation(null);
     setBusy(true);
     try { await onSave({ code: code.trim(), name: name.trim(), ...(role !== null ? { status } : {}) }); }
     finally { setBusy(false); }
@@ -148,7 +148,7 @@ function RoleFormDrawer({ role, messages, error, onClose, onSave }: {
       <header className="ea-drawer-header"><div><h2 id={titleId}>{role === null ? messages.createTitle : messages.editTitle}</h2><p>{role === null ? messages.createHint : messages.editHint}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button></header>
       <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
         <div className="ea-drawer-body">
-          {validation || error ? <div className="ea-message is-error" role="alert">{validation || error}</div> : null}
+          {validation !== null || error !== null ? <div className="ea-message is-error" role="alert">{validation !== null ? messages.required : toErrorMessage(error, messages)}</div> : null}
           <label className="ea-form-field"><span>{messages.roleName}</span><input ref={nameInputRef} value={name} onChange={(event) => setName(event.target.value)} required /></label>
           <label className="ea-form-field"><span>{messages.roleCode}</span><input value={code} onChange={(event) => setCode(event.target.value)} required /></label>
           {role !== null ? <label className="ea-form-field"><span>{messages.status}</span><select value={status} onChange={(event) => setStatus(event.target.value === 'disabled' ? 'disabled' : 'active')}><option value="active">{messages.active}</option><option value="disabled">{messages.disabled}</option></select></label> : null}

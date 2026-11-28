@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamRole } from '../services/enterpriseAdminIamService.ts';
-import type { RolesMessages } from '../i18n.ts';
-import { formatRoleMessage, Pagination, RoleIdentity, TableState } from './RolePanelPrimitives.tsx';
+import type { IamLocale, RolesMessages } from '../i18n.ts';
+import { formatRoleMessage, formatRoleNumber, Pagination, RoleIdentity, TableState } from './RolePanelPrimitives.tsx';
 
 export interface RoleListPanelProps {
   readonly service: EnterpriseAdminIamService;
   readonly messages: RolesMessages;
+  readonly locale: IamLocale;
   readonly selectedRoleId: string | null;
   readonly onSelectRole: (role: IamRole) => void;
   readonly onSelectionChange: (role: IamRole | null) => void;
@@ -16,7 +17,7 @@ export interface RoleListPanelProps {
   readonly revision?: number;
 }
 
-export function RoleListPanel({ service, messages, selectedRoleId, onSelectRole, onSelectionChange, onPermissions, onDetails, onEdit, onDelete, revision = 0 }: RoleListPanelProps) {
+export function RoleListPanel({ service, messages, locale, selectedRoleId, onSelectRole, onSelectionChange, onPermissions, onDetails, onEdit, onDelete, revision = 0 }: RoleListPanelProps) {
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
@@ -62,7 +63,7 @@ export function RoleListPanel({ service, messages, selectedRoleId, onSelectRole,
   return (
     <section className="ea-panel ea-table-panel ea-role-list-panel" aria-label={messages.title}>
       <header className="ea-role-list-header">
-        <div className="ea-role-list-heading"><h3>{messages.title}</h3><p>{formatRoleMessage(messages.totalRoles, { count: result?.total ?? 0 })}</p></div>
+        <div className="ea-role-list-heading"><h3>{messages.title}</h3><p>{formatRoleMessage(messages.totalRoles, { count: formatRoleNumber(locale, result?.total ?? 0) })}</p></div>
         <label className="ea-search-field ea-role-list-search">
           <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />
           {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}
@@ -85,7 +86,7 @@ export function RoleListPanel({ service, messages, selectedRoleId, onSelectRole,
               </div>
             )) : <TableState title={debouncedKeyword.length > 0 ? messages.noResults : messages.noRoles} description={debouncedKeyword.length > 0 ? messages.noResultsHint : messages.noRolesHint} action={debouncedKeyword.length > 0 ? <button className="ea-button" type="button" onClick={() => setKeyword('')}>{messages.resetFilters}</button> : undefined} />}
       </div>
-      <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} loading={loading} messages={messages} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
+      <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} loading={loading} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
     </section>
   );
 }

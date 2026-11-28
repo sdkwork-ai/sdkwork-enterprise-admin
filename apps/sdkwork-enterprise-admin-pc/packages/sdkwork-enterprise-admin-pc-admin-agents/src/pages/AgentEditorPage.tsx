@@ -312,7 +312,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, onBack }
             <section className="ea-panel ea-agents-config-section">
               <header><h3>{messages.modelSection}</h3></header>
               <label className="ea-form-field"><span>{messages.model}</span><input value={config.model} placeholder={messages.modelPlaceholder} onChange={(event) => updateConfig('model', event.target.value)} /></label>
-              <label className="ea-form-field"><span>{messages.temperature} <output>{config.temperature.toFixed(1)}</output></span><input type="range" min="0" max="2" step="0.1" value={config.temperature} onChange={(event) => updateConfig('temperature', Number(event.target.value))} /><small>{messages.temperatureHint}</small></label>
+              <label className="ea-form-field"><span>{messages.temperature} <output>{new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(config.temperature)}</output></span><input type="range" min="0" max="2" step="0.1" value={config.temperature} onChange={(event) => updateConfig('temperature', Number(event.target.value))} /><small>{messages.temperatureHint}</small></label>
               <label className="ea-form-field"><span>{messages.visibility}</span><select value={config.visibility} onChange={(event) => { const value = visibilityValue(event.target.value); if (value !== null) updateConfig('visibility', value); }}>{visibilityOptions(messages).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
             </section>
             <section className="ea-panel ea-agents-config-section">

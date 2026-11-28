@@ -34,7 +34,7 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
   const searchRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useDialogFocus(true, onClose, searchRef);
   const [departments, setDepartments] = useState<readonly OrganizationDepartment[]>([]);
-  const [departmentError, setDepartmentError] = useState('');
+  const [departmentError, setDepartmentError] = useState(false);
   const [departmentId, setDepartmentId] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
   const debouncedKeyword = useDebouncedValue(keyword.trim());
@@ -42,7 +42,7 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
   const [members, setMembers] = useState<readonly OrganizationMember[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState(false);
   const [revision, setRevision] = useState(0);
   const revisionRef = useRef(0);
   const [reason, setReason] = useState('');
@@ -52,26 +52,26 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
 
   useEffect(() => {
     let current = true;
-    setDepartmentError('');
-    void organizationPort.listDepartments().then((next) => { if (current) setDepartments(next); }).catch(() => { if (current) setDepartmentError(messages.membersLoadFailed); });
+    setDepartmentError(false);
+    void organizationPort.listDepartments().then((next) => { if (current) setDepartments(next); }).catch(() => { if (current) setDepartmentError(true); });
     return () => { current = false; };
-  }, [messages, organizationPort]);
+  }, [organizationPort]);
 
   useEffect(() => {
     let current = true;
     const request = ++revisionRef.current;
     setLoading(true);
-    setLoadError('');
+    setLoadError(false);
     void organizationPort.listMembers({
       departmentId, includeDescendants: true, keyword: debouncedKeyword, status: 'all', page, pageSize: PAGE_SIZE,
     }).then((next) => {
       if (!current || request !== revisionRef.current) return;
       setMembers(next.items); setTotal(next.total);
     }).catch(() => {
-      if (current && request === revisionRef.current) { setMembers([]); setTotal(0); setLoadError(messages.membersLoadFailed); }
+      if (current && request === revisionRef.current) { setMembers([]); setTotal(0); setLoadError(true); }
     }).finally(() => { if (current && request === revisionRef.current) setLoading(false); });
     return () => { current = false; };
-  }, [debouncedKeyword, departmentId, messages, organizationPort, page, revision]);
+  }, [debouncedKeyword, departmentId, organizationPort, page, revision]);
 
   const selectDepartment = (departmentId: string | null): void => {
     setDepartmentId(departmentId);
@@ -104,7 +104,7 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
             <div className="ea-seat-picker-columns">
               <section className="ea-seat-department-tree" aria-label={messages.policyDepartment}>
                 <h3>{messages.department}</h3>
-                {departmentError ? <p role="alert">{departmentError}</p> : <div className="ea-seat-tree-list"><DepartmentButton department={null} label={messages.allMembers} selected={departmentId === null} onSelect={selectDepartment} />{tree.map((node) => <DepartmentNode key={node.department.id} node={node} depth={0} selectedId={departmentId} onSelect={selectDepartment} />)}</div>}
+                {departmentError ? <p role="alert">{messages.membersLoadFailed}</p> : <div className="ea-seat-tree-list"><DepartmentButton department={null} label={messages.allMembers} selected={departmentId === null} onSelect={selectDepartment} />{tree.map((node) => <DepartmentNode key={node.department.id} node={node} depth={0} selectedId={departmentId} onSelect={selectDepartment} />)}</div>}
               </section>
               <section className="ea-seat-candidate-list" aria-label={messages.membersTab}>
                 <div className="ea-seat-candidate-heading"><span>{formatSeatMessage(messages.total, { total })}</span>{selected.size > 0 ? <button className="ea-text-button" type="button" disabled={busy} onClick={() => setSelected(new Map())}>{messages.clear}</button> : null}</div>

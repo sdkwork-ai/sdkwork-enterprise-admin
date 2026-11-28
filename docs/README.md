@@ -7,6 +7,7 @@ Canon documentation for `sdkwork-enterprise-admin`.
 - [Product PRD](product/prd/PRD.md)
 - [Technical architecture](architecture/tech/TECH_ARCHITECTURE.md)
 - [Component integration](components/README.md)
+- [Browser access contract](browser-access-contract.md)
 - [Documentation index](INDEX.yaml)
 
 ## Layout

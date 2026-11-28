@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "description": "SDKWork enterprise administration console.",
+  "dependencies": {
+    "@sdkwork/app-topology": "workspace:*",
+    "@sdkwork/iam-application-bootstrap": "workspace:*",
+    "@sdkwork/iam-credential-entry": "workspace:*"
+  },
   "license": "AGPL-3.0-or-later",
   "engines": {
     "node": ">=22"
@@ -12,6 +17,7 @@
     "dev": "pnpm dev:standalone",
     "dev:standalone": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --deployment-profile standalone --environment development",
     "dev:cloud": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --deployment-profile cloud --environment development",
+    "prod": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --deployment-profile cloud --environment production",
     "dev:browser": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --database postgres --deployment-profile standalone --environment development",
     "dev:browser:cloud": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --deployment-profile cloud --environment development",
     "dev:mini-program:standalone": "node scripts/sdkwork-command.mjs dev --architecture mini-program --runtime-target mini-program --deployment-profile standalone --environment development",

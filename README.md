@@ -33,6 +33,8 @@ Application roots:
 ```bash
 pnpm install
 pnpm dev        # start selected browser/tablet development servers
+pnpm dev:cloud  # use the local platform gateway for cloud.development
+pnpm prod       # run the PC dev surface against https://api.birdcoder.com
 pnpm check      # typecheck and SDKWork standards checks
 pnpm test       # local contract tests
 pnpm build      # browser/tablet artifacts under apps/*/dist/standalone/prod
@@ -54,6 +56,8 @@ pnpm build:flutter-android:prod
 `pnpm verify` runs standards and type checks, local tests, PC/H5/mini-program production builds, and Flutter analysis/tests. The Flutter root is source-only: native `build:flutter-*` commands fail explicitly until Android/iOS runners and signed release artifacts are delivered.
 
 Browser development and production builds require this installation's deploy application id in `SDKWORK_DEPLOY_APPLICATION_ID` or a surface-scoped `SDKWORK_DEPLOY_APPLICATION_ID_<SURFACE>` variable. Committed `__SDKWORK_DEPLOY_APPLICATION_ID__` tokens are source placeholders, not runnable credentials; materialization and browser bootstrap fail closed until the real anchor is supplied.
+
+`pnpm prod` is a local development surface for `cloud.production`, not a deployment command. It requires a provisioned production access credential from a private secret source, validates it with the real application anchor, checks `https://api.birdcoder.com/healthz`, and then fans same-origin browser API requests to that production API through Vite. See [Browser access contract](docs/browser-access-contract.md) for credential placement, ports, and fail-closed behavior.
 
 The generated project expects the canonical SDKWork workspace layout:
 

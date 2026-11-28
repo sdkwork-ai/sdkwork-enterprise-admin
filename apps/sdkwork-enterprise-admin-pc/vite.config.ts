@@ -46,20 +46,43 @@ function readBrowserBackendRuntimeSource(profileId: string): string {
   return value.VITE_SDKWORK_BACKEND_API_BASE_URL;
 }
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), ['SDKWORK_', 'VITE_']);
-  const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, { ...process.env, ...env });
+export default defineConfig(({ command, mode }) => {
+  const env = { ...loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), ['SDKWORK_', 'VITE_']), ...process.env };
+  const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, env);
   const deploymentApplicationId = env.SDKWORK_DEPLOY_APPLICATION_ID?.trim();
-  const apiBaseUrl = process.env.SDKWORK_DEV_API_BASE_URL_OVERRIDE
-    ?? readBrowserRuntimeSource(profileId);
-  const backendApiBaseUrl = process.env.SDKWORK_DEV_BACKEND_API_BASE_URL_OVERRIDE
-    ?? readBrowserBackendRuntimeSource(profileId);
+  const productionDev = command === 'serve'
+    && deploymentProfile === 'cloud'
+    && environment === 'production';
+  const developmentDev = command === 'serve' && environment === 'development';
+  const sameOriginDev = productionDev || developmentDev;
+  const apiBaseUrl = sameOriginDev
+    ? '/'
+    : readBrowserRuntimeSource(profileId);
+  const backendApiBaseUrl = sameOriginDev
+    ? '/'
+    : readBrowserBackendRuntimeSource(profileId);
   const port = Number(process.env.SDKWORK_DEV_PORT ?? '4173');
-  const proxyTarget = process.env.SDKWORK_DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8080';
-  const developmentProxy = deploymentProfile === 'standalone' && environment === 'development'
+  const proxyTarget = productionDev
+    ? env.SDKWORK_DEV_API_PROXY_TARGET
+    : deploymentProfile === 'standalone'
+      ? env.SDKWORK_DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8080'
+      : env.SDKWORK_LOCAL_PLATFORM_API_GATEWAY_HTTP_URL ?? 'http://127.0.0.1:3900';
+  if (productionDev && !proxyTarget) {
+    throw new Error('SDKWORK_DEV_API_PROXY_TARGET is required for the cloud.production development surface.');
+  }
+  if (typeof proxyTarget !== 'string' || proxyTarget.length === 0) {
+    throw new Error('A non-empty SDKWork development API proxy target is required.');
+  }
+  const proxyOptions = {
+    target: proxyTarget,
+    changeOrigin: deploymentProfile === 'cloud',
+    secure: true,
+    ws: false,
+  };
+  const devProxy = sameOriginDev
     ? {
-        '/app/v3/api': { target: proxyTarget, changeOrigin: false },
-        '/backend/v3/api': { target: proxyTarget, changeOrigin: false },
+        '/app/v3/api': proxyOptions,
+        '/backend/v3/api': proxyOptions,
       }
     : undefined;
 
@@ -81,19 +104,22 @@ export default defineConfig(({ mode }) => {
       dedupe: ['react', 'react-dom', '@sdkwork/sdk-common', '@sdkwork/utils'],
     },
     optimizeDeps: {
-      exclude: [
+      include: [
+        '@sdkwork/agents-backend-sdk',
         '@sdkwork/appbase-pc-react',
         '@sdkwork/auth-pc-react',
         '@sdkwork/auth-runtime-pc-react',
         '@sdkwork/core-pc-react',
         '@sdkwork/drive-app-sdk',
+        '@sdkwork/enterprise-admin-backend-sdk',
         '@sdkwork/iam-app-sdk',
-        '@sdkwork/iam-credential-entry',
+        '@sdkwork/iam-backend-sdk',
         '@sdkwork/i18n-pc-react',
         '@sdkwork/sdk-common',
         '@sdkwork/ui-pc-react',
         '@sdkwork/utils',
       ],
+      exclude: ['@sdkwork/iam-credential-entry'],
     },
     define: {
       'import.meta.env.VITE_SDKWORK_DEPLOYMENT_PROFILE': JSON.stringify(deploymentProfile),
@@ -107,7 +133,7 @@ export default defineConfig(({ mode }) => {
       host: '127.0.0.1',
       port,
       strictPort: true,
-      ...(developmentProxy === undefined ? {} : { proxy: developmentProxy }),
+      ...(devProxy === undefined ? {} : { proxy: devProxy }),
     },
     preview: {
       host: '127.0.0.1',

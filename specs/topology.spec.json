@@ -105,9 +105,46 @@
         ]
       },
       "cloud.production": {
-        "processes": [],
+        "processes": [
+          {
+            "id": "enterprise-admin-browser",
+            "role": "client",
+            "applicationRoot": "apps/sdkwork-enterprise-admin-pc",
+            "bindEnv": "SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_INGRESS_BIND",
+            "runtimeTargets": [
+              "browser"
+            ],
+            "clientArchitectures": [
+              "pc-web"
+            ],
+            "required": true
+          }
+        ],
         "healthSurfaces": [
           "platform.api-gateway"
+        ],
+        "browserDeliveries": [
+          {
+            "id": "enterprise-admin-pc-web",
+            "applicationRoot": "apps/sdkwork-enterprise-admin-pc",
+            "clientArchitectures": [
+              "pc-web"
+            ],
+            "originMode": "same-origin",
+            "deliveryMode": "dev-server-proxy",
+            "clientProcessId": "enterprise-admin-browser",
+            "apiSurfaceId": "platform.api-gateway",
+            "preserveCanonicalPaths": true,
+            "renderers": {
+              "pc-web": {
+                "applicationRoot": "apps/sdkwork-enterprise-admin-pc",
+                "script": "prod",
+                "defaultPort": 4173,
+                "portEnv": "SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT",
+                "env": {}
+              }
+            }
+          }
         ]
       }
     }
