@@ -785,52 +785,6 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-existing-member-row > .ea-member-identity { flex: 1; }
 .ea-existing-member-row > .ea-muted { font-size: 10px; }
 
-@media (max-width: 1100px) {
-  .ea-org-layout { grid-template-columns: 270px minmax(0, 1fr); }
-  .ea-org-members-header { align-items: flex-start; flex-direction: column; gap: 10px; }
-  .ea-roles-layout { grid-template-columns: 280px minmax(0, 1fr); }
-  .ea-role-members-header { align-items: flex-start; flex-direction: column; gap: 10px; }
-  .ea-role-workspace-header { align-items: flex-start; flex-direction: column; gap: 8px; }
-  .ea-role-tabs { width: 100%; min-height: 42px; }
-  .ea-role-tabs button { flex: 1; }
-  .ea-role-list-actions { opacity: 1; }
-}
-
-@media (max-width: 920px) {
-  .ea-app:has(.ea-org-page) { height: auto; min-height: 100vh; grid-template-rows: var(--ea-header-height) auto; overflow: visible; }
-  .ea-app:has(.ea-org-page) .ea-workspace { height: auto; min-height: calc(100vh - var(--ea-header-height)); overflow: visible; }
-  .ea-app:has(.ea-org-page) .ea-content { height: auto; overflow: visible; }
-  .ea-org-page { height: auto; }
-  .ea-org-layout, .ea-roles-layout { flex: none; grid-template-columns: 1fr; }
-  .ea-role-list-panel { height: 380px; }
-  .ea-role-members-panel { height: min(720px, calc(100dvh - 32px)); min-height: 520px; }
-  .ea-role-workspace { height: min(780px, calc(100dvh - 32px)); min-height: 560px; }
-  .ea-org-tree-panel { position: static; height: auto; max-height: 420px; }
-  .ea-org-tree { min-height: 140px; }
-  .ea-org-members-panel { height: min(720px, calc(100dvh - 32px)); min-height: 480px; }
-  .ea-org-members-header { align-items: flex-end; flex-direction: row; }
-}
-
-@media (max-width: 720px) {
-  .ea-org-layout, .ea-roles-layout { gap: 14px; }
-  .ea-role-list-panel { height: 340px; }
-  .ea-role-members-header .ea-page-actions { width: 100%; }
-  .ea-role-members-header .ea-button { flex: 1; }
-  .ea-resource-footer { align-items: flex-start; flex-direction: column; }
-  .ea-resource-footer > div { width: 100%; }
-  .ea-resource-footer .ea-button { flex: 1; }
-  .ea-role-binding-form { grid-template-columns: 1fr; }
-  .ea-org-tree-panel { max-height: 380px; }
-  .ea-org-tree-actions { opacity: 1; }
-  .ea-org-members-header { align-items: flex-start; flex-direction: column; gap: 12px; padding: 14px; }
-  .ea-org-members-header .ea-page-actions { width: 100%; }
-  .ea-org-members-header .ea-button { flex: 1; }
-  .ea-org-include-toggle { width: 100%; }
-  .ea-form-grid { grid-template-columns: 1fr; }
-  .ea-existing-member-row { align-items: flex-start; flex-wrap: wrap; }
-  .ea-existing-member-row > .ea-muted { width: 100%; padding-left: 26px; }
-}
-
 .ea-roles-layout { display: grid; min-height: 0; flex: 1; grid-template-columns: 320px minmax(0, 1fr); align-items: stretch; gap: 18px; }
 .ea-role-list-panel, .ea-role-workspace { display: flex; height: 100%; min-height: 0; flex-direction: column; padding: 0; overflow: hidden; }
 .ea-role-workspace-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 10px 14px; border-bottom: 1px solid var(--ea-line); }
@@ -975,6 +929,52 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
   .ea-confirm-dialog .ea-drawer-footer { margin: 20px -20px -20px; }
   .ea-role-description { max-width: 220px; }
   .ea-detail-list > div { grid-template-columns: 90px minmax(0, 1fr); gap: 10px; }
+}
+
+@media (max-width: 1100px) {
+  .ea-org-layout { grid-template-columns: 270px minmax(0, 1fr); }
+  .ea-org-members-header { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .ea-roles-layout { grid-template-columns: 280px minmax(0, 1fr); }
+  .ea-role-members-header { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .ea-role-workspace-header { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .ea-role-tabs { width: 100%; min-height: 42px; }
+  .ea-role-tabs button { flex: 1; }
+  .ea-role-list-actions { opacity: 1; }
+}
+
+@media (max-width: 920px) {
+  .ea-app:has(.ea-org-page) { height: auto; min-height: 100vh; grid-template-rows: var(--ea-header-height) auto; overflow: visible; }
+  .ea-app:has(.ea-org-page) .ea-workspace { height: auto; min-height: calc(100vh - var(--ea-header-height)); overflow: visible; }
+  .ea-app:has(.ea-org-page) .ea-content { height: auto; overflow: visible; }
+  .ea-org-page { height: auto; }
+  .ea-org-layout, .ea-roles-layout { flex: none; grid-template-columns: 1fr; }
+  .ea-role-list-panel { height: 380px; }
+  .ea-role-members-panel { height: min(720px, calc(100dvh - 32px)); min-height: 520px; }
+  .ea-role-workspace { height: min(780px, calc(100dvh - 32px)); min-height: 560px; }
+  .ea-org-tree-panel { position: static; height: auto; max-height: 420px; }
+  .ea-org-tree { min-height: 140px; }
+  .ea-org-members-panel { height: min(720px, calc(100dvh - 32px)); min-height: 480px; }
+  .ea-org-members-header { align-items: flex-end; flex-direction: row; }
+}
+
+@media (max-width: 720px) {
+  .ea-org-layout, .ea-roles-layout { gap: 14px; }
+  .ea-role-list-panel { height: 340px; }
+  .ea-role-members-header .ea-page-actions { width: 100%; }
+  .ea-role-members-header .ea-button { flex: 1; }
+  .ea-resource-footer { align-items: flex-start; flex-direction: column; }
+  .ea-resource-footer > div { width: 100%; }
+  .ea-resource-footer .ea-button { flex: 1; }
+  .ea-role-binding-form { grid-template-columns: 1fr; }
+  .ea-org-tree-panel { max-height: 380px; }
+  .ea-org-tree-actions { opacity: 1; }
+  .ea-org-members-header { align-items: flex-start; flex-direction: column; gap: 12px; padding: 14px; }
+  .ea-org-members-header .ea-page-actions { width: 100%; }
+  .ea-org-members-header .ea-button { flex: 1; }
+  .ea-org-include-toggle { width: 100%; }
+  .ea-form-grid { grid-template-columns: 1fr; }
+  .ea-existing-member-row { align-items: flex-start; flex-wrap: wrap; }
+  .ea-existing-member-row > .ea-muted { width: 100%; padding-left: 26px; }
 }
 
 .ea-seat-order-panel { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; padding: 18px 20px; }

@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
 import {
   isStandardIamRole,
   type EnterpriseAdminIamService,
@@ -8,6 +8,7 @@ import { localizedText, rolesMessagesFor, type IamLocale, type RolesMessages } f
 import { RoleListPanel } from './RoleListPanel.tsx';
 import { RoleWorkspace, type RoleWorkspaceTab } from './RoleWorkspace.tsx';
 import { toErrorMessage } from './RolePanelPrimitives.tsx';
+import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 
 export interface RolesPageProps {
   readonly service: EnterpriseAdminIamService;
@@ -32,6 +33,9 @@ export function RolesPage({ service, locale }: RolesPageProps) {
   const [drawerError, setDrawerError] = useState('');
   const [deleteRole, setDeleteRole] = useState<IamRole | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const deleteTitleId = useId();
+  const deleteDescriptionId = useId();
+  const cancelDeleteRef = useRef<HTMLButtonElement | null>(null);
 
   const selectRole = useCallback((role: IamRole): void => {
     setSelectedRoleId(role.id);
@@ -102,7 +106,17 @@ export function RolesPage({ service, locale }: RolesPageProps) {
 
       {drawer?.type === 'details' ? <RoleDetailsDrawer role={drawer.role} locale={locale} messages={messages} onClose={() => setDrawer(null)} onEdit={() => openDrawer({ type: 'edit', role: drawer.role })} onPermissions={() => openPermissions(drawer.role)} /> : null}
 
-      {deleteRole !== null ? <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deleting) setDeleteRole(null); }}><section className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ea-delete-role-title"><h2 id="ea-delete-role-title">{messages.deleteTitle}</h2><p>{deleteRole.name} · {deleteRole.code}</p><p>{messages.deleteHint}</p><div className="ea-drawer-footer"><button className="ea-button" type="button" disabled={deleting} onClick={() => setDeleteRole(null)}>{messages.cancel}</button><button className="ea-button is-danger" type="button" disabled={deleting} onClick={() => void confirmDelete()}>{deleting ? messages.deleting : messages.confirmDelete}</button></div></section></div> : null}
+      {deleteRole !== null ? (
+        <AccessibleDialog role="alertdialog" labelledBy={deleteTitleId} describedBy={deleteDescriptionId} busy={deleting} initialFocusRef={cancelDeleteRef} onClose={() => setDeleteRole(null)}>
+          <h2 id={deleteTitleId}>{messages.deleteTitle}</h2>
+          <p id={deleteDescriptionId}>{deleteRole.name} · {deleteRole.code}</p>
+          <p>{messages.deleteHint}</p>
+          <div className="ea-drawer-footer">
+            <button ref={cancelDeleteRef} className="ea-button" type="button" disabled={deleting} onClick={() => setDeleteRole(null)}>{messages.cancel}</button>
+            <button className="ea-button is-danger" type="button" disabled={deleting} onClick={() => void confirmDelete()}>{deleting ? messages.deleting : messages.confirmDelete}</button>
+          </div>
+        </AccessibleDialog>
+      ) : null}
     </div>
   );
 }
@@ -119,6 +133,8 @@ function RoleFormDrawer({ role, messages, error, onClose, onSave }: {
   const [status, setStatus] = useState<'active' | 'disabled'>(role?.status === 'disabled' ? 'disabled' : 'active');
   const [validation, setValidation] = useState('');
   const [busy, setBusy] = useState(false);
+  const titleId = useId();
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (code.trim().length === 0 || name.trim().length === 0) { setValidation(messages.required); return; }
@@ -128,20 +144,18 @@ function RoleFormDrawer({ role, messages, error, onClose, onSave }: {
     finally { setBusy(false); }
   };
   return (
-    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby="ea-role-form-title">
-        <header className="ea-drawer-header"><div><h2 id="ea-role-form-title">{role === null ? messages.createTitle : messages.editTitle}</h2><p>{role === null ? messages.createHint : messages.editHint}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button></header>
-        <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
-          <div className="ea-drawer-body">
-            {validation || error ? <div className="ea-message is-error" role="alert">{validation || error}</div> : null}
-            <label className="ea-form-field"><span>{messages.roleName}</span><input value={name} onChange={(event) => setName(event.target.value)} autoFocus required /></label>
-            <label className="ea-form-field"><span>{messages.roleCode}</span><input value={code} onChange={(event) => setCode(event.target.value)} required /></label>
-            {role !== null ? <label className="ea-form-field"><span>{messages.status}</span><select value={status} onChange={(event) => setStatus(event.target.value === 'disabled' ? 'disabled' : 'active')}><option value="active">{messages.active}</option><option value="disabled">{messages.disabled}</option></select></label> : null}
-          </div>
-          <footer className="ea-drawer-footer"><button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button></footer>
-        </form>
-      </section>
-    </div>
+    <AccessibleDialog className="ea-drawer" overlayClassName="ea-drawer-overlay" labelledBy={titleId} busy={busy} initialFocusRef={nameInputRef} onClose={onClose}>
+      <header className="ea-drawer-header"><div><h2 id={titleId}>{role === null ? messages.createTitle : messages.editTitle}</h2><p>{role === null ? messages.createHint : messages.editHint}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button></header>
+      <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
+        <div className="ea-drawer-body">
+          {validation || error ? <div className="ea-message is-error" role="alert">{validation || error}</div> : null}
+          <label className="ea-form-field"><span>{messages.roleName}</span><input ref={nameInputRef} value={name} onChange={(event) => setName(event.target.value)} required /></label>
+          <label className="ea-form-field"><span>{messages.roleCode}</span><input value={code} onChange={(event) => setCode(event.target.value)} required /></label>
+          {role !== null ? <label className="ea-form-field"><span>{messages.status}</span><select value={status} onChange={(event) => setStatus(event.target.value === 'disabled' ? 'disabled' : 'active')}><option value="active">{messages.active}</option><option value="disabled">{messages.disabled}</option></select></label> : null}
+        </div>
+        <footer className="ea-drawer-footer"><button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button></footer>
+      </form>
+    </AccessibleDialog>
   );
 }
 
@@ -154,18 +168,17 @@ function RoleDetailsDrawer({ role, locale, messages, onClose, onEdit, onPermissi
   readonly onPermissions: () => void;
 }) {
   const standard = isStandardIamRole(role);
+  const titleId = useId();
   return (
-    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby="ea-role-details-title">
-        <header className="ea-drawer-header"><div><h2 id="ea-role-details-title">{messages.detailsTitle}</h2><p>{role.name}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button></header>
-        <div className="ea-drawer-body">
-          {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
-          <dl className="ea-detail-list">
-            <div><dt>{messages.roleName}</dt><dd>{role.name}</dd></div><div><dt>{messages.roleCode}</dt><dd>{role.code}</dd></div><div><dt>{messages.status}</dt><dd>{role.status === 'disabled' ? messages.disabled : messages.active}</dd></div><div><dt>{messages.type}</dt><dd>{standard ? messages.standard : role.roleClass || messages.custom}</dd></div><div><dt>{messages.labels}</dt><dd>{localizedText(role.labels, locale) || '—'}</dd></div><div><dt>{messages.descriptionLabel}</dt><dd>{localizedText(role.descriptions, locale) || messages.noDescription}</dd></div>
-          </dl>
-        </div>
-        <footer className="ea-drawer-footer"><button className="ea-button" type="button" onClick={onPermissions}>{messages.permissions}</button>{!standard ? <button className="ea-button is-primary" type="button" onClick={onEdit}>{messages.edit}</button> : null}</footer>
-      </section>
-    </div>
+    <AccessibleDialog className="ea-drawer" overlayClassName="ea-drawer-overlay" labelledBy={titleId} onClose={onClose}>
+      <header className="ea-drawer-header"><div><h2 id={titleId}>{messages.detailsTitle}</h2><p>{role.name}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button></header>
+      <div className="ea-drawer-body">
+        {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
+        <dl className="ea-detail-list">
+          <div><dt>{messages.roleName}</dt><dd>{role.name}</dd></div><div><dt>{messages.roleCode}</dt><dd>{role.code}</dd></div><div><dt>{messages.status}</dt><dd>{role.status === 'disabled' ? messages.disabled : messages.active}</dd></div><div><dt>{messages.type}</dt><dd>{standard ? messages.standard : role.roleClass || messages.custom}</dd></div><div><dt>{messages.labels}</dt><dd>{localizedText(role.labels, locale) || '—'}</dd></div><div><dt>{messages.descriptionLabel}</dt><dd>{localizedText(role.descriptions, locale) || messages.noDescription}</dd></div>
+        </dl>
+      </div>
+      <footer className="ea-drawer-footer"><button className="ea-button" type="button" onClick={onPermissions}>{messages.permissions}</button>{!standard ? <button className="ea-button is-primary" type="button" onClick={onEdit}>{messages.edit}</button> : null}</footer>
+    </AccessibleDialog>
   );
 }

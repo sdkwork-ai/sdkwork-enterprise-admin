@@ -127,7 +127,6 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
           : selection);
         return;
       }
-      const nextAssignedIds = new Set(nextAssigned.items.map((permission) => permission.id));
       setPermissionData({
         roleId: role.id,
         resource: selectedResource,
@@ -171,6 +170,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   };
 
   const permissions = catalog?.items ?? [];
+  const assignedCount = permissions.filter((permission) => assignedIds.has(permission.id)).length;
   const { additions, removals } = rolePermissionChanges(permissions, assignedIds, selectedIds);
   const changeCount = additions.length + removals.length;
   const resourcePageCount = Math.max(1, Math.ceil((resources?.total ?? 0) / (resources?.pageSize ?? PAGE_SIZE)));
@@ -227,7 +227,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
         </section>
 
         <section className="ea-resource-column ea-resource-detail" aria-label={selectedResource || messages.resourcesTitle}>
-          <header><div><h3>{selectedResource || messages.selectResource}</h3><p>{selectedResource ? formatRoleMessage(messages.resourcePermissionCount, { assigned: assignedIds.size, total: catalog?.total ?? 0 }) : messages.selectResourceHint}</p></div></header>
+          <header><div><h3>{selectedResource || messages.selectResource}</h3><p>{selectedResource ? formatRoleMessage(messages.resourcePermissionCount, { assigned: assignedCount, total: catalog?.total ?? 0 }) : messages.selectResourceHint}</p></div></header>
           {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
           {saving ? <div className="ea-message" role="status">{formatRoleMessage(messages.resourceSaving, { completed: progress.completed, total: progress.total })}</div> : null}
           <div className="ea-table-scroll ea-resource-permission-scroll">
