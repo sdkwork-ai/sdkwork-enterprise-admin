@@ -60,7 +60,7 @@ const roleBinding = {
 const standardRole = { ...role, id: 'iamr-standard', roleId: 'iamr-standard', code: 'org_admin', standard: true };
 
 const enterpriseOrder = {
-  id: 'iaeo-1', orderNo: 'EO-2026-001', applicationId: 'sdkwork-enterprise-admin', enterpriseTenantId: 'iamtenant-1', enterpriseOrganizationId: 'iamorg-1', enterpriseName: '示例企业', authorizationMode: 'seat', managementScope: 'organization', seatName: '企业专业版', seatCount: 20, durationMonths: 12, orderStatus: 'active', expiresAt: '2027-11-28T00:00:00Z',
+  id: 'iaeo-1', orderNo: 'EO-2026-001', applicationId: 'sdkwork-enterprise-admin', enterpriseTenantId: 'iamtenant-1', enterpriseOrganizationId: 'iamorg-1', enterpriseName: '示例企业', authorizationMode: 'seat', managementScope: 'organization', seatName: '企业专业版', seatCount: 20, activeSeatCount: 7, durationMonths: 12, orderStatus: 'active', expiresAt: '2027-11-28T00:00:00Z',
 };
 const enterpriseSeat = {
   id: 'iaes-1', orderId: 'iaeo-1', applicationId: 'sdkwork-enterprise-admin', userId: 'iamu-1', displayName: '林知远', organizationId: 'iamorg-1', allocationMethod: 'manual', blacklisted: false, seatStatus: 'active', assignedBy: 'iamu-admin', assignedAt: '2026-11-28T09:00:00Z', releasedBy: null, releasedAt: null,

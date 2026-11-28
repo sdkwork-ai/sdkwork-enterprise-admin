@@ -3,6 +3,7 @@ import { ConsoleIcon } from '../components/ConsoleIcon.js';
 import { CollectionPage } from '../components/CollectionPage.js';
 import { useConsoleLocale } from '../components/ConsoleLocaleContext.js';
 import { getConsoleCollection } from '../data/collectionDefinitions.js';
+import { localizeResolvedConsoleNavigation } from '../navigation.js';
 import { dashboardEnUs } from '../i18n/en-US/enterprise/dashboard/page.ts';
 import { dashboardZhCn } from '../i18n/zh-CN/enterprise/dashboard/page.ts';
 
@@ -150,6 +151,30 @@ export function AnalyticsPage({ onNavigate }: NavigateProps) {
       <section className="ea-page-intro ea-page-intro-row"><div><p className="ea-eyebrow">{messages.analyticsEyebrow}</p><h2>{messages.analyticsTitle}</h2><p>{messages.analyticsDescription}</p></div><button className="ea-button" type="button" onClick={() => onNavigate('analytics-details')}>{messages.viewDetailedData}</button></section>
       <section className="ea-metric-grid ea-metric-grid-four"><article className="ea-metric-card"><span>{messages.activeMembers}</span><strong>{formatNumber(218)}</strong><small>{formatMessage(messages.activityRate, { value: percent(76.2) })}</small></article><article className="ea-metric-card"><span>{messages.aiTasks}</span><strong>{formatNumber(18642)}</strong><small>{formatMessage(messages.comparedWithLastMonth, { value: percent(18.4) })}</small></article><article className="ea-metric-card"><span>{messages.averageTimeSaved}</span><strong>{percent(3.6)}h</strong><small>{messages.perPersonPerWeek}</small></article><article className="ea-metric-card"><span>{messages.estimatedCostSaved}</span><strong>{formatNumber(286400, { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 })}</strong><small>{messages.thisMonth}</small></article></section>
       <div className="ea-overview-grid"><section className="ea-panel"><header className="ea-panel-heading"><div><h3>{messages.departmentRanking}</h3><p>{messages.rankingDescription}</p></div></header><div className="ea-ranking">{rows.map(([name, credits, members, rate], index) => <div key={name}><span className="ea-rank-number">{formatNumber(index + 1, { minimumIntegerDigits: 2 })}</span><div><strong>{name}</strong><small>{formatMessage(messages.membersUnit, { count: formatNumber(members) })} · {formatMessage(messages.rankingActivityRate, { value: percent(rate) })}</small><i style={{ width: `${100 - index * 15}%` }} /></div><b>{formatNumber(credits)}</b></div>)}</div></section><section className="ea-panel ea-insight-card"><p className="ea-eyebrow">{messages.aiInsight}</p><ConsoleIcon id="ai-resources" size={34} /><h3>{messages.insightTitle}</h3><p>{formatMessage(messages.insightDescription, { taskShare: formatNumber(42), hours: percent(5.2) })}</p><button className="ea-button" type="button" onClick={() => onNavigate('usage-details')}>{messages.viewUsageComposition}</button></section></div>
+    </div>
+  );
+}
+
+export function AnalyticsDetailsPage() {
+  const { locale, formatNumber } = useConsoleLocale();
+  const messages: DashboardMessages = locale === 'zh-CN' ? dashboardZhCn : dashboardEnUs;
+  const navigation = localizeResolvedConsoleNavigation('analytics-details', locale);
+  const rows: readonly UsageRow[] = [
+    { name: messages.memberLinZhiyuan, owner: messages.departmentProductTechnology, memberCount: null, credits: 12840, tasks: 86 },
+    { name: messages.memberZhouZiang, owner: messages.departmentEngineeringEnablement, memberCount: null, credits: 9460, tasks: 72 },
+    { name: messages.memberChenYutong, owner: messages.departmentMarketingBrand, memberCount: null, credits: 6920, tasks: 48 },
+    { name: messages.memberXuQinghe, owner: messages.departmentDataPlatform, memberCount: null, credits: 5180, tasks: 39 },
+  ];
+  return (
+    <div className="ea-page-stack">
+      <section className="ea-page-intro"><p className="ea-eyebrow">{messages.analyticsEyebrow}</p><h2>{navigation.item.label}</h2><p>{navigation.item.description}</p></section>
+      <section className="ea-metric-grid ea-metric-grid-four">
+        <article className="ea-metric-card"><span>{messages.activeUsers}</span><strong>{formatNumber(218)}</strong><small>{formatMessage(messages.activityRate, { value: formatNumber(76.2, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</small></article>
+        <article className="ea-metric-card"><span>{messages.aiTasks}</span><strong>{formatNumber(18642)}</strong><small>{formatMessage(messages.comparedWithLastMonth, { value: formatNumber(18.4, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</small></article>
+        <article className="ea-metric-card"><span>{messages.monthlyCreditUsage}</span><strong>{formatNumber(128640)}</strong><small>{messages.thisMonth}</small></article>
+        <article className="ea-metric-card"><span>{messages.averageTimeSaved}</span><strong>{formatNumber(3.6, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}h</strong><small>{messages.perPersonPerWeek}</small></article>
+      </section>
+      <section className="ea-panel ea-table-panel"><div className="ea-table-scroll"><table className="ea-table"><thead><tr><th>{messages.member}</th><th>{messages.scope}</th><th>{messages.creditUsage}</th><th>{messages.taskColumn}</th></tr></thead><tbody>{rows.map((row) => <tr key={row.name}><td><span className="ea-table-title">{row.name}</span></td><td>{row.owner}</td><td><strong>{formatNumber(row.credits)}</strong></td><td>{formatNumber(row.tasks)} {messages.tasksUnit}</td></tr>)}</tbody></table></div></section>
     </div>
   );
 }

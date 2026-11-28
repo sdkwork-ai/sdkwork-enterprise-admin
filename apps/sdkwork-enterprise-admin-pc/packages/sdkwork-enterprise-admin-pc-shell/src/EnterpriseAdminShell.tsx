@@ -13,12 +13,14 @@ import { shellCommonEnUs } from './i18n/en-US/enterprise/shell/common.js';
 import { shellZhCn } from './i18n/zh-CN/enterprise/shell/shell.js';
 import { shellEnUs } from './i18n/en-US/enterprise/shell/shell.js';
 import { localizeConsoleModule, localizeConsoleNavigation, localizeResolvedConsoleNavigation } from './navigation.js';
+import type { EnterpriseAdminAccount } from './account.js';
 
 interface EnterpriseAdminShellProps {
   readonly activePage: ConsolePageId;
   readonly onNavigate: (pageId: ConsolePageId) => void;
   readonly backendApiConfigured: boolean;
   readonly sessionAuthenticated: boolean;
+  readonly account: EnterpriseAdminAccount;
   readonly children: ReactNode;
 }
 
@@ -27,6 +29,7 @@ export function EnterpriseAdminShell({
   onNavigate,
   backendApiConfigured,
   sessionAuthenticated,
+  account,
   children,
 }: EnterpriseAdminShellProps) {
   const theme = useConsoleThemeContext();
@@ -178,8 +181,25 @@ export function EnterpriseAdminShell({
             )}
           </button>
           <details className="ea-popover-host">
-            <summary className="ea-user-trigger" aria-label={messages.userMenu}><span className="ea-avatar">{messages.administratorAvatar}</span><span className="ea-user-copy"><strong>{messages.currentAdministrator}</strong><small>{sessionAuthenticated ? messages.enterpriseSession : messages.waitingForSignIn}</small></span></summary>
-            <div className="ea-popover ea-user-popover"><strong>{messages.currentAdministrator}</strong><p>{sessionAuthenticated ? messages.authenticated : messages.signInRequired}</p><button type="button" onClick={() => navigate('appearance')}>{messages.themeAppearance}</button><button type="button" onClick={() => navigate('company-info')}>{messages.companyAccountSettings}</button></div>
+            <summary className="ea-user-trigger" aria-label={messages.userMenu}>
+              <AccountAvatar account={account} />
+              <span className="ea-user-copy">
+                <strong>{account.user?.displayName || messages.accountUnavailable}</strong>
+                <small>{account.status === 'loading' ? messages.accountLoading : account.user?.username || account.user?.email || messages.enterpriseSession}</small>
+              </span>
+            </summary>
+            <div className="ea-popover ea-user-popover" aria-live="polite">
+              <strong>{account.user?.displayName || messages.accountUnavailable}</strong>
+              {account.user ? <p>{account.user.email || account.user.username}</p> : null}
+              {account.status === 'loading' ? <p>{messages.accountLoading}</p> : null}
+              {account.status === 'error' ? <p className="ea-account-error">{messages.accountLoadFailed}</p> : null}
+              {account.status === 'error' ? <button type="button" onClick={account.retry}>{messages.retry}</button> : null}
+              <button type="button" onClick={() => navigate('appearance')}>{messages.themeAppearance}</button>
+              <button type="button" onClick={() => navigate('company-info')}>{messages.companyAccountSettings}</button>
+              <button className="ea-account-signout" type="button" disabled={account.isSigningOut} onClick={() => { void account.signOut().catch(() => undefined); }}>
+                {account.isSigningOut ? messages.signingOut : messages.signOut}
+              </button>
+            </div>
           </details>
         </div>
       </header>
@@ -211,6 +231,20 @@ export function EnterpriseAdminShell({
       </div>
       {commandOpen ? <CommandPalette onClose={() => setCommandOpen(false)} onNavigate={navigate} /> : null}
     </div>
+  );
+}
+
+function AccountAvatar({ account }: { readonly account: EnterpriseAdminAccount }) {
+  const [failed, setFailed] = useState(false);
+  const avatarUrl = account.user?.avatarUrl;
+  useEffect(() => setFailed(false), [avatarUrl]);
+
+  return (
+    <span className="ea-avatar" aria-hidden="true">
+      {avatarUrl && !failed
+        ? <img src={avatarUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+        : account.user?.initials || '—'}
+    </span>
   );
 }
 

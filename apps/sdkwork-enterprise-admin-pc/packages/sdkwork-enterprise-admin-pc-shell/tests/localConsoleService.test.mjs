@@ -65,3 +65,20 @@ test('local console projects untouched seeds by locale and preserves custom reco
   assert.equal(persistedCustom?.title, '自定义模型');
   assert.equal(persistedCustom?.subtitle, '保留中文');
 });
+
+test('local console migrates mixed-language seed snapshots without translating custom edits', async () => {
+  installMemoryStorage();
+  const mixed = createConsoleSeedRecords('en-US');
+  const chinese = createConsoleSeedRecords('zh-CN');
+  mixed.models[3] = { ...chinese.models[3], status: 'active' };
+  localStorage.setItem('sdkwork.enterprise-admin.preview.v1', JSON.stringify(mixed));
+  const port = createLocalConsoleService({ locale: () => 'en-US' });
+  const english = await port.list({ collectionId: 'models', keyword: '', status: 'all', category: 'all', page: 1, pageSize: 8 });
+  assert.equal(english.items[3].subtitle, 'Privately deployed coding and reasoning model');
+  assert.equal(english.items[3].owner, 'Enterprise Compute Platform');
+
+  const edited = { ...english.items[0], subtitle: '用户自定义说明' };
+  localStorage.setItem('sdkwork.enterprise-admin.preview.v1', JSON.stringify({ models: [edited] }));
+  const preserved = await port.list({ collectionId: 'models', keyword: '', status: 'all', category: 'all', page: 1, pageSize: 8 });
+  assert.equal(preserved.items[0].subtitle, '用户自定义说明');
+});

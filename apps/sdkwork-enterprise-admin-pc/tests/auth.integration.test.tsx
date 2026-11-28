@@ -1,0 +1,175 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createSdkworkAuthController,
+  type SdkworkAuthSession,
+  type SdkworkAuthUser,
+} from '@sdkwork/auth-pc-react';
+import {
+  ConsoleLocaleProvider,
+  ConsoleThemeProvider,
+  type EnterpriseAdminAccount,
+} from '@sdkwork/enterprise-admin-pc-shell';
+import { EnterpriseAdminAuthRoot } from '../src/auth/EnterpriseAdminAuthRoot';
+
+vi.mock('@sdkwork/auth-pc-react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@sdkwork/auth-pc-react')>();
+  return {
+    ...actual,
+    SdkworkAuthPage: () => <main>Official authentication page</main>,
+    SdkworkAuthOAuthCallbackPage: () => <main>Official OAuth callback</main>,
+  };
+});
+
+const authenticatedSession: SdkworkAuthSession = {
+  accessToken: 'access-token',
+  authToken: 'auth-token',
+  sessionId: 'session-1',
+  user: createUser(),
+};
+
+function createUser(): SdkworkAuthUser {
+  return {
+    displayName: 'Ada Lovelace',
+    email: 'ada@example.com',
+    firstName: 'Ada',
+    initials: 'AL',
+    lastName: 'Lovelace',
+    username: 'ada',
+  };
+}
+
+function renderAuthRoot({
+  controller,
+  initialPath = '/overview',
+  hydrateTokenManager = vi.fn().mockResolvedValue({}),
+  children,
+}: {
+  readonly controller: ReturnType<typeof createSdkworkAuthController>;
+  readonly initialPath?: string;
+  readonly hydrateTokenManager?: () => Promise<unknown>;
+  readonly children?: (account: EnterpriseAdminAccount) => ReactNode;
+}) {
+  return render(
+    <MemoryRouter initialEntries={[initialPath]}>
+      <ConsoleLocaleProvider>
+        <ConsoleThemeProvider>
+          <EnterpriseAdminAuthRoot
+            authRuntime={{ runtime: { hydrateTokenManager } }}
+            controller={controller}
+            locale="en-US"
+          >
+            {(account) => children?.(account) ?? <AccountProbe account={account} />}
+          </EnterpriseAdminAuthRoot>
+        </ConsoleThemeProvider>
+      </ConsoleLocaleProvider>
+    </MemoryRouter>,
+  );
+}
+
+function AccountProbe({ account }: { readonly account: EnterpriseAdminAccount }) {
+  return (
+    <main>
+      <output data-testid="account-name">{account.user?.displayName}</output>
+      <output data-testid="account-email">{account.user?.email}</output>
+      <output data-testid="account-status">{account.status}</output>
+      {account.error ? <button type="button" onClick={account.retry}>Retry profile</button> : null}
+      <button type="button" onClick={() => { void account.signOut(); }}>Sign out</button>
+    </main>
+  );
+}
+
+describe('enterprise admin authentication boundary', () => {
+  it('redirects anonymous console routes to the official authentication page', async () => {
+    const controller = createSdkworkAuthController({
+      service: { getCurrentSession: vi.fn().mockResolvedValue(null) },
+    });
+
+    renderAuthRoot({ controller });
+
+    expect(await screen.findByText('Official authentication page')).toBeTruthy();
+    expect(screen.queryByTestId('account-name')).toBeNull();
+  });
+
+  it('loads the canonical current user and exposes it to the console', async () => {
+    const getCurrentUser = vi.fn().mockResolvedValue(createUser());
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: authenticatedSession },
+      service: { getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession), getCurrentUser },
+    });
+
+    renderAuthRoot({ controller });
+
+    await waitFor(() => expect(screen.getByTestId('account-name').textContent).toBe('Ada Lovelace'));
+    expect(screen.getByTestId('account-email').textContent).toBe('ada@example.com');
+    expect(screen.getByTestId('account-status').textContent).toBe('ready');
+    expect(getCurrentUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps protected content gated while the current-user request fails and supports retry', async () => {
+    const getCurrentUser = vi.fn()
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValueOnce(createUser());
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: authenticatedSession },
+      service: { getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession), getCurrentUser },
+    });
+
+    renderAuthRoot({ controller });
+
+    expect(await screen.findByRole('button', { name: 'Retry profile' })).toBeTruthy();
+    expect(screen.queryByTestId('account-name')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry profile' }));
+    await waitFor(() => expect(screen.getByTestId('account-status').textContent).toBe('ready'));
+    expect(getCurrentUser).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not treat the OAuth callback as a protected console route', async () => {
+    const controller = createSdkworkAuthController({
+      service: { getCurrentSession: vi.fn().mockResolvedValue(null) },
+    });
+
+    renderAuthRoot({ controller, initialPath: '/auth/oauth/callback?code=one-time-code' });
+
+    expect(await screen.findByText('Official OAuth callback')).toBeTruthy();
+    expect(screen.queryByText('Official authentication page')).toBeNull();
+  });
+
+  it('retries hydration before allowing authentication or console content', async () => {
+    const hydrateTokenManager = vi.fn()
+      .mockRejectedValueOnce(new Error('storage unavailable'))
+      .mockResolvedValueOnce({});
+    const controller = createSdkworkAuthController({
+      service: { getCurrentSession: vi.fn().mockResolvedValue(null) },
+    });
+
+    renderAuthRoot({ controller, hydrateTokenManager });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reconnect' }));
+    expect(await screen.findByText('Official authentication page')).toBeTruthy();
+    expect(hydrateTokenManager).toHaveBeenCalledTimes(2);
+  });
+
+  it('signs out through the shared official controller', async () => {
+    const getCurrentSession = vi.fn().mockResolvedValue(authenticatedSession);
+    const signOut = vi.fn().mockImplementation(async () => {
+      getCurrentSession.mockResolvedValue(null);
+    });
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: authenticatedSession },
+      service: {
+        getCurrentSession,
+        getCurrentUser: vi.fn().mockResolvedValue(createUser()),
+        signOut,
+      },
+    });
+
+    renderAuthRoot({ controller });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Official authentication page')).toBeTruthy();
+  });
+});

@@ -23,6 +23,10 @@ export function allocationMethodLabel(seat: Pick<IamEnterpriseSeat, 'allocationM
 }
 
 export function canReleaseSeat(seat: Pick<IamEnterpriseSeat, 'seatStatus' | 'allocationMethod' | 'blacklisted'>): boolean {
+  return seat.seatStatus === 'active' && seat.allocationMethod !== 'department_auto' && !seat.blacklisted;
+}
+
+export function canBulkReleaseSeat(seat: Pick<IamEnterpriseSeat, 'seatStatus' | 'allocationMethod' | 'blacklisted'>): boolean {
   return seat.seatStatus === 'active' && seat.allocationMethod === 'manual' && !seat.blacklisted;
 }
 

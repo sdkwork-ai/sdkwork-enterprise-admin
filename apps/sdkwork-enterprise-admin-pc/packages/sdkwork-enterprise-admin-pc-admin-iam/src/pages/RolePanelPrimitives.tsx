@@ -38,16 +38,16 @@ export function Pagination({ page, pageSize, total, totalLabel, loading, message
   };
   return (
     <div className={`ea-pagination${compact ? ' is-compact' : ''}`}>
-      <div className="ea-pagination-summary"><span>{totalLabel ?? formatRoleMessage(messages.totalRoles, { count: total })}</span>{onPageSize !== undefined ? <label className="ea-page-size-field"><span>{messages.pageSize}</span><select value={pageSize} disabled={loading} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}</select></label> : null}</div>
+      <div className="ea-pagination-summary"><span>{totalLabel ?? formatRoleMessage(messages.totalRoles, { count: total })}</span>{onPageSize !== undefined ? <label className="ea-page-size-field"><span>{messages.pageSize}</span><select value={pageSize} disabled={loading} aria-label={messages.pageSize} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}</select></label> : null}</div>
       <div className="ea-pagination-controls">
         <div className="ea-pagination-pages">
-          <button className="ea-button" type="button" aria-label={messages.first} disabled={loading || page <= 1} onClick={() => onPage(1)}>«</button>
+          <button className="ea-button ea-pagination-edge" type="button" aria-label={messages.first} disabled={loading || page <= 1} onClick={() => onPage(1)}>«</button>
           <button className="ea-button" type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>{messages.previous}</button>
           {paginationItems(page, pageCount).map((item) => typeof item === 'number'
-            ? <button key={item} className={`ea-button${item === page ? ' is-primary' : ''}`} type="button" aria-current={item === page ? 'page' : undefined} disabled={loading} onClick={() => onPage(item)}>{item}</button>
+            ? <button key={item} data-page-number="true" className={`ea-button${item === page ? ' is-primary' : ''}`} type="button" aria-current={item === page ? 'page' : undefined} disabled={loading} onClick={() => onPage(item)}>{item}</button>
             : <span key={item}>…</span>)}
           <button className="ea-button" type="button" disabled={loading || page >= pageCount} onClick={() => onPage(page + 1)}>{messages.next}</button>
-          <button className="ea-button" type="button" aria-label={messages.last} disabled={loading || page >= pageCount} onClick={() => onPage(pageCount)}>»</button>
+          <button className="ea-button ea-pagination-edge" type="button" aria-label={messages.last} disabled={loading || page >= pageCount} onClick={() => onPage(pageCount)}>»</button>
         </div>
         <form className="ea-page-jump" onSubmit={(event) => submitJump(event)}><span>{messages.jump}</span><input type="number" min={1} max={pageCount} value={jump} disabled={loading} aria-label={messages.jump} onChange={(event) => setJump(event.target.value)} /><span>{messages.pageUnit}</span><button className="ea-button" type="submit" disabled={loading}>{messages.go}</button><span>{page} / {pageCount}</span></form>
       </div>

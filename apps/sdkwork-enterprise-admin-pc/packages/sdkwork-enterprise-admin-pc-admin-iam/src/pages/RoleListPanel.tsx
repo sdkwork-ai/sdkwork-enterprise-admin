@@ -61,13 +61,13 @@ export function RoleListPanel({ service, messages, selectedRoleId, onSelectRole,
 
   return (
     <section className="ea-panel ea-table-panel ea-role-list-panel" aria-label={messages.title}>
-      <header className="ea-role-list-header"><div><h3>{messages.title}</h3><p>{formatRoleMessage(messages.totalRoles, { count: result?.total ?? 0 })}</p></div></header>
-      <div className="ea-table-toolbar">
-        <label className="ea-search-field">
+      <header className="ea-role-list-header">
+        <div className="ea-role-list-heading"><h3>{messages.title}</h3><p>{formatRoleMessage(messages.totalRoles, { count: result?.total ?? 0 })}</p></div>
+        <label className="ea-search-field ea-role-list-search">
           <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />
           {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}
         </label>
-      </div>
+      </header>
       <div className="ea-role-list" aria-label={messages.title}>
         {loading ? <TableState title={messages.loading} loading />
           : loadFailed ? <TableState title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={() => void loadRoles()}>{messages.retry}</button>} />

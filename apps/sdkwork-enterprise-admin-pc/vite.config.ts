@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createSdkworkPublicApplicationAccessTokenVitePlugin } from '@sdkwork/iam-credential-entry/vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { resolveBrowserDistOutDir } from '../../../sdkwork-specs/tools/browser-dist-layout.mjs';
 import { resolveViteRuntimeProfile } from '../../../sdkwork-specs/tools/vite-runtime-profile.mjs';
@@ -74,6 +75,7 @@ export default defineConfig(({ mode }) => {
         profileId,
       }) as Plugin,
       react(),
+      tailwindcss(),
     ],
     resolve: {
       dedupe: ['react', 'react-dom', '@sdkwork/sdk-common', '@sdkwork/utils'],
@@ -81,10 +83,13 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       exclude: [
         '@sdkwork/appbase-pc-react',
+        '@sdkwork/auth-pc-react',
         '@sdkwork/auth-runtime-pc-react',
+        '@sdkwork/core-pc-react',
         '@sdkwork/drive-app-sdk',
         '@sdkwork/iam-app-sdk',
         '@sdkwork/iam-credential-entry',
+        '@sdkwork/i18n-pc-react',
         '@sdkwork/sdk-common',
         '@sdkwork/ui-pc-react',
         '@sdkwork/utils',

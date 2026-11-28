@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { validatePolicySelection } from '../src/seatPolicyModel.ts';
-import { canReleaseSeat, formatSeatDateTime, formatSeatMessage } from '../src/seatView.ts';
+import { canBulkReleaseSeat, canReleaseSeat, formatSeatDateTime, formatSeatMessage } from '../src/seatView.ts';
 import { seatsZhCn } from '../src/i18n/zh-CN/enterprise/admin-iam/seats/seats-page.ts';
 import { seatsEnUs } from '../src/i18n/en-US/enterprise/admin-iam/seats/seats-page.ts';
 
@@ -33,12 +33,16 @@ test('editing excludes itself and ancestor walks terminate on malformed cycles',
   assert.equal(validatePolicySelection('other', 'auto', undefined, [policy('p', 'grandchild')], cyclic, conflict), '');
 });
 
-test('only active direct non-blocked seats can be released individually', () => {
+test('individual and bulk release follow their distinct backend allocation rules', () => {
   assert.equal(canReleaseSeat({ seatStatus: 'active', allocationMethod: 'manual', blacklisted: false }), true);
   assert.equal(canReleaseSeat({ seatStatus: 'active', allocationMethod: 'department_auto', blacklisted: false }), false);
-  assert.equal(canReleaseSeat({ seatStatus: 'active', allocationMethod: 'department_login', blacklisted: false }), false);
+  assert.equal(canReleaseSeat({ seatStatus: 'active', allocationMethod: 'department_login', blacklisted: false }), true);
   assert.equal(canReleaseSeat({ seatStatus: 'active', allocationMethod: 'manual', blacklisted: true }), false);
   assert.equal(canReleaseSeat({ seatStatus: 'released', allocationMethod: 'manual', blacklisted: false }), false);
+  assert.equal(canBulkReleaseSeat({ seatStatus: 'active', allocationMethod: 'manual', blacklisted: false }), true);
+  assert.equal(canBulkReleaseSeat({ seatStatus: 'active', allocationMethod: 'department_login', blacklisted: false }), false);
+  assert.equal(canBulkReleaseSeat({ seatStatus: 'active', allocationMethod: 'department_auto', blacklisted: false }), false);
+  assert.equal(canBulkReleaseSeat({ seatStatus: 'active', allocationMethod: 'manual', blacklisted: true }), false);
 });
 
 test('seat formatting handles interpolation and invalid dates safely', () => {

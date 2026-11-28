@@ -17,6 +17,7 @@ import {
   type EnterpriseAdminIamService,
 } from '@sdkwork/enterprise-admin-pc-admin-iam';
 import { createClient as createAgentsBackendClient, type SdkworkBackendClient as AgentsBackendClient } from '@sdkwork/agents-backend-sdk';
+import { createSdkworkIamRuntimeAuthController, type SdkworkAuthController } from '@sdkwork/auth-pc-react';
 import { createDriveAppClient, type SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
 import { createClient as createIamBackendClient, type SdkworkBackendClient as IamBackendClient } from '@sdkwork/iam-backend-sdk';
 import {
@@ -34,6 +35,7 @@ import { readAppRuntimeEnvironment, toIamEnvironment } from '../appbase/runtime'
 import { appRuntimeZhCn } from '../i18n/zh-CN/enterprise/app/runtime.js';
 import { appRuntimeEnUs } from '../i18n/en-US/enterprise/app/runtime.js';
 import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
+import { createEnterpriseAdminAuthSessionStore } from './authSession';
 
 export { toIamEnvironment } from '../appbase/runtime';
 
@@ -41,6 +43,7 @@ export interface EnterpriseAdminComposition {
   readonly runtime: EnterpriseAdminRuntimeStatus;
   readonly uploadPort: DriveUploadPort | null;
   readonly authRuntime: SdkworkAppbasePcAuthRuntimeComposition | null;
+  readonly authController: SdkworkAuthController | null;
   readonly consolePort: ConsolePort;
   readonly organizationPort: OrganizationPort;
   readonly iamService: EnterpriseAdminIamService;
@@ -107,6 +110,9 @@ export function createEnterpriseAdminComposition(): EnterpriseAdminComposition {
     : createEnterpriseAdminSettingsConsolePort(iamConsolePort, backendClient.enterpriseAdmin.preferences);
   const consolePort = settingsConsolePort;
   const authRuntime = apiBaseUrl === null ? null : createAuthRuntime(apiBaseUrl, driveClient, backendClient, iamBackendClient, agentsBackendClient, environment);
+  const authController = authRuntime === null
+    ? null
+    : createSdkworkIamRuntimeAuthController({ getRuntime: () => authRuntime.runtime });
 
   return {
     runtime: {
@@ -160,6 +166,7 @@ export function createEnterpriseAdminComposition(): EnterpriseAdminComposition {
     },
     uploadPort,
     authRuntime,
+    authController,
     consolePort,
     organizationPort,
     iamService,
@@ -272,12 +279,20 @@ function createUnavailableOrganizationPort(): OrganizationPort {
   };
 }
 
+function configureSdkLocale(client: { readonly http: object }): void {
+  if (!('setLocaleProvider' in client.http) || typeof client.http.setLocaleProvider !== 'function') {
+    throw new Error('The configured SDK does not support runtime locales.');
+  }
+  client.http.setLocaleProvider(getConsoleLocale);
+}
+
 function createBackendClient(baseUrl: string): SdkworkBackendClient {
   const client = createEnterpriseAdminBackendClient({
     baseUrl,
     authMode: 'dual-token',
     tokenManager: sessionTokenManager,
   });
+  configureSdkLocale(client);
   return client;
 }
 
@@ -287,6 +302,7 @@ function createIamClient(baseUrl: string): IamBackendClient {
     authMode: 'dual-token',
     tokenManager: sessionTokenManager,
   });
+  configureSdkLocale(client);
   return client;
 }
 
@@ -296,6 +312,7 @@ function createAgentsClient(baseUrl: string): AgentsBackendClient {
     authMode: 'dual-token',
     tokenManager: sessionTokenManager,
   });
+  configureSdkLocale(client);
   return client;
 }
 
@@ -304,6 +321,7 @@ function createDriveClient(baseUrl: string): SdkworkDriveAppClient {
     baseUrl,
     tokenManager: sessionTokenManager,
   });
+  configureSdkLocale(client);
   return client;
 }
 
@@ -325,6 +343,7 @@ function createAuthRuntime(
     baseUrls: { appbaseAppApiBaseUrl: baseUrl },
     tokenManager: sessionTokenManager,
     localeProvider: getConsoleLocale,
+    sessionBridge: createEnterpriseAdminAuthSessionStore(),
     sdkClients: [driveClient, backendClient, iamBackendClient, agentsBackendClient].filter(
       (client): client is SdkworkDriveAppClient | SdkworkBackendClient | IamBackendClient | AgentsBackendClient => client !== null,
     ),

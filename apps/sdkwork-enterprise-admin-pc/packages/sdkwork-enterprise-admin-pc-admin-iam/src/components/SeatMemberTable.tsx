@@ -1,6 +1,6 @@
 import type { IamEnterpriseSeat, IamEnterpriseSeatPolicy, IamPageResult } from '../services/enterpriseAdminIamService.ts';
 import type { SeatsMessages } from '../i18n.ts';
-import { allocationMethodLabel, canReleaseSeat, formatSeatDateTime, formatSeatMessage } from '../seatView.ts';
+import { allocationMethodLabel, canBulkReleaseSeat, canReleaseSeat, formatSeatDateTime, formatSeatMessage } from '../seatView.ts';
 import { SeatPagination } from './SeatPagination.tsx';
 
 export type SeatFilter = 'all' | 'active' | 'released';
@@ -36,7 +36,7 @@ export function SeatMemberTable(props: SeatMemberTableProps) {
   const items = result?.items ?? [];
   const policyNames = new Map(policies.map((policy) => [policy.id, policy.departmentName]));
   const pageSize = result?.pageSize ?? 8;
-  const selectable = items.filter((seat) => seat.seatStatus === 'active' && seat.allocationMethod === 'manual' && !seat.blacklisted);
+  const selectable = items.filter(canBulkReleaseSeat);
   const allSelected = selectable.length > 0 && selectable.every((seat) => selectedIds.has(seat.id));
   return (
     <section className="ea-panel ea-table-panel ea-seat-table-panel" aria-label={messages.membersTab}>
@@ -53,7 +53,7 @@ export function SeatMemberTable(props: SeatMemberTableProps) {
       </tr></thead><tbody>
         {loading ? <SeatStateRow columns={canManage ? 7 : 6} title={messages.loading} loading /> : error ? <SeatStateRow columns={canManage ? 7 : 6} title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={props.onRetry}>{messages.retry}</button>} /> : items.length > 0 ? items.map((seat) => (
           <tr key={seat.id} className={selectedIds.has(seat.id) ? 'is-selected' : undefined}>
-            {canManage ? <td className="ea-check-cell"><input type="checkbox" aria-label={`${messages.selectAll}: ${seat.displayName}`} checked={selectedIds.has(seat.id)} disabled={seat.seatStatus !== 'active' || seat.allocationMethod !== 'manual' || seat.blacklisted} onChange={(event) => props.onSelect(seat.id, event.target.checked)} /></td> : null}
+            {canManage ? <td className="ea-check-cell"><input type="checkbox" aria-label={`${messages.selectAll}: ${seat.displayName}`} checked={selectedIds.has(seat.id)} disabled={!canBulkReleaseSeat(seat)} onChange={(event) => props.onSelect(seat.id, event.target.checked)} /></td> : null}
             <td><strong>{seat.displayName}</strong><small className="ea-seat-muted">{seat.oneIdId ?? seat.userId}</small>{seat.blacklisted ? <span className="ea-status-badge is-error">{messages.blacklisted}</span> : null}</td>
             <td>{seat.departmentName ?? messages.enterpriseWide}</td>
             <td>{allocationMethodLabel(seat, messages)}{seat.policyId ? <small className="ea-seat-muted">{policyNames.get(seat.policyId) ?? seat.departmentName ?? seat.policyId}</small> : null}</td>

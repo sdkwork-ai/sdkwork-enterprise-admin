@@ -1,8 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ConsoleLocaleProvider } from '@sdkwork/enterprise-admin-pc-shell';
+import { BrowserRouter } from 'react-router-dom';
+import { ConsoleLocaleProvider, ConsoleThemeProvider } from '@sdkwork/enterprise-admin-pc-shell';
 
 import App from './App';
+import './styles.css';
 import { AppErrorBoundary } from './components/AppErrorBoundary.js';
 import { describeRuntime, readAppRuntimeEnvironment } from './appbase/runtime';
 
@@ -18,8 +20,12 @@ if (import.meta.env.DEV) {
 
 createRoot(container).render(
   <StrictMode>
-    <ConsoleLocaleProvider>
-      <AppErrorBoundary><App /></AppErrorBoundary>
-    </ConsoleLocaleProvider>
+    <BrowserRouter>
+      <ConsoleLocaleProvider>
+        <ConsoleThemeProvider>
+          <AppErrorBoundary><App /></AppErrorBoundary>
+        </ConsoleThemeProvider>
+      </ConsoleLocaleProvider>
+    </BrowserRouter>
   </StrictMode>,
 );

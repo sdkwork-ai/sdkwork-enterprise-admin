@@ -93,8 +93,9 @@ export interface IamEnterpriseOrder {
   readonly enterpriseName: string | null;
   readonly authorizationMode: 'all_members' | 'seat';
   readonly seatName: string | null;
-  readonly managementScope: 'tenant' | 'organization' | 'department' | 'self';
+  readonly managementScope: 'tenant' | 'organization' | 'department' | 'department_and_children' | 'self';
   readonly seatCount: number | null;
+  readonly activeSeatCount: number;
   readonly durationMonths: 3 | 6 | 12;
   readonly orderStatus: 'pending_authorization' | 'active' | 'pending_termination' | 'terminated' | 'cancelled';
   readonly expiresAt: string | null;
@@ -531,8 +532,11 @@ export function parseIamEnterpriseOrder(value: unknown): IamEnterpriseOrder {
   }
   if (duration !== 3 && duration !== 6 && duration !== 12) throw new EnterpriseAdminIamValidationError('IAM 企业授权期限不受支持。');
   const managementScope = value.managementScope;
-  if (managementScope !== 'tenant' && managementScope !== 'organization' && managementScope !== 'department' && managementScope !== 'self') {
+  if (managementScope !== 'tenant' && managementScope !== 'organization' && managementScope !== 'department' && managementScope !== 'department_and_children' && managementScope !== 'self') {
     throw new EnterpriseAdminIamValidationError('IAM 企业席位管理范围不受支持。');
+  }
+  if (value.activeSeatCount !== undefined && (typeof value.activeSeatCount !== 'number' || !Number.isSafeInteger(value.activeSeatCount) || value.activeSeatCount < 0)) {
+    throw new EnterpriseAdminIamValidationError('IAM 企业已分配席位数无效。');
   }
   if (value.seatCount !== undefined && value.seatCount !== null && (typeof value.seatCount !== 'number' || !Number.isSafeInteger(value.seatCount) || value.seatCount < 0)) {
     throw new EnterpriseAdminIamValidationError('IAM 企业席位数无效。');
@@ -551,6 +555,7 @@ export function parseIamEnterpriseOrder(value: unknown): IamEnterpriseOrder {
     seatName: optionalText(value.seatName),
     managementScope,
     seatCount: typeof value.seatCount === 'number' ? value.seatCount : null,
+    activeSeatCount: typeof value.activeSeatCount === 'number' ? value.activeSeatCount : 0,
     durationMonths: duration,
     orderStatus: status,
     expiresAt: optionalText(value.expiresAt),

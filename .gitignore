@@ -77,3 +77,6 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 *.db
+
+# Local scratch output and browser profiles (never commit)
+.tmp/

@@ -9,10 +9,20 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+function focusableElements(dialog: HTMLElement): HTMLElement[] {
+  return [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)]
+    .filter((element) => element.getClientRects().length > 0)
+    .sort((left, right) => {
+      if (left === right) return 0;
+      return (left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? -1 : 1;
+    });
+}
+
 export function useDialogFocus(
   enabled: boolean,
   onClose: () => void,
   initialFocusRef?: RefObject<HTMLElement | null>,
+  restoreFocusRef?: RefObject<HTMLElement | null>,
 ): RefObject<HTMLElement | null> {
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeRef = useRef(onClose);
@@ -22,10 +32,11 @@ export function useDialogFocus(
     if (!enabled) return;
     const dialog = dialogRef.current;
     if (dialog === null) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousFocus = restoreFocusRef?.current
+      ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    (initialFocusRef?.current ?? dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? dialog).focus();
+    (initialFocusRef?.current ?? focusableElements(dialog)[0] ?? dialog).focus();
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
@@ -35,8 +46,7 @@ export function useDialogFocus(
         return;
       }
       if (event.key !== 'Tab') return;
-      const focusable = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)]
-        .filter((element) => element.getClientRects().length > 0);
+      const focusable = focusableElements(dialog);
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (first === undefined || last === undefined) {
@@ -52,7 +62,7 @@ export function useDialogFocus(
     };
     const handleFocusIn = (event: FocusEvent): void => {
       if (event.target instanceof Node && !dialog.contains(event.target)) {
-        (dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? dialog).focus();
+        (focusableElements(dialog)[0] ?? dialog).focus();
       }
     };
     document.addEventListener('keydown', handleKeyDown, true);
@@ -63,7 +73,7 @@ export function useDialogFocus(
       document.body.style.overflow = previousOverflow;
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [enabled, initialFocusRef]);
+  }, [enabled, initialFocusRef, restoreFocusRef]);
 
   return dialogRef;
 }

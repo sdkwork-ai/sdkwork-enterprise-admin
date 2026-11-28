@@ -27,8 +27,9 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const requestId = useRef(0);
+  const errorMessage = error === null ? null : toErrorMessage(error, messages);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { setDebouncedAssigned(assignedKeyword.trim()); setAssignedPage(1); }, 220);
@@ -43,7 +44,7 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
     const currentRequest = ++requestId.current;
     setLoading(true);
     setFailed(false);
-    setError('');
+    setError(null);
     try {
       const [nextAssigned, nextCatalog] = await Promise.all([
         service.listRolePermissions(role.id, { page: assignedPage, pageSize: PAGE_SIZE, keyword: debouncedAssigned }),
@@ -65,14 +66,14 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
 
   const mutate = async (action: 'grant' | 'revoke', permission: IamPermission): Promise<void> => {
     setBusy(`${action}:${permission.id}`);
-    setError('');
+    setError(null);
     try {
       if (action === 'grant') await service.grantRolePermission(role.id, permission.id);
       else await service.revokeRolePermission(role.id, permission.id);
       onNotice(action === 'grant' ? messages.grantedNotice : messages.revoked);
       await load();
     } catch (reason) {
-      setError(toErrorMessage(reason, messages));
+      setError(reason);
     } finally {
       setBusy('');
     }
@@ -81,7 +82,7 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
   return (
     <section className="ea-role-tab-panel ea-role-permissions-panel" aria-label={messages.permissionTitle}>
       {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
-      {error ? <div className="ea-message is-error" role="alert">{error}</div> : null}
+      {errorMessage !== null ? <div className="ea-message is-error" role="alert">{errorMessage}</div> : null}
       <div className="ea-permission-columns">
         <PermissionTable title={messages.assignedPermissions} keyword={assignedKeyword} onKeyword={setAssignedKeyword} searchLabel={messages.searchAssigned} page={assignedPage} total={assigned?.total ?? 0} loading={loading} failed={failed} messages={messages} onRetry={() => void load()} onPage={setAssignedPage} emptyTitle={messages.noPermissions} emptyHint={messages.noPermissionsHint} permissions={assigned?.items ?? []} action={(permission) => <button type="button" disabled={standard || busy.length > 0} onClick={() => void mutate('revoke', permission)}>{busy === `revoke:${permission.id}` ? messages.saving : messages.revoke}</button>} />
         <PermissionTable title={messages.permissionCatalog} keyword={catalogKeyword} onKeyword={setCatalogKeyword} searchLabel={messages.searchCatalog} page={catalogPage} total={catalog?.total ?? 0} loading={loading} failed={failed} messages={messages} onRetry={() => void load()} onPage={setCatalogPage} emptyTitle={messages.noCatalog} permissions={catalog?.items ?? []} action={(permission) => {

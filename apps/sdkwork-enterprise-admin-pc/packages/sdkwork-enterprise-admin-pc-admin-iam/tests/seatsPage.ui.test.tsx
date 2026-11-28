@@ -2,8 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrganizationDepartment, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
-import type { EnterpriseAdminIamService, IamEnterpriseOrder, IamEnterpriseSeat } from '../src/services/enterpriseAdminIamService.ts';
+import type { EnterpriseAdminIamService, IamEnterpriseOrder, IamEnterpriseSeat, IamEnterpriseSeatPolicy } from '../src/services/enterpriseAdminIamService.ts';
 import { SeatsPage } from '../src/pages/SeatsPage.tsx';
+import { canReleaseSeat } from '../src/seatView.ts';
 
 vi.mock('../src/hooks/useSessionTenant.ts', () => ({
   useSessionTenant: () => ({ signedIn: true, tenantId: 'tenant-1' }),
@@ -13,7 +14,7 @@ vi.mock('../src/hooks/useSessionTenant.ts', () => ({
 const order: IamEnterpriseOrder = {
   id: 'order-1', orderNo: 'EO-1001', applicationId: 'app-1', enterpriseTenantId: 'tenant-1',
   enterpriseOrganizationId: 'org-1', enterpriseName: 'Example', authorizationMode: 'seat',
-  seatName: 'Professional', managementScope: 'tenant', seatCount: 10, durationMonths: 12,
+  seatName: 'Professional', managementScope: 'tenant', seatCount: 10, activeSeatCount: 0, durationMonths: 12,
   orderStatus: 'active', expiresAt: '2027-11-28T00:00:00Z',
 };
 const seat: IamEnterpriseSeat = {
@@ -33,8 +34,8 @@ function createService() {
     listSeats: vi.fn(async (_tenantId: string, _orderId: string, query: { page: number; pageSize: number }, status?: string) => ({
       items: status === 'released' ? [] : query.page === 1 ? [seat] : [], total: status === 'released' ? 0 : 1, page: query.page, pageSize: query.pageSize,
     })),
-    listSeatPolicies: vi.fn(async (query: { page: number; pageSize: number }) => ({ items: [], total: 0, page: query.page, pageSize: query.pageSize })),
-    listSeatBlacklist: vi.fn(async (query: { page: number; pageSize: number }) => ({ items: [], total: 0, page: query.page, pageSize: query.pageSize })),
+    listSeatPolicies: vi.fn(async (_tenantId: string, _orderId: string, query: { page: number; pageSize: number }): Promise<{ items: IamEnterpriseSeatPolicy[]; total: number; page: number; pageSize: number }> => ({ items: [], total: 0, page: query.page, pageSize: query.pageSize })),
+    listSeatBlacklist: vi.fn(async (_tenantId: string, _orderId: string, query: { page: number; pageSize: number }) => ({ items: [], total: 0, page: query.page, pageSize: query.pageSize })),
     assignSeat: vi.fn(async (_tenantId: string, _orderId: string, userId: string) => ({ ...seat, id: `seat-${userId}`, userId, displayName: userId === 'user-2' ? 'Bob' : 'Carol' })),
     bulkReleaseSeats: vi.fn(async () => ({ items: [{ seatId: seat.id, success: true }], allOrNothing: true as const })),
     releaseSeat: vi.fn(async () => undefined),
@@ -60,7 +61,7 @@ describe('seat management workspace', () => {
   it('supports keyboard tabs and confirms bulk release through the service', async () => {
     const service = createService();
     render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all seats on this page: Alice' }));
+    fireEvent.click(await screen.findByLabelText('Select all seats on this page: Alice'));
     fireEvent.click(screen.getByRole('button', { name: 'Bulk release (1)' }));
     fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
     await waitFor(() => expect(service.bulkReleaseSeats).toHaveBeenCalledWith('tenant-1', 'order-1', { items: [{ seatId: 'seat-1' }] }));
@@ -90,6 +91,70 @@ describe('seat management workspace', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
     fireEvent.click((await screen.findAllByRole('button', { name: '+ Add policy' }))[0]!);
     expect(await screen.findByRole('option', { name: 'Unlinked department' })).toBeTruthy();
+  });
+
+  it('allows login-policy seats to be released individually', () => {
+    expect(canReleaseSeat({ ...seat, allocationMethod: 'department_login' })).toBe(true);
+    expect(canReleaseSeat({ ...seat, allocationMethod: 'department_auto' })).toBe(false);
+  });
+
+  it('keeps the confirmed batch selection when a release fails', async () => {
+    const service = createService();
+    service.bulkReleaseSeats.mockRejectedValueOnce(new Error('temporary failure'));
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    fireEvent.click(await screen.findByLabelText('Select all seats on this page: Alice'));
+    fireEvent.click(screen.getByRole('button', { name: 'Bulk release (1)' }));
+    fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
+    await screen.findByText('Operation failed');
+    fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
+    await waitFor(() => expect(service.bulkReleaseSeats).toHaveBeenCalledTimes(2));
+    expect(service.bulkReleaseSeats).toHaveBeenLastCalledWith('tenant-1', 'order-1', { items: [{ seatId: 'seat-1' }] });
+  });
+
+  it('uses the complete policy catalog for names and cross-page conflict checks', async () => {
+    const service = createService();
+    const policyCatalog = Array.from({ length: 101 }, (_, index) => ({
+      id: `policy-${index + 1}`,
+      tenantId: 'tenant-1',
+      orderId: order.id,
+      applicationId: order.applicationId,
+      organizationId: order.enterpriseOrganizationId,
+      departmentId: index === 100 ? 'dept-1' : `dept-${index + 2}`,
+      departmentName: `Policy ${index + 1}`,
+      allocationType: index === 100 ? 'login' as const : 'auto' as const,
+      createdBy: 'admin',
+      createdAt: '2026-11-28T09:00:00Z',
+      updatedAt: '2026-11-28T09:00:00Z',
+    }));
+    service.listSeats.mockImplementation(async (_tenantId, _orderId, query, status) => ({
+      items: status === 'released' ? [] : query.page === 1 ? [{ ...seat, allocationMethod: 'department_login', policyId: 'policy-101' }] : [],
+      total: status === 'released' ? 0 : 1,
+      page: query.page,
+      pageSize: query.pageSize,
+    }));
+    service.listSeatPolicies.mockImplementation(async (_tenantId, _orderId, query) => {
+      const start = (query.page - 1) * query.pageSize;
+      return { items: policyCatalog.slice(start, start + query.pageSize), total: policyCatalog.length, page: query.page, pageSize: query.pageSize };
+    });
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    await waitFor(() => expect(service.listSeatPolicies).toHaveBeenCalledWith('tenant-1', 'order-1', { page: 2, pageSize: 100 }));
+    expect(await screen.findByText('Policy 101')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Department policies' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: '+ Add policy' }))[0]!);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Department' }), { target: { value: 'dept-1' } });
+    expect(await screen.findByText(/This department conflicts with “Policy 101”/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('fails closed when the complete policy catalog cannot be loaded', async () => {
+    const service = createService();
+    service.listSeatPolicies.mockRejectedValue(new Error('catalog unavailable'));
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
+    expect(await screen.findByText(/Operation failed/)).toBeTruthy();
+    for (const button of screen.getAllByRole('button', { name: '+ Add policy' })) {
+      expect(button).toHaveProperty('disabled', true);
+    }
   });
 
   it('creates a department policy through the injected IAM service', async () => {

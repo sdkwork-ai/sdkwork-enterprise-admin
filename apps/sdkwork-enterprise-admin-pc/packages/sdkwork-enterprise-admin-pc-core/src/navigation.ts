@@ -297,15 +297,17 @@ export interface ConsoleRoute {
   readonly agentId?: string;
 }
 
-export function parseConsoleHash(hash: string): ConsolePageId {
-  return parseConsoleRoute(hash).pageId;
+export function parseConsolePath(path: string): ConsolePageId {
+  return parseConsoleRoute(path).pageId;
 }
 
-export function parseConsoleRoute(hash: string): ConsoleRoute {
-  const rawPageId = hash.replace(/^#\/?/, '').split('/')[0] ?? '';
-  const pageId = rawPageId.split('?')[0] ?? '';
-  const rawAgentId = hash.replace(/^#\/?/, '').split('/')[1] ?? '';
-  const normalizedAgentId = rawAgentId.split('?')[0]?.trim() ?? '';
+export function parseConsoleRoute(path: string): ConsoleRoute {
+  const hashRouteIndex = path.indexOf('#/');
+  const routePath = hashRouteIndex >= 0 ? path.slice(hashRouteIndex + 1) : path;
+  const rawPath = routePath.split(/[?#]/u)[0] ?? '';
+  const segments = rawPath.split('/').filter((segment) => segment.length > 0);
+  const pageId = segments[0] ?? '';
+  const normalizedAgentId = segments[1]?.trim() ?? '';
   if (!isConsolePageId(pageId)) return { pageId: defaultConsolePage };
   if (pageId !== 'agents' || normalizedAgentId.length === 0) return { pageId };
   try {
@@ -315,10 +317,10 @@ export function parseConsoleRoute(hash: string): ConsoleRoute {
   }
 }
 
-export function createConsoleHash(pageId: ConsolePageId): string {
-  return `#/${pageId}`;
+export function createConsolePath(pageId: ConsolePageId): string {
+  return `/${pageId}`;
 }
 
-export function createAgentEditorHash(agentId: string): string {
-  return `#/agents/${encodeURIComponent(agentId)}`;
+export function createAgentEditorPath(agentId: string): string {
+  return `/agents/${encodeURIComponent(agentId)}`;
 }

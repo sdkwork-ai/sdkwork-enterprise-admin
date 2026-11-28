@@ -256,10 +256,9 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
     <div className="ea-page-stack ea-org-page">
       <section className="ea-page-intro ea-page-intro-row">
         <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
+          <div className="ea-page-intro-meta"><p className="ea-eyebrow">{messages.eyebrow}</p><span className="ea-source-badge">{messages.preview}</span></div>
           <h2>{messages.title}</h2>
           <p>{messages.description}</p>
-          <span className="ea-source-badge">{messages.preview}</span>
         </div>
         <div className="ea-page-actions">
           <button className="ea-button" type="button" onClick={() => openDepartmentCreate(null)}><PlusIcon />{messages.addRootDepartment}</button>

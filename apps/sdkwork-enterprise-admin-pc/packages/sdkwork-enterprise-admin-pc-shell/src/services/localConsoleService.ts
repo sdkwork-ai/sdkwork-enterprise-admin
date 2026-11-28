@@ -107,16 +107,16 @@ function isSettings(value: unknown): value is ConsoleSettings {
       || (Array.isArray(entry) && entry.every((item) => typeof item === 'string')));
 }
 
-function sameRecord(left: ConsoleRecord, right: ConsoleRecord): boolean {
-  return left.id === right.id
-    && left.title === right.title
-    && left.subtitle === right.subtitle
-    && left.status === right.status
-    && left.category === right.category
-    && left.owner === right.owner
-    && left.updatedAt === right.updatedAt
-    && left.meta.length === right.meta.length
-    && left.meta.every((entry, index) => entry === right.meta[index]);
+function sameSeedRecord(left: ConsoleRecord, candidates: readonly ConsoleRecord[]): boolean {
+  const first = candidates[0];
+  if (first === undefined || left.id !== first.id || left.updatedAt !== first.updatedAt) return false;
+  const hasValue = (value: string, read: (record: ConsoleRecord) => string): boolean => candidates.some((candidate) => read(candidate) === value);
+  return hasValue(left.title, (record) => record.title)
+    && hasValue(left.subtitle, (record) => record.subtitle)
+    && hasValue(left.category, (record) => record.category)
+    && hasValue(left.owner, (record) => record.owner)
+    && left.meta.length === first.meta.length
+    && left.meta.every((value, index) => candidates.some((candidate) => candidate.meta[index] === value));
 }
 
 function readStore(locale: ConsoleLocale): Readonly<Record<ConsoleCollectionId, readonly ConsoleRecord[]>> {
@@ -143,7 +143,7 @@ function readStore(locale: ConsoleLocale): Readonly<Record<ConsoleCollectionId, 
       return [id, records.map((entry) => {
         const canonical = canonicalSeeds.get(entry.id);
         const localized = localizedSeeds.get(entry.id);
-        return canonical?.some((candidate) => sameRecord(entry, candidate)) === true && localized !== undefined ? localized : entry;
+        return canonical !== undefined && sameSeedRecord(entry, canonical) && localized !== undefined ? { ...localized, status: entry.status } : entry;
       })];
     })) as Record<ConsoleCollectionId, readonly ConsoleRecord[]>;
   } catch {

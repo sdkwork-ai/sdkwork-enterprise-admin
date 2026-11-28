@@ -4,11 +4,11 @@ import test from 'node:test';
 import {
   consoleModules,
   consoleNavigation,
-  createConsoleHash,
-  createAgentEditorHash,
+  createConsolePath,
+  createAgentEditorPath,
   defaultConsolePage,
   isConsolePageId,
-  parseConsoleHash,
+  parseConsolePath,
   parseConsoleRoute,
   resolveConsoleModule,
   resolveConsoleNavigation,
@@ -24,22 +24,41 @@ test('enterprise navigation exposes 16 groups and unique page routes', () => {
   assert.equal(isConsolePageId('missing'), false);
 });
 
-test('hash routing is canonical and falls back to overview', () => {
-  assert.equal(createConsoleHash('accounts'), '#/accounts');
-  assert.equal(parseConsoleHash('#/accounts'), 'accounts');
-  assert.equal(parseConsoleHash('#/models?view=grid'), 'models');
-  assert.equal(parseConsoleHash(''), defaultConsolePage);
-  assert.equal(parseConsoleHash('#/missing'), defaultConsolePage);
+test('history routing is canonical and falls back to overview', () => {
+  assert.equal(createConsolePath('accounts'), '/accounts');
+  assert.equal(parseConsolePath('/accounts'), 'accounts');
+  assert.equal(parseConsolePath('/models?view=grid'), 'models');
+  assert.equal(parseConsolePath('/'), defaultConsolePage);
+  assert.equal(parseConsolePath(''), defaultConsolePage);
+  assert.equal(parseConsolePath('/missing'), defaultConsolePage);
+});
+
+test('legacy hash routes remain readable alongside canonical pathname routes', () => {
+  assert.equal(createConsolePath('roles'), '/roles');
+  assert.equal(parseConsolePath('/#/roles'), 'roles');
+  assert.deepEqual(parseConsoleRoute('/#/agents/agent.pc.research.123456789abc?view=config'), {
+    pageId: 'agents',
+    agentId: 'agent.pc.research.123456789abc',
+  });
+  assert.equal(parseConsolePath('/#/missing'), defaultConsolePage);
 });
 
 test('agent editor routes preserve the business agent id', () => {
   const agentId = 'agent.pc.research.123456789abc';
-  const hash = createAgentEditorHash(agentId);
-  assert.equal(hash, `#/agents/${agentId}`);
-  assert.deepEqual(parseConsoleRoute(hash), { pageId: 'agents', agentId });
-  assert.deepEqual(parseConsoleRoute('#/agents/agent.pc.research.123456789abc?view=config'), { pageId: 'agents', agentId });
-  assert.deepEqual(parseConsoleRoute('#/agents'), { pageId: 'agents' });
-  assert.deepEqual(parseConsoleRoute('#/roles/agent-1'), { pageId: 'roles' });
+  const path = createAgentEditorPath(agentId);
+  assert.equal(path, `/agents/${agentId}`);
+  assert.deepEqual(parseConsoleRoute(path), { pageId: 'agents', agentId });
+  assert.deepEqual(parseConsoleRoute('/agents/agent.pc.research.123456789abc?view=config'), { pageId: 'agents', agentId });
+  assert.deepEqual(parseConsoleRoute('/agents'), { pageId: 'agents' });
+  assert.deepEqual(parseConsoleRoute('/roles/agent-1'), { pageId: 'roles' });
+});
+
+test('agent editor routes decode escaped ids and reject malformed escapes', () => {
+  assert.deepEqual(parseConsoleRoute(createAgentEditorPath('agent/research 1')), {
+    pageId: 'agents',
+    agentId: 'agent/research 1',
+  });
+  assert.deepEqual(parseConsoleRoute('/agents/%E0%A4%A'), { pageId: defaultConsolePage });
 });
 
 test('navigation resolution returns the owning group and item', () => {

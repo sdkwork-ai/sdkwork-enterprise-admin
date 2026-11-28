@@ -1,16 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamPermission, type IamPermissionResource, type IamRole } from '../services/enterpriseAdminIamService.ts';
 import { rolesMessagesFor, type IamLocale } from '../i18n.ts';
 import { formatRoleMessage, Pagination, TableState } from './RolePanelPrimitives.tsx';
 import { isWildcardPermission, rolePermissionChanges } from './roleWorkspaceModel.ts';
+import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 
 const PAGE_SIZE = 8;
+const ASSIGNED_PAGE_SIZE = 200;
 
 interface RoleResourcesPanelProps {
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
   readonly onNotice: (message: string) => void;
+}
+
+interface ResourceSelection {
+  readonly resource: string;
+  readonly page: number;
+}
+
+interface ResourcePermissionState extends ResourceSelection {
+  readonly roleId: string;
+  readonly catalog: IamPageResult<IamPermission>;
+  readonly assignedIds: ReadonlySet<string>;
+  readonly selectedIds: ReadonlySet<string>;
+}
+
+interface ResourceSaveFailure {
+  readonly completed: number;
+  readonly total: number;
 }
 
 export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleResourcesPanelProps) {
@@ -20,11 +39,8 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
   const [resources, setResources] = useState<IamPageResult<IamPermissionResource> | null>(null);
-  const [selectedResource, setSelectedResource] = useState('');
-  const [permissionPage, setPermissionPage] = useState(1);
-  const [catalog, setCatalog] = useState<IamPageResult<IamPermission> | null>(null);
-  const [assignedIds, setAssignedIds] = useState<ReadonlySet<string>>(new Set());
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [selection, setSelection] = useState<ResourceSelection>({ resource: '', page: 1 });
+  const [permissionData, setPermissionData] = useState<ResourcePermissionState | null>(null);
   const [loadingResources, setLoadingResources] = useState(true);
   const [loadingPermissions, setLoadingPermissions] = useState(false);
   const [resourcesFailed, setResourcesFailed] = useState(false);
@@ -32,10 +48,24 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
   const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ResourceSaveFailure | null>(null);
   const [revision, setRevision] = useState(0);
   const resourceRequestId = useRef(0);
   const permissionRequestId = useRef(0);
+  const cancelSaveRef = useRef<HTMLButtonElement | null>(null);
+  const saveTitleId = useId();
+  const saveDescriptionId = useId();
+  const { resource: selectedResource, page: permissionPage } = selection;
+  const permissionsReady = permissionData !== null
+    && permissionData.roleId === role.id
+    && permissionData.resource === selectedResource
+    && permissionData.page === permissionPage
+    && !loadingPermissions
+    && !permissionsFailed;
+  const catalog = permissionsReady ? permissionData.catalog : null;
+  const assignedIds = permissionsReady ? permissionData.assignedIds : new Set<string>();
+  const selectedIds = permissionsReady ? permissionData.selectedIds : new Set<string>();
+  const errorMessage = error === null ? null : formatRoleMessage(messages.resourcePartialFailure, { completed: error.completed, total: error.total });
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -53,7 +83,12 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
       const result = await service.listPermissionResources({ page, pageSize: PAGE_SIZE, keyword: debouncedKeyword });
       if (current !== resourceRequestId.current) return;
       setResources(result);
-      setSelectedResource((resource) => result.items.some((item) => item.resource === resource) ? resource : result.items[0]?.resource ?? '');
+      setSelection((current) => {
+        const resource = result.items.some((item) => item.resource === current.resource)
+          ? current.resource
+          : result.items[0]?.resource ?? '';
+        return resource === current.resource ? current : { resource, page: 1 };
+      });
       setPage((currentPage) => Math.min(currentPage, Math.max(1, Math.ceil(result.total / result.pageSize))));
     } catch {
       if (current === resourceRequestId.current) setResourcesFailed(true);
@@ -63,28 +98,49 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   }, [debouncedKeyword, page, service]);
 
   const loadPermissions = useCallback(async (): Promise<void> => {
+    const current = ++permissionRequestId.current;
+    setPermissionData(null);
+    setPermissionsFailed(false);
+    setConfirming(false);
     if (selectedResource.length === 0) {
-      setCatalog(null);
-      setAssignedIds(new Set());
-      setSelectedIds(new Set());
       setLoadingPermissions(false);
       return;
     }
-    const current = ++permissionRequestId.current;
     setLoadingPermissions(true);
-    setPermissionsFailed(false);
     try {
-      const [nextCatalog, nextAssigned] = await Promise.all([
+      const [nextCatalog, firstAssignedPage] = await Promise.all([
         service.listPermissions({ page: permissionPage, pageSize: PAGE_SIZE, resource: selectedResource }),
-        service.listRolePermissions(role.id, { page: permissionPage, pageSize: PAGE_SIZE, resource: selectedResource }),
+        service.listRolePermissions(role.id, { page: 1, pageSize: ASSIGNED_PAGE_SIZE, resource: selectedResource }),
       ]);
       if (current !== permissionRequestId.current) return;
+      const nextAssignedIds = new Set(firstAssignedPage.items.map((permission) => permission.id));
+      const assignedPageCount = Math.max(1, Math.ceil(firstAssignedPage.total / firstAssignedPage.pageSize));
+      for (let assignedPage = 2; assignedPage <= assignedPageCount; assignedPage += 1) {
+        const assigned = await service.listRolePermissions(role.id, { page: assignedPage, pageSize: ASSIGNED_PAGE_SIZE, resource: selectedResource });
+        if (current !== permissionRequestId.current) return;
+        for (const permission of assigned.items) nextAssignedIds.add(permission.id);
+      }
+      const lastPage = Math.max(1, Math.ceil(nextCatalog.total / nextCatalog.pageSize));
+      if (permissionPage > lastPage) {
+        setSelection((selection) => selection.resource === selectedResource && selection.page === permissionPage
+          ? { ...selection, page: lastPage }
+          : selection);
+        return;
+      }
       const nextAssignedIds = new Set(nextAssigned.items.map((permission) => permission.id));
-      setCatalog(nextCatalog);
-      setAssignedIds(nextAssignedIds);
-      setSelectedIds(nextAssignedIds);
+      setPermissionData({
+        roleId: role.id,
+        resource: selectedResource,
+        page: permissionPage,
+        catalog: nextCatalog,
+        assignedIds: nextAssignedIds,
+        selectedIds: nextAssignedIds,
+      });
     } catch {
-      if (current === permissionRequestId.current) setPermissionsFailed(true);
+      if (current === permissionRequestId.current) {
+        setPermissionData(null);
+        setPermissionsFailed(true);
+      }
     } finally {
       if (current === permissionRequestId.current) setLoadingPermissions(false);
     }
@@ -94,18 +150,23 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   useEffect(() => { void loadPermissions(); }, [loadPermissions, revision]);
 
   const selectGroup = (resource: string): void => {
-    setSelectedResource(resource);
-    setPermissionPage(1);
-    setSelectedIds(new Set());
-    setError('');
+    if (resource === selectedResource && permissionPage === 1) return;
+    setSelection({ resource, page: 1 });
+    setPermissionData(null);
+    setPermissionsFailed(false);
+    setError(null);
     setConfirming(false);
   };
 
   const togglePermission = (permission: IamPermission): void => {
-    const next = new Set(selectedIds);
-    if (next.has(permission.id)) next.delete(permission.id);
-    else if (!isWildcardPermission(permission)) next.add(permission.id);
-    setSelectedIds(next);
+    if (!permissionsReady || saving) return;
+    setPermissionData((current) => {
+      if (current === null) return null;
+      const next = new Set(current.selectedIds);
+      if (next.has(permission.id)) next.delete(permission.id);
+      else if (!isWildcardPermission(permission)) next.add(permission.id);
+      return { ...current, selectedIds: next };
+    });
     setConfirming(false);
   };
 
@@ -117,10 +178,9 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   const busy = saving || loadingPermissions;
 
   const save = async (): Promise<void> => {
-    if (selectedResource.length === 0 || changeCount === 0) return;
-    setConfirming(false);
+    if (!permissionsReady || selectedResource.length === 0 || changeCount === 0) return;
     setSaving(true);
-    setError('');
+    setError(null);
     setProgress({ completed: 0, total: changeCount });
     let completed = 0;
     try {
@@ -136,9 +196,10 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
       }
       onNotice(messages.resourceSaved);
     } catch {
-      setError(formatRoleMessage(messages.resourcePartialFailure, { completed, total: changeCount }));
+      setError({ completed, total: changeCount });
     } finally {
       setSaving(false);
+      setConfirming(false);
       setRevision((value) => value + 1);
     }
   };
@@ -146,7 +207,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   return (
     <section className="ea-role-tab-panel ea-role-resources-panel" aria-label={messages.resourcesTitle} aria-busy={busy || loadingResources}>
       <p className="ea-role-panel-hint">{messages.resourcesHint}</p>
-      {error ? <div className="ea-message is-error" role="alert">{error}<button className="ea-text-button" type="button" onClick={() => setError('')}>{messages.close}</button></div> : null}
+      {errorMessage !== null ? <div className="ea-message is-error" role="alert">{errorMessage}<button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
       <div className="ea-resource-columns">
         <section className="ea-resource-column" aria-label={messages.resourcesTitle}>
           <header><h3>{messages.resourcesTitle}</h3><span>{formatRoleMessage(messages.totalResources, { count: resources?.total ?? 0 })}</span></header>
@@ -182,14 +243,24 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
                       : <tr><td colSpan={4}><TableState title={messages.noPermissions} /></td></tr>}
               </tbody></table>}
           </div>
-          <Pagination page={Math.min(permissionPage, permissionPageCount)} pageSize={PAGE_SIZE} total={catalog?.total ?? 0} totalLabel={formatRoleMessage(messages.totalPermissions, { count: catalog?.total ?? 0 })} loading={loadingPermissions} messages={messages} onPage={(nextPage) => { setPermissionPage(nextPage); setSelectedIds(new Set()); setConfirming(false); }} compact />
+          <Pagination page={Math.min(permissionPage, permissionPageCount)} pageSize={PAGE_SIZE} total={catalog?.total ?? 0} totalLabel={formatRoleMessage(messages.totalPermissions, { count: catalog?.total ?? 0 })} loading={loadingPermissions} messages={messages} onPage={(nextPage) => { setSelection((current) => ({ ...current, page: nextPage })); setPermissionData(null); setPermissionsFailed(false); setConfirming(false); }} compact />
           <footer className="ea-resource-footer">
             <span>{changeCount > 0 ? formatRoleMessage(messages.resourcePendingChanges, { count: changeCount }) : messages.resourceNoChanges}</span>
-            <div><button className="ea-button" type="button" disabled={busy || changeCount === 0} onClick={() => setSelectedIds(assignedIds)}>{messages.reset}</button><button className="ea-button is-primary" type="button" disabled={standard || busy || changeCount === 0} onClick={() => setConfirming(true)}>{messages.save}</button></div>
+            <div><button className="ea-button" type="button" disabled={!permissionsReady || busy || changeCount === 0} onClick={() => setPermissionData((current) => current === null ? null : { ...current, selectedIds: current.assignedIds })}>{messages.reset}</button><button className="ea-button is-primary" type="button" disabled={standard || !permissionsReady || busy || changeCount === 0} onClick={() => setConfirming(true)}>{messages.save}</button></div>
           </footer>
         </section>
       </div>
-      {confirming ? <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setConfirming(false); }}><section className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ea-save-resource-title" onKeyDown={(event) => { if (event.key === 'Escape' && !saving) setConfirming(false); }}><h2 id="ea-save-resource-title">{messages.resourceConfirmTitle}</h2><p>{selectedResource}</p><p>{formatRoleMessage(messages.resourceConfirmHint, { grant: additions.length, revoke: removals.length })}</p><p>{messages.resourcesModelHint}</p><div className="ea-drawer-footer"><button className="ea-button" type="button" autoFocus disabled={saving} onClick={() => setConfirming(false)}>{messages.cancel}</button><button className="ea-button is-primary" type="button" disabled={saving} onClick={() => void save()}>{saving ? messages.saving : messages.confirmSave}</button></div></section></div> : null}
+      {confirming ? (
+        <AccessibleDialog role="alertdialog" labelledBy={saveTitleId} describedBy={saveDescriptionId} busy={saving} initialFocusRef={cancelSaveRef} onClose={() => setConfirming(false)}>
+          <h2 id={saveTitleId}>{messages.resourceConfirmTitle}</h2>
+          <p id={saveDescriptionId}>{selectedResource} · {formatRoleMessage(messages.resourceConfirmHint, { grant: additions.length, revoke: removals.length })}</p>
+          <p>{messages.resourcesModelHint}</p>
+          <div className="ea-drawer-footer">
+            <button ref={cancelSaveRef} className="ea-button" type="button" disabled={saving} onClick={() => setConfirming(false)}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="button" disabled={saving} onClick={() => void save()}>{saving ? messages.saving : messages.confirmSave}</button>
+          </div>
+        </AccessibleDialog>
+      ) : null}
     </section>
   );
 }

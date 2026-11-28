@@ -54,6 +54,26 @@
       "file": "FRONTEND_CODE_SPEC.md",
       "path": "../../../sdkwork-specs/FRONTEND_CODE_SPEC.md",
       "purpose": "Frontend implementation rules."
+    },
+    {
+      "file": "IAM_SPEC.md",
+      "path": "../../../sdkwork-specs/IAM_SPEC.md",
+      "purpose": "IAM domain and dual-token session contract."
+    },
+    {
+      "file": "IAM_LOGIN_INTEGRATION_SPEC.md",
+      "path": "../../../sdkwork-specs/IAM_LOGIN_INTEGRATION_SPEC.md",
+      "purpose": "Official auth UI, runtime, route gate, session persistence, and current-user integration."
+    },
+    {
+      "file": "SECURITY_SPEC.md",
+      "path": "../../../sdkwork-specs/SECURITY_SPEC.md",
+      "purpose": "Credential handling and protected application boundaries."
+    },
+    {
+      "file": "PRIVACY_SPEC.md",
+      "path": "../../../sdkwork-specs/PRIVACY_SPEC.md",
+      "purpose": "User profile display and sensitive session data handling."
     }
   ],
   "contracts": {
@@ -87,6 +107,21 @@
         "name": "enterprise-admin-pc-admin-iam",
         "export": "@sdkwork/enterprise-admin-pc-admin-iam",
         "provider": "@sdkwork/enterprise-admin-pc-admin-iam"
+      },
+      {
+        "name": "sdkwork-iam-auth-ui",
+        "export": "@sdkwork/auth-pc-react",
+        "provider": "@sdkwork/auth-pc-react"
+      },
+      {
+        "name": "sdkwork-iam-auth-runtime",
+        "export": "@sdkwork/auth-runtime-pc-react",
+        "provider": "@sdkwork/auth-runtime-pc-react"
+      },
+      {
+        "name": "sdkwork-i18n-provider",
+        "export": "@sdkwork/i18n-pc-react",
+        "provider": "@sdkwork/i18n-pc-react"
       }
     ],
     "runtimeEntrypoints": [
@@ -141,6 +176,7 @@
   "verification": {
     "commands": [
       "pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck",
+      "pnpm --dir apps/sdkwork-enterprise-admin-pc test",
       "pnpm --dir apps/sdkwork-enterprise-admin-pc build"
     ]
   }

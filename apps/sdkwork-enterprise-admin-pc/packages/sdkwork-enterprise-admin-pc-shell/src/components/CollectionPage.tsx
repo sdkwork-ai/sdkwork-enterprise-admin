@@ -219,7 +219,7 @@ export function CollectionPage({ definition: sourceDefinition, port }: Collectio
   return (
     <div className="ea-page-stack">
       <section className="ea-page-intro ea-page-intro-row">
-        <div><p className="ea-eyebrow">{messages.enterpriseManagement}</p><h2>{definition.title}</h2><p>{definition.description}</p><span className="ea-source-badge">{capabilities.source === 'backend' ? messages.sourceBackend : messages.sourcePreview}</span></div>
+        <div><div className="ea-page-intro-meta"><p className="ea-eyebrow">{messages.enterpriseManagement}</p><span className="ea-source-badge">{capabilities.source === 'backend' ? messages.sourceBackend : messages.sourcePreview}</span></div><h2>{definition.title}</h2><p>{definition.description}</p></div>
         <div className="ea-page-actions">
           <button className="ea-button" type="button" onClick={exportCsv} disabled={result === null || result.items.length === 0}><ExportIcon />{messages.export}</button>
           {capabilities.canCreate ? <button className="ea-button is-primary" type="button" onClick={() => setDrawer({ type: 'create' })}><PlusIcon />{definition.createLabel}</button> : null}

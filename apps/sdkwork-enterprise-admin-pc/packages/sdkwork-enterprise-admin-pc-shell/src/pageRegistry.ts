@@ -10,6 +10,7 @@ const SubscriptionPage = lazy(() => import('./pages/DashboardPages').then((modul
 const ObservabilityPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.ObservabilityPage })));
 const DownloadsPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.DownloadsPage })));
 const AnalyticsPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.AnalyticsPage })));
+const AnalyticsDetailsPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.AnalyticsDetailsPage })));
 const AccountEgressPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.AccountEgressPage })));
 const ClientCapabilitiesPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.ClientCapabilitiesPage })));
 const MemberUsagePage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.MemberUsagePage })));
@@ -49,7 +50,7 @@ export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComp
   'application-usage': ApplicationUsagePage,
   'usage-details': ConsolePage,
   analytics: AnalyticsPage,
-  'analytics-details': ConsolePage,
+  'analytics-details': AnalyticsDetailsPage,
   'admin-logs': ConsolePage,
   'conversation-logs': ConsolePage,
   security: ConsolePage,
