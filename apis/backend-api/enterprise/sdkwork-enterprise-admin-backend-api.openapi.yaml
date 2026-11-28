@@ -1,0 +1,368 @@
+openapi: 3.1.2
+info:
+  title: SDKWork Enterprise Admin Backend API
+  version: 1.0.0
+  description: >-
+    Author-owned backend/admin contract for enterprise-admin console preferences.
+    IAM, model, commerce, observability, and AI capability operations remain owned
+    by their respective domain APIs and SDK families.
+  x-sdkwork-api-authority: sdkwork-enterprise-admin-backend-api
+  x-sdkwork-sdk-family: sdkwork-enterprise-admin-backend-sdk
+  x-sdkwork-audience: Enterprise operators and trusted backend administration services
+servers:
+  - url: http://localhost:8080
+    description: Generator metadata only; browser clients receive an explicit runtime base URL.
+tags:
+  - name: enterpriseAdmin
+    description: Enterprise administration resources owned by sdkwork-enterprise-admin.
+    x-sdk-nested-resource-surface: true
+security:
+  - AuthToken: []
+    AccessToken: []
+paths:
+  /backend/v3/api/enterprise-admin/preferences:
+    get:
+      tags: [enterpriseAdmin]
+      summary: Retrieve enterprise admin preferences.
+      operationId: preferences.retrieve
+      parameters: []
+      responses:
+        '200':
+          description: Current operator-visible enterprise preferences.
+          headers:
+            ETag:
+              description: Opaque preference version used for optimistic concurrency.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseAdminPreferencesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+        - AuthToken: []
+          AccessToken: []
+      x-sdkwork-auth-mode: dual-token
+      x-sdkwork-owner: sdkwork-enterprise-admin
+      x-sdkwork-api-authority: sdkwork-enterprise-admin-backend-api
+      x-sdkwork-domain: enterprise
+      x-sdkwork-resource: preferences
+      x-sdkwork-request-context: WebRequestContext
+      x-sdkwork-api-surface: backend-api
+      x-sdkwork-permission: enterprise.settings.read
+      x-sdkwork-required-surface: enterpriseOperator
+    patch:
+      tags: [enterpriseAdmin]
+      summary: Update enterprise admin preferences.
+      operationId: preferences.update
+      parameters: []
+      responses:
+        '200':
+          description: Updated enterprise preferences.
+          headers:
+            ETag:
+              description: Opaque preference version used for optimistic concurrency.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseAdminPreferencesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The expected preference version is stale.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+        - AuthToken: []
+          AccessToken: []
+      x-sdkwork-auth-mode: dual-token
+      x-sdkwork-owner: sdkwork-enterprise-admin
+      x-sdkwork-api-authority: sdkwork-enterprise-admin-backend-api
+      x-sdkwork-domain: enterprise
+      x-sdkwork-resource: preferences
+      x-sdkwork-request-context: WebRequestContext
+      x-sdkwork-api-surface: backend-api
+      x-sdkwork-permission: enterprise.settings.update
+      x-sdkwork-required-surface: enterpriseOperator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnterpriseAdminPreferencesUpdate'
+components:
+  securitySchemes:
+    AuthToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Canonical IAM authentication token.
+    AccessToken:
+      type: apiKey
+      in: header
+      name: Access-Token
+      description: Canonical IAM access token carrying validated tenant and operator context.
+  responses:
+    BadRequest:
+      description: Malformed request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: Missing or invalid authentication.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: The operator lacks the required enterprise permission.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    UnprocessableEntity:
+      description: Preference validation failed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    InternalError:
+      description: Internal server error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    SdkWorkApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, data, traceId]
+      properties:
+        code:
+          type: integer
+          format: int32
+          const: 0
+        data: {}
+        traceId:
+          type: string
+          minLength: 1
+          description: Server-owned request correlation identifier.
+    EnterpriseAdminPreferencesResponse:
+      allOf:
+        - $ref: '#/components/schemas/SdkWorkApiResponse'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [item]
+              properties:
+                item:
+                  $ref: '#/components/schemas/EnterpriseAdminPreferences'
+    EnterpriseAdminPreferences:
+      type: object
+      additionalProperties: false
+      required: [id, values, version, updatedAt, proxyCredentialConfigured]
+      properties:
+        id:
+          type: string
+          const: current
+        values:
+          $ref: '#/components/schemas/EnterpriseAdminPreferenceValues'
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Monotonically increasing preference version.
+        updatedAt:
+          type: string
+          format: date-time
+        proxyCredentialConfigured:
+          type: boolean
+          description: Whether a deployment-managed proxy credential exists; secret material is never returned.
+    EnterpriseAdminPreferencesUpdate:
+      type: object
+      additionalProperties: false
+      required: [values, expectedVersion]
+      properties:
+        values:
+          $ref: '#/components/schemas/EnterpriseAdminPreferenceValues'
+        expectedVersion:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Version returned by the most recent retrieve or update.
+    EnterpriseAdminPreferenceValues:
+      type: object
+      additionalProperties: false
+      description: >-
+        Safe, non-secret enterprise console preferences. Omitted fields retain their
+        current values. Browser clients never submit proxy passwords, tokens, or keys.
+      properties:
+        allowViewAll: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        restrictExternalDepartment: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        visibilityPriority: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        visibleDepartments: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        visibilityExceptions: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        hideDepartments: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        hiddenDepartments: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        clientName: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        brandColor: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        welcomeTitle: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        welcomeDescription: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        logoUrl: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        showAssistant: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        showKnowledge: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        showApps: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        showDrive: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        defaultLanding: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        rememberLastPage: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        newMemberLanding: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        defaultAssistant: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        assistantWebSearch: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        assistantMemory: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        assistantModel: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        allowExternalShare: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        shareApproval: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        shareLinkExpiry: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        allowGuestComment: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        windowsVersion: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        macosVersion: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        updatePolicy: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        allowBeta: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        releaseNotes: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        enableAgents: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        enableConnectors: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        enableVoice: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        enableLocalFiles: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        featureScope: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        featureDepartments: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        requireSso: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        requireMfa: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        sessionTimeout: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        blockUnknownDevice: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        securityNotification: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        adminLoginAlert: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        permissionChangeAlert: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        securityEmail: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        desktopWatermark: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        mobileWatermark: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        screenshotWatermark: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        watermarkContent: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        clipboardRestriction: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        blockDownload: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        disableCache: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        companyName: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        companyDomain: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        companyIndustry: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        companyContact: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        contactEmail: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        companyAddress: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        companyWebsite: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        companyTaxId: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        showCompanyLogo: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        proxyEnabled: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        proxyProtocol: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        proxyHost: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        proxyPort: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        proxyUsername: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        proxyBypassLocal: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        networkMode: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        allowedNetworks: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        blockUnknownIp: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        privateEndpoint: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        meteringMode: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        monthlyBudget: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        budgetAlert: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        budgetThreshold: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        allowOverage: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        emailNotification: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+        usageNotification: { $ref: '#/components/schemas/EnterpriseAdminPreferenceValue' }
+    EnterpriseAdminPreferenceValue:
+      oneOf:
+        - type: string
+          maxLength: 4096
+        - type: number
+        - type: boolean
+        - type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 512
+    ProblemDetail:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, traceId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: integer
+          format: int32
+          minimum: 40000
+          maximum: 59999
+        traceId:
+          type: string
+          minLength: 1
+        i18nKey:
+          type: string
+        locale:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+        code:
+          type: integer
+          format: int32
+          minimum: 40011
+          maximum: 40099
+        i18nKey:
+          type: string
+        params:
+          type: object
+          additionalProperties:
+            oneOf:
+              - type: string
+              - type: number
+              - type: boolean
