@@ -7,4 +7,9 @@ export const shellCommonZhCn = {
   quickNavigate: '快速前往',
   searchResults: '搜索结果',
   noSearchResults: '没有找到匹配功能，请尝试其他关键词。',
+  documentTitle: 'SDKWork 企业管理控制台',
+  documentDescription: '统一管理成员、AI 资源、客户端与企业安全策略。',
+  runtimeReady: '已就绪',
+  runtimeUnconfigured: '未配置',
+  runtimeUnavailable: '不可用',
 } as const;

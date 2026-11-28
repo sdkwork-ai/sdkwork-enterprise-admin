@@ -44,6 +44,31 @@
       "file": "TYPESCRIPT_CODE_SPEC.md",
       "path": "../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
       "purpose": "TypeScript package and script rules."
+    },
+    {
+      "file": "API_SPEC.md",
+      "path": "../sdkwork-specs/API_SPEC.md",
+      "purpose": "Owned backend API and response envelope rules."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK family and consumption rules."
+    },
+    {
+      "file": "BACKEND_UI_SPEC.md",
+      "path": "../sdkwork-specs/BACKEND_UI_SPEC.md",
+      "purpose": "Backend-admin package and service boundaries."
+    },
+    {
+      "file": "IAM_SPEC.md",
+      "path": "../sdkwork-specs/IAM_SPEC.md",
+      "purpose": "Authentication and operator authorization rules."
+    },
+    {
+      "file": "SECURITY_SPEC.md",
+      "path": "../sdkwork-specs/SECURITY_SPEC.md",
+      "purpose": "Credential and browser security rules."
     }
   ],
   "contracts": {
@@ -53,8 +78,33 @@
     "requiredPorts": [],
     "runtimeEntrypoints": ["package.json#scripts.dev", "package.json#scripts.build"],
     "routeManifest": null,
-    "sdkClients": [],
-    "sdkDependencies": [],
+    "sdkClients": ["SdkworkBackendClient", "IamSdkworkBackendClient", "AgentsSdkworkBackendClient"],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-enterprise-admin-backend-sdk",
+        "permissionModuleId": "enterprise.settings",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/enterprise-admin-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-iam-backend-sdk",
+        "permissionModuleId": "iam",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/iam-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-agents-backend-sdk",
+        "permissionModuleId": "ai.agents",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/agents-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
     "permissionComposition": {},
     "dependencyApiExports": [],
     "dependencyApiSurfaces": [],

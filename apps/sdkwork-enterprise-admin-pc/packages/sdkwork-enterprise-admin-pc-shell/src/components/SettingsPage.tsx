@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { ConsoleField, ConsolePort, ConsoleSettings, ConsoleSettingsSection, ConsoleSettingValue } from '@sdkwork/enterprise-admin-pc-core';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ConsoleField, ConsoleLocale, ConsolePort, ConsoleSettings, ConsoleSettingsSection, ConsoleSettingValue } from '@sdkwork/enterprise-admin-pc-core';
 import { ConsoleIcon } from './ConsoleIcon.js';
+import { useConsoleLocale } from './ConsoleLocaleContext.js';
+import { shellCommonUiZhCn, type ShellCommonUiMessageKey } from '../i18n/zh-CN/enterprise/shell/common-ui.js';
+import { shellCommonUiEnUs } from '../i18n/en-US/enterprise/shell/common-ui.js';
+import { localizeConsoleSettingsValues } from '../data/settingsDefinitions.js';
+import { consoleErrorKey } from '../services/consoleErrors.js';
 
 interface SettingsPageProps {
   readonly title: string;
@@ -9,13 +14,22 @@ interface SettingsPageProps {
   readonly port: ConsolePort;
 }
 
+type SettingsError = { readonly fallback: ShellCommonUiMessageKey } | null;
+
+function settingsMessages(locale: ConsoleLocale): Readonly<Record<ShellCommonUiMessageKey, string>> {
+  return locale === 'zh-CN' ? shellCommonUiZhCn : shellCommonUiEnUs;
+}
+
 export function SettingsPage({ title, description, sections, port }: SettingsPageProps) {
+  const { locale } = useConsoleLocale();
+  const messages = settingsMessages(locale);
   const [values, setValues] = useState<ConsoleSettings['values']>({});
   const [original, setOriginal] = useState<ConsoleSettings['values']>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [error, setError] = useState<SettingsError>(null);
+  const [saved, setSaved] = useState(false);
+  const displayValues = useMemo(() => localizeConsoleSettingsValues(sections, values, locale), [locale, sections, values]);
   const dirty = JSON.stringify(values) !== JSON.stringify(original);
 
   const load = useCallback(async (): Promise<void> => {
@@ -25,7 +39,7 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
       setValues(settings.values);
       setOriginal(settings.values);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '设置加载失败');
+      setError({ fallback: consoleErrorKey(reason, 'settingsLoadError') });
     } finally {
       setLoading(false);
     }
@@ -35,15 +49,15 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
 
   const save = async (): Promise<void> => {
     setSaving(true);
-    setError('');
-    setNotice('');
+    setError(null);
+    setSaved(false);
     try {
       const next = await port.saveSettings(values);
       setValues(next.values);
       setOriginal(next.values);
-      setNotice('设置已保存，并将在下一次客户端同步时生效。');
+      setSaved(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '保存失败，请稍后重试。');
+      setError({ fallback: consoleErrorKey(reason, 'settingsSaveError') });
     } finally {
       setSaving(false);
     }
@@ -52,16 +66,16 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
   return (
     <div className="ea-page-stack">
       <section className="ea-page-intro ea-page-intro-row">
-        <div><p className="ea-eyebrow">企业配置</p><h2>{title}</h2><p>{description}</p></div>
-        <div className="ea-page-actions"><button className="ea-button" type="button" disabled={!dirty || saving} onClick={() => setValues(original)}>撤销更改</button><button className="ea-button is-primary" type="button" disabled={!dirty || saving} onClick={() => void save()}>{saving ? '保存中…' : '保存设置'}</button></div>
+        <div><p className="ea-eyebrow">{messages.settingsEyebrow}</p><h2>{title}</h2><p>{description}</p></div>
+        <div className="ea-page-actions"><button className="ea-button" type="button" disabled={!dirty || saving} onClick={() => setValues(original)}>{messages.settingsRevert}</button><button className="ea-button is-primary" type="button" disabled={!dirty || saving} onClick={() => void save()}>{saving ? messages.settingsSaving : messages.settingsSave}</button></div>
       </section>
-      {error ? <div className="ea-message is-error" role="alert"><strong>操作未完成</strong><p>{error}</p></div> : null}
-      {notice ? <div className="ea-message is-success" role="status"><strong>保存成功</strong><p>{notice}</p></div> : null}
-      {loading ? <div className="ea-loading"><span className="ea-spinner" /><div><strong>正在加载企业设置</strong><p>正在读取当前配置…</p></div></div> : (
+      {error ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{messages[error.fallback]}</p></div> : null}
+      {saved ? <div className="ea-message is-success" role="status"><strong>{messages.operationSuccess}</strong><p>{messages.settingsSaved}</p></div> : null}
+      {loading ? <div className="ea-loading"><span className="ea-spinner" /><div><strong>{messages.settingsLoading}</strong><p>{messages.settingsLoadingHint}</p></div></div> : (
         <div className="ea-settings-layout">
-          <nav className="ea-section-nav" aria-label="设置分区">
+          <nav className="ea-section-nav" aria-label={messages.settingsSections}>
             {sections.map((section) => <button key={section.id} type="button" onClick={() => document.getElementById(section.id)?.scrollIntoView({ behavior: 'smooth' })}>{section.title}</button>)}
-            <div className="ea-section-nav-note"><ConsoleIcon id="security" /><p>配置变更会记录在管理员日志中。</p></div>
+            <div className="ea-section-nav-note"><ConsoleIcon id="security" /><p>{messages.settingsAuditNote}</p></div>
           </nav>
           <div className="ea-settings-sections">
             {sections.map((section) => (
@@ -72,7 +86,7 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
                     <SettingField
                       key={field.id}
                       field={field}
-                      value={values[field.id] ?? field.defaultValue}
+                      value={displayValues[field.id] ?? field.defaultValue}
                       onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))}
                     />
                   ))}

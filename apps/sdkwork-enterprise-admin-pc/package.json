@@ -29,6 +29,8 @@
   },
   "dependencies": {
     "@sdkwork/appbase-pc-react": "workspace:*",
+    "@sdkwork/enterprise-admin-backend-sdk": "workspace:*",
+    "@sdkwork/iam-backend-sdk": "workspace:*",
     "@sdkwork/auth-runtime-pc-react": "workspace:*",
     "@sdkwork/drive-app-sdk": "workspace:*",
     "@sdkwork/iam-app-sdk": "workspace:*",
@@ -39,6 +41,10 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@sdkwork/enterprise-admin-pc-core": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-admin-settings": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-admin-iam": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-admin-agents": "workspace:*",
+    "@sdkwork/agents-backend-sdk": "workspace:*",
     "@sdkwork/enterprise-admin-pc-shell": "workspace:*"
   },
   "devDependencies": {

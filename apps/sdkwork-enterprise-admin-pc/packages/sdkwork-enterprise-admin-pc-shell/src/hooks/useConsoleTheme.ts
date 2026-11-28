@@ -1,38 +1,96 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  applyConsoleAppearance,
+  DEFAULT_CONSOLE_APPEARANCE,
+  parseConsoleAppearance,
+  persistConsoleAppearance,
+  readConsoleAppearance,
+  readSystemDarkMode,
+  resolveConsoleThemeMode,
+  type ConsoleAppearance,
+  type ConsoleThemeMode,
+} from '../appearance.js';
 
-export type ConsoleThemeMode = 'light' | 'dark';
-const THEME_KEY = 'sdkwork.enterprise-admin.theme';
+export type { ConsoleThemeMode } from '../appearance.js';
 
-function readInitialTheme(): ConsoleThemeMode {
+export interface ConsoleThemeController {
+  readonly appearance: ConsoleAppearance;
+  readonly appliedAppearance: ConsoleAppearance;
+  readonly resolvedMode: 'light' | 'dark';
+  readonly setMode: (mode: ConsoleThemeMode) => void;
+  readonly toggleTheme: () => void;
+  readonly previewAppearance: (appearance: ConsoleAppearance) => void;
+  readonly saveAppearance: (appearance: ConsoleAppearance) => void;
+  readonly discardPreview: () => void;
+  readonly resetAppearance: () => void;
+}
+
+function readStoredAppearance(): ConsoleAppearance {
   try {
-    return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+    return readConsoleAppearance(window.localStorage);
   } catch {
-    return 'light';
+    return DEFAULT_CONSOLE_APPEARANCE;
   }
 }
 
-function applyTheme(mode: ConsoleThemeMode): void {
-  const root = document.documentElement;
-  root.dataset.sdkColorMode = mode;
-  root.classList.toggle('dark', mode === 'dark');
-  root.style.colorScheme = mode;
-}
-
-export function useConsoleTheme(): { readonly mode: ConsoleThemeMode; readonly toggleTheme: () => void } {
-  const [mode, setMode] = useState<ConsoleThemeMode>(readInitialTheme);
+export function useConsoleTheme(): ConsoleThemeController {
+  const [appearance, setAppearance] = useState<ConsoleAppearance>(readStoredAppearance);
+  const [appliedAppearance, setAppliedAppearance] = useState<ConsoleAppearance>(appearance);
+  const [systemDark, setSystemDark] = useState(readSystemDarkMode);
+  const resolvedMode = resolveConsoleThemeMode(appliedAppearance.mode, systemDark);
 
   useEffect(() => {
-    applyTheme(mode);
-    try {
-      localStorage.setItem(THEME_KEY, mode);
-    } catch {
-      // Theme still applies when storage is unavailable.
-    }
-  }, [mode]);
+    applyConsoleAppearance(document.documentElement, appliedAppearance, systemDark);
+  }, [appliedAppearance, systemDark]);
 
-  const toggleTheme = useCallback(() => {
-    setMode((current) => current === 'light' ? 'dark' : 'light');
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (event: MediaQueryListEvent): void => setSystemDark(event.matches);
+    media.addEventListener('change', handleChange);
+    return () => media.removeEventListener('change', handleChange);
   }, []);
 
-  return { mode, toggleTheme };
+  const saveAppearance = useCallback((next: ConsoleAppearance): void => {
+    const normalized = parseConsoleAppearance(next);
+    setAppearance(normalized);
+    setAppliedAppearance(normalized);
+    try {
+      persistConsoleAppearance(window.localStorage, normalized);
+    } catch {
+      return;
+    }
+  }, []);
+
+  const previewAppearance = useCallback((next: ConsoleAppearance): void => {
+    setAppliedAppearance(parseConsoleAppearance(next));
+  }, []);
+
+  const discardPreview = useCallback((): void => {
+    setAppliedAppearance(appearance);
+  }, [appearance]);
+
+  const setMode = useCallback((mode: ConsoleThemeMode): void => {
+    saveAppearance({ ...appearance, mode });
+  }, [appearance, saveAppearance]);
+
+  const toggleTheme = useCallback((): void => {
+    const currentMode = resolveConsoleThemeMode(appearance.mode, systemDark);
+    saveAppearance({ ...appearance, mode: currentMode === 'light' ? 'dark' : 'light' });
+  }, [appearance, saveAppearance, systemDark]);
+
+  const resetAppearance = useCallback((): void => {
+    saveAppearance(DEFAULT_CONSOLE_APPEARANCE);
+  }, [saveAppearance]);
+
+  return useMemo(() => ({
+    appearance,
+    appliedAppearance,
+    resolvedMode,
+    setMode,
+    toggleTheme,
+    previewAppearance,
+    saveAppearance,
+    discardPreview,
+    resetAppearance,
+  }), [appearance, appliedAppearance, resolvedMode, setMode, toggleTheme, previewAppearance, saveAppearance, discardPreview, resetAppearance]);
 }

@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type {
+  ConsoleCollectionCapabilities,
   ConsoleCollectionDefinition,
   ConsoleField,
   ConsoleListResult,
+  ConsoleLocale,
   ConsolePort,
   ConsoleRecord,
   ConsoleRecordStatus,
   ConsoleSettingValue,
 } from '@sdkwork/enterprise-admin-pc-core';
 import { ConsoleIcon } from './ConsoleIcon.js';
+import { useConsoleLocale } from './ConsoleLocaleContext.js';
+import { localizeConsoleCategory, localizeConsoleCollection, localizeConsoleOwner, localizeConsoleRecordStatus } from '../data/collectionDefinitions.js';
+import { shellCommonUiZhCn, type ShellCommonUiMessageKey } from '../i18n/zh-CN/enterprise/shell/common-ui.js';
+import { shellCommonUiEnUs } from '../i18n/en-US/enterprise/shell/common-ui.js';
+import { consoleErrorKey } from '../services/consoleErrors.js';
 
 interface CollectionPageProps {
   readonly definition: ConsoleCollectionDefinition;
@@ -16,12 +23,39 @@ interface CollectionPageProps {
 }
 
 type DrawerMode = { readonly type: 'create' } | { readonly type: 'edit'; readonly record: ConsoleRecord } | { readonly type: 'detail'; readonly record: ConsoleRecord } | null;
+type CommonUiMessages = Readonly<Record<ShellCommonUiMessageKey, string>>;
+type ErrorState = { readonly fallback: ShellCommonUiMessageKey } | null;
+type NoticeState = { readonly type: 'deleted' | 'exported'; readonly count: number } | { readonly type: 'created' | 'saved' } | null;
 
-const statusLabels: Readonly<Record<ConsoleRecordStatus, string>> = {
-  active: '已启用', inactive: '已停用', pending: '待处理', error: '异常', expired: '已过期',
+const recordStatuses: readonly ConsoleRecordStatus[] = ['unknown', 'active', 'inactive', 'pending', 'error', 'expired'];
+const previewCapabilities: ConsoleCollectionCapabilities = {
+  source: 'preview', canCreate: true, canUpdate: true, canRemove: true,
+  canSearch: true, canFilterStatus: true, canFilterCategory: true,
 };
 
-export function CollectionPage({ definition, port }: CollectionPageProps) {
+function commonUiMessages(locale: ConsoleLocale): CommonUiMessages {
+  return locale === 'zh-CN' ? shellCommonUiZhCn : shellCommonUiEnUs;
+}
+
+function formatMessage(messages: CommonUiMessages, key: ShellCommonUiMessageKey, values: Readonly<Record<string, string>> = {}): string {
+  return Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), messages[key]);
+}
+
+function availableStatuses(definition: ConsoleCollectionDefinition, locale: ConsoleLocale): readonly { readonly value: ConsoleRecordStatus; readonly label: string }[] {
+  const options = definition.fields.find((field) => field.id === 'status')?.options;
+  if (options !== undefined) {
+    return options.flatMap((option) => isStatus(option.value) ? [{ value: option.value, label: option.label }] : []);
+  }
+  return recordStatuses
+    .filter((value) => value !== 'unknown')
+    .map((value) => ({ value, label: localizeConsoleRecordStatus(definition.id, value, locale) }));
+}
+
+export function CollectionPage({ definition: sourceDefinition, port }: CollectionPageProps) {
+  const { locale, formatNumber, formatDate } = useConsoleLocale();
+  const messages = commonUiMessages(locale);
+  const definition = useMemo(() => localizeConsoleCollection(sourceDefinition.id, locale), [locale, sourceDefinition.id]);
+  const capabilities = port.describeCollection?.(definition.id) ?? previewCapabilities;
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [status, setStatus] = useState<ConsoleRecordStatus | 'all'>('all');
@@ -29,11 +63,13 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<ConsoleListResult | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [error, setError] = useState<ErrorState>(null);
+  const statusOptions = availableStatuses(definition, locale);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [drawer, setDrawer] = useState<DrawerMode>(null);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<NoticeState>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -46,25 +82,41 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
-    setError('');
+    setLoadFailed(false);
+    setError(null);
     try {
-      const next = await port.list({ collectionId: definition.id, keyword: debouncedKeyword, status, category, page, pageSize: 8 });
+      const next = await port.list({
+        collectionId: definition.id,
+        keyword: capabilities.canSearch ? debouncedKeyword : '',
+        status: capabilities.canFilterStatus ? status : 'all',
+        category: capabilities.canFilterCategory ? category : 'all',
+        page,
+        pageSize: 8,
+      });
       setResult(next);
+      setDrawer((current) => {
+        if (current === null || current.type === 'create') return current;
+        const record = next.items.find((entry) => entry.id === current.record.id);
+        return record === undefined ? current : { ...current, record };
+      });
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
       if (next.page > lastPage) setPage(lastPage);
       setSelected((current) => new Set([...current].filter((id) => next.items.some((entry) => entry.id === id))));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '加载失败，请稍后重试。');
+      setLoadFailed(true);
+      setError({ fallback: consoleErrorKey(reason, 'loadError') });
     } finally {
       setLoading(false);
     }
-  }, [category, debouncedKeyword, definition.id, page, port, status]);
+  }, [capabilities, category, debouncedKeyword, definition.id, locale, page, port, status]);
 
   useEffect(() => { void load(); }, [load]);
 
   const categories = useMemo(() => ['all', ...definition.categories], [definition.categories]);
   const pageCount = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? 8)));
   const allSelected = result !== null && result.items.length > 0 && result.items.every((entry) => selected.has(entry.id));
+  const tableColumnCount = definition.columns.length + (capabilities.canRemove ? 2 : 1);
+  const filtered = (capabilities.canSearch && keyword.length > 0) || (capabilities.canFilterStatus && status !== 'all') || (capabilities.canFilterCategory && category !== 'all');
 
   const toggleSelected = (id: string): void => {
     setSelected((current) => {
@@ -93,11 +145,11 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
       await port.remove(definition.id, [...selected]);
       setSelected(new Set());
       setConfirmDelete(false);
-      setNotice(`已删除 ${selected.size} 条记录`);
+      setNotice({ type: 'deleted', count: selected.size });
       await load();
     } catch (reason) {
       setConfirmDelete(false);
-      setError(reason instanceof Error ? reason.message : '删除失败，请稍后重试。');
+      setError({ fallback: consoleErrorKey(reason, 'deleteError') });
     }
   };
 
@@ -107,7 +159,11 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
     const rows = [
       definition.columns.map((column) => column.label),
       ...result.items.map((entry) => definition.columns.map((column) => {
-        if (column.id === 'meta') return entry.meta.join('；');
+        if (column.id === 'meta') return recordMeta(entry, definition.id, locale, messages).join(messages.csvSeparator);
+        if (column.id === 'category') return localizeConsoleCategory(definition.id, entry.category, locale);
+        if (column.id === 'owner') return localizeConsoleOwner(definition.id, entry.owner, locale);
+        if (column.id === 'status') return localizeConsoleRecordStatus(definition.id, entry.status, locale);
+        if (column.id === 'updatedAt') return formatRecordDate(entry.updatedAt, formatDate);
         return entry[column.id];
       })),
     ];
@@ -118,20 +174,20 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
     link.download = `${definition.title}-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-    setNotice(`已导出当前页 ${result.items.length} 条记录`);
+    setNotice({ type: 'exported', count: result.items.length });
   };
 
   const save = async (values: Readonly<Record<string, ConsoleSettingValue>>): Promise<void> => {
     if (drawer === null || drawer.type === 'detail') return;
     setSaving(true);
-    setError('');
+    setError(null);
     try {
       const normalized = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)]));
       if (drawer.type === 'create') await port.create(definition.id, normalized);
       else {
-        const meta = definition.id === 'accounts' && normalized.email !== undefined
-          ? [normalized.email.trim(), ...drawer.record.meta.slice(1)]
-          : drawer.record.meta;
+        const meta = [...drawer.record.meta];
+        if (definition.id === 'accounts' && normalized.email !== undefined) meta[0] = normalized.email.trim();
+        if (definition.id === 'accounts' && normalized.meta1 !== undefined) meta[1] = normalized.meta1.trim();
         await port.update({
           ...drawer.record,
           title: normalized.title ?? drawer.record.title,
@@ -140,82 +196,113 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
           owner: normalized.owner ?? drawer.record.owner,
           status: isStatus(normalized.status) ? normalized.status : drawer.record.status,
           meta,
-        });
+        }, normalized);
       }
       setDrawer(null);
-      setNotice(drawer.type === 'create' ? `${definition.singularName}已创建` : '更改已保存');
+      setNotice({ type: drawer.type === 'create' ? 'created' : 'saved' });
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '保存失败，请稍后重试。');
+      setError({ fallback: consoleErrorKey(reason, 'saveError') });
     } finally {
       setSaving(false);
     }
   };
 
+  const noticeText = notice === null ? '' : notice.type === 'deleted'
+    ? formatMessage(messages, 'deletedNotice', { count: formatNumber(notice.count) })
+    : notice.type === 'exported'
+      ? formatMessage(messages, 'exportedNotice', { count: formatNumber(notice.count) })
+      : notice.type === 'created'
+        ? formatMessage(messages, 'createdNotice', { singularName: definition.singularName })
+        : messages.savedNotice;
+
   return (
     <div className="ea-page-stack">
       <section className="ea-page-intro ea-page-intro-row">
-        <div><p className="ea-eyebrow">企业管理</p><h2>{definition.title}</h2><p>{definition.description}</p></div>
+        <div><p className="ea-eyebrow">{messages.enterpriseManagement}</p><h2>{definition.title}</h2><p>{definition.description}</p><span className="ea-source-badge">{capabilities.source === 'backend' ? messages.sourceBackend : messages.sourcePreview}</span></div>
         <div className="ea-page-actions">
-          <button className="ea-button" type="button" onClick={exportCsv} disabled={result === null || result.items.length === 0}><ExportIcon />导出</button>
-          <button className="ea-button is-primary" type="button" onClick={() => setDrawer({ type: 'create' })}><PlusIcon />{definition.createLabel}</button>
+          <button className="ea-button" type="button" onClick={exportCsv} disabled={result === null || result.items.length === 0}><ExportIcon />{messages.export}</button>
+          {capabilities.canCreate ? <button className="ea-button is-primary" type="button" onClick={() => setDrawer({ type: 'create' })}><PlusIcon />{definition.createLabel}</button> : null}
         </div>
       </section>
 
       <section className="ea-panel ea-table-panel" aria-label={definition.title}>
         <div className="ea-table-toolbar">
-          <label className="ea-search-field">
+          {capabilities.canSearch ? <label className="ea-search-field">
             <SearchIcon />
-            <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={`搜索${definition.singularName}…`} aria-label={`搜索${definition.singularName}`} />
-            {keyword.length > 0 ? <button type="button" aria-label="清空搜索" onClick={() => setKeyword('')}>×</button> : null}
-          </label>
-          <label className="ea-select-field"><span>状态</span><select value={status} onChange={(event) => { setStatus(event.target.value as ConsoleRecordStatus | 'all'); setPage(1); }}><option value="all">全部状态</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <label className="ea-select-field"><span>分类</span><select value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}>{categories.map((value) => <option key={value} value={value}>{value === 'all' ? '全部分类' : value}</option>)}</select></label>
-          {(keyword.length > 0 || status !== 'all' || category !== 'all') ? <button className="ea-text-button" type="button" onClick={() => { setKeyword(''); setStatus('all'); setCategory('all'); setPage(1); }}>重置筛选</button> : null}
+            <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={formatMessage(messages, 'searchPlaceholder', { singularName: definition.singularName })} aria-label={formatMessage(messages, 'searchLabel', { singularName: definition.singularName })} />
+            {keyword.length > 0 ? <button type="button" aria-label={messages.clearSearch} onClick={() => setKeyword('')}>×</button> : null}
+          </label> : null}
+          {capabilities.canFilterStatus ? <label className="ea-select-field"><span>{messages.filterStatus}</span><select value={status} onChange={(event) => { const next = event.target.value; setStatus(next === 'all' || isStatus(next) ? next : 'all'); setPage(1); }}><option value="all">{messages.allStatuses}</option>{statusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label> : null}
+          {capabilities.canFilterCategory ? <label className="ea-select-field"><span>{messages.filterCategory}</span><select value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}>{categories.map((value) => <option key={value} value={value}>{value === 'all' ? messages.allCategories : localizeConsoleCategory(definition.id, value, locale)}</option>)}</select></label> : null}
+          {filtered ? <button className="ea-text-button" type="button" onClick={() => { setKeyword(''); setStatus('all'); setCategory('all'); setPage(1); }}>{messages.resetFilters}</button> : null}
           <span className="ea-toolbar-spacer" />
-          <span className="ea-result-count">共 {result?.total ?? 0} 条</span>
+          <span className="ea-result-count">{formatMessage(messages, 'resultCount', { count: formatNumber(result?.total ?? 0) })}</span>
         </div>
 
-        {selected.size > 0 ? <div className="ea-selection-bar"><strong>已选择 {selected.size} 项</strong><button type="button" onClick={() => setSelected(new Set())}>取消选择</button><button className="is-danger" type="button" onClick={() => setConfirmDelete(true)}>批量删除</button></div> : null}
-        {error ? <div className="ea-message is-error" role="alert"><strong>操作未完成</strong><p>{error}</p></div> : null}
-        {notice ? <div className="ea-message is-success" role="status"><strong>操作成功</strong><p>{notice}</p><button className="ea-text-button" type="button" onClick={() => setNotice('')}>知道了</button></div> : null}
+        {capabilities.canRemove && selected.size > 0 ? <div className="ea-selection-bar"><strong>{formatMessage(messages, 'selectedCount', { count: formatNumber(selected.size) })}</strong><button type="button" onClick={() => setSelected(new Set())}>{messages.clearSelection}</button><button className="is-danger" type="button" onClick={() => setConfirmDelete(true)}>{messages.deleteSelected}</button></div> : null}
+        {error ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{messages[error.fallback]}</p></div> : null}
+        {notice ? <div className="ea-message is-success" role="status"><strong>{messages.operationSuccess}</strong><p>{noticeText}</p><button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.dismiss}</button></div> : null}
 
         <div className="ea-table-scroll">
           <table className="ea-table">
-            <thead><tr><th className="ea-check-cell"><input type="checkbox" aria-label="选择当前页全部记录" checked={allSelected} onChange={toggleAll} /></th>{definition.columns.map((column) => <th key={column.id} style={{ width: column.width }}>{column.label}</th>)}<th className="ea-action-cell">操作</th></tr></thead>
+            <thead><tr>{capabilities.canRemove ? <th className="ea-check-cell"><input type="checkbox" aria-label={messages.selectAll} checked={allSelected} onChange={toggleAll} /></th> : null}{definition.columns.map((column) => <th key={column.id} style={{ width: column.width }}>{column.label}</th>)}<th className="ea-action-cell">{messages.actions}</th></tr></thead>
             <tbody>
-              {loading ? <tr><td colSpan={definition.columns.length + 2}><TableLoading /></td></tr> : result !== null && result.items.length > 0 ? result.items.map((entry) => (
+              {loading ? <tr><td colSpan={tableColumnCount}><TableLoading /></td></tr> : loadFailed ? <tr><td colSpan={tableColumnCount}><TableUnavailable onRetry={() => void load()} /></td></tr> : result !== null && result.items.length > 0 ? result.items.map((entry) => (
                 <tr key={entry.id} className={selected.has(entry.id) ? 'is-selected' : ''}>
-                  <td className="ea-check-cell"><input type="checkbox" aria-label={`选择${entry.title}`} checked={selected.has(entry.id)} onChange={() => toggleSelected(entry.id)} /></td>
-                  {definition.columns.map((column) => <td key={column.id}>{renderCell(entry, column.id)}</td>)}
-                  <td className="ea-action-cell"><button type="button" onClick={() => setDrawer({ type: 'detail', record: entry })}>详情</button><button type="button" onClick={() => setDrawer({ type: 'edit', record: entry })}>编辑</button></td>
+                  {capabilities.canRemove ? <td className="ea-check-cell"><input type="checkbox" aria-label={formatMessage(messages, 'selectRecord', { title: entry.title })} checked={selected.has(entry.id)} onChange={() => toggleSelected(entry.id)} /></td> : null}
+                  {definition.columns.map((column) => <td key={column.id}>{renderCell(entry, column.id, definition, locale, formatDate, messages)}</td>)}
+                  <td className="ea-action-cell"><button type="button" onClick={() => setDrawer({ type: 'detail', record: entry })}>{messages.details}</button>{capabilities.canUpdate ? <button type="button" onClick={() => setDrawer({ type: 'edit', record: entry })}>{messages.edit}</button> : null}</td>
                 </tr>
-              )) : <tr><td colSpan={definition.columns.length + 2}><TableEmpty keyword={debouncedKeyword} onReset={() => { setKeyword(''); setStatus('all'); setCategory('all'); setPage(1); }} /></td></tr>}
+              )) : <tr><td colSpan={tableColumnCount}><TableEmpty filtered={filtered} readOnly={!capabilities.canCreate} onReset={() => { setKeyword(''); setStatus('all'); setCategory('all'); setPage(1); }} onRetry={() => void load()} /></td></tr>}
             </tbody>
           </table>
         </div>
         <div className="ea-pagination">
-          <span>第 {result?.page ?? page} / {pageCount} 页</span>
-          <div><button className="ea-button" type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>上一页</button><button className="ea-button" type="button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => value + 1)}>下一页</button></div>
+          <span>{formatMessage(messages, 'pagination', { page: formatNumber(result?.page ?? page), pageCount: formatNumber(pageCount) })}</span>
+          <div><button className="ea-button" type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>{messages.previousPage}</button><button className="ea-button" type="button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => value + 1)}>{messages.nextPage}</button></div>
         </div>
       </section>
-      {drawer !== null ? <RecordDrawer mode={drawer} definition={definition} saving={saving} onClose={() => setDrawer(null)} onSave={(values) => void save(values)} /> : null}
+      {drawer !== null ? <RecordDrawer mode={drawer} definition={definition} source={capabilities.source} saving={saving} onClose={() => setDrawer(null)} onSave={(values) => void save(values)} /> : null}
       {confirmDelete ? <DeleteConfirmation count={selected.size} onCancel={() => setConfirmDelete(false)} onConfirm={() => void removeSelected()} /> : null}
     </div>
   );
 }
 
-function renderCell(recordValue: ConsoleRecord, columnId: ConsoleCollectionDefinition['columns'][number]['id']): ReactNode {
+function formatRecordDate(value: string, formatDate: (value: Date | string, options?: Intl.DateTimeFormatOptions) => string): string {
+  const date = new Date(value);
+  return value.trim().length > 0 && !Number.isNaN(date.getTime())
+    ? formatDate(date, { dateStyle: 'medium', timeStyle: 'short' })
+    : value;
+}
+
+function recordMeta(record: ConsoleRecord, collectionId: ConsoleCollectionDefinition['id'], locale: ConsoleLocale, messages: CommonUiMessages): readonly string[] {
+  if (collectionId !== 'accounts') return record.meta.map((value) => value === 'iam-role' ? localizeConsoleCategory(collectionId, value, locale) : value);
+  const fallbacks = [messages.missingEmail, messages.missingPhone, messages.notLoggedIn];
+  return record.meta.map((value, index) => value.trim().length > 0 ? value : fallbacks[index] ?? value);
+}
+
+function renderCell(
+  recordValue: ConsoleRecord,
+  columnId: ConsoleCollectionDefinition['columns'][number]['id'],
+  definition: ConsoleCollectionDefinition,
+  locale: ConsoleLocale,
+  formatDate: (value: Date | string, options?: Intl.DateTimeFormatOptions) => string,
+  messages: CommonUiMessages,
+): ReactNode {
   switch (columnId) {
     case 'title': return <span className="ea-table-title">{recordValue.title}<small>{recordValue.subtitle}</small></span>;
-    case 'status': return <span className={`ea-status-badge is-${recordValue.status}`}><i />{statusLabels[recordValue.status]}</span>;
-    case 'meta': return <span className="ea-meta-cell">{recordValue.meta.join(' · ')}</span>;
-    case 'updatedAt': return <span className="ea-muted">{recordValue.updatedAt}</span>;
-    default: return recordValue[columnId];
+    case 'status': return <span className={`ea-status-badge is-${recordValue.status}`}><i />{localizeConsoleRecordStatus(definition.id, recordValue.status, locale)}</span>;
+    case 'category': return localizeConsoleCategory(definition.id, recordValue.category, locale);
+    case 'meta': return <span className="ea-meta-cell">{recordMeta(recordValue, definition.id, locale, messages).join(' · ')}</span>;
+    case 'updatedAt': return <span className="ea-muted">{formatRecordDate(recordValue.updatedAt, formatDate)}</span>;
+    default: return columnId === 'owner' ? localizeConsoleOwner(definition.id, String(recordValue[columnId]), locale) : recordValue[columnId];
   }
 }
 
 function DeleteConfirmation({ count, onCancel, onConfirm }: { readonly count: number; readonly onCancel: () => void; readonly onConfirm: () => void }) {
+  const { locale, formatNumber } = useConsoleLocale();
+  const messages = commonUiMessages(locale);
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     cancelRef.current?.focus();
@@ -227,9 +314,9 @@ function DeleteConfirmation({ count, onCancel, onConfirm }: { readonly count: nu
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
       <section className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ea-delete-title" aria-describedby="ea-delete-description">
         <span className="ea-confirm-icon" aria-hidden="true">!</span>
-        <h2 id="ea-delete-title">确认删除记录</h2>
-        <p id="ea-delete-description">将删除选中的 {count} 条记录，此操作无法撤销。</p>
-        <div className="ea-confirm-actions"><button ref={cancelRef} className="ea-button" type="button" onClick={onCancel}>取消</button><button className="ea-button is-danger" type="button" onClick={onConfirm}>确认删除</button></div>
+        <h2 id="ea-delete-title">{messages.deleteTitle}</h2>
+        <p id="ea-delete-description">{formatMessage(messages, 'deleteDescription', { count: formatNumber(count) })}</p>
+        <div className="ea-confirm-actions"><button ref={cancelRef} className="ea-button" type="button" onClick={onCancel}>{messages.cancel}</button><button className="ea-button is-danger" type="button" onClick={onConfirm}>{messages.confirmDelete}</button></div>
       </section>
     </div>
   );
@@ -238,24 +325,41 @@ function DeleteConfirmation({ count, onCancel, onConfirm }: { readonly count: nu
 interface RecordDrawerProps {
   readonly mode: Exclude<DrawerMode, null>;
   readonly definition: ConsoleCollectionDefinition;
+  readonly source: ConsoleCollectionCapabilities['source'];
   readonly saving: boolean;
   readonly onClose: () => void;
   readonly onSave: (values: Readonly<Record<string, ConsoleSettingValue>>) => void;
 }
 
-function RecordDrawer({ mode, definition, saving, onClose, onSave }: RecordDrawerProps) {
-  const detailRecord = mode.type === 'detail' ? mode.record : null;
-  const [values, setValues] = useState<Readonly<Record<string, ConsoleSettingValue>>>(() => Object.fromEntries(definition.fields.map((field) => {
+function drawerValues(definition: ConsoleCollectionDefinition, mode: Exclude<DrawerMode, null>): Readonly<Record<string, ConsoleSettingValue>> {
+  return Object.fromEntries(definition.fields.map((field) => {
     if (field.id === 'title') return [field.id, mode.type === 'create' ? field.defaultValue : mode.record.title];
     if (field.id === 'subtitle') return [field.id, mode.type === 'create' ? field.defaultValue : mode.record.subtitle];
     if (field.id === 'category') return [field.id, mode.type === 'create' ? field.defaultValue : mode.record.category];
     if (field.id === 'owner') return [field.id, mode.type === 'create' ? field.defaultValue : mode.record.owner];
     if (field.id === 'status') return [field.id, mode.type === 'create' ? field.defaultValue : mode.record.status];
     if (field.id === 'email' && mode.type !== 'create') return [field.id, mode.record.meta[0] ?? ''];
+    if (field.id === 'meta1' && mode.type !== 'create') return [field.id, mode.record.meta[1] ?? ''];
     return [field.id, field.defaultValue];
-  })));
+  }));
+}
+
+function RecordDrawer({ mode, definition, source, saving, onClose, onSave }: RecordDrawerProps) {
+  const { locale, formatNumber, formatDate } = useConsoleLocale();
+  const messages = commonUiMessages(locale);
+  const detailRecord = mode.type === 'detail' ? mode.record : null;
+  const [values, setValues] = useState<Readonly<Record<string, ConsoleSettingValue>>>(() => drawerValues(definition, mode));
+  const dirtyFieldsRef = useRef(new Set<string>());
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [validationError, setValidationError] = useState('');
+  const [validationFieldId, setValidationFieldId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const next = drawerValues(definition, mode);
+    setValues((current) => Object.fromEntries(definition.fields.map((field) => [
+      field.id,
+      dirtyFieldsRef.current.has(field.id) ? current[field.id] ?? field.defaultValue : next[field.id] ?? field.defaultValue,
+    ])));
+  }, [definition, mode]);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -268,37 +372,39 @@ function RecordDrawer({ mode, definition, saving, onClose, onSave }: RecordDrawe
     event.preventDefault();
     const missing = definition.fields.find((field) => field.required && String(values[field.id] ?? '').trim().length === 0);
     if (missing) {
-      setValidationError(`请填写${missing.label}`);
+      setValidationFieldId(missing.id);
       return;
     }
-    setValidationError('');
+    setValidationFieldId(null);
     onSave(values);
   };
+
+  const missingLabel = definition.fields.find((field) => field.id === validationFieldId)?.label;
 
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <aside className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby="ea-drawer-title">
-        <header className="ea-drawer-header"><div><p className="ea-eyebrow">{definition.title}</p><h2 id="ea-drawer-title">{mode.type === 'create' ? definition.createLabel : mode.type === 'edit' ? `编辑${definition.singularName}` : `${definition.singularName}详情`}</h2></div><button ref={closeRef} className="ea-icon-button" type="button" aria-label="关闭" onClick={onClose}>×</button></header>
+        <header className="ea-drawer-header"><div><p className="ea-eyebrow">{definition.title}</p><h2 id="ea-drawer-title">{mode.type === 'create' ? definition.createLabel : mode.type === 'edit' ? formatMessage(messages, 'editRecord', { singularName: definition.singularName }) : formatMessage(messages, 'recordDetails', { singularName: definition.singularName })}</h2></div><button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button></header>
         {mode.type === 'detail' ? (
           <div className="ea-drawer-body ea-detail-list">
             {detailRecord === null ? null : <>
               <div><span>{definition.columns[0]?.label ?? definition.singularName}</span><strong>{detailRecord.title}</strong></div>
-              <div><span>状态</span><strong><span className={`ea-status-badge is-${detailRecord.status}`}>{statusLabels[detailRecord.status]}</span></strong></div>
-              <div><span>{definition.columns.find((column) => column.id === 'category')?.label ?? '分类'}</span><strong>{detailRecord.category}</strong></div>
-              <div><span>{definition.columns.find((column) => column.id === 'owner')?.label ?? '负责人 / 范围'}</span><strong>{detailRecord.owner}</strong></div>
-              <div><span>描述</span><strong>{detailRecord.subtitle}</strong></div>
-              {detailRecord.meta.map((item, index) => <div key={`${item}-${index}`}><span>{definition.columns.find((column) => column.id === 'meta')?.label.split(' / ')[index] ?? `补充信息 ${index + 1}`}</span><strong>{item}</strong></div>)}
-              <div><span>更新时间</span><strong>{detailRecord.updatedAt}</strong></div>
+              {definition.columns.some((column) => column.id === 'status') ? <div><span>{messages.filterStatus}</span><strong><span className={`ea-status-badge is-${detailRecord.status}`}>{localizeConsoleRecordStatus(definition.id, detailRecord.status, locale)}</span></strong></div> : null}
+              <div><span>{definition.columns.find((column) => column.id === 'category')?.label ?? messages.category}</span><strong>{localizeConsoleCategory(definition.id, detailRecord.category, locale)}</strong></div>
+              {definition.columns.some((column) => column.id === 'owner') ? <div><span>{definition.columns.find((column) => column.id === 'owner')?.label ?? messages.ownerScope}</span><strong>{localizeConsoleOwner(definition.id, detailRecord.owner, locale)}</strong></div> : null}
+              <div><span>{definition.fields.find((field) => field.id === 'subtitle')?.label ?? messages.description}</span><strong>{detailRecord.subtitle}</strong></div>
+              {recordMeta(detailRecord, definition.id, locale, messages).map((item, index) => <div key={`${item}-${index}`}><span>{definition.columns.find((column) => column.id === 'meta')?.label.split(' / ')[index] ?? formatMessage(messages, 'additionalInfo', { number: formatNumber(index + 1) })}</span><strong>{item}</strong></div>)}
+              <div><span>{messages.updatedAt}</span><strong>{formatRecordDate(detailRecord.updatedAt, formatDate)}</strong></div>
             </>}
-            <p className="ea-detail-note">当前数据来自本地预览适配器，用于验证交互与页面结构。</p>
+            <p className="ea-detail-note">{source === 'backend' ? messages.backendNote : messages.previewNote}</p>
           </div>
         ) : (
           <form className="ea-drawer-form" onSubmit={(event) => submit(event)}>
             <div className="ea-drawer-body">
-              {validationError ? <div className="ea-message is-error" role="alert">{validationError}</div> : null}
-              {definition.fields.map((field) => <FieldControl key={field.id} field={field} value={values[field.id] ?? field.defaultValue} onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))} />)}
+              {missingLabel === undefined ? null : <div className="ea-message is-error" role="alert">{formatMessage(messages, 'required', { label: missingLabel })}</div>}
+              {definition.fields.map((field) => <FieldControl key={field.id} field={field} value={values[field.id] ?? field.defaultValue} onChange={(value) => { dirtyFieldsRef.current.add(field.id); setValues((current) => ({ ...current, [field.id]: value })); }} />)}
             </div>
-            <footer className="ea-drawer-footer"><button className="ea-button" type="button" onClick={onClose}>取消</button><button className="ea-button is-primary" type="submit" disabled={saving}>{saving ? '保存中…' : '保存'}</button></footer>
+            <footer className="ea-drawer-footer"><button className="ea-button" type="button" onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="submit" disabled={saving}>{saving ? messages.saving : messages.save}</button></footer>
           </form>
         )}
       </aside>
@@ -327,15 +433,25 @@ function FieldControl({ field, value, onChange }: FieldControlProps) {
 }
 
 function isStatus(value: string | undefined): value is ConsoleRecordStatus {
-  return value === 'active' || value === 'inactive' || value === 'pending' || value === 'error' || value === 'expired';
+  return value === 'unknown' || value === 'active' || value === 'inactive' || value === 'pending' || value === 'error' || value === 'expired';
 }
 
 function TableLoading() {
-  return <div className="ea-table-state"><span className="ea-spinner" /><strong>正在加载数据</strong><p>请稍候…</p></div>;
+  const { locale } = useConsoleLocale();
+  const messages = commonUiMessages(locale);
+  return <div className="ea-table-state"><span className="ea-spinner" /><strong>{messages.loading}</strong><p>{messages.loadingHint}</p></div>;
 }
 
-function TableEmpty({ keyword, onReset }: { readonly keyword: string; readonly onReset: () => void }) {
-  return <div className="ea-table-state"><span className="ea-empty-icon"><ConsoleIcon id="logs" size={28} /></span><strong>{keyword.length > 0 ? '没有匹配的记录' : '暂无数据'}</strong><p>{keyword.length > 0 ? '尝试调整搜索关键词或筛选条件。' : '创建第一条记录后，将在这里显示。'}</p><button className="ea-button" type="button" onClick={onReset}>{keyword.length > 0 ? '清空筛选' : '刷新'}</button></div>;
+function TableUnavailable({ onRetry }: { readonly onRetry: () => void }) {
+  const { locale } = useConsoleLocale();
+  const messages = commonUiMessages(locale);
+  return <div className="ea-table-state"><span className="ea-empty-icon"><ConsoleIcon id="logs" size={28} /></span><strong>{messages.unavailable}</strong><p>{messages.unavailableHint}</p><button className="ea-button" type="button" onClick={onRetry}>{messages.retry}</button></div>;
+}
+
+function TableEmpty({ filtered, readOnly, onReset, onRetry }: { readonly filtered: boolean; readonly readOnly: boolean; readonly onReset: () => void; readonly onRetry: () => void }) {
+  const { locale } = useConsoleLocale();
+  const messages = commonUiMessages(locale);
+  return <div className="ea-table-state"><span className="ea-empty-icon"><ConsoleIcon id="logs" size={28} /></span><strong>{filtered ? messages.emptyFiltered : messages.empty}</strong><p>{filtered ? messages.emptyFilteredHint : readOnly ? messages.emptyReadOnly : messages.emptyCreateHint}</p><button className="ea-button" type="button" onClick={filtered ? onReset : onRetry}>{filtered ? messages.clearFilters : messages.refresh}</button></div>;
 }
 
 function SearchIcon() {

@@ -1,67 +1,88 @@
 import type { ConsolePageId } from '@sdkwork/enterprise-admin-pc-core';
 import { ConsoleIcon } from '../components/ConsoleIcon.js';
+import { useConsoleLocale } from '../components/ConsoleLocaleContext.js';
+import { overviewEnUs } from '../i18n/en-US/enterprise/overview/page.ts';
+import { overviewZhCn } from '../i18n/zh-CN/enterprise/overview/page.ts';
+
+type OverviewMessages = { readonly [Key in keyof typeof overviewZhCn]: string };
+type ActivityTime =
+  | { readonly type: 'minutes'; readonly value: number }
+  | { readonly type: 'hours'; readonly value: number }
+  | { readonly type: 'yesterday'; readonly value: Date };
 
 interface OverviewPageProps {
   readonly onNavigate: (pageId: ConsolePageId) => void;
 }
 
 const trend = [
-  { label: '11/22', value: 48 }, { label: '11/23', value: 64 }, { label: '11/24', value: 57 },
-  { label: '11/25', value: 78 }, { label: '11/26', value: 69 }, { label: '11/27', value: 88 }, { label: '今天', value: 96 },
+  { date: new Date(2026, 10, 22), value: 48 }, { date: new Date(2026, 10, 23), value: 64 },
+  { date: new Date(2026, 10, 24), value: 57 }, { date: new Date(2026, 10, 25), value: 78 },
+  { date: new Date(2026, 10, 26), value: 69 }, { date: new Date(2026, 10, 27), value: 88 },
+  { date: new Date(2026, 10, 28), value: 96 },
 ];
 
+function formatMessage(template: string, values: Readonly<Record<string, string>>): string {
+  return Object.entries(values).reduce((message, [key, value]) => message.replaceAll(`{${key}}`, value), template);
+}
+
 export function OverviewPage({ onNavigate }: OverviewPageProps) {
+  const { locale, formatNumber, formatDate } = useConsoleLocale();
+  const messages: OverviewMessages = locale === 'zh-CN' ? overviewZhCn : overviewEnUs;
+  const dateOptions: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric' };
+  const subscriptionStart = formatDate(new Date(2026, 10, 1), dateOptions);
+  const subscriptionEnd = formatDate(new Date(2027, 9, 31), dateOptions);
+
   return (
     <div className="ea-page-stack ea-overview">
       <section className="ea-overview-hero">
-        <div><p className="ea-eyebrow">GOOD MORNING, LIN</p><h2>上午好，林知远</h2><p>企业运行平稳。今天有 3 项待办需要你的关注。</p><div className="ea-hero-actions"><button className="ea-button is-primary" type="button" onClick={() => onNavigate('accounts')}>管理成员</button><button className="ea-button is-hero" type="button" onClick={() => onNavigate('analytics')}>查看效能报告</button></div></div>
+        <div><p className="ea-eyebrow">{messages.greetingEyebrow}</p><h2>{messages.morningGreeting}</h2><p>{formatMessage(messages.enterpriseStable, { count: formatNumber(3) })}</p><div className="ea-hero-actions"><button className="ea-button is-primary" type="button" onClick={() => onNavigate('accounts')}>{messages.manageMembers}</button><button className="ea-button is-hero" type="button" onClick={() => onNavigate('analytics')}>{messages.viewEfficiencyReport}</button></div></div>
         <div className="ea-overview-orbit" aria-hidden="true"><span /><span /><span /><ConsoleIcon id="ai-resources" size={42} /></div>
       </section>
 
-      <section className="ea-overview-alert"><ConsoleIcon id="security" /><div><strong>企业席位即将达到使用上限</strong><p>已分配 152 / 200 个席位，建议提前规划扩容。</p></div><button type="button" onClick={() => onNavigate('seats')}>管理席位 <span aria-hidden="true">→</span></button></section>
+      <section className="ea-overview-alert"><ConsoleIcon id="security" /><div><strong>{messages.seatLimitTitle}</strong><p>{formatMessage(messages.seatLimitDescription, { used: formatNumber(152), total: formatNumber(200) })}</p></div><button type="button" onClick={() => onNavigate('seats')}>{messages.manageSeats} <span aria-hidden="true">→</span></button></section>
 
-      <section className="ea-metric-grid" aria-label="企业关键指标">
-        <Metric label="企业成员" value="286" detail="本月新增 18 人" icon="accounts" tone="green" />
-        <Metric label="已分配席位" value="152 / 200" detail="使用率 76%" icon="seats" tone="blue" progress={76} />
-        <Metric label="本月 Credit 用量" value="128,640" detail="较上月增长 12.8%" icon="subscription" tone="violet" />
-        <Metric label="活跃智能体" value="12" detail="4 个正在运行" icon="agents" tone="orange" />
+      <section className="ea-metric-grid" aria-label={messages.keyMetrics}>
+        <Metric label={messages.enterpriseMembers} value={formatNumber(286)} detail={formatMessage(messages.addedThisMonth, { count: formatNumber(18) })} icon="accounts" tone="green" />
+        <Metric label={messages.assignedSeats} value={`${formatNumber(152)} / ${formatNumber(200)}`} detail={formatMessage(messages.seatUsageRate, { value: formatNumber(76) })} icon="seats" tone="blue" progress={76} />
+        <Metric label={messages.monthlyCreditUsage} value={formatNumber(128640)} detail={formatMessage(messages.creditGrowth, { value: formatNumber(12.8, { minimumFractionDigits: 1 }) })} icon="subscription" tone="violet" />
+        <Metric label={messages.activeAgents} value={formatNumber(12)} detail={formatMessage(messages.agentsRunning, { count: formatNumber(4) })} icon="agents" tone="orange" />
       </section>
 
       <div className="ea-overview-grid">
         <section className="ea-panel ea-usage-panel">
-          <header className="ea-panel-heading"><div><p className="ea-eyebrow">USAGE TREND</p><h3>近 7 天 AI 使用趋势</h3></div><button className="ea-text-button" type="button" onClick={() => onNavigate('analytics')}>查看详情 →</button></header>
-          <div className="ea-chart-summary"><strong>92,480</strong><span>Credits</span><em>↑ 12.8%</em></div>
-          <div className="ea-bar-chart" role="img" aria-label="近七天 AI 使用量整体呈上升趋势">
-            {trend.map((entry, index) => <div className="ea-bar-column" key={entry.label}><div className="ea-bar-track"><span style={{ height: `${entry.value}%` }} className={index === trend.length - 1 ? 'is-current' : ''} /></div><small>{entry.label}</small></div>)}
+          <header className="ea-panel-heading"><div><p className="ea-eyebrow">{messages.usageTrend}</p><h3>{formatMessage(messages.sevenDayUsageTrend, { count: formatNumber(trend.length) })}</h3></div><button className="ea-text-button" type="button" onClick={() => onNavigate('analytics')}>{messages.viewDetails}</button></header>
+          <div className="ea-chart-summary"><strong>{formatNumber(92480)}</strong><span>{messages.credits}</span><em>↑ {formatNumber(12.8, { minimumFractionDigits: 1 })}%</em></div>
+          <div className="ea-bar-chart" role="img" aria-label={messages.trendAriaLabel}>
+            {trend.map((entry, index) => <div className="ea-bar-column" key={entry.date.toISOString()}><div className="ea-bar-track"><span style={{ height: `${entry.value}%` }} className={index === trend.length - 1 ? 'is-current' : ''} /></div><small>{index === trend.length - 1 ? messages.today : formatDate(entry.date, { month: 'numeric', day: 'numeric' })}</small></div>)}
           </div>
         </section>
 
         <section className="ea-panel ea-subscription-card">
-          <header className="ea-panel-heading"><div><p className="ea-eyebrow">SUBSCRIPTION</p><h3>企业订阅</h3></div><span className="ea-status-badge is-active"><i />生效中</span></header>
-          <div className="ea-plan-name"><span className="ea-plan-icon">旗舰</span><div><strong>SDKWork 旗舰版</strong><small>2026-11-01 至 2027-10-31</small></div></div>
-          <dl><div><dt>剩余席位</dt><dd>48</dd></div><div><dt>剩余 Credit</dt><dd>371,360</dd></div><div><dt>网盘空间</dt><dd>2.4 / 5 TB</dd></div></dl>
-          <button className="ea-button ea-full-button" type="button" onClick={() => onNavigate('subscription')}>管理订阅与用量</button>
+          <header className="ea-panel-heading"><div><p className="ea-eyebrow">{messages.subscription}</p><h3>{messages.subscription}</h3></div><span className="ea-status-badge is-active"><i />{messages.active}</span></header>
+          <div className="ea-plan-name"><span className="ea-plan-icon">{messages.planIcon}</span><div><strong>{messages.proPlan}</strong><small>{formatMessage(messages.subscriptionPeriod, { start: subscriptionStart, end: subscriptionEnd })}</small></div></div>
+          <dl><div><dt>{messages.seatsRemaining}</dt><dd>{formatNumber(48)}</dd></div><div><dt>{messages.creditsRemaining}</dt><dd>{formatNumber(371360)}</dd></div><div><dt>{messages.driveStorage}</dt><dd>{formatMessage(messages.storageValue, { used: formatNumber(2.4, { minimumFractionDigits: 1 }), total: formatNumber(5) })}</dd></div></dl>
+          <button className="ea-button ea-full-button" type="button" onClick={() => onNavigate('subscription')}>{messages.manageSubscription}</button>
         </section>
       </div>
 
       <div className="ea-overview-grid ea-overview-grid-bottom">
         <section className="ea-panel">
-          <header className="ea-panel-heading"><div><p className="ea-eyebrow">GETTING STARTED</p><h3>快速完成企业配置</h3></div><span className="ea-panel-count">2 / 4 已完成</span></header>
+          <header className="ea-panel-heading"><div><p className="ea-eyebrow">{messages.gettingStarted}</p><h3>{messages.setupTitle}</h3></div><span className="ea-panel-count">{formatMessage(messages.setupProgress, { completed: formatNumber(2), total: formatNumber(4) })}</span></header>
           <div className="ea-checklist">
-            <ChecklistItem title="导入企业成员" description="已同步 286 位成员与 12 个部门" complete onNavigate={() => onNavigate('accounts')} />
-            <ChecklistItem title="分配企业席位" description="已为 152 位成员分配旗舰版席位" complete onNavigate={() => onNavigate('seats')} />
-            <ChecklistItem title="配置客户端与品牌" description="设置默认落地页、品牌与安全水印" onNavigate={() => onNavigate('client-customization')} />
-            <ChecklistItem title="创建企业智能体" description="连接企业知识并发布首个智能体" onNavigate={() => onNavigate('agents')} />
+            <ChecklistItem title={messages.importMembers} description={formatMessage(messages.importMembersDescription, { members: formatNumber(286), departments: formatNumber(12) })} complete actionLabel={messages.view} onNavigate={() => onNavigate('accounts')} />
+            <ChecklistItem title={messages.assignSeats} description={formatMessage(messages.assignSeatsDescription, { count: formatNumber(152) })} complete actionLabel={messages.view} onNavigate={() => onNavigate('seats')} />
+            <ChecklistItem title={messages.configureClient} description={messages.configureClientDescription} actionLabel={messages.configure} onNavigate={() => onNavigate('client-customization')} />
+            <ChecklistItem title={messages.createAgent} description={messages.createAgentDescription} actionLabel={messages.configure} onNavigate={() => onNavigate('agents')} />
           </div>
         </section>
 
         <section className="ea-panel">
-          <header className="ea-panel-heading"><div><p className="ea-eyebrow">RECENT ACTIVITY</p><h3>最近动态</h3></div><button className="ea-text-button" type="button" onClick={() => onNavigate('admin-logs')}>全部日志 →</button></header>
+          <header className="ea-panel-heading"><div><p className="ea-eyebrow">{messages.recentActivity}</p><h3>{messages.recentActivity}</h3></div><button className="ea-text-button" type="button" onClick={() => onNavigate('admin-logs')}>{messages.allLogs}</button></header>
           <div className="ea-activity-list">
-            <Activity avatar="林" title="林知远 更新了角色权限" detail="部门管理员 · 14 项权限" time="10 分钟前" />
-            <Activity avatar="系" title="系统完成了席位自动分配" detail="研发效能部新增 3 个席位" time="42 分钟前" />
-            <Activity avatar="苏" title="苏念 启用了客户端水印" detail="桌面端全局水印" time="2 小时前" />
-            <Activity avatar="研" title="研发效能助手 发布了新版本" detail="v2.8 · 新增测试生成能力" time="昨天 18:30" />
+            <Activity avatar="林" title={formatMessage(messages.rolePermissionsUpdated, { name: messages.memberLinZhiyuan })} detail={formatMessage(messages.rolePermissionsDetail, { count: formatNumber(14) })} time={{ type: 'minutes', value: 10 }} />
+            <Activity avatar="系" title={messages.automaticSeatAssignment} detail={formatMessage(messages.automaticSeatDetail, { count: formatNumber(3) })} time={{ type: 'minutes', value: 42 }} />
+            <Activity avatar="苏" title={formatMessage(messages.watermarkEnabled, { name: messages.memberSuNian })} detail={messages.watermarkDetail} time={{ type: 'hours', value: 2 }} />
+            <Activity avatar="研" title={formatMessage(messages.agentVersionPublished, { name: messages.agentEngineeringEffectiveness })} detail={messages.agentVersionDetail} time={{ type: 'yesterday', value: new Date(2026, 10, 27, 18, 30) }} />
           </div>
         </section>
       </div>
@@ -73,10 +94,17 @@ function Metric({ label, value, detail, icon, tone, progress }: { readonly label
   return <article className="ea-metric-card"><div className="ea-metric-top"><span>{label}</span><i className={`ea-metric-icon tone-${tone}`}><ConsoleIcon id={icon} /></i></div><strong>{value}</strong>{progress === undefined ? <small>{detail}</small> : <><div className="ea-mini-progress"><span style={{ width: `${progress}%` }} /></div><small>{detail}</small></>}</article>;
 }
 
-function ChecklistItem({ title, description, complete = false, onNavigate }: { readonly title: string; readonly description: string; readonly complete?: boolean; readonly onNavigate: () => void }) {
-  return <button className="ea-checklist-item" type="button" onClick={onNavigate}><span className={`ea-check-icon${complete ? ' is-complete' : ''}`}>{complete ? '✓' : '→'}</span><span><strong>{title}</strong><small>{description}</small></span><span className="ea-checklist-action">{complete ? '查看' : '去配置'}</span></button>;
+function ChecklistItem({ title, description, complete = false, actionLabel, onNavigate }: { readonly title: string; readonly description: string; readonly complete?: boolean; readonly actionLabel: string; readonly onNavigate: () => void }) {
+  return <button className="ea-checklist-item" type="button" onClick={onNavigate}><span className={`ea-check-icon${complete ? ' is-complete' : ''}`}>{complete ? '✓' : '→'}</span><span><strong>{title}</strong><small>{description}</small></span><span className="ea-checklist-action">{actionLabel}</span></button>;
 }
 
-function Activity({ avatar, title, detail, time }: { readonly avatar: string; readonly title: string; readonly detail: string; readonly time: string }) {
-  return <div className="ea-activity-item"><span className="ea-activity-avatar">{avatar}</span><div><strong>{title}</strong><p>{detail}</p></div><time>{time}</time></div>;
+function Activity({ avatar, title, detail, time }: { readonly avatar: string; readonly title: string; readonly detail: string; readonly time: ActivityTime }) {
+  const { locale, formatNumber, formatDate } = useConsoleLocale();
+  const messages: OverviewMessages = locale === 'zh-CN' ? overviewZhCn : overviewEnUs;
+  const timeLabel = time.type === 'minutes'
+    ? formatMessage(messages.minutesAgo, { count: formatNumber(time.value) })
+    : time.type === 'hours'
+      ? formatMessage(messages.hoursAgo, { count: formatNumber(time.value) })
+      : formatMessage(messages.yesterdayAt, { time: formatDate(time.value, { hour: '2-digit', minute: '2-digit', hour12: false }) });
+  return <div className="ea-activity-item"><span className="ea-activity-avatar">{avatar}</span><div><strong>{title}</strong><p>{detail}</p></div><time>{timeLabel}</time></div>;
 }

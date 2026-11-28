@@ -77,6 +77,16 @@
         "name": "enterprise-admin-pc-shell",
         "export": "@sdkwork/enterprise-admin-pc-shell",
         "provider": "@sdkwork/enterprise-admin-pc-shell"
+      },
+      {
+        "name": "enterprise-admin-pc-admin-settings",
+        "export": "@sdkwork/enterprise-admin-pc-admin-settings",
+        "provider": "@sdkwork/enterprise-admin-pc-admin-settings"
+      },
+      {
+        "name": "enterprise-admin-pc-admin-iam",
+        "export": "@sdkwork/enterprise-admin-pc-admin-iam",
+        "provider": "@sdkwork/enterprise-admin-pc-admin-iam"
       }
     ],
     "runtimeEntrypoints": [
@@ -84,7 +94,7 @@
       "package.json#scripts.build"
     ],
     "routeManifest": null,
-    "sdkClients": [],
+    "sdkClients": ["SdkworkBackendClient", "IamSdkworkBackendClient"],
     "sdkDependencies": [
       {
         "workspace": "sdkwork-iam-app-sdk",
@@ -100,6 +110,22 @@
         "surface": "app-api",
         "credentialMode": "authenticated-app-api",
         "packageName": "@sdkwork/drive-app-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-enterprise-admin-backend-sdk",
+        "permissionModuleId": "enterprise.settings",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/enterprise-admin-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-iam-backend-sdk",
+        "permissionModuleId": "iam",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/iam-backend-sdk",
         "architecture": "pc"
       }
     ],

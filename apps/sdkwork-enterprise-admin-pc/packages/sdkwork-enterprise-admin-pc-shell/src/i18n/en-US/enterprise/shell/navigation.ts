@@ -1,0 +1,63 @@
+export const shellNavigationEnUs = {
+  home: { label: 'Home', description: 'Organization overview and admin workspace' },
+  groups: {
+    overview: { label: 'Organization overview', items: { overview: ['Organization overview', 'Subscription, usage and product status', 'home dashboard'] } },
+    accounts: { label: 'Members & accounts', items: {
+      accounts: ['Organization & members', 'Manage organization structure, departments and members', 'members directory department organization'],
+      'account-visibility': ['Visibility settings', 'Configure directory visibility and rule priority', 'directory department member'],
+      'account-egress': ['Server egress IPs', 'View identity and data source allowlist addresses', 'SSO IP allowlist'],
+    } },
+    roles: { label: 'Role management', items: { roles: ['Role management', 'Manage administrator roles, permissions and department scope', 'permission administrator'] } },
+    seats: { label: 'Seat management', items: { seats: ['Seat management', 'Assign, reclaim and audit enterprise seats', 'license licence allocation'] } },
+    'ai-resources': { label: 'AI resources', items: {
+      models: ['Model management', 'Connect, test and distribute enterprise models', 'model provider API'],
+      playbooks: ['Playbooks', 'Use reusable workflow templates', 'template workflow'],
+      skills: ['Skill management', 'Upload, categorize and distribute enterprise skills', 'skill category'],
+      suites: ['Suite management', 'Combine and distribute capability suites', 'suite plugin'],
+      experts: ['Expert management', 'Manage enterprise experts and the built-in marketplace', 'expert team'],
+      instructions: ['Custom instructions', 'Configure reusable team prompt instructions', 'instruction prompt'],
+      connectors: ['Connector management', 'Securely connect external services and MCP', 'connector MCP OAuth'],
+      'buddy-apps': ['Buddy apps', 'Manage partner application visibility', 'application Buddy'],
+    } },
+    agents: { label: 'Enterprise agents', items: { agents: ['Enterprise agents', 'Create, publish and operate enterprise agents', 'Agent Runtime'] } },
+    observability: { label: 'Observability', items: { observability: ['Observability center', 'Track calls, performance, quality and cost', 'monitoring Trace metrics'] } },
+    'client-config': { label: 'Client configuration', items: {
+      'client-capabilities': ['Capabilities', 'Explore enterprise client configuration options', 'overview introduction'],
+      'client-customization': ['Client customization', 'Configure navigation, branding and welcome copy', 'menu brand'],
+      'client-landing': ['Default landing page', 'Set the default page after member sign-in', 'landing home'],
+      'client-assistant': ['Assistant settings', 'Configure the default assistant and capabilities', 'assistant'],
+      'client-sharing': ['Sharing & collaboration', 'Manage external sharing and collaboration policies', 'sharing collaboration'],
+      'client-packaging': ['Packaging & updates', 'Manage client packages and update policies', 'package update version'],
+      'client-features': ['Client features', 'Control feature access by member and version', 'feature rollout'],
+    } },
+    'client-downloads': { label: 'Get the client', items: { 'client-downloads': ['Get the client', 'Download clients and view deployment guidance', 'download install Windows macOS'] } },
+    subscription: { label: 'Subscription & usage', items: {
+      subscription: ['Subscription management', 'View plans, validity periods and resource quotas', 'subscription renewal expansion'],
+      'member-usage': ['Member usage', 'View member Credit and feature usage', 'member Credit'],
+      'organization-usage': ['Organization usage', 'Analyze resource consumption by organization', 'organization department'],
+      'application-usage': ['Application usage', 'View resource usage rankings by application', 'application ranking'],
+      'usage-details': ['Usage details', 'Query and export individual usage records', 'detail export'],
+    } },
+    analytics: { label: 'Analytics', items: {
+      analytics: ['Productivity dashboard', 'Understand enterprise AI adoption and productivity', 'dashboard trend productivity'],
+      'analytics-details': ['Detailed analytics', 'View statistics and dimensional breakdowns', 'detail dimension'],
+    } },
+    logs: { label: 'Logs', items: {
+      'admin-logs': ['Administrator logs', 'Audit administrator actions and changes', 'audit action'],
+      'conversation-logs': ['Conversation logs', 'Search conversations and tool calls within authorized scope', 'conversation session'],
+    } },
+    security: { label: 'Security center', items: {
+      security: ['General management', 'Manage security policies and risk controls', 'security policy risk'],
+      'client-security': ['Client security', 'Manage endpoints, watermarks and data protection', 'watermark endpoint DLP'],
+    } },
+    settings: { label: 'Enterprise settings', items: {
+      'company-info': ['Company information', 'Maintain company profile and identity information', 'company authentication'],
+      appearance: ['Theme & appearance', 'Configure color mode, theme color and page background', 'theme color background'],
+      proxy: ['Proxy settings', 'Configure proxies for external service access', 'proxy Proxy'],
+      network: ['Network settings', 'Manage access networks and private connections', 'network private'],
+      metering: ['Metering settings', 'Configure metering, billing and quota policies', 'metering billing quota'],
+    } },
+    'open-platform': { label: 'Open platform', items: { 'open-platform': ['Custom applications', 'Manage custom apps, credentials and API permissions', 'application API credential'] } },
+    orders: { label: 'Order management', items: { orders: ['Order management', 'View orders, invoices and payment status', 'order invoice payment'] } },
+  },
+} as const;

@@ -1,0 +1,16 @@
+export const appRuntimeZhCn = {
+  iamConfigured: '已组合规范 IAM 运行时与共享令牌管理器',
+  iamUnconfigured: '设置 VITE_SDKWORK_API_BASE_URL 以启动 IAM 运行时',
+  iamBackendConfigured: 'IAM 用户、角色、审计事件、企业授权、席位、组织、部门与成员关系使用共享双令牌会话',
+  iamBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用 IAM 管理',
+  agentsBackendConfigured: '智能体后端 SDK 已配置共享双令牌会话',
+  agentsBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用企业智能体',
+  enterpriseBackendConfigured: '企业后端 SDK 已配置共享双令牌会话',
+  enterpriseBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用企业设置',
+  appbaseConfigured: 'Appbase 错误边界已挂载到应用根节点',
+  appbaseUnconfigured: 'Appbase 错误边界不可用',
+  driveConfigured: 'Drive 应用 SDK 上传器已就绪',
+  driveUnconfigured: '设置 VITE_SDKWORK_API_BASE_URL 以启用 Drive 上传',
+  iamUnavailable: 'IAM 后端未配置，请设置后端 API 地址并登录后重试。',
+  agentsUnavailable: '智能体后端未配置，请设置后端 API 地址并登录后重试。',
+} as const;

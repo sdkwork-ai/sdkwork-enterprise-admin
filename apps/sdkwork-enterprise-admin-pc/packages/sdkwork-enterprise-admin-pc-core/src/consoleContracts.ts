@@ -1,4 +1,4 @@
-export type ConsoleRecordStatus = 'active' | 'inactive' | 'pending' | 'error' | 'expired';
+export type ConsoleRecordStatus = 'unknown' | 'active' | 'inactive' | 'pending' | 'error' | 'expired';
 
 export type ConsoleCollectionId =
   | 'accounts'
@@ -52,13 +52,24 @@ export interface ConsoleSettings {
   readonly values: Readonly<Record<string, ConsoleSettingValue>>;
 }
 
+export interface ConsoleCollectionCapabilities {
+  readonly source: 'preview' | 'backend';
+  readonly canCreate: boolean;
+  readonly canUpdate: boolean;
+  readonly canRemove: boolean;
+  readonly canSearch: boolean;
+  readonly canFilterStatus: boolean;
+  readonly canFilterCategory: boolean;
+}
+
 export interface ConsolePort {
   list(query: ConsoleListQuery): Promise<ConsoleListResult>;
   create(collectionId: ConsoleCollectionId, values: Readonly<Record<string, string>>): Promise<ConsoleRecord>;
-  update(record: ConsoleRecord): Promise<ConsoleRecord>;
+  update(record: ConsoleRecord, values?: Readonly<Record<string, string>>): Promise<ConsoleRecord>;
   remove(collectionId: ConsoleCollectionId, ids: readonly string[]): Promise<void>;
   readSettings(): Promise<ConsoleSettings>;
   saveSettings(values: Readonly<Record<string, ConsoleSettingValue>>): Promise<ConsoleSettings>;
+  describeCollection?(collectionId: ConsoleCollectionId): ConsoleCollectionCapabilities | undefined;
 }
 
 export interface ConsoleField {

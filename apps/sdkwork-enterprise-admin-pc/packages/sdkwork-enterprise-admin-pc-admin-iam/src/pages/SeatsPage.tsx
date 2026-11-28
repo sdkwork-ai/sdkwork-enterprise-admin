@@ -1,0 +1,386 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
+import type {
+  EnterpriseAdminIamService,
+  IamEnterpriseOrder,
+  IamEnterpriseSeat,
+  IamEnterpriseSeatBlacklistEntry,
+  IamEnterpriseSeatPolicy,
+  IamPageResult,
+} from '../services/enterpriseAdminIamService.ts';
+import { seatsMessagesFor, type IamLocale } from '../i18n.ts';
+import { seatsErrorMessage } from '../iamErrors.ts';
+import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
+import { useSessionTenant, useSessionPermissionScopes } from '../hooks/useSessionTenant.ts';
+import { IAM_ENTERPRISE_ORDERS_MANAGE, IAM_ENTERPRISE_SEATS_EXPORT } from '../permissions.ts';
+import { downloadSeatCsv, formatSeatMessage, orderStatusLabel } from '../seatView.ts';
+import { SeatOverview } from '../components/SeatOverview.tsx';
+import { SeatMemberTable, type SeatFilter } from '../components/SeatMemberTable.tsx';
+import { SeatPolicyPanel } from '../components/SeatPolicyPanel.tsx';
+import { SeatBlacklistPanel } from '../components/SeatBlacklistPanel.tsx';
+import { SeatMemberPicker, type SeatMemberCandidate } from '../components/SeatMemberPicker.tsx';
+import { SeatPolicyDialog } from '../components/SeatPolicyDialog.tsx';
+import { BatchReleaseDialog, DeletePolicyDialog, ReleaseSeatDialog, ResizeOrderDialog } from '../components/SeatActionDialogs.tsx';
+
+export interface SeatsPageProps {
+  readonly service: EnterpriseAdminIamService;
+  readonly organizationPort: OrganizationPort;
+  readonly locale: IamLocale;
+}
+
+type SeatView = 'members' | 'policies' | 'blacklist';
+type DialogState =
+  | { readonly kind: 'assign' }
+  | { readonly kind: 'blacklist'; readonly member: SeatMemberCandidate | null }
+  | { readonly kind: 'release'; readonly seat: IamEnterpriseSeat }
+  | { readonly kind: 'batchRelease' }
+  | { readonly kind: 'resize' }
+  | { readonly kind: 'policy'; readonly policy: IamEnterpriseSeatPolicy | null }
+  | { readonly kind: 'deletePolicy'; readonly policy: IamEnterpriseSeatPolicy }
+  | null;
+
+const ORDER_PAGE_SIZE = 20;
+const POLICY_PAGE_SIZE = 8;
+const BLACKLIST_PAGE_SIZE = 8;
+
+export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps) {
+  const messages = seatsMessagesFor(locale);
+  const { signedIn, tenantId } = useSessionTenant();
+  const permissionScopes = useSessionPermissionScopes();
+  const [orderKeyword, setOrderKeyword] = useState('');
+  const debouncedOrderKeyword = useDebouncedValue(orderKeyword.trim());
+  const [orderPage, setOrderPage] = useState(1);
+  const [orders, setOrders] = useState<IamPageResult<IamEnterpriseOrder> | null>(null);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState('');
+  const [orderRevision, setOrderRevision] = useState(0);
+  const [orderId, setOrderId] = useState('');
+  const [view, setView] = useState<SeatView>('members');
+  const [keyword, setKeyword] = useState('');
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  const [filter, setFilter] = useState<SeatFilter>('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(8);
+  const [seats, setSeats] = useState<IamPageResult<IamEnterpriseSeat> | null>(null);
+  const [activeCount, setActiveCount] = useState(0);
+  const [seatsLoading, setSeatsLoading] = useState(false);
+  const [seatsError, setSeatsError] = useState('');
+  const [policyPage, setPolicyPage] = useState(1);
+  const [policies, setPolicies] = useState<IamPageResult<IamEnterpriseSeatPolicy> | null>(null);
+  const [policiesLoading, setPoliciesLoading] = useState(false);
+  const [policiesError, setPoliciesError] = useState('');
+  const [blacklistPage, setBlacklistPage] = useState(1);
+  const [blacklist, setBlacklist] = useState<IamPageResult<IamEnterpriseSeatBlacklistEntry> | null>(null);
+  const [blacklistLoading, setBlacklistLoading] = useState(false);
+  const [blacklistError, setBlacklistError] = useState('');
+  const [departments, setDepartments] = useState<readonly { readonly id: string; readonly name: string; readonly parentId: string | null; readonly sortOrder: number; readonly memberCount: number; readonly updatedAt: string }[]>([]);
+  const [selectedSeats, setSelectedSeats] = useState<ReadonlyMap<string, IamEnterpriseSeat>>(new Map());
+  const [dialog, setDialog] = useState<DialogState>(null);
+  const [dialogBusy, setDialogBusy] = useState(false);
+  const [dialogError, setDialogError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pageError, setPageError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const ordersRequest = useRef(0);
+  const seatsRequest = useRef(0);
+  const policiesRequest = useRef(0);
+  const blacklistRequest = useRef(0);
+
+  const selectedOrder = orders?.items.find((order) => order.id === orderId) ?? null;
+  const canManage = selectedOrder !== null && selectedOrder.managementScope !== 'self' && (permissionScopes === null || permissionScopes.includes(IAM_ENTERPRISE_ORDERS_MANAGE));
+  const canExport = signedIn && selectedOrder !== null && (permissionScopes === null || permissionScopes.includes(IAM_ENTERPRISE_SEATS_EXPORT));
+  const canAssign = selectedOrder !== null
+    && selectedOrder.authorizationMode === 'seat'
+    && selectedOrder.orderStatus === 'active'
+    && (selectedOrder.expiresAt === null || Date.parse(selectedOrder.expiresAt) > Date.now())
+    && activeCount < (selectedOrder.seatCount ?? 0)
+    && canManage;
+  const refresh = useCallback((): void => {
+    setSelectedSeats(new Map());
+    setRevision((value) => value + 1);
+  }, []);
+
+  useEffect(() => {
+    const request = ++ordersRequest.current;
+    setOrdersLoading(true);
+    setOrdersError('');
+    if (!signedIn || tenantId === null) {
+      setOrders(null);
+      setOrderId('');
+      setOrdersLoading(false);
+      setOrdersError(messages.authRequired);
+      return;
+    }
+    void service.listEnterpriseOrders(tenantId, { page: orderPage, pageSize: ORDER_PAGE_SIZE, ...(debouncedOrderKeyword ? { keyword: debouncedOrderKeyword } : {}) }).then((next) => {
+      if (request !== ordersRequest.current) return;
+      setOrders(next);
+      setOrderId((current) => next.items.some((order) => order.id === current) ? current : next.items.find((order) => order.authorizationMode === 'seat' && order.orderStatus === 'active')?.id ?? next.items.find((order) => order.authorizationMode === 'seat')?.id ?? '');
+    }).catch((reason: unknown) => {
+      if (request === ordersRequest.current) setOrdersError(seatsErrorMessage(reason, messages));
+    }).finally(() => { if (request === ordersRequest.current) setOrdersLoading(false); });
+  }, [debouncedOrderKeyword, messages, orderPage, orderRevision, ordersRequest, service, signedIn, tenantId]);
+
+  useEffect(() => {
+    let current = true;
+    setDepartments([]);
+    if (!signedIn) return () => { current = false; };
+    void organizationPort.listDepartments().then((next) => { if (current) setDepartments(next); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [organizationPort, revision, signedIn]);
+
+  useEffect(() => {
+    const request = ++seatsRequest.current;
+    setSeatsLoading(false);
+    setSeatsError('');
+    setSeats(null);
+    setActiveCount(0);
+    if (tenantId === null || orderId.length === 0) return;
+    setSeatsLoading(true);
+    void Promise.all([
+      service.listSeats(tenantId, orderId, { page, pageSize, ...(debouncedKeyword ? { keyword: debouncedKeyword } : {}) }, filter === 'all' ? undefined : filter),
+      service.listSeats(tenantId, orderId, { page: 1, pageSize: 1 }, 'active'),
+    ]).then(([next, active]) => {
+      if (request !== seatsRequest.current) return;
+      setSeats(next);
+      setActiveCount(active.total);
+      const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
+      if (next.page > lastPage) setPage(lastPage);
+    }).catch((reason: unknown) => {
+      if (request === seatsRequest.current) setSeatsError(seatsErrorMessage(reason, messages));
+    }).finally(() => { if (request === seatsRequest.current) setSeatsLoading(false); });
+  }, [debouncedKeyword, filter, messages, orderId, page, pageSize, revision, seatsRequest, service, tenantId]);
+
+  useEffect(() => {
+    const request = ++policiesRequest.current;
+    setPoliciesLoading(false);
+    setPoliciesError('');
+    setPolicies(null);
+    if (tenantId === null || orderId.length === 0 || view !== 'policies') return;
+    setPoliciesLoading(true);
+    void service.listSeatPolicies(tenantId, orderId, { page: policyPage, pageSize: POLICY_PAGE_SIZE }).then((next) => {
+      if (request === policiesRequest.current) setPolicies(next);
+    }).catch((reason: unknown) => {
+      if (request === policiesRequest.current) setPoliciesError(seatsErrorMessage(reason, messages));
+    }).finally(() => { if (request === policiesRequest.current) setPoliciesLoading(false); });
+  }, [messages, orderId, policyPage, policiesRequest, revision, service, tenantId, view]);
+
+  useEffect(() => {
+    const request = ++blacklistRequest.current;
+    setBlacklistLoading(false);
+    setBlacklistError('');
+    setBlacklist(null);
+    if (tenantId === null || orderId.length === 0 || view !== 'blacklist') return;
+    setBlacklistLoading(true);
+    void service.listSeatBlacklist(tenantId, orderId, { page: blacklistPage, pageSize: BLACKLIST_PAGE_SIZE }).then((next) => {
+      if (request === blacklistRequest.current) setBlacklist(next);
+    }).catch((reason: unknown) => {
+      if (request === blacklistRequest.current) setBlacklistError(seatsErrorMessage(reason, messages));
+    }).finally(() => { if (request === blacklistRequest.current) setBlacklistLoading(false); });
+  }, [blacklistPage, blacklistRequest, messages, orderId, revision, service, tenantId, view]);
+
+  useEffect(() => {
+    if (!pageError && !notice) return;
+    const timer = window.setTimeout(() => { setPageError(''); setNotice(''); }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice, pageError]);
+
+  const selectOrder = (nextOrderId: string): void => {
+    setOrderId(nextOrderId);
+    setView('members');
+    setPage(1);
+    setPolicyPage(1);
+    setBlacklistPage(1);
+    setSelectedSeats(new Map());
+    setDialog(null);
+  };
+  const openDialog = (next: DialogState): void => {
+    setDialogError('');
+    setDialog(next);
+  };
+  const closeDialog = (): void => {
+    if (!dialogBusy) setDialog(null);
+  };
+  const runAction = async (action: () => Promise<void>, successMessage: string): Promise<void> => {
+    if (tenantId === null || selectedOrder === null) return;
+    setDialogBusy(true);
+    setDialogError('');
+    try {
+      await action();
+      setDialog(null);
+      setNotice(successMessage);
+      refresh();
+    } catch (reason) {
+      setDialogError(seatsErrorMessage(reason, messages));
+      refresh();
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+  const runMemberAction = async (
+    members: readonly SeatMemberCandidate[],
+    action: (member: SeatMemberCandidate) => Promise<void>,
+    successMessage: string,
+  ): Promise<void> => {
+    if (tenantId === null || selectedOrder === null) return;
+    setDialogBusy(true);
+    setDialogError('');
+    setPageError('');
+    let succeeded = 0;
+    const failures: string[] = [];
+    for (const member of members) {
+      try {
+        await action(member);
+        succeeded += 1;
+      } catch (reason) {
+        failures.push(`${member.displayName}: ${seatsErrorMessage(reason, messages)}`);
+      }
+    }
+    setDialogBusy(false);
+    refresh();
+    setDialog(null);
+    if (failures.length === 0) {
+      setNotice(successMessage);
+      return;
+    }
+    setPageError(formatSeatMessage(messages.partialSuccess, {
+      success: succeeded,
+      failed: failures.length,
+      errors: failures.join('；'),
+    }));
+  };
+  const exportMembers = async (): Promise<void> => {
+    if (tenantId === null || selectedOrder === null) return;
+    setDialogBusy(true);
+    setPageError('');
+    try {
+      const result = await service.exportSeats(tenantId, selectedOrder.id, {
+        ...(filter === 'all' ? {} : { status: filter }),
+        ...(debouncedKeyword ? { keyword: debouncedKeyword } : {}),
+      });
+      downloadSeatCsv(result.fileName, result.csv);
+      setNotice(messages.exported);
+    } catch (reason) {
+      setPageError(seatsErrorMessage(reason, messages));
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+  const removeBlacklist = async (entry: IamEnterpriseSeatBlacklistEntry): Promise<void> => {
+    if (tenantId === null || selectedOrder === null) return;
+    setPageError('');
+    try {
+      await service.removeSeatBlacklistEntry(tenantId, selectedOrder.id, entry.id);
+      setNotice(messages.blacklistRemoved);
+      refresh();
+    } catch (reason) {
+      setPageError(seatsErrorMessage(reason, messages));
+    }
+  };
+  const excludedMembers = useMemo(() => new Set([
+    ...(seats?.items.filter((seat) => seat.seatStatus === 'active').map((seat) => seat.userId) ?? []),
+    ...(blacklist?.items.map((entry) => entry.userId) ?? []),
+  ]), [blacklist, seats]);
+  const remaining = Math.max(0, (selectedOrder?.seatCount ?? 0) - activeCount);
+  const seatOptions = orders?.items.filter((order) => order.authorizationMode === 'seat') ?? [];
+  const selectedIds = new Set(selectedSeats.keys());
+  const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, id: SeatView): void => {
+    const tabs: readonly SeatView[] = selectedOrder?.managementScope === 'self' ? ['members', 'blacklist'] : ['members', 'policies', 'blacklist'];
+    const index = tabs.indexOf(id);
+    const target = event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length] : event.key === 'ArrowLeft' ? tabs[(index - 1 + tabs.length) % tabs.length] : event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[tabs.length - 1] : null;
+    if (target === null || target === undefined) return;
+    event.preventDefault();
+    setView(target);
+    window.requestAnimationFrame(() => document.getElementById(`ea-seat-tab-${target}`)?.focus());
+  };
+
+  return (
+    <div className="ea-page-stack ea-seats-page">
+      <section className="ea-page-intro ea-page-intro-row">
+        <div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.title}</h2><p>{messages.description}</p></div>
+        <div className="ea-page-actions">
+          <button className="ea-button" type="button" disabled={!canExport || dialogBusy} onClick={() => void exportMembers()}>{dialogBusy ? messages.exporting : messages.export}</button>
+          {view === 'members' ? <button className="ea-button is-primary" type="button" disabled={!canAssign} onClick={() => openDialog({ kind: 'assign' })}>+ {messages.assign}</button> : null}
+          {view === 'policies' && selectedOrder !== null && selectedOrder.managementScope !== 'self' ? <button className="ea-button is-primary" type="button" disabled={!canManage} onClick={() => openDialog({ kind: 'policy', policy: null })}>+ {messages.addPolicy}</button> : null}
+          {view === 'blacklist' && selectedOrder !== null && selectedOrder.managementScope !== 'self' ? <button className="ea-button is-primary" type="button" disabled={!canManage} onClick={() => openDialog({ kind: 'blacklist', member: null })}>+ {messages.addBlacklist}</button> : null}
+        </div>
+      </section>
+      {!signedIn || tenantId === null ? <div className="ea-message is-error" role="alert">{messages.authRequired}</div> : null}
+      {pageError ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{pageError}</p><button className="ea-text-button" type="button" onClick={() => setPageError('')}>{messages.close}</button></div> : null}
+      {notice ? <div className="ea-message is-success" role="status">{notice}<button className="ea-text-button" type="button" onClick={() => setNotice('')}>{messages.close}</button></div> : null}
+
+      <section className="ea-panel ea-seat-order-panel" aria-label={messages.order}>
+        <label className="ea-form-field"><span>{messages.order}</span><select value={orderId} disabled={ordersLoading || seatOptions.length === 0} onChange={(event) => selectOrder(event.target.value)}>
+          <option value="">{ordersLoading ? messages.loading : messages.chooseOrder}</option>
+          {seatOptions.map((order) => <option key={order.id} value={order.id}>{order.orderNo} · {order.seatName ?? order.enterpriseName ?? order.enterpriseTenantId} · {orderStatusLabel(order, messages)}</option>)}
+        </select></label>
+        <label className="ea-search-field"><input value={orderKeyword} onChange={(event) => { setOrderKeyword(event.target.value); setOrderPage(1); }} placeholder={messages.searchOrders} aria-label={messages.searchOrders} /></label>
+        <div className="ea-order-pagination"><button className="ea-button" type="button" disabled={ordersLoading || orderPage <= 1} onClick={() => setOrderPage((value) => value - 1)}>‹</button><span>{orderPage} / {Math.max(1, Math.ceil((orders?.total ?? 0) / ORDER_PAGE_SIZE))}</span><button className="ea-button" type="button" disabled={ordersLoading || orderPage >= Math.ceil((orders?.total ?? 0) / ORDER_PAGE_SIZE)} onClick={() => setOrderPage((value) => value + 1)}>›</button></div>
+        {ordersError ? <div className="ea-message is-error" role="alert"><p>{ordersError}</p><button className="ea-button" type="button" onClick={() => setOrderRevision((value) => value + 1)}>{messages.retry}</button></div> : null}
+        {!ordersLoading && !ordersError && seatOptions.length === 0 ? <div className="ea-seat-empty"><h3>{messages.noOrders}</h3><p>{messages.noOrdersHint}</p></div> : null}
+      </section>
+
+      {selectedOrder !== null ? <>
+        <SeatOverview order={selectedOrder} activeCount={activeCount} messages={messages} locale={locale} canManage={canManage} onResize={() => openDialog({ kind: 'resize' })} />
+        <div className="ea-tabs ea-seat-tabs" role="tablist" aria-label={messages.title}>
+          <SeatTab id="members" selected={view} label={messages.membersTab} onSelect={setView} onKeyDown={(event) => handleTabKey(event, 'members')} />
+          {selectedOrder.managementScope !== 'self' ? <SeatTab id="policies" selected={view} label={messages.policiesTab} onSelect={setView} onKeyDown={(event) => handleTabKey(event, 'policies')} /> : null}
+          <SeatTab id="blacklist" selected={view} label={messages.blacklist} onSelect={setView} onKeyDown={(event) => handleTabKey(event, 'blacklist')} />
+        </div>
+        {view === 'members' ? <div id="ea-seat-panel-members" role="tabpanel" aria-labelledby="ea-seat-tab-members"><SeatMemberTable
+          result={seats} loading={seatsLoading} error={seatsError} keyword={keyword} filter={filter} selectedIds={selectedIds} policies={policies?.items ?? []}
+          messages={messages} locale={locale} canManage={canManage} canReleaseSelected={selectedSeats.size > 0}
+          onKeyword={setKeyword} onFilter={(next) => { setFilter(next); setPage(1); }} onRetry={refresh}
+          onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }}
+          onSelect={(seatId, selected) => setSelectedSeats((current) => { const next = new Map(current); const seat = seats?.items.find((item) => item.id === seatId); if (selected && seat) next.set(seatId, seat); else next.delete(seatId); return next; })}
+          onSelectPage={(selected) => setSelectedSeats((current) => { const next = new Map(current); for (const seat of seats?.items ?? []) { if (seat.seatStatus !== 'active' || seat.allocationMethod !== 'manual' || seat.blacklisted) continue; if (selected) next.set(seat.id, seat); else next.delete(seat.id); } return next; })}
+          onClearSelection={() => setSelectedSeats(new Map())} onBatchRelease={() => openDialog({ kind: 'batchRelease' })}
+          onRelease={(seat) => openDialog({ kind: 'release', seat })} onBlacklist={(seat) => openDialog({ kind: 'blacklist', member: { userId: seat.userId, displayName: seat.displayName } })}
+          onAssign={() => openDialog({ kind: 'assign' })}
+        /></div> : null}
+        {view === 'policies' ? <div id="ea-seat-panel-policies" role="tabpanel" aria-labelledby="ea-seat-tab-policies"><SeatPolicyPanel result={policies} loading={policiesLoading} error={policiesError} messages={messages} locale={locale} canManage={canManage} onRetry={refresh} onPage={setPolicyPage} onAdd={() => openDialog({ kind: 'policy', policy: null })} onEdit={(policy) => openDialog({ kind: 'policy', policy })} onDelete={(policy) => openDialog({ kind: 'deletePolicy', policy })} /></div> : null}
+        {view === 'blacklist' ? <div id="ea-seat-panel-blacklist" role="tabpanel" aria-labelledby="ea-seat-tab-blacklist"><SeatBlacklistPanel result={blacklist} loading={blacklistLoading} error={blacklistError} messages={messages} locale={locale} canManage={canManage} onRetry={refresh} onPage={setBlacklistPage} onAdd={() => openDialog({ kind: 'blacklist', member: null })} onRemove={(entry) => void removeBlacklist(entry)} /></div> : null}
+      </> : null}
+
+      {dialog?.kind === 'assign' && selectedOrder ? <SeatMemberPicker
+        title={messages.assignTitle} description={messages.assignHint} messages={messages} organizationPort={organizationPort}
+        excludedUserIds={excludedMembers} remaining={remaining} busy={dialogBusy} error={dialogError} onClose={closeDialog}
+        onSubmit={(members) => {
+          if (tenantId === null || selectedOrder === null) return;
+          void runMemberAction(members, async (member) => {
+            await service.assignSeat(tenantId, selectedOrder.id, member.userId, selectedOrder.enterpriseOrganizationId === '0' ? undefined : selectedOrder.enterpriseOrganizationId);
+          }, messages.assignedSuccess);
+        }}
+      /> : null}
+      {dialog?.kind === 'blacklist' && selectedOrder ? <SeatMemberPicker
+        title={messages.addBlacklist} description={messages.blacklistHint} messages={messages} organizationPort={organizationPort}
+        excludedUserIds={new Set(blacklist?.items.map((entry) => entry.userId) ?? [])} initialMember={dialog.member}
+        reasonLabel={messages.blacklistReason} reasonPlaceholder={messages.blacklistReasonPlaceholder}
+        busy={dialogBusy} error={dialogError} onClose={closeDialog}
+        onSubmit={(members, reason) => {
+          if (tenantId === null || selectedOrder === null) return;
+          void runMemberAction(members, async (member) => {
+            await service.addSeatBlacklistEntry(tenantId, selectedOrder.id, { userId: member.userId, ...(reason ? { reason } : {}) });
+          }, messages.blacklistAdded);
+        }}
+      /> : null}
+      {dialog?.kind === 'release' && tenantId ? <ReleaseSeatDialog seat={dialog.seat} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog} onConfirm={() => void runAction(() => service.releaseSeat(tenantId, selectedOrder?.id ?? dialog.seat.orderId, dialog.seat.id), messages.releasedSuccess)} /> : null}
+      {dialog?.kind === 'batchRelease' && tenantId ? <BatchReleaseDialog seats={[...selectedSeats.values()]} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog} onConfirm={() => void runAction(async () => { await service.bulkReleaseSeats(tenantId, selectedOrder?.id ?? '', { items: [...selectedSeats.keys()].map((seatId) => ({ seatId })) }); }, messages.batchReleaseSuccess)} /> : null}
+      {dialog?.kind === 'resize' && selectedOrder && tenantId ? <ResizeOrderDialog order={selectedOrder} activeCount={activeCount} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog} onConfirm={(seatName, seatCount) => void runAction(async () => {
+        const updated = await service.updateEnterpriseOrder(tenantId, selectedOrder.id, { seatName, seatCount });
+        setOrders((current) => current === null ? null : { ...current, items: current.items.map((order) => order.id === updated.id ? updated : order) });
+      }, messages.saveSuccess)} /> : null}
+      {dialog?.kind === 'policy' && selectedOrder && tenantId ? <SeatPolicyDialog
+        policy={dialog.policy} policies={policies?.items ?? []} departments={departments} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog}
+        onSubmit={(departmentId, allocationType) => void runAction(async () => {
+          if (dialog.policy === null) await service.createSeatPolicy(tenantId, selectedOrder.id, { departmentId, allocationType });
+          else await service.updateSeatPolicy(tenantId, selectedOrder.id, dialog.policy.id, { departmentId, allocationType });
+        }, dialog.policy === null ? messages.policyCreated : messages.policyUpdated)}
+      /> : null}
+      {dialog?.kind === 'deletePolicy' && selectedOrder && tenantId ? <DeletePolicyDialog policy={dialog.policy} messages={messages} busy={dialogBusy} error={dialogError} onClose={closeDialog} onConfirm={(disposition) => void runAction(() => service.deleteSeatPolicy(tenantId, selectedOrder.id, dialog.policy.id, disposition), messages.policyDeleted)} /> : null}
+    </div>
+  );
+}
+
+function SeatTab({ id, selected, label, onSelect, onKeyDown }: { readonly id: SeatView; readonly selected: SeatView; readonly label: string; readonly onSelect: (view: SeatView) => void; readonly onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void }) {
+  return <button id={`ea-seat-tab-${id}`} className={`ea-tab${selected === id ? ' is-active' : ''}`} type="button" role="tab" tabIndex={selected === id ? 0 : -1} aria-selected={selected === id} aria-controls={`ea-seat-panel-${id}`} onClick={() => onSelect(id)} onKeyDown={onKeyDown}>{label}</button>;
+}

@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-iam",
+    "displayName": "SDKWork Enterprise Admin PC admin IAM",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-iam",
+    "domain": "enterprise",
+    "capability": "admin-iam",
+    "surface": "backend-admin",
+    "languages": ["typescript"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and local spec inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "BACKEND_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md",
+      "purpose": "Backend-admin package and generated SDK integration rules."
+    },
+    {
+      "file": "APP_PC_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md",
+      "purpose": "PC package placement and composition rules."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript package rules."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK consumption rules."
+    },
+    {
+      "file": "API_SPEC.md",
+      "path": "../../../../../sdkwork-specs/API_SPEC.md",
+      "purpose": "Backend API contract rules."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Package verification rules."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./roles", "./seats"],
+    "providedPorts": [
+      { "name": "enterprise-admin-iam-service", "export": "." },
+      { "name": "enterprise-admin-iam-console-port", "export": "." },
+      { "name": "enterprise-admin-organization-port", "export": "." },
+      { "name": "enterprise-admin-iam-roles-page", "export": "./roles" },
+      { "name": "enterprise-admin-iam-seats-page", "export": "./seats" }
+    ],
+    "requiredPorts": [
+      {
+        "name": "iam-backend-sdk",
+        "export": "@sdkwork/iam-backend-sdk",
+        "provider": "@sdkwork/iam-backend-sdk"
+      },
+      {
+        "name": "enterprise-admin-pc-core",
+        "export": "@sdkwork/enterprise-admin-pc-core",
+        "provider": "@sdkwork/enterprise-admin-pc-core"
+      }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": ["SdkworkBackendClient"],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-iam-backend-sdk",
+        "permissionModuleId": "iam",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/iam-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
+    "permissions": {
+      "enterpriseOrders.read": "iam.enterprise_orders.read",
+      "enterpriseOrders.manage": "iam.enterprise_orders.manage",
+      "enterpriseSeats.export": "iam.enterprise_seats.export",
+      "users.read": "iam.users.read",
+      "users.create": "iam.users.create",
+      "users.update": "iam.users.update",
+      "users.delete": "iam.users.delete",
+      "roles.read": "iam.roles.read",
+      "roles.create": "iam.roles.create",
+      "roles.update": "iam.roles.update",
+      "roles.delete": "iam.roles.delete",
+      "rolePermissions.read": "iam.role_permissions.read",
+      "rolePermissions.create": "iam.role_permissions.create",
+      "rolePermissions.delete": "iam.role_permissions.delete",
+      "roleBindings.read": "iam.role_bindings.read",
+      "roleBindings.create": "iam.role_bindings.create",
+      "roleBindings.update": "iam.role_bindings.update",
+      "roleBindings.delete": "iam.role_bindings.delete",
+      "permissions.read": "iam.permissions.read",
+      "auditEvents.read": "iam.audit_events.read",
+      "organizations.read": "iam.organizations.read",
+      "departments.read": "iam.departments.read",
+      "departments.create": "iam.departments.create",
+      "departments.update": "iam.departments.update",
+      "departments.delete": "iam.departments.delete",
+      "memberships.read": "iam.memberships.read",
+      "memberships.create": "iam.memberships.create",
+      "memberships.update": "iam.memberships.update"
+    },
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "Root SDKWork specs and the IAM backend implementation remain authoritative.",
+    "dependencyPolicy": "Inject the IAM backend SDK at the composition boundary; this package owns console projection, typed IAM commands, organization membership projection, and the organization port adapter. Role membership CRUD uses iam_role_binding through the backend SDK; resource configuration uses iam_role_permission and the permission catalog.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Role member lists must send the backend roleId filter and retain server-side pagination.",
+    "commandAuthority": [
+      "crates/sdkwork-routes-iam-backend-api/src/directory_crud.impl.rs",
+      "crates/sdkwork-routes-iam-backend-api/src/management.rs"
+    ]
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-iam typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-iam test"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-11-28" }
+}

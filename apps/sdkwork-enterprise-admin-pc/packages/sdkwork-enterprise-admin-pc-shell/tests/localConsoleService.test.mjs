@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createLocalConsoleService } from '../src/services/localConsoleService.ts';
+import { createConsoleSeedRecords, createLocalConsoleService } from '../src/services/localConsoleService.ts';
 
 function installMemoryStorage() {
   const values = new Map();
@@ -24,9 +24,9 @@ test('local console port filters, paginates, and persists records', async () => 
   assert.equal(filtered.total, 1);
   assert.equal(filtered.items[0].title, '林知远');
 
-  const created = await port.create('accounts', { title: '测试成员', email: 'test@acme.cn', subtitle: '本地测试', category: '研发', owner: '成员', status: 'active' });
+  const created = await port.create('accounts', { title: '测试成员', email: 'test@acme.cn', meta1: '13800000000', subtitle: '本地测试', category: '研发', owner: '成员', status: 'active' });
   assert.equal(created.title, '测试成员');
-  assert.deepEqual(created.meta, ['test@acme.cn', '尚未登录']);
+  assert.deepEqual(created.meta, ['test@acme.cn', '13800000000', '尚未登录']);
   const persisted = await port.list({ collectionId: 'accounts', keyword: '测试成员', status: 'all', category: 'all', page: 1, pageSize: 8 });
   assert.equal(persisted.total, 1);
 
@@ -45,4 +45,23 @@ test('local console settings merge and survive adapter recreation', async () => 
   assert.equal(settings.values.companyName, '新的企业名称');
   assert.equal(settings.values.desktopWatermark, false);
   assert.equal(settings.values.companyDomain, 'acme.cn');
+});
+
+test('local console projects untouched seeds by locale and preserves custom records', async () => {
+  installMemoryStorage();
+  localStorage.setItem('sdkwork.enterprise-admin.preview.v1', JSON.stringify(createConsoleSeedRecords('zh-CN')));
+  let locale = 'en-US';
+  const port = createLocalConsoleService({ locale: () => locale, now: () => '2026-11-28 10:00' });
+  const english = await port.list({ collectionId: 'models', keyword: '', status: 'all', category: 'all', page: 1, pageSize: 8 });
+  assert.equal(english.items[0].subtitle, 'Balanced reasoning and speed for everyday engineering and office work');
+  const searched = await port.list({ collectionId: 'models', keyword: 'Balanced reasoning', status: 'all', category: 'all', page: 1, pageSize: 8 });
+  assert.equal(searched.total, 1);
+
+  const custom = await port.create('models', { title: '自定义模型', subtitle: '保留中文', category: '自定义模型', owner: '研发团队', status: 'active' });
+  locale = 'zh-CN';
+  const chinese = await port.list({ collectionId: 'models', keyword: '', status: 'all', category: 'all', page: 1, pageSize: 8 });
+  assert.equal(chinese.items.find((entry) => entry.id === 'models-1')?.subtitle, '平衡推理能力与响应速度，适用于日常研发与办公');
+  const persistedCustom = chinese.items.find((entry) => entry.id === custom.id);
+  assert.equal(persistedCustom?.title, '自定义模型');
+  assert.equal(persistedCustom?.subtitle, '保留中文');
 });

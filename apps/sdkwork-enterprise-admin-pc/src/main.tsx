@@ -1,8 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SdkworkAppErrorBoundary } from '@sdkwork/appbase-pc-react';
+import { ConsoleLocaleProvider } from '@sdkwork/enterprise-admin-pc-shell';
 
 import App from './App';
+import { AppErrorBoundary } from './components/AppErrorBoundary.js';
 import { describeRuntime, readAppRuntimeEnvironment } from './appbase/runtime';
 
 const container = document.getElementById('root');
@@ -17,14 +18,8 @@ if (import.meta.env.DEV) {
 
 createRoot(container).render(
   <StrictMode>
-    <SdkworkAppErrorBoundary
-      labels={{
-        title: '应用发生异常',
-        description: '管理控制台遇到意外错误，请重试。如果问题持续存在，请联系企业管理员。',
-        retry: '重新加载',
-      }}
-    >
-      <App />
-    </SdkworkAppErrorBoundary>
+    <ConsoleLocaleProvider>
+      <AppErrorBoundary><App /></AppErrorBoundary>
+    </ConsoleLocaleProvider>
   </StrictMode>,
 );

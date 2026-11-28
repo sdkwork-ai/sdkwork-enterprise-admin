@@ -1,0 +1,56 @@
+{
+  "name": "@sdkwork/enterprise-admin-pc-admin-iam",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend-admin IAM service for the Enterprise Admin PC surface.",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./roles": {
+      "types": "./src/pages/RolesPage.tsx",
+      "import": "./src/pages/RolesPage.tsx",
+      "default": "./src/pages/RolesPage.tsx"
+    },
+    "./seats": {
+      "types": "./src/pages/SeatsPage.tsx",
+      "import": "./src/pages/SeatsPage.tsx",
+      "default": "./src/pages/SeatsPage.tsx"
+    }
+  },
+  "files": [
+    "src",
+    "specs"
+  ],
+  "scripts": {
+    "typecheck": "node ../../../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
+    "test": "node --test tests/*.test.mjs && vitest run"
+  },
+  "dependencies": {
+    "@sdkwork/enterprise-admin-pc-core": "workspace:*",
+    "@sdkwork/iam-backend-sdk": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.2",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "jsdom": "29.0.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.0",
+    "vitest": "4.1.2"
+  },
+  "sdkwork": {
+    "workspace": "sdkwork-enterprise-admin",
+    "architecture": "pc-react",
+    "domain": "enterprise",
+    "capability": "admin-iam",
+    "surface": "backend-admin",
+    "status": "ready"
+  }
+}

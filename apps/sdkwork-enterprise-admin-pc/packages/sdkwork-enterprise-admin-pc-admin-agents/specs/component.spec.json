@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-agents",
+    "displayName": "SDKWork Enterprise Admin PC admin agents",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-agents",
+    "domain": "enterprise",
+    "capability": "admin-agents",
+    "surface": "backend-admin",
+    "languages": ["typescript"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    { "file": "BACKEND_UI_SPEC.md", "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md", "purpose": "Backend-admin package and generated SDK integration rules." },
+    { "file": "APP_PC_ARCHITECTURE_SPEC.md", "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md", "purpose": "PC package placement and composition rules." },
+    { "file": "CODE_STYLE_SPEC.md", "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md", "purpose": "Authored source structure." },
+    { "file": "NAMING_SPEC.md", "path": "../../../../../sdkwork-specs/NAMING_SPEC.md", "purpose": "Canonical naming." },
+    { "file": "TYPESCRIPT_CODE_SPEC.md", "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md", "purpose": "Strict TypeScript package rules." },
+    { "file": "SDK_SPEC.md", "path": "../../../../../sdkwork-specs/SDK_SPEC.md", "purpose": "Generated SDK consumption rules." },
+    { "file": "API_SPEC.md", "path": "../../../../../sdkwork-specs/API_SPEC.md", "purpose": "Backend API contract rules." },
+    { "file": "TEST_SPEC.md", "path": "../../../../../sdkwork-specs/TEST_SPEC.md", "purpose": "Package verification rules." }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./agents", "./editor"],
+    "providedPorts": [
+      { "name": "enterprise-admin-agents-service", "export": "." },
+      { "name": "enterprise-admin-agents-page", "export": "./agents" },
+      { "name": "enterprise-admin-agent-editor-page", "export": "./editor" }
+    ],
+    "requiredPorts": [
+      { "name": "agents-backend-sdk", "export": "@sdkwork/agents-backend-sdk", "provider": "@sdkwork/agents-backend-sdk" },
+      { "name": "enterprise-admin-pc-core", "export": "@sdkwork/enterprise-admin-pc-core", "provider": "@sdkwork/enterprise-admin-pc-core" }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": ["SdkworkBackendClient"],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-agents-backend-sdk",
+        "permissionModuleId": "ai.agents",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/agents-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
+    "permissions": {
+      "agents.read": "ai.agents.read",
+      "agents.manage": "ai.agents.manage"
+    },
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "sdkwork-agents backend API and generated SDK remain authoritative.",
+    "dependencyPolicy": "Inject the Agents backend SDK at the composition boundary; this package owns typed managed-agent projection and administration UI.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, generated transport imports, or app-surface SDK imports are allowed.",
+    "commandAuthority": [
+      "crates/sdkwork-intelligence-agents-service/src/api.rs",
+      "crates/sdkwork-intelligence-agents-service/src/http.rs"
+    ]
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-agents typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-agents test"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-11-28" }
+}

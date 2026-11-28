@@ -1,25 +1,29 @@
 import type { EnterpriseAdminRuntimeStatus } from '@sdkwork/enterprise-admin-pc-core';
 import { RuntimeStatusBadge } from '../components/RuntimeStatusBadge';
+import { useConsoleLocale } from '../components/ConsoleLocaleContext.js';
+import { componentsRegistryEnUs } from '../i18n/en-US/enterprise/components/registry.js';
+import { componentsRegistryZhCn } from '../i18n/zh-CN/enterprise/components/registry.js';
 
 const packageByComponent: Readonly<Record<string, string>> = {
   iam: '@sdkwork/iam-app-sdk',
+  'iam-backend': '@sdkwork/iam-backend-sdk',
+  'enterprise-backend': '@sdkwork/enterprise-admin-backend-sdk',
   appbase: '@sdkwork/appbase-pc-react',
   drive: '@sdkwork/drive-app-sdk',
 };
 
 export function ComponentsPage({ runtime }: { readonly runtime: EnterpriseAdminRuntimeStatus }) {
+  const { locale } = useConsoleLocale();
+  const messages = locale === 'zh-CN' ? componentsRegistryZhCn : componentsRegistryEnUs;
   return (
     <div className="ea-page-stack">
       <section className="ea-page-intro">
-        <p className="ea-eyebrow">Composition registry</p>
-        <h2>Integrated SDKWork components</h2>
-        <p>
-          Component selection is owned by the repository contract. Runtime construction stays in
-          the application composition root, while workflows consume narrow service ports.
-        </p>
+        <p className="ea-eyebrow">{messages.eyebrow}</p>
+        <h2>{messages.title}</h2>
+        <p>{messages.description}</p>
       </section>
 
-      <section className="ea-component-grid" aria-label="Integrated components">
+      <section className="ea-component-grid" aria-label={messages.ariaLabel}>
         {runtime.components.map((component) => (
           <article key={component.id} className="ea-component-card">
             <div className="ea-component-card-top">
@@ -35,12 +39,9 @@ export function ComponentsPage({ runtime }: { readonly runtime: EnterpriseAdminR
 
       <section className="ea-callout">
         <div>
-          <p className="ea-eyebrow">Upload boundary</p>
-          <h3>All file uploads go through Drive</h3>
-          <p>
-            The shell exposes a Drive upload port backed by the generated Drive app SDK uploader.
-            It never calls storage endpoints directly or constructs manual authorization headers.
-          </p>
+          <p className="ea-eyebrow">{messages.uploadEyebrow}</p>
+          <h3>{messages.uploadTitle}</h3>
+          <p>{messages.uploadDescription}</p>
         </div>
         <span className="ea-callout-code">client.uploader.uploadAttachment</span>
       </section>

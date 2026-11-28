@@ -1,0 +1,606 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  createEnterpriseAdminIamConsolePort,
+  createEnterpriseAdminIamService,
+  EnterpriseAdminIamServiceError,
+  EnterpriseAdminIamValidationError,
+  isStandardIamRole,
+  parseIamAuditEvent,
+  parseIamPermission,
+  parseIamRole,
+  parseIamRoleBinding,
+  parseIamUser,
+  toIamAuditRecord,
+} from '../src/index.ts';
+
+const pageInfo = {
+  mode: 'offset',
+  page: 1,
+  pageSize: 20,
+  totalItems: '1',
+  totalPages: 1,
+  hasMore: false,
+};
+
+const user = {
+  id: 'iamu-1',
+  userId: 'iamu-1',
+  username: 'lin.zhiyuan',
+  displayName: '林知远',
+  status: 'active',
+  email: 'lin@example.com',
+  phone: '13800000000',
+  lastLoginAt: '2026-11-28T09:00:00Z',
+  createdAt: '2026-11-01T09:00:00Z',
+};
+
+const role = {
+  id: 'iamr-1',
+  roleId: 'iamr-1',
+  code: 'department_admin',
+  name: '部门管理员',
+  status: 'active',
+  roleClass: 'custom',
+  standard: false,
+  labels: { zh: '部门管理员' },
+  descriptions: { 'zh-CN': '管理授权部门成员' },
+};
+
+const permission = {
+  id: 'iamp-1', permissionId: 'iamp-1', code: 'iam.users.read', name: '查看用户', resource: 'users', action: 'read',
+};
+
+const roleBinding = {
+  id: 'iamrb-1', roleId: 'iamr-1', roleCode: 'department_admin', principalKind: 'organization_membership',
+  principalId: 'iamom-1', principalDisplayName: null, principalUsername: null, scopeKind: 'organization', scopeId: 'iamorg-1', effect: 'allow',
+  dataScopeKind: 'department', effectiveFrom: null, effectiveTo: null, status: 'active',
+};
+
+const standardRole = { ...role, id: 'iamr-standard', roleId: 'iamr-standard', code: 'org_admin', standard: true };
+
+const enterpriseOrder = {
+  id: 'iaeo-1', orderNo: 'EO-2026-001', applicationId: 'sdkwork-enterprise-admin', enterpriseTenantId: 'iamtenant-1', enterpriseOrganizationId: 'iamorg-1', enterpriseName: '示例企业', authorizationMode: 'seat', managementScope: 'organization', seatName: '企业专业版', seatCount: 20, durationMonths: 12, orderStatus: 'active', expiresAt: '2027-11-28T00:00:00Z',
+};
+const enterpriseSeat = {
+  id: 'iaes-1', orderId: 'iaeo-1', applicationId: 'sdkwork-enterprise-admin', userId: 'iamu-1', displayName: '林知远', organizationId: 'iamorg-1', allocationMethod: 'manual', blacklisted: false, seatStatus: 'active', assignedBy: 'iamu-admin', assignedAt: '2026-11-28T09:00:00Z', releasedBy: null, releasedAt: null,
+};
+const enterpriseSeatPolicy = {
+  id: 'iaesp-1', tenantId: 'iamtenant-1', orderId: 'iaeo-1', applicationId: 'sdkwork-enterprise-admin',
+  organizationId: 'iamorg-1', departmentId: 'iamd-1', departmentName: '产品部', allocationType: 'auto',
+  createdBy: 'iamu-admin', createdAt: '2026-11-28T09:00:00Z', updatedAt: null,
+};
+const enterpriseSeatBlacklistEntry = {
+  id: 'iaesb-1', tenantId: 'iamtenant-1', orderId: 'iaeo-1', applicationId: 'sdkwork-enterprise-admin',
+  userId: 'iamu-2', displayName: '周宁', oneIdId: null, departmentName: '产品部', reason: '离职', createdBy: 'iamu-admin', createdAt: '2026-11-28T09:00:00Z',
+};
+
+const auditEvent = {
+  id: 'iamae-1',
+  auditEventId: 'iamae-1',
+  action: 'iam.user.update',
+  resourceType: 'iam_user',
+  resourceId: 'iamu-1',
+  actorUserId: 'iamu-admin',
+  environment: 'production',
+  createdAt: '2026-11-28T09:00:00Z',
+};
+
+function createApis(overrides = {}) {
+  const calls = [];
+  const apis = {
+    users: {
+      async list(params) {
+        calls.push(['users.list', params]);
+        return { items: [user], pageInfo };
+      },
+      async create(body) {
+        calls.push(['users.create', body]);
+        return { ...user, id: 'iamu-2', userId: 'iamu-2' };
+      },
+      async update(userId, body) {
+        calls.push(['users.update', userId, body]);
+        return { ...user, ...body };
+      },
+      async delete(userId) {
+        calls.push(['users.delete', userId]);
+      },
+    },
+    roles: {
+      async list(params) {
+        calls.push(['roles.list', params]);
+        return { items: [role], pageInfo };
+      },
+      async retrieve(roleId) {
+        calls.push(['roles.retrieve', roleId]);
+        return roleId === standardRole.id ? standardRole : role;
+      },
+      async create(body) {
+        calls.push(['roles.create', body]);
+        return { ...role, id: 'iamr-2', roleId: 'iamr-2', ...body };
+      },
+      async update(roleId, body) {
+        calls.push(['roles.update', roleId, body]);
+        return { ...role, ...body };
+      },
+      async delete(roleId) {
+        calls.push(['roles.delete', roleId]);
+      },
+      permissions: {
+        async list(roleId, params) {
+          calls.push(['roles.permissions.list', roleId, params]);
+          return { items: [permission], pageInfo };
+        },
+        async create(roleId, body) {
+          calls.push(['roles.permissions.create', roleId, body]);
+          return { ...permission, ...body };
+        },
+        async delete(roleId, permissionId) {
+          calls.push(['roles.permissions.delete', roleId, permissionId]);
+        },
+      },
+    },
+    permissions: {
+      async list(params) {
+        calls.push(['permissions.list', params]);
+        return { items: [permission], pageInfo };
+      },
+    },
+    roleBindings: {
+      async list(params) {
+        calls.push(['roleBindings.list', params]);
+        return { items: [roleBinding], pageInfo };
+      },
+      async create(body) {
+        calls.push(['roleBindings.create', body]);
+        return { ...roleBinding, ...body, id: 'iamrb-2' };
+      },
+      async update(roleBindingId, body) {
+        calls.push(['roleBindings.update', roleBindingId, body]);
+        return { ...roleBinding, ...body, id: roleBindingId };
+      },
+      async delete(roleBindingId) {
+        calls.push(['roleBindings.delete', roleBindingId]);
+      },
+    },
+    auditEvents: {
+      async list(params) {
+        calls.push(['auditEvents.list', params]);
+        return { items: [auditEvent], pageInfo };
+      },
+    },
+    organizationMemberships: {
+      async list(params) {
+        calls.push(['organizationMemberships.list', params]);
+        return { items: [{
+          id: 'iamom-1', membershipId: 'iamom-1', userId: 'iamu-1', organizationId: 'iamorg-1',
+          displayName: '林知远', username: 'lin.zhiyuan', email: 'lin@example.com', phone: null,
+        }], pageInfo };
+      },
+    },
+    enterpriseGrants: {
+      async list(tenantId, params) {
+        calls.push(['enterpriseGrants.list', tenantId, params]);
+        return { items: [enterpriseOrder], pageInfo };
+      },
+    },
+    enterpriseOrders: {
+      async update(tenantId, orderId, body) {
+        calls.push(['enterpriseOrders.update', tenantId, orderId, body]);
+        return { ...enterpriseOrder, ...body };
+      },
+    },
+    enterpriseSeats: {
+      async list(tenantId, orderId, params) {
+        calls.push(['enterpriseSeats.list', tenantId, orderId, params]);
+        return { items: [enterpriseSeat], pageInfo };
+      },
+      async create(tenantId, orderId, body) {
+        calls.push(['enterpriseSeats.create', tenantId, orderId, body]);
+        return { ...enterpriseSeat, ...body };
+      },
+      async delete(tenantId, orderId, seatId) {
+        calls.push(['enterpriseSeats.delete', tenantId, orderId, seatId]);
+      },
+      async bulkRelease(tenantId, orderId, body) {
+        calls.push(['enterpriseSeats.bulkRelease', tenantId, orderId, body]);
+        return { items: body.items.map((item) => ({ seatId: item.seatId, success: true })), allOrNothing: true };
+      },
+      async export(tenantId, orderId, body) {
+        calls.push(['enterpriseSeats.export', tenantId, orderId, body]);
+        return { fileName: 'seats.csv', csv: '姓名,部门\n林知远,产品部' };
+      },
+    },
+    enterpriseSeatPolicies: {
+      async list(tenantId, orderId, params) {
+        calls.push(['enterpriseSeatPolicies.list', tenantId, orderId, params]);
+        return { items: [enterpriseSeatPolicy], pageInfo };
+      },
+      async create(tenantId, orderId, body) {
+        calls.push(['enterpriseSeatPolicies.create', tenantId, orderId, body]);
+        return { ...enterpriseSeatPolicy, ...body };
+      },
+      async update(tenantId, orderId, policyId, body) {
+        calls.push(['enterpriseSeatPolicies.update', tenantId, orderId, policyId, body]);
+        return { ...enterpriseSeatPolicy, ...body };
+      },
+      async delete(tenantId, orderId, policyId, params) {
+        calls.push(['enterpriseSeatPolicies.delete', tenantId, orderId, policyId, params]);
+      },
+    },
+    enterpriseSeatBlacklist: {
+      async list(tenantId, orderId, params) {
+        calls.push(['enterpriseSeatBlacklist.list', tenantId, orderId, params]);
+        return { items: [enterpriseSeatBlacklistEntry], pageInfo };
+      },
+      async create(tenantId, orderId, body) {
+        calls.push(['enterpriseSeatBlacklist.create', tenantId, orderId, body]);
+        return { ...enterpriseSeatBlacklistEntry, ...body };
+      },
+      async delete(tenantId, orderId, entryId) {
+        calls.push(['enterpriseSeatBlacklist.delete', tenantId, orderId, entryId]);
+      },
+    },
+    ...overrides,
+  };
+  return { apis, calls };
+}
+
+const query = { collectionId: 'accounts', keyword: '', status: 'all', category: 'all', page: 1, pageSize: 8 };
+
+test('parses IAM DTOs without inventing organization or permission fields', () => {
+  assert.deepEqual(parseIamUser(user), {
+    id: 'iamu-1', username: 'lin.zhiyuan', displayName: '林知远', status: 'active',
+    email: 'lin@example.com', phone: '13800000000',
+    lastLoginAt: '2026-11-28T09:00:00Z', createdAt: '2026-11-01T09:00:00Z',
+  });
+  assert.deepEqual(parseIamRole(role), {
+    id: 'iamr-1', code: 'department_admin', name: '部门管理员', status: 'active',
+    roleClass: 'custom', standard: false, labels: { zh: '部门管理员' },
+    descriptions: { 'zh-CN': '管理授权部门成员' },
+  });
+  assert.deepEqual(parseIamAuditEvent(auditEvent), {
+    id: 'iamae-1', action: 'iam.user.update', resourceType: 'iam_user', resourceId: 'iamu-1',
+    actorUserId: 'iamu-admin', environment: 'production', createdAt: '2026-11-28T09:00:00Z',
+  });
+  assert.deepEqual(parseIamPermission(permission), {
+    id: 'iamp-1', code: 'iam.users.read', name: '查看用户', resource: 'users', action: 'read',
+  });
+  assert.deepEqual(parseIamRoleBinding(roleBinding), roleBinding);
+  assert.throws(() => parseIamRoleBinding({ ...roleBinding, effect: 'inherit' }), EnterpriseAdminIamValidationError);
+  assert.throws(() => parseIamRoleBinding({ ...roleBinding, principalId: ' ' }), EnterpriseAdminIamValidationError);
+  assert.equal(isStandardIamRole(parseIamRole({ ...role, code: 'org_admin', standard: false })), true);
+  assert.equal(toIamAuditRecord(parseIamAuditEvent(auditEvent)).status, 'unknown');
+});
+
+test('maps server pagination and status without client tenant selectors', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const result = await service.listUsers({ page: 2, pageSize: 20, keyword: '林', status: 'inactive' });
+  assert.equal(result.total, 1);
+  assert.equal(result.page, 1);
+  assert.equal(result.items[0]?.subtitle, 'lin.zhiyuan');
+  assert.equal(result.items[0]?.status, 'active');
+  assert.deepEqual(calls[0], ['users.list', { page: 2, pageSize: 20, q: '林', status: 'disabled' }]);
+  assert.ok(!('tenantId' in calls[0][1]));
+});
+
+test('sends only evidenced users and roles command fields', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await service.createUser({ username: 'lin.zhiyuan', displayName: '林知远', email: 'lin@example.com', initialPassword: 'password123' });
+  await service.createRole({ code: 'department_admin', name: '部门管理员' });
+  assert.deepEqual(calls[0], ['users.create', {
+    username: 'lin.zhiyuan', displayName: '林知远', email: 'lin@example.com', initialPassword: 'password123',
+  }]);
+  assert.deepEqual(calls[1], ['roles.create', { code: 'department_admin', name: '部门管理员' }]);
+});
+
+test('rejects invalid IAM commands before SDK dispatch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await assert.rejects(service.createUser({ username: '', displayName: '' }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.createRole({ code: '', name: '' }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.updateUser('iamu-1', {}), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.updateRole('iamr-1', {}), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.grantRolePermission('iamr-1', ' '), EnterpriseAdminIamValidationError);
+  assert.equal(calls.length, 0);
+});
+
+test('retrieves roles and paginates the permission catalog and role permissions through IAM', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const roleResult = await service.listRoles({ page: 2, pageSize: 16, keyword: '部门' });
+  assert.equal(roleResult.items[0].code, 'department_admin');
+  assert.equal(roleResult.total, 1);
+  assert.equal((await service.retrieveRole('iamr-1')).id, 'iamr-1');
+  const catalog = await service.listPermissions({ page: 3, pageSize: 20, keyword: 'users' });
+  assert.equal(catalog.items[0].code, 'iam.users.read');
+  const assigned = await service.listRolePermissions('iamr-1', { page: 4, pageSize: 8, keyword: 'read' });
+  assert.equal(assigned.items[0].id, 'iamp-1');
+  await service.grantRolePermission('iamr-1', 'iamp-1');
+  await service.revokeRolePermission('iamr-1', 'iamp-1');
+  assert.deepEqual(calls.map(([name]) => name), [
+    'roles.list', 'roles.retrieve', 'permissions.list', 'roles.permissions.list',
+    'roles.retrieve', 'roles.permissions.create', 'roles.retrieve', 'roles.permissions.delete',
+  ]);
+  assert.deepEqual(calls[0][1], { page: 2, pageSize: 16, q: '部门' });
+  assert.deepEqual(calls[2][1], { page: 3, pageSize: 20, q: 'users' });
+  assert.deepEqual(calls[3], ['roles.permissions.list', 'iamr-1', { page: 4, pageSize: 8, q: 'read' }]);
+  assert.deepEqual(calls[5], ['roles.permissions.create', 'iamr-1', { permissionId: 'iamp-1' }]);
+  assert.deepEqual(calls[7], ['roles.permissions.delete', 'iamr-1', 'iamp-1']);
+});
+
+test('loads role members by backend role filter with server pagination and performs CRUD', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const members = await service.listRoleBindings('iamr-1', { page: 2, pageSize: 16, keyword: 'iamom' });
+  assert.equal(members.items[0].principalId, 'iamom-1');
+  assert.equal(members.total, 1);
+  assert.deepEqual(calls[0], ['roleBindings.list', { page: 2, pageSize: 16, q: 'iamom', roleId: 'iamr-1' }]);
+  const created = await service.createRoleBinding('iamr-1', {
+    principalKind: 'organization_membership', principalId: ' iamom-2 ', scopeKind: 'tenant', scopeId: 'ignored',
+    effect: 'deny', dataScopeKind: 'self', effectiveFrom: '2026-12-01T08:00:00+08:00', effectiveTo: null,
+  });
+  assert.equal(created.id, 'iamrb-2');
+  assert.deepEqual(calls[1], ['roleBindings.create', {
+    roleId: 'iamr-1', principalKind: 'organization_membership', principalId: 'iamom-2', scopeKind: 'tenant', scopeId: '0',
+    effect: 'deny', dataScopeKind: 'self', effectiveFrom: '2026-12-01T00:00:00.000Z', effectiveTo: null,
+  }]);
+  await service.updateRoleBinding('iamrb-2', { effect: 'allow', effectiveFrom: null });
+  assert.deepEqual(calls[2], ['roleBindings.update', 'iamrb-2', { effect: 'allow', effectiveFrom: null }]);
+  await service.deleteRoleBinding('iamrb-2');
+  assert.deepEqual(calls[3], ['roleBindings.delete', 'iamrb-2']);
+});
+
+test('rejects invalid role membership commands before dispatch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await assert.rejects(service.listRoleBindings(' ', { page: 1, pageSize: 8 }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.createRoleBinding('iamr-1', {
+    principalKind: 'organization_membership', principalId: '', scopeKind: 'organization', scopeId: 'iamorg-1',
+  }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.createRoleBinding('iamr-1', {
+    principalKind: 'organization_membership', principalId: 'iamom-1', scopeKind: 'department', scopeId: 'dept-1',
+    effectiveFrom: '2026-12-02T00:00:00Z', effectiveTo: '2026-12-01T00:00:00Z',
+  }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.updateRoleBinding('iamrb-1', {}), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.deleteRoleBinding(' '), EnterpriseAdminIamValidationError);
+  assert.equal(calls.length, 0);
+});
+
+test('maps role membership conflicts without exposing backend transport details', async () => {
+  const conflict = Object.assign(new Error('duplicate or SoD response'), { httpStatus: 409 });
+  const { apis } = createApis({ roleBindings: {
+    async list() { return { items: [], pageInfo }; },
+    async create() { throw conflict; },
+    async update() { throw conflict; },
+    async delete() { throw conflict; },
+  } });
+  const service = createEnterpriseAdminIamService(apis);
+  await assert.rejects(service.createRoleBinding('iamr-1', {
+    principalKind: 'organization_membership', principalId: 'iamom-1', scopeKind: 'organization', scopeId: 'iamorg-1',
+  }), (reason) => reason.code === 'CONFLICT' && reason.cause === conflict);
+});
+
+test('protects standard roles before every mutation dispatch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await assert.rejects(service.updateRole(standardRole.id, { name: '修改' }), /只读角色/);
+  await assert.rejects(service.deleteRole(standardRole.id), /不能删除/);
+  await assert.rejects(service.grantRolePermission(standardRole.id, 'iamp-1'), /不能修改/);
+  await assert.rejects(service.revokeRolePermission(standardRole.id, 'iamp-1'), /不能修改/);
+  assert.deepEqual(calls, [
+    ['roles.retrieve', standardRole.id], ['roles.retrieve', standardRole.id],
+    ['roles.retrieve', standardRole.id], ['roles.retrieve', standardRole.id],
+  ]);
+});
+
+test('updates custom roles with code, name and evidenced status', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const updated = await service.updateRole('iamr-1', { code: 'department_admin_v2', name: '部门管理员', status: 'disabled' });
+  assert.equal(updated.status, 'disabled');
+  assert.deepEqual(calls, [
+    ['roles.retrieve', 'iamr-1'],
+    ['roles.update', 'iamr-1', { code: 'department_admin_v2', name: '部门管理员', status: 'disabled' }],
+  ]);
+});
+
+test('uses enterprise grants and server-side seat status pagination', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const orders = await service.listEnterpriseOrders('iamtenant-1', { page: 2, pageSize: 20, keyword: 'EO' });
+  assert.equal(orders.items[0].seatCount, 20);
+  assert.equal(orders.items[0].authorizationMode, 'seat');
+  const seats = await service.listSeats('iamtenant-1', 'iaeo-1', { page: 3, pageSize: 8, keyword: '林' }, 'active');
+  assert.equal(seats.total, 1);
+  await service.assignSeat('iamtenant-1', 'iaeo-1', 'iamu-1', 'iamorg-1');
+  await service.releaseSeat('iamtenant-1', 'iaeo-1', 'iaes-1');
+  assert.deepEqual(calls, [
+    ['enterpriseGrants.list', 'iamtenant-1', { page: 2, pageSize: 20, q: 'EO', authorizationMode: 'seat' }],
+    ['enterpriseSeats.list', 'iamtenant-1', 'iaeo-1', { page: 3, pageSize: 8, q: '林', status: 'active' }],
+    ['enterpriseSeats.create', 'iamtenant-1', 'iaeo-1', { userId: 'iamu-1', organizationId: 'iamorg-1' }],
+    ['enterpriseSeats.delete', 'iamtenant-1', 'iaeo-1', 'iaes-1'],
+  ]);
+});
+
+test('dispatches paginated policy, blocklist, bulk release, export and resize commands', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await service.listSeatPolicies('iamtenant-1', 'iaeo-1', { page: 2, pageSize: 8 });
+  await service.createSeatPolicy('iamtenant-1', 'iaeo-1', { departmentId: 'iamd-1', allocationType: 'auto' });
+  await service.updateSeatPolicy('iamtenant-1', 'iaeo-1', 'iaesp-1', { allocationType: 'login' });
+  await service.deleteSeatPolicy('iamtenant-1', 'iaeo-1', 'iaesp-1', 'keep');
+  await service.listSeatBlacklist('iamtenant-1', 'iaeo-1', { page: 3, pageSize: 8, keyword: '周' });
+  await service.addSeatBlacklistEntry('iamtenant-1', 'iaeo-1', { userId: 'iamu-2', reason: ' 离职 ' });
+  await service.removeSeatBlacklistEntry('iamtenant-1', 'iaeo-1', 'iaesb-1');
+  const released = await service.bulkReleaseSeats('iamtenant-1', 'iaeo-1', { items: [{ seatId: 'iaes-1' }] });
+  assert.equal(released.allOrNothing, true);
+  const exported = await service.exportSeats('iamtenant-1', 'iaeo-1', { status: 'active', keyword: ' 林 ' });
+  assert.equal(exported.fileName, 'seats.csv');
+  await service.updateEnterpriseOrder('iamtenant-1', 'iaeo-1', { seatName: ' 专业版 ', seatCount: 30 });
+  assert.deepEqual(calls, [
+    ['enterpriseSeatPolicies.list', 'iamtenant-1', 'iaeo-1', { page: 2, pageSize: 8 }],
+    ['enterpriseSeatPolicies.create', 'iamtenant-1', 'iaeo-1', { departmentId: 'iamd-1', allocationType: 'auto' }],
+    ['enterpriseSeatPolicies.update', 'iamtenant-1', 'iaeo-1', 'iaesp-1', { allocationType: 'login' }],
+    ['enterpriseSeatPolicies.delete', 'iamtenant-1', 'iaeo-1', 'iaesp-1', { disposition: 'keep' }],
+    ['enterpriseSeatBlacklist.list', 'iamtenant-1', 'iaeo-1', { page: 3, pageSize: 8, q: '周' }],
+    ['enterpriseSeatBlacklist.create', 'iamtenant-1', 'iaeo-1', { userId: 'iamu-2', reason: '离职' }],
+    ['enterpriseSeatBlacklist.delete', 'iamtenant-1', 'iaeo-1', 'iaesb-1'],
+    ['enterpriseSeats.bulkRelease', 'iamtenant-1', 'iaeo-1', { items: [{ seatId: 'iaes-1' }] }],
+    ['enterpriseSeats.export', 'iamtenant-1', 'iaeo-1', { status: 'active', q: '林' }],
+    ['enterpriseOrders.update', 'iamtenant-1', 'iaeo-1', { seatName: '专业版', seatCount: 30 }],
+  ]);
+});
+
+test('rejects invalid seat management commands before SDK dispatch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await assert.rejects(service.bulkReleaseSeats('iamtenant-1', 'iaeo-1', { items: [] }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.bulkReleaseSeats('iamtenant-1', 'iaeo-1', { items: [{ seatId: 'iaes-1' }, { seatId: 'iaes-1' }] }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.addSeatBlacklistEntry('iamtenant-1', 'iaeo-1', { userId: 'iamu-2', reason: 'x'.repeat(501) }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.updateEnterpriseOrder('iamtenant-1', 'iaeo-1', { seatCount: 1_000_001 }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.updateEnterpriseOrder('iamtenant-1', 'iaeo-1', { seatName: 'x'.repeat(101) }), EnterpriseAdminIamValidationError);
+  assert.equal(calls.length, 0);
+});
+
+test('loads real organization members for scoped seat assignment', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const members = await service.listOrganizationMembers({ page: 1, pageSize: 30, keyword: '林' }, 'iamorg-1');
+  assert.equal(members.items[0].displayName, '林知远');
+  assert.deepEqual(calls, [[
+    'organizationMemberships.list',
+    { page: 1, pageSize: 30, q: '林', organizationId: 'iamorg-1' },
+  ]]);
+});
+
+test('rejects invalid enterprise seat DTOs and commands before dispatch', async () => {
+  const { apis, calls } = createApis({
+    enterpriseGrants: { async list() { return { items: [{ ...enterpriseOrder, seatCount: 0 }], pageInfo }; } },
+  });
+  const service = createEnterpriseAdminIamService(apis);
+  await assert.rejects(service.listEnterpriseOrders('iamtenant-1', { page: 1, pageSize: 20 }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.assignSeat(' ', 'iaeo-1', 'iamu-1'), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.releaseSeat('iamtenant-1', 'iaeo-1', ' '), EnterpriseAdminIamValidationError);
+  assert.equal(calls.length, 0);
+});
+
+test('maps SDK failures to localized typed errors without leaking transport messages', async () => {
+  const { apis } = createApis({
+    users: {
+      async list() { throw new Error('non-open-api request requires Access-Token before request dispatch'); },
+      async create() { throw new Error('must not create'); },
+      async update() { throw new Error('must not update'); },
+      async delete() { throw new Error('must not delete'); },
+    },
+  });
+  const service = createEnterpriseAdminIamService(apis);
+  await assert.rejects(service.listUsers({ page: 1, pageSize: 8 }), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminIamServiceError);
+    assert.equal(reason.code, 'AUTH_REQUIRED');
+    assert.equal(reason.message, '当前会话缺少有效访问令牌，请重新登录后重试。');
+    assert.ok(reason.cause instanceof Error);
+    return true;
+  });
+});
+
+test('console adapter delegates non-IAM collections and settings unchanged', async () => {
+  const { apis } = createApis();
+  const delegated = [];
+  const delegate = {
+    async list(value) { delegated.push(['list', value]); return { items: [], total: 0, page: 1, pageSize: 8 }; },
+    async create(collectionId, values) { delegated.push(['create', collectionId, values]); return {}; },
+    async update(value) { delegated.push(['update', value]); return value; },
+    async remove(collectionId, ids) { delegated.push(['remove', collectionId, ids]); },
+    async readSettings() { delegated.push(['readSettings']); return { values: {} }; },
+    async saveSettings(values) { delegated.push(['saveSettings', values]); return { values }; },
+  };
+  const port = createEnterpriseAdminIamConsolePort(delegate, apis);
+  await port.list({ ...query, collectionId: 'models' });
+  await port.create('models', { title: '模型' });
+  await port.readSettings();
+  await port.saveSettings({ companyName: '企业' });
+  assert.deepEqual(delegated.map(([name]) => name), ['list', 'create', 'readSettings', 'saveSettings']);
+});
+
+test('describes only IAM operations and filters supported by the backend', () => {
+  const { apis } = createApis();
+  const port = createEnterpriseAdminIamConsolePort({
+    async list() { return { items: [], total: 0, page: 1, pageSize: 8 }; },
+    async create() { return {}; },
+    async update(value) { return value; },
+    async remove() {},
+    async readSettings() { return { values: {} }; },
+    async saveSettings(values) { return { values }; },
+    describeCollection(collectionId) {
+      return { source: 'preview', canCreate: true, canUpdate: true, canRemove: true, canSearch: true, canFilterStatus: true, canFilterCategory: collectionId !== 'models' };
+    },
+  }, apis);
+
+  assert.deepEqual(port.describeCollection('accounts'), {
+    source: 'backend', canCreate: true, canUpdate: true, canRemove: true,
+    canSearch: true, canFilterStatus: true, canFilterCategory: false,
+  });
+  assert.deepEqual(port.describeCollection('roles'), {
+    source: 'backend', canCreate: true, canUpdate: true, canRemove: true,
+    canSearch: true, canFilterStatus: false, canFilterCategory: false,
+  });
+  assert.deepEqual(port.describeCollection('admin-logs'), {
+    source: 'backend', canCreate: false, canUpdate: false, canRemove: false,
+    canSearch: true, canFilterStatus: false, canFilterCategory: false,
+  });
+  assert.equal(port.describeCollection('models')?.canFilterCategory, false);
+});
+
+test('console adapter routes IAM list, create, update, delete and keeps audit read-only', async () => {
+  const { apis, calls } = createApis();
+  const port = createEnterpriseAdminIamConsolePort({
+    async list() { throw new Error('must not delegate IAM list'); },
+    async create() { throw new Error('must not delegate IAM create'); },
+    async update() { throw new Error('must not delegate IAM update'); },
+    async remove() { throw new Error('must not delegate IAM remove'); },
+    async readSettings() { return { values: {} }; },
+    async saveSettings(values) { return { values }; },
+  }, apis);
+
+  const users = await port.list(query);
+  const created = await port.create('accounts', { title: '林知远', subtitle: 'lin.zhiyuan', email: 'lin@example.com' });
+  await port.update({ ...users.items[0], title: '林知远（更新）' });
+  await port.remove('accounts', [created.id]);
+  const roles = await port.list({ ...query, collectionId: 'roles' });
+  const createdRole = await port.create('roles', { title: '审计员', code: 'auditor' });
+  await port.update({ ...createdRole, title: '审计员（更新）', subtitle: 'auditor_v2' });
+  await port.remove('roles', [createdRole.id]);
+  assert.equal(roles.items[0].subtitle, 'department_admin');
+  const audits = await port.list({ ...query, collectionId: 'admin-logs' });
+  await assert.rejects(port.create('admin-logs', { title: 'x' }), EnterpriseAdminIamValidationError);
+  await assert.rejects(port.update(audits.items[0]), /只读/);
+
+  assert.deepEqual(calls.map(([name]) => name), [
+    'users.list', 'users.create', 'users.update', 'users.delete', 'roles.list', 'roles.create',
+    'roles.retrieve', 'roles.update', 'roles.retrieve', 'roles.delete', 'auditEvents.list',
+  ]);
+});
+
+test('console adapter maps member phone fields and does not activate unknown statuses', async () => {
+  const { apis, calls } = createApis();
+  const port = createEnterpriseAdminIamConsolePort({
+    async list() { throw new Error('must not delegate IAM list'); },
+    async create() { throw new Error('must not delegate IAM create'); },
+    async update() { throw new Error('must not delegate IAM update'); },
+    async remove() { throw new Error('must not delegate IAM remove'); },
+    async readSettings() { return { values: {} }; },
+    async saveSettings(values) { return { values }; },
+  }, apis);
+
+  await port.create('accounts', { title: '林知远', subtitle: 'lin.zhiyuan', meta1: '13800000000' });
+  assert.equal(calls[0][1].phone, '13800000000');
+  const users = await port.list(query);
+  await port.update({ ...users.items[0], status: 'unknown', title: '林知远（更新）' });
+  assert.ok(!('status' in calls[2][2]));
+  const roles = await port.list({ ...query, collectionId: 'roles' });
+  await port.update({ ...roles.items[0], status: 'unknown', title: '部门管理员（更新）' });
+  assert.ok(!('status' in calls[5][2]));
+});

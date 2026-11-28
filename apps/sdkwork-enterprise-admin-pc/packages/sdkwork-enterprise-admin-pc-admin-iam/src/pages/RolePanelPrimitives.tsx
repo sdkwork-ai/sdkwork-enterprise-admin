@@ -1,0 +1,73 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import type { RolesMessages } from '../i18n.ts';
+export { rolesErrorMessage as toErrorMessage } from '../iamErrors.ts';
+
+export const PAGE_SIZES = [8, 16, 32, 64] as const;
+
+export function formatRoleMessage(template: string, values: Readonly<Record<string, string | number>>): string {
+  return Object.entries(values).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), template);
+}
+
+export function TableState({ title, description, loading = false, action }: {
+  readonly title: string;
+  readonly description?: string;
+  readonly loading?: boolean;
+  readonly action?: ReactNode;
+}) {
+  return <div className={`ea-table-state${loading ? ' is-loading' : ''}`} role="status"><strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
+}
+
+export function Pagination({ page, pageSize, total, totalLabel, loading, messages, onPage, onPageSize, compact = false }: {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly total: number;
+  readonly totalLabel?: string;
+  readonly loading: boolean;
+  readonly messages: RolesMessages;
+  readonly onPage: (page: number) => void;
+  readonly onPageSize?: (pageSize: number) => void;
+  readonly compact?: boolean;
+}) {
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const [jump, setJump] = useState(String(page));
+  useEffect(() => setJump(String(page)), [page]);
+  const submitJump = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const target = Number(jump);
+    if (Number.isInteger(target) && target >= 1) onPage(Math.min(pageCount, target));
+  };
+  return (
+    <div className={`ea-pagination${compact ? ' is-compact' : ''}`}>
+      <div className="ea-pagination-summary"><span>{totalLabel ?? formatRoleMessage(messages.totalRoles, { count: total })}</span>{onPageSize !== undefined ? <label className="ea-page-size-field"><span>{messages.pageSize}</span><select value={pageSize} disabled={loading} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}</select></label> : null}</div>
+      <div className="ea-pagination-controls">
+        <div className="ea-pagination-pages">
+          <button className="ea-button" type="button" aria-label={messages.first} disabled={loading || page <= 1} onClick={() => onPage(1)}>«</button>
+          <button className="ea-button" type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>{messages.previous}</button>
+          {paginationItems(page, pageCount).map((item) => typeof item === 'number'
+            ? <button key={item} className={`ea-button${item === page ? ' is-primary' : ''}`} type="button" aria-current={item === page ? 'page' : undefined} disabled={loading} onClick={() => onPage(item)}>{item}</button>
+            : <span key={item}>…</span>)}
+          <button className="ea-button" type="button" disabled={loading || page >= pageCount} onClick={() => onPage(page + 1)}>{messages.next}</button>
+          <button className="ea-button" type="button" aria-label={messages.last} disabled={loading || page >= pageCount} onClick={() => onPage(pageCount)}>»</button>
+        </div>
+        <form className="ea-page-jump" onSubmit={(event) => submitJump(event)}><span>{messages.jump}</span><input type="number" min={1} max={pageCount} value={jump} disabled={loading} aria-label={messages.jump} onChange={(event) => setJump(event.target.value)} /><span>{messages.pageUnit}</span><button className="ea-button" type="submit" disabled={loading}>{messages.go}</button><span>{page} / {pageCount}</span></form>
+      </div>
+    </div>
+  );
+}
+
+function paginationItems(page: number, pageCount: number): readonly (number | 'left' | 'right')[] {
+  if (pageCount <= 7) return Array.from({ length: pageCount }, (_, index) => index + 1);
+  const items: (number | 'left' | 'right')[] = [1];
+  if (page > 4) items.push('left');
+  const start = Math.max(2, page - 1);
+  const end = Math.min(pageCount - 1, page + 1);
+  for (let value = start; value <= end; value += 1) items.push(value);
+  if (page < pageCount - 3) items.push('right');
+  items.push(pageCount);
+  return items;
+}
+
+export function RoleIdentity({ role }: { readonly role: { readonly name: string; readonly code: string } }) {
+  return <div className="ea-member-identity"><span className="ea-member-avatar">{role.name.slice(0, 1).toUpperCase()}</span><span><strong>{role.name}</strong><small>{role.code}</small></span></div>;
+}
+

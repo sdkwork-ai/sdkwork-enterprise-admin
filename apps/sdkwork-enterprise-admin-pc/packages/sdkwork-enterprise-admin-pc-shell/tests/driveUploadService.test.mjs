@@ -10,7 +10,7 @@ test('Drive upload port delegates to the SDK uploader with stable resource conte
       uploadAttachment: async (request) => {
         calls.push(request);
         return {
-          uploadItem: { id: 'upload-item-1', nodeId: 'node-1' },
+          uploadItem: { id: 'upload-item-1', nodeId: 'node-1', spaceId: 'space-1' },
           uploadSession: { id: 'upload-session-1' },
           parts: [],
         };
@@ -39,5 +39,6 @@ test('Drive upload port delegates to the SDK uploader with stable resource conte
     uploadItemId: 'upload-item-1',
     uploadSessionId: 'upload-session-1',
     nodeId: 'node-1',
+    spaceId: 'space-1',
   });
 });

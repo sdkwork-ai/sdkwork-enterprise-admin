@@ -1,0 +1,16 @@
+export const appRuntimeEnUs = {
+  iamConfigured: 'Canonical IAM runtime composed with the shared token manager',
+  iamUnconfigured: 'Set VITE_SDKWORK_API_BASE_URL to start the IAM runtime',
+  iamBackendConfigured: 'IAM users, roles, audit events, enterprise grants, seats, organizations, departments and memberships use the shared dual-token session',
+  iamBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable IAM administration',
+  agentsBackendConfigured: 'Agents backend SDK is configured with the shared dual-token session',
+  agentsBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable enterprise agents',
+  enterpriseBackendConfigured: 'Enterprise backend SDK is configured with the shared dual-token session',
+  enterpriseBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable enterprise settings',
+  appbaseConfigured: 'Appbase error boundary is mounted at the application root',
+  appbaseUnconfigured: 'Appbase error boundary is unavailable',
+  driveConfigured: 'Drive app SDK uploader is ready',
+  driveUnconfigured: 'Set VITE_SDKWORK_API_BASE_URL to enable Drive uploads',
+  iamUnavailable: 'The IAM backend is not configured. Set the backend API URL and sign in.',
+  agentsUnavailable: 'The agents backend is not configured. Set the backend API URL and sign in.',
+} as const;

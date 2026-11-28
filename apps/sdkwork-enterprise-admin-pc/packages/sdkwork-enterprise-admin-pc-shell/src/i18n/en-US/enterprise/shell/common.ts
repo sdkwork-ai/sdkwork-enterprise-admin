@@ -1,0 +1,15 @@
+export const shellCommonEnUs = {
+  appName: 'Enterprise Admin Console',
+  preview: 'Local preview',
+  skipToContent: 'Skip to main content',
+  searchPlaceholder: 'Search features, members or settings…',
+  searchLabel: 'Search console',
+  quickNavigate: 'Quick navigation',
+  searchResults: 'Search results',
+  noSearchResults: 'No matching features. Try another keyword.',
+  documentTitle: 'SDKWork Enterprise Admin Console',
+  documentDescription: 'Manage members, AI resources, clients and enterprise security policies in one console.',
+  runtimeReady: 'Ready',
+  runtimeUnconfigured: 'Not configured',
+  runtimeUnavailable: 'Unavailable',
+} as const;

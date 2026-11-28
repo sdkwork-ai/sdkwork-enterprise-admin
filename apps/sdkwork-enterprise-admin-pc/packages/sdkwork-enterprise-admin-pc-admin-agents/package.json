@@ -1,0 +1,49 @@
+{
+  "name": "@sdkwork/enterprise-admin-pc-admin-agents",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend-admin managed agents service and pages for the Enterprise Admin PC surface.",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./agents": {
+      "types": "./src/pages/AgentsPage.tsx",
+      "import": "./src/pages/AgentsPage.tsx",
+      "default": "./src/pages/AgentsPage.tsx"
+    },
+    "./editor": {
+      "types": "./src/pages/AgentEditorPage.tsx",
+      "import": "./src/pages/AgentEditorPage.tsx",
+      "default": "./src/pages/AgentEditorPage.tsx"
+    }
+  },
+  "files": ["src", "specs"],
+  "scripts": {
+    "typecheck": "node ../../../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@sdkwork/agents-backend-sdk": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.0"
+  },
+  "sdkwork": {
+    "workspace": "sdkwork-enterprise-admin",
+    "architecture": "pc-react",
+    "domain": "enterprise",
+    "capability": "admin-agents",
+    "surface": "backend-admin",
+    "status": "ready"
+  }
+}

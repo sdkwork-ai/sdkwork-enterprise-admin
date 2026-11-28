@@ -3,8 +3,9 @@ import type { ConsolePageId } from '@sdkwork/enterprise-admin-pc-core';
 import type { ConsolePageProps } from './pages/ConsolePage.js';
 
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((module) => ({ default: module.OverviewPage })));
+const AppearancePage = lazy(() => import('./pages/AppearancePage').then((module) => ({ default: module.AppearancePage })));
+const OrganizationMembersPage = lazy(() => import('./pages/OrganizationMembersPage').then((module) => ({ default: module.OrganizationMembersPage })));
 const ConsolePage = lazy(() => import('./pages/ConsolePage').then((module) => ({ default: module.ConsolePage })));
-const SeatsPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.SeatsPage })));
 const SubscriptionPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.SubscriptionPage })));
 const ObservabilityPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.ObservabilityPage })));
 const DownloadsPage = lazy(() => import('./pages/DashboardPages').then((module) => ({ default: module.DownloadsPage })));
@@ -19,11 +20,11 @@ type ConsolePageComponent = LazyExoticComponent<ComponentType<ConsolePageProps>>
 
 export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComponent>> = {
   overview: OverviewPage,
-  accounts: ConsolePage,
+  accounts: OrganizationMembersPage,
   'account-visibility': ConsolePage,
   'account-egress': AccountEgressPage,
   roles: ConsolePage,
-  seats: SeatsPage,
+  seats: ConsolePage,
   models: ConsolePage,
   playbooks: ConsolePage,
   skills: ConsolePage,
@@ -54,6 +55,7 @@ export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComp
   security: ConsolePage,
   'client-security': ConsolePage,
   'company-info': ConsolePage,
+  appearance: AppearancePage,
   proxy: ConsolePage,
   network: ConsolePage,
   metering: ConsolePage,

@@ -25,6 +25,7 @@ export function createDriveUploadPort(client: SdkworkDriveAppClient): DriveUploa
         uploadItemId: result.uploadItem.id,
         uploadSessionId: result.uploadSession.id,
         nodeId: result.uploadItem.nodeId ?? null,
+        spaceId: result.uploadItem.spaceId,
       };
     },
   };

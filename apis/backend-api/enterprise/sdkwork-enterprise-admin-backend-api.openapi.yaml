@@ -20,7 +20,7 @@ security:
   - AuthToken: []
     AccessToken: []
 paths:
-  /backend/v3/api/enterprise-admin/preferences:
+  /backend/v3/api/enterprise_admin/preferences:
     get:
       tags: [enterpriseAdmin]
       summary: Retrieve enterprise admin preferences.
@@ -39,11 +39,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnterpriseAdminPreferencesResponse'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid authentication.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: The operator lacks the required enterprise permission.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         '500':
-          $ref: '#/components/responses/InternalError'
+          description: Internal server error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
       security:
         - AuthToken: []
           AccessToken: []
@@ -74,11 +86,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnterpriseAdminPreferencesResponse'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Malformed request.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid authentication.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: The operator lacks the required enterprise permission.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         '409':
           description: The expected preference version is stale.
           content:
@@ -86,9 +110,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '422':
-          $ref: '#/components/responses/UnprocessableEntity'
+          description: Preference validation failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         '500':
-          $ref: '#/components/responses/InternalError'
+          description: Internal server error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
       security:
         - AuthToken: []
           AccessToken: []
@@ -119,37 +151,6 @@ components:
       in: header
       name: Access-Token
       description: Canonical IAM access token carrying validated tenant and operator context.
-  responses:
-    BadRequest:
-      description: Malformed request.
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-    Unauthorized:
-      description: Missing or invalid authentication.
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-    Forbidden:
-      description: The operator lacks the required enterprise permission.
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-    UnprocessableEntity:
-      description: Preference validation failed.
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-    InternalError:
-      description: Internal server error.
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
   schemas:
     SdkWorkApiResponse:
       type: object

@@ -109,6 +109,11 @@
         "name": "drive-app-sdk",
         "export": "@sdkwork/drive-app-sdk",
         "provider": "@sdkwork/drive-app-sdk"
+      },
+      {
+        "name": "enterprise-admin-organization-port",
+        "export": "@sdkwork/enterprise-admin-pc-core",
+        "provider": "@sdkwork/enterprise-admin-pc-core"
       }
     ],
     "runtimeEntrypoints": [

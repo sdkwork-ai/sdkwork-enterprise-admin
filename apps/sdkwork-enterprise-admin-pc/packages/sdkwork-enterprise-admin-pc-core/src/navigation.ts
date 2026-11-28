@@ -35,6 +35,7 @@ export type ConsolePageId =
   | 'security'
   | 'client-security'
   | 'company-info'
+  | 'appearance'
   | 'proxy'
   | 'network'
   | 'metering'
@@ -79,6 +80,15 @@ export interface ResolvedConsoleNavigation {
   readonly item: ConsoleNavigationItem;
 }
 
+export interface ConsoleModule {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly icon: ConsoleIconId;
+  readonly landingPage: ConsolePageId;
+  readonly pageIds: readonly ConsolePageId[];
+}
+
 const item = (
   id: ConsolePageId,
   label: string,
@@ -96,10 +106,10 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
   },
   {
     id: 'accounts',
-    label: '账号管理',
+    label: '成员与账号',
     icon: 'accounts',
     children: [
-      item('accounts', '成员与账号', '管理企业通讯录、成员状态与账号信息', '成员', '通讯录', '部门'),
+      item('accounts', '组织与成员', '管理组织架构、部门与成员关系', '成员', '通讯录', '部门', '组织'),
       item('account-visibility', '可见范围设置', '配置通讯录可见范围与优先级', '通讯录', '部门', '成员'),
       item('account-egress', '服务器出口 IP', '查看身份与数据源白名单地址', 'SSO', 'IP', '白名单'),
     ],
@@ -213,6 +223,7 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
     icon: 'settings',
     children: [
       item('company-info', '企业信息', '维护企业资料与身份认证信息', '企业', '认证'),
+      item('appearance', '主题与外观', '配置明暗模式、主题色与页面背景', '主题', '颜色', '背景'),
       item('proxy', '系统代理设置', '配置服务访问外部网络的代理', '代理', 'Proxy'),
       item('network', '网络设置', '管理访问网络与私域连接', '网络', '私域'),
       item('metering', '计量设置', '配置用量计量、账单与配额策略', '计量', '账单', '配额'),
@@ -242,6 +253,21 @@ const navigationIndex = new Map<string, ResolvedConsoleNavigation>(
 
 export const defaultConsolePage: ConsolePageId = 'overview';
 
+const homeConsoleModule: ConsoleModule = {
+  id: 'home',
+  label: '首页',
+  description: '组织概览与管理工作空间',
+  icon: 'overview',
+  landingPage: defaultConsolePage,
+  pageIds: consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id)),
+};
+
+export const consoleModules: readonly ConsoleModule[] = [homeConsoleModule];
+
+export function resolveConsoleModule(pageId: ConsolePageId): ConsoleModule {
+  return consoleModules.find((module) => module.pageIds.includes(pageId)) ?? homeConsoleModule;
+}
+
 const overviewGroup = consoleNavigation.find((group) => group.id === 'overview') ?? {
   id: 'overview',
   label: '组织概览',
@@ -266,11 +292,33 @@ export function isConsolePageId(value: string): value is ConsolePageId {
   return navigationIndex.has(value);
 }
 
+export interface ConsoleRoute {
+  readonly pageId: ConsolePageId;
+  readonly agentId?: string;
+}
+
 export function parseConsoleHash(hash: string): ConsolePageId {
-  const pageId = hash.replace(/^#\/?/, '').split(/[/?]/)[0] ?? '';
-  return isConsolePageId(pageId) ? pageId : defaultConsolePage;
+  return parseConsoleRoute(hash).pageId;
+}
+
+export function parseConsoleRoute(hash: string): ConsoleRoute {
+  const rawPageId = hash.replace(/^#\/?/, '').split('/')[0] ?? '';
+  const pageId = rawPageId.split('?')[0] ?? '';
+  const rawAgentId = hash.replace(/^#\/?/, '').split('/')[1] ?? '';
+  const normalizedAgentId = rawAgentId.split('?')[0]?.trim() ?? '';
+  if (!isConsolePageId(pageId)) return { pageId: defaultConsolePage };
+  if (pageId !== 'agents' || normalizedAgentId.length === 0) return { pageId };
+  try {
+    return { pageId, agentId: decodeURIComponent(normalizedAgentId) };
+  } catch {
+    return { pageId: defaultConsolePage };
+  }
 }
 
 export function createConsoleHash(pageId: ConsolePageId): string {
   return `#/${pageId}`;
+}
+
+export function createAgentEditorHash(agentId: string): string {
+  return `#/agents/${encodeURIComponent(agentId)}`;
 }

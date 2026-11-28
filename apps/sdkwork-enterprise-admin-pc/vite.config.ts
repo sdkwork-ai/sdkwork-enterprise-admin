@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createSdkworkCredentialEntryBootstrapVitePlugin } from '@sdkwork/iam-credential-entry/vite';
+import { createSdkworkPublicApplicationAccessTokenVitePlugin } from '@sdkwork/iam-credential-entry/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { resolveBrowserDistOutDir } from '../../../sdkwork-specs/tools/browser-dist-layout.mjs';
 import { resolveViteRuntimeProfile } from '../../../sdkwork-specs/tools/vite-runtime-profile.mjs';
 
@@ -19,28 +19,60 @@ function readBrowserRuntimeSource(profileId: string): string {
     || !('VITE_SDKWORK_API_BASE_URL' in value)
     || typeof value.VITE_SDKWORK_API_BASE_URL !== 'string'
     || value.VITE_SDKWORK_API_BASE_URL.trim().length === 0
+    || !('VITE_SDKWORK_BACKEND_API_BASE_URL' in value)
+    || typeof value.VITE_SDKWORK_BACKEND_API_BASE_URL !== 'string'
+    || value.VITE_SDKWORK_BACKEND_API_BASE_URL.trim().length === 0
   ) {
     throw new Error(`Invalid browser runtime source for ${profileId}`);
   }
   return value.VITE_SDKWORK_API_BASE_URL;
 }
 
+function readBrowserBackendRuntimeSource(profileId: string): string {
+  const value: unknown = JSON.parse(readFileSync(
+    new URL(`./config/browser/runtime-env.${profileId}.json`, import.meta.url),
+    'utf8',
+  ));
+  if (
+    typeof value !== 'object'
+    || value === null
+    || !('VITE_SDKWORK_BACKEND_API_BASE_URL' in value)
+    || typeof value.VITE_SDKWORK_BACKEND_API_BASE_URL !== 'string'
+    || value.VITE_SDKWORK_BACKEND_API_BASE_URL.trim().length === 0
+  ) {
+    throw new Error(`Invalid browser backend runtime source for ${profileId}`);
+  }
+  return value.VITE_SDKWORK_BACKEND_API_BASE_URL;
+}
+
 export default defineConfig(({ mode }) => {
-  const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, process.env);
+  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), ['SDKWORK_', 'VITE_']);
+  const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, { ...process.env, ...env });
+  const deploymentApplicationId = env.SDKWORK_DEPLOY_APPLICATION_ID?.trim();
   const apiBaseUrl = process.env.SDKWORK_DEV_API_BASE_URL_OVERRIDE
     ?? readBrowserRuntimeSource(profileId);
+  const backendApiBaseUrl = process.env.SDKWORK_DEV_BACKEND_API_BASE_URL_OVERRIDE
+    ?? readBrowserBackendRuntimeSource(profileId);
   const port = Number(process.env.SDKWORK_DEV_PORT ?? '4173');
+  const proxyTarget = process.env.SDKWORK_DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8080';
+  const developmentProxy = deploymentProfile === 'standalone' && environment === 'development'
+    ? {
+        '/app/v3/api': { target: proxyTarget, changeOrigin: false },
+        '/backend/v3/api': { target: proxyTarget, changeOrigin: false },
+      }
+    : undefined;
 
   return {
     base: './',
     plugins: [
-      createSdkworkCredentialEntryBootstrapVitePlugin({
-        ...(process.env.SDKWORK_ACCESS_TOKEN !== undefined
-          ? { accessToken: process.env.SDKWORK_ACCESS_TOKEN }
-          : {}),
+      createSdkworkPublicApplicationAccessTokenVitePlugin({
+        accessToken: env.SDKWORK_ACCESS_TOKEN ?? '',
+        ...(deploymentApplicationId === undefined || deploymentApplicationId.length === 0
+          ? {}
+          : { applicationId: deploymentApplicationId }),
         environment,
-        repoRoot: fileURLToPath(new URL('../../..', import.meta.url)),
-      }),
+        profileId,
+      }) as Plugin,
       react(),
     ],
     resolve: {
@@ -64,11 +96,13 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_SDKWORK_PROFILE_ID': JSON.stringify(profileId),
       'import.meta.env.VITE_SDKWORK_RUNTIME_TARGET': JSON.stringify('browser'),
       'import.meta.env.VITE_SDKWORK_API_BASE_URL': JSON.stringify(apiBaseUrl),
+      'import.meta.env.VITE_SDKWORK_BACKEND_API_BASE_URL': JSON.stringify(backendApiBaseUrl),
     },
     server: {
       host: '127.0.0.1',
       port,
       strictPort: true,
+      ...(developmentProxy === undefined ? {} : { proxy: developmentProxy }),
     },
     preview: {
       host: '127.0.0.1',

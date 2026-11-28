@@ -1,118 +1,181 @@
-import type { ConsolePageId, ConsoleField, ConsoleSettingsSection, ConsoleSettingValue } from '@sdkwork/enterprise-admin-pc-core';
+import type { ConsoleField, ConsoleLocale, ConsolePageId, ConsoleSettingsSection, ConsoleSettingValue } from '@sdkwork/enterprise-admin-pc-core';
+import { shellSettingsZhCn } from '../i18n/zh-CN/enterprise/shell/settings.js';
+import { shellSettingsEnUs } from '../i18n/en-US/enterprise/shell/settings.js';
 
 const text = (id: string, label: string, defaultValue: ConsoleSettingValue = '', description?: string): ConsoleField => ({ id, label, type: 'text', defaultValue, ...(description === undefined ? {} : { description }) });
 const email = (id: string, label: string, defaultValue = ''): ConsoleField => ({ id, label, type: 'email', defaultValue });
 const url = (id: string, label: string, defaultValue = ''): ConsoleField => ({ id, label, type: 'url', defaultValue });
 const toggle = (id: string, label: string, defaultValue: boolean, description?: string): ConsoleField => ({ id, label, type: 'switch', defaultValue, ...(description === undefined ? {} : { description }) });
 const select = (id: string, label: string, defaultValue: string, options: readonly string[], description?: string): ConsoleField => ({
-  id, label, type: 'select', defaultValue, ...(description === undefined ? {} : { description }), options: options.map((value) => ({ value, label: value })),
+  id, label, type: 'select', defaultValue, ...(description === undefined ? {} : { description }),
+  options: options.map((value) => ({ value, label: `option.${value}` })),
 });
 const section = (id: string, title: string, description: string, fields: readonly ConsoleField[]): ConsoleSettingsSection => ({ id, title, description, fields });
+const label = (id: string): string => `field.${id}.label`;
+const description = (id: string): string => `field.${id}.description`;
 
-const settingsPages: Readonly<Partial<Record<ConsolePageId, readonly ConsoleSettingsSection[]>>> = {
+const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly ConsoleSettingsSection[]>>> = {
   'account-visibility': [
-    section('visibility', '通讯录可见范围', '控制成员可以查看的部门与同事范围。', [
-      toggle('allowViewAll', '允许查看全员通讯录', true, '关闭后，成员只能查看授权部门及协作成员。'),
-      toggle('restrictExternalDepartment', '限制跨部门查看', false),
-      select('visibilityPriority', '规则优先级', '允许规则优先', ['允许规则优先', '拒绝规则优先']),
-      text('visibleDepartments', '额外可见部门', '产品技术中心、市场部', '多个部门使用逗号分隔。'),
+    section('visibility', 'section.visibility.title', 'section.visibility.description', [
+      toggle('allowViewAll', label('allowViewAll'), true, description('allowViewAll')),
+      toggle('restrictExternalDepartment', label('restrictExternalDepartment'), false),
+      select('visibilityPriority', label('visibilityPriority'), '允许规则优先', ['允许规则优先', '拒绝规则优先']),
+      text('visibleDepartments', label('visibleDepartments'), '产品技术中心、市场部', description('visibleDepartments')),
     ]),
-    section('exceptions', '例外规则', '为特定成员或部门设置独立的可见范围。', [
-      text('visibilityExceptions', '例外范围', '客户成功部', '多个部门使用逗号分隔。'),
-      toggle('hideDepartments', '隐藏指定部门', false),
-      text('hiddenDepartments', '隐藏部门', '管理层、人力资源部'),
+    section('exceptions', 'section.exceptions.title', 'section.exceptions.description', [
+      text('visibilityExceptions', label('visibilityExceptions'), '客户成功部', description('visibilityExceptions')),
+      toggle('hideDepartments', label('hideDepartments'), false),
+      text('hiddenDepartments', label('hiddenDepartments'), '管理层、人力资源部'),
     ]),
   ],
   'client-customization': [
-    section('brand', '品牌与外观', '配置客户端名称、品牌色与登录页文案。', [
-      text('clientName', '客户端名称', 'SDKWork 企业版'),
-      text('brandColor', '品牌色', '#16a34a', '使用十六进制颜色值。'),
-      text('welcomeTitle', '欢迎语标题', '让 AI 成为你的工作伙伴'),
-      text('welcomeDescription', '欢迎语描述', '连接企业知识、数据与工作流，在安全边界内完成每一次任务。'),
-      url('logoUrl', '品牌 Logo 地址'),
+    section('brand', 'section.brand.title', 'section.brand.description', [
+      text('clientName', label('clientName'), 'SDKWork 企业版'),
+      text('brandColor', label('brandColor'), '#1677ff', description('brandColor')),
+      text('welcomeTitle', label('welcomeTitle'), '让 AI 成为你的工作伙伴'),
+      text('welcomeDescription', label('welcomeDescription'), '连接企业知识、数据与工作流，在安全边界内完成每一次任务。'),
+      url('logoUrl', label('logoUrl')),
     ]),
-    section('navigation', '客户端导航', '控制客户端内置导航的展示与顺序。', [
-      toggle('showAssistant', '显示 AI 助理', true), toggle('showKnowledge', '显示企业知识', true),
-      toggle('showApps', '显示应用中心', true), toggle('showDrive', '显示企业网盘', true),
+    section('navigation', 'section.navigation.title', 'section.navigation.description', [
+      toggle('showAssistant', label('showAssistant'), true), toggle('showKnowledge', label('showKnowledge'), true),
+      toggle('showApps', label('showApps'), true), toggle('showDrive', label('showDrive'), true),
     ]),
   ],
-  'client-landing': [section('landing', '默认落地页', '设置成员登录客户端后默认打开的页面。', [
-    select('defaultLanding', '默认页面', 'AI 助理', ['AI 助理', '企业知识', '应用中心', '企业网盘']),
-    toggle('rememberLastPage', '记住上次访问页面', true),
-    select('newMemberLanding', '新成员落地页', '欢迎与快速开始', ['欢迎与快速开始', 'AI 助理']),
+  'client-landing': [section('landing', 'section.landing.title', 'section.landing.description', [
+    select('defaultLanding', label('defaultLanding'), 'AI 助理', ['AI 助理', '企业知识', '应用中心', '企业网盘']),
+    toggle('rememberLastPage', label('rememberLastPage'), true),
+    select('newMemberLanding', label('newMemberLanding'), '欢迎与快速开始', ['欢迎与快速开始', 'AI 助理']),
   ])],
-  'client-assistant': [section('assistant', '助理设置', '配置企业默认助理及其可用能力。', [
-    select('defaultAssistant', '默认助理', '企业知识助手', ['企业知识助手', '研发效能助手', '通用助理']),
-    toggle('assistantWebSearch', '允许联网搜索', false), toggle('assistantMemory', '允许会话记忆', true),
-    select('assistantModel', '默认模型', 'Claude Sonnet 4.5', ['Claude Sonnet 4.5', 'GPT-5.1', 'Gemini 3 Pro']),
+  'client-assistant': [section('assistant', 'section.assistant.title', 'section.assistant.description', [
+    select('defaultAssistant', label('defaultAssistant'), '企业知识助手', ['企业知识助手', '研发效能助手', '通用助理']),
+    toggle('assistantWebSearch', label('assistantWebSearch'), false), toggle('assistantMemory', label('assistantMemory'), true),
+    select('assistantModel', label('assistantModel'), 'Claude Sonnet 4.5', ['Claude Sonnet 4.5', 'GPT-5.1', 'Gemini 3 Pro']),
   ])],
-  'client-sharing': [section('sharing', '分享与协作', '控制会话、文件与知识内容的分享方式。', [
-    toggle('allowExternalShare', '允许外部分享', false, '开启后，成员可向企业外部成员分享内容。'),
-    toggle('shareApproval', '外部分享需要管理员审批', true),
-    select('shareLinkExpiry', '分享链接有效期', '7 天', ['1 天', '7 天', '30 天', '永久']),
-    toggle('allowGuestComment', '允许访客评论', false),
+  'client-sharing': [section('sharing', 'section.sharing.title', 'section.sharing.description', [
+    toggle('allowExternalShare', label('allowExternalShare'), false, description('allowExternalShare')),
+    toggle('shareApproval', label('shareApproval'), true),
+    select('shareLinkExpiry', label('shareLinkExpiry'), '7 天', ['1 天', '7 天', '30 天', '永久']),
+    toggle('allowGuestComment', label('allowGuestComment'), false),
   ])],
-  'client-packaging': [section('release', '安装包与升级', '管理 Windows、macOS 与移动端客户端版本。', [
-    text('windowsVersion', 'Windows 当前版本', '2.8.0'), text('macosVersion', 'macOS 当前版本', '2.8.0'),
-    select('updatePolicy', '升级策略', '自动安装安全更新', ['自动安装安全更新', '提示后安装', '完全手动']),
-    toggle('allowBeta', '允许体验版本', false), text('releaseNotes', '版本说明', '优化企业知识检索与客户端启动性能。'),
+  'client-packaging': [section('release', 'section.release.title', 'section.release.description', [
+    text('windowsVersion', label('windowsVersion'), '2.8.0'), text('macosVersion', label('macosVersion'), '2.8.0'),
+    select('updatePolicy', label('updatePolicy'), '自动安装安全更新', ['自动安装安全更新', '提示后安装', '完全手动']),
+    toggle('allowBeta', label('allowBeta'), false), text('releaseNotes', label('releaseNotes'), '优化企业知识检索与客户端启动性能。'),
   ])],
-  'client-features': [section('features', '功能开放策略', '按成员、部门与客户端版本控制功能可用性。', [
-    toggle('enableAgents', '开放企业智能体', true), toggle('enableConnectors', '开放连接器', true),
-    toggle('enableVoice', '开放语音输入', false), toggle('enableLocalFiles', '开放本地文件读取', true),
-    select('featureScope', '功能开放范围', '全员', ['全员', '指定部门', '灰度成员']),
-    text('featureDepartments', '指定部门', '产品技术中心'),
+  'client-features': [section('features', 'section.features.title', 'section.features.description', [
+    toggle('enableAgents', label('enableAgents'), true), toggle('enableConnectors', label('enableConnectors'), true),
+    toggle('enableVoice', label('enableVoice'), false), toggle('enableLocalFiles', label('enableLocalFiles'), true),
+    select('featureScope', label('featureScope'), '全员', ['全员', '指定部门', '灰度成员']),
+    text('featureDepartments', label('featureDepartments'), '产品技术中心'),
   ])],
   security: [
-    section('access', '访问与登录安全', '统一管理企业成员访问控制台的认证要求。', [
-      toggle('requireSso', '仅允许企业 SSO 登录', true), toggle('requireMfa', '强制多因素认证', true),
-      select('sessionTimeout', '会话超时时间', '8 小时', ['1 小时', '4 小时', '8 小时', '24 小时']),
-      toggle('blockUnknownDevice', '拦截未授权设备', true),
+    section('access', 'section.access.title', 'section.access.description', [
+      toggle('requireSso', label('requireSso'), true), toggle('requireMfa', label('requireMfa'), true),
+      select('sessionTimeout', label('sessionTimeout'), '8 小时', ['1 小时', '4 小时', '8 小时', '24 小时']),
+      toggle('blockUnknownDevice', label('blockUnknownDevice'), true),
     ]),
-    section('audit', '审计与告警', '在风险事件发生时通知企业安全负责人。', [
-      toggle('securityNotification', '安全事件通知', true), toggle('adminLoginAlert', '管理员异地登录告警', true),
-      toggle('permissionChangeAlert', '权限变更告警', true), email('securityEmail', '安全告警邮箱', 'security@acme.cn'),
+    section('audit', 'section.audit.title', 'section.audit.description', [
+      toggle('securityNotification', label('securityNotification'), true), toggle('adminLoginAlert', label('adminLoginAlert'), true),
+      toggle('permissionChangeAlert', label('permissionChangeAlert'), true), email('securityEmail', label('securityEmail'), 'security@acme.cn'),
     ]),
   ],
   'client-security': [
-    section('watermark', '水印与防泄露', '降低客户端内容被截图或外传的风险。', [
-      toggle('desktopWatermark', '桌面端显示水印', true, '水印包含成员姓名、部门与时间。'),
-      toggle('mobileWatermark', '移动端显示水印', false), toggle('screenshotWatermark', '截图附加水印', true),
-      select('watermarkContent', '水印内容', '姓名、部门、时间', ['姓名、部门、时间', '仅姓名', '姓名、账号']),
+    section('watermark', 'section.watermark.title', 'section.watermark.description', [
+      toggle('desktopWatermark', label('desktopWatermark'), true, description('desktopWatermark')),
+      toggle('mobileWatermark', label('mobileWatermark'), false), toggle('screenshotWatermark', label('screenshotWatermark'), true),
+      select('watermarkContent', label('watermarkContent'), '姓名、部门、时间', ['姓名、部门、时间', '仅姓名', '姓名、账号']),
     ]),
-    section('data', '数据防护', '控制剪贴板、下载与本地缓存行为。', [
-      select('clipboardRestriction', '剪贴板策略', '只允许粘贴到客户端', ['允许自由复制', '只允许粘贴到客户端', '完全禁止']),
-      toggle('blockDownload', '禁止下载敏感文件', true), toggle('disableCache', '禁止本地缓存', false),
+    section('data', 'section.data.title', 'section.data.description', [
+      select('clipboardRestriction', label('clipboardRestriction'), '只允许粘贴到客户端', ['允许自由复制', '只允许粘贴到客户端', '完全禁止']),
+      toggle('blockDownload', label('blockDownload'), true), toggle('disableCache', label('disableCache'), false),
     ]),
   ],
   'company-info': [
-    section('profile', '企业资料', '维护企业名称、标识与联系信息。', [
-      text('companyName', '企业名称', '星海科技有限公司'), text('companyDomain', '企业域名', 'acme.cn'),
-      text('companyIndustry', '所属行业', '软件和信息技术服务业'), text('companyContact', '联系人', '林知远'),
-      email('contactEmail', '联系邮箱', 'admin@acme.cn'), text('companyAddress', '企业地址', '上海市浦东新区'),
+    section('profile', 'section.profile.title', 'section.profile.description', [
+      text('companyName', label('companyName'), '星海科技有限公司'), text('companyDomain', label('companyDomain'), 'acme.cn'),
+      text('companyIndustry', label('companyIndustry'), '软件和信息技术服务业'), text('companyContact', label('companyContact'), '林知远'),
+      email('contactEmail', label('contactEmail'), 'admin@acme.cn'), text('companyAddress', label('companyAddress'), '上海市浦东新区'),
     ]),
-    section('identity', '身份认证', '用于客户端展示与企业身份识别。', [
-      url('companyWebsite', '企业网站', 'https://www.acme.cn'), text('companyTaxId', '企业识别码', '91310000MA1FLXXXXX'),
-      toggle('showCompanyLogo', '在客户端显示企业标识', true),
+    section('identity', 'section.identity.title', 'section.identity.description', [
+      url('companyWebsite', label('companyWebsite'), 'https://www.acme.cn'), text('companyTaxId', label('companyTaxId'), '91310000MA1FLXXXXX'),
+      toggle('showCompanyLogo', label('showCompanyLogo'), true),
     ]),
   ],
-  proxy: [section('proxy', '系统代理', '配置服务访问外部模型与集成时的网络代理。', [
-    toggle('proxyEnabled', '启用系统代理', false), select('proxyProtocol', '代理协议', 'HTTP', ['HTTP', 'HTTPS', 'SOCKS5']),
-    url('proxyHost', '代理服务器'), text('proxyPort', '端口', '8080'), text('proxyUsername', '用户名'), text('proxyPassword', '密码'),
-    toggle('proxyBypassLocal', '绕过内网地址', true),
+  proxy: [section('proxy', 'section.proxy.title', 'section.proxy.description', [
+    toggle('proxyEnabled', label('proxyEnabled'), false), select('proxyProtocol', label('proxyProtocol'), 'HTTP', ['HTTP', 'HTTPS', 'SOCKS5']),
+    url('proxyHost', label('proxyHost')), text('proxyPort', label('proxyPort'), '8080'), text('proxyUsername', label('proxyUsername')),
+    toggle('proxyBypassLocal', label('proxyBypassLocal'), true),
   ])],
-  network: [section('network', '网络与访问', '控制企业控制台及客户端的网络访问策略。', [
-    select('networkMode', '访问模式', '公网访问', ['公网访问', '企业内网', '专线网络']),
-    text('allowedNetworks', '允许访问的网络', '203.0.113.0/24, 198.51.100.0/24', '多个 CIDR 使用逗号分隔。'),
-    toggle('blockUnknownIp', '拦截未知 IP', true), text('privateEndpoint', '私网接入点', 'https://admin.acme.internal'),
+  network: [section('network', 'section.network.title', 'section.network.description', [
+    select('networkMode', label('networkMode'), '公网访问', ['公网访问', '企业内网', '专线网络']),
+    text('allowedNetworks', label('allowedNetworks'), '203.0.113.0/24, 198.51.100.0/24', description('allowedNetworks')),
+    toggle('blockUnknownIp', label('blockUnknownIp'), true), text('privateEndpoint', label('privateEndpoint'), 'https://admin.acme.internal'),
   ])],
-  metering: [section('metering', '计量与预算', '配置 Credit 计量、预算与超额提醒。', [
-    select('meteringMode', '计量模式', 'Credit 计量', ['Credit 计量', 'Token 计量', '按席位计量']),
-    text('monthlyBudget', '每月预算', '1000000'), toggle('budgetAlert', '预算阈值告警', true),
-    text('budgetThreshold', '告警阈值', '80%'), toggle('allowOverage', '允许超额使用', false),
+  metering: [section('metering', 'section.metering.title', 'section.metering.description', [
+    select('meteringMode', label('meteringMode'), 'Credit 计量', ['Credit 计量', 'Token 计量', '按席位计量']),
+    text('monthlyBudget', label('monthlyBudget'), '1000000'), toggle('budgetAlert', label('budgetAlert'), true),
+    text('budgetThreshold', label('budgetThreshold'), '80%'), toggle('allowOverage', label('allowOverage'), false),
   ])],
 };
 
-export function getConsoleSettingsSections(pageId: ConsolePageId): readonly ConsoleSettingsSection[] {
-  return settingsPages[pageId] ?? [];
+function settingsMessages(locale: ConsoleLocale): Readonly<Record<string, string>> {
+  if (locale === 'zh-CN') {
+    const { options: _options, defaults: _defaults, ...messages } = shellSettingsZhCn;
+    return messages;
+  }
+  const { options: _options, defaults: _defaults, ...messages } = shellSettingsEnUs;
+  return messages;
+}
+
+function optionMessages(locale: ConsoleLocale): Readonly<Record<string, string>> {
+  const messages = locale === 'zh-CN' ? shellSettingsZhCn.options : shellSettingsEnUs.options;
+  return Object.fromEntries(Object.entries(messages));
+}
+
+function localizeSettingDefault(value: ConsoleSettingValue, locale: ConsoleLocale): ConsoleSettingValue {
+  if (typeof value !== 'string') return value;
+  const englishDefaults = new Map(Object.entries(shellSettingsEnUs.defaults));
+  if (locale === 'en-US') return englishDefaults.get(value) ?? value;
+  const canonical = [...englishDefaults].find(([, translated]) => translated === value)?.[0];
+  const chineseDefaults = new Map(Object.entries(shellSettingsZhCn.defaults));
+  return canonical === undefined ? value : chineseDefaults.get(canonical) ?? canonical;
+}
+
+export function localizeConsoleSettingsSections(pageId: ConsolePageId, locale: ConsoleLocale): readonly ConsoleSettingsSection[] {
+  const sections = settingsBlueprints[pageId] ?? [];
+  const messages = settingsMessages(locale);
+  const options = optionMessages(locale);
+  return sections.map((entry) => ({
+    ...entry,
+    title: messages[entry.title] ?? entry.title,
+    description: messages[entry.description] ?? entry.description,
+    fields: entry.fields.map((field) => ({
+      ...field,
+      label: messages[field.label] ?? field.label,
+      defaultValue: field.type === 'select' ? field.defaultValue : localizeSettingDefault(field.defaultValue, locale),
+      ...(field.description === undefined ? {} : { description: messages[field.description] ?? field.description }),
+      ...(field.options === undefined ? {} : {
+        options: field.options.map((option) => ({ ...option, label: options[option.value] ?? option.value })),
+      }),
+    })),
+  }));
+}
+
+export function getConsoleSettingsSections(pageId: ConsolePageId, locale: ConsoleLocale = 'zh-CN'): readonly ConsoleSettingsSection[] {
+  return localizeConsoleSettingsSections(pageId, locale);
+}
+
+export function localizeConsoleSettingsValues(
+  sections: readonly ConsoleSettingsSection[],
+  values: Readonly<Record<string, ConsoleSettingValue>>,
+  locale: ConsoleLocale,
+): Readonly<Record<string, ConsoleSettingValue>> {
+  const fields = new Map(sections.flatMap((entry) => entry.fields.map((field) => [field.id, field] as const)));
+  return Object.fromEntries(Object.entries(values).map(([id, value]) => {
+    const field = fields.get(id);
+    if (field === undefined || field.type === 'select' || typeof field.defaultValue !== 'string' || typeof value !== 'string') return [id, value];
+    const canonical = localizeSettingDefault(field.defaultValue, 'zh-CN');
+    const localized = localizeSettingDefault(canonical, locale);
+    return [id, value === canonical || value === localized ? localized : value];
+  }));
 }

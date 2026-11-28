@@ -70,9 +70,19 @@
       {
         "name": "drive-upload-port",
         "export": "."
+      },
+      {
+        "name": "enterprise-admin-organization-port",
+        "export": "."
       }
     ],
-    "requiredPorts": [],
+    "requiredPorts": [
+      {
+        "name": "iam-credential-entry",
+        "export": "@sdkwork/iam-credential-entry",
+        "provider": "@sdkwork/iam-credential-entry"
+      }
+    ],
     "runtimeEntrypoints": [
       "package.json#scripts.typecheck"
     ],

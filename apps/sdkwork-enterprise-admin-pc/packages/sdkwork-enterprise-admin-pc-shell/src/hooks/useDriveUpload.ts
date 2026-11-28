@@ -5,9 +5,16 @@ import type {
   DriveUploadResult,
 } from '@sdkwork/enterprise-admin-pc-core';
 
+export type DriveUploadErrorCode =
+  | 'emptyFile'
+  | 'uploaderUnavailable'
+  | 'fileRequired'
+  | 'uploadCancelled'
+  | 'uploadUnknownError';
+
 export interface DriveUploadError {
   readonly kind: 'validation' | 'upload';
-  readonly message: string;
+  readonly code: DriveUploadErrorCode;
 }
 
 const uploadResourceType = 'enterprise_admin_attachment';
@@ -29,7 +36,7 @@ export function useDriveUpload(uploadPort: DriveUploadPort | null) {
     setError(null);
     if (nextFile !== null && nextFile.size === 0) {
       setFile(null);
-      setError({ kind: 'validation', message: 'Choose a file whose size is greater than zero.' });
+      setError({ kind: 'validation', code: 'emptyFile' });
       return;
     }
     setFile(nextFile);
@@ -37,11 +44,11 @@ export function useDriveUpload(uploadPort: DriveUploadPort | null) {
 
   const upload = useCallback(async () => {
     if (uploadPort === null) {
-      setError({ kind: 'validation', message: 'Drive upload is unavailable until the API base URL is configured.' });
+      setError({ kind: 'validation', code: 'uploaderUnavailable' });
       return;
     }
     if (file === null) {
-      setError({ kind: 'validation', message: 'Choose a file before starting the upload.' });
+      setError({ kind: 'validation', code: 'fileRequired' });
       return;
     }
 
@@ -74,12 +81,9 @@ export function useDriveUpload(uploadPort: DriveUploadPort | null) {
       setResult(uploadResult);
     } catch (cause) {
       if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) {
-        setError({ kind: 'upload', message: 'Upload cancelled. You can retry when ready.' });
+        setError({ kind: 'upload', code: 'uploadCancelled' });
       } else {
-        setError({
-          kind: 'upload',
-          message: cause instanceof Error ? cause.message : 'The upload failed because of an unknown error.',
-        });
+        setError({ kind: 'upload', code: 'uploadUnknownError' });
       }
     } finally {
       setIsUploading(false);

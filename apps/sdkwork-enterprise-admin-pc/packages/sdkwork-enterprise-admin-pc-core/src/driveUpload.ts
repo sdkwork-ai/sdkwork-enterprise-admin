@@ -24,6 +24,7 @@ export interface DriveUploadResult {
   readonly uploadItemId: string;
   readonly uploadSessionId: string;
   readonly nodeId: string | null;
+  readonly spaceId?: string;
 }
 
 export interface DriveUploadOptions {

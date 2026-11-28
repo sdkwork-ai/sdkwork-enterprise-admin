@@ -1,0 +1,773 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import test from 'node:test';
+
+import {
+  createEnterpriseAdminAgentsService,
+  EnterpriseAdminAgentsServiceError,
+  EnterpriseAdminAgentsValidationError,
+} from '../src/services/enterpriseAdminAgentsService.ts';
+
+function createAgentRecord(overrides = {}) {
+  return {
+    id: 'agent-1',
+    agentId: 'agent.pc.customer-support.123456789abc',
+    code: 'customer-support',
+    displayName: '客服助手',
+    description: '回答客户问题',
+    status: 'active',
+    visibility: 'organization',
+    version: '3',
+    tags: ['support', 'verified'],
+    implementationType: 'rig-rust',
+    implementationKind: 'typed-local-provider',
+    implementationProviderId: 'provider.rig.rust',
+    manifest: {
+      agent_kind: 'conversation',
+      category_code: 'customer-service',
+      runtime: {
+        family: 'rig',
+        engine: 'rig',
+      },
+      enterprise_admin: {
+        webSearch: true,
+        vectorMemory: false,
+        longTermMemory: true,
+        showSuggestedPrompts: false,
+        maxTokens: 8192,
+      },
+      distribution: {
+        kind: 'archive',
+        format: 'zip',
+        driveUri: 'drive://spaces/space-1/nodes/node-1',
+        fileName: 'customer-support.zip',
+        sizeBytes: '22',
+        checksum: 'a'.repeat(64),
+        version: '1.2.3',
+        entrypoint: 'main.py',
+        installMode: 'extract',
+      },
+      custom_manifest: {
+        retained: true,
+      },
+    },
+    managementProfile: {
+      name: 'profile-name-is-not-authoritative',
+      description: 'profile-description-is-not-authoritative',
+      categoryId: 'customer-service',
+      avatar: '/avatars/support.png',
+      model: 'gpt-4.1',
+      systemPrompt: '始终使用中文回答。',
+      temperature: 0.4,
+      knowledgeBaseIds: ['kb-1'],
+      toolIds: ['tool-1', ''],
+      skillIds: ['skill-1'],
+      welcomeMessage: '请问有什么可以帮您？',
+      suggestedPrompts: ['查询订单', ''],
+      executionRoute: 'cloud',
+      memoryEnabled: false,
+      custom_profile: {
+        retained: true,
+      },
+      debugMode: true,
+      jsonMode: false,
+    },
+    updatedAt: '2026-11-28T10:00:00.000Z',
+    createdAt: '2026-11-01T09:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function createAgentConfig(overrides = {}) {
+  return {
+    name: '更新后的助手',
+    description: '更新后的说明',
+    categoryCode: 'operations',
+    avatar: '/avatars/updated.png',
+    model: 'gpt-5',
+    systemPrompt: '先检索知识库再回答。',
+    temperature: 0.2,
+    knowledgeBaseIds: ['kb-2'],
+    toolIds: ['tool-2'],
+    skillIds: ['skill-2'],
+    welcomeMessage: '欢迎咨询。',
+    suggestedPrompts: ['创建工单', '查询状态'],
+    visibility: 'tenant',
+    executionRoute: 'host',
+    memoryEnabled: true,
+    runtimeEngine: 'openclaw',
+    debugMode: true,
+    jsonMode: true,
+    advanced: {
+      webSearch: false,
+      vectorMemory: true,
+      longTermMemory: false,
+      showSuggestedPrompts: true,
+      maxTokens: 16384,
+    },
+    ...overrides,
+  };
+}
+
+function createCategory(index, overrides = {}) {
+  return {
+    id: `category-${index}`,
+    categoryCode: `category-code-${index}`,
+    name: `分类 ${index}`,
+    parentId: null,
+    sortOrder: index,
+    lifecycleStatus: 'active',
+    ...overrides,
+  };
+}
+
+function createPage(items, pageInfo) {
+  return { items, pageInfo };
+}
+
+function createEventStream(events) {
+  return {
+    async *[Symbol.asyncIterator]() {
+      for (const event of events) yield event;
+    },
+  };
+}
+
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function assertIsoTimestamp(value) {
+  assert.equal(typeof value, 'string');
+  assert.equal(Number.isNaN(Date.parse(value)), false);
+}
+
+function createAgentsApis(handlers = {}) {
+  const calls = [];
+  const record = createAgentRecord();
+  const call = (operation, ...args) => calls.push([operation, ...args]);
+
+  const apis = {
+    agents: {
+      async list(params, options) {
+        call('agents.list', params, options);
+        return handlers.list
+          ? handlers.list(params, options)
+          : createPage([record], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+      },
+      async create(body) {
+        call('agents.create', body);
+        return handlers.create
+          ? handlers.create(body)
+          : createAgentRecord({
+            id: 'agent-created',
+            agentId: body.agentId,
+            code: body.code,
+            displayName: body.displayName,
+            description: body.description ?? '',
+            visibility: body.visibility,
+            tags: body.tags,
+            implementationType: body.implementationType,
+            implementationKind: body.implementationKind,
+            implementationProviderId: body.implementationProviderId,
+            manifest: body.manifest,
+            managementProfile: body.managementProfile,
+            version: '1',
+          });
+      },
+      async retrieve(agentId, options) {
+        call('agents.retrieve', agentId, options);
+        return handlers.retrieve ? handlers.retrieve(agentId, options) : record;
+      },
+      async update(agentId, body) {
+        call('agents.update', agentId, body);
+        return handlers.update
+          ? handlers.update(agentId, body)
+          : createAgentRecord({
+            ...record,
+            ...body,
+            id: record.id,
+            agentId: record.agentId,
+            code: record.code,
+            version: '4',
+            updatedAt: '2026-11-28T10:01:00.000Z',
+          });
+      },
+      async restore(agentId, body) {
+        call('agents.restore', agentId, body);
+        return handlers.restore
+          ? handlers.restore(agentId, body)
+          : createAgentRecord({ ...record, status: 'active', version: '5' });
+      },
+      status: {
+        async create(agentId, body) {
+          call('agents.status.create', agentId, body);
+          return handlers.setStatus
+            ? handlers.setStatus(agentId, body)
+            : createAgentRecord({ ...record, status: body.targetStatus, version: '4' });
+        },
+      },
+      sessions: {
+        async create(agentId, body, options) {
+          call('agents.sessions.create', agentId, body, options);
+          return handlers.createSession
+            ? handlers.createSession(agentId, body, options)
+            : { sessionId: 'session-created' };
+        },
+      },
+      turns: {
+        async stream(agentId, sessionId, body, streamOptions, options) {
+          call('agents.turns.stream', agentId, sessionId, body, streamOptions, options);
+          return handlers.stream
+            ? handlers.stream(agentId, sessionId, body, streamOptions, options)
+            : createEventStream([
+              { eventType: 'delta', delta: '你好' },
+              { eventType: 'delta', delta: '，有什么可以帮您？' },
+            ]);
+        },
+      },
+    },
+    categories: {
+      async list(params, options) {
+        call('categories.list', params, options);
+        return handlers.listCategories
+          ? handlers.listCategories(params, options)
+          : createPage([], { page: params.page, pageSize: params.pageSize, totalItems: '0' });
+      },
+    },
+  };
+
+  return { apis, calls };
+}
+
+test('agents list maps filters and abort signal while preserving server pagination', async () => {
+  const records = [createAgentRecord(), createAgentRecord({ id: 'agent-2', agentId: 'agent-2', code: 'agent-2' })];
+  const { apis, calls } = createAgentsApis({
+    list: async () => createPage(records, { page: 3, pageSize: 2, totalItems: '5', totalPages: 3 }),
+  });
+  const service = createEnterpriseAdminAgentsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.list({
+    page: 2,
+    pageSize: 2,
+    keyword: '  客服  ',
+    categoryCode: 'customer-service',
+    signal: controller.signal,
+  });
+
+  assert.deepEqual(calls[0], ['agents.list', {
+    page: 2,
+    pageSize: 2,
+    includeDeleted: false,
+    q: '客服',
+    categoryCode: 'customer-service',
+  }, { signal: controller.signal }]);
+  assert.equal(result.page, 3);
+  assert.equal(result.pageSize, 2);
+  assert.equal(result.total, 5);
+  assert.deepEqual(result.items.map((item) => item.id), ['agent-1', 'agent-2']);
+
+  await service.list({ page: 1, pageSize: 20, keyword: '   ' });
+  assert.deepEqual(calls[1], ['agents.list', {
+    page: 1,
+    pageSize: 20,
+    includeDeleted: false,
+  }, {}]);
+});
+
+test('agents create sends managed identity, category metadata, and conversation defaults', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const result = await service.create({
+    name: '  客服助手  ',
+    description: '  回答客户问题  ',
+    categoryCode: '  customer-service  ',
+  });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'agents.create');
+  const body = calls[0][1];
+  assert.match(body.agentId, /^agent\.pc\.[a-z0-9-]+\.[a-f0-9]{12}$/u);
+  assert.equal(body.code, body.agentId);
+  assert.equal(body.displayName, '客服助手');
+  assert.equal(body.description, '回答客户问题');
+  assert.deepEqual(body.manifest, {
+    agent_id: body.agentId,
+    name: body.agentId,
+    display_name: '客服助手',
+    description: '回答客户问题',
+    agent_kind: 'conversation',
+    runtime: {
+      family: 'rig',
+      engine: 'rig',
+      implementation_kind: 'typed-local-provider',
+      implementation_type: 'rig-rust',
+      provider_id: 'provider.rig.rust',
+      capabilities: ['model.chat', 'tool.invoke', 'knowledge.retrieve', 'memory.retrieve', 'session.resume'],
+    },
+    category_code: 'customer-service',
+    enterprise_admin: {},
+  });
+  assert.deepEqual(body.managementProfile, {
+    categoryId: 'customer-service',
+    model: '',
+    systemPrompt: '',
+    suggestedPrompts: [],
+  });
+  assert.equal(body.implementationType, 'rig-rust');
+  assert.equal(body.implementationKind, 'typed-local-provider');
+  assert.equal(body.implementationProviderId, 'provider.rig.rust');
+  assert.equal(body.visibility, 'private');
+  assert.deepEqual(body.tags, ['customer-service']);
+  assert.deepEqual(body.allowedRoleCodes, []);
+  assertIsoTimestamp(body.requestedAt);
+  assert.equal(result.agentId, body.agentId);
+  assert.equal(result.name, '客服助手');
+  assert.equal(result.kind, 'conversation');
+  assert.equal(result.visibility, 'private');
+  assert.equal(result.config.categoryCode, 'customer-service');
+});
+
+test('local execution creation carries the default archive distribution', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  await service.create({ name: '本地执行助手', kind: 'local-execution' });
+
+  const body = calls[0][1];
+  assert.equal(body.manifest.agent_kind, 'local-execution');
+  assert.equal(body.implementationType, 'custom');
+  assert.equal(body.implementationKind, 'process-adapter');
+  assert.equal(body.implementationProviderId, 'provider.harness.local');
+  assert.equal(body.managementProfile.executionRoute, 'host');
+  assert.deepEqual(body.manifest.distribution, {
+    kind: 'archive',
+    format: 'zip',
+    archiveRef: 'archive.sdkwork.openclaw',
+    version: '1.0.0',
+    entrypoint: 'openclaw/manifest.json',
+    installMode: 'extract',
+    checksum: null,
+  });
+});
+
+test('agents create omits empty category metadata and normalizes an absent description', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  await service.create({ name: ' Minimal Agent ', categoryCode: '   ' });
+
+  const body = calls[0][1];
+  assert.equal(body.description, null);
+  assert.equal(body.visibility, 'private');
+  assert.deepEqual(body.tags, []);
+  assert.equal('category_code' in body.manifest, false);
+  assert.deepEqual(body.managementProfile, { model: '', systemPrompt: '', suggestedPrompts: [] });
+});
+
+test('agents retrieve projects the SDK DTO and forwards the abort signal', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.retrieve('agent-1', controller.signal);
+
+  assert.deepEqual(calls[0], ['agents.retrieve', 'agent-1', { signal: controller.signal }]);
+  assert.deepEqual(result, {
+    id: 'agent-1',
+    agentId: 'agent.pc.customer-support.123456789abc',
+    code: 'customer-support',
+    name: '客服助手',
+    description: '回答客户问题',
+    kind: 'conversation',
+    implementationType: 'rig-rust',
+    implementationKind: 'typed-local-provider',
+    implementationProviderId: 'provider.rig.rust',
+    status: 'active',
+    visibility: 'organization',
+    version: '3',
+    tags: ['support', 'verified'],
+    manifest: createAgentRecord().manifest,
+    managementProfile: createAgentRecord().managementProfile,
+    config: {
+      name: '客服助手',
+      description: '回答客户问题',
+      categoryCode: 'customer-service',
+      avatar: '/avatars/support.png',
+      model: 'gpt-4.1',
+      systemPrompt: '始终使用中文回答。',
+      temperature: 0.4,
+      knowledgeBaseIds: ['kb-1'],
+      toolIds: ['tool-1'],
+      skillIds: ['skill-1'],
+      welcomeMessage: '请问有什么可以帮您？',
+      suggestedPrompts: ['查询订单'],
+      visibility: 'organization',
+      executionRoute: 'cloud',
+      memoryEnabled: false,
+      runtimeEngine: 'rig',
+      debugMode: true,
+      jsonMode: false,
+      advanced: {
+        webSearch: true,
+        vectorMemory: false,
+        longTermMemory: true,
+        showSuggestedPrompts: false,
+        maxTokens: 8192,
+      },
+    },
+    updatedAt: '2026-11-28T10:00:00.000Z',
+    createdAt: '2026-11-01T09:00:00.000Z',
+    localPackage: {
+      kind: 'archive',
+      format: 'zip',
+      driveUri: 'drive://spaces/space-1/nodes/node-1',
+      fileName: 'customer-support.zip',
+      sizeBytes: '22',
+      checksum: 'a'.repeat(64),
+      version: '1.2.3',
+      entrypoint: 'main.py',
+      installMode: 'extract',
+    },
+  });
+});
+
+test('agents update retrieves first and preserves extra fields while applying explicit distribution', async () => {
+  const base = createAgentRecord();
+  const current = createAgentRecord({
+    ...base,
+    implementationType: 'custom',
+    implementationKind: 'process-adapter',
+    implementationProviderId: 'provider.harness.local',
+    manifest: {
+      ...base.manifest,
+      agent_kind: 'local-execution',
+      runtime: { family: 'harness', engine: 'openclaw' },
+    },
+  });
+  const { apis, calls } = createAgentsApis({ retrieve: async () => current });
+  const service = createEnterpriseAdminAgentsService(apis);
+  const localPackage = {
+    kind: 'archive',
+    format: 'zip',
+    driveUri: 'drive://spaces/space-9/nodes/node-9',
+    fileName: 'updated-agent.zip',
+    sizeBytes: '2048',
+    checksum: 'b'.repeat(64),
+    version: '2.0.0',
+    entrypoint: 'agent.py',
+    installMode: 'extract',
+  };
+  const config = createAgentConfig();
+
+  const result = await service.update('agent-1', { config, expectedVersion: '3', localPackage });
+
+  assert.deepEqual(calls.map(([operation]) => operation), ['agents.retrieve', 'agents.update']);
+  assert.deepEqual(calls[0], ['agents.retrieve', 'agent-1', undefined]);
+  assert.equal(calls[1][1], 'agent-1');
+  const body = calls[1][2];
+  assert.equal(body.displayName, config.name);
+  assert.equal(body.description, config.description);
+  assert.equal(body.expectedVersion, '3');
+  assert.equal(body.visibility, 'tenant');
+  assert.deepEqual(body.tags, ['support', 'verified', 'operations']);
+  assert.deepEqual(body.manifest.custom_manifest, { retained: true });
+  assert.equal(body.manifest.agent_id, current.agentId);
+  assert.equal(body.manifest.name, current.agentId);
+  assert.equal(body.manifest.display_name, config.name);
+  assert.equal(body.manifest.description, config.description);
+  assert.equal(body.manifest.agent_kind, 'local-execution');
+  assert.equal(body.manifest.category_code, 'operations');
+  assert.deepEqual(body.manifest.runtime, {
+    family: 'harness',
+    engine: 'openclaw',
+    protocol: 'harness.agent.runtime.v1',
+    implementation_kind: 'process-adapter',
+    implementation_type: 'custom',
+    provider_id: 'provider.harness.local',
+    capabilities: ['tool.invoke', 'shell.exec', 'file.read', 'file.write', 'process.manage', 'session.resume'],
+  });
+  assert.deepEqual(body.manifest.distribution, localPackage);
+  assert.deepEqual(body.manifest.enterprise_admin, config.advanced);
+  assert.deepEqual(body.managementProfile.custom_profile, { retained: true });
+  assert.equal(body.managementProfile.categoryId, 'operations');
+  assert.equal(body.managementProfile.avatar, config.avatar);
+  assert.equal(body.managementProfile.model, config.model);
+  assert.equal(body.managementProfile.systemPrompt, config.systemPrompt);
+  assert.equal(body.managementProfile.temperature, config.temperature);
+  assert.deepEqual(body.managementProfile.knowledgeBaseIds, ['kb-2']);
+  assert.deepEqual(body.managementProfile.toolIds, ['tool-2']);
+  assert.deepEqual(body.managementProfile.skillIds, ['skill-2']);
+  assert.equal(body.managementProfile.welcomeMessage, config.welcomeMessage);
+  assert.deepEqual(body.managementProfile.suggestedPrompts, ['创建工单', '查询状态']);
+  assert.equal(body.managementProfile.executionRoute, 'host');
+  assert.equal(body.managementProfile.memoryEnabled, true);
+  assert.equal(body.managementProfile.debugMode, true);
+  assert.equal(body.managementProfile.jsonMode, true);
+  assertIsoTimestamp(body.requestedAt);
+  assert.deepEqual(result.localPackage, localPackage);
+
+  await service.update('agent-1', { config, expectedVersion: '3' });
+  assert.deepEqual(calls[3][2].manifest.distribution, current.manifest.distribution);
+});
+
+test('agents archive uses the status command rather than a delete operation', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const result = await service.archive('agent-1', '3');
+
+  assert.deepEqual(calls.map(([operation]) => operation), ['agents.status.create']);
+  assert.equal(calls[0][1], 'agent-1');
+  assert.equal(calls[0][2].targetStatus, 'archived');
+  assert.equal(calls[0][2].expectedVersion, '3');
+  assertIsoTimestamp(calls[0][2].requestedAt);
+  assert.equal(result.status, 'archived');
+  assert.equal(result.version, '4');
+});
+
+test('agents restore sends the expected version to the restore operation', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const result = await service.restore('agent-1', '4');
+
+  assert.deepEqual(calls.map(([operation]) => operation), ['agents.restore']);
+  assert.equal(calls[0][1], 'agent-1');
+  assert.equal(calls[0][2].expectedVersion, '4');
+  assertIsoTimestamp(calls[0][2].requestedAt);
+  assert.equal(result.status, 'active');
+});
+
+test('agents setStatus sends active and disabled through the status command', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const active = await service.setStatus('agent-1', 'active', '4');
+  const disabled = await service.setStatus('agent-1', 'disabled', '5');
+
+  assert.deepEqual(calls.map(([operation]) => operation), ['agents.status.create', 'agents.status.create']);
+  assert.deepEqual(calls.map((call) => [call[1], call[2].targetStatus, call[2].expectedVersion]), [
+    ['agent-1', 'active', '4'],
+    ['agent-1', 'disabled', '5'],
+  ]);
+  assertIsoTimestamp(calls[0][2].requestedAt);
+  assertIsoTimestamp(calls[1][2].requestedAt);
+  assert.equal(active.status, 'active');
+  assert.equal(disabled.status, 'disabled');
+});
+
+test('agents listCategories loads every page and projects category DTOs', async () => {
+  const firstPage = Array.from({ length: 200 }, (_, index) => createCategory(index));
+  const lastCategory = createCategory(200, {
+    parentId: 'category-0',
+    sortOrder: 999,
+    lifecycleStatus: 'disabled',
+  });
+  const { apis, calls } = createAgentsApis({
+    listCategories: async (params) => createPage(
+      params.page === 1 ? firstPage : [lastCategory],
+      { page: params.page, pageSize: params.pageSize, totalItems: '201' },
+    ),
+  });
+  const service = createEnterpriseAdminAgentsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.listCategories(controller.signal);
+
+  assert.equal(result.length, 201);
+  assert.deepEqual(result[0], {
+    id: 'category-0',
+    code: 'category-code-0',
+    name: '分类 0',
+    parentId: null,
+    sortOrder: 0,
+    active: true,
+  });
+  assert.deepEqual(result[200], {
+    id: 'category-200',
+    code: 'category-code-200',
+    name: '分类 200',
+    parentId: 'category-0',
+    sortOrder: 999,
+    active: false,
+  });
+  assert.deepEqual(calls, [
+    ['categories.list', { page: 1, pageSize: 200 }, { signal: controller.signal }],
+    ['categories.list', { page: 2, pageSize: 200 }, { signal: controller.signal }],
+  ]);
+});
+
+test('agents uploadLocalPackage returns canonical Drive identity, SHA256, and ZIP metadata', async () => {
+  const uploadCalls = [];
+  const uploadPort = {
+    async uploadAttachment(input, options) {
+      uploadCalls.push([input, options]);
+      return {
+        uploadItemId: 'upload-1',
+        uploadSessionId: 'upload-session-1',
+        nodeId: 'node-9',
+        spaceId: 'space-4',
+      };
+    },
+  };
+  const bytes = Uint8Array.from([0x50, 0x4b, 0x05, 0x06, ...Array(18).fill(0)]);
+  const file = new File([bytes], 'agent.ZIP', { type: 'application/zip' });
+  const { apis } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis, uploadPort);
+  const controller = new AbortController();
+
+  const result = await service.uploadLocalPackage('agent-1', file, controller.signal);
+
+  assert.equal(uploadCalls.length, 1);
+  assert.deepEqual(uploadCalls[0][0], {
+    file,
+    fileName: 'agent.ZIP',
+    contentType: 'application/zip',
+    appResourceType: 'agent-package',
+    appResourceId: 'agent-1',
+    scene: 'agent-package',
+    source: 'enterprise-admin',
+  });
+  assert.deepEqual(uploadCalls[0][1], { signal: controller.signal });
+  assert.deepEqual(result, {
+    kind: 'archive',
+    format: 'zip',
+    driveUri: 'drive://spaces/space-4/nodes/node-9',
+    fileName: 'agent.ZIP',
+    sizeBytes: '22',
+    checksum: sha256(bytes),
+    version: '1.0.0',
+    installMode: 'extract',
+  });
+  assert.match(result.checksum, /^[a-f0-9]{64}$/u);
+});
+
+test('agents uploadLocalPackage rejects non-ZIP files before Drive dispatch', async () => {
+  const uploadCalls = [];
+  const uploadPort = {
+    async uploadAttachment(input) {
+      uploadCalls.push(input);
+      return { uploadItemId: 'unused', uploadSessionId: 'unused', nodeId: 'unused', spaceId: 'unused' };
+    },
+  };
+  const { apis } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis, uploadPort);
+  const file = new File(['not a zip archive'], 'agent.tar.gz', { type: 'application/gzip' });
+
+  await assert.rejects(service.uploadLocalPackage('agent-1', file), EnterpriseAdminAgentsValidationError);
+  assert.equal(uploadCalls.length, 0);
+});
+
+test('agents preview creates a session, disables streaming, and returns delta text', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.preview('agent-1', '  查询订单  ', undefined, controller.signal);
+
+  assert.deepEqual(calls.map(([operation]) => operation), ['agents.sessions.create', 'agents.turns.stream']);
+  assert.equal(calls[0][1], 'agent-1');
+  const sessionBody = calls[0][2];
+  assert.equal(sessionBody.sessionKind, 'assistant');
+  assert.equal(sessionBody.entrySurface, 'api');
+  assert.equal(sessionBody.sourceModule, 'enterprise-admin');
+  assert.equal(sessionBody.title, '智能体预览');
+  assert.match(sessionBody.idempotencyKey, /^[a-f0-9-]{36}$/u);
+  assert.equal(sessionBody.payloadHash, sha256('agent-1'));
+  assertIsoTimestamp(sessionBody.requestedAt);
+  assert.deepEqual(calls[0][3], { signal: controller.signal });
+  assert.equal(calls[1][1], 'agent-1');
+  assert.equal(calls[1][2], 'session-created');
+  assert.equal(calls[1][3].content, '  查询订单  ');
+  assert.equal(calls[1][3].contentType, 'text/plain');
+  assert.equal(calls[1][3].turnMode, 'interactive');
+  assert.match(calls[1][3].idempotencyKey, /^[a-f0-9-]{36}$/u);
+  assert.notEqual(calls[1][3].idempotencyKey, sessionBody.idempotencyKey);
+  assert.equal(calls[1][3].payloadHash, sha256('  查询订单  '));
+  assertIsoTimestamp(calls[1][3].requestedAt);
+  assert.deepEqual(calls[1][4], { stream: false });
+  assert.deepEqual(calls[1][5], { signal: controller.signal });
+  assert.deepEqual(result, { sessionId: 'session-created', text: '你好，有什么可以帮您？' });
+});
+
+test('agents preview reuses an existing session and reads completion output', async () => {
+  const { apis, calls } = createAgentsApis({
+    stream: async () => createEventStream([{
+      eventType: 'completion',
+      response: {
+        data: {
+          item: {
+            items: [
+              { kind: 'user_input', content: '忽略用户输入' },
+              { kind: 'assistant_output', content: '第一段' },
+              { kind: 'assistant_output' },
+              { kind: 'assistant_output', content: '第二段' },
+            ],
+          },
+        },
+      },
+    }]),
+  });
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const result = await service.preview('agent-1', '继续', 'session-existing');
+
+  assert.deepEqual(calls.map(([operation]) => operation), ['agents.turns.stream']);
+  assert.equal(calls[0][2], 'session-existing');
+  assert.deepEqual(calls[0][4], { stream: false });
+  assert.deepEqual(calls[0][5], undefined);
+  assert.deepEqual(result, { sessionId: 'session-existing', text: '第一段第二段' });
+});
+
+const serviceErrorCases = [
+  {
+    name: '401',
+    reason: Object.assign(new Error('unauthorized'), { problem: { status: 401 } }),
+    code: 'AUTH_REQUIRED',
+  },
+  {
+    name: '403',
+    reason: Object.assign(new Error('forbidden'), { httpStatus: 403 }),
+    code: 'PERMISSION_DENIED',
+  },
+  {
+    name: '404',
+    reason: Object.assign(new Error('missing'), { code: 'NOT_FOUND' }),
+    code: 'NOT_FOUND',
+  },
+  {
+    name: '409',
+    reason: Object.assign(new Error('conflict'), { httpStatus: 409 }),
+    code: 'CONFLICT',
+  },
+  {
+    name: 'NETWORK_ERROR',
+    reason: Object.assign(new Error('offline'), { code: 'NETWORK_ERROR' }),
+    code: 'NETWORK_FAILED',
+  },
+  {
+    name: 'TIMEOUT',
+    reason: Object.assign(new Error('deadline exceeded'), { code: 'TIMEOUT' }),
+    code: 'TIMEOUT',
+  },
+];
+
+for (const errorCase of serviceErrorCases) {
+  test(`agents service maps ${errorCase.name} to ${errorCase.code} with its cause`, async () => {
+    const { apis } = createAgentsApis({
+      list: async () => { throw errorCase.reason; },
+    });
+    const service = createEnterpriseAdminAgentsService(apis);
+
+    await assert.rejects(service.list({ page: 1, pageSize: 20 }), (reason) => {
+      assert.ok(reason instanceof EnterpriseAdminAgentsServiceError);
+      assert.equal(reason.code, errorCase.code);
+      assert.equal(reason.cause, errorCase.reason);
+      assert.equal(reason.message.length > 0, true);
+      return true;
+    });
+  });
+}

@@ -8,5 +8,6 @@
   "backendApiBaseUrl": "https://api.sdkwork.com",
   "driveAppApiBaseUrl": "https://api.sdkwork.com",
   "appbaseAppApiBaseUrl": "https://api.sdkwork.com",
-  "VITE_SDKWORK_API_BASE_URL": "https://api.sdkwork.com"
+  "VITE_SDKWORK_API_BASE_URL": "https://api.sdkwork.com",
+  "VITE_SDKWORK_BACKEND_API_BASE_URL": "https://api.sdkwork.com"
 }
