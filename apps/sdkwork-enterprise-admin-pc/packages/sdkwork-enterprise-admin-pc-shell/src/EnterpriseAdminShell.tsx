@@ -117,7 +117,7 @@ export function EnterpriseAdminShell({
             </div>
           </div>
           <div className="ea-topbar-actions">
-            <button className="ea-search-trigger" type="button" onClick={() => setCommandOpen(true)}>
+            <button className="ea-search-trigger" type="button" aria-label="搜索控制台" onClick={() => setCommandOpen(true)}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
               <span>搜索</span><kbd>⌘ K</kbd>
             </button>

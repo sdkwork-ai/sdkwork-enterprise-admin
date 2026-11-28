@@ -106,7 +106,7 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
   },
   {
     id: 'roles',
-    label: '角色管理（原管理员角色）',
+    label: '角色管理',
     icon: 'roles',
     pageId: 'roles',
     children: [item('roles', '角色管理', '管理管理员角色、权限与部门范围', '权限', '管理员')],

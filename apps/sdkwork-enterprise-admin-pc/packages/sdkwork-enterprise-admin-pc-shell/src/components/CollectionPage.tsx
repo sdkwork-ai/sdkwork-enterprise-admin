@@ -34,6 +34,7 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
   const [drawer, setDrawer] = useState<DrawerMode>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -87,13 +88,15 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
   };
 
   const removeSelected = async (): Promise<void> => {
-    if (selected.size === 0 || !window.confirm(`确定删除选中的 ${selected.size} 条记录吗？此操作无法撤销。`)) return;
+    if (selected.size === 0) return;
     try {
       await port.remove(definition.id, [...selected]);
       setSelected(new Set());
+      setConfirmDelete(false);
       setNotice(`已删除 ${selected.size} 条记录`);
       await load();
     } catch (reason) {
+      setConfirmDelete(false);
       setError(reason instanceof Error ? reason.message : '删除失败，请稍后重试。');
     }
   };
@@ -125,7 +128,20 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
     try {
       const normalized = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)]));
       if (drawer.type === 'create') await port.create(definition.id, normalized);
-      else await port.update({ ...drawer.record, ...Object.fromEntries(Object.entries(normalized)), status: isStatus(normalized.status) ? normalized.status : drawer.record.status });
+      else {
+        const meta = definition.id === 'accounts' && normalized.email !== undefined
+          ? [normalized.email.trim(), ...drawer.record.meta.slice(1)]
+          : drawer.record.meta;
+        await port.update({
+          ...drawer.record,
+          title: normalized.title ?? drawer.record.title,
+          subtitle: normalized.subtitle ?? drawer.record.subtitle,
+          category: normalized.category ?? drawer.record.category,
+          owner: normalized.owner ?? drawer.record.owner,
+          status: isStatus(normalized.status) ? normalized.status : drawer.record.status,
+          meta,
+        });
+      }
       setDrawer(null);
       setNotice(drawer.type === 'create' ? `${definition.singularName}已创建` : '更改已保存');
       await load();
@@ -160,7 +176,7 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
           <span className="ea-result-count">共 {result?.total ?? 0} 条</span>
         </div>
 
-        {selected.size > 0 ? <div className="ea-selection-bar"><strong>已选择 {selected.size} 项</strong><button type="button" onClick={() => setSelected(new Set())}>取消选择</button><button className="is-danger" type="button" onClick={() => void removeSelected()}>批量删除</button></div> : null}
+        {selected.size > 0 ? <div className="ea-selection-bar"><strong>已选择 {selected.size} 项</strong><button type="button" onClick={() => setSelected(new Set())}>取消选择</button><button className="is-danger" type="button" onClick={() => setConfirmDelete(true)}>批量删除</button></div> : null}
         {error ? <div className="ea-message is-error" role="alert"><strong>操作未完成</strong><p>{error}</p></div> : null}
         {notice ? <div className="ea-message is-success" role="status"><strong>操作成功</strong><p>{notice}</p><button className="ea-text-button" type="button" onClick={() => setNotice('')}>知道了</button></div> : null}
 
@@ -184,6 +200,7 @@ export function CollectionPage({ definition, port }: CollectionPageProps) {
         </div>
       </section>
       {drawer !== null ? <RecordDrawer mode={drawer} definition={definition} saving={saving} onClose={() => setDrawer(null)} onSave={(values) => void save(values)} /> : null}
+      {confirmDelete ? <DeleteConfirmation count={selected.size} onCancel={() => setConfirmDelete(false)} onConfirm={() => void removeSelected()} /> : null}
     </div>
   );
 }
@@ -196,6 +213,26 @@ function renderCell(recordValue: ConsoleRecord, columnId: ConsoleCollectionDefin
     case 'updatedAt': return <span className="ea-muted">{recordValue.updatedAt}</span>;
     default: return recordValue[columnId];
   }
+}
+
+function DeleteConfirmation({ count, onCancel, onConfirm }: { readonly count: number; readonly onCancel: () => void; readonly onConfirm: () => void }) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    cancelRef.current?.focus();
+    const handleKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') onCancel(); };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onCancel]);
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
+      <section className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ea-delete-title" aria-describedby="ea-delete-description">
+        <span className="ea-confirm-icon" aria-hidden="true">!</span>
+        <h2 id="ea-delete-title">确认删除记录</h2>
+        <p id="ea-delete-description">将删除选中的 {count} 条记录，此操作无法撤销。</p>
+        <div className="ea-confirm-actions"><button ref={cancelRef} className="ea-button" type="button" onClick={onCancel}>取消</button><button className="ea-button is-danger" type="button" onClick={onConfirm}>确认删除</button></div>
+      </section>
+    </div>
+  );
 }
 
 interface RecordDrawerProps {
@@ -214,9 +251,11 @@ function RecordDrawer({ mode, definition, saving, onClose, onSave }: RecordDrawe
     if (field.id === 'category') return [field.id, mode.type === 'create' ? field.defaultValue : mode.record.category];
     if (field.id === 'owner') return [field.id, mode.type === 'create' ? field.defaultValue : mode.record.owner];
     if (field.id === 'status') return [field.id, mode.type === 'create' ? field.defaultValue : mode.record.status];
+    if (field.id === 'email' && mode.type !== 'create') return [field.id, mode.record.meta[0] ?? ''];
     return [field.id, field.defaultValue];
   })));
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [validationError, setValidationError] = useState('');
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -229,9 +268,10 @@ function RecordDrawer({ mode, definition, saving, onClose, onSave }: RecordDrawe
     event.preventDefault();
     const missing = definition.fields.find((field) => field.required && String(values[field.id] ?? '').trim().length === 0);
     if (missing) {
-      window.alert(`请填写${missing.label}`);
+      setValidationError(`请填写${missing.label}`);
       return;
     }
+    setValidationError('');
     onSave(values);
   };
 
@@ -242,11 +282,12 @@ function RecordDrawer({ mode, definition, saving, onClose, onSave }: RecordDrawe
         {mode.type === 'detail' ? (
           <div className="ea-drawer-body ea-detail-list">
             {detailRecord === null ? null : <>
+              <div><span>{definition.columns[0]?.label ?? definition.singularName}</span><strong>{detailRecord.title}</strong></div>
               <div><span>状态</span><strong><span className={`ea-status-badge is-${detailRecord.status}`}>{statusLabels[detailRecord.status]}</span></strong></div>
-              <div><span>分类</span><strong>{detailRecord.category}</strong></div>
-              <div><span>负责人 / 范围</span><strong>{detailRecord.owner}</strong></div>
+              <div><span>{definition.columns.find((column) => column.id === 'category')?.label ?? '分类'}</span><strong>{detailRecord.category}</strong></div>
+              <div><span>{definition.columns.find((column) => column.id === 'owner')?.label ?? '负责人 / 范围'}</span><strong>{detailRecord.owner}</strong></div>
               <div><span>描述</span><strong>{detailRecord.subtitle}</strong></div>
-              {detailRecord.meta.map((item, index) => <div key={`${item}-${index}`}><span>补充信息 {index + 1}</span><strong>{item}</strong></div>)}
+              {detailRecord.meta.map((item, index) => <div key={`${item}-${index}`}><span>{definition.columns.find((column) => column.id === 'meta')?.label.split(' / ')[index] ?? `补充信息 ${index + 1}`}</span><strong>{item}</strong></div>)}
               <div><span>更新时间</span><strong>{detailRecord.updatedAt}</strong></div>
             </>}
             <p className="ea-detail-note">当前数据来自本地预览适配器，用于验证交互与页面结构。</p>
@@ -254,6 +295,7 @@ function RecordDrawer({ mode, definition, saving, onClose, onSave }: RecordDrawe
         ) : (
           <form className="ea-drawer-form" onSubmit={(event) => submit(event)}>
             <div className="ea-drawer-body">
+              {validationError ? <div className="ea-message is-error" role="alert">{validationError}</div> : null}
               {definition.fields.map((field) => <FieldControl key={field.id} field={field} value={values[field.id] ?? field.defaultValue} onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))} />)}
             </div>
             <footer className="ea-drawer-footer"><button className="ea-button" type="button" onClick={onClose}>取消</button><button className="ea-button is-primary" type="submit" disabled={saving}>{saving ? '保存中…' : '保存'}</button></footer>

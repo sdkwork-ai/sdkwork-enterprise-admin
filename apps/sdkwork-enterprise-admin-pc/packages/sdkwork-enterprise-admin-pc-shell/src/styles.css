@@ -330,6 +330,13 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-command-enter { color: var(--ea-muted); }
 .ea-command-empty { padding: 40px 20px; color: var(--ea-muted); font-size: 11px; text-align: center; }
 .ea-drawer-overlay { align-items: stretch; justify-content: flex-end; padding: 0; }
+.ea-confirm-dialog { width: min(400px, calc(100% - 32px)); align-self: center; padding: 26px; border: 1px solid var(--ea-line); border-radius: 16px; background: var(--ea-surface); box-shadow: var(--ea-shadow-lg); }
+.ea-confirm-icon { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: var(--ea-error-soft); color: var(--ea-error); font-size: 18px; font-weight: 700; }
+.ea-confirm-dialog h2 { margin: 16px 0 8px; font-size: 19px; letter-spacing: -0.025em; }
+.ea-confirm-dialog p { margin: 0; color: var(--ea-text-secondary); font-size: 12px; line-height: 1.7; }
+.ea-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.ea-button.is-danger { border-color: color-mix(in srgb, var(--ea-error) 25%, var(--ea-line)); background: var(--ea-error-soft); color: var(--ea-error); }
+.ea-button.is-danger:hover { border-color: var(--ea-error); }
 .ea-drawer { display: flex; width: min(480px, 100%); flex-direction: column; background: var(--ea-surface); box-shadow: var(--ea-shadow-lg); animation: ea-drawer-in 180ms ease-out; }
 @keyframes ea-drawer-in { from { transform: translateX(30px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 .ea-drawer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px; border-bottom: 1px solid var(--ea-line); }

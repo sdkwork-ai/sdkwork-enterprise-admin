@@ -10,11 +10,20 @@ const nameField: ConsoleField = {
 const descriptionField: ConsoleField = {
   id: 'subtitle', label: '描述', type: 'textarea', placeholder: '请输入描述', defaultValue: '',
 };
+const accountEmailField: ConsoleField = {
+  id: 'email', label: '企业邮箱', type: 'email', required: true, placeholder: 'name@company.com', defaultValue: '',
+};
+const accountPositionField: ConsoleField = {
+  id: 'subtitle', label: '职位 / 部门', type: 'text', placeholder: '例如：研发效能部 · 前端工程师', defaultValue: '',
+};
 const categoryField = (options: readonly string[]): ConsoleField => ({
   id: 'category', label: '分类', type: 'select', options: options.map((value) => ({ value, label: value })), defaultValue: options[0] ?? '默认',
 });
 const ownerField: ConsoleField = {
   id: 'owner', label: '负责人 / 范围', type: 'text', required: true, placeholder: '请输入负责人或可见范围', defaultValue: '全员',
+};
+const accountRoleField: ConsoleField = {
+  ...ownerField, label: '角色', placeholder: '例如：成员、部门管理员', defaultValue: '成员',
 };
 const statusField: ConsoleField = {
   id: 'status', label: '状态', type: 'select', defaultValue: 'active',
@@ -44,7 +53,7 @@ export const consoleCollections = {
       { id: 'owner', label: '角色' }, { id: 'status', label: '状态' },
       { id: 'meta', label: '账号 / 最近登录' }, { id: 'updatedAt', label: '更新时间' },
     ],
-    fields: standardFields(['产品', '研发', '设计', '市场', '销售', '人事']),
+    fields: [nameField, accountEmailField, accountPositionField, categoryField(['产品', '研发', '设计', '市场', '销售', '人事']), accountRoleField, statusField],
   }),
   roles: defineCollection({
     id: 'roles', title: '角色管理', singularName: '角色', createLabel: '添加角色',

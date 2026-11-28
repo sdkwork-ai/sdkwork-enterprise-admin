@@ -267,7 +267,7 @@ export function createLocalConsoleService(options: LocalConsoleServiceOptions = 
         category: values.category?.trim() || '默认',
         owner: values.owner?.trim() || '全员',
         status: isRecordStatus(status) ? status : 'active',
-        meta: ['本地预览', now()],
+        meta: collectionId === 'accounts' ? [values.email?.trim() || '未设置账号', '尚未登录'] : ['本地预览', now()],
         updatedAt: now(),
       };
       writeStore({ ...store, [collectionId]: [created, ...(store[collectionId] ?? [])] });
