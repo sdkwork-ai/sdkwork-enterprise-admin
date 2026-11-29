@@ -1,0 +1,127 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setConsoleLocale, type ConsolePageId, type ConsolePort, type ConsoleSettingValue } from '@sdkwork/enterprise-admin-pc-core';
+import { ConsoleLocaleProvider } from '../src/components/ConsoleLocaleContext';
+import { SettingsPage } from '../src/components/SettingsPage';
+import { getConsoleSettingsSections } from '../src/data/settingsDefinitions';
+import { localizeResolvedConsoleNavigation } from '../src/navigation';
+
+const SETTINGS_PAGES: readonly ConsolePageId[] = [
+  'account-visibility',
+  'client-customization',
+  'client-landing',
+  'client-assistant',
+  'client-sharing',
+  'client-packaging',
+  'client-features',
+  'security',
+  'client-security',
+  'company-info',
+  'proxy',
+  'network',
+  'metering',
+];
+
+function defaultsFor(pageId: ConsolePageId, locale: 'zh-CN' | 'en-US'): Readonly<Record<string, ConsoleSettingValue>> {
+  return Object.fromEntries(
+    getConsoleSettingsSections(pageId, locale).flatMap((section) =>
+      section.fields.map((field) => [field.id, field.defaultValue] as const),
+    ),
+  );
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+function createSettingsPort(values: Readonly<Record<string, ConsoleSettingValue>>) {
+  return {
+    list: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+    readSettings: vi.fn().mockResolvedValue({ values }),
+    saveSettings: vi.fn().mockImplementation(async (next: Readonly<Record<string, ConsoleSettingValue>>) => ({
+      values: { ...values, ...next },
+    })),
+    describeCollection: vi.fn(),
+  } satisfies ConsolePort & Record<string, unknown>;
+}
+
+afterEach(() => {
+  cleanup();
+  setConsoleLocale('en-US');
+});
+
+describe('every settings-backed console page renders from the settings port', () => {
+  it.each(SETTINGS_PAGES)('%s renders localized sections and fields from live settings', async (pageId) => {
+    setConsoleLocale('en-US');
+    const values = defaultsFor(pageId, 'en-US');
+    const port = createSettingsPort(values);
+    const navigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
+    const sections = getConsoleSettingsSections(pageId, 'en-US');
+    expect(sections.length).toBeGreaterThan(0);
+
+    render(
+      <ConsoleLocaleProvider>
+        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: navigation.item.label })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { name: sections[0]!.title }).length).toBeGreaterThan(0);
+    expect(await screen.findByLabelText(new RegExp(escapeRegExp(sections[0]!.fields[0]!.label)))).toBeTruthy();
+    expect(port.readSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves an edited setting through the settings port and reports success', async () => {
+    setConsoleLocale('en-US');
+    const pageId: ConsolePageId = 'metering';
+    const values = defaultsFor(pageId, 'en-US');
+    const port = createSettingsPort(values);
+    const navigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
+    const sections = getConsoleSettingsSections(pageId, 'en-US');
+    const budgetField = sections[0]!.fields.find((field) => field.type === 'text' && /budget/i.test(field.id));
+    expect(budgetField).toBeDefined();
+
+    render(
+      <ConsoleLocaleProvider>
+        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+
+    const input = await screen.findByLabelText(new RegExp(escapeRegExp(budgetField!.label)));
+    fireEvent.change(input, { target: { value: '42' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(port.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ [budgetField!.id]: '42' })));
+  });
+
+  it('translates every settings page without refetching the settings', async () => {
+    setConsoleLocale('en-US');
+    const pageId: ConsolePageId = 'company-info';
+    const values = defaultsFor(pageId, 'en-US');
+    const port = createSettingsPort(values);
+    const enNavigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
+    const enSections = getConsoleSettingsSections(pageId, 'en-US');
+    const view = render(
+      <ConsoleLocaleProvider>
+        <SettingsPage title={enNavigation.item.label} description={enNavigation.item.description} sections={enSections} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+    await screen.findByRole('heading', { name: enNavigation.item.label });
+    const reads = port.readSettings.mock.calls.length;
+
+    setConsoleLocale('zh-CN');
+    const zhNavigation = localizeResolvedConsoleNavigation(pageId, 'zh-CN');
+    const zhSections = getConsoleSettingsSections(pageId, 'zh-CN');
+    view.rerender(
+      <ConsoleLocaleProvider>
+        <SettingsPage title={zhNavigation.item.label} description={zhNavigation.item.description} sections={zhSections} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: zhNavigation.item.label })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { name: zhSections[0]!.title }).length).toBeGreaterThan(0);
+    expect(port.readSettings).toHaveBeenCalledTimes(reads);
+  });
+});

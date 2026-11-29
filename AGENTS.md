@@ -21,7 +21,7 @@ This repository owns the `enterprise-admin` application in the `enterprise` doma
 - When a console capability has no matching API, locate the owning independent module first. Complete or repair that module's API contract, backend implementation, and tests, then regenerate its SDK and integrate the generated package here.
 - If no owning module can be identified, or multiple modules have conflicting ownership, STOP and wait for human confirmation. Do not invent a local backend or broaden an unrelated module's contract.
 - Console code MUST NOT use raw HTTP, construct authentication headers manually, fork backend DTOs, hide missing SDK capabilities behind mocks, or silently fall back to local persistence.
-- Existing `crates/` scaffolding and any legacy `apis/` or `sdks/` application-owned backend artifacts are migration debt, not permission to add backend behavior. They MUST NOT be extended; ownership and removal require explicit review.
+- This repository owns no application HTTP API contracts and no application backend SDK: the legacy `apis/` authority and `sdks/` generated backend SDK family were removed on 2026-11-29 with human approval and MUST NOT be recreated. The only remaining Rust artifact is the `API_ASSEMBLY_SPEC.md`-mandated inert `crates/sdkwork-api-enterprise-admin-assembly` declaring `apiMode: none` with no route crates — a no-API declaration, not a backend implementation. Keep that assembly empty and keep `pnpm api:assembly:validate` green.
 
 ## Page And Feature SDK Integration Standard
 
@@ -59,9 +59,7 @@ operation map. Update it in the same change as any page, data source, or SDK wir
 - `apps/sdkwork-enterprise-admin-pc/config/components/` — per-component runtime configuration. Change settings here, not in generated registries.
 - `docs/` — Canon PRD, technical architecture, and `docs/components/` integration records.
 - `apps/` — application surfaces. Each child is one architecture root.
-- `apis/` — legacy application-owned API migration debt; do not add contracts here.
-- `sdks/` — legacy application-owned backend SDK migration debt; consume independent module SDKs instead.
-- `crates/` — inert legacy assembly scaffold; this frontend-only application must not add backend code here.
+- `crates/` — the spec-mandated inert `apiMode: none` API assembly declaration only; it must stay route-free. Application-owned `apis/` and `sdks/` trees are removed and must not be recreated.
 - `etc/` — source-controlled deployment and runtime profiles.
 - `scripts/` — thin command entrypoints.
 - `tools/` — reusable developer and operator tooling.

@@ -34,7 +34,7 @@ apps/sdkwork-enterprise-admin-mini-program/
   types/                       native platform declarations
 ```
 
-`project.config.json` sets `miniprogramRoot` to `src/`. A browser `public/` directory is not part of this native architecture. Generated SDK clients remain workspace dependencies under `sdks/`; this root does not hand-author or edit a generated SDK tree.
+`project.config.json` sets `miniprogramRoot` to `src/`. A browser `public/` directory is not part of this native architecture. Generated SDK clients are workspace dependencies resolved from the owning modules' `sdks/` trees; this root does not hand-author or edit a generated SDK tree.
 
 ## Package Boundaries
 

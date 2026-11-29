@@ -87,7 +87,7 @@ The auth/session composition additionally consumes `@sdkwork/iam-app-sdk` (canon
 - `apps/sdkwork-enterprise-admin-<surface>/src/` — bootstrap, providers, routing, runtime configuration reading, and dependency construction only.
 - `apps/sdkwork-enterprise-admin-<surface>/packages/` — `*-core` contracts, `*-shell` layout/pages, and `*-admin-<capability>` business packages.
 - `config/components/` — per-component runtime configuration consumed by the composition root.
-- `apis/`, `crates/`, `sdks/` — legacy application-owned backend migration debt. This frontend-only application does not extend them and owns no API or backend code.
+- `crates/` — only the `API_ASSEMBLY_SPEC.md`-mandated inert `apiMode: none` assembly declaration (no route crates). There are no application-owned `apis/` or `sdks/` trees; this frontend-only application consumes the owning modules' generated SDKs.
 - `etc/` — deployment/runtime profiles; `.env.<deployment-profile>.<environment>` files are materialized runtime values, not authored configuration.
 - `docs/` — Canon documentation and review evidence.
 - `specs/` — repository, application, and package machine contracts.

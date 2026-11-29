@@ -27,9 +27,7 @@
         "replacementCode": null
       }
     ],
-    "openapiAuthorities": [
-      "apis/backend-api/enterprise/sdkwork-enterprise-admin-backend-api.openapi.yaml"
-    ]
+    "openapiAuthorities": []
   },
   "roles": {
     "domainStandardRoles": [],
@@ -52,5 +50,9 @@
     "requiresModules": [
       "iam-kernel"
     ]
+  },
+  "metadata": {
+    "status": "retired",
+    "note": "Frontend-only application: this module manifest owns no API authority. Enterprise settings permissions and their OpenAPI authority are owned by sdkwork-settings."
   }
 }

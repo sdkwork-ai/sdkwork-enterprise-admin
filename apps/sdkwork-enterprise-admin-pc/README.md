@@ -74,7 +74,7 @@ pnpm test
 - UI never constructs SDK clients, raw HTTP requests, or manual auth headers.
 - Drive uploads must delegate to the injected Drive app SDK uploader.
 - Do not add a second SDK inventory outside the composition root.
-- Generated SDK output stays under `sdks/`; never hand-edit it.
+- Generated SDK output is owned by the independent modules; consume it through package entrypoints and never hand-edit it.
 - Keep package and surface `specs/component.spec.json` files aligned with public exports, ports, and runtime entrypoints.
 
 See `../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md` and `../../../sdkwork-specs/APP_PC_REACT_UI_SPEC.md`.

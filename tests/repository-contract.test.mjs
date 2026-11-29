@@ -142,9 +142,15 @@ test('repository remains a frontend-only application without backend authority',
   const assembly = readJson('crates/sdkwork-api-enterprise-admin-assembly/assembly-manifest.json');
   assert.equal(assembly.apiMode, 'none');
   assert.deepEqual(assembly.routeCrates, []);
+  for (const retired of ['apis', 'sdks']) {
+    assert.equal(fs.existsSync(path.join(ROOT, retired)), false, `${retired}: application-owned API/SDK tree must not exist`);
+  }
   assert.match(readText('AGENTS.md'), /^## Frontend-Only Application Boundary$/mu);
   assert.match(readText('AGENTS.md'), /MUST NOT implement or host Rust backends, databases, server routes/u);
   assert.match(readText('apps/sdkwork-enterprise-admin-pc/AGENTS.md'), /^## Frontend-Only And SDK Consumer Boundary$/mu);
+  const scripts = readJson('package.json').scripts;
+  assert.equal(typeof scripts['api:assembly:materialize'], 'string');
+  assert.equal(typeof scripts['api:assembly:validate'], 'string');
 });
 
 test('HTTP SDK dependencies declare executable remote surfaces', () => {
