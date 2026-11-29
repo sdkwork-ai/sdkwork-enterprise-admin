@@ -63,6 +63,19 @@ export SDKWORK_TENANT_ID=100001
 export SDKWORK_ORGANIZATION_ID=0
 ```
 
+On PowerShell, load the same assignments with:
+
+```powershell
+Get-Content .run/registration.env | ForEach-Object {
+  if ($_ -match '^([A-Z0-9_]+)=(.*)$') { Set-Item "Env:$($matches[1])" $matches[2] }
+}
+$env:SDKWORK_TENANT_ID = '100001'
+$env:SDKWORK_ORGANIZATION_ID = '0'
+```
+
+The registration loop below runs in Git Bash; translate it to a PowerShell `foreach` loop
+unchanged when working from PowerShell.
+
 ## 3. Register Every Lifecycle
 
 Run both deployment profiles for every lifecycle. The second lifecycle run reuses the same deploy
