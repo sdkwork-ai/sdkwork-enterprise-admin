@@ -139,6 +139,10 @@ export default defineConfig(({ command, mode }) => {
         // Test runners create short-lived `<file>.tmpdir` trees under package
         // tests; watching them can emit EBUSY on Windows and kill the dev
         // server mid-session. They are never application modules.
+        // Polling avoids native fs.watch EBUSY while another process (test,
+        // typecheck, or a concurrent editor) holds a source file.
+        usePolling: true,
+        interval: 500,
         ignored: ['**/*.tmpdir/**', '**/coverage/**', '**/dist/**'],
       },
       ...(devProxy === undefined ? {} : { proxy: devProxy }),
