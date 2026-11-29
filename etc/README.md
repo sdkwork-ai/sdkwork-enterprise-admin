@@ -10,30 +10,43 @@ The scaffold initializes client surfaces only. Source layers live under `etc/top
 
 `cloud.production` keeps deployed API values domain-only and additionally declares the loopback bind, PC renderer port, and explicit `https://api.birdcoder.com` fan-out target used by `pnpm prod`. These local development values do not change production build or deployment identity. See [Browser access contract](../docs/browser-access-contract.md).
 
-Follow `../sdkwork-specs/SOURCE_CONFIG_SPEC.md`, `../sdkwork-specs/CONFIG_SPEC.md`, `../sdkwork-specs/ENVIRONMENT_SPEC.md`, and `../sdkwork-specs/DEPLOYMENT_SPEC.md`.
+## OEM Deployment Bindings
 
-## Application Access Token Initialization
+The repository is OEM-extensible. Each customer is one binding:
 
-The ten client profiles carry a materialized public application access token. The token's
-`app_id`/`aud` is the deploy application anchor recorded in the authored override layers
-(`etc/topology/overrides/<profile>.<environment>.env`); it is never hand-written and is not a
-secret. The current anchors are:
+```text
+etc/oem/oem.catalog.json          catalog and default key
+etc/oem/<key>/oem.json            brand, API/Deploy/IAM origins, tenant, cluster/database profile, surface anchors
+```
 
-| Surface | Anchor record |
+The selected binding is chosen by `--oem <key>`, then `SDKWORK_OEM`, then the catalog default. A
+binding supplies that customer's public API origin, Deploy/IAM servers, tenant/organization, domain
+pattern, and one deploy-application anchor per client surface. The topology materializer composes it
+as the highest-precedence source layer and records `SDKWORK_OEM` plus the binding digest in every
+resolved profile. The canonical profile ids and file names never gain an OEM segment.
+
+`etc/oem/sdkwork/oem.json` is the current SDKWork binding. Its anchors are:
+
+| Surface | Binding record |
 | --- | --- |
-| `sdkwork-enterprise-admin-pc` | `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_PC` |
-| `sdkwork-enterprise-admin-h5` | `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_H5` |
-| `sdkwork-enterprise-admin-mini-program` | `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_MINI_PROGRAM` |
-| `sdkwork-enterprise-admin-flutter-mobile` | `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_FLUTTER_MOBILE` |
+| repository/PC | `repository.deployApplicationId` and `surfaces.sdkwork-enterprise-admin-pc` |
+| `sdkwork-enterprise-admin-h5` | `surfaces.sdkwork-enterprise-admin-h5` |
+| `sdkwork-enterprise-admin-mini-program` | `surfaces.sdkwork-enterprise-admin-mini-program` |
+| `sdkwork-enterprise-admin-flutter-mobile` | `surfaces.sdkwork-enterprise-admin-flutter-mobile` |
 
-The repository-root manifest is the PC surface, so the registrar records its anchor under the
-repository-level `SDKWORK_DEPLOY_APPLICATION_ID`; the PC surface additionally carries the
-surface-scoped record above so the materializer resolves it without a process-environment anchor.
+The repository-root manifest is the PC surface, so its binding anchor is recorded under
+`repository` and the PC surface consumes that same deploy application. The materializer emits both
+the repository-level and PC-scoped anchor variables; no shared override file carries an OEM anchor.
 
-Initialization, rotation, and verification follow
+A new customer is one `etc/oem/<key>/oem.json` plus registration and materialization for that
+binding. Follow `../sdkwork-specs/OEM_DEPLOYMENT_SPEC.md` §10 and
 [Application Access Token Initialization](../docs/runbooks/access-token-initialization.md).
 Registration evidence is recorded in
 [REVIEW-20261129-enterprise-admin-app-registration](../docs/engineering/reviews/REVIEW-20261129-enterprise-admin-app-registration.md).
+
+Follow `../sdkwork-specs/SOURCE_CONFIG_SPEC.md`, `../sdkwork-specs/CONFIG_SPEC.md`,
+`../sdkwork-specs/ENVIRONMENT_SPEC.md`, `../sdkwork-specs/DEPLOYMENT_SPEC.md`, and
+`../sdkwork-specs/OEM_DEPLOYMENT_SPEC.md`.
 
 ## Rules
 
@@ -41,3 +54,7 @@ Registration evidence is recorded in
   the only token material that may be committed.
 - Keep environment values out of `agent.app.config.json`.
 - Use profile ids `<deployment-profile>.<environment>` with `standalone|cloud` and `development|test|staging|demo|production`.
+- OEM-owned keys (`SDKWORK_OEM*`, brand, cluster, and `SDKWORK_DEPLOY_APPLICATION_*` anchors) belong
+  to the selected `etc/oem/<key>/oem.json`, never to a shared topology override.
+- Exactly one OEM binding is materialized per build; archive or package that artifact before
+  selecting another binding.

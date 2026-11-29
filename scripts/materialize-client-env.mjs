@@ -9,12 +9,22 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tools = path.resolve(root, '../sdkwork-specs/tools');
 
 const check = process.argv.includes('--check');
-const toolsToRun = check
-  ? ['materialize-topology-env.mjs', 'check-app-access-token-env.mjs']
-  : ['materialize-topology-env.mjs', 'materialize-client-env.mjs'];
-for (const tool of toolsToRun) {
-  const args = [path.join(tools, tool), '--root', '.'];
-  if (check && tool === 'materialize-topology-env.mjs') args.push('--check');
+const steps = check
+  ? [
+      ['materialize-topology-env.mjs', '--check'],
+      ['materialize-client-env.mjs', '--check'],
+      ['check-oem-binding-standard.mjs'],
+      ['check-app-access-token-env.mjs'],
+    ]
+  : [
+      ['materialize-topology-env.mjs'],
+      ['materialize-client-env.mjs'],
+      ['check-oem-binding-standard.mjs'],
+      ['check-app-access-token-env.mjs'],
+    ];
+
+for (const [tool, ...toolArgs] of steps) {
+  const args = [path.join(tools, tool), '--root', '.', ...toolArgs];
   const result = spawnSync(process.execPath, args, {
     cwd: root,
     stdio: 'inherit',

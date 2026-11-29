@@ -597,7 +597,10 @@ test('root dispatcher generates Flutter inputs and respects architecture filters
 
 test('client environment checks do not fabricate deployment identity', () => {
   const wrapper = readText('scripts/materialize-client-env.mjs');
-  assert.match(wrapper, /\['materialize-topology-env\.mjs', 'check-app-access-token-env\.mjs'\]/u);
+  assert.match(wrapper, /\['materialize-topology-env\.mjs', '--check'\]/u);
+  assert.match(wrapper, /\['materialize-client-env\.mjs', '--check'\]/u);
+  assert.match(wrapper, /'check-oem-binding-standard\.mjs'/u);
+  assert.match(wrapper, /'check-app-access-token-env\.mjs'/u);
   assert.doesNotMatch(wrapper, /__SDKWORK_DEPLOY_APPLICATION_ID__/u);
   assert.doesNotMatch(wrapper, /process\.env\.SDKWORK_DEPLOY_APPLICATION_ID/u);
 });

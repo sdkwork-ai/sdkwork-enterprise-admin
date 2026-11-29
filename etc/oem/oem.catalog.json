@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.oem.catalog",
+  "default": "sdkwork",
+  "oems": {
+    "sdkwork": {
+      "label": "SDKWork",
+      "binding": "sdkwork/oem.json"
+    }
+  }
+}

@@ -74,6 +74,7 @@
     "typecheck": "node scripts/sdkwork-command.mjs typecheck",
     "format:dart": "node scripts/format-dart.mjs",
     "check:client-env": "node scripts/materialize-client-env.mjs --check",
+    "check:oem-binding": "node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root .",
     "check:browser-build-scripts": "node ../sdkwork-specs/tools/check-browser-build-scripts.mjs --root .",
     "check:topology-profiles": "node ../sdkwork-specs/tools/check-topology-deployment-profiles.mjs --root .",
     "check:flutter-tls": "node scripts/check-flutter-tls.mjs",
