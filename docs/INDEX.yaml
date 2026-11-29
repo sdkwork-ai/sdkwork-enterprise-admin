@@ -15,6 +15,16 @@ entries:
     layer: work
     audience: [product, engineering]
     status: ready
+  - id: REVIEW-20261129-enterprise-admin-app-registration
+    path: docs/engineering/reviews/REVIEW-20261129-enterprise-admin-app-registration.md
+    layer: work
+    audience: [engineering, operations]
+    status: ready
+  - id: RUNBOOK-enterprise-admin-access-token-initialization
+    path: docs/runbooks/access-token-initialization.md
+    layer: work
+    audience: [engineering, operations]
+    status: ready
 domains:
   - name: enterprise
     path: docs/domains/enterprise/

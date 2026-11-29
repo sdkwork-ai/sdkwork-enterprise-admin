@@ -12,8 +12,32 @@ The scaffold initializes client surfaces only. Source layers live under `etc/top
 
 Follow `../sdkwork-specs/SOURCE_CONFIG_SPEC.md`, `../sdkwork-specs/CONFIG_SPEC.md`, `../sdkwork-specs/ENVIRONMENT_SPEC.md`, and `../sdkwork-specs/DEPLOYMENT_SPEC.md`.
 
+## Application Access Token Initialization
+
+The ten client profiles carry a materialized public application access token. The token's
+`app_id`/`aud` is the deploy application anchor recorded in the authored override layers
+(`etc/topology/overrides/<profile>.<environment>.env`); it is never hand-written and is not a
+secret. The current anchors are:
+
+| Surface | Anchor record |
+| --- | --- |
+| `sdkwork-enterprise-admin-pc` | `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_PC` |
+| `sdkwork-enterprise-admin-h5` | `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_H5` |
+| `sdkwork-enterprise-admin-mini-program` | `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_MINI_PROGRAM` |
+| `sdkwork-enterprise-admin-flutter-mobile` | `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_FLUTTER_MOBILE` |
+
+The repository-root manifest is the PC surface, so the registrar records its anchor under the
+repository-level `SDKWORK_DEPLOY_APPLICATION_ID`; the PC surface additionally carries the
+surface-scoped record above so the materializer resolves it without a process-environment anchor.
+
+Initialization, rotation, and verification follow
+[Application Access Token Initialization](../docs/runbooks/access-token-initialization.md).
+Registration evidence is recorded in
+[REVIEW-20261129-enterprise-admin-app-registration](../docs/engineering/reviews/REVIEW-20261129-enterprise-admin-app-registration.md).
+
 ## Rules
 
-- Never commit secrets. Commit secret-file references only.
+- Never commit secrets. Commit secret-file references only. The public application access token is
+  the only token material that may be committed.
 - Keep environment values out of `agent.app.config.json`.
 - Use profile ids `<deployment-profile>.<environment>` with `standalone|cloud` and `development|test|staging|demo|production`.

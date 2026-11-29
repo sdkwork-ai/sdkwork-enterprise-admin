@@ -15,7 +15,11 @@
       "containerImage": "sdkwork/enterprise-admin"
     }
   },
-  "backend": {},
+  "backend": {
+    "accessTokenPermissionScope": [
+      "iam:self"
+    ]
+  },
   "runtime": {
     "family": "web",
     "framework": "react",

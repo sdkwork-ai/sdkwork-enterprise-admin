@@ -8,6 +8,8 @@ Canon documentation for `sdkwork-enterprise-admin`.
 - [Technical architecture](architecture/tech/TECH_ARCHITECTURE.md)
 - [Component integration](components/README.md)
 - [Page → Owning Module → SDK matrix](engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md)
+- [Application registration and access token review](engineering/reviews/REVIEW-20261129-enterprise-admin-app-registration.md)
+- [Application access token initialization](runbooks/access-token-initialization.md)
 - [Browser access contract](browser-access-contract.md)
 - [Documentation index](INDEX.yaml)
 

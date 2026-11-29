@@ -55,6 +55,8 @@ DerivedData/
 .env
 .env.local
 .env.*.local
+# Private registration/session artifacts (tokens, operator bootstrap reports)
+.run/
 *.pem
 *.key
 *.p12

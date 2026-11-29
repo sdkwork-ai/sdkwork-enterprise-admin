@@ -16,8 +16,8 @@
 
 启动前准备：
 
-1. 从私有来源取得已供应的 production public application access token，默认写入用户私有目录 `~/.sdkwork/enterprise-admin/credentials/cloud.production.json`；也可以通过进程环境变量 `SDKWORK_ACCESS_TOKEN` 提供。浏览器 credential-entry 不能使用 signed operator token 或本地 fixture token。
-2. 通过 `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_PC` 或 `SDKWORK_DEPLOY_APPLICATION_ID` 提供真实部署应用锚点。仓库中的 `__SDKWORK_DEPLOY_APPLICATION_ID__` 占位值不能用于启动。
+1. `cloud.production` 的 public application access token 已经由 `materialize-client-env.mjs` 物化到 `apps/sdkwork-enterprise-admin-pc/.env.cloud.production`。`pnpm prod` 从用户私有目录 `~/.sdkwork/enterprise-admin/credentials/cloud.production.json` 读取该 token；也可以直接通过进程环境变量 `SDKWORK_ACCESS_TOKEN` 提供。浏览器 credential-entry 不能使用 signed operator token 或本地 fixture token。
+2. production 部署应用锚点记录在 `etc/topology/overrides/cloud.production.env`，PC surface 使用 `SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_PC`（等同仓库级 `SDKWORK_DEPLOY_APPLICATION_ID`）。私有 bundle 中的 `appId` 与 token claim 必须一致；进程环境变量优先。仓库中的 `__SDKWORK_DEPLOY_APPLICATION_ID__` 占位值仍然不能用于启动。
 3. 执行 `pnpm prod`，打开 `http://127.0.0.1:4173`，使用正常 IAM 登录流程访问需要用户身份的 API。
 
 启动器通过 canonical IAM lifecycle resolver 解析私有凭据，并校验 production public application token 和应用锚点；它不会注册应用、供应新凭据或生成 fixture token。随后启动器请求 `https://api.birdcoder.com/healthz`。凭据缺失、占位应用锚点、token 类型或档案不匹配、健康检查失败或网络不可达都会终止启动，不会回退到本机 API。
