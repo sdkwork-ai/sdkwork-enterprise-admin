@@ -45,7 +45,7 @@ unavailable state).
 | 8 | `playbooks` | Reusable workflow templates | VOID | none identified | — | — |
 | 9 | `skills` | Enterprise skill packages | SDK | `sdkwork-skills` | `@sdkwork/skills-backend-sdk` | `skillPackages.list/retrieve/update/delete`, `skillPackages.artifacts.list`, `skillCategories.list` |
 | 10 | `suites` | Capability suites | VOID | none identified | — | — |
-| 11 | `experts` | Expert catalog (read-only market) | SDK | `sdkwork-agents` | `@sdkwork/agents-app-sdk` (read-only) | `experts.list/retrieve`, `experts.divisions.list`, `expertTeams.*`, `expertPersonas.list` |
+| 11 | `experts` | Expert catalog (read-only market) | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` (read-only) | `agents.experts.list/retrieve`, `agents.experts.divisions.list`, `agents.expertTeams.list/retrieve`, `agents.expertPersonas.list`, `agents.expertCollections.list` |
 | 12 | `instructions` | Custom instructions / prompt templates | SDK | `sdkwork-prompts` | `@sdkwork/prompts-backend-sdk` | `prompts.admin.definitions.list/create`, `prompts.admin.versions.list/create/publish`, `prompts.admin.bindings.list` |
 | 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `mcpAdmin.listConnectors/upsertConnector/deleteConnector`, `mcpAdmin.listCategories` |
 | 14 | `buddy-apps` | Partner ("Buddy") application visibility | VOID | none identified (no `buddy` entity in any API authority) | — | — |
@@ -144,7 +144,7 @@ integration-unavailable state.
 | `playbooks` | NO-OWNER | zero `playbook` operations in any workspace API authority |
 | `skills` | LIVE | `AdminSkillsPage` over `@sdkwork/skills-backend-sdk` (list/search/status/delete/artifacts) |
 | `suites` | NO-OWNER | zero `suite` operations in any workspace API authority |
-| `experts` | PLACEHOLDER | blocked: expert catalog exists only on the agents app-api; BACKEND_UI_SPEC §6 forbids app-api use in backend-admin, so a backend-admin catalog read operation is required in `sdkwork-agents` |
+| `experts` | READ-ONLY | `AdminExpertsPage` over the backend-admin expert catalog (`client.ai.agents.experts/expertTeams/expertPersonas`) added by the approved owning-module repair |
 | `instructions` | LIVE | `AdminInstructionsPage` over `@sdkwork/prompts-backend-sdk` definitions/versions/bindings |
 | `connectors` | LIVE | `AdminConnectorsPage` over `@sdkwork/mcp-backend-sdk` mcpAdmin servers/connectors/categories |
 | `buddy-apps` | NO-OWNER | no `buddy` entity in any API authority |
@@ -192,7 +192,7 @@ integration-unavailable state.
 | Module | Gap | Console impact |
 | --- | --- | --- |
 | `sdkwork-agents` | department attribution on usage facts | organization usage grouping reports an honest single `unattributed` bucket; departments are IAM-owned |
-| `sdkwork-agents` | backend-admin expert catalog read | `experts` page blocked |
+
 | `sdkwork-mcp` | no `mcpAdmin.listTools` collection read | connector detail shows an honest unavailable note for tool lists |
 | `sdkwork-log` | no status-class aggregate filter | observability status-class filter narrows the current page only |
 | `sdkwork-models` | create rejects `rerank`/`moderation` types | create dialog offers the five supported creatable types |

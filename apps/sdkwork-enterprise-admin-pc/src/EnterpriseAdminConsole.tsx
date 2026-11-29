@@ -5,6 +5,7 @@ import { AgentEditorPage } from '@sdkwork/enterprise-admin-pc-admin-agents/edito
 import { ConversationLogsPage } from '@sdkwork/enterprise-admin-pc-admin-agents/conversation-logs';
 import { AdminClientDownloadsPage } from '@sdkwork/enterprise-admin-pc-admin-appstore/page';
 import { AdminConnectorsPage } from '@sdkwork/enterprise-admin-pc-admin-connectors/page';
+import { AdminExpertsPage } from '@sdkwork/enterprise-admin-pc-admin-experts/page';
 import { OpenPlatformPage } from '@sdkwork/enterprise-admin-pc-admin-iam/open-platform';
 import { OrdersPage } from '@sdkwork/enterprise-admin-pc-admin-iam/orders';
 import { SubscriptionPage } from '@sdkwork/enterprise-admin-pc-admin-iam/subscription';
@@ -91,6 +92,7 @@ export default function EnterpriseAdminConsole({
   const overviewService = composition.overviewService;
   const clientDownloadsService = composition.clientDownloadsService;
   const usageService = composition.usageService;
+  const expertsService = composition.expertsService;
   const iamCommerceService = composition.iamCommerceService;
 
   return (
@@ -159,6 +161,9 @@ export default function EnterpriseAdminConsole({
           orders: ({ locale: pageLocale }) => <OrdersPage service={iamCommerceService} locale={pageLocale} />,
           subscription: ({ locale: pageLocale }) => <SubscriptionPage service={iamCommerceService} locale={pageLocale} />,
           'open-platform': ({ locale: pageLocale }) => <OpenPlatformPage service={iamCommerceService} locale={pageLocale} />,
+        }),
+        ...(expertsService === null ? {} : {
+          experts: ({ locale: pageLocale }) => <AdminExpertsPage service={expertsService} locale={pageLocale} />,
         }),
         ...(usageService === null ? {} : {
           'member-usage': ({ locale: pageLocale }) => <AdminUsagePage service={usageService} locale={pageLocale} />,

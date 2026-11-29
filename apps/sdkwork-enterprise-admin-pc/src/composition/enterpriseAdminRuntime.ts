@@ -14,6 +14,10 @@ import {
   type EnterpriseAdminConnectorsService,
 } from '@sdkwork/enterprise-admin-pc-admin-connectors';
 import {
+  createEnterpriseAdminExpertsService,
+  type EnterpriseAdminExpertsService,
+} from '@sdkwork/enterprise-admin-pc-admin-experts';
+import {
   createEnterpriseAdminModelsService,
   type EnterpriseAdminModelsService,
 } from '@sdkwork/enterprise-admin-pc-admin-models';
@@ -78,6 +82,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly overviewService: EnterpriseAdminOverviewService | null;
   readonly clientDownloadsService: EnterpriseAdminClientDownloadsService | null;
   readonly usageService: EnterpriseAdminUsageService | null;
+  readonly expertsService: EnterpriseAdminExpertsService | null;
 }
 
 export function createEnterpriseAdminConsoleComposition({
@@ -153,6 +158,13 @@ export function createEnterpriseAdminConsoleComposition({
         marketChannels: appstoreBackendClient.market.appstore.marketChannels,
       });
   const usageService = agentsBackendClient === null ? null : createAgentsUsageService(agentsBackendClient);
+  const expertsService = agentsBackendClient === null
+    ? null
+    : createEnterpriseAdminExpertsService({
+        experts: agentsBackendClient.ai.agents.experts,
+        expertTeams: agentsBackendClient.ai.agents.expertTeams,
+        expertPersonas: agentsBackendClient.ai.agents.expertPersonas,
+      });
   const unavailableConsolePort = createUnavailableConsolePort();
   const iamService = iamBackendClient === null
     ? createUnavailableIamService()
@@ -212,6 +224,7 @@ export function createEnterpriseAdminConsoleComposition({
     overviewService,
     clientDownloadsService,
     usageService,
+    expertsService,
   };
 }
 

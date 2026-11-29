@@ -56,6 +56,7 @@
     "@sdkwork/enterprise-admin-pc-admin-agents": "workspace:*",
     "@sdkwork/enterprise-admin-pc-admin-appstore": "workspace:*",
     "@sdkwork/enterprise-admin-pc-admin-connectors": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-admin-experts": "workspace:*",
     "@sdkwork/enterprise-admin-pc-admin-models": "workspace:*",
     "@sdkwork/enterprise-admin-pc-admin-skills": "workspace:*",
     "@sdkwork/enterprise-admin-pc-admin-prompts": "workspace:*",

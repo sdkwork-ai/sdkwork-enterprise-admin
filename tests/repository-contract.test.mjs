@@ -63,6 +63,7 @@ const TYPESCRIPT_PACKAGES = [
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-models', '@sdkwork/enterprise-admin-pc-admin-models', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-skills', '@sdkwork/enterprise-admin-pc-admin-skills', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-connectors', '@sdkwork/enterprise-admin-pc-admin-connectors', 'pc-react'],
+  ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-experts', '@sdkwork/enterprise-admin-pc-admin-experts', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-prompts', '@sdkwork/enterprise-admin-pc-admin-prompts', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-observability', '@sdkwork/enterprise-admin-pc-admin-observability', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-overview', '@sdkwork/enterprise-admin-pc-admin-overview', 'pc-react'],
