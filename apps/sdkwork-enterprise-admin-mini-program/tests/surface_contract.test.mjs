@@ -226,8 +226,11 @@ test("deployment descriptor and all ten native runtime profiles have matching se
   const expectedKeys = [
     "SDKWORK_ACCESS_TOKEN",
     "SDKWORK_API_BASE_URL",
+    "SDKWORK_BRAND_NAME",
+    "SDKWORK_DEPLOY_APPLICATION_ID",
     "SDKWORK_DEPLOYMENT_PROFILE",
     "SDKWORK_ENVIRONMENT",
+    "SDKWORK_OEM",
     "SDKWORK_PROFILE_ID",
     "SDKWORK_RUNTIME_TARGET",
     "SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL",
@@ -258,6 +261,12 @@ test("deployment descriptor and all ten native runtime profiles have matching se
     assert.equal(profile.SDKWORK_ENVIRONMENT, environment);
     assert.equal(profile.SDKWORK_PROFILE_ID, profileId);
     assert.equal(profile.SDKWORK_RUNTIME_TARGET, "mini-program");
+    assert.equal(profile.SDKWORK_OEM, "sdkwork");
+    assert.equal(profile.SDKWORK_BRAND_NAME, "SDKWork");
+    const tokenPayload = JSON.parse(
+      Buffer.from(String(profile.SDKWORK_ACCESS_TOKEN).split(".")[1], "base64url").toString("utf8"),
+    );
+    assert.equal(profile.SDKWORK_DEPLOY_APPLICATION_ID, tokenPayload.app_id);
     assert.equal(profile.SDKWORK_ENTERPRISE_ADMIN_DEPLOYMENT_PROFILE, deploymentProfile);
     assert.equal(profile.SDKWORK_ENTERPRISE_ADMIN_ENVIRONMENT, environment);
     assert.equal(profile.SDKWORK_ENTERPRISE_ADMIN_PROFILE_ID, profileId);

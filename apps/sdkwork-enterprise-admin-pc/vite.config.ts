@@ -49,7 +49,7 @@ function readBrowserBackendRuntimeSource(profileId: string): string {
 export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), ['SDKWORK_', 'VITE_']), ...process.env };
   const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, env);
-  const deploymentApplicationId = env.SDKWORK_DEPLOY_APPLICATION_ID?.trim();
+  const deploymentApplicationId = (env.VITE_SDKWORK_DEPLOY_APPLICATION_ID ?? env.SDKWORK_DEPLOY_APPLICATION_ID)?.trim();
   const productionDev = command === 'serve'
     && deploymentProfile === 'cloud'
     && environment === 'production';

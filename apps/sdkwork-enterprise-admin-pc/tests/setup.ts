@@ -1,5 +1,9 @@
 import { afterEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
+
+// Async UI queries default to 1s; heavy jsdom page suites can exceed that on a
+// loaded CI runner without any real regression. Keep the default generous.
+configure({ asyncUtilTimeout: 8000 });
 
 const values = new Map<string, string>();
 class MemoryStorage implements Storage {

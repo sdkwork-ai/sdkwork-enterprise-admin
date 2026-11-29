@@ -25,6 +25,13 @@
         "VITE_SDKWORK_ENTERPRISE_ADMIN"
       ],
       "bindings": {
+        "VITE_SDKWORK_DEPLOY_APPLICATION_ID": {
+          "sources": [
+            "SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_PC",
+            "SDKWORK_DEPLOY_APPLICATION_ID"
+          ],
+          "required": true
+        },
         "VITE_SDKWORK_API_BASE_URL": {
           "sources": [
             "VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
@@ -45,6 +52,7 @@
         }
       },
       "requiredOutputKeys": [
+        "VITE_SDKWORK_DEPLOY_APPLICATION_ID",
         "VITE_SDKWORK_API_BASE_URL",
         "VITE_SDKWORK_BACKEND_API_BASE_URL",
         "VITE_SDKWORK_ENVIRONMENT",
@@ -70,6 +78,13 @@
         "VITE_SDKWORK_ENTERPRISE_ADMIN"
       ],
       "bindings": {
+        "VITE_SDKWORK_DEPLOY_APPLICATION_ID": {
+          "sources": [
+            "SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_H5",
+            "SDKWORK_DEPLOY_APPLICATION_ID"
+          ],
+          "required": true
+        },
         "VITE_SDKWORK_API_BASE_URL": {
           "sources": [
             "VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
@@ -80,6 +95,7 @@
         }
       },
       "requiredOutputKeys": [
+        "VITE_SDKWORK_DEPLOY_APPLICATION_ID",
         "VITE_SDKWORK_API_BASE_URL",
         "VITE_SDKWORK_ENVIRONMENT",
         "VITE_SDKWORK_DEPLOYMENT_PROFILE",
@@ -104,6 +120,13 @@
         "SDKWORK_ENTERPRISE_ADMIN"
       ],
       "bindings": {
+        "SDKWORK_DEPLOY_APPLICATION_ID": {
+          "sources": [
+            "SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_MINI_PROGRAM",
+            "SDKWORK_DEPLOY_APPLICATION_ID"
+          ],
+          "required": true
+        },
         "SDKWORK_API_BASE_URL": {
           "sources": [
             "SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
@@ -122,6 +145,7 @@
         }
       },
       "requiredOutputKeys": [
+        "SDKWORK_DEPLOY_APPLICATION_ID",
         "SDKWORK_API_BASE_URL",
         "SDKWORK_ENVIRONMENT",
         "SDKWORK_DEPLOYMENT_PROFILE",
@@ -146,6 +170,13 @@
         "SDKWORK_ENTERPRISE_ADMIN"
       ],
       "bindings": {
+        "SDKWORK_DEPLOY_APPLICATION_ID": {
+          "sources": [
+            "SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_ENTERPRISE_ADMIN_FLUTTER_MOBILE",
+            "SDKWORK_DEPLOY_APPLICATION_ID"
+          ],
+          "required": true
+        },
         "SDKWORK_API_BASE_URL": {
           "sources": [
             "SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL",
@@ -164,6 +195,7 @@
         }
       },
       "requiredOutputKeys": [
+        "SDKWORK_DEPLOY_APPLICATION_ID",
         "SDKWORK_API_BASE_URL",
         "SDKWORK_ENVIRONMENT",
         "SDKWORK_DEPLOYMENT_PROFILE",

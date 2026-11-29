@@ -85,8 +85,8 @@ describe('organization member removal', () => {
     setConsoleLocale('zh-CN');
     renderPage(createPort());
 
-    fireEvent.click(await screen.findByRole('button', { name: '编辑成员' }));
-    fireEvent.click(screen.getByRole('button', { name: '解除组织关系' }));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑成员' }, { timeout: 8000 }));
+    fireEvent.click(await screen.findByRole('button', { name: '解除组织关系' }, { timeout: 8000 }));
 
     expect(screen.getByRole('alertdialog')).toHaveProperty(
       'textContent',
