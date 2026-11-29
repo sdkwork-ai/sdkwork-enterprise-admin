@@ -161,6 +161,16 @@ function createApis(overrides = {}) {
         return { items: [activeOrder, pendingOrder], pageInfo };
       },
     },
+    publisherEnterpriseOrders: {
+      async list(tenantId, params) {
+        calls.push(['publisherEnterpriseOrders.list', tenantId, params]);
+        return { items: [activeOrder, pendingOrder], pageInfo };
+      },
+      async retrieve(tenantId, applicationId, orderId) {
+        calls.push(['publisherEnterpriseOrders.retrieve', tenantId, applicationId, orderId]);
+        return orderId === pendingOrder.id ? pendingOrder : activeOrder;
+      },
+    },
     oauthClients: {
       async list(params) {
         calls.push(['oauthClients.list', params]);
@@ -228,32 +238,47 @@ test('maps enterprise order lists with server pagination and keyword filters', a
   assert.equal(result.items[0].orderNo, 'EO-2026-002');
 });
 
-test('refines the fetched order page by status without forking the SDK list contract', async () => {
+test('lists publisher enterprise orders through the tenant-wide operation', async () => {
   const { apis, calls } = createApis();
   const commerce = service(apis);
-  const result = await commerce.listOrders({ page: 1, pageSize: 8, status: 'pending_authorization' });
-  assert.equal(result.items.length, 1);
-  assert.equal(result.items[0].id, pendingOrder.id);
+  const result = await commerce.listEnterpriseOrders({ page: 2, pageSize: 8, keyword: ' EO ', status: 'active', applicationId: ' app-1 ' });
+  // The status filter is server side now; the application id is an optional filter.
+  assert.deepEqual(calls[0], ['publisherEnterpriseOrders.list', 'tenant-1', {
+    page: 2, pageSize: 8, q: 'EO', applicationId: 'app-1', status: 'active',
+  }]);
+  assert.equal(result.items.length, 2);
+  assert.equal(result.items[0].orderNo, 'EO-2026-002');
   assert.equal(result.total, 2);
-  assert.deepEqual(calls[0], ['enterpriseGrants.list', 'tenant-1', { page: 1, pageSize: 8 }]);
+  assert.equal(result.page, 1);
+  assert.equal(result.pageSize, 8);
+});
+
+test('lists publisher orders without a publisher application id', async () => {
+  const { apis, calls } = createApis();
+  const commerce = service(apis);
+  const result = await commerce.listEnterpriseOrders({ page: 1, pageSize: 8 });
+  // No application id is injected: the tenant-wide collection is enough.
+  assert.deepEqual(calls[0], ['publisherEnterpriseOrders.list', 'tenant-1', { page: 1, pageSize: 8 }]);
+  assert.equal(result.items.length, 2);
 });
 
 test('retrieves, updates, cancels and terminates orders with evidenced command shapes', async () => {
   const { apis, calls } = createApis();
   const commerce = service(apis);
-  assert.equal((await commerce.retrieveOrder(' iaeo-active ')).id, activeOrder.id);
+  assert.equal((await commerce.retrieveOrder(' iaeo-active ', ' app-1 ')).id, activeOrder.id);
   const updated = await commerce.updateOrder('iaeo-active', { seatName: ' Enterprise ', seatCount: 20 });
   assert.equal(updated.seatName, 'Enterprise');
-  const cancelled = await commerce.cancelOrder('iaeo-pending');
+  const cancelled = await commerce.cancelOrder('iaeo-pending', 'app-1', { reason: ' duplicate purchase ' });
   assert.equal(cancelled.orderStatus, 'cancelled');
-  const terminated = await commerce.terminateOrder('iaeo-active', ' contract ended ');
+  const cancelledWithoutReason = await commerce.cancelOrder('iaeo-pending', 'app-1');
+  assert.equal(cancelledWithoutReason.orderStatus, 'cancelled');
+  const terminated = await commerce.terminateOrder('iaeo-active', 'app-1', ' contract ended ');
   assert.equal(terminated.orderStatus, 'pending_termination');
   assert.deepEqual(calls, [
-    ['enterpriseOrders.retrieve', 'tenant-1', 'iaeo-active'],
+    ['publisherEnterpriseOrders.retrieve', 'tenant-1', 'app-1', 'iaeo-active'],
     ['enterpriseOrders.update', 'tenant-1', 'iaeo-active', { seatName: 'Enterprise', seatCount: 20 }],
-    ['enterpriseOrders.retrieve', 'tenant-1', 'iaeo-pending'],
+    ['enterpriseOrders.cancel', 'tenant-1', 'app-1', 'iaeo-pending', { reason: 'duplicate purchase' }],
     ['enterpriseOrders.cancel', 'tenant-1', 'app-1', 'iaeo-pending', {}],
-    ['enterpriseOrders.retrieve', 'tenant-1', 'iaeo-active'],
     ['enterpriseOrders.terminate', 'tenant-1', 'app-1', 'iaeo-active', { reason: 'contract ended' }],
   ]);
 });
@@ -266,18 +291,21 @@ test('rejects invalid order commands before SDK dispatch', async () => {
   await assert.rejects(commerce.updateOrder('iaeo-active', { seatCount: 1_000_001 }), EnterpriseAdminIamValidationError);
   await assert.rejects(commerce.updateOrder('iaeo-active', { seatName: '  ' }), EnterpriseAdminIamValidationError);
   await assert.rejects(commerce.retrieveOrder(' '), EnterpriseAdminIamValidationError);
-  await assert.rejects(commerce.terminateOrder('iaeo-active', '  '), EnterpriseAdminIamValidationError);
+  await assert.rejects(commerce.retrieveOrder('iaeo-active', ' '), EnterpriseAdminIamValidationError);
+  await assert.rejects(commerce.cancelOrder('iaeo-pending', 'app-1', { reason: '   ' }), EnterpriseAdminIamValidationError);
+  await assert.rejects(commerce.cancelOrder('iaeo-pending', 'app-1', { reason: 'x'.repeat(201) }), EnterpriseAdminIamValidationError);
+  await assert.rejects(commerce.cancelOrder('iaeo-pending', ''), EnterpriseAdminIamValidationError);
+  await assert.rejects(commerce.terminateOrder('iaeo-active', 'app-1', '  '), EnterpriseAdminIamValidationError);
   assert.equal(calls.length, 0);
 });
 
 test('loads order events through the publisher application scope', async () => {
   const { apis, calls } = createApis();
   const commerce = service(apis);
-  const events = await commerce.listOrderEvents('iaeo-active', { page: 1, pageSize: 50 });
+  const events = await commerce.listOrderEvents('iaeo-active', 'app-1', { page: 1, pageSize: 50 });
   assert.equal(events.items[0].eventType, 'seat_assigned');
   assert.equal(events.items[0].actorKind, 'enterprise_admin');
   assert.deepEqual(calls, [
-    ['enterpriseOrders.retrieve', 'tenant-1', 'iaeo-active'],
     ['enterpriseOrders.events.list', 'tenant-1', 'app-1', 'iaeo-active', { page: 1, pageSize: 50 }],
   ]);
 });
@@ -365,7 +393,8 @@ test('fails closed without an enterprise tenant context', async () => {
   });
   await assert.rejects(commerce.listInstallations({ page: 1, pageSize: 8 }), EnterpriseAdminIamServiceError);
   await assert.rejects(commerce.listGrants({ page: 1, pageSize: 8 }), EnterpriseAdminIamServiceError);
-  await assert.rejects(commerce.listOrderEvents('iaeo-active'), EnterpriseAdminIamServiceError);
+  await assert.rejects(commerce.listEnterpriseOrders({ page: 1, pageSize: 8 }), EnterpriseAdminIamServiceError);
+  await assert.rejects(commerce.listOrderEvents('iaeo-active', 'app-1'), EnterpriseAdminIamServiceError);
   assert.equal(calls.length, 0);
 });
 

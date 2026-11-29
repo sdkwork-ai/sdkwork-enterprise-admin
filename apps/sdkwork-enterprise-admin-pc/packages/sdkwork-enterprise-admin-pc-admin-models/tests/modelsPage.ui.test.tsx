@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   EnterpriseAdminModel,
   EnterpriseAdminModelCreateCommand,
+  EnterpriseAdminModelCreateType,
   EnterpriseAdminModelUpdateCommand,
   EnterpriseAdminModelVendor,
   EnterpriseAdminModelsListQuery,
@@ -49,6 +50,22 @@ function pageOf(items: readonly EnterpriseAdminModel[] = [model]): EnterpriseAdm
   return { items, total: items.length, page: 1, pageSize: 8 };
 }
 
+/**
+ * Mirror the published read contract: the admin read label enum has no
+ * dedicated rerank/moderation values, so those capabilities read back as their
+ * family label.
+ */
+function readTypeForCreateType(type: EnterpriseAdminModelCreateType): EnterpriseAdminModel['type'] {
+  switch (type) {
+    case 'rerank':
+      return 'embedding';
+    case 'moderation':
+      return 'chat';
+    default:
+      return type;
+  }
+}
+
 function createService(overrides: Partial<EnterpriseAdminModelsService> = {}): EnterpriseAdminModelsService {
   const service: EnterpriseAdminModelsService = {
     listModels: vi.fn(async (_query: EnterpriseAdminModelsListQuery): Promise<EnterpriseAdminModelsPage> => pageOf()),
@@ -59,7 +76,7 @@ function createService(overrides: Partial<EnterpriseAdminModelsService> = {}): E
       displayName: command.displayName,
       vendorId: command.vendorId,
       model: command.model,
-      type: command.type,
+      type: readTypeForCreateType(command.type),
     })),
     updateModel: vi.fn(async (modelId: string, command: EnterpriseAdminModelUpdateCommand): Promise<EnterpriseAdminModel> => ({
       ...model,
@@ -184,5 +201,71 @@ describe('admin models page', () => {
       status: 'active',
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('offers every creatable model type in the add-model dialog', async () => {
+    const service = createService();
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const select = within(dialog).getByLabelText(/Model type/u) as HTMLSelectElement;
+    const offered = [...select.options].map((option) => option.textContent);
+    expect(offered).toEqual([
+      'Select a model type',
+      'Chat',
+      'Image',
+      'Embedding',
+      'Audio',
+      'Video',
+      'Rerank',
+      'Moderation',
+    ]);
+  });
+
+  it('creates a rerank model with the generated wire type', async () => {
+    const service = createService();
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const createdDialog = within(dialog);
+    await createdDialog.findByRole('option', { name: 'OpenAI' });
+    fireEvent.change(createdDialog.getByLabelText(/Display name/u), { target: { value: 'BGE reranker' } });
+    fireEvent.change(createdDialog.getByLabelText(/Model identifier/u), { target: { value: 'bge-reranker' } });
+    fireEvent.change(createdDialog.getByLabelText(/Model type/u), { target: { value: 'rerank' } });
+    fireEvent.change(createdDialog.getByLabelText(/Context tokens/u), { target: { value: '8192' } });
+    fireEvent.click(createdDialog.getByRole('button', { name: 'Add model' }));
+
+    await waitFor(() => expect(service.createModel).toHaveBeenCalledWith({
+      vendorId: '1',
+      model: 'bge-reranker',
+      displayName: 'BGE reranker',
+      type: 'rerank',
+      contextTokens: '8192',
+    }));
+  });
+
+  it('edits a model type only when the operator changes it', async () => {
+    const service = createService();
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    const row = screen.getByRole('button', { name: 'GPT-4o mini' }).closest('tr');
+    expect(row).not.toBeNull();
+    if (row !== null) fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Model type/u), { target: { value: 'moderation' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(service.updateModel).toHaveBeenCalledWith('11', expect.objectContaining({
+      displayName: 'GPT-4o mini',
+      description: 'Fast general chat model',
+      status: 'active',
+      type: 'moderation',
+    })));
   });
 });

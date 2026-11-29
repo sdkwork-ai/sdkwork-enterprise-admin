@@ -22,7 +22,10 @@ MCP servers and connectors: browse and search servers, create/edit/delete server
 | `client.mcp.mcpAdmin.upsertConnector` | Create or update a connector transport |
 | `client.mcp.mcpAdmin.deleteConnector` | Delete a connector |
 | `client.mcp.mcpAdmin.listCategories` | Category directory used by filters |
-| `client.mcp.mcpAdmin.listInvocations` | Read invocation records for a server |`n| `client.mcp.mcpAdmin.listTools` | Paginated tool list for a server, shown in the server detail drawer |`n| `client.mcp.mcpAdmin.listResources` | Paginated resource list for a server |`n| `client.mcp.mcpAdmin.listPrompts` | Paginated prompt list for a server |
+| `client.mcp.mcpAdmin.listInvocations` | Read invocation records for a server |
+| `client.mcp.mcpAdmin.listTools` | Paginated tool list for a server, shown in the server detail drawer; admin `include_disabled` option |
+| `client.mcp.mcpAdmin.listResources` | Paginated resource list for a server |
+| `client.mcp.mcpAdmin.listPrompts` | Paginated prompt list for a server |
 
 ## Runtime Wiring
 
@@ -36,9 +39,18 @@ MCP servers and connectors: browse and search servers, create/edit/delete server
 - Connector command shaping (stdio requires `command_ref`; remote transports require `endpoint_url`) is validated before the generated call.
 - Server and connector fields map to the owning DTO's snake_case wire shape; no field is synthesized.
 
-## Known Owning-Module Gap
+## Tool, Resource, And Prompt Listing
 
-`sdkwork-mcp` publishes no `mcpAdmin.listTools` collection read, so a connector detail view shows an honest unavailable note instead of a tool list. The gap is tracked in section 8.2 of the matrix.
+Server detail reads the owning module's `mcpAdmin.listTools/listResources/listPrompts` collections with
+server-side pagination and search. All three backend-admin list operations accept the admin-only
+`include_disabled` switch (SDK param `includeDisabled`) so operators can audit disabled tools, resources, and
+prompts; the app-api listings remain enabled-only and never expose the parameter. One shared "Include disabled
+items" toggle in the server detail drawer drives the three collections with the same refetch semantics, and
+each list renders enabled/disabled badges plus mode-specific honest empty copy.
+
+Remaining gap: the console exposes no capability-count summary for tools, resources, or prompts, so disabled
+rows are visible only through these paginated drawer lists. Any future count must reuse the same
+`include_disabled` scope instead of presenting an enabled-only number as complete.
 
 ## Verification
 

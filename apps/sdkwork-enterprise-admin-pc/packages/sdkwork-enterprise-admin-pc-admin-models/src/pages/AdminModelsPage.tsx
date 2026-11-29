@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type R
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import { modelsMessagesFor, type ModelsPageMessages } from '../i18n/index.ts';
 import {
+  ENTERPRISE_ADMIN_MODEL_CREATE_TYPES,
   EnterpriseAdminModelsServiceError,
   EnterpriseAdminModelsValidationError,
   type EnterpriseAdminModel,
@@ -16,7 +17,6 @@ import {
 
 const PAGE_SIZE = 8;
 const SEARCH_DEBOUNCE_MS = 220;
-const CREATE_MODEL_TYPES: readonly EnterpriseAdminModelCreateType[] = ['chat', 'image', 'embedding', 'audio', 'video'];
 const TOKEN_PATTERN = /^[1-9][0-9]*$/u;
 
 type PageNotice = 'createdSuccess' | 'updatedSuccess' | 'deletedSuccess';
@@ -53,8 +53,11 @@ export function modelStatusLabel(status: EnterpriseAdminModelStatus, messages: M
   return status === 'active' ? messages.statusActive : messages.statusInactive;
 }
 
-export function modelTypeLabel(type: EnterpriseAdminModelType, messages: ModelsPageMessages): string {
-  const labels: Readonly<Record<EnterpriseAdminModelType, string>> = {
+export function modelTypeLabel(
+  type: EnterpriseAdminModelType | EnterpriseAdminModelCreateType,
+  messages: ModelsPageMessages,
+): string {
+  const labels: Readonly<Record<EnterpriseAdminModelType | EnterpriseAdminModelCreateType, string>> = {
     chat: messages.typeChat,
     image: messages.typeImage,
     audio: messages.typeAudio,
@@ -62,8 +65,29 @@ export function modelTypeLabel(type: EnterpriseAdminModelType, messages: ModelsP
     music: messages.typeMusic,
     'sound-effect': messages.typeSoundEffect,
     video: messages.typeVideo,
+    rerank: messages.typeRerank,
+    moderation: messages.typeModeration,
   };
   return labels[type];
+}
+
+/**
+ * Map a model's published read type onto the closest creatable wire type.
+ *
+ * The admin read contract keeps its pre-existing label enum, so legacy
+ * `music` / `sound-effect` models have no dedicated create value; `audio` is
+ * the family they normalize into. The edit dialog only submits a type when the
+ * operator actually changes it, so opening such a model never rewrites its
+ * capability.
+ */
+function createTypeForModel(type: EnterpriseAdminModelType): EnterpriseAdminModelCreateType {
+  switch (type) {
+    case 'music':
+    case 'sound-effect':
+      return 'audio';
+    default:
+      return type;
+  }
 }
 
 function TableState({
@@ -590,7 +614,7 @@ function CreateModelDialog({
             <span>{messages.typeLabel} <em>*</em></span>
             <select value={type} disabled={busy} onChange={(event) => setType(event.target.value as EnterpriseAdminModelCreateType)}>
               <option value="">{messages.typePlaceholder}</option>
-              {CREATE_MODEL_TYPES.map((value) => <option key={value} value={value}>{modelTypeLabel(value, messages)}</option>)}
+              {ENTERPRISE_ADMIN_MODEL_CREATE_TYPES.map((value) => <option key={value} value={value}>{modelTypeLabel(value, messages)}</option>)}
             </select>
           </label>
           <label className="ea-form-field">
@@ -630,6 +654,8 @@ function EditModelDialog({
   const [displayName, setDisplayName] = useState(model.displayName);
   const [description, setDescription] = useState(model.description);
   const [status, setStatus] = useState<EnterpriseAdminModelStatus>(model.status);
+  const initialType = createTypeForModel(model.type);
+  const [type, setType] = useState<EnterpriseAdminModelCreateType>(initialType);
   const [busy, setBusy] = useState(false);
   const [formIssue, setFormIssue] = useState<MessageIssue | null>(null);
   const formErrorMessage = issueMessage(formIssue, messages);
@@ -649,6 +675,10 @@ function EditModelDialog({
         displayName: displayName.trim(),
         description: description.trim(),
         status,
+        // Only submit the type when the operator changed it: the published read
+        // label is lossy for rerank/moderation/legacy alias models, so an
+        // unchanged select must never rewrite the stored capability.
+        ...(type === initialType ? {} : { type }),
       });
       onSaved();
     } catch (reason) {
@@ -681,6 +711,12 @@ function EditModelDialog({
           <label className="ea-form-field">
             <span>{messages.displayNameLabel} <em>*</em></span>
             <input ref={nameRef} value={displayName} maxLength={128} disabled={busy} placeholder={messages.displayNamePlaceholder} onChange={(event) => setDisplayName(event.target.value)} />
+          </label>
+          <label className="ea-form-field">
+            <span>{messages.typeLabel}</span>
+            <select value={type} disabled={busy} onChange={(event) => setType(event.target.value as EnterpriseAdminModelCreateType)}>
+              {ENTERPRISE_ADMIN_MODEL_CREATE_TYPES.map((value) => <option key={value} value={value}>{modelTypeLabel(value, messages)}</option>)}
+            </select>
           </label>
           <label className="ea-form-field">
             <span>{messages.statusLabel}</span>

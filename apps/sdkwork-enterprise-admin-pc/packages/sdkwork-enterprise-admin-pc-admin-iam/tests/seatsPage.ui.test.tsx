@@ -15,7 +15,7 @@ const order: IamEnterpriseOrder = {
   id: 'order-1', orderNo: 'EO-1001', applicationId: 'app-1', enterpriseTenantId: 'tenant-1',
   enterpriseOrganizationId: 'org-1', enterpriseName: 'Example', authorizationMode: 'seat',
   seatName: 'Professional', managementScope: 'tenant', seatCount: 10, activeSeatCount: 0, durationMonths: 12,
-  orderStatus: 'active', expiresAt: '2027-11-28T00:00:00Z',
+  orderStatus: 'active', expiresAt: '2027-11-28T00:00:00Z', cancellationReason: null,
 };
 const seat: IamEnterpriseSeat = {
   id: 'seat-1', orderId: order.id, applicationId: order.applicationId, userId: 'user-1',

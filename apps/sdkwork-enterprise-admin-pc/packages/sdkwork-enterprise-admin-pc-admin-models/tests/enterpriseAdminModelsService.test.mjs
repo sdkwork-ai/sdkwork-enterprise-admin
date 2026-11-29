@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   createEnterpriseAdminModelsService,
+  ENTERPRISE_ADMIN_MODEL_CREATE_TYPES,
   EnterpriseAdminModelsServiceError,
   EnterpriseAdminModelsValidationError,
 } from '../src/services/enterpriseAdminModelsService.ts';
@@ -202,8 +203,49 @@ test('createModel validates required catalog fields before calling the SDK', asy
   await assert.rejects(service.createModel({ ...base, model: '' }), EnterpriseAdminModelsValidationError);
   await assert.rejects(service.createModel({ ...base, vendorId: ' ' }), EnterpriseAdminModelsValidationError);
   await assert.rejects(service.createModel({ ...base, contextTokens: '0' }), EnterpriseAdminModelsValidationError);
-  await assert.rejects(service.createModel({ ...base, type: 'rerank' }), EnterpriseAdminModelsValidationError);
+  await assert.rejects(service.createModel({ ...base, type: 'decision' }), EnterpriseAdminModelsValidationError);
+  await assert.rejects(service.createModel({ ...base, type: 'music' }), EnterpriseAdminModelsValidationError);
   assert.deepEqual(calls, []);
+});
+
+test('createModel accepts every model type declared by the generated SDK', async () => {
+  for (const type of ENTERPRISE_ADMIN_MODEL_CREATE_TYPES) {
+    const { apis, calls } = createApis();
+    const service = createEnterpriseAdminModelsService(apis);
+
+    await service.createModel({
+      vendorId: '1',
+      model: 'catalog-model',
+      displayName: 'Catalog model',
+      type,
+      contextTokens: '8192',
+    });
+
+    assert.deepEqual(calls, [['models.create', {
+      vendorId: '1',
+      model: 'catalog-model',
+      displayName: 'Catalog model',
+      type,
+      regionPrices: [],
+      contextTokens: '8192',
+    }]]);
+  }
+});
+
+test('creatable model types are exactly the generated SDK wire enum', () => {
+  const generatedTypeFile = path.join(
+    SRC_ROOT,
+    '../node_modules/@sdkwork/models-backend-sdk/generated/server-openapi/src/types/admin-ai-model-create-request.ts',
+  );
+  const generated = fs.readFileSync(generatedTypeFile, 'utf8');
+  const union = generated.match(/type:\s*([^;]+);/u)?.[1] ?? '';
+  const generatedTypes = [...union.matchAll(/'([a-z_]+)'/gu)].map((match) => match[1]);
+  assert.ok(generatedTypes.length > 0, 'generated type union must declare wire values');
+  assert.deepEqual(
+    [...ENTERPRISE_ADMIN_MODEL_CREATE_TYPES],
+    generatedTypes,
+    'the create dialog must offer exactly the generated SDK model-type enum, in order',
+  );
 });
 
 test('updateModel sends only the edited fields and clears an empty description', async () => {
@@ -228,6 +270,24 @@ test('updateModel rejects empty commands and unsupported statuses', async () => 
   await assert.rejects(service.updateModel('11', {}), EnterpriseAdminModelsValidationError);
   await assert.rejects(service.updateModel('11', { status: 'archived' }), EnterpriseAdminModelsValidationError);
   assert.deepEqual(calls, []);
+});
+
+test('updateModel forwards a supported model type and rejects a legacy alias', async () => {
+  const { apis, calls } = createApis();
+  apis.models.update = async (modelId, body) => {
+    calls.push(['models.update', modelId, body]);
+    return { ...modelItem, type: 'Embedding' };
+  };
+  const service = createEnterpriseAdminModelsService(apis);
+
+  const updated = await service.updateModel('11', { type: 'rerank' });
+
+  assert.deepEqual(calls, [['models.update', '11', { type: 'rerank' }]]);
+  assert.equal(updated.type, 'embedding');
+  await assert.rejects(
+    service.updateModel('11', { type: 'music' }),
+    EnterpriseAdminModelsValidationError,
+  );
 });
 
 test('deleteModel requires the fail-closed delete confirmation from the SDK', async () => {

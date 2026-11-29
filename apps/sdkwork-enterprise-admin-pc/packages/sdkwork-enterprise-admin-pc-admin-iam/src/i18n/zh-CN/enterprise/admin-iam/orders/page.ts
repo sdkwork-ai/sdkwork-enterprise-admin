@@ -80,6 +80,9 @@ export interface OrdersMessages {
   readonly confirmCancel: string;
   readonly cancelTitle: string;
   readonly cancelHint: string;
+  readonly cancelReason: string;
+  readonly cancelReasonPlaceholder: string;
+  readonly cancellationReason: string;
   readonly cancelSuccess: string;
   readonly terminateTitle: string;
   readonly terminateHint: string;
@@ -125,7 +128,7 @@ export const ordersZhCn: OrdersMessages = {
   loadFailed: '订单加载失败，请重试。',
   retry: '重试',
   noOrders: '暂无企业授权订单',
-  noOrdersHint: '企业授权订单由应用发布方创建，开通后会在此展示。',
+  noOrdersHint: '为应用创建企业授权订单后，订单会在此展示。',
   noResults: '没有匹配的订单',
   total: '共 {total} 条订单',
   previousPage: '上一页',
@@ -185,6 +188,9 @@ export const ordersZhCn: OrdersMessages = {
   confirmCancel: '确认取消',
   cancelTitle: '取消该订单？',
   cancelHint: '取消后该订单将失效，未使用的授权立即释放；已授权记录会保留。',
+  cancelReason: '取消原因',
+  cancelReasonPlaceholder: '可填写取消原因（选填，最多 200 字）',
+  cancellationReason: '取消原因',
   cancelSuccess: '订单已取消。',
   terminateTitle: '终止该订单？',
   terminateHint: '终止请求会进入待确认状态；确认后企业成员将失去该应用访问权限。',

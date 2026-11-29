@@ -14,6 +14,8 @@ import {
   MCP_VISIBILITIES,
   parseMcpConnector,
   parseMcpInvocation,
+  parseMcpPrompt,
+  parseMcpResource,
   parseMcpServer,
   parseMcpServerCategory,
   parseMcpTool,
@@ -100,6 +102,29 @@ const toolRecord = {
   requires_approval: false,
 };
 
+const resourceRecord = {
+  id: '51',
+  uuid: 'res-uuid-51',
+  server_id: '11',
+  connector_id: '21',
+  resource_key: 'north.docs',
+  uri: 'drive://spaces/alpha/nodes/north-docs',
+  name: 'North docs',
+  enabled: true,
+  lifecycle_status: 'active',
+};
+
+const promptRecord = {
+  id: '61',
+  uuid: 'prompt-uuid-61',
+  server_id: '11',
+  connector_id: '21',
+  prompt_key: 'north.summarize',
+  name: 'North summarize',
+  enabled: true,
+  lifecycle_status: 'active',
+};
+
 function createApis(overrides = {}) {
   const calls = [];
   const mcpAdmin = {
@@ -126,6 +151,14 @@ function createApis(overrides = {}) {
     async listTools(serverId, params) {
       calls.push(['listTools', serverId, params]);
       return { items: [toolRecord], pageInfo };
+    },
+    async listResources(serverId, params) {
+      calls.push(['listResources', serverId, params]);
+      return { items: [resourceRecord], pageInfo };
+    },
+    async listPrompts(serverId, params) {
+      calls.push(['listPrompts', serverId, params]);
+      return { items: [promptRecord], pageInfo };
     },
     async upsertConnector(serverId, body) {
       calls.push(['upsertConnector', serverId, body]);
@@ -358,6 +391,116 @@ test('tool list validates the numeric server id and normalizes SDK failures', as
   });
 });
 
+test('resource list keeps the server id path, pagination window, and search filter', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+  const result = await service.listResources({ serverId: '11', page: 2, pageSize: 5, keyword: ' doc ' });
+  assert.deepEqual(calls, [['listResources', '11', { page: 2, pageSize: 5, q: 'doc' }]]);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].resourceKey, 'north.docs');
+  assert.equal(result.items[0].uri, 'drive://spaces/alpha/nodes/north-docs');
+  assert.equal(result.items[0].name, 'North docs');
+  assert.equal(result.items[0].serverId, '11');
+  assert.equal(result.items[0].connectorId, '21');
+  assert.equal(result.items[0].enabled, true);
+  assert.equal(result.items[0].lifecycleStatus, 'active');
+  assert.equal(result.total, 1);
+  assert.equal(result.page, 1);
+  assert.equal(result.pageSize, 20);
+});
+
+test('prompt list keeps the server id path, pagination window, and search filter', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+  const result = await service.listPrompts({ serverId: '11', page: 2, pageSize: 5, keyword: ' summarize ' });
+  assert.deepEqual(calls, [['listPrompts', '11', { page: 2, pageSize: 5, q: 'summarize' }]]);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].promptKey, 'north.summarize');
+  assert.equal(result.items[0].name, 'North summarize');
+  assert.equal(result.items[0].serverId, '11');
+  assert.equal(result.items[0].connectorId, '21');
+  assert.equal(result.items[0].enabled, true);
+  assert.equal(result.items[0].lifecycleStatus, 'active');
+});
+
+test('resource and prompt lists map the admin includeDisabled switch and keep the default enabled-only', async () => {
+  const on = createApis();
+  const onService = createEnterpriseAdminConnectorsService(on.apis);
+  await onService.listResources({ serverId: '11', page: 1, pageSize: 5, includeDisabled: true });
+  await onService.listPrompts({ serverId: '11', page: 1, pageSize: 5, includeDisabled: true });
+  assert.deepEqual(on.calls, [
+    ['listResources', '11', { page: 1, pageSize: 5, includeDisabled: true }],
+    ['listPrompts', '11', { page: 1, pageSize: 5, includeDisabled: true }],
+  ]);
+
+  const explicitOff = createApis();
+  const explicitOffService = createEnterpriseAdminConnectorsService(explicitOff.apis);
+  await explicitOffService.listResources({ serverId: '11', page: 1, pageSize: 5, includeDisabled: false });
+  await explicitOffService.listPrompts({ serverId: '11', page: 1, pageSize: 5, includeDisabled: false });
+  assert.deepEqual(explicitOff.calls, [
+    ['listResources', '11', { page: 1, pageSize: 5, includeDisabled: false }],
+    ['listPrompts', '11', { page: 1, pageSize: 5, includeDisabled: false }],
+  ]);
+
+  const omitted = createApis();
+  const omittedService = createEnterpriseAdminConnectorsService(omitted.apis);
+  await omittedService.listResources({ serverId: '11', page: 1, pageSize: 5 });
+  await omittedService.listPrompts({ serverId: '11', page: 1, pageSize: 5 });
+  assert.deepEqual(
+    omitted.calls,
+    [
+      ['listResources', '11', { page: 1, pageSize: 5 }],
+      ['listPrompts', '11', { page: 1, pageSize: 5 }],
+    ],
+    'omitting the switch must leave the app-facing enabled-only query unchanged',
+  );
+});
+
+test('resource and prompt lists parse disabled rows from the admin listing', async () => {
+  const { apis } = createApis({
+    listResources: async () => ({
+      items: [{ ...resourceRecord, id: '52', uuid: 'res-uuid-52', resource_key: 'north.legacy', enabled: false }],
+      pageInfo,
+    }),
+    listPrompts: async () => ({
+      items: [{ ...promptRecord, id: '62', uuid: 'prompt-uuid-62', prompt_key: 'north.legacy', enabled: false }],
+      pageInfo,
+    }),
+  });
+  const service = createEnterpriseAdminConnectorsService(apis);
+  const resources = await service.listResources({ serverId: '11', page: 1, pageSize: 5, includeDisabled: true });
+  const prompts = await service.listPrompts({ serverId: '11', page: 1, pageSize: 5, includeDisabled: true });
+  assert.equal(resources.items[0].resourceKey, 'north.legacy');
+  assert.equal(resources.items[0].enabled, false);
+  assert.equal(prompts.items[0].promptKey, 'north.legacy');
+  assert.equal(prompts.items[0].enabled, false);
+});
+
+test('resource and prompt lists validate the numeric server id and normalize SDK failures', async () => {
+  const { apis } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+  await assert.rejects(
+    service.listResources({ serverId: 'mcp.alpha', page: 1, pageSize: 5 }),
+    EnterpriseAdminConnectorsValidationError,
+  );
+  await assert.rejects(
+    service.listPrompts({ serverId: 'mcp.alpha', page: 1, pageSize: 5 }),
+    EnterpriseAdminConnectorsValidationError,
+  );
+
+  for (const operation of ['listResources', 'listPrompts']) {
+    const { apis: failingApis } = createApis({
+      [operation]: async () => { throw sdkFailure({ code: 'NOT_FOUND' }); },
+    });
+    const failingService = createEnterpriseAdminConnectorsService(failingApis);
+    await assert.rejects(failingService[operation]({ serverId: '11', page: 1, pageSize: 5 }), (reason) => {
+      assert.ok(reason instanceof EnterpriseAdminConnectorsServiceError);
+      assert.equal(reason.code, 'NOT_FOUND');
+      return true;
+    });
+  }
+});
+
 test('upsertConnector maps the generated DTO and enforces transport requirements', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminConnectorsService(apis);
@@ -447,6 +590,13 @@ test('invalid SDK record shapes fail with a typed validation error', () => {
   assert.throws(() => parseMcpTool({ ...toolRecord, tool_key: '' }), EnterpriseAdminConnectorsValidationError);
   assert.throws(() => parseMcpTool({ ...toolRecord, enabled: 'yes' }), EnterpriseAdminConnectorsValidationError);
   assert.equal(parseMcpTool({ ...toolRecord, id: 41 }).id, '41');
+  assert.throws(() => parseMcpResource({ ...resourceRecord, resource_key: '' }), EnterpriseAdminConnectorsValidationError);
+  assert.throws(() => parseMcpResource({ ...resourceRecord, uri: '' }), EnterpriseAdminConnectorsValidationError);
+  assert.throws(() => parseMcpResource({ ...resourceRecord, enabled: 'yes' }), EnterpriseAdminConnectorsValidationError);
+  assert.equal(parseMcpResource({ ...resourceRecord, id: 51 }).id, '51');
+  assert.throws(() => parseMcpPrompt({ ...promptRecord, prompt_key: '' }), EnterpriseAdminConnectorsValidationError);
+  assert.throws(() => parseMcpPrompt({ ...promptRecord, enabled: 'yes' }), EnterpriseAdminConnectorsValidationError);
+  assert.equal(parseMcpPrompt({ ...promptRecord, id: 61 }).id, '61');
 });
 
 test('SDK failures normalize to typed console error codes', async () => {

@@ -52,6 +52,8 @@ export const modelsPageZhCn = {
   typeMusic: '音乐',
   typeSoundEffect: '音效',
   typeVideo: '视频',
+  typeRerank: '重排序',
+  typeModeration: '内容审核',
   createTitle: '新增模型',
   createDescription: '登记企业可用的模型，并关联供应商与上下文能力。',
   editTitle: '编辑模型',

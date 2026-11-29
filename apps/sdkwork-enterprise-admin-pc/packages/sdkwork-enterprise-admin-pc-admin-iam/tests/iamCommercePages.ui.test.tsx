@@ -35,6 +35,7 @@ const activeOrder: IamEnterpriseOrder = {
   durationMonths: 12,
   orderStatus: 'active',
   expiresAt: '2027-11-28T00:00:00Z',
+  cancellationReason: null,
 };
 
 const pendingOrder: IamEnterpriseOrder = {
@@ -136,6 +137,7 @@ function pageResult<T>(items: readonly T[], page = 1, pageSize = 8): IamPageResu
 function createService() {
   return {
     listOrders: vi.fn(async () => pageResult([activeOrder])),
+    listEnterpriseOrders: vi.fn(async () => pageResult([activeOrder])),
     retrieveOrder: vi.fn(async (orderId: string) => (orderId === pendingOrder.id ? pendingOrder : activeOrder)),
     updateOrder: vi.fn(async (_orderId: string, command: { seatName?: string; seatCount?: number }) => ({ ...activeOrder, ...command })),
     cancelOrder: vi.fn(async () => ({ ...pendingOrder, orderStatus: 'cancelled' as const })),
@@ -157,31 +159,52 @@ function createService() {
 afterEach(cleanup);
 
 describe('enterprise order workspace', () => {
-  it('lists orders and renders the localized detail timeline from live IAM data', async () => {
+  it('lists publisher orders and renders the localized detail timeline from live IAM data', async () => {
     const service = createService();
     render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
     expect(await screen.findByText(activeOrder.orderNo)).toBeTruthy();
+    expect(service.listEnterpriseOrders).toHaveBeenCalledWith({ page: 1, pageSize: 8, status: 'all' });
     fireEvent.click(screen.getByRole('button', { name: orderEn.viewDetails }));
-    await waitFor(() => expect(service.retrieveOrder).toHaveBeenCalledWith(activeOrder.id));
-    expect(service.listOrderEvents).toHaveBeenCalledWith(activeOrder.id, { page: 1, pageSize: 50 });
+    await waitFor(() => expect(service.retrieveOrder).toHaveBeenCalledWith(activeOrder.id, activeOrder.applicationId));
+    expect(service.listOrderEvents).toHaveBeenCalledWith(activeOrder.id, activeOrder.applicationId, { page: 1, pageSize: 50 });
     expect(await screen.findByText(orderEn.eventSeatAssigned)).toBeTruthy();
     expect(screen.getByText(orderEn.eventCreated)).toBeTruthy();
     expect(screen.getByText(new RegExp(orderEn.actorEnterpriseAdmin))).toBeTruthy();
     expect(screen.getByText(/user-admin/u)).toBeTruthy();
   });
 
-  it('cancels a pending order after confirmation and reloads the server page', async () => {
+  it('cancels a pending order with an optional reason and reloads the server page', async () => {
     const service = createService();
-    service.listOrders.mockResolvedValue(pageResult([pendingOrder]));
+    service.listEnterpriseOrders.mockResolvedValue(pageResult([pendingOrder]));
     render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
     expect(await screen.findByText(pendingOrder.orderNo)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: orderEn.cancelOrder }));
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(orderEn.cancelTitle)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText(orderEn.cancelReason), { target: { value: ' Duplicate purchase ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: orderEn.confirmCancel }));
-    await waitFor(() => expect(service.cancelOrder).toHaveBeenCalledWith(pendingOrder.id));
+    await waitFor(() => expect(service.cancelOrder).toHaveBeenCalledWith(
+      pendingOrder.id,
+      pendingOrder.applicationId,
+      { reason: 'Duplicate purchase' },
+    ));
     expect(await screen.findByText(orderEn.cancelSuccess)).toBeTruthy();
-    await waitFor(() => expect(service.listOrders.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => expect(service.listEnterpriseOrders.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it('cancels a pending order without a reason when the input stays empty', async () => {
+    const service = createService();
+    service.listEnterpriseOrders.mockResolvedValue(pageResult([pendingOrder]));
+    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
+    expect(await screen.findByText(pendingOrder.orderNo)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: orderEn.cancelOrder }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: orderEn.confirmCancel }));
+    await waitFor(() => expect(service.cancelOrder).toHaveBeenCalledWith(
+      pendingOrder.id,
+      pendingOrder.applicationId,
+      {},
+    ));
   });
 
   it('submits a termination reason through the injected service', async () => {
@@ -192,13 +215,17 @@ describe('enterprise order workspace', () => {
     const dialog = await screen.findByRole('alertdialog');
     fireEvent.change(within(dialog).getByLabelText(orderEn.terminateReason), { target: { value: 'Contract ended' } });
     fireEvent.click(within(dialog).getByRole('button', { name: orderEn.confirmTerminate }));
-    await waitFor(() => expect(service.terminateOrder).toHaveBeenCalledWith(activeOrder.id, 'Contract ended'));
+    await waitFor(() => expect(service.terminateOrder).toHaveBeenCalledWith(
+      activeOrder.id,
+      activeOrder.applicationId,
+      'Contract ended',
+    ));
     expect(await screen.findByText(orderEn.terminateSuccess)).toBeTruthy();
   });
 
   it('surfaces list failures and retries without hiding the error', async () => {
     const service = createService();
-    service.listOrders.mockRejectedValueOnce(new Error('network down')).mockResolvedValue(pageResult([activeOrder]));
+    service.listEnterpriseOrders.mockRejectedValueOnce(new Error('network down')).mockResolvedValue(pageResult([activeOrder]));
     render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
     expect(await screen.findByText(orderEn.loadFailed)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: orderEn.retry }));

@@ -47,7 +47,9 @@ clients, URLs, tokens, or tenant selectors.
 | `updateServer(serverKey, command)` | `mcpAdmin.updateServer` | Exact `UpdateMcpServerCommand` DTO shape |
 | `deleteServer(serverKey)` | `mcpAdmin.deleteServer` | Path uses the `mcp.*` server key |
 | `listConnectors(serverId, query)` | `mcpAdmin.listConnectors` | `serverId` is the numeric server record id |
-| `listTools({ serverId, page, pageSize, keyword? })` | `mcpAdmin.listTools` | Paged tool collection of one server; rows carry `tool_key`, `name`, `description`, `enabled`, `lifecycle_status`, `risk_level`, `requires_approval` |
+| `listTools({ serverId, page, pageSize, keyword?, includeDisabled? })` | `mcpAdmin.listTools` | Paged tool collection of one server; rows carry `tool_key`, `name`, `description`, `enabled`, `lifecycle_status`, `risk_level`, `requires_approval` |
+| `listResources({ serverId, page, pageSize, keyword?, includeDisabled? })` | `mcpAdmin.listResources` | Paged resource collection of one server; rows carry `resource_key`, `uri`, `name`, `enabled`, `lifecycle_status` |
+| `listPrompts({ serverId, page, pageSize, keyword?, includeDisabled? })` | `mcpAdmin.listPrompts` | Paged prompt collection of one server; rows carry `prompt_key`, `name`, `enabled`, `lifecycle_status` |
 | `upsertConnector(serverId, command)` | `mcpAdmin.upsertConnector` | Full-replacement upsert; exact `UpsertMcpConnectorCommand` DTO shape |
 | `deleteConnector(serverId, connectorKey)` | `mcpAdmin.deleteConnector` | |
 | `listInvocations(serverId, query)` | `mcpAdmin.listInvocations` | Server-filtered audit view |
@@ -56,15 +58,21 @@ Typed failures normalize to `AUTH_REQUIRED | PERMISSION_DENIED | NOT_FOUND | VAL
 NETWORK_FAILED | TIMEOUT | SERVER_FAILED`; the page maps codes to localized copy and never renders raw
 exception messages.
 
-## Tool collection reads
+## Tool, Resource, And Prompt Collection Reads
 
-The `sdkwork-mcp` backend authority publishes `mcpAdmin.listTools`
-(`GET /backend/v3/api/mcp/servers/{serverId}/tools`, offset pagination plus `q`) next to
-`mcpAdmin.upsertTool` / `getTool` / `deleteTool`; the generated `@sdkwork/mcp-backend-sdk` exposes it
-as `client.mcp.mcpAdmin.listTools(serverId, { page, pageSize, q })`. The server detail drawer renders
-that real paged tool list (name, key, description, risk level, enabled state, lifecycle status) with
-loading, honest empty, and error + retry states. The drawer never fabricates tools or falls back to
-local data.
+The `sdkwork-mcp` backend authority publishes `mcpAdmin.listTools` / `listResources` /
+`listPrompts` (`GET /backend/v3/api/mcp/servers/{serverId}/{tools|resources|prompts}`, offset
+pagination plus `q`) next to the per-key `get*` / `upsert*` / `delete*` operations; the generated
+`@sdkwork/mcp-backend-sdk` exposes them as `client.mcp.mcpAdmin.listTools/listResources/listPrompts(serverId,
+{ page, pageSize, q, includeDisabled })`. The server detail drawer renders the three real paged
+collections (tool/resource/prompt name, key, enabled state, lifecycle status; tools add description and
+risk level; resources add the URI) with loading, honest empty, and error + retry states.
+
+The admin-only `include_disabled` switch (SDK param `includeDisabled`) is forwarded only when the caller
+supplies it, so omitting it keeps the app-facing enabled-only query unchanged. One shared "Include
+disabled items" toggle in the drawer drives all three collections with the same refetch semantics (each
+list restarts at page one) and renders enabled/disabled badges plus mode-specific honest empty copy. The
+drawer never fabricates rows or falls back to local data.
 
 Connector records also expose only `connector_key`, `transport`, `endpoint_url`, `publish_status`, and
 `lifecycle_status`; the remaining write-only configuration is not readable through the current SDK, so the
@@ -75,7 +83,8 @@ connector edit dialog is an explicit full-replacement upsert and warns the opera
 - Servers / Connectors tablist (keyboard navigable) with live lists, page size 8, server-side search and
   server-side pagination.
 - Server create/edit drawer, connector create/edit drawer, detail drawer (server metadata, live connector
-  list, live paged tool list, live invocation list), and typed-confirmation delete dialogs.
+  list, live paged tool/resource/prompt collections with the shared admin `include_disabled` toggle, and
+  live invocation list), and typed-confirmation delete dialogs.
 - Loading, empty, filtered-empty, error + retry, success notice, and auth/permission/validation states.
 - All copy is localized through `src/i18n/zh-CN/enterprise/connectors/page.ts` and
   `src/i18n/en-US/enterprise/connectors/page.ts`; no Han characters exist outside the zh-CN catalog.

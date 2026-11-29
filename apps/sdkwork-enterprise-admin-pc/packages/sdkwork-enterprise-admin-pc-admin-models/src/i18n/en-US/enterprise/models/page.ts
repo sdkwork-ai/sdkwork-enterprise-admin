@@ -54,6 +54,8 @@ export const modelsPageEnUs: ModelsPageMessages = {
   typeMusic: 'Music',
   typeSoundEffect: 'Sound effect',
   typeVideo: 'Video',
+  typeRerank: 'Rerank',
+  typeModeration: 'Moderation',
   createTitle: 'Add model',
   createDescription: 'Register an enterprise model and link it to a vendor and context capability.',
   editTitle: 'Edit model',

@@ -41,7 +41,7 @@ unavailable state).
 | 4 | `account-egress` | Server egress IP allowlist | VOID | none identified | — | — |
 | 5 | `roles` | Roles, permissions, bindings | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `roles.*`, `permissions.*`, `roleBindings.*` |
 | 6 | `seats` | Enterprise seats, policies, blacklist | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `enterpriseSeats.*`, `enterpriseSeatPolicies.*`, `enterpriseSeatBlacklist.*` |
-| 7 | `models` | Enterprise AI model catalog | SDK | `sdkwork-models` | `@sdkwork/models-backend-sdk` | `models.list/create/update/delete`, `modelVendors.list` |
+| 7 | `models` | Enterprise AI model catalog | SDK | `sdkwork-models` | `@sdkwork/models-backend-sdk` | `models.list/create/update/delete` (7 canonical create types incl. `rerank`/`moderation`), `modelVendors.list` |
 | 8 | `playbooks` | Reusable workflow templates | VOID | none identified | — | — |
 | 9 | `skills` | Enterprise skill packages | SDK | `sdkwork-skills` | `@sdkwork/skills-backend-sdk` | `skillPackages.list/retrieve/update/delete`, `skillPackages.artifacts.list`, `skillCategories.list` |
 | 10 | `suites` | Capability suites | VOID | none identified | — | — |
@@ -76,7 +76,7 @@ unavailable state).
 | 39 | `network` | Network access policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 40 | `metering` | Metering & budget policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 41 | `open-platform` | Self-built apps, credentials, API permissions | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `iam.oauth.clients.*`, `apiKeys.*`, `installations.*` |
-| 42 | `orders` | Enterprise orders | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `enterpriseOrders.list/retrieve/update/cancel/terminate`, `enterpriseOrders.events.list` |
+| 42 | `orders` | Enterprise orders | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `publisherEnterpriseOrders.list` (tenant-wide, optional application/status filters), `enterpriseOrders.retrieve/update/cancel (optional reason)/terminate`, `enterpriseOrders.events.list` |
 
 ## 4. Confirmed No-Owner Capabilities
 
@@ -140,13 +140,13 @@ integration-unavailable state.
 | `account-egress` | NO-OWNER | confirmed no owner; honest unavailable state |
 | `roles` | LIVE | `RolesPage` over IAM roles/permissions/bindings |
 | `seats` | LIVE | `SeatsPage` over IAM enterprise seats, policies, blacklist |
-| `models` | LIVE | `AdminModelsPage` over `@sdkwork/models-backend-sdk` (list/create/update/delete + vendors) |
+| `models` | LIVE | `AdminModelsPage` over `@sdkwork/models-backend-sdk` (list/create/update/delete + vendors); all seven canonical model types are creatable |
 | `playbooks` | NO-OWNER | zero `playbook` operations in any workspace API authority |
 | `skills` | LIVE | `AdminSkillsPage` over `@sdkwork/skills-backend-sdk` (list/search/status/delete/artifacts) |
 | `suites` | NO-OWNER | zero `suite` operations in any workspace API authority |
 | `experts` | READ-ONLY | `AdminExpertsPage` over the backend-admin expert catalog (`client.ai.agents.experts/expertTeams/expertPersonas`) added by the approved owning-module repair |
 | `instructions` | LIVE | `AdminInstructionsPage` over `@sdkwork/prompts-backend-sdk` definitions/versions/bindings |
-| `connectors` | LIVE | `AdminConnectorsPage` over `@sdkwork/mcp-backend-sdk` mcpAdmin servers/connectors/categories |
+| `connectors` | LIVE | `AdminConnectorsPage` over `@sdkwork/mcp-backend-sdk` mcpAdmin servers/connectors/categories, plus the server-detail tool/resource/prompt collections with the admin `include_disabled` switch |
 | `buddy-apps` | NO-OWNER | no `buddy` entity in any API authority |
 | `agents` | LIVE | `AgentsPage` / `AgentEditorPage` over `@sdkwork/agents-backend-sdk` |
 | `observability` | READ-ONLY | `AdminObservabilityPage` over `@sdkwork/log-backend-sdk`: server-side status-class filtering, status-class aggregate, and a server-side duration aggregate (count / avg / max / p95) with an explicit not-available state |
@@ -175,12 +175,12 @@ integration-unavailable state.
 | `network` | LIVE | Settings preferences |
 | `metering` | LIVE | Settings preferences |
 | `open-platform` | LIVE | `OpenPlatformPage` over IAM OAuth clients, API keys, installations |
-| `orders` | LIVE | `OrdersPage` over IAM enterprise grants/orders with events, cancel, terminate |
+| `orders` | LIVE | `OrdersPage` over tenant-wide IAM publisher enterprise orders (optional application/status filters) with events, cancel (optional reason), terminate |
 
 ### 8.1 Non-PC surfaces
 
-- H5 `/overview` now projects the canonical IAM session (member, organization, tenant, session expiry,
-  runtime profile) via `createH5OverviewModel`; `/files` stays upload-only pending the Drive listing port.
+- H5 `/overview` projects the canonical IAM session (member, organization, tenant, session expiry,
+  runtime profile) via `createH5OverviewModel`; `/files` lists real Drive nodes through an injected port.
 - Mini program `overview` now projects the canonical IAM session context through `createMpOverviewModel`
   and localized `overviewRows`.
 - Flutter overview now projects the authenticated IAM session context (`SessionOverview.fromSession`) with honest placeholders for fields IAM does not report; overview/router/home/auth-gate tests were added (`flutter analyze` clean, `flutter test` green).
@@ -191,9 +191,4 @@ integration-unavailable state.
 
 | Module | Gap | Console impact |
 | --- | --- | --- |
-
-
-
-
-| `sdkwork-models` | create rejects `rerank`/`moderation` types | create dialog offers the five supported creatable types |
-| `sdkwork-iam` | enterprise order list needs a publisher application id; cancel has no reason field | orders page lists enterprise grants; cancel has no reason |
+| — | No known owning-module capability gaps remain in this matrix. Human-decision residuals (brand media/launch, exclusive multi-department attribution, live end-to-end execution, p95 cost) are tracked in the delivery review §5. | — |

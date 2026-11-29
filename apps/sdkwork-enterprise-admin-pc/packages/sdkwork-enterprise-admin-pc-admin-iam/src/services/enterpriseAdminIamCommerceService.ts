@@ -99,6 +99,23 @@ export interface IamCommerceOrderQuery extends IamCommercePageQuery {
   readonly status?: IamEnterpriseOrderStatus | 'all';
 }
 
+/**
+ * Publisher-plane order query.
+ *
+ * The tenant-wide publisher collection lists every order the signed-in tenant
+ * published; `applicationId` is an optional exact filter, never a required
+ * selector, so the console can list orders without a configured application id.
+ */
+export interface IamCommercePublisherOrderQuery extends IamCommercePageQuery {
+  readonly status?: IamEnterpriseOrderStatus | 'all';
+  readonly applicationId?: string;
+}
+
+/** Optional cancellation justification (1..=200 characters after trimming). */
+export interface IamCommerceOrderCancelCommand {
+  readonly reason?: string;
+}
+
 export interface IamCommerceInstallationQuery extends IamCommercePageQuery {
   readonly status?: string;
   readonly environment?: string;
@@ -141,11 +158,12 @@ export interface IamApiKeyCreateInput {
 
 export interface EnterpriseAdminIamCommerceService {
   listOrders(query: IamCommerceOrderQuery): Promise<IamPageResult<IamEnterpriseOrder>>;
-  retrieveOrder(orderId: string): Promise<IamEnterpriseOrder>;
+  listEnterpriseOrders(query: IamCommercePublisherOrderQuery): Promise<IamPageResult<IamEnterpriseOrder>>;
+  retrieveOrder(orderId: string, applicationId: string): Promise<IamEnterpriseOrder>;
   updateOrder(orderId: string, command: IamCommerceOrderUpdateCommand): Promise<IamEnterpriseOrder>;
-  cancelOrder(orderId: string): Promise<IamEnterpriseOrder>;
-  terminateOrder(orderId: string, reason: string): Promise<IamEnterpriseOrder>;
-  listOrderEvents(orderId: string, query?: IamCommercePageQuery): Promise<IamPageResult<IamEnterpriseOrderEvent>>;
+  cancelOrder(orderId: string, applicationId: string, command?: IamCommerceOrderCancelCommand): Promise<IamEnterpriseOrder>;
+  terminateOrder(orderId: string, applicationId: string, reason: string): Promise<IamEnterpriseOrder>;
+  listOrderEvents(orderId: string, applicationId: string, query?: IamCommercePageQuery): Promise<IamPageResult<IamEnterpriseOrderEvent>>;
   listGrants(query: IamCommercePageQuery): Promise<IamPageResult<IamEnterpriseOrder>>;
   listOauthClients(query: IamCommercePageQuery): Promise<IamPageResult<IamOauthClient>>;
   createOauthClient(command: IamOauthClientCreateInput): Promise<IamOauthClient>;
@@ -163,6 +181,12 @@ export interface EnterpriseAdminIamCommerceApis {
   readonly enterpriseOrders: Pick<SdkworkBackendClient['iam']['enterpriseOrders'], 'list' | 'retrieve' | 'update' | 'cancel' | 'terminate'> & {
     readonly events: Pick<SdkworkBackendClient['iam']['enterpriseOrders']['events'], 'list'>;
   };
+  /**
+   * Tenant-wide publisher collection: lists the orders this tenant published.
+   * The publisher application id is an optional filter on this operation, so the
+   * console never needs a manually injected publisher application id.
+   */
+  readonly publisherEnterpriseOrders: Pick<SdkworkBackendClient['iam']['publisherEnterpriseOrders'], 'list' | 'retrieve'>;
   readonly enterpriseGrants: Pick<SdkworkBackendClient['iam']['enterpriseGrants'], 'list'>;
   readonly oauthClients: Pick<SdkworkBackendClient['iamOauth']['iam']['oauth']['clients'], 'list' | 'create' | 'retrieve' | 'update' | 'delete'>;
   readonly apiKeys: Pick<SdkworkBackendClient['iam']['apiKeys'], 'list' | 'create' | 'revoke' | 'rotate'>;
@@ -178,6 +202,8 @@ export interface CreateEnterpriseAdminIamCommerceServiceOptions {
 }
 
 const MAX_PAGE_SIZE = 200;
+/** Mirrors the IAM `IamEnterpriseOrderCancelCommand.reason` bound (`maxLength: 200`). */
+const MAX_ORDER_REASON_LENGTH = 200;
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -231,6 +257,23 @@ function optionalCommandText(value: string | undefined, field: string): string |
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   if (trimmed.length === 0) throw new EnterpriseAdminIamValidationError(`The ${field} field cannot be empty.`);
+  return trimmed;
+}
+
+/**
+ * Optional bounded command text: trimmed, rejected when blank or above the
+ * published wire `maxLength`. The IAM service applies the same bound, so the
+ * console never sends a reason the module must reject.
+ */
+function optionalBoundedCommandText(
+  value: string | undefined,
+  field: string,
+  maxLength: number,
+): string | undefined {
+  const trimmed = optionalCommandText(value, field);
+  if (trimmed !== undefined && trimmed.length > maxLength) {
+    throw new EnterpriseAdminIamValidationError(`The ${field} field must be at most ${maxLength} characters.`);
+  }
   return trimmed;
 }
 
@@ -449,13 +492,8 @@ export function createEnterpriseAdminIamCommerceService(
     return tenantId;
   };
 
-  /** Resolves the publisher application a mutating order operation is scoped to. */
-  const orderScope = async (orderId: string): Promise<{ readonly orderId: string; readonly applicationId: string }> => {
-    const tenantId = currentTenant();
-    const id = commandText(orderId, 'orderId');
-    const order = parseIamEnterpriseOrder(await requestEnterpriseAdminIam(() => apis.enterpriseOrders.retrieve(tenantId, id)));
-    return { orderId: id, applicationId: order.applicationId };
-  };
+  /** Resolves and validates the publisher application a mutating order operation is scoped to. */
+  const orderApplication = (applicationId: string): string => commandText(applicationId, 'applicationId');
 
   return {
     async listOrders(query) {
@@ -470,10 +508,30 @@ export function createEnterpriseAdminIamCommerceService(
         return { ...result, items: result.items.filter((order) => order.orderStatus === status) };
       });
     },
-    async retrieveOrder(orderId) {
+    async listEnterpriseOrders(query) {
       return requestEnterpriseAdminIam(async () => {
         const tenantId = currentTenant();
-        return parseIamEnterpriseOrder(await apis.enterpriseOrders.retrieve(tenantId, commandText(orderId, 'orderId')));
+        const params = normalizeQuery(query);
+        // The application id is an optional filter on the tenant-wide publisher
+        // collection; the status filter is applied server side.
+        const applicationId = optionalCommandText(query.applicationId, 'applicationId');
+        const status = query.status === undefined || query.status === 'all' ? undefined : query.status;
+        const page = await apis.publisherEnterpriseOrders.list(tenantId, {
+          page: params.page,
+          pageSize: params.pageSize,
+          ...(params.q !== undefined ? { q: params.q } : {}),
+          ...(applicationId !== undefined ? { applicationId } : {}),
+          ...(status !== undefined ? { status } : {}),
+        });
+        return mapPage(page, page.pageInfo, query, parseIamEnterpriseOrder);
+      });
+    },
+    async retrieveOrder(orderId, applicationId) {
+      return requestEnterpriseAdminIam(async () => {
+        const tenantId = currentTenant();
+        const id = commandText(orderId, 'orderId');
+        const application = orderApplication(applicationId);
+        return parseIamEnterpriseOrder(await apis.publisherEnterpriseOrders.retrieve(tenantId, application, id));
       });
     },
     async updateOrder(orderId, command) {
@@ -493,28 +551,33 @@ export function createEnterpriseAdminIamCommerceService(
         return parseIamEnterpriseOrder(await apis.enterpriseOrders.update(tenantId, id, body));
       });
     },
-    async cancelOrder(orderId) {
+    async cancelOrder(orderId, applicationId, command = {}) {
       return requestEnterpriseAdminIam(async () => {
         const tenantId = currentTenant();
-        const scope = await orderScope(orderId);
-        return parseIamEnterpriseOrder(await apis.enterpriseOrders.cancel(tenantId, scope.applicationId, scope.orderId, {}));
+        const id = commandText(orderId, 'orderId');
+        const application = orderApplication(applicationId);
+        const reason = optionalBoundedCommandText(command.reason, 'reason', MAX_ORDER_REASON_LENGTH);
+        const body = reason === undefined ? {} : { reason };
+        return parseIamEnterpriseOrder(await apis.enterpriseOrders.cancel(tenantId, application, id, body));
       });
     },
-    async terminateOrder(orderId, reason) {
+    async terminateOrder(orderId, applicationId, reason) {
       return requestEnterpriseAdminIam(async () => {
         const tenantId = currentTenant();
-        const command = { reason: commandText(reason, 'reason') };
-        const scope = await orderScope(orderId);
-        const order = await apis.enterpriseOrders.terminate(tenantId, scope.applicationId, scope.orderId, command);
+        const id = commandText(orderId, 'orderId');
+        const application = orderApplication(applicationId);
+        const body = { reason: commandText(reason, 'reason') };
+        const order = await apis.enterpriseOrders.terminate(tenantId, application, id, body);
         return parseIamEnterpriseOrder(order);
       });
     },
-    async listOrderEvents(orderId, query = { page: 1, pageSize: 50 }) {
+    async listOrderEvents(orderId, applicationId, query = { page: 1, pageSize: 50 }) {
       return requestEnterpriseAdminIam(async () => {
         const tenantId = currentTenant();
+        const id = commandText(orderId, 'orderId');
+        const application = orderApplication(applicationId);
         const params = normalizeQuery(query);
-        const scope = await orderScope(orderId);
-        const page = await apis.enterpriseOrders.events.list(tenantId, scope.applicationId, scope.orderId, {
+        const page = await apis.enterpriseOrders.events.list(tenantId, application, id, {
           page: params.page,
           pageSize: params.pageSize,
           ...(params.q !== undefined ? { q: params.q } : {}),

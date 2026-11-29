@@ -6,7 +6,6 @@ import {
   actorKindLabel,
   authorizationModeLabel,
   canCancelOrder,
-  canResizeOrder,
   canTerminateOrder,
   commerceErrorMessage,
   formatCommerceDateTime,
@@ -28,11 +27,10 @@ export interface OrdersPageProps {
 }
 
 type OrderStatusFilter = IamEnterpriseOrderStatus | 'all';
-type NoticeKey = 'cancelSuccess' | 'terminateSuccess' | 'updateSuccess';
+type NoticeKey = 'cancelSuccess' | 'terminateSuccess';
 type DialogState =
   | { readonly kind: 'cancel'; readonly order: IamEnterpriseOrder }
   | { readonly kind: 'terminate'; readonly order: IamEnterpriseOrder }
-  | { readonly kind: 'resize'; readonly order: IamEnterpriseOrder }
   | null;
 
 const ORDER_PAGE_SIZE = 8;
@@ -52,6 +50,7 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [revision, setRevision] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(null);
   const [detail, setDetail] = useState<IamEnterpriseOrder | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<unknown>(null);
@@ -62,16 +61,14 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
   const [noticeKey, setNoticeKey] = useState<NoticeKey | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
   const [terminateReason, setTerminateReason] = useState('');
-  const [seatNameDraft, setSeatNameDraft] = useState('');
-  const [seatCountDraft, setSeatCountDraft] = useState('');
   const listRequest = useRef(0);
   const detailRequest = useRef(0);
   const baseId = useId();
   const detailTitleId = `${baseId}-detail-title`;
   const cancelTitleId = `${baseId}-cancel-title`;
   const terminateTitleId = `${baseId}-terminate-title`;
-  const resizeTitleId = `${baseId}-resize-title`;
 
   const refresh = useCallback((): void => {
     setRevision((value) => value + 1);
@@ -81,7 +78,7 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
     const request = ++listRequest.current;
     setLoading(true);
     setLoadError(null);
-    void service.listOrders({
+    void service.listEnterpriseOrders({
       page,
       pageSize: ORDER_PAGE_SIZE,
       status,
@@ -104,28 +101,29 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
     setEventsError(null);
     setEvents(null);
     setDetail(null);
-    if (selectedId === null) {
+    const applicationId = selectedApplicationId;
+    if (selectedId === null || applicationId === null) {
       setDetailLoading(false);
       setEventsLoading(false);
       return;
     }
     setDetailLoading(true);
     setEventsLoading(true);
-    void service.retrieveOrder(selectedId).then((next) => {
+    void service.retrieveOrder(selectedId, applicationId).then((next) => {
       if (request === detailRequest.current) setDetail(next);
     }).catch((reason: unknown) => {
       if (request === detailRequest.current) setDetailError(reason);
     }).finally(() => {
       if (request === detailRequest.current) setDetailLoading(false);
     });
-    void service.listOrderEvents(selectedId, { page: 1, pageSize: EVENT_PAGE_SIZE }).then((next) => {
+    void service.listOrderEvents(selectedId, applicationId, { page: 1, pageSize: EVENT_PAGE_SIZE }).then((next) => {
       if (request === detailRequest.current) setEvents(next.items);
     }).catch((reason: unknown) => {
       if (request === detailRequest.current) setEventsError(reason);
     }).finally(() => {
       if (request === detailRequest.current) setEventsLoading(false);
     });
-  }, [revision, selectedId, service]);
+  }, [revision, selectedApplicationId, selectedId, service]);
 
   useEffect(() => {
     if (noticeKey === null) return;
@@ -135,11 +133,8 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
 
   const openDialog = (next: Exclude<DialogState, null>): void => {
     setActionError(null);
+    if (next.kind === 'cancel') setCancelReason('');
     if (next.kind === 'terminate') setTerminateReason('');
-    if (next.kind === 'resize') {
-      setSeatNameDraft(next.order.seatName ?? '');
-      setSeatCountDraft(String(next.order.seatCount ?? next.order.activeSeatCount));
-    }
     setDialog(next);
   };
 
@@ -148,7 +143,10 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
   };
 
   const closeDetail = (): void => {
-    if (!busy) setSelectedId(null);
+    if (!busy) {
+      setSelectedId(null);
+      setSelectedApplicationId(null);
+    }
   };
 
   const runAction = async (action: () => Promise<void>, success: NoticeKey): Promise<void> => {
@@ -167,10 +165,21 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
     }
   };
 
-  const selectOrder = (orderId: string): void => {
-    setSelectedId(orderId);
+  const selectOrder = (order: IamEnterpriseOrder): void => {
+    setSelectedId(order.id);
+    setSelectedApplicationId(order.applicationId);
     setDetail(null);
     setEvents(null);
+  };
+
+  const submitCancel = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const order = dialog?.kind === 'cancel' ? dialog.order : null;
+    if (order === null) return;
+    const reason = cancelReason.trim();
+    void runAction(async () => {
+      await service.cancelOrder(order.id, order.applicationId, reason.length > 0 ? { reason } : {});
+    }, 'cancelSuccess');
   };
 
   const submitTerminate = (event: FormEvent<HTMLFormElement>): void => {
@@ -179,23 +188,8 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
     if (order === null || terminateReason.trim().length === 0) return;
     const reason = terminateReason.trim();
     void runAction(async () => {
-      await service.terminateOrder(order.id, reason);
+      await service.terminateOrder(order.id, order.applicationId, reason);
     }, 'terminateSuccess');
-  };
-
-  const submitResize = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    const order = dialog?.kind === 'resize' ? dialog.order : null;
-    if (order === null) return;
-    const seatCount = Number(seatCountDraft);
-    if (!Number.isSafeInteger(seatCount) || seatCount < Math.max(1, order.activeSeatCount)) return;
-    const seatName = seatNameDraft.trim();
-    void runAction(async () => {
-      await service.updateOrder(order.id, {
-        ...(seatName.length > 0 ? { seatName } : {}),
-        seatCount,
-      });
-    }, 'updateSuccess');
   };
 
   const items = orders?.items ?? [];
@@ -282,7 +276,7 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
                     <td><span className={`ea-status-badge ${orderStatusTone(order)}`}><i />{orderStatusLabel(order, messages)}</span></td>
                     <td>{formatCommerceDateTime(order.expiresAt, locale)}</td>
                     <td className="ea-action-cell">
-                      <button className="ea-text-button" type="button" onClick={() => selectOrder(order.id)}>{messages.viewDetails}</button>
+                      <button className="ea-text-button" type="button" onClick={() => selectOrder(order)}>{messages.viewDetails}</button>
                       {canCancelOrder(order) ? <button className="ea-text-button" type="button" onClick={() => openDialog({ kind: 'cancel', order })}>{messages.cancelOrder}</button> : null}
                       {canTerminateOrder(order) ? <button className="ea-text-button" type="button" onClick={() => openDialog({ kind: 'terminate', order })}>{messages.terminateOrder}</button> : null}
                     </td>
@@ -338,12 +332,13 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
                   <div><dt>{messages.enterprise}</dt><dd>{detail.enterpriseName ?? detail.enterpriseTenantId}</dd></div>
                   <div><dt>{messages.enterpriseTenant}</dt><dd>{detail.enterpriseTenantId}</dd></div>
                   <div><dt>{messages.authorizationMode}</dt><dd>{authorizationModeLabel(detail.authorizationMode, messages)}</dd></div>
-                  <div><dt>{messages.managementScope}</dt><dd>{detail.managementScope}</dd></div>
+                  <div><dt>{messages.managementScope}</dt><dd>{detail.managementScope ?? '—'}</dd></div>
                   <div><dt>{messages.seatName}</dt><dd>{detail.seatName ?? '—'}</dd></div>
                   <div><dt>{messages.seatUsage}</dt><dd>{detail.authorizationMode === 'seat' ? `${detail.activeSeatCount} / ${detail.seatCount ?? 0}` : '—'}</dd></div>
                   <div><dt>{messages.duration}</dt><dd>{detail.durationMonths} {messages.months}</dd></div>
                   <div><dt>{messages.status}</dt><dd><span className={`ea-status-badge ${orderStatusTone(detail)}`}><i />{orderStatusLabel(detail, messages)}</span></dd></div>
                   <div><dt>{messages.expiresAt}</dt><dd>{formatCommerceDateTime(detail.expiresAt, locale)}</dd></div>
+                  {detail.cancellationReason !== null ? <div><dt>{messages.cancellationReason}</dt><dd>{detail.cancellationReason}</dd></div> : null}
                 </dl>
                 <h3>{messages.eventsTitle}</h3>
                 {eventsLoading && events === null ? <div className="ea-message" role="status">{messages.eventsLoading}</div> : null}
@@ -374,7 +369,6 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
             ) : null}
           </div>
           <footer className="ea-drawer-footer">
-            {detail !== null && canResizeOrder(detail) ? <button className="ea-button" type="button" disabled={busy} onClick={() => openDialog({ kind: 'resize', order: detail })}>{messages.editOrder}</button> : null}
             {detail !== null && canCancelOrder(detail) ? <button className="ea-button is-danger" type="button" disabled={busy} onClick={() => openDialog({ kind: 'cancel', order: detail })}>{messages.cancelOrder}</button> : null}
             {detail !== null && canTerminateOrder(detail) ? <button className="ea-button is-danger" type="button" disabled={busy} onClick={() => openDialog({ kind: 'terminate', order: detail })}>{messages.terminateOrder}</button> : null}
             <button className="ea-button" type="button" disabled={busy} onClick={closeDetail}>{messages.close}</button>
@@ -387,11 +381,24 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
           <h2 id={cancelTitleId}>{messages.cancelTitle}</h2>
           <p>{messages.cancelHint}</p>
           <p><strong>{dialog.order.orderNo}</strong></p>
-          {actionError !== null ? <div className="ea-message is-error" role="alert">{actionErrorText}</div> : null}
-          <div className="ea-drawer-footer">
-            <button className="ea-button" type="button" disabled={busy} onClick={closeDialog}>{messages.cancel}</button>
-            <button className="ea-button is-danger" type="button" disabled={busy} onClick={() => void runAction(async () => { await service.cancelOrder(dialog.order.id); }, 'cancelSuccess')}>{busy ? messages.saving : messages.confirmCancel}</button>
-          </div>
+          <form onSubmit={submitCancel}>
+            <label className="ea-form-field">
+              <span>{messages.cancelReason}</span>
+              <textarea
+                value={cancelReason}
+                placeholder={messages.cancelReasonPlaceholder}
+                aria-label={messages.cancelReason}
+                rows={3}
+                maxLength={200}
+                onChange={(event) => setCancelReason(event.target.value)}
+              />
+            </label>
+            {actionError !== null ? <div className="ea-message is-error" role="alert">{actionErrorText}</div> : null}
+            <div className="ea-drawer-footer">
+              <button className="ea-button" type="button" disabled={busy} onClick={closeDialog}>{messages.cancel}</button>
+              <button className="ea-button is-danger" type="submit" disabled={busy}>{busy ? messages.saving : messages.confirmCancel}</button>
+            </div>
+          </form>
         </AccessibleDialog>
       ) : null}
 
@@ -409,28 +416,6 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
             <div className="ea-drawer-footer">
               <button className="ea-button" type="button" disabled={busy} onClick={closeDialog}>{messages.cancel}</button>
               <button className="ea-button is-danger" type="submit" disabled={busy || terminateReason.trim().length === 0}>{busy ? messages.saving : messages.confirmTerminate}</button>
-            </div>
-          </form>
-        </AccessibleDialog>
-      ) : null}
-
-      {dialog?.kind === 'resize' ? (
-        <AccessibleDialog labelledBy={resizeTitleId} busy={busy} onClose={closeDialog}>
-          <h2 id={resizeTitleId}>{messages.editTitle}</h2>
-          <p>{messages.editHint}</p>
-          <form onSubmit={submitResize}>
-            <label className="ea-form-field">
-              <span>{messages.seatName}</span>
-              <input value={seatNameDraft} maxLength={100} onChange={(event) => setSeatNameDraft(event.target.value)} />
-            </label>
-            <label className="ea-form-field">
-              <span>{messages.seatCapacity}</span>
-              <input type="number" min={Math.max(1, dialog.order.activeSeatCount)} max={1_000_000} step={1} value={seatCountDraft} onChange={(event) => setSeatCountDraft(event.target.value)} required />
-            </label>
-            {actionError !== null ? <div className="ea-message is-error" role="alert">{actionErrorText}</div> : null}
-            <div className="ea-drawer-footer">
-              <button className="ea-button" type="button" disabled={busy} onClick={closeDialog}>{messages.cancel}</button>
-              <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
             </div>
           </form>
         </AccessibleDialog>

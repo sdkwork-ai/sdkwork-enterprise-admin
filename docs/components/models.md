@@ -15,7 +15,7 @@ Enterprise AI model catalog: browse, search, create, update, and delete models, 
 | SDK operation | Purpose |
 | --- | --- |
 | `client.ai.models.list` | Paginated model catalog list with server-side keyword search (`q`, `page`, `pageSize`) |
-| `client.ai.models.create` | Create a model from a supported vendor, type, and context limit |
+| `client.ai.models.create` | Create a model from a supported vendor and one of the seven canonical model types |
 | `client.ai.models.update` | Update display name, description, or active/inactive status |
 | `client.ai.models.delete` | Delete a model; treated as not found unless the backend confirms `deleted: true` |
 | `client.ai.modelVendors.list` | Vendor directory used by filters and the create dialog |
@@ -32,9 +32,13 @@ Enterprise AI model catalog: browse, search, create, update, and delete models, 
 - Catalog list, search, and pagination stay server-side; the page only projects the response into console view types.
 - A missing or failed client yields a typed unavailable error and an honest page state, never local records.
 
-## Known Owning-Module Gap
+## Model Type Contract
 
-`sdkwork-models` rejects `rerank` and `moderation` on model create, so the create dialog offers the five supported creatable types (chat, image, audio, embedding, video). Catalog display still renders every returned type. The gap is tracked in section 8.2 of the matrix.
+The generated create/update wire enum is the canonical set: `chat`, `image`, `embedding`, `audio`,
+`video`, `rerank`, `moderation`. The owning module keeps legacy `music`/`sfx`/`text`/`speech` labels as
+server-only aliases that normalize into those canonical capabilities; the console offers exactly the
+seven generated values. The published read enum is unchanged, so a stored `rerank` model renders as
+`Embedding` and `moderation` as `Chat` per the module's capability→model-type alignment.
 
 ## Verification
 

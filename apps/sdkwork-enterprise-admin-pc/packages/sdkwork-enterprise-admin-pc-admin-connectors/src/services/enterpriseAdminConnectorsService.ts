@@ -43,19 +43,31 @@ export interface ConnectorsListQuery {
   readonly categoryCode?: string;
 }
 
-/** Page query of one server's tool collection; `serverId` is the numeric record id. */
-export interface ConnectorsToolListQuery {
+/**
+ * Page query of one server's admin-scope capability collection (tools,
+ * resources, prompts); `serverId` is the numeric record id.
+ */
+export interface ConnectorsCollectionListQuery {
   readonly serverId: string;
   readonly page: number;
   readonly pageSize: number;
   readonly keyword?: string;
   /**
    * Admin-only switch mapped to the generated SDK `includeDisabled` parameter:
-   * `true` also returns the disabled tools of the server. Omitted keeps the
+   * `true` also returns the disabled rows of the server. Omitted keeps the
    * enabled-only listing the app surface serves.
    */
   readonly includeDisabled?: boolean;
 }
+
+/** Paged tool collection of one server. */
+export type ConnectorsToolListQuery = ConnectorsCollectionListQuery;
+
+/** Paged resource collection of one server. */
+export type ConnectorsResourceListQuery = ConnectorsCollectionListQuery;
+
+/** Paged prompt collection of one server. */
+export type ConnectorsPromptListQuery = ConnectorsCollectionListQuery;
 
 export interface ConnectorsPageResult<T> {
   readonly items: readonly T[];
@@ -133,6 +145,31 @@ export interface McpTool {
   readonly requiresApproval: boolean;
 }
 
+/** One MCP resource row as the backend `mcpAdmin.listResources` operation returns it. */
+export interface McpResource {
+  readonly id: string;
+  readonly uuid: string;
+  readonly serverId: string;
+  readonly connectorId: string;
+  readonly resourceKey: string;
+  readonly uri: string;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly lifecycleStatus: string;
+}
+
+/** One MCP prompt row as the backend `mcpAdmin.listPrompts` operation returns it. */
+export interface McpPrompt {
+  readonly id: string;
+  readonly uuid: string;
+  readonly serverId: string;
+  readonly connectorId: string;
+  readonly promptKey: string;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly lifecycleStatus: string;
+}
+
 export interface McpServerCreateCommand {
   readonly serverKey: string;
   readonly name: string;
@@ -180,6 +217,8 @@ export interface EnterpriseAdminConnectorsService {
   deleteServer(serverKey: string): Promise<void>;
   listConnectors(serverId: string, query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpConnector>>;
   listTools(query: ConnectorsToolListQuery): Promise<ConnectorsPageResult<McpTool>>;
+  listResources(query: ConnectorsResourceListQuery): Promise<ConnectorsPageResult<McpResource>>;
+  listPrompts(query: ConnectorsPromptListQuery): Promise<ConnectorsPageResult<McpPrompt>>;
   upsertConnector(serverId: string, command: McpConnectorUpsertCommand): Promise<McpConnector>;
   deleteConnector(serverId: string, connectorKey: string): Promise<void>;
   listInvocations(serverId: string, query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpInvocation>>;
@@ -199,6 +238,8 @@ export interface EnterpriseAdminConnectorsApis {
     | 'deleteServer'
     | 'listConnectors'
     | 'listTools'
+    | 'listResources'
+    | 'listPrompts'
     | 'upsertConnector'
     | 'deleteConnector'
     | 'listCategories'
@@ -380,6 +421,35 @@ export function parseMcpTool(value: unknown): McpTool {
   };
 }
 
+export function parseMcpResource(value: unknown): McpResource {
+  if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP resource response is not an object.');
+  return {
+    id: identifierText(value.id, 'resource id'),
+    uuid: requiredText(value.uuid, 'resource uuid'),
+    serverId: identifierText(value.server_id, 'server_id'),
+    connectorId: identifierText(value.connector_id, 'connector_id'),
+    resourceKey: requiredText(value.resource_key, 'resource_key'),
+    uri: requiredText(value.uri, 'uri'),
+    name: requiredText(value.name, 'name'),
+    enabled: requiredBoolean(value.enabled, 'enabled'),
+    lifecycleStatus: requiredText(value.lifecycle_status, 'lifecycle_status'),
+  };
+}
+
+export function parseMcpPrompt(value: unknown): McpPrompt {
+  if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP prompt response is not an object.');
+  return {
+    id: identifierText(value.id, 'prompt id'),
+    uuid: requiredText(value.uuid, 'prompt uuid'),
+    serverId: identifierText(value.server_id, 'server_id'),
+    connectorId: identifierText(value.connector_id, 'connector_id'),
+    promptKey: requiredText(value.prompt_key, 'prompt_key'),
+    name: requiredText(value.name, 'name'),
+    enabled: requiredBoolean(value.enabled, 'enabled'),
+    lifecycleStatus: requiredText(value.lifecycle_status, 'lifecycle_status'),
+  };
+}
+
 export function parseMcpServerCategory(value: unknown): McpServerCategory {
   if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP category response is not an object.');
   return {
@@ -459,6 +529,23 @@ function listParams(query: { readonly page: number; readonly pageSize: number; r
     pageSize: query.pageSize,
     ...(query.keyword !== undefined ? { q: query.keyword } : {}),
     ...(query.categoryCode !== undefined ? { categoryCode: query.categoryCode } : {}),
+  };
+}
+
+/**
+ * Generated SDK params of one server's admin-scope capability collection.
+ * `includeDisabled` is forwarded only when the caller supplied it, so an
+ * omitted switch keeps the app-facing enabled-only query byte-for-byte.
+ */
+function collectionParams(
+  normalized: { readonly page: number; readonly pageSize: number; readonly keyword?: string },
+  includeDisabled: boolean | undefined,
+): { readonly page: number; readonly pageSize: number; readonly q?: string; readonly includeDisabled?: boolean } {
+  return {
+    page: normalized.page,
+    pageSize: normalized.pageSize,
+    ...(normalized.keyword !== undefined ? { q: normalized.keyword } : {}),
+    ...(includeDisabled !== undefined ? { includeDisabled } : {}),
   };
 }
 
@@ -720,13 +807,24 @@ export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConn
       return requestConnectors(async () => {
         const id = commandIntegerId(query.serverId, 'server_id');
         const normalized = normalizeQuery(query);
-        const page = await apis.mcpAdmin.listTools(id, {
-          page: normalized.page,
-          pageSize: normalized.pageSize,
-          ...(normalized.keyword !== undefined ? { q: normalized.keyword } : {}),
-          ...(query.includeDisabled !== undefined ? { includeDisabled: query.includeDisabled } : {}),
-        });
+        const page = await apis.mcpAdmin.listTools(id, collectionParams(normalized, query.includeDisabled));
         return toPageResult(page, page.pageInfo, normalized, parseMcpTool);
+      });
+    },
+    async listResources(query) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(query.serverId, 'server_id');
+        const normalized = normalizeQuery(query);
+        const page = await apis.mcpAdmin.listResources(id, collectionParams(normalized, query.includeDisabled));
+        return toPageResult(page, page.pageInfo, normalized, parseMcpResource);
+      });
+    },
+    async listPrompts(query) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(query.serverId, 'server_id');
+        const normalized = normalizeQuery(query);
+        const page = await apis.mcpAdmin.listPrompts(id, collectionParams(normalized, query.includeDisabled));
+        return toPageResult(page, page.pageInfo, normalized, parseMcpPrompt);
       });
     },
     async upsertConnector(serverId, command) {

@@ -7,7 +7,26 @@ import type { ConsoleListResult } from '@sdkwork/enterprise-admin-pc-core';
 
 export type EnterpriseAdminModelType = 'chat' | 'image' | 'audio' | 'embedding' | 'music' | 'sound-effect' | 'video';
 
-export type EnterpriseAdminModelCreateType = 'chat' | 'image' | 'audio' | 'embedding' | 'video';
+/**
+ * Model types the create dialog offers.
+ *
+ * Pinned to the generated backend SDK's `AdminAiModelCreateRequest.type`
+ * union: the `satisfies` clause fails the typecheck if the generated contract
+ * stops declaring one of these values, and the service test asserts the list
+ * is exactly the generated union. Legacy wire aliases (`music`, `sfx`, ...)
+ * stay server-side only and are never offered here.
+ */
+export const ENTERPRISE_ADMIN_MODEL_CREATE_TYPES = [
+  'chat',
+  'image',
+  'embedding',
+  'audio',
+  'video',
+  'rerank',
+  'moderation',
+] as const satisfies readonly AdminAiModelCreateRequest['type'][];
+
+export type EnterpriseAdminModelCreateType = (typeof ENTERPRISE_ADMIN_MODEL_CREATE_TYPES)[number];
 
 export type EnterpriseAdminModelStatus = 'active' | 'inactive';
 
@@ -80,6 +99,7 @@ export interface EnterpriseAdminModelUpdateCommand {
   readonly displayName?: string;
   readonly description?: string;
   readonly status?: EnterpriseAdminModelStatus;
+  readonly type?: EnterpriseAdminModelCreateType;
 }
 
 export interface EnterpriseAdminModelsApis {
@@ -352,6 +372,8 @@ function createType(value: unknown): EnterpriseAdminModelCreateType {
     case 'audio': return 'audio';
     case 'embedding': return 'embedding';
     case 'video': return 'video';
+    case 'rerank': return 'rerank';
+    case 'moderation': return 'moderation';
     default:
       throw new EnterpriseAdminModelsValidationError('Choose a supported model type.');
   }
@@ -424,6 +446,9 @@ export function createEnterpriseAdminModelsService(apis: EnterpriseAdminModelsAp
             throw new EnterpriseAdminModelsValidationError('Choose a supported model status.');
           }
           body.status = command.status;
+        }
+        if (command.type !== undefined) {
+          body.type = createType(command.type);
         }
         if (Object.keys(body).length === 0) {
           throw new EnterpriseAdminModelsValidationError('There are no model fields to save.');

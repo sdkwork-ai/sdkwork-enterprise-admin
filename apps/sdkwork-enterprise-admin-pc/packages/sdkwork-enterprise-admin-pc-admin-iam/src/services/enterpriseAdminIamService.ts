@@ -94,12 +94,18 @@ export interface IamEnterpriseOrder {
   readonly enterpriseName: string | null;
   readonly authorizationMode: 'all_members' | 'seat';
   readonly seatName: string | null;
-  readonly managementScope: 'tenant' | 'organization' | 'department' | 'department_and_children' | 'self';
+  /**
+   * Server-resolved seat management scope. Only the enterprise (grantee) plane
+   * fills it; the publisher-plane order list omits it, so it is nullable.
+   */
+  readonly managementScope: 'tenant' | 'organization' | 'department' | 'department_and_children' | 'self' | null;
   readonly seatCount: number | null;
   readonly activeSeatCount: number;
   readonly durationMonths: 3 | 6 | 12;
   readonly orderStatus: 'pending_authorization' | 'active' | 'pending_termination' | 'terminated' | 'cancelled';
   readonly expiresAt: string | null;
+  /** Recorded only when a pending order was cancelled with a reason. */
+  readonly cancellationReason: string | null;
 }
 
 export type IamSeatAllocationMethod = 'manual' | 'department_auto' | 'department_login';
@@ -546,8 +552,9 @@ export function parseIamEnterpriseOrder(value: unknown): IamEnterpriseOrder {
     throw new EnterpriseAdminIamValidationError('The IAM enterprise order status is not supported.');
   }
   if (duration !== 3 && duration !== 6 && duration !== 12) throw new EnterpriseAdminIamValidationError('The IAM enterprise order duration is not supported.');
-  const managementScope = value.managementScope;
-  if (managementScope !== 'tenant' && managementScope !== 'organization' && managementScope !== 'department' && managementScope !== 'department_and_children' && managementScope !== 'self') {
+  const managementScope = value.managementScope ?? null;
+  if (managementScope !== null && managementScope !== 'tenant' && managementScope !== 'organization'
+    && managementScope !== 'department' && managementScope !== 'department_and_children' && managementScope !== 'self') {
     throw new EnterpriseAdminIamValidationError('The IAM enterprise seat management scope is not supported.');
   }
   if (value.activeSeatCount !== undefined && (typeof value.activeSeatCount !== 'number' || !Number.isSafeInteger(value.activeSeatCount) || value.activeSeatCount < 0)) {
@@ -574,6 +581,7 @@ export function parseIamEnterpriseOrder(value: unknown): IamEnterpriseOrder {
     durationMonths: duration,
     orderStatus: status,
     expiresAt: optionalText(value.expiresAt),
+    cancellationReason: optionalText(value.cancellationReason),
   };
 }
 

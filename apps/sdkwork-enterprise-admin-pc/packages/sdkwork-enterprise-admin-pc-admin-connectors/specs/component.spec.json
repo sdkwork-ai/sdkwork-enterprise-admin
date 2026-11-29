@@ -106,7 +106,7 @@
   "integration": {
     "authority": "Root SDKWork specs and the sdkwork-mcp backend implementation remain authoritative.",
     "dependencyPolicy": "Inject the generated mcpAdmin surface from @sdkwork/mcp-backend-sdk at the composition boundary; this package owns MCP server and connector listing, page-local validation, localized presentation, and typed error mapping. It never constructs HTTP clients, URLs, credentials, or tenant selectors.",
-    "sdkPolicy": "Only generated-SDK package entrypoints are imported. No fetch, raw HTTP client, credential headers, URL construction, generated transport internals, mock data, or local business persistence are allowed. Server-side pagination and search are retained for servers, connectors, and invocations; the tool-collection list operation is absent from the current generated SDK and is surfaced as an honest unavailable state."
+    "sdkPolicy": "Only generated-SDK package entrypoints are imported. No fetch, raw HTTP client, credential headers, URL construction, generated transport internals, mock data, or local business persistence are allowed. Server-side pagination and search are retained for servers, connectors, invocations, and the per-server tool/resource/prompt collections; the admin-only include_disabled switch maps to the generated includeDisabled parameter and is forwarded only when supplied."
   },
   "verification": {
     "commands": [

@@ -9,6 +9,8 @@ import {
   type EnterpriseAdminConnectorsService,
   type McpConnector,
   type McpInvocation,
+  type McpPrompt,
+  type McpResource,
   type McpServer,
   type McpServerCategory,
   type McpTool,
@@ -93,6 +95,47 @@ const disabledTool: McpTool = {
   enabled: false,
 };
 
+const resource: McpResource = {
+  id: '51',
+  uuid: 'res-uuid-51',
+  serverId: '11',
+  connectorId: '21',
+  resourceKey: 'north.docs',
+  uri: 'drive://spaces/alpha/nodes/north-docs',
+  name: 'North docs',
+  enabled: true,
+  lifecycleStatus: 'active',
+};
+
+const disabledResource: McpResource = {
+  ...resource,
+  id: '52',
+  uuid: 'res-uuid-52',
+  resourceKey: 'north.legacy',
+  name: 'Legacy docs',
+  enabled: false,
+};
+
+const prompt: McpPrompt = {
+  id: '61',
+  uuid: 'prompt-uuid-61',
+  serverId: '11',
+  connectorId: '21',
+  promptKey: 'north.summarize',
+  name: 'North summarize',
+  enabled: true,
+  lifecycleStatus: 'active',
+};
+
+const disabledPrompt: McpPrompt = {
+  ...prompt,
+  id: '62',
+  uuid: 'prompt-uuid-62',
+  promptKey: 'north.legacy',
+  name: 'Legacy summarize',
+  enabled: false,
+};
+
 const category: McpServerCategory = {
   id: '3',
   uuid: 'cat-uuid-3',
@@ -132,6 +175,8 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
     deleteServer: vi.fn<EnterpriseAdminConnectorsService['deleteServer']>(async () => undefined),
     listConnectors: vi.fn<EnterpriseAdminConnectorsService['listConnectors']>(async () => pageOf([connector])),
     listTools: vi.fn<EnterpriseAdminConnectorsService['listTools']>(async () => pageOf([tool])),
+    listResources: vi.fn<EnterpriseAdminConnectorsService['listResources']>(async () => pageOf([resource])),
+    listPrompts: vi.fn<EnterpriseAdminConnectorsService['listPrompts']>(async () => pageOf([prompt])),
     upsertConnector: vi.fn<EnterpriseAdminConnectorsService['upsertConnector']>(async (_serverId, command) => ({
       ...connector,
       connectorKey: command.connectorKey,
@@ -231,7 +276,7 @@ describe('AdminConnectorsPage', () => {
     }));
   });
 
-  it('opens the detail drawer with live connectors, tools, and invocations', async () => {
+  it('opens the detail drawer with live connectors, tools, resources, prompts, and invocations', async () => {
     const service = createFakeService();
     render(<AdminConnectorsPage service={service} locale="en-US" />);
     await screen.findByText('Alpha server');
@@ -240,11 +285,22 @@ describe('AdminConnectorsPage', () => {
     expect(within(dialog).getByText(messages.detailTitle)).toBeTruthy();
     await waitFor(() => expect(service.listInvocations).toHaveBeenCalledWith('11', { page: 1, pageSize: 5 }));
     await waitFor(() => expect(service.listTools).toHaveBeenCalledWith({ serverId: '11', page: 1, pageSize: 5 }));
+    await waitFor(() => expect(service.listResources).toHaveBeenCalledWith({ serverId: '11', page: 1, pageSize: 5 }));
+    await waitFor(() => expect(service.listPrompts).toHaveBeenCalledWith({ serverId: '11', page: 1, pageSize: 5 }));
     const toolsTable = await within(dialog).findByRole('table', { name: messages.detailToolsTitle });
     expect(within(toolsTable).getByText('North search')).toBeTruthy();
     expect(within(toolsTable).getByText('north.search')).toBeTruthy();
     expect(within(toolsTable).getByText('Searches the north index')).toBeTruthy();
+    const resourcesTable = await within(dialog).findByRole('table', { name: messages.detailResourcesTitle });
+    expect(within(resourcesTable).getByText('North docs')).toBeTruthy();
+    expect(within(resourcesTable).getByText('north.docs')).toBeTruthy();
+    expect(within(resourcesTable).getByText('drive://spaces/alpha/nodes/north-docs')).toBeTruthy();
+    const promptsTable = await within(dialog).findByRole('table', { name: messages.detailPromptsTitle });
+    expect(within(promptsTable).getByText('North summarize')).toBeTruthy();
+    expect(within(promptsTable).getByText('north.summarize')).toBeTruthy();
     expect(within(dialog).getByText(messages.detailToolsTitle)).toBeTruthy();
+    expect(within(dialog).getByText(messages.detailResourcesTitle)).toBeTruthy();
+    expect(within(dialog).getByText(messages.detailPromptsTitle)).toBeTruthy();
   });
 
   it('renders the honest empty tool state when a server has no enabled tools', async () => {
@@ -259,31 +315,76 @@ describe('AdminConnectorsPage', () => {
     expect(within(dialog).getByText(messages.emptyToolsHint)).toBeTruthy();
   });
 
-  it('toggles the admin include-disabled listing, refetches it, and labels disabled rows honestly', async () => {
-    const listTools = vi.fn<EnterpriseAdminConnectorsService['listTools']>(async ({ includeDisabled }) => (
-      includeDisabled ? pageOf([tool, disabledTool]) : pageOf([tool])
-    ));
-    const service = createFakeService({ listTools });
+  it('renders the honest empty resource and prompt states when a server has no enabled rows', async () => {
+    const service = createFakeService({
+      listResources: vi.fn<EnterpriseAdminConnectorsService['listResources']>(async () => pageOf([])),
+      listPrompts: vi.fn<EnterpriseAdminConnectorsService['listPrompts']>(async () => pageOf([])),
+    });
     render(<AdminConnectorsPage service={service} locale="en-US" />);
     await screen.findByText('Alpha server');
     fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
     const dialog = await screen.findByRole('dialog');
-    const toggle = await within(dialog).findByRole('checkbox', { name: messages.includeDisabledTools });
+    expect(await within(dialog).findByText(messages.emptyResources)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyResourcesHint)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyPrompts)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyPromptsHint)).toBeTruthy();
+  });
+
+  it('applies the shared admin include-disabled toggle to tools, resources, and prompts', async () => {
+    const listTools = vi.fn<EnterpriseAdminConnectorsService['listTools']>(async ({ includeDisabled }) => (
+      includeDisabled ? pageOf([tool, disabledTool]) : pageOf([tool])
+    ));
+    const listResources = vi.fn<EnterpriseAdminConnectorsService['listResources']>(async ({ includeDisabled }) => (
+      includeDisabled ? pageOf([resource, disabledResource]) : pageOf([resource])
+    ));
+    const listPrompts = vi.fn<EnterpriseAdminConnectorsService['listPrompts']>(async ({ includeDisabled }) => (
+      includeDisabled ? pageOf([prompt, disabledPrompt]) : pageOf([prompt])
+    ));
+    const service = createFakeService({ listTools, listResources, listPrompts });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
+    const dialog = await screen.findByRole('dialog');
+    const toggle = await within(dialog).findByRole('checkbox', { name: messages.includeDisabled });
     expect((toggle as HTMLInputElement).checked).toBe(false);
-    expect(within(dialog).getByText(messages.includeDisabledToolsHint)).toBeTruthy();
-    const toolsTable = await within(dialog).findByRole('table', { name: messages.detailToolsTitle });
+    expect(within(dialog).getByText(messages.includeDisabledHint)).toBeTruthy();
+
     // `enabledStatus` (the column header) and `enabledYes` (the row badge) share
     // the same English copy, so the badge assertion counts occurrences.
+    const toolsTable = await within(dialog).findByRole('table', { name: messages.detailToolsTitle });
+    const resourcesTable = await within(dialog).findByRole('table', { name: messages.detailResourcesTitle });
+    const promptsTable = await within(dialog).findByRole('table', { name: messages.detailPromptsTitle });
     expect(within(toolsTable).getAllByText(messages.enabledYes).length).toBe(2);
+    expect(within(resourcesTable).getAllByText(messages.enabledYes).length).toBe(2);
+    expect(within(promptsTable).getAllByText(messages.enabledYes).length).toBe(2);
     expect(within(toolsTable).queryByText('North legacy')).toBeNull();
+    expect(within(resourcesTable).queryByText('Legacy docs')).toBeNull();
+    expect(within(promptsTable).queryByText('Legacy summarize')).toBeNull();
 
     fireEvent.click(toggle);
 
     expect(await within(dialog).findByText('North legacy')).toBeTruthy();
+    expect(within(dialog).getByText('Legacy docs')).toBeTruthy();
+    expect(within(dialog).getByText('Legacy summarize')).toBeTruthy();
     const updatedToolsTable = await within(dialog).findByRole('table', { name: messages.detailToolsTitle });
+    const updatedResourcesTable = await within(dialog).findByRole('table', { name: messages.detailResourcesTitle });
+    const updatedPromptsTable = await within(dialog).findByRole('table', { name: messages.detailPromptsTitle });
     expect(within(updatedToolsTable).getByText(messages.enabledNo)).toBeTruthy();
-    expect(within(updatedToolsTable).getAllByText(messages.enabledYes).length).toBe(2);
+    expect(within(updatedResourcesTable).getByText(messages.enabledNo)).toBeTruthy();
+    expect(within(updatedPromptsTable).getByText(messages.enabledNo)).toBeTruthy();
     await waitFor(() => expect(listTools).toHaveBeenLastCalledWith({
+      serverId: '11',
+      page: 1,
+      pageSize: 5,
+      includeDisabled: true,
+    }));
+    await waitFor(() => expect(listResources).toHaveBeenLastCalledWith({
+      serverId: '11',
+      page: 1,
+      pageSize: 5,
+      includeDisabled: true,
+    }));
+    await waitFor(() => expect(listPrompts).toHaveBeenLastCalledWith({
       serverId: '11',
       page: 1,
       pageSize: 5,
@@ -292,18 +393,26 @@ describe('AdminConnectorsPage', () => {
     expect((toggle as HTMLInputElement).checked).toBe(true);
   });
 
-  it('explains the empty include-disabled listing instead of claiming no enabled tools', async () => {
+  it('explains the empty include-disabled listings instead of claiming no enabled rows', async () => {
     const service = createFakeService({
       listTools: vi.fn<EnterpriseAdminConnectorsService['listTools']>(async () => pageOf([])),
+      listResources: vi.fn<EnterpriseAdminConnectorsService['listResources']>(async () => pageOf([])),
+      listPrompts: vi.fn<EnterpriseAdminConnectorsService['listPrompts']>(async () => pageOf([])),
     });
     render(<AdminConnectorsPage service={service} locale="en-US" />);
     await screen.findByText('Alpha server');
     fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText(messages.emptyTools)).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: messages.includeDisabledTools }));
+    expect(within(dialog).getByText(messages.emptyResources)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyPrompts)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: messages.includeDisabled }));
     expect(await within(dialog).findByText(messages.emptyAllTools)).toBeTruthy();
     expect(within(dialog).getByText(messages.emptyAllToolsHint)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyAllResources)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyAllResourcesHint)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyAllPrompts)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyAllPromptsHint)).toBeTruthy();
   });
 
   it('surfaces a typed tool error inside the drawer and retries only real data', async () => {
@@ -343,10 +452,47 @@ describe('AdminConnectorsPage', () => {
     await screen.findByText('Alpha server');
     fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('North search')).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: messages.nextPage }));
-    expect(await within(dialog).findByText('North lookup')).toBeTruthy();
+    const toolsSection = await within(dialog).findByRole('region', { name: messages.detailToolsTitle });
+    expect(await within(toolsSection).findByText('North search')).toBeTruthy();
+    fireEvent.click(within(toolsSection).getByRole('button', { name: messages.nextPage }));
+    expect(await within(toolsSection).findByText('North lookup')).toBeTruthy();
     expect(service.listTools).toHaveBeenLastCalledWith({ serverId: '11', page: 2, pageSize: 5 });
+  });
+
+  it('pages the drawer resource and prompt lists through the same server-side pagination contract', async () => {
+    const service = createFakeService({
+      listResources: vi.fn<EnterpriseAdminConnectorsService['listResources']>(async ({ page }) => (page === 1
+        ? { items: [resource], total: 6, page: 1, pageSize: 5 }
+        : {
+            items: [{ ...resource, id: '53', uuid: 'res-uuid-53', resourceKey: 'north.manual', name: 'North manual' }],
+            total: 6,
+            page: 2,
+            pageSize: 5,
+          })),
+      listPrompts: vi.fn<EnterpriseAdminConnectorsService['listPrompts']>(async ({ page }) => (page === 1
+        ? { items: [prompt], total: 6, page: 1, pageSize: 5 }
+        : {
+            items: [{ ...prompt, id: '63', uuid: 'prompt-uuid-63', promptKey: 'north.translate', name: 'North translate' }],
+            total: 6,
+            page: 2,
+            pageSize: 5,
+          })),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
+    const dialog = await screen.findByRole('dialog');
+    const resourcesSection = await within(dialog).findByRole('region', { name: messages.detailResourcesTitle });
+    const promptsSection = await within(dialog).findByRole('region', { name: messages.detailPromptsTitle });
+    expect(await within(resourcesSection).findByText('North docs')).toBeTruthy();
+    fireEvent.click(within(resourcesSection).getByRole('button', { name: messages.nextPage }));
+    expect(await within(resourcesSection).findByText('North manual')).toBeTruthy();
+    expect(service.listResources).toHaveBeenLastCalledWith({ serverId: '11', page: 2, pageSize: 5 });
+
+    expect(await within(promptsSection).findByText('North summarize')).toBeTruthy();
+    fireEvent.click(within(promptsSection).getByRole('button', { name: messages.nextPage }));
+    expect(await within(promptsSection).findByText('North translate')).toBeTruthy();
+    expect(service.listPrompts).toHaveBeenLastCalledWith({ serverId: '11', page: 2, pageSize: 5 });
   });
 
   it('surfaces a typed error and retries the failed request', async () => {

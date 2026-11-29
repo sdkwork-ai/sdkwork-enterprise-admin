@@ -92,7 +92,7 @@ ownership is ambiguous. The authoritative page map is
 | Brand media and store publication | `agent.app.config.json` declares `metadata.status: active` with real release notes and a pinned CI pipeline, but the primary icon is still scaffold-generated and `publish.status` stays `DRAFT`; designed media and the launch decision remain product/release decisions | product + release review |
 
 
-## 6. Review Notes
+## 6. Review Notes`r`n`r`n- Two regressions from the OEM/deploy-application binding commit were fixed forward: client env profiles now carry each surface's deploy application id (PC/H5 as `VITE_SDKWORK_DEPLOY_APPLICATION_ID`, mini program/Flutter as `SDKWORK_DEPLOY_APPLICATION_ID`), so public-token validation matches the registered application; the mini-program env contract test now asserts the OEM, brand, and deploy-application keys plus token `app_id` agreement. PC Vitest timeouts were raised to 15s after cold-transform UI suites exceeded the 5s default under parallel CI load.`r`n
 
 - No raw HTTP, manual `Authorization` headers, generated transport imports, web-storage business
   records, `any` escapes, or shell imports from admin packages were found by the production boundary

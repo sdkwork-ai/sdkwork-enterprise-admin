@@ -118,6 +118,7 @@ export function createEnterpriseAdminConsoleComposition({
     ? null
     : createEnterpriseAdminIamCommerceService({
         enterpriseOrders: iamBackendClient.iam.enterpriseOrders,
+        publisherEnterpriseOrders: iamBackendClient.iam.publisherEnterpriseOrders,
         enterpriseGrants: iamBackendClient.iam.enterpriseGrants,
         oauthClients: iamBackendClient.iamOauth.iam.oauth.clients,
         apiKeys: iamBackendClient.iam.apiKeys,
