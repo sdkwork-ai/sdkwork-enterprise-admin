@@ -20,6 +20,7 @@ interface MpPageData {
   busy: boolean;
   cancelOrganizationText: string;
   componentQuery: string;
+  componentEmptyText: string;
   components: string[];
   continueOrganizationText: string;
   environment: string;
@@ -112,11 +113,33 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
       page.setData({
         authenticated: runtime.sessionService.isAuthenticated(),
         componentQuery: pickerState.query,
+        componentEmptyText: mpMessage("enterprise.admin.mp.components.empty"),
         components: pickerState.visible.map((option) => option.label),
         environment: runtime.config.environment,
         profileId: runtime.config.profileId,
         title: mpMessage(resolvedRoute.titleKey),
       });
+    }
+
+    async function chooseAndUploadImage(page: MpPageInstance, runtime: MpShellRuntime): Promise<void> {
+      if (page.data.busy) return;
+      page.setData({ busy: true, errorText: "", nodeId: "", uploadStatus: "uploading", uploadText: mpMessage("enterprise.admin.mp.files.uploading") });
+      try {
+        const result = await runtime.drive.uploadImage();
+        page.setData({
+          nodeId: result.nodeId ?? result.uploadItemId,
+          uploadStatus: "completed",
+          uploadText: mpMessage("enterprise.admin.mp.files.completed"),
+        });
+      } catch {
+        page.setData({
+          errorText: mpMessage("enterprise.admin.mp.files.failed"),
+          uploadStatus: "failed",
+          uploadText: mpMessage("enterprise.admin.mp.files.failed"),
+        });
+      } finally {
+        page.setData({ busy: false });
+      }
     }
 
     return {
@@ -127,6 +150,7 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         busy: false,
         cancelOrganizationText: mpMessage("enterprise.admin.mp.login.cancelOrganization"),
         componentQuery: "",
+        componentEmptyText: mpMessage("enterprise.admin.mp.components.empty"),
         components: componentPicker.getState().visible.map((option) => option.label),
         continueOrganizationText: mpMessage("enterprise.admin.mp.login.continueOrganization"),
         environment: runtime.config.environment,
@@ -255,28 +279,11 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
           runtime.navigation.reLaunch(ENTERPRISE_ADMIN_MP_LOGIN_PAGE_PATH);
         }
       },
-      async onChooseImage(this: MpPageInstance) {
-        if (this.data.busy) return;
-        this.setData({ busy: true, errorText: "", nodeId: "", uploadStatus: "uploading", uploadText: mpMessage("enterprise.admin.mp.files.uploading") });
-        try {
-          const result = await runtime.drive.uploadImage();
-          this.setData({
-            nodeId: result.nodeId ?? result.uploadItemId,
-            uploadStatus: "completed",
-            uploadText: mpMessage("enterprise.admin.mp.files.completed"),
-          });
-        } catch {
-          this.setData({
-            errorText: mpMessage("enterprise.admin.mp.files.failed"),
-            uploadStatus: "failed",
-            uploadText: mpMessage("enterprise.admin.mp.files.failed"),
-          });
-        } finally {
-          this.setData({ busy: false });
-        }
+      onChooseImage(this: MpPageInstance) {
+        return chooseAndUploadImage(this, runtime);
       },
-      onRetry(this: MpPageInstance) {
-        this.setData({ errorText: "", uploadStatus: "idle", uploadText: "" });
+      async onRetry(this: MpPageInstance) {
+        await chooseAndUploadImage(this, runtime);
       },
       onNavigate(this: MpPageInstance, event: MpNavigationEvent) {
         const targetRouteId = event.currentTarget.dataset.routeId;

@@ -1,6 +1,6 @@
 export const shellCommonEnUs = {
   appName: 'Enterprise Admin Console',
-  preview: 'Local preview',
+  backendSessionUnavailable: 'Backend administration is not configured',
   skipToContent: 'Skip to main content',
   searchPlaceholder: 'Search features, members or settings…',
   searchLabel: 'Search console',

@@ -64,6 +64,7 @@ const projectionEntries = [
   "src/pages/overview/index.ts",
   "src/pages/components/index.ts",
   "src/pages/files/index.ts",
+  "src/pages/runtime-error/index.ts",
 ].map((entry) => path.join(appRoot, entry));
 await esbuild.build({
   entryPoints: projectionEntries,
@@ -87,11 +88,12 @@ const routes = runtime.ENTERPRISE_ADMIN_MP_ROUTES;
 if (!routes || routes.length === 0) {
   throw new Error("Mini program runtime bundle did not export route contributions.");
 }
-for (const route of routes) {
-  const pageRoot = path.join(appRoot, "src", route.pagePath);
+const runtimeErrorPagePath = "pages/runtime-error/index";
+for (const pagePath of [...routes.map((route) => route.pagePath), runtimeErrorPagePath]) {
+  const pageRoot = path.join(appRoot, "src", pagePath);
   for (const suffix of [".ts", ".js", ".wxml", ".wxss"]) {
     if (!existsSync(`${pageRoot}${suffix}`)) {
-      throw new Error(`Route ${route.pagePath} is missing ${suffix}.`);
+      throw new Error(`Page ${pagePath} is missing ${suffix}.`);
     }
   }
 }
@@ -100,7 +102,7 @@ const appJsonPath = path.join(appRoot, "src", "app.json");
 const appJson = JSON.parse(readFileSync(appJsonPath, "utf8"));
 const nextAppJson = {
   ...appJson,
-  pages: routes.map((route) => route.pagePath),
+  pages: [...routes.map((route) => route.pagePath), runtimeErrorPagePath],
 };
 writeFileSync(appJsonPath, `${JSON.stringify(nextAppJson, null, 2)}\n`, "utf8");
 writeFileSync(path.join(runtimeDir, "runtime-env.js"), `module.exports = ${JSON.stringify(runtimeConfig, null, 2)};\n`, "utf8");
@@ -114,4 +116,4 @@ writeFileSync(path.join(runtimeDir, "build-manifest.json"), `${JSON.stringify({
   bundle: "src/runtime/enterprise-admin-app.js",
   pages: nextAppJson.pages,
 }, null, 2)}\n`, "utf8");
-console.log(`Enterprise Admin mini program built: ${profileId} (${routes.length} pages).`);
+console.log(`Enterprise Admin mini program built: ${profileId} (${nextAppJson.pages.length} pages).`);

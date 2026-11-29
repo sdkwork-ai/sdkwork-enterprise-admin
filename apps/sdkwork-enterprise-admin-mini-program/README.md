@@ -55,7 +55,7 @@ The root bootstrap composes these public package ports. Business behavior stays 
 | `app.enterprise.admin.login` | public | `pages/login/index` | none |
 | `app.enterprise.admin.overview` | required | `pages/overview/index` | none |
 | `app.enterprise.admin.components` | required | `pages/components/index` | `enterprise:read` |
-| `app.enterprise.admin.files` | required | `pages/files/index` | `drive:write` |
+| `app.enterprise.admin.files` | required | `pages/files/index` | none |
 
 All four routes belong to the WeChat root package. The build assembles `app.json.pages` from these contributions and verifies each `.ts`, generated `.js`, `.wxml`, and `.wxss` projection.
 

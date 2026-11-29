@@ -1,0 +1,25 @@
+.page {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 48rpx 32rpx;
+  background: #f6f7fb;
+  color: #172033;
+}
+
+.brand {
+  margin-bottom: 32rpx;
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+.error {
+  margin-bottom: 32rpx;
+  color: #b42318;
+  line-height: 1.6;
+}
+
+.primary {
+  margin-top: 24rpx;
+  background: #2563eb;
+  color: #ffffff;
+}

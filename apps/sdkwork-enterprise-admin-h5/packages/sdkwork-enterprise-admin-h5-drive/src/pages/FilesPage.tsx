@@ -32,9 +32,13 @@ export function FilesPage({ uploadPort }: { readonly uploadPort: DriveUploadPort
             }}
           />
         </label>
-        {file ? <p className="file-name">{file.name} · {file.size} bytes</p> : null}
+        {file ? <p className="file-name">{file.name} · {file.size} bytes</p> : (
+          <p className="empty-copy" role="status">{h5Message('enterprise.admin.h5.files.empty')}</p>
+        )}
         <button className="primary-button" type="button" disabled={!file || state.status === 'uploading'} onClick={() => void upload()}>
-          {state.status === 'uploading' ? `${state.percent}%` : h5Message('enterprise.admin.h5.files.choose')}
+          {state.status === 'uploading'
+            ? `${h5Message('enterprise.admin.h5.files.uploading')} ${state.percent}%`
+            : h5Message('enterprise.admin.h5.files.upload')}
         </button>
         {state.status === 'uploading' ? (
           <div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.percent}>
@@ -49,7 +53,9 @@ export function FilesPage({ uploadPort }: { readonly uploadPort: DriveUploadPort
         {state.status === 'failed' ? (
           <div className="error-copy" role="alert">
             <p>{state.message}</p>
-            <button type="button" onClick={() => void upload()}>{h5Message('enterprise.admin.h5.files.retry')}</button>
+            {state.code === 'UPLOAD_FAILED' ? (
+              <button type="button" onClick={() => void upload()}>{h5Message('enterprise.admin.h5.files.retry')}</button>
+            ) : null}
           </div>
         ) : null}
       </div>

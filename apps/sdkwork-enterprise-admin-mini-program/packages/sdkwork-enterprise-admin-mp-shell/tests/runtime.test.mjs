@@ -99,10 +99,17 @@ test("files page invokes the injected Drive capability and projects its result",
   assert.equal(page.data.busy, false);
 });
 
-test("files page projects Drive failure into retryable presentation state", async () => {
+test("files page retries the Drive workflow instead of only clearing its error", async () => {
+  let attempts = 0;
   const harness = createRuntime({
     runtime: {
-      drive: { async uploadImage() { throw new Error("offline"); } },
+      drive: {
+        async uploadImage() {
+          attempts += 1;
+          if (attempts === 1) throw new Error("offline");
+          return { nodeId: "node-1", uploadItemId: "item-1", uploadSessionId: "session-1" };
+        },
+      },
     },
   });
   const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.files"));
@@ -111,10 +118,20 @@ test("files page projects Drive failure into retryable presentation state", asyn
   assert.equal(page.data.busy, false);
   assert.match(page.data.errorText, /Upload failed/u);
 
-  page.onRetry();
-  assert.equal(page.data.uploadStatus, "idle");
+  await page.onRetry();
+  assert.equal(attempts, 2);
+  assert.equal(page.data.uploadStatus, "completed");
   assert.equal(page.data.errorText, "");
-  assert.equal(page.data.uploadText, "");
+  assert.equal(page.data.nodeId, "node-1");
+  assert.equal(page.data.busy, false);
+});
+
+test("components page presents an explicit empty filter result", () => {
+  const harness = createRuntime();
+  const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.components"));
+  page.onComponentQuery({ detail: { value: "not-installed" } });
+  assert.deepEqual(page.data.components, []);
+  assert.match(page.data.componentEmptyText, /No matching components/u);
 });
 
 test("successful password login clears the password before navigation", async () => {

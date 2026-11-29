@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { resolveConfig } from 'vite';
 
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 const readJson = (relativePath) => JSON.parse(readFileSync(join(appRoot, relativePath), 'utf8'));
@@ -128,6 +129,18 @@ test('upload declaration binds one attachment profile to the backend application
   assert.ok(declaration.declarations[0].appResourceType);
   assert.ok(declaration.declarations[0].scene);
   assert.ok(declaration.declarations[0].source);
+});
+
+test('browser builds use root-relative assets so direct deep links can bootstrap', async () => {
+  for (const mode of ['standalone.production', 'cloud.production']) {
+    const config = await resolveConfig({
+      configFile: join(appRoot, 'vite.config.ts'),
+      mode,
+      root: appRoot,
+    }, 'build');
+
+    assert.equal(config.base, '/', `${mode} must resolve assets from the application origin root`);
+  }
 });
 
 test('bootstrap uses the canonical public-token plugin without exposing its token through define', () => {

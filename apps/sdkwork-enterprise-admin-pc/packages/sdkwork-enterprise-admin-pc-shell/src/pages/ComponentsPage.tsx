@@ -7,7 +7,7 @@ import { componentsRegistryZhCn } from '../i18n/zh-CN/enterprise/components/regi
 const packageByComponent: Readonly<Record<string, string>> = {
   iam: '@sdkwork/iam-app-sdk',
   'iam-backend': '@sdkwork/iam-backend-sdk',
-  'enterprise-backend': '@sdkwork/enterprise-admin-backend-sdk',
+  'settings-backend': '@sdkwork/settings-backend-sdk',
   appbase: '@sdkwork/appbase-pc-react',
   drive: '@sdkwork/drive-app-sdk',
 };

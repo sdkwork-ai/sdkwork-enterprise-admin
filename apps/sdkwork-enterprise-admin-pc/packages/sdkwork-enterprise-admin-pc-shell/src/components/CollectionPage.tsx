@@ -10,13 +10,13 @@ import type {
   ConsoleRecordStatus,
   ConsoleSettingValue,
 } from '@sdkwork/enterprise-admin-pc-core';
+import { UnavailablePage } from './UnavailablePage.js';
 import { ConsoleIcon } from './ConsoleIcon.js';
 import { useConsoleLocale } from './ConsoleLocaleContext.js';
 import { localizeConsoleCategory, localizeConsoleCollection, localizeConsoleOwner, localizeConsoleRecordStatus } from '../data/collectionDefinitions.js';
 import { shellCommonUiZhCn, type ShellCommonUiMessageKey } from '../i18n/zh-CN/enterprise/shell/common-ui.js';
 import { shellCommonUiEnUs } from '../i18n/en-US/enterprise/shell/common-ui.js';
 import { consoleErrorKey } from '../services/consoleErrors.js';
-import { localizeConsoleRecord } from '../services/localConsoleService.js';
 
 interface CollectionPageProps {
   readonly definition: ConsoleCollectionDefinition;
@@ -29,10 +29,6 @@ type ErrorState = { readonly fallback: ShellCommonUiMessageKey } | null;
 type NoticeState = { readonly type: 'deleted' | 'exported'; readonly count: number } | { readonly type: 'created' | 'saved' } | null;
 
 const recordStatuses: readonly ConsoleRecordStatus[] = ['unknown', 'active', 'inactive', 'pending', 'error', 'expired'];
-const previewCapabilities: ConsoleCollectionCapabilities = {
-  source: 'preview', canCreate: true, canUpdate: true, canRemove: true,
-  canSearch: true, canFilterStatus: true, canFilterCategory: true,
-};
 
 function commonUiMessages(locale: ConsoleLocale): CommonUiMessages {
   return locale === 'zh-CN' ? shellCommonUiZhCn : shellCommonUiEnUs;
@@ -53,10 +49,19 @@ function availableStatuses(definition: ConsoleCollectionDefinition, locale: Cons
 }
 
 export function CollectionPage({ definition: sourceDefinition, port }: CollectionPageProps) {
+  const { locale } = useConsoleLocale();
+  const definition = localizeConsoleCollection(sourceDefinition.id, locale);
+  const capabilities = port.describeCollection?.(definition.id);
+  if (capabilities === undefined || capabilities.source !== 'backend') {
+    return <UnavailablePage title={definition.title} description={definition.description} />;
+  }
+  return <ConnectedCollectionPage definition={sourceDefinition} port={port} capabilities={capabilities} />;
+}
+
+function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilities }: CollectionPageProps & { readonly capabilities: ConsoleCollectionCapabilities }) {
   const { locale, formatNumber, formatDate } = useConsoleLocale();
   const messages = commonUiMessages(locale);
   const definition = useMemo(() => localizeConsoleCollection(sourceDefinition.id, locale), [locale, sourceDefinition.id]);
-  const capabilities = port.describeCollection?.(definition.id) ?? previewCapabilities;
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [status, setStatus] = useState<ConsoleRecordStatus | 'all'>('all');
@@ -113,10 +118,6 @@ export function CollectionPage({ definition: sourceDefinition, port }: Collectio
 
   useEffect(() => { void load(); }, [load]);
 
-  const displayResult = useMemo(() => result === null ? null : {
-    ...result,
-    items: result.items.map((record) => localizeConsoleRecord(record, definition.id, locale)),
-  }, [definition.id, locale, result]);
   const categories = useMemo(() => ['all', ...definition.categories], [definition.categories]);
   const pageCount = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? 8)));
   const allSelected = result !== null && result.items.length > 0 && result.items.every((entry) => selected.has(entry.id));
@@ -163,7 +164,7 @@ export function CollectionPage({ definition: sourceDefinition, port }: Collectio
     const escape = (value: string): string => `"${value.replaceAll('"', '""')}"`;
     const rows = [
       definition.columns.map((column) => column.label),
-      ...(displayResult?.items ?? []).map((entry) => definition.columns.map((column) => {
+      ...(result?.items ?? []).map((entry) => definition.columns.map((column) => {
         if (column.id === 'meta') return recordMeta(entry, definition.id, locale, messages).join(messages.csvSeparator);
         if (column.id === 'category') return localizeConsoleCategory(definition.id, entry.category, locale);
         if (column.id === 'owner') return localizeConsoleOwner(definition.id, entry.owner, locale);
@@ -224,7 +225,7 @@ export function CollectionPage({ definition: sourceDefinition, port }: Collectio
   return (
     <div className="ea-page-stack">
       <section className="ea-page-intro ea-page-intro-row">
-        <div><div className="ea-page-intro-meta"><p className="ea-eyebrow">{messages.enterpriseManagement}</p><span className="ea-source-badge">{capabilities.source === 'backend' ? messages.sourceBackend : messages.sourcePreview}</span></div><h2>{definition.title}</h2><p>{definition.description}</p></div>
+        <div><div className="ea-page-intro-meta"><p className="ea-eyebrow">{messages.enterpriseManagement}</p><span className="ea-source-badge">{messages.sourceBackend}</span></div><h2>{definition.title}</h2><p>{definition.description}</p></div>
         <div className="ea-page-actions">
           <button className="ea-button" type="button" onClick={exportCsv} disabled={result === null || result.items.length === 0}><ExportIcon />{messages.export}</button>
           {capabilities.canCreate ? <button className="ea-button is-primary" type="button" onClick={() => setDrawer({ type: 'create' })}><PlusIcon />{definition.createLabel}</button> : null}
@@ -253,7 +254,7 @@ export function CollectionPage({ definition: sourceDefinition, port }: Collectio
           <table className="ea-table">
             <thead><tr>{capabilities.canRemove ? <th className="ea-check-cell"><input type="checkbox" aria-label={messages.selectAll} checked={allSelected} onChange={toggleAll} /></th> : null}{definition.columns.map((column) => <th key={column.id} style={{ width: column.width }}>{column.label}</th>)}<th className="ea-action-cell">{messages.actions}</th></tr></thead>
             <tbody>
-              {loading ? <tr><td colSpan={tableColumnCount}><TableLoading /></td></tr> : loadFailed ? <tr><td colSpan={tableColumnCount}><TableUnavailable onRetry={() => void load()} /></td></tr> : displayResult !== null && displayResult.items.length > 0 ? displayResult.items.map((entry) => (
+              {loading ? <tr><td colSpan={tableColumnCount}><TableLoading /></td></tr> : loadFailed ? <tr><td colSpan={tableColumnCount}><TableUnavailable onRetry={() => void load()} /></td></tr> : result !== null && result.items.length > 0 ? result.items.map((entry) => (
                 <tr key={entry.id} className={selected.has(entry.id) ? 'is-selected' : ''}>
                   {capabilities.canRemove ? <td className="ea-check-cell"><input type="checkbox" aria-label={formatMessage(messages, 'selectRecord', { title: entry.title })} checked={selected.has(entry.id)} onChange={() => toggleSelected(entry.id)} /></td> : null}
                   {definition.columns.map((column) => <td key={column.id}>{renderCell(entry, column.id, definition, locale, formatDate, messages)}</td>)}
@@ -268,7 +269,7 @@ export function CollectionPage({ definition: sourceDefinition, port }: Collectio
           <div><button className="ea-button" type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>{messages.previousPage}</button><button className="ea-button" type="button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => value + 1)}>{messages.nextPage}</button></div>
         </div>
       </section>
-      {drawer !== null ? <RecordDrawer mode={drawer} definition={definition} source={capabilities.source} saving={saving} onClose={() => setDrawer(null)} onSave={(values) => void save(values)} /> : null}
+      {drawer !== null ? <RecordDrawer mode={drawer} definition={definition} saving={saving} onClose={() => setDrawer(null)} onSave={(values) => void save(values)} /> : null}
       {confirmDelete ? <DeleteConfirmation count={selected.size} onCancel={() => setConfirmDelete(false)} onConfirm={() => void removeSelected()} /> : null}
     </div>
   );
@@ -332,7 +333,6 @@ function DeleteConfirmation({ count, onCancel, onConfirm }: { readonly count: nu
 interface RecordDrawerProps {
   readonly mode: Exclude<DrawerMode, null>;
   readonly definition: ConsoleCollectionDefinition;
-  readonly source: ConsoleCollectionCapabilities['source'];
   readonly saving: boolean;
   readonly onClose: () => void;
   readonly onSave: (values: Readonly<Record<string, ConsoleSettingValue>>) => void;
@@ -351,10 +351,10 @@ function drawerValues(definition: ConsoleCollectionDefinition, mode: Exclude<Dra
   }));
 }
 
-function RecordDrawer({ mode, definition, source, saving, onClose, onSave }: RecordDrawerProps) {
+function RecordDrawer({ mode, definition, saving, onClose, onSave }: RecordDrawerProps) {
   const { locale, formatNumber, formatDate } = useConsoleLocale();
   const messages = commonUiMessages(locale);
-  const detailRecord = mode.type === 'detail' ? localizeConsoleRecord(mode.record, definition.id, locale) : null;
+  const detailRecord = mode.type === 'detail' ? mode.record : null;
   const [values, setValues] = useState<Readonly<Record<string, ConsoleSettingValue>>>(() => drawerValues(definition, mode));
   const dirtyFieldsRef = useRef(new Set<string>());
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -406,7 +406,7 @@ function RecordDrawer({ mode, definition, source, saving, onClose, onSave }: Rec
               {recordMeta(detailRecord, definition.id, locale, messages).map((item, index) => <div key={`${item}-${index}`}><span>{definition.columns.find((column) => column.id === 'meta')?.label.split(' / ')[index] ?? formatMessage(messages, 'additionalInfo', { number: formatNumber(index + 1) })}</span><strong>{item}</strong></div>)}
               <div><span>{messages.updatedAt}</span><strong>{formatRecordDate(detailRecord.updatedAt, formatDate)}</strong></div>
             </>}
-            <p className="ea-detail-note">{source === 'backend' ? messages.backendNote : messages.previewNote}</p>
+            <p className="ea-detail-note">{messages.backendNote}</p>
           </div>
         ) : (
           <form className="ea-drawer-form" onSubmit={(event) => submit(event)}>

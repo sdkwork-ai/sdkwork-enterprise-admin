@@ -31,7 +31,8 @@
   },
   "dependencies": {
     "@sdkwork/enterprise-admin-pc-core": "workspace:*",
-    "@sdkwork/iam-backend-sdk": "workspace:*"
+    "@sdkwork/iam-backend-sdk": "workspace:*",
+    "@sdkwork/iam-contracts": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.2.0"

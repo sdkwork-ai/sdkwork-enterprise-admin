@@ -3,7 +3,8 @@
     "pages/login/index",
     "pages/overview/index",
     "pages/components/index",
-    "pages/files/index"
+    "pages/files/index",
+    "pages/runtime-error/index"
   ],
   "window": {
     "backgroundTextStyle": "dark",

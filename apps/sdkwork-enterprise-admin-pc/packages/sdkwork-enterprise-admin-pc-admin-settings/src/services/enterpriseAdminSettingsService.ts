@@ -2,7 +2,7 @@ import type {
   EnterpriseAdminPreferenceValues,
   EnterpriseAdminPreferences,
   EnterpriseAdminPreferencesUpdate,
-} from '@sdkwork/enterprise-admin-backend-sdk';
+} from '@sdkwork/settings-backend-sdk';
 
 const preferenceKeys = new Set([
   'allowViewAll', 'restrictExternalDepartment', 'visibilityPriority', 'visibleDepartments',
@@ -111,7 +111,7 @@ async function requestSettings<T>(operation: () => Promise<T>): Promise<T> {
 export function createEnterpriseAdminSettingsService(
   preferencesApi: EnterpriseAdminPreferencesApi,
 ): EnterpriseAdminSettingsService {
-  let version: number | undefined;
+  let version: string | undefined;
 
   return {
     async retrieve() {

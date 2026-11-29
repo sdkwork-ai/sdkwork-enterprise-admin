@@ -45,7 +45,7 @@ export function EnterpriseAdminShell({
   const [commandOpen, setCommandOpen] = useState(false);
   const sessionLabel = backendApiConfigured
     ? sessionAuthenticated ? messages.enterpriseSession : messages.backendSignedOut
-    : common.preview;
+    : common.backendSessionUnavailable;
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(
     () => new Set([navigation.group.id]),
   );

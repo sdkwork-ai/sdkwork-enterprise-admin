@@ -10,6 +10,10 @@ void main() {
     );
   });
 
+  test('Drive route does not claim an unsupported global permission', () {
+    expect(EnterpriseAdminRouteCatalog.files.permissionHints, isEmpty);
+  });
+
   test('module registry contains every selected application component', () {
     expect(enterpriseAdminModuleRegistry.keys, <String>{
       'iam',

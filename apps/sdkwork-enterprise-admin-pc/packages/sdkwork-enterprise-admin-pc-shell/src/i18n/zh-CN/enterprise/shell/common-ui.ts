@@ -1,7 +1,6 @@
 export const shellCommonUiZhCn = {
   enterpriseManagement: '企业管理',
   sourceBackend: '后端 API 数据',
-  sourcePreview: '本地预览数据',
   export: '导出',
   searchPlaceholder: '搜索{singularName}…',
   searchLabel: '搜索{singularName}',
@@ -64,7 +63,6 @@ export const shellCommonUiZhCn = {
   additionalInfo: '补充信息 {number}',
   updatedAt: '更新时间',
   backendNote: '当前数据来自已配置的后端 API，操作结果以服务端为准。',
-  previewNote: '当前数据来自本地预览适配器，用于验证交互与页面结构。',
   saving: '保存中…',
   save: '保存',
   deletedNotice: '已删除 {count} 条记录',

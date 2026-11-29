@@ -19,7 +19,7 @@ import {
   type EnterpriseAdminRuntimeStatus,
   type OrganizationPort,
 } from '@sdkwork/enterprise-admin-pc-core';
-import { createDriveUploadPort, createLocalConsoleService } from '@sdkwork/enterprise-admin-pc-shell';
+import { createDriveUploadPort } from '@sdkwork/enterprise-admin-pc-shell';
 import { appRuntimeZhCn } from '../i18n/zh-CN/enterprise/app/runtime.js';
 import { appRuntimeEnUs } from '../i18n/en-US/enterprise/app/runtime.js';
 import type { EnterpriseAdminAuthClients } from './enterpriseAdminAuth.js';
@@ -35,7 +35,7 @@ export interface EnterpriseAdminConsoleComposition {
 
 export function createEnterpriseAdminConsoleComposition({
   driveClient,
-  backendClient,
+  settingsClient,
   iamBackendClient,
   agentsBackendClient,
 }: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string): EnterpriseAdminConsoleComposition {
@@ -46,7 +46,7 @@ export function createEnterpriseAdminConsoleComposition({
         agents: agentsBackendClient.ai.agents,
         categories: agentsBackendClient.ai.agentCategories,
       }, uploadPort ?? undefined);
-  const localConsolePort = createLocalConsoleService({ locale: getConsoleLocale });
+  const unavailableConsolePort = createUnavailableConsolePort();
   const iamService = iamBackendClient === null
     ? createUnavailableIamService()
     : createEnterpriseAdminIamService({
@@ -70,8 +70,8 @@ export function createEnterpriseAdminConsoleComposition({
         users: iamBackendClient.iam.users,
       }, organizationId);
   const iamConsolePort = iamBackendClient === null
-    ? localConsolePort
-    : createEnterpriseAdminIamConsolePort(localConsolePort, {
+    ? unavailableConsolePort
+    : createEnterpriseAdminIamConsolePort(unavailableConsolePort, {
         users: iamBackendClient.iam.users,
         roles: iamBackendClient.iam.roles,
         permissions: iamBackendClient.iam.permissions,
@@ -84,9 +84,9 @@ export function createEnterpriseAdminConsoleComposition({
         enterpriseSeatPolicies: iamBackendClient.iam.enterpriseSeatPolicies,
         enterpriseSeatBlacklist: iamBackendClient.iam.enterpriseSeatBlacklist,
       }, { locale: getConsoleLocale });
-  const settingsConsolePort = backendClient === null
-    ? localConsolePort
-    : createEnterpriseAdminSettingsConsolePort(iamConsolePort, backendClient.enterpriseAdmin.preferences);
+  const settingsConsolePort = settingsClient === null
+    ? createUnavailableSettingsConsolePort(iamConsolePort)
+    : createEnterpriseAdminSettingsConsolePort(iamConsolePort, settingsClient.enterpriseAdmin.preferences);
 
   return {
     runtime,
@@ -108,7 +108,7 @@ export function localizeEnterpriseAdminRuntimeStatus(
     'iam-backend': [messages.iamBackendConfigured, messages.iamBackendUnconfigured],
     'agents-backend': [messages.agentsBackendConfigured, messages.agentsBackendUnconfigured],
     messaging: [messages.messagingConfigured, messages.messagingUnconfigured],
-    'enterprise-backend': [messages.enterpriseBackendConfigured, messages.enterpriseBackendUnconfigured],
+    'settings-backend': [messages.settingsBackendConfigured, messages.settingsBackendUnconfigured],
     appbase: [messages.appbaseConfigured, messages.appbaseUnconfigured],
     drive: [messages.driveConfigured, messages.driveUnconfigured],
   };
@@ -124,6 +124,39 @@ export function localizeEnterpriseAdminRuntimeStatus(
 
 function getRuntimeMessages() {
   return getConsoleLocale() === 'zh-CN' ? appRuntimeZhCn : appRuntimeEnUs;
+}
+
+function createConsoleUnavailableError(messageKey: 'settingsUnavailable' | 'collectionUnavailable'): Error & { readonly code: 'SERVER_FAILED' } {
+  return Object.assign(
+    new Error(getRuntimeMessages()[messageKey]),
+    { code: 'SERVER_FAILED' as const },
+  );
+}
+
+function createUnavailableConsolePort(): ConsolePort {
+  const unavailable = async (): Promise<never> => {
+    throw createConsoleUnavailableError('collectionUnavailable');
+  };
+  return {
+    list: unavailable,
+    create: unavailable,
+    update: unavailable,
+    remove: unavailable,
+    readSettings: async () => { throw createConsoleUnavailableError('settingsUnavailable'); },
+    saveSettings: async () => { throw createConsoleUnavailableError('settingsUnavailable'); },
+    describeCollection: () => undefined,
+  };
+}
+
+function createUnavailableSettingsConsolePort(delegate: ConsolePort): ConsolePort {
+  const unavailable = async (): Promise<never> => {
+    throw createConsoleUnavailableError('settingsUnavailable');
+  };
+  return {
+    ...delegate,
+    readSettings: unavailable,
+    saveSettings: unavailable,
+  };
 }
 
 function createUnavailableAgentsService(): EnterpriseAdminAgentsService {

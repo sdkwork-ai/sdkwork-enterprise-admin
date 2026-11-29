@@ -21,7 +21,7 @@ export function ComponentsPage() {
               <h2>{component.title}</h2>
               <p>{component.detail}</p>
             </div>
-            <span className="status-pill">{h5Message('enterprise.admin.h5.common.ready')}</span>
+            <span className="status-pill">{h5Message('enterprise.admin.h5.common.composed')}</span>
           </article>
         ))}
       </div>

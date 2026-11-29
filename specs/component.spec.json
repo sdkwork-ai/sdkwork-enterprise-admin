@@ -48,12 +48,12 @@
     {
       "file": "API_SPEC.md",
       "path": "../sdkwork-specs/API_SPEC.md",
-      "purpose": "Owned backend API and response envelope rules."
+      "purpose": "Dependency backend API response and operation contract rules."
     },
     {
       "file": "SDK_SPEC.md",
       "path": "../sdkwork-specs/SDK_SPEC.md",
-      "purpose": "Generated SDK family and consumption rules."
+      "purpose": "Dependency SDK family and generated client consumption rules."
     },
     {
       "file": "BACKEND_UI_SPEC.md",
@@ -78,14 +78,14 @@
     "requiredPorts": [],
     "runtimeEntrypoints": ["package.json#scripts.dev", "package.json#scripts.build"],
     "routeManifest": null,
-    "sdkClients": ["SdkworkBackendClient", "IamSdkworkBackendClient", "AgentsSdkworkBackendClient"],
+    "sdkClients": [],
     "sdkDependencies": [
       {
-        "workspace": "sdkwork-enterprise-admin-backend-sdk",
+        "workspace": "sdkwork-settings-backend-sdk",
         "permissionModuleId": "enterprise-settings",
         "surface": "backend-api",
         "credentialMode": "dual-token",
-        "packageName": "@sdkwork/enterprise-admin-backend-sdk",
+        "packageName": "@sdkwork/settings-backend-sdk",
         "architecture": "pc"
       },
       {
@@ -98,7 +98,7 @@
       },
       {
         "workspace": "sdkwork-agents-backend-sdk",
-        "permissionModuleId": "ai.agents",
+        "permissionModuleId": "agents",
         "surface": "backend-api",
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/agents-backend-sdk",
@@ -107,13 +107,10 @@
     ],
     "permissionComposition": {
       "inheritanceMode": "module-catalog-with-overrides",
-      "applicationModule": {
-        "manifestRef": "specs/iam.module.manifest.json"
-      },
       "moduleCatalogRefs": [
         {
           "moduleId": "enterprise-settings",
-          "manifestRef": "specs/iam.module.manifest.json",
+          "manifestRef": "../sdkwork-settings/specs/iam.module.manifest.json",
           "inheritPermissions": true,
           "inheritRoles": false
         },
@@ -142,7 +139,53 @@
       }
     },
     "dependencyApiExports": [],
-    "dependencyApiSurfaces": [],
+    "dependencyApiSurfaces": [
+      {
+        "dependencyWorkspace": "sdkwork-settings-backend-sdk",
+        "sdkFamily": "sdkwork-settings-backend-sdk",
+        "apiAuthority": "sdkwork-settings-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/settings-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-settings/src/services/enterpriseAdminSettingsService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-iam-backend-sdk",
+        "sdkFamily": "sdkwork-iam-backend-sdk",
+        "apiAuthority": "sdkwork-iam-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/iam-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-iam/src/services/enterpriseAdminIamService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-agents-backend-sdk",
+        "sdkFamily": "sdkwork-agents-backend-sdk",
+        "apiAuthority": "sdkwork-agents-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/agents-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-agents/src/services/enterpriseAdminAgentsService.ts"
+        ]
+      }
+    ],
     "events": [],
     "configKeys": ["agent.app.config.json", "etc/sdkwork.deployment.config.json"]
   },

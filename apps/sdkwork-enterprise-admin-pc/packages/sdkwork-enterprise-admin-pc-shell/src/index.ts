@@ -6,6 +6,4 @@ export * from './components/ConsoleLocaleContext.js';
 export * from './components/ConsoleThemeContext.js';
 export type { ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 export * from './services/driveUploadService.js';
-export * from './services/localConsoleService.js';
-export * from './services/localOrganizationService.js';
 export * from './hooks/useDriveUpload.js';

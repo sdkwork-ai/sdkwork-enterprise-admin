@@ -17,7 +17,7 @@
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@sdkwork/enterprise-admin-backend-sdk": "workspace:*",
+    "@sdkwork/settings-backend-sdk": "workspace:*",
     "@sdkwork/enterprise-admin-pc-core": "workspace:*"
   },
   "devDependencies": {

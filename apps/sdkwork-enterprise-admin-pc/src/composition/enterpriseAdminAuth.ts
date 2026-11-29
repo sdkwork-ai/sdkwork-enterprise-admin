@@ -2,7 +2,7 @@ import {
   createSdkworkAppbasePcAuthRuntime,
   type SdkworkAppbasePcAuthRuntimeComposition,
 } from '@sdkwork/auth-runtime-pc-react';
-import type { SdkworkBackendClient } from '@sdkwork/enterprise-admin-backend-sdk';
+import type { SdkworkBackendClient as SettingsBackendClient } from '@sdkwork/settings-backend-sdk';
 import type { SdkworkBackendClient as AgentsBackendClient } from '@sdkwork/agents-backend-sdk';
 import { createSdkworkIamRuntimeAuthController, type SdkworkAuthController } from '@sdkwork/auth-pc-react';
 import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
@@ -22,7 +22,7 @@ import { createEnterpriseAdminAuthSessionStore, ENTERPRISE_ADMIN_REQUIRED_LOGIN_
 
 export interface EnterpriseAdminAuthClients {
   readonly driveClient: SdkworkDriveAppClient | null;
-  readonly backendClient: SdkworkBackendClient | null;
+  readonly settingsClient: SettingsBackendClient | null;
   readonly iamBackendClient: IamBackendClient | null;
   readonly messagingClient: MessagingAppClient | null;
   readonly agentsBackendClient: AgentsBackendClient | null;
@@ -83,11 +83,11 @@ export function createEnterpriseAdminAuthComposition(): EnterpriseAdminAuthCompo
           unconfiguredDetail: messages.messagingUnconfigured,
         }),
         createRuntimeComponentStatus({
-          id: 'enterprise-backend',
-          label: 'Enterprise Backend',
+          id: 'settings-backend',
+          label: 'Settings Backend',
           available: backendApiBaseUrl !== null,
-          configuredDetail: messages.enterpriseBackendConfigured,
-          unconfiguredDetail: messages.enterpriseBackendUnconfigured,
+          configuredDetail: messages.settingsBackendConfigured,
+          unconfiguredDetail: messages.settingsBackendUnconfigured,
         }),
         createRuntimeComponentStatus({
           id: 'appbase',

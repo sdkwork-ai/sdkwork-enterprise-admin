@@ -41,6 +41,7 @@ function createApis(overrides = {}) {
     organizationMemberships: {
       async list(params) { calls.push(['memberships.list', params]); return page(roster); },
       async create(body) { calls.push(['memberships.create', body]); return { membershipId: 'member-3', ...body }; },
+      async delete(id) { calls.push(['memberships.delete', id]); },
       async update(id, body) { calls.push(['memberships.update', id, body]); return { membershipId: id, ...body }; },
       departments: {
         async update(id, body) { calls.push(['memberships.departments.update', id, body]); return { membershipId: id }; },
@@ -113,6 +114,44 @@ test('creates a user, organization membership and department assignments through
   });
 });
 
+test('accepts alternate IAM identity fields without abandoning the valid fallback', async () => {
+  const { apis, calls } = createApis();
+  apis.departments.create = async (body) => ({ id: 'dept-alt', organizationId: 'org-1', name: body.name });
+  apis.organizationMemberships.list = async () => page([{ id: 'member-alt', organizationId: 'org-1', userId: 'user-1' }]);
+  apis.users.list = async () => page([{ userId: 'user-1', username: 'lin', displayName: '林知远', status: 'active' }]);
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
+
+  assert.equal((await port.createDepartment({ name: '备用部门', parentId: null, sortOrder: 0 })).id, 'dept-alt');
+  assert.equal((await port.listMembers(query)).items[0].id, 'user-1');
+  await port.updateMember('user-1', {
+    name: '林知远', username: 'lin', email: 'lin@example.com', phone: '', status: 'active', departmentIds: ['dept-1'], initialPassword: '',
+  });
+  assert.deepEqual(calls.find(([name]) => name === 'memberships.departments.update')[1], 'member-alt');
+});
+
+test('uses a membership id fallback and retains compensation failures in the error cause', async () => {
+  const { apis, calls } = createApis();
+  apis.organizationMemberships.create = async (body) => ({ id: 'member-alt', ...body });
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
+  await port.createMember({
+    name: '新成员', username: 'new.user', email: 'new@example.com', phone: '', status: 'active', departmentIds: ['dept-2'], initialPassword: 'password123',
+  });
+  assert.deepEqual(calls.find(([name]) => name === 'memberships.departments.update')[1], 'member-alt');
+
+  const membershipFailure = new Error('membership unavailable');
+  const cleanupFailure = new Error('delete denied');
+  apis.organizationMemberships.create = async () => { throw membershipFailure; };
+  apis.users.delete = async () => { throw cleanupFailure; };
+  await assert.rejects(port.createMember({
+    name: '新成员', username: 'new.user', email: 'new@example.com', phone: '', status: 'active', departmentIds: [], initialPassword: 'password123',
+  }), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminOrganizationError);
+    assert.ok(reason.cause instanceof AggregateError);
+    assert.deepEqual(reason.cause.errors, [membershipFailure, cleanupFailure]);
+    return true;
+  });
+});
+
 test('updates user details and replaces department relationships', async () => {
   const { apis, calls } = createApis();
   const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
@@ -134,6 +173,39 @@ test('adds and removes one department without dropping other memberships', async
   const removed = await port.removeMemberFromDepartment('dept-1', 'user-1');
   assert.deepEqual(removed.departmentIds, ['dept-2']);
   assert.equal(calls.filter(([name]) => name === 'memberships.departments.update').length, 2);
+});
+
+test('removes only the resolved organization membership and preserves the global account', async () => {
+  const { apis, calls } = createApis();
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
+
+  await port.removeMember('user-1');
+
+  assert.deepEqual(calls.find(([name]) => name === 'memberships.list')[1], {
+    organizationId: 'org-1', page: 1, pageSize: 100,
+  });
+  assert.deepEqual(calls.find(([name]) => name === 'memberships.delete'), ['memberships.delete', 'member-1']);
+  assert.ok(!calls.some(([name]) => name === 'users.delete'));
+});
+
+test('surfaces membership removal failures without deleting the global account', async () => {
+  const { apis, calls } = createApis();
+  const failure = new Error('membership deactivation denied');
+  apis.organizationMemberships.delete = async () => { throw failure; };
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
+
+  await assert.rejects(port.removeMember('user-1'), (reason) => reason === failure);
+  assert.ok(!calls.some(([name]) => name === 'users.delete'));
+});
+
+test('does not remove a membership when the user is outside the selected organization', async () => {
+  const { apis, calls } = createApis();
+  apis.organizationMemberships.list = async () => page([]);
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
+
+  await assert.rejects(port.removeMember('user-1'), EnterpriseAdminOrganizationError);
+  assert.ok(!calls.some(([name]) => name === 'memberships.delete'));
+  assert.ok(!calls.some(([name]) => name === 'users.delete'));
 });
 
 test('rejects deleting a department that still has children', async () => {

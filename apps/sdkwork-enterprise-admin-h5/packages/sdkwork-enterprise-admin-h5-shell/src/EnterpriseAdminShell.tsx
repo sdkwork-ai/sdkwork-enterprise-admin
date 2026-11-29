@@ -1,14 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
-import { ENTERPRISE_ADMIN_H5_ROUTES, type DriveUploadPort, type H5SessionService } from '@sdkwork/enterprise-admin-h5-core';
+import {
+  ENTERPRISE_ADMIN_H5_ROUTES,
+  createH5RouteController,
+  type DriveUploadPort,
+  type H5SessionService,
+} from '@sdkwork/enterprise-admin-h5-core';
 import { FilesPage } from '@sdkwork/enterprise-admin-h5-drive';
 
 import { ComponentsPage } from './pages/ComponentsPage.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { OverviewPage } from './pages/OverviewPage.js';
 import type { H5RuntimeConfig } from '@sdkwork/enterprise-admin-h5-core';
-
-type Tab = 'overview' | 'components' | 'files';
 
 export interface EnterpriseAdminShellProps {
   readonly config: H5RuntimeConfig;
@@ -18,7 +21,17 @@ export interface EnterpriseAdminShellProps {
 
 export function EnterpriseAdminShell({ config, sessionService, uploadPort }: EnterpriseAdminShellProps) {
   const [signedIn, setSignedIn] = useState(() => sessionService.current() !== null);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [routeController] = useState(() => createH5RouteController(window));
+  const tab = useSyncExternalStore(
+    routeController.subscribe,
+    routeController.getSnapshot,
+    routeController.getSnapshot,
+  );
+
+  useEffect(() => {
+    routeController.connect();
+    return () => routeController.disconnect();
+  }, [routeController]);
 
   if (!signedIn) {
     return <LoginPage sessionService={sessionService} onSignedIn={() => setSignedIn(true)} />;
@@ -55,7 +68,7 @@ export function EnterpriseAdminShell({ config, sessionService, uploadPort }: Ent
             key={route.id}
             type="button"
             aria-current={tab === route.tab ? 'page' : undefined}
-            onClick={() => setTab(route.tab)}
+            onClick={() => routeController.navigate(route.tab)}
           >
             <span aria-hidden="true">{route.tab === 'overview' ? '◉' : route.tab === 'components' ? '◇' : '⇧'}</span>
             {h5Message(`enterprise.admin.h5.nav.${route.tab}`)}

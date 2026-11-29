@@ -134,7 +134,7 @@
       "package.json#scripts.build"
     ],
     "routeManifest": null,
-    "sdkClients": ["SdkworkBackendClient", "IamSdkworkBackendClient", "AgentsSdkworkBackendClient", "MessagingAppClient"],
+    "sdkClients": [],
     "sdkDependencies": [
       {
         "workspace": "sdkwork-iam-app-sdk",
@@ -162,18 +162,18 @@
       },
       {
         "workspace": "sdkwork-agents-backend-sdk",
-        "permissionModuleId": "enterprise.agents",
+        "permissionModuleId": "agents",
         "surface": "backend-api",
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/agents-backend-sdk",
         "architecture": "pc"
       },
       {
-        "workspace": "sdkwork-enterprise-admin-backend-sdk",
+        "workspace": "sdkwork-settings-backend-sdk",
         "permissionModuleId": "enterprise-settings",
         "surface": "backend-api",
         "credentialMode": "dual-token",
-        "packageName": "@sdkwork/enterprise-admin-backend-sdk",
+        "packageName": "@sdkwork/settings-backend-sdk",
         "architecture": "pc"
       },
       {
@@ -187,9 +187,6 @@
     ],
     "permissionComposition": {
       "inheritanceMode": "module-catalog-with-overrides",
-      "applicationModule": {
-        "manifestRef": "../../specs/iam.module.manifest.json"
-      },
       "moduleCatalogRefs": [
         {
           "moduleId": "iam-kernel",
@@ -217,7 +214,7 @@
         },
         {
           "moduleId": "enterprise-settings",
-          "manifestRef": "../../specs/iam.module.manifest.json",
+          "manifestRef": "../../../sdkwork-settings/specs/iam.module.manifest.json",
           "inheritPermissions": true,
           "inheritRoles": false
         }
@@ -234,7 +231,98 @@
       }
     },
     "dependencyApiExports": [],
-    "dependencyApiSurfaces": [],
+    "dependencyApiSurfaces": [
+      {
+        "dependencyWorkspace": "sdkwork-iam-app-sdk",
+        "sdkFamily": "sdkwork-iam-app-sdk",
+        "apiAuthority": "sdkwork-iam-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/iam-app-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "src/composition/enterpriseAdminAuth.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-drive-app-sdk",
+        "sdkFamily": "sdkwork-drive-app-sdk",
+        "apiAuthority": "sdkwork-drive-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/drive-app-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "packages/sdkwork-enterprise-admin-pc-shell/src/services/driveUploadService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-messaging-app-sdk",
+        "sdkFamily": "sdkwork-messaging-app-sdk",
+        "apiAuthority": "sdkwork-messaging-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/messaging-app-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "src/composition/enterpriseAdminAuth.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-agents-backend-sdk",
+        "sdkFamily": "sdkwork-agents-backend-sdk",
+        "apiAuthority": "sdkwork-agents-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/agents-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-agents/src/services/enterpriseAdminAgentsService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-settings-backend-sdk",
+        "sdkFamily": "sdkwork-settings-backend-sdk",
+        "apiAuthority": "sdkwork-settings-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/settings-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-settings/src/services/enterpriseAdminSettingsService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-iam-backend-sdk",
+        "sdkFamily": "sdkwork-iam-backend-sdk",
+        "apiAuthority": "sdkwork-iam-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/iam-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-iam/src/services/enterpriseAdminIamService.ts"
+        ]
+      }
+    ],
     "events": [],
     "configKeys": [
       "package.json#sdkwork",

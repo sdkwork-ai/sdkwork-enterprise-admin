@@ -1,6 +1,11 @@
 import { mpMessage } from "@sdkwork/enterprise-admin-mp-commons";
 import type { MpRuntimeEnvironment } from "@sdkwork/enterprise-admin-mp-core";
-import { createWeixinNavigationHost } from "@sdkwork/enterprise-admin-mp-host";
+import {
+  createWeixinNavigationHost,
+  markWeixinRuntimeFailed,
+  markWeixinRuntimeReady,
+  markWeixinRuntimeStarting,
+} from "@sdkwork/enterprise-admin-mp-host";
 import { readEnterpriseAdminMpRuntimeModule } from "./platform/runtimeModule";
 
 declare const require: (moduleId: string) => unknown;
@@ -17,16 +22,16 @@ App({
   globalData,
   async onLaunch() {
     try {
+      markWeixinRuntimeStarting();
       const runtime = runtimeModule.bootstrapEnterpriseAdminMpRuntime(runtimeEnv);
       await runtime.sessionService.restore();
-      globalData.runtimeReady = true;
-      globalData.sdkworkProfileId = runtime.config.profileId;
+      markWeixinRuntimeReady(runtime.config.profileId);
       runtime.navigation.reLaunch(
         runtimeModule.resolveEnterpriseAdminMpLaunchPagePath(runtime.sessionService.isAuthenticated()),
       );
     } catch {
-      globalData.runtimeError = mpMessage("enterprise.admin.mp.app.runtimeFailed");
-      createWeixinNavigationHost().reLaunch("pages/login/index");
+      markWeixinRuntimeFailed(mpMessage("enterprise.admin.mp.app.runtimeFailed"));
+      createWeixinNavigationHost().reLaunch("pages/runtime-error/index");
     }
   },
 });

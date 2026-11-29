@@ -12,7 +12,7 @@ function createPreferencesApi() {
   let current = {
     id: 'current',
     values: { companyName: '初始企业', desktopWatermark: true },
-    version: 3,
+    version: '3',
     updatedAt: '2026-11-28T10:00:00Z',
     proxyCredentialConfigured: false,
   };
@@ -23,7 +23,7 @@ function createPreferencesApi() {
     async retrieve() { return current; },
     async update(body) {
       updates.push(body);
-      current = { ...current, values: { ...current.values, ...body.values }, version: current.version + 1, updatedAt: '2026-11-28T10:01:00Z' };
+      current = { ...current, values: { ...current.values, ...body.values }, version: String(Number(current.version) + 1), updatedAt: '2026-11-28T10:01:00Z' };
       return current;
     },
   };
@@ -34,15 +34,15 @@ test('settings service retrieves preferences and uses optimistic concurrency', a
   const service = createEnterpriseAdminSettingsService(api);
   await service.retrieve();
   const saved = await service.save({ companyName: '正式企业', visibleDepartments: ['研发', '市场'] });
-  assert.equal(saved.version, 4);
-  assert.deepEqual(api.updates, [{ values: { companyName: '正式企业', visibleDepartments: ['研发', '市场'] }, expectedVersion: 3 }]);
+  assert.equal(saved.version, '4');
+  assert.deepEqual(api.updates, [{ values: { companyName: '正式企业', visibleDepartments: ['研发', '市场'] }, expectedVersion: '3' }]);
 });
 
 test('settings service retrieves the version before the first save', async () => {
   const api = createPreferencesApi();
   const service = createEnterpriseAdminSettingsService(api);
   await service.save({ companyName: '正式企业' });
-  assert.equal(api.updates[0].expectedVersion, 3);
+  assert.equal(api.updates[0].expectedVersion, '3');
 });
 
 test('settings service rejects proxy credentials and unknown keys', async () => {

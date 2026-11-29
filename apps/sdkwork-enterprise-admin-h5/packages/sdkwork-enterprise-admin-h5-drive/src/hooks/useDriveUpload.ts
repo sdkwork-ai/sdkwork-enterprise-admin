@@ -7,13 +7,13 @@ import {
   type DriveUploadResult,
 } from '@sdkwork/enterprise-admin-h5-core';
 
-import { createDriveUploadService } from '../services/driveUploadService.js';
+import { createDriveUploadService, type DriveUploadFailureCode } from '../services/driveUploadService.js';
 
 export type DriveUploadState =
   | { readonly status: 'idle' }
   | { readonly status: 'uploading'; readonly progress: DriveUploadProgress; readonly percent: number }
   | { readonly status: 'completed'; readonly result: DriveUploadResult }
-  | { readonly status: 'failed'; readonly message: string };
+  | { readonly status: 'failed'; readonly code: DriveUploadFailureCode; readonly message: string };
 
 export function useDriveUpload(uploadPort: DriveUploadPort, input: DriveUploadInput | null) {
   const [state, setState] = useState<DriveUploadState>({ status: 'idle' });
@@ -39,7 +39,7 @@ export function useDriveUpload(uploadPort: DriveUploadPort, input: DriveUploadIn
     });
     setState(outcome.status === 'completed'
       ? { status: 'completed', result: outcome.result }
-      : { status: 'failed', message: outcome.message });
+      : { status: 'failed', code: outcome.code, message: outcome.message });
   }, [input, uploadService]);
 
   const reset = useCallback(() => setState({ status: 'idle' }), []);

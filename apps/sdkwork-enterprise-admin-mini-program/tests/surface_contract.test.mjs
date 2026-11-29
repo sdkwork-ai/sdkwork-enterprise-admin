@@ -379,7 +379,6 @@ test("four core route contributions project to native root-package pages and bui
       id: "app.enterprise.admin.files",
       miniProgram: { pagePath: "pages/files/index", rootPackage: true },
       pagePath: "pages/files/index",
-      permissionHint: "drive:write",
       screen: "files",
       surface: "app",
       titleKey: "enterprise.admin.mp.files.title",
@@ -387,7 +386,7 @@ test("four core route contributions project to native root-package pages and bui
   ];
   assert.deepEqual(routeModule.ENTERPRISE_ADMIN_MP_ROUTES, expectedRoutes);
   const appJson = readJson("src/app.json");
-  assert.deepEqual(appJson.pages, expectedRoutes.map((route) => route.pagePath));
+  assert.deepEqual(appJson.pages, [...expectedRoutes.map((route) => route.pagePath), "pages/runtime-error/index"]);
   assert.equal("subpackages" in appJson, false);
   assert.equal("tabBar" in appJson, false);
   assert.equal(appJson.style, "v2");
@@ -399,7 +398,7 @@ test("four core route contributions project to native root-package pages and bui
 
   const buildSource = readText("scripts/build-runtime.mjs");
   assert.ok(buildSource.includes('for (const suffix of [".ts", ".js", ".wxml", ".wxss"])'));
-  assert.ok(buildSource.includes("pages: routes.map((route) => route.pagePath)"));
+  assert.ok(buildSource.includes("pages: [...routes.map((route) => route.pagePath), runtimeErrorPagePath]"));
   for (const route of expectedRoutes) {
     assert.equal(routeModule.resolveMpRoutePagePath(route.id), route.pagePath);
     assert.notEqual(messageModule.mpMessage(route.titleKey), route.titleKey);
@@ -415,6 +414,27 @@ test("four core route contributions project to native root-package pages and bui
     assert.ok(wrapper.includes(route.id));
     assert.doesNotMatch(wrapper, /\bwx\s*\.|createMpSdkClients|createDriveUploadPort/u);
     assert.ok(buildSource.includes(`"src/${route.pagePath}.ts"`));
+  }
+});
+
+test("runtime bootstrap failures use a retryable native page instead of an unusable login route", () => {
+  const appSource = readText("src/app.ts");
+  const pageSource = readText("src/pages/runtime-error/index.ts");
+  const template = readText("src/pages/runtime-error/index.wxml");
+  assert.match(appSource, /markWeixinRuntimeStarting\(\)/u);
+  assert.match(appSource, /markWeixinRuntimeReady\(runtime\.config\.profileId\)/u);
+  assert.match(appSource, /markWeixinRuntimeFailed\(mpMessage\("enterprise\.admin\.mp\.app\.runtimeFailed"\)\)/u);
+  assert.match(appSource, /reLaunch\("pages\/runtime-error\/index"\)/u);
+  assert.doesNotMatch(appSource, /reLaunch\("pages\/login\/index"\)/u);
+  assert.match(pageSource, /bootstrapEnterpriseAdminMpRuntime\(runtimeEnv\)/u);
+  assert.match(pageSource, /await runtime\.sessionService\.restore\(\)/u);
+  assert.match(pageSource, /resolveEnterpriseAdminMpLaunchPagePath/u);
+  assert.ok(readText("scripts/build-runtime.mjs").includes('"src/pages/runtime-error/index.ts"'));
+  assert.match(template, /role="alert"/u);
+  assert.match(template, /bindtap="onRetry"/u);
+  assert.doesNotMatch(pageSource, /\bwx\s*\.|error\.message|String\(error\)/u);
+  for (const suffix of [".ts", ".wxml", ".wxss"]) {
+    assert.ok(existsSync(path.join(appRoot, `src/pages/runtime-error/index${suffix}`)));
   }
 });
 

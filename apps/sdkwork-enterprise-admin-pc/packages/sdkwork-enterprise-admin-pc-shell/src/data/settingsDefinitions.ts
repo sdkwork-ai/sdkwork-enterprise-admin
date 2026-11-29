@@ -135,6 +135,7 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
     select('meteringMode', label('meteringMode'), 'Credit 计量', ['Credit 计量', 'Token 计量', '按席位计量']),
     text('monthlyBudget', label('monthlyBudget'), '1000000'), toggle('budgetAlert', label('budgetAlert'), true),
     text('budgetThreshold', label('budgetThreshold'), '80%'), toggle('allowOverage', label('allowOverage'), false),
+    toggle('emailNotification', label('emailNotification'), true), toggle('usageNotification', label('usageNotification'), false),
   ])],
 };
 

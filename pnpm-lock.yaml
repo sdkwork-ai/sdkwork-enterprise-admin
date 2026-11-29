@@ -573,6 +573,22 @@ importers:
         specifier: ^8.3.4
         version: 8.4.0(@types/node@25.9.12)(esbuild@0.28.1)(jiti@2.7.0)
 
+  ../sdkwork-settings/sdks/sdkwork-settings-backend-sdk/sdkwork-settings-backend-sdk-typescript:
+    dependencies:
+      '@sdkwork/sdk-common':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
+      '@sdkwork/utils':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-utils/packages/sdkwork-utils-typescript
+    devDependencies:
+      '@types/node':
+        specifier: ^25.9.2
+        version: 25.9.12
+      typescript:
+        specifier: ^6.0.2
+        version: 6.0.3
+
   ../sdkwork-ui/sdkwork-ui-pc-react:
     dependencies:
       '@radix-ui/react-avatar':
@@ -1015,9 +1031,6 @@ importers:
       '@sdkwork/drive-app-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript
-      '@sdkwork/enterprise-admin-backend-sdk':
-        specifier: workspace:*
-        version: link:../../sdks/sdkwork-enterprise-admin-backend-sdk/sdkwork-enterprise-admin-backend-sdk-typescript
       '@sdkwork/enterprise-admin-pc-admin-agents':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-agents
@@ -1051,6 +1064,9 @@ importers:
       '@sdkwork/sdk-common':
         specifier: workspace:*
         version: link:../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
+      '@sdkwork/settings-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-settings/sdks/sdkwork-settings-backend-sdk/sdkwork-settings-backend-sdk-typescript
       '@sdkwork/ui-pc-react':
         specifier: workspace:*
         version: link:../../../sdkwork-ui/sdkwork-ui-pc-react
@@ -1140,6 +1156,9 @@ importers:
       '@sdkwork/iam-backend-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-iam/sdks/sdkwork-iam-backend-sdk/sdkwork-iam-backend-sdk-typescript
+      '@sdkwork/iam-contracts':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-contracts
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -1168,12 +1187,12 @@ importers:
 
   apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-settings:
     dependencies:
-      '@sdkwork/enterprise-admin-backend-sdk':
-        specifier: workspace:*
-        version: link:../../../../sdks/sdkwork-enterprise-admin-backend-sdk/sdkwork-enterprise-admin-backend-sdk-typescript
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/settings-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-settings/sdks/sdkwork-settings-backend-sdk/sdkwork-settings-backend-sdk-typescript
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
@@ -1227,22 +1246,6 @@ importers:
         version: 19.3.0(@types/react@19.3.3)
       typescript:
         specifier: ^5.9.3
-        version: 5.9.3
-
-  sdks/sdkwork-enterprise-admin-backend-sdk/sdkwork-enterprise-admin-backend-sdk-typescript:
-    dependencies:
-      '@sdkwork/sdk-common':
-        specifier: workspace:*
-        version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
-      '@sdkwork/utils':
-        specifier: workspace:*
-        version: link:../../../../sdkwork-utils/packages/sdkwork-utils-typescript
-    devDependencies:
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.19.4
-      typescript:
-        specifier: ^5.9.0
         version: 5.9.3
 
 packages:

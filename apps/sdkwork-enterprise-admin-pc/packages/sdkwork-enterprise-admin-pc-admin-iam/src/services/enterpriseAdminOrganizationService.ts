@@ -13,7 +13,7 @@ export interface EnterpriseAdminOrganizationApis {
   readonly departments: Pick<SdkworkBackendClient['iam']['departments'], 'list' | 'create' | 'update' | 'delete'>;
   readonly organizationMemberships: Pick<
     SdkworkBackendClient['iam']['organizationMemberships'],
-    'list' | 'create' | 'update'
+    'list' | 'create' | 'update' | 'delete'
   > & {
     readonly departments: Pick<SdkworkBackendClient['iam']['organizationMemberships']['departments'], 'update'>;
     readonly roster: Pick<SdkworkBackendClient['iam']['organizationMemberships']['roster'], 'list'>;
@@ -163,15 +163,19 @@ export function createEnterpriseAdminOrganizationPort(
         userId: created.id,
         membershipKind: 'employee',
       });
-      const membershipId = requiredText(membershipResponse, 'membershipId') || requiredText(membershipResponse, 'id');
+      const membershipId = requiredTextOr(membershipResponse, 'membershipId', 'id');
       await replaceDepartments(organizationId, membershipId, input.departmentIds);
     } catch (reason) {
+      let cleanupFailure: unknown;
       try {
         await apis.users.delete(created.id);
-      } catch {
-        // Preserve the original failure; the account may already be unavailable.
+      } catch (cleanupReason) {
+        cleanupFailure = cleanupReason;
       }
-      throw new EnterpriseAdminOrganizationError('成员账号已创建，但组织关系写入失败；请使用已有成员功能重试。', { cause: reason });
+      const cause = cleanupFailure === undefined
+        ? reason
+        : new AggregateError([reason, cleanupFailure], '成员账号补偿删除失败。');
+      throw new EnterpriseAdminOrganizationError('成员账号已创建，但组织关系写入失败；请使用已有成员功能重试。', { cause });
     }
     return {
       ...toMember({ userId: created.id, displayName: created.displayName, username: created.username, email: created.email, phone: created.phone }, created),
@@ -227,7 +231,9 @@ export function createEnterpriseAdminOrganizationPort(
     createMember,
     updateMember,
     async removeMember(id): Promise<void> {
-      await apis.users.delete(id);
+      const organizationId = await resolveOrganizationId();
+      const membership = await findMembership(organizationId, id);
+      await apis.organizationMemberships.delete(membership.id);
     },
     async addMemberToDepartment(departmentId, memberId): Promise<OrganizationMember> {
       const organizationId = await resolveOrganizationId();
@@ -289,12 +295,20 @@ function requiredText(value: unknown, key: string): string {
   return result;
 }
 
+function requiredTextOr(value: unknown, primaryKey: string, fallbackKey: string): string {
+  const result = text(value, primaryKey) || text(value, fallbackKey);
+  if (result.length === 0) {
+    throw new EnterpriseAdminOrganizationError(`IAM 响应缺少有效字段：${primaryKey} 或 ${fallbackKey}`);
+  }
+  return result;
+}
+
 function parseDepartment(value: unknown): DepartmentRecord {
   const sortOrder = isRecord(value) && typeof value.sortOrder === 'number' && Number.isFinite(value.sortOrder)
     ? value.sortOrder
     : 0;
   return {
-    id: requiredText(value, 'departmentId') || requiredText(value, 'id'),
+    id: requiredTextOr(value, 'departmentId', 'id'),
     name: requiredText(value, 'name'),
     parentId: text(value, 'parentDepartmentId') || null,
     sortOrder,
@@ -303,7 +317,7 @@ function parseDepartment(value: unknown): DepartmentRecord {
 
 function parseMembership(value: unknown): MembershipRecord {
   return {
-    id: requiredText(value, 'membershipId') || requiredText(value, 'id'),
+    id: requiredTextOr(value, 'membershipId', 'id'),
     userId: requiredText(value, 'userId'),
     organizationId: requiredText(value, 'organizationId'),
   };
@@ -312,7 +326,7 @@ function parseMembership(value: unknown): MembershipRecord {
 function parseUser(value: unknown): UserRecord {
   const status = text(value, 'status');
   return {
-    id: requiredText(value, 'id') || requiredText(value, 'userId'),
+    id: requiredTextOr(value, 'id', 'userId'),
     username: requiredText(value, 'username'),
     displayName: requiredText(value, 'displayName'),
     status: status === 'locked' ? 'locked' : status === 'active' ? 'active' : 'inactive',

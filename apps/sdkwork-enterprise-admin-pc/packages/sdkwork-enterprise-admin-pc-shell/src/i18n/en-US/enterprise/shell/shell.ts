@@ -6,5 +6,5 @@ export const shellEnUs = {
   themeAppearance: 'Theme & appearance', companyAccountSettings: 'Company & account settings', workspace: 'Workspace',
   navigation: 'Enterprise console navigation', closeNavigation: 'Close navigation', openNavigation: 'Open navigation', collapseSidebar: 'Collapse sidebar', expandSidebar: 'Expand sidebar',
   switchDark: 'Switch to dark mode', switchLight: 'Switch to light mode', userMenu: 'User menu', language: 'Interface language',
-  sdkworkEnterprise: 'SDKWork Enterprise Admin', controlledBoundaries: 'Permissions and data boundaries controlled', loadingPage: 'Loading page', loadingPageHint: 'Preparing your enterprise configuration…', pageUnavailable: 'Page unavailable', pageNotConfigured: 'is not configured yet.',
+  sdkworkEnterprise: 'SDKWork Enterprise Admin', controlledBoundaries: 'Permissions and data boundaries controlled', loadingPage: 'Loading page', loadingPageHint: 'Preparing your enterprise configuration…', pageUnavailable: 'Page unavailable', pageNotConfigured: 'is not configured yet.', pageIntegrationUnavailable: 'This capability is not connected to an owning independent-module SDK. Live data and actions are unavailable.',
 } as const;

@@ -121,6 +121,8 @@ export const shellSettingsEnUs = {
   'field.budgetAlert.label': 'Budget threshold alerts',
   'field.budgetThreshold.label': 'Alert threshold',
   'field.allowOverage.label': 'Allow usage beyond the budget',
+  'field.emailNotification.label': 'Email notifications',
+  'field.usageNotification.label': 'Usage notifications',
   defaults: {
     '产品技术中心、市场部': 'Product & Technology, Marketing',
     '客户成功部': 'Customer Success',

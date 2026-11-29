@@ -87,7 +87,7 @@ export default defineConfig(({ command, mode }) => {
     : undefined;
 
   return {
-    base: './',
+    base: '/',
     plugins: [
       createSdkworkPublicApplicationAccessTokenVitePlugin({
         accessToken: env.SDKWORK_ACCESS_TOKEN ?? '',
@@ -101,17 +101,18 @@ export default defineConfig(({ command, mode }) => {
       tailwindcss(),
     ],
     resolve: {
-      dedupe: ['react', 'react-dom', '@sdkwork/sdk-common', '@sdkwork/utils'],
+      dedupe: ['react', 'react-dom', 'react-router-dom', '@sdkwork/sdk-common', '@sdkwork/utils'],
     },
     optimizeDeps: {
       include: [
+        'react-router-dom',
         '@sdkwork/agents-backend-sdk',
         '@sdkwork/appbase-pc-react',
         '@sdkwork/auth-pc-react',
         '@sdkwork/auth-runtime-pc-react',
         '@sdkwork/core-pc-react',
         '@sdkwork/drive-app-sdk',
-        '@sdkwork/enterprise-admin-backend-sdk',
+        '@sdkwork/settings-backend-sdk',
         '@sdkwork/iam-app-sdk',
         '@sdkwork/iam-backend-sdk',
         '@sdkwork/i18n-pc-react',
@@ -154,7 +155,7 @@ export default defineConfig(({ command, mode }) => {
             if (normalizedId.includes('/sdkwork-iam/sdks/sdkwork-iam-app-sdk/')) return 'sdkwork-iam-app-sdk';
             if (normalizedId.includes('/sdkwork-iam/sdks/sdkwork-iam-backend-sdk/')) return 'sdkwork-iam-backend-sdk';
             if (normalizedId.includes('/sdkwork-messaging/')) return 'sdkwork-messaging';
-            if (normalizedId.includes('/sdkwork-enterprise-admin/sdks/')) return 'sdkwork-enterprise-admin-backend-sdk';
+            if (normalizedId.includes('/sdkwork-settings/')) return 'sdkwork-settings-backend-sdk';
             if (normalizedId.includes('/sdkwork-agents/')) return 'sdkwork-agents-backend-sdk';
             if (normalizedId.includes('/sdkwork-drive/')) return 'sdkwork-drive';
             if (normalizedId.includes('/sdkwork-appbase/')) return 'sdkwork-appbase';

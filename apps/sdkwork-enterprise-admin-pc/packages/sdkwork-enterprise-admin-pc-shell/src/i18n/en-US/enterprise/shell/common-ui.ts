@@ -3,7 +3,6 @@ import type { ShellCommonUiMessageKey } from '../../../zh-CN/enterprise/shell/co
 export const shellCommonUiEnUs = {
   enterpriseManagement: 'Enterprise management',
   sourceBackend: 'Backend API data',
-  sourcePreview: 'Local preview data',
   export: 'Export',
   searchPlaceholder: 'Search {singularName}…',
   searchLabel: 'Search {singularName}',
@@ -66,7 +65,6 @@ export const shellCommonUiEnUs = {
   additionalInfo: 'Additional information {number}',
   updatedAt: 'Updated',
   backendNote: 'This data comes from the configured backend API. Server results are authoritative.',
-  previewNote: 'This data comes from the local preview adapter for validating interactions and page structure.',
   saving: 'Saving…',
   save: 'Save',
   deletedNotice: '{count} records deleted',

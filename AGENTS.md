@@ -14,6 +14,15 @@ This repository follows `../sdkwork-specs/README.md`. Global standards are the s
 
 This repository owns the `enterprise-admin` application in the `enterprise` domain.
 
+## Frontend-Only Application Boundary
+
+- This repository is a frontend-only management console. It MUST NOT implement or host Rust backends, databases, server routes, application-owned HTTP API contracts, or application-owned backend SDK generation.
+- Business behavior and backend authorization belong to the corresponding independent SDKWork module. Console code consumes that module's generated frontend SDK through injected service ports.
+- When a console capability has no matching API, locate the owning independent module first. Complete or repair that module's API contract, backend implementation, and tests, then regenerate its SDK and integrate the generated package here.
+- If no owning module can be identified, or multiple modules have conflicting ownership, STOP and wait for human confirmation. Do not invent a local backend or broaden an unrelated module's contract.
+- Console code MUST NOT use raw HTTP, construct authentication headers manually, fork backend DTOs, hide missing SDK capabilities behind mocks, or silently fall back to local persistence.
+- Existing `crates/` scaffolding and any legacy `apis/` or `sdks/` application-owned backend artifacts are migration debt, not permission to add backend behavior. They MUST NOT be extended; ownership and removal require explicit review.
+
 ## Local Dictionary Structure
 
 - `AGENTS.md` — agent execution rules and relative standards entrypoint.
@@ -24,9 +33,9 @@ This repository owns the `enterprise-admin` application in the `enterprise` doma
 - `apps/sdkwork-enterprise-admin-pc/config/components/` — per-component runtime configuration. Change settings here, not in generated registries.
 - `docs/` — Canon PRD, technical architecture, and `docs/components/` integration records.
 - `apps/` — application surfaces. Each child is one architecture root.
-- `apis/` — authored API contracts and materialization inputs.
-- `sdks/` — SDK families and generated SDK output. Generated output is generator-owned.
-- `crates/` — Rust crates when a backend is added.
+- `apis/` — legacy application-owned API migration debt; do not add contracts here.
+- `sdks/` — legacy application-owned backend SDK migration debt; consume independent module SDKs instead.
+- `crates/` — inert legacy assembly scaffold; this frontend-only application must not add backend code here.
 - `etc/` — source-controlled deployment and runtime profiles.
 - `scripts/` — thin command entrypoints.
 - `tools/` — reusable developer and operator tooling.
@@ -56,8 +65,8 @@ Local files may narrow a task but may not contradict global standards.
 | H5 surface | `APP_H5_ARCHITECTURE_SPEC.md`, `APP_MOBILE_REACT_UI_SPEC.md` |
 | App identity or release | `APP_MANIFEST_SPEC.md`, `CONFIG_SPEC.md`, `DEPLOYMENT_SPEC.md` |
 | Source config or environment profiles | `SOURCE_CONFIG_SPEC.md`, `CONFIG_SPEC.md`, `ENVIRONMENT_SPEC.md`, `DEPLOYMENT_SPEC.md` |
-| API work | `API_SPEC.md`, `WEB_FRAMEWORK_SPEC.md`, `WEB_BACKEND_SPEC.md`, `SDK_SPEC.md`, `TEST_SPEC.md` |
-| SDK generation or consumption | `SDK_SPEC.md`, `SDK_WORKSPACE_GENERATION_SPEC.md`, `API_SPEC.md`, `APP_SDK_INTEGRATION_SPEC.md` |
+| API work | Not owned by this repository; perform API work in the owning independent module using its applicable specs. |
+| SDK generation or consumption | `SDK_SPEC.md`, `SDK_WORKSPACE_GENERATION_SPEC.md`, `API_SPEC.md`, `APP_SDK_INTEGRATION_SPEC.md`; generation belongs to the owning independent module. |
 | Component selection or configuration | `APP_COMPOSITION_SPEC.md`, `COMPONENT_SPEC.md`, `APP_SDK_INTEGRATION_SPEC.md`, `specs/components.selected.json` |
 | Build scripts or dev runners | `CODE_STYLE_SPEC.md` §7, `TYPESCRIPT_CODE_SPEC.md` §5, `PNPM_SCRIPT_SPEC.md` §11 |
 | Delete, move, overwrite, or reset | `DESTRUCTIVE_OPERATION_SPEC.md`, `CODE_STYLE_SPEC.md` §8 |
@@ -69,7 +78,7 @@ Loading is progressive. Do not eagerly load unrelated language, runtime, UI, dep
 ## Code Style Rules
 
 - Keep app shells thin: bootstrap, providers, routing, layout, and dependency construction only.
-- Business behavior belongs in packages, services, or route crates — not in shell components.
+- Business behavior belongs in frontend packages and services; backend behavior belongs in the owning independent module, never in this repository.
 - UI code never builds raw HTTP calls or manual auth headers; consume generated SDKs through injected service ports.
 - TypeScript is strict. Avoid `any`, unchecked JSON casts, and type assertions that hide contract drift.
 - Use typed errors and safe localized user-facing copy.
@@ -101,11 +110,11 @@ Record exact commands and outputs. `pnpm build` writes browser artifacts to `app
 
 ## App SDK Consumer Imports
 
-This repository currently ships no generated SDK clients. When generated app or backend SDKs are added, follow `../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md` §9 and import only `@sdkwork/*-app-sdk` or `@sdkwork/*-backend-sdk` package entrypoints. Do not import generated transport internals or construct raw HTTP clients for business flows.
+Consume generated SDKs owned by independent modules. Follow `../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md` §9 and import only supported `@sdkwork/*-app-sdk` or `@sdkwork/*-backend-sdk` package entrypoints. Do not import generated transport internals or construct raw HTTP clients for business flows.
 
 ## HTTP API Response Envelope
 
-This repository currently owns no HTTP API operations. When an API surface is added, follow `../sdkwork-specs/API_SPEC.md` §4.5 and §14-§16, including the `SdkWorkApiResponse` envelope, numeric `ProblemDetail` errors, operation patterns, and `check-api-operation-patterns.mjs`. Do not paraphrase or weaken the envelope locally.
+This repository owns no HTTP API operations. API contracts and envelope enforcement belong to the independent module that owns the capability. That module must follow `../sdkwork-specs/API_SPEC.md` §4.5 and §14-§16, including the `SdkWorkApiResponse` envelope, numeric `ProblemDetail` errors, operation patterns, and `check-api-operation-patterns.mjs`.
 
 ## Human Review Rules
 

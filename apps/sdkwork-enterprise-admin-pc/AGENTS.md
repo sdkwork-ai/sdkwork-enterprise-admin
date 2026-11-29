@@ -73,13 +73,19 @@ pnpm check
 - Stop and report when an architecture or SDK boundary is ambiguous.
 - Development happens on `main`.
 
+## Frontend-Only And SDK Consumer Boundary
+
+This PC application owns no backend, database, server route, application HTTP API, or backend SDK generation. Business behavior and authorization belong to the unique owning independent module. Missing dependency APIs must be repaired in that module, tested, and regenerated through its canonical SDK generator before integration here. If ownership is absent or ambiguous, stop for human confirmation.
+
+The composition root constructs generated clients only through supported package entrypoints. Backend SDKs are restricted to explicit `backend-admin` feature packages and their injected ports; app shells and UI components must not import generated transport internals or construct raw HTTP clients, authentication headers, URLs, tenant selectors, mocks, or local business-persistence fallbacks.
+
 ## App SDK Consumer Imports
 
-The PC surface consumes `@sdkwork/iam-app-sdk`, `@sdkwork/drive-app-sdk`, `@sdkwork/sdk-common`, and `@sdkwork/utils` through package entrypoints. IAM session behavior is composed with the canonical IAM runtime; Drive uploads delegate to `client.uploader.*`.
+The PC surface consumes `@sdkwork/iam-app-sdk`, `@sdkwork/drive-app-sdk`, `@sdkwork/messaging-app-sdk`, `@sdkwork/settings-backend-sdk`, `@sdkwork/iam-backend-sdk`, and `@sdkwork/agents-backend-sdk` through package entrypoints. IAM session behavior is composed with the canonical IAM runtime; Drive uploads delegate to `client.uploader.*`; authenticated backend clients share the session TokenManager.
 
 ## HTTP API Response Envelope
 
-This surface owns no HTTP API. If a local runtime surface is added, follow `../../../sdkwork-specs/API_SPEC.md` §4.5 and §14-§16 without weakening the envelope.
+This surface owns no HTTP API. Dependency response envelopes and operation contracts are owned by the independent module that publishes the corresponding generated SDK.
 
 ## Human Review Rules
 

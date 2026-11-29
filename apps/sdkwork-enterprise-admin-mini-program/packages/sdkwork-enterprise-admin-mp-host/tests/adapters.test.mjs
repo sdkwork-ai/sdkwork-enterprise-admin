@@ -12,6 +12,14 @@ const { createWeixinCodeHost, createWeixinNavigationHost } = await loadTypeScrip
 const { createWeixinSessionStorage } = await loadTypeScriptModule(
   fileURLToPath(new URL("../src/weixin/storage.ts", import.meta.url)),
 );
+const {
+  markWeixinRuntimeFailed,
+  markWeixinRuntimeReady,
+  markWeixinRuntimeStarting,
+  readWeixinRuntimeStatus,
+} = await loadTypeScriptModule(
+  fileURLToPath(new URL("../src/weixin/appGlobal.ts", import.meta.url)),
+);
 
 async function withWx(wx, action) {
   const original = globalThis.wx;
@@ -69,6 +77,23 @@ test("navigation and WeChat code adapters own platform calls", async () => {
     ["navigateTo", "/pages/files/index"],
     ["reLaunch", "/pages/login/index"],
   ]);
+});
+
+test("runtime status stays explicit across retry, success, and bootstrap failure", async () => {
+  const globalData = { runtimeReady: true, runtimeError: "stale failure", sdkworkProfileId: "old" };
+  const original = globalThis.getApp;
+  globalThis.getApp = () => ({ globalData });
+  try {
+    markWeixinRuntimeStarting();
+    assert.deepEqual(readWeixinRuntimeStatus(), { runtimeReady: false, runtimeError: "", sdkworkProfileId: "old" });
+    markWeixinRuntimeReady("cloud.production");
+    assert.deepEqual(readWeixinRuntimeStatus(), { runtimeReady: true, runtimeError: "", sdkworkProfileId: "cloud.production" });
+    markWeixinRuntimeFailed("Unable to start");
+    assert.deepEqual(readWeixinRuntimeStatus(), { runtimeReady: false, runtimeError: "Unable to start", sdkworkProfileId: "cloud.production" });
+  } finally {
+    if (original === undefined) delete globalThis.getApp;
+    else globalThis.getApp = original;
+  }
 });
 
 test("session storage ignores non-string host values and delegates mutation", async () => {

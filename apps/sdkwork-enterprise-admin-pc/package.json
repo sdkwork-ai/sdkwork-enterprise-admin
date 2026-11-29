@@ -32,7 +32,7 @@
     "@sdkwork/appbase-pc-react": "workspace:*",
     "@sdkwork/auth-pc-react": "workspace:*",
     "@sdkwork/core-pc-react": "workspace:*",
-    "@sdkwork/enterprise-admin-backend-sdk": "workspace:*",
+    "@sdkwork/settings-backend-sdk": "workspace:*",
     "@sdkwork/iam-backend-sdk": "workspace:*",
     "@sdkwork/auth-runtime-pc-react": "workspace:*",
     "@sdkwork/drive-app-sdk": "workspace:*",

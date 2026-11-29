@@ -55,8 +55,33 @@ test('upload service normalizes port failures without leaking details', async ()
 
   const outcome = await service.uploadAttachment(input);
 
-  assert.deepEqual(outcome, { status: 'failed', message: 'Upload failed' });
+  assert.deepEqual(outcome, {
+    status: 'failed',
+    code: 'UPLOAD_FAILED',
+    message: 'Upload failed',
+  });
   assert.doesNotMatch(JSON.stringify(outcome), /provider secret|internal response/u);
+});
+
+test('upload service recognizes typed permission failures without exposing transport details', async () => {
+  for (const reason of [
+    { code: 'FORBIDDEN', message: 'provider secret' },
+    { httpStatus: 403, message: 'provider secret' },
+    { problem: { status: 403 }, message: 'provider secret' },
+  ]) {
+    const service = createDriveUploadService({
+      async uploadAttachment() {
+        throw reason;
+      },
+    });
+    const outcome = await service.uploadAttachment(input);
+    assert.deepEqual(outcome, {
+      status: 'failed',
+      code: 'PERMISSION_DENIED',
+      message: 'You do not have permission to upload attachments',
+    });
+    assert.doesNotMatch(JSON.stringify(outcome), /provider secret/u);
+  }
 });
 
 test('capability exposes one public entry and shell-compatible adapter', () => {
@@ -91,6 +116,9 @@ test('files page remains presentation over the injected port without attribution
   assert.match(source, /role="progressbar"/u);
   assert.match(source, /role="alert"/u);
   assert.match(source, /role="status"/u);
+  assert.match(source, /enterprise\.admin\.h5\.files\.empty/u);
+  assert.match(source, /enterprise\.admin\.h5\.files\.upload'/u);
+  assert.match(source, /state\.code === 'UPLOAD_FAILED'/u);
   assert.doesNotMatch(source, /appResourceType|appResourceId|enterprise-admin-attachment|fetch\s*\(|Authorization/u);
 });
 

@@ -12,7 +12,7 @@ import { seatsMessagesFor, type IamLocale } from '../i18n.ts';
 import { seatsErrorMessage } from '../iamErrors.ts';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import { useSessionTenant, useSessionPermissionScopes } from '../hooks/useSessionTenant.ts';
-import { IAM_ENTERPRISE_ORDERS_MANAGE, IAM_ENTERPRISE_SEATS_EXPORT } from '../permissions.ts';
+import { resolveIamBackendOperationPermission } from '@sdkwork/iam-contracts';
 import { downloadSeatCsv, canBulkReleaseSeat, formatSeatMessage, orderStatusLabel } from '../seatView.ts';
 import { SeatOverview } from '../components/SeatOverview.tsx';
 import { SeatMemberTable, type SeatFilter } from '../components/SeatMemberTable.tsx';
@@ -98,8 +98,8 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
   const blacklistRequest = useRef(0);
 
   const selectedOrder = orders?.items.find((order) => order.id === orderId) ?? null;
-  const canManage = selectedOrder !== null && selectedOrder.managementScope !== 'self' && (permissionScopes === null || permissionScopes.includes(IAM_ENTERPRISE_ORDERS_MANAGE));
-  const canExport = signedIn && selectedOrder !== null && (permissionScopes === null || permissionScopes.includes(IAM_ENTERPRISE_SEATS_EXPORT));
+  const canManage = selectedOrder !== null && selectedOrder.managementScope !== 'self' && (permissionScopes === null || permissionScopes.includes(resolveIamBackendOperationPermission('iam.enterpriseOrders.update') ?? 'iam.enterprise_orders.manage'));
+  const canExport = signedIn && selectedOrder !== null && (permissionScopes === null || permissionScopes.includes(resolveIamBackendOperationPermission('iam.enterpriseSeats.export') ?? 'iam.enterprise_seats.export'));
   const canAssign = selectedOrder !== null
     && selectedOrder.authorizationMode === 'seat'
     && selectedOrder.orderStatus === 'active'
@@ -137,7 +137,9 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
     let current = true;
     setDepartments([]);
     if (!signedIn) return () => { current = false; };
-    void organizationPort.listDepartments().then((next) => { if (current) setDepartments(next); }).catch(() => undefined);
+    void organizationPort.listDepartments().then((next) => { if (current) setDepartments(next); }).catch((reason: unknown) => {
+      if (current) setPageError({ reason });
+    });
     return () => { current = false; };
   }, [organizationPort, revision, signedIn]);
 

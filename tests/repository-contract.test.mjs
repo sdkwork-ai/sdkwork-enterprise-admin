@@ -126,6 +126,58 @@ test('repository declares all four SDKWork client architectures', () => {
   assert.equal(manifest.metadata.deploymentConfig, 'etc/sdkwork.deployment.config.json');
 });
 
+test('repository remains a frontend-only application without backend authority', () => {
+  const assembly = readJson('crates/sdkwork-api-enterprise-admin-assembly/assembly-manifest.json');
+  assert.equal(assembly.apiMode, 'none');
+  assert.deepEqual(assembly.routeCrates, []);
+  assert.match(readText('AGENTS.md'), /^## Frontend-Only Application Boundary$/mu);
+  assert.match(readText('AGENTS.md'), /MUST NOT implement or host Rust backends, databases, server routes/u);
+  assert.match(readText('apps/sdkwork-enterprise-admin-pc/AGENTS.md'), /^## Frontend-Only And SDK Consumer Boundary$/mu);
+});
+
+test('HTTP SDK dependencies declare executable remote surfaces', () => {
+  const specs = [
+    { path: 'specs/component.spec.json', root: '.' },
+    { path: 'apps/sdkwork-enterprise-admin-pc/specs/component.spec.json', root: 'apps/sdkwork-enterprise-admin-pc' },
+  ];
+  for (const { path: specPath, root } of specs) {
+    const { contracts } = readJson(specPath);
+    assert.deepEqual(contracts.sdkClients, [], `${specPath}: application consumers own no generated SDK family`);
+    assert.equal(contracts.dependencyApiSurfaces.length, contracts.sdkDependencies.length, `${specPath}: missing dependency surface`);
+    for (const dependency of contracts.sdkDependencies) {
+      const surface = contracts.dependencyApiSurfaces.find((entry) => entry.dependencyWorkspace === dependency.workspace);
+      assert.ok(surface, `${specPath}: missing ${dependency.workspace} surface`);
+      assert.equal(surface.sdkFamily, dependency.workspace);
+      assert.equal(surface.executablePublicExport, dependency.packageName);
+      assert.equal(surface.surface, dependency.surface);
+      assert.equal(surface.runtimeMode, 'remote-sdk');
+      assert.equal(surface.apiPrefix, dependency.surface === 'backend-api' ? '/backend/v3/api' : '/app/v3/api');
+      assert.equal(surface.requiredBaseUrlKey, dependency.surface === 'backend-api'
+        ? 'VITE_SDKWORK_BACKEND_API_BASE_URL'
+        : 'VITE_SDKWORK_API_BASE_URL');
+      assert.deepEqual(surface.profileCoverage, DEPLOYMENT_PROFILES);
+      assert.ok(surface.coverageEvidence.length > 0);
+      for (const evidence of surface.coverageEvidence) assertExists(path.posix.join(root, evidence));
+    }
+  }
+});
+
+test('enterprise settings consume the independent Settings SDK', () => {
+  const authoredPaths = [
+    'apps/sdkwork-enterprise-admin-pc/package.json',
+    'apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminAuth.ts',
+    'apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-settings/package.json',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-settings/src/services/enterpriseAdminSettingsService.ts',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-settings/specs/component.spec.json',
+  ];
+  for (const authoredPath of authoredPaths) {
+    const source = readText(authoredPath);
+    assert.match(source, /@sdkwork\/settings-backend-sdk/u, `${authoredPath}: Settings SDK dependency`);
+    assert.doesNotMatch(source, /@sdkwork\/enterprise-admin-backend-sdk/u, `${authoredPath}: retired application SDK dependency`);
+  }
+});
+
 test('scaffold provenance stays aligned with the four-architecture manifest', () => {
   const manifest = readJson('agent.app.config.json');
   const scaffold = readJson('.sdkwork/scaffold.json');
@@ -314,27 +366,56 @@ test('all enterprise-admin surfaces require an organization login', () => {
   }
 });
 
-test('backend settings operations require organization membership in authored and materialized contracts', () => {
-  const authoredPath = 'apis/backend-api/enterprise/sdkwork-enterprise-admin-backend-api.openapi.yaml';
-  const derivedPath = 'sdks/sdkwork-enterprise-admin-backend-sdk/openapi/sdkwork-enterprise-admin-backend-api.sdkgen.yaml';
-
-  for (const contractPath of [authoredPath, derivedPath]) {
-    const contract = readText(contractPath);
-    for (const operationId of ['preferences.retrieve', 'preferences.update']) {
-      const operationPattern = new RegExp(`operationId:\\s*${operationId.replace('.', '\\.')}[\\s\\S]*?x-sdkwork-required-surface:\\s*organizationMember`);
-      assert.match(contract, operationPattern, `${contractPath}: ${operationId} requires organization membership`);
-    }
-    assert.doesNotMatch(contract, /x-sdkwork-required-surface:\s*enterpriseOperator/u);
+test('settings module owns organization-scoped enterprise preferences', () => {
+  const contract = readJson('../sdkwork-settings/apis/backend-api/settings/sdkwork-settings-backend-api.openapi.json');
+  const operations = contract.paths['/backend/v3/api/settings/enterprise_admin/preferences'];
+  assert.ok(operations?.get);
+  assert.ok(operations?.patch);
+  for (const operation of [operations.get, operations.patch]) {
+    assert.equal(operation['x-sdkwork-required-surface'], 'organizationMember');
+    assert.equal(operation['x-sdkwork-owner'], 'sdkwork-settings');
+    assert.equal(operation['x-sdkwork-auth-mode'], 'dual-token');
   }
+  assert.deepEqual(Object.keys(operations.get.security[0]), ['AuthToken', 'AccessToken']);
+  assert.deepEqual(Object.keys(operations.patch.security[0]), ['AuthToken', 'AccessToken']);
 });
 
-test('application-owned settings permissions are declared in the IAM module catalog', () => {
-  const manifest = readJson('specs/iam.module.manifest.json');
+test('Settings owns the enterprise preferences permission catalog', () => {
+  const manifest = readJson('../sdkwork-settings/specs/iam.module.manifest.json');
   assert.equal(manifest.moduleId, 'enterprise-settings');
+  assert.equal(manifest.domain, 'enterprise');
+  assert.equal(manifest.owner, 'sdkwork-settings');
+  assert.deepEqual(manifest.permissions.openapiAuthorities, [
+    'apis/backend-api/settings/sdkwork-settings-backend-api.openapi.json',
+  ]);
   assert.deepEqual(
     manifest.permissions.catalog.map((permission) => permission.code),
     ['enterprise.settings.read', 'enterprise.settings.update'],
   );
+
+  const featureSpec = readJson('apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-settings/specs/component.spec.json');
+  assert.deepEqual(featureSpec.contracts.sdkClients, []);
+  assert.equal(featureSpec.contracts.sdkDependencies[0].permissionModuleId, 'enterprise-settings');
+  assert.equal(featureSpec.contracts.permissions, undefined);
+});
+
+test('SDK consumer features do not duplicate dependency permission authority', () => {
+  const featureRoots = [
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-iam',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-agents',
+  ];
+  for (const featureRoot of featureRoots) {
+    const { contracts } = readJson(`${featureRoot}/specs/component.spec.json`);
+    assert.deepEqual(contracts.sdkClients, [], `${featureRoot}: consumer owns no generated SDK family`);
+    assert.equal(contracts.permissions, undefined, `${featureRoot}: no local dependency permission catalog`);
+    assert.ok(contracts.sdkDependencies.length > 0);
+  }
+  const iamFeature = readJson(`${featureRoots[0]}/specs/component.spec.json`);
+  assert.equal(iamFeature.contracts.sdkDependencies[0].permissionModuleId, 'iam');
+  assert.equal(iamFeature.integration.commandAuthority, undefined);
+  const agentsFeature = readJson(`${featureRoots[1]}/specs/component.spec.json`);
+  assert.equal(agentsFeature.contracts.sdkDependencies[0].permissionModuleId, 'agents');
+  assert.equal(agentsFeature.integration.commandAuthority, undefined);
 });
 
 test('application permission composition references existing dependency catalogs', () => {
@@ -342,6 +423,7 @@ test('application permission composition references existing dependency catalogs
     const component = readJson(`${owner}/specs/component.spec.json`);
     const composition = component.contracts.permissionComposition;
     assert.equal(composition.inheritanceMode, 'module-catalog-with-overrides');
+    assert.equal(composition.applicationModule, undefined, `${owner}: consumer owns no application permission catalog`);
     assert.equal(composition.consumerPolicy.forbidLocalPermissionCatalogForDependencyDomains, true);
     assert.equal(composition.consumerPolicy.allowExplicitOverridesOnly, true);
     assert.ok(composition.moduleCatalogRefs.length > 0);
@@ -352,6 +434,10 @@ test('application permission composition references existing dependency catalogs
       assert.equal(manifest.moduleId, catalogRef.moduleId, `${owner}: ${catalogRef.moduleId} catalog identity`);
       assert.equal(catalogRef.inheritPermissions, true, `${owner}: ${catalogRef.moduleId} permission inheritance`);
     }
+    const settingsCatalog = composition.moduleCatalogRefs.find((entry) => entry.moduleId === 'enterprise-settings');
+    assert.equal(settingsCatalog?.manifestRef, owner === '.'
+      ? '../sdkwork-settings/specs/iam.module.manifest.json'
+      : '../../../sdkwork-settings/specs/iam.module.manifest.json');
   }
 });
 

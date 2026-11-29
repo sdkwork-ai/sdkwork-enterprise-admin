@@ -15,9 +15,9 @@ export async function createEnterpriseAdminConsoleClients(
   const environment = readAppRuntimeEnvironment();
   const apiBaseUrl = normalizeOptionalText(environment.apiBaseUrl);
   const backendApiBaseUrl = normalizeOptionalText(environment.backendApiBaseUrl);
-  const [driveSdk, backendSdk, iamSdk, agentsSdk] = await Promise.all([
+  const [driveSdk, settingsSdk, iamSdk, agentsSdk] = await Promise.all([
     apiBaseUrl === null ? null : import('@sdkwork/drive-app-sdk'),
-    backendApiBaseUrl === null ? null : import('@sdkwork/enterprise-admin-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/settings-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/iam-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/agents-backend-sdk'),
   ]);
@@ -28,9 +28,9 @@ export async function createEnterpriseAdminConsoleClients(
         baseUrl: apiBaseUrl,
         tokenManager: sessionTokenManager,
       }));
-  const backendClient = backendApiBaseUrl === null || backendSdk === null
+  const settingsClient = backendApiBaseUrl === null || settingsSdk === null
     ? null
-    : attachClient(authRuntime, backendSdk.createClient({
+    : attachClient(authRuntime, settingsSdk.createClient({
         baseUrl: backendApiBaseUrl,
         authMode: 'dual-token',
         tokenManager: sessionTokenManager,
@@ -52,7 +52,7 @@ export async function createEnterpriseAdminConsoleClients(
 
   return {
     driveClient,
-    backendClient,
+    settingsClient,
     iamBackendClient,
     messagingClient,
     agentsBackendClient,

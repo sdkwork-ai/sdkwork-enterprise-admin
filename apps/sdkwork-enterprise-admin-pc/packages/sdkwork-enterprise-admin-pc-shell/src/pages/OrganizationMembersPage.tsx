@@ -402,7 +402,11 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
             : confirm.type === 'member'
               ? formatMessage(messages.deleteMemberDescription, { name: confirm.member.name })
               : formatMessage(messages.removeMemberDescription, { name: confirm.member.name, department: confirm.department.name })}
-          confirmLabel={confirm.type === 'membership' ? messages.removeFromDepartment : messages.delete}
+          confirmLabel={confirm.type === 'member'
+            ? messages.deleteMember
+            : confirm.type === 'membership'
+              ? messages.removeFromDepartment
+              : messages.delete}
           busy={confirmBusy}
           messages={messages}
           onCancel={() => setConfirm(null)}

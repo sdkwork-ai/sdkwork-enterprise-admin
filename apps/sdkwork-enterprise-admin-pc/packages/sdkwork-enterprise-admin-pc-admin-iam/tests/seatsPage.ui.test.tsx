@@ -88,6 +88,13 @@ describe('seat management workspace', () => {
     expect(service.listSeats).toHaveBeenCalledTimes(loads);
   });
 
+  it('surfaces department loading failures instead of hiding them', async () => {
+    listDepartments.mockRejectedValueOnce(new Error('department unavailable'));
+    const service = createService();
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('Operation failed'));
+  });
+
   it('keeps orphan departments selectable instead of hiding them', async () => {
     listDepartments.mockResolvedValueOnce([
       { id: 'orphan', name: 'Unlinked department', parentId: 'missing-parent', sortOrder: 0, memberCount: 1, updatedAt: '' },

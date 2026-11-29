@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { Moon, ServerCog, Sun } from 'lucide-react';
 import {
@@ -332,8 +332,9 @@ function resolveAvatarUrl(avatar: SdkworkAuthUser['avatar']): string | undefined
 function AuthHeader({ badge, className, description, style, title }: SdkworkAuthHeaderSlotProps) {
   const { locale } = useConsoleLocale();
   const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
+  // Federated auth packages resolve a separate csstype version.
   return (
-    <header className={mergeSdkworkAuthClassNames('ea-auth-header', className)} style={style}>
+    <header className={mergeSdkworkAuthClassNames('ea-auth-header', className)} style={style as CSSProperties}>
       <div className="ea-auth-brand-row">
         <div className="ea-auth-brand">
           <span className="ea-auth-brand-mark" aria-hidden="true"><ServerCog size={18} /></span>

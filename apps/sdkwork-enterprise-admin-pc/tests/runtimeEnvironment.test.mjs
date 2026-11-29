@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { loadEnv } from 'vite';
+import { loadEnv, resolveConfig } from 'vite';
 import { describeRuntime, readAppRuntimeEnvironment, toIamEnvironment } from '../src/appbase/runtime.ts';
 
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -12,6 +12,29 @@ const appRoot = fileURLToPath(new URL('../', import.meta.url));
 function readJson(relativePath) {
   return JSON.parse(readFileSync(join(repositoryRoot, relativePath), 'utf8'));
 }
+
+test('browser runtime shares one Router context across the application and auth package', async () => {
+  const config = await resolveConfig({
+    configFile: join(appRoot, 'vite.config.ts'),
+    mode: 'cloud.development',
+    root: appRoot,
+  }, 'serve');
+
+  assert.ok(config.resolve.dedupe.includes('react-router-dom'));
+  assert.ok(config.optimizeDeps.include.includes('react-router-dom'));
+});
+
+test('browser builds use root-relative assets so direct deep links can bootstrap', async () => {
+  for (const mode of ['standalone.production', 'cloud.production']) {
+    const config = await resolveConfig({
+      configFile: join(appRoot, 'vite.config.ts'),
+      mode,
+      root: appRoot,
+    }, 'build');
+
+    assert.equal(config.base, '/', `${mode} must resolve assets from the application origin root`);
+  }
+});
 
 test('all ten browser profiles materialize app and backend API URLs', () => {
   const environments = ['development', 'test', 'staging', 'demo', 'production'];

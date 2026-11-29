@@ -56,7 +56,6 @@ export const ENTERPRISE_ADMIN_MP_ROUTES: readonly MpRouteContribution[] = [
     id: "app.enterprise.admin.files",
     miniProgram: { pagePath: "pages/files/index", rootPackage: true },
     pagePath: "pages/files/index",
-    permissionHint: "drive:write",
     screen: "files",
     surface: "app",
     titleKey: "enterprise.admin.mp.files.title",

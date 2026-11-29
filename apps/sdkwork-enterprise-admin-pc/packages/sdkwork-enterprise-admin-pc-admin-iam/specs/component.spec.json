@@ -92,7 +92,7 @@
     ],
     "runtimeEntrypoints": ["package.json#scripts.typecheck"],
     "routeManifest": null,
-    "sdkClients": ["SdkworkBackendClient"],
+    "sdkClients": [],
     "sdkDependencies": [
       {
         "workspace": "sdkwork-iam-backend-sdk",
@@ -103,47 +103,13 @@
         "architecture": "pc"
       }
     ],
-    "permissions": {
-      "enterpriseOrders.read": "iam.enterprise_orders.read",
-      "enterpriseOrders.manage": "iam.enterprise_orders.manage",
-      "enterpriseSeats.export": "iam.enterprise_seats.export",
-      "users.read": "iam.users.read",
-      "users.create": "iam.users.create",
-      "users.update": "iam.users.update",
-      "users.delete": "iam.users.delete",
-      "roles.read": "iam.roles.read",
-      "roles.create": "iam.roles.create",
-      "roles.update": "iam.roles.update",
-      "roles.delete": "iam.roles.delete",
-      "rolePermissions.read": "iam.role_permissions.read",
-      "rolePermissions.create": "iam.role_permissions.create",
-      "rolePermissions.delete": "iam.role_permissions.delete",
-      "roleBindings.read": "iam.role_bindings.read",
-      "roleBindings.create": "iam.role_bindings.create",
-      "roleBindings.update": "iam.role_bindings.update",
-      "roleBindings.delete": "iam.role_bindings.delete",
-      "permissions.read": "iam.permissions.read",
-      "auditEvents.read": "iam.audit_events.read",
-      "organizations.read": "iam.organizations.read",
-      "departments.read": "iam.departments.read",
-      "departments.create": "iam.departments.create",
-      "departments.update": "iam.departments.update",
-      "departments.delete": "iam.departments.delete",
-      "memberships.read": "iam.memberships.read",
-      "memberships.create": "iam.memberships.create",
-      "memberships.update": "iam.memberships.update"
-    },
     "events": [],
     "configKeys": ["package.json#sdkwork"]
   },
   "integration": {
     "authority": "Root SDKWork specs and the IAM backend implementation remain authoritative.",
     "dependencyPolicy": "Inject the IAM backend SDK at the composition boundary; this package owns console projection, typed IAM commands, organization membership projection, and the organization port adapter. Role membership CRUD uses iam_role_binding through the backend SDK; resource configuration uses iam_role_permission and the permission catalog.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Role member lists must send the backend roleId filter and retain server-side pagination.",
-    "commandAuthority": [
-      "crates/sdkwork-routes-iam-backend-api/src/directory_crud.impl.rs",
-      "crates/sdkwork-routes-iam-backend-api/src/management.rs"
-    ]
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Role member lists must send the backend roleId filter and retain server-side pagination."
   },
   "verification": {
     "commands": [

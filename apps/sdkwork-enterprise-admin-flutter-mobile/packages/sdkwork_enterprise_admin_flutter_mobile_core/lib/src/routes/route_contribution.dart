@@ -73,7 +73,7 @@ abstract final class EnterpriseAdminRouteCatalog {
     capability: 'files',
     domain: 'enterprise',
     id: filesId,
-    permissionHints: <String>['drive.upload'],
+    permissionHints: <String>[],
     screen: 'files',
     surface: 'flutter-mobile',
     titleKey: 'navigation.files',

@@ -6,6 +6,7 @@
       <view class="component-dot"></view>
       <view>{{item}}</view>
     </view>
+    <view wx:if="{{components.length === 0}}" class="empty" role="status">{{componentEmptyText}}</view>
   </view>
   <button class="row" data-route-id="app.enterprise.admin.overview" bindtap="onNavigate">Back to overview</button>
 </view>

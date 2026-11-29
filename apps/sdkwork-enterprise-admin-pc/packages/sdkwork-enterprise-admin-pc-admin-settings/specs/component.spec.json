@@ -77,9 +77,9 @@
     ],
     "requiredPorts": [
       {
-        "name": "enterprise-admin-backend-sdk",
-        "export": "@sdkwork/enterprise-admin-backend-sdk",
-        "provider": "@sdkwork/enterprise-admin-backend-sdk"
+        "name": "settings-backend-sdk",
+        "export": "@sdkwork/settings-backend-sdk",
+        "provider": "@sdkwork/settings-backend-sdk"
       },
       {
         "name": "enterprise-admin-pc-core",
@@ -89,21 +89,17 @@
     ],
     "runtimeEntrypoints": ["package.json#scripts.typecheck"],
     "routeManifest": null,
-    "sdkClients": ["SdkworkBackendClient"],
+    "sdkClients": [],
     "sdkDependencies": [
       {
-        "workspace": "sdkwork-enterprise-admin-backend-sdk",
-        "permissionModuleId": "enterprise.settings",
+        "workspace": "sdkwork-settings-backend-sdk",
+        "permissionModuleId": "enterprise-settings",
         "surface": "backend-api",
         "credentialMode": "dual-token",
-        "packageName": "@sdkwork/enterprise-admin-backend-sdk",
+        "packageName": "@sdkwork/settings-backend-sdk",
         "architecture": "pc"
       }
     ],
-    "permissions": {
-      "read": "enterprise.settings.read",
-      "update": "enterprise.settings.update"
-    },
     "events": [],
     "configKeys": ["package.json#sdkwork"]
   },

@@ -38,7 +38,7 @@
   },
   "files": ["src", "specs", "README.md"],
   "scripts": {
-    "typecheck": "node ../../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
+    "typecheck": "node ../../../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {

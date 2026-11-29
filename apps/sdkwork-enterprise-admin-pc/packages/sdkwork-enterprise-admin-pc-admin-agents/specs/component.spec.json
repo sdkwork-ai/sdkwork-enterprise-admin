@@ -40,32 +40,24 @@
     ],
     "runtimeEntrypoints": ["package.json#scripts.typecheck"],
     "routeManifest": null,
-    "sdkClients": ["SdkworkBackendClient"],
+    "sdkClients": [],
     "sdkDependencies": [
       {
         "workspace": "sdkwork-agents-backend-sdk",
-        "permissionModuleId": "ai.agents",
+        "permissionModuleId": "agents",
         "surface": "backend-api",
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/agents-backend-sdk",
         "architecture": "pc"
       }
     ],
-    "permissions": {
-      "agents.read": "ai.agents.read",
-      "agents.manage": "ai.agents.manage"
-    },
     "events": [],
     "configKeys": ["package.json#sdkwork"]
   },
   "integration": {
     "authority": "sdkwork-agents backend API and generated SDK remain authoritative.",
     "dependencyPolicy": "Inject the Agents backend SDK at the composition boundary; this package owns typed managed-agent projection and administration UI.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, generated transport imports, or app-surface SDK imports are allowed.",
-    "commandAuthority": [
-      "crates/sdkwork-intelligence-agents-service/src/api.rs",
-      "crates/sdkwork-intelligence-agents-service/src/http.rs"
-    ]
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, generated transport imports, or app-surface SDK imports are allowed."
   },
   "verification": {
     "commands": [

@@ -119,6 +119,8 @@ export const shellSettingsZhCn = {
   'field.budgetAlert.label': '预算阈值告警',
   'field.budgetThreshold.label': '告警阈值',
   'field.allowOverage.label': '允许超额使用',
+  'field.emailNotification.label': '邮件通知',
+  'field.usageNotification.label': '用量通知',
   defaults: {
     '产品技术中心、市场部': '产品技术中心、市场部',
     '客户成功部': '客户成功部',

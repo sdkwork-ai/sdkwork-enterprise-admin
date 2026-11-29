@@ -49,6 +49,22 @@ test('shell mounts Drive through its public entry and retains only compatibility
   assert.match(indexSource, /useDriveUpload/u);
 });
 
+test('shell delegates canonical browser history and deep-link restoration to core', () => {
+  const source = readSource('src/EnterpriseAdminShell.tsx');
+  assert.match(source, /createH5RouteController\(window\)/u);
+  assert.match(source, /useSyncExternalStore\(/u);
+  assert.match(source, /routeController\.connect\(\)/u);
+  assert.match(source, /return \(\) => routeController\.disconnect\(\)/u);
+  assert.match(source, /onClick=\{\(\) => routeController\.navigate\(route\.tab\)\}/u);
+  assert.doesNotMatch(source, /window\.history|resolveH5RouteTab/u);
+
+  const routesSource = readSource('../sdkwork-enterprise-admin-h5-core/src/routes.ts');
+  assert.match(routesSource, /browser\.history\.pushState/u);
+  assert.match(routesSource, /browser\.history\.replaceState/u);
+  assert.match(routesSource, /browser\.addEventListener\('popstate'/u);
+  assert.match(routesSource, /browser\.removeEventListener\('popstate'/u);
+});
+
 test('logout remains local-first and handles remote rejection', () => {
   const source = readSource('src/EnterpriseAdminShell.tsx');
   assert.match(source, /void sessionService\.logout\(\)/u);

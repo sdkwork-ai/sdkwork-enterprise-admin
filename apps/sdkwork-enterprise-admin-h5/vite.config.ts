@@ -87,7 +87,7 @@ export default defineConfig(({ mode, command }) => {
   const port = Number(env.SDKWORK_DEV_PORT ?? '4174');
 
   return {
-    base: './',
+    base: '/',
     envDir: ENV_DIR,
     plugins: [
       adaptPublicTokenPlugin(createSdkworkPublicApplicationAccessTokenVitePlugin({

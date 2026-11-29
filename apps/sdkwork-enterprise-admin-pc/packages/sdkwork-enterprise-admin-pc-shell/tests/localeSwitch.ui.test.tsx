@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setConsoleLocale, type ConsolePort } from '@sdkwork/enterprise-admin-pc-core';
+import { setConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 import { CollectionPage } from '../src/components/CollectionPage';
 import { CommandPalette } from '../src/components/CommandPalette';
 import { ConsoleLocaleProvider } from '../src/components/ConsoleLocaleContext';
@@ -11,7 +11,7 @@ import { OrganizationMembersPage } from '../src/pages/OrganizationMembersPage';
 import { createLocalOrganizationService } from '../src/services/localOrganizationService';
 import { createLocalConsoleService } from '../src/services/localConsoleService';
 
-function createPort(): ConsolePort {
+function createPort() {
   return {
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 8 }),
     create: vi.fn(),
@@ -19,6 +19,15 @@ function createPort(): ConsolePort {
     remove: vi.fn(),
     readSettings: vi.fn(),
     saveSettings: vi.fn(),
+    describeCollection: vi.fn().mockReturnValue({
+      source: 'backend',
+      canCreate: true,
+      canUpdate: true,
+      canRemove: true,
+      canSearch: true,
+      canFilterStatus: true,
+      canFilterCategory: true,
+    }),
   };
 }
 
@@ -108,7 +117,7 @@ describe('collection locale switching', () => {
   });
 });
 
-describe('settings and preview locale switching', () => {
+describe('settings and collection locale switching', () => {
   it('keeps select values stable while translating labels and saving codes', async () => {
     const port = createPort();
     vi.mocked(port.readSettings).mockResolvedValue({ values: { sessionTimeout: '8 小时' } });
@@ -131,24 +140,39 @@ describe('settings and preview locale switching', () => {
     await waitFor(() => expect(port.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ sessionTimeout: '4h' })));
   });
 
-  it('retranslates loaded preview records without requesting them again', async () => {
-    localStorage.clear();
+  it('keeps backend record text authoritative while translating the page without reloading', async () => {
     setConsoleLocale('zh-CN');
-    const port = createLocalConsoleService();
-    const list = vi.spyOn(port, 'list');
+    const port = createPort();
+    vi.mocked(port.list).mockResolvedValue({
+      items: [{
+        id: 'backend-model',
+        title: 'Authoritative backend model',
+        subtitle: 'Backend-owned description',
+        status: 'active',
+        category: 'custom',
+        owner: 'platform-team',
+        meta: ['Backend metadata'],
+        updatedAt: '2026-11-29T01:30:00.000Z',
+      }],
+      total: 1,
+      page: 1,
+      pageSize: 8,
+    });
     render(
       <ConsoleLocaleProvider>
         <CollectionPage definition={getConsoleCollection('models', 'zh-CN')} port={port} />
       </ConsoleLocaleProvider>,
     );
 
-    expect(await screen.findByText('平衡推理能力与响应速度，适用于日常研发与办公')).toBeTruthy();
-    const calls = list.mock.calls.length;
+    expect(await screen.findByText('Authoritative backend model')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '模型管理' })).toBeTruthy();
+    const calls = vi.mocked(port.list).mock.calls.length;
     act(() => setConsoleLocale('en-US'));
 
-    expect(await screen.findByText('Balanced reasoning and speed for everyday engineering and office work')).toBeTruthy();
-    expect(screen.queryByText('平衡推理能力与响应速度，适用于日常研发与办公')).toBeNull();
-    expect(list).toHaveBeenCalledTimes(calls);
+    expect(await screen.findByRole('heading', { name: 'Model management' })).toBeTruthy();
+    expect(screen.getByText('Authoritative backend model')).toBeTruthy();
+    expect(screen.getByText('Backend-owned description')).toBeTruthy();
+    expect(port.list).toHaveBeenCalledTimes(calls);
   });
 
   it('does not steal command palette focus when the close callback changes', () => {
