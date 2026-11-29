@@ -1,9 +1,0 @@
-{
-  "kind": "sdkwork.api.assembly",
-  "schemaVersion": 1,
-  "applicationCode": "enterprise-admin",
-  "apiMode": "none",
-  "packageName": "sdkwork-api-enterprise-admin-assembly",
-  "crateDir": "crates/sdkwork-api-enterprise-admin-assembly",
-  "routeCrates": []
-}
