@@ -64,6 +64,8 @@ export interface UsageMessages {
   readonly shareColumn: string;
   readonly unattributed: string;
   readonly aggregationFromRecords: string;
+  readonly compositionFromDirectory: string;
+  readonly departmentDirectoryUnavailable: string;
 
   readonly occurredAt: string;
   readonly user: string;

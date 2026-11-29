@@ -304,6 +304,40 @@ test('tool list keeps the server id path, pagination window, and search filter',
   assert.equal(result.pageSize, 20);
 });
 
+test('tool list maps the admin includeDisabled switch and keeps the app listing enabled-only', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+  await service.listTools({ serverId: '11', page: 1, pageSize: 5, includeDisabled: true });
+  assert.deepEqual(calls, [['listTools', '11', { page: 1, pageSize: 5, includeDisabled: true }]]);
+
+  const explicitOff = createApis();
+  await createEnterpriseAdminConnectorsService(explicitOff.apis)
+    .listTools({ serverId: '11', page: 1, pageSize: 5, includeDisabled: false });
+  assert.deepEqual(explicitOff.calls, [['listTools', '11', { page: 1, pageSize: 5, includeDisabled: false }]]);
+
+  const omitted = createApis();
+  await createEnterpriseAdminConnectorsService(omitted.apis)
+    .listTools({ serverId: '11', page: 1, pageSize: 5 });
+  assert.deepEqual(
+    omitted.calls,
+    [['listTools', '11', { page: 1, pageSize: 5 }]],
+    'omitting the switch must leave the app-facing enabled-only query unchanged',
+  );
+});
+
+test('tool list parses a disabled tool row from the admin listing', async () => {
+  const { apis } = createApis({
+    listTools: async () => ({
+      items: [{ ...toolRecord, id: '42', uuid: 'tool-uuid-42', tool_key: 'north.legacy', enabled: false }],
+      pageInfo,
+    }),
+  });
+  const service = createEnterpriseAdminConnectorsService(apis);
+  const result = await service.listTools({ serverId: '11', page: 1, pageSize: 5, includeDisabled: true });
+  assert.equal(result.items[0].toolKey, 'north.legacy');
+  assert.equal(result.items[0].enabled, false);
+});
+
 test('tool list validates the numeric server id and normalizes SDK failures', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminConnectorsService(apis);

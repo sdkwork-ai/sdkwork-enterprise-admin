@@ -2,6 +2,13 @@ import type { ConsoleField, ConsoleLocale, ConsolePageId, ConsoleSettingsSection
 import { shellSettingsZhCn } from '../i18n/zh-CN/enterprise/shell/settings.js';
 import { shellSettingsEnUs } from '../i18n/en-US/enterprise/shell/settings.js';
 
+/**
+ * Settings blueprints carry stable select-option codes and locale-neutral
+ * English sample defaults only. `src/i18n/<locale>/enterprise/shell/settings.ts`
+ * owns the localized option labels (`options`) and sample-default translations
+ * (`defaults`), so this module never embeds localized copy (`I18N_SPEC.md` §1).
+ */
+
 const text = (id: string, label: string, defaultValue: ConsoleSettingValue = '', description?: string): ConsoleField => ({ id, label, type: 'text', defaultValue, ...(description === undefined ? {} : { description }) });
 const email = (id: string, label: string, defaultValue = ''): ConsoleField => ({ id, label, type: 'email', defaultValue });
 const url = (id: string, label: string, defaultValue = ''): ConsoleField => ({ id, label, type: 'url', defaultValue });
@@ -14,24 +21,27 @@ const section = (id: string, title: string, description: string, fields: readonl
 const label = (id: string): string => `field.${id}.label`;
 const description = (id: string): string => `field.${id}.description`;
 
-const settingOptionCodes: Readonly<Record<string, string>> = {
-  '允许规则优先': 'allow-first', '拒绝规则优先': 'deny-first',
-  'AI 助理': 'assistant', '企业知识': 'knowledge', '应用中心': 'apps', '企业网盘': 'drive',
-  '欢迎与快速开始': 'welcome', '企业知识助手': 'knowledge-assistant', '研发效能助手': 'engineering-assistant', '通用助理': 'general-assistant',
-  '1 天': '1d', '7 天': '7d', '30 天': '30d', '永久': 'never',
-  '自动安装安全更新': 'security-auto', '提示后安装': 'ask', '完全手动': 'manual',
-  '全员': 'everyone', '指定部门': 'departments', '灰度成员': 'canary',
-  '1 小时': '1h', '4 小时': '4h', '8 小时': '8h', '24 小时': '24h',
-  '姓名、部门、时间': 'name-department-time', '仅姓名': 'name-only', '姓名、账号': 'name-account',
-  '允许自由复制': 'copy-allowed', '只允许粘贴到客户端': 'paste-client-only', '完全禁止': 'blocked',
-  '公网访问': 'public', '企业内网': 'intranet', '专线网络': 'private-line',
-  'Credit 计量': 'credit', 'Token 计量': 'token', '按席位计量': 'seat',
-};
+/** Canonical select-option codes owned by the settings catalogs. */
+const canonicalOptionCodes: ReadonlySet<string> = new Set(Object.keys(shellSettingsEnUs.options));
 
+/**
+ * Resolves a select value to its canonical stable code. Canonical codes pass
+ * through; legacy localized labels (values persisted by earlier console
+ * versions) resolve back to their code so saved settings stay readable.
+ */
 function settingOptionCode(value: string): string {
-  if (value in settingOptionCodes) return settingOptionCodes[value] ?? value;
-  const canonical = [...Object.entries(shellSettingsEnUs.options)].find(([, label]) => label === value)?.[0];
-  return canonical === undefined ? value : settingOptionCodes[canonical] ?? canonical;
+  if (canonicalOptionCodes.has(value)) return value;
+  const fromChinese = Object.entries(shellSettingsZhCn.options).find(([, localized]) => localized === value)?.[0];
+  if (fromChinese !== undefined) return fromChinese;
+  return Object.entries(shellSettingsEnUs.options).find(([, localized]) => localized === value)?.[0] ?? value;
+}
+
+/** Resolves a sample default to its canonical English key, if it is one. */
+function canonicalSettingDefault(value: string): string | undefined {
+  if (value in shellSettingsEnUs.defaults) return value;
+  const fromChinese = Object.entries(shellSettingsZhCn.defaults).find(([, localized]) => localized === value)?.[0];
+  if (fromChinese !== undefined) return fromChinese;
+  return Object.entries(shellSettingsEnUs.defaults).find(([, localized]) => localized === value)?.[0];
 }
 
 const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly ConsoleSettingsSection[]>>> = {
@@ -39,21 +49,21 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
     section('visibility', 'section.visibility.title', 'section.visibility.description', [
       toggle('allowViewAll', label('allowViewAll'), true, description('allowViewAll')),
       toggle('restrictExternalDepartment', label('restrictExternalDepartment'), false),
-      select('visibilityPriority', label('visibilityPriority'), '允许规则优先', ['允许规则优先', '拒绝规则优先']),
-      text('visibleDepartments', label('visibleDepartments'), '产品技术中心、市场部', description('visibleDepartments')),
+      select('visibilityPriority', label('visibilityPriority'), 'allow-first', ['allow-first', 'deny-first']),
+      text('visibleDepartments', label('visibleDepartments'), 'Product & Technology, Marketing', description('visibleDepartments')),
     ]),
     section('exceptions', 'section.exceptions.title', 'section.exceptions.description', [
-      text('visibilityExceptions', label('visibilityExceptions'), '客户成功部', description('visibilityExceptions')),
+      text('visibilityExceptions', label('visibilityExceptions'), 'Customer Success', description('visibilityExceptions')),
       toggle('hideDepartments', label('hideDepartments'), false),
-      text('hiddenDepartments', label('hiddenDepartments'), '管理层、人力资源部'),
+      text('hiddenDepartments', label('hiddenDepartments'), 'Executive Management, Human Resources'),
     ]),
   ],
   'client-customization': [
     section('brand', 'section.brand.title', 'section.brand.description', [
-      text('clientName', label('clientName'), 'SDKWork 企业版'),
+      text('clientName', label('clientName'), 'SDKWork Enterprise'),
       text('brandColor', label('brandColor'), '#1677ff', description('brandColor')),
-      text('welcomeTitle', label('welcomeTitle'), '让 AI 成为你的工作伙伴'),
-      text('welcomeDescription', label('welcomeDescription'), '连接企业知识、数据与工作流，在安全边界内完成每一次任务。'),
+      text('welcomeTitle', label('welcomeTitle'), 'Make AI your work partner'),
+      text('welcomeDescription', label('welcomeDescription'), 'Connect enterprise knowledge, data and workflows to complete every task within secure boundaries.'),
       url('logoUrl', label('logoUrl')),
     ]),
     section('navigation', 'section.navigation.title', 'section.navigation.description', [
@@ -62,36 +72,36 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
     ]),
   ],
   'client-landing': [section('landing', 'section.landing.title', 'section.landing.description', [
-    select('defaultLanding', label('defaultLanding'), 'AI 助理', ['AI 助理', '企业知识', '应用中心', '企业网盘']),
+    select('defaultLanding', label('defaultLanding'), 'assistant', ['assistant', 'knowledge', 'apps', 'drive']),
     toggle('rememberLastPage', label('rememberLastPage'), true),
-    select('newMemberLanding', label('newMemberLanding'), '欢迎与快速开始', ['欢迎与快速开始', 'AI 助理']),
+    select('newMemberLanding', label('newMemberLanding'), 'welcome', ['welcome', 'assistant']),
   ])],
   'client-assistant': [section('assistant', 'section.assistant.title', 'section.assistant.description', [
-    select('defaultAssistant', label('defaultAssistant'), '企业知识助手', ['企业知识助手', '研发效能助手', '通用助理']),
+    select('defaultAssistant', label('defaultAssistant'), 'knowledge-assistant', ['knowledge-assistant', 'engineering-assistant', 'general-assistant']),
     toggle('assistantWebSearch', label('assistantWebSearch'), false), toggle('assistantMemory', label('assistantMemory'), true),
     select('assistantModel', label('assistantModel'), 'Claude Sonnet 4.5', ['Claude Sonnet 4.5', 'GPT-5.1', 'Gemini 3 Pro']),
   ])],
   'client-sharing': [section('sharing', 'section.sharing.title', 'section.sharing.description', [
     toggle('allowExternalShare', label('allowExternalShare'), false, description('allowExternalShare')),
     toggle('shareApproval', label('shareApproval'), true),
-    select('shareLinkExpiry', label('shareLinkExpiry'), '7 天', ['1 天', '7 天', '30 天', '永久']),
+    select('shareLinkExpiry', label('shareLinkExpiry'), '7d', ['1d', '7d', '30d', 'never']),
     toggle('allowGuestComment', label('allowGuestComment'), false),
   ])],
   'client-packaging': [section('release', 'section.release.title', 'section.release.description', [
     text('windowsVersion', label('windowsVersion'), '2.8.0'), text('macosVersion', label('macosVersion'), '2.8.0'),
-    select('updatePolicy', label('updatePolicy'), '自动安装安全更新', ['自动安装安全更新', '提示后安装', '完全手动']),
-    toggle('allowBeta', label('allowBeta'), false), text('releaseNotes', label('releaseNotes'), '优化企业知识检索与客户端启动性能。'),
+    select('updatePolicy', label('updatePolicy'), 'security-auto', ['security-auto', 'ask', 'manual']),
+    toggle('allowBeta', label('allowBeta'), false), text('releaseNotes', label('releaseNotes'), 'Improved enterprise knowledge search and client startup performance.'),
   ])],
   'client-features': [section('features', 'section.features.title', 'section.features.description', [
     toggle('enableAgents', label('enableAgents'), true), toggle('enableConnectors', label('enableConnectors'), true),
     toggle('enableVoice', label('enableVoice'), false), toggle('enableLocalFiles', label('enableLocalFiles'), true),
-    select('featureScope', label('featureScope'), '全员', ['全员', '指定部门', '灰度成员']),
-    text('featureDepartments', label('featureDepartments'), '产品技术中心'),
+    select('featureScope', label('featureScope'), 'everyone', ['everyone', 'departments', 'canary']),
+    text('featureDepartments', label('featureDepartments'), 'Product & Technology'),
   ])],
   security: [
     section('access', 'section.access.title', 'section.access.description', [
       toggle('requireSso', label('requireSso'), true), toggle('requireMfa', label('requireMfa'), true),
-      select('sessionTimeout', label('sessionTimeout'), '8 小时', ['1 小时', '4 小时', '8 小时', '24 小时']),
+      select('sessionTimeout', label('sessionTimeout'), '8h', ['1h', '4h', '8h', '24h']),
       toggle('blockUnknownDevice', label('blockUnknownDevice'), true),
     ]),
     section('audit', 'section.audit.title', 'section.audit.description', [
@@ -103,18 +113,18 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
     section('watermark', 'section.watermark.title', 'section.watermark.description', [
       toggle('desktopWatermark', label('desktopWatermark'), true, description('desktopWatermark')),
       toggle('mobileWatermark', label('mobileWatermark'), false), toggle('screenshotWatermark', label('screenshotWatermark'), true),
-      select('watermarkContent', label('watermarkContent'), '姓名、部门、时间', ['姓名、部门、时间', '仅姓名', '姓名、账号']),
+      select('watermarkContent', label('watermarkContent'), 'name-department-time', ['name-department-time', 'name-only', 'name-account']),
     ]),
     section('data', 'section.data.title', 'section.data.description', [
-      select('clipboardRestriction', label('clipboardRestriction'), '只允许粘贴到客户端', ['允许自由复制', '只允许粘贴到客户端', '完全禁止']),
+      select('clipboardRestriction', label('clipboardRestriction'), 'paste-client-only', ['copy-allowed', 'paste-client-only', 'blocked']),
       toggle('blockDownload', label('blockDownload'), true), toggle('disableCache', label('disableCache'), false),
     ]),
   ],
   'company-info': [
     section('profile', 'section.profile.title', 'section.profile.description', [
-      text('companyName', label('companyName'), '星海科技有限公司'), text('companyDomain', label('companyDomain'), 'acme.cn'),
-      text('companyIndustry', label('companyIndustry'), '软件和信息技术服务业'), text('companyContact', label('companyContact'), '林知远'),
-      email('contactEmail', label('contactEmail'), 'admin@acme.cn'), text('companyAddress', label('companyAddress'), '上海市浦东新区'),
+      text('companyName', label('companyName'), 'Xinghai Technology Co., Ltd.'), text('companyDomain', label('companyDomain'), 'acme.cn'),
+      text('companyIndustry', label('companyIndustry'), 'Software and information technology services'), text('companyContact', label('companyContact'), 'Lin Zhiyuan'),
+      email('contactEmail', label('contactEmail'), 'admin@acme.cn'), text('companyAddress', label('companyAddress'), 'Pudong New Area, Shanghai'),
     ]),
     section('identity', 'section.identity.title', 'section.identity.description', [
       url('companyWebsite', label('companyWebsite'), 'https://www.acme.cn'), text('companyTaxId', label('companyTaxId'), '91310000MA1FLXXXXX'),
@@ -127,12 +137,12 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
     toggle('proxyBypassLocal', label('proxyBypassLocal'), true),
   ])],
   network: [section('network', 'section.network.title', 'section.network.description', [
-    select('networkMode', label('networkMode'), '公网访问', ['公网访问', '企业内网', '专线网络']),
+    select('networkMode', label('networkMode'), 'public', ['public', 'intranet', 'private-line']),
     text('allowedNetworks', label('allowedNetworks'), '203.0.113.0/24, 198.51.100.0/24', description('allowedNetworks')),
     toggle('blockUnknownIp', label('blockUnknownIp'), true), text('privateEndpoint', label('privateEndpoint'), 'https://admin.acme.internal'),
   ])],
   metering: [section('metering', 'section.metering.title', 'section.metering.description', [
-    select('meteringMode', label('meteringMode'), 'Credit 计量', ['Credit 计量', 'Token 计量', '按席位计量']),
+    select('meteringMode', label('meteringMode'), 'credit', ['credit', 'token', 'seat']),
     text('monthlyBudget', label('monthlyBudget'), '1000000'), toggle('budgetAlert', label('budgetAlert'), true),
     text('budgetThreshold', label('budgetThreshold'), '80%'), toggle('allowOverage', label('allowOverage'), false),
     toggle('emailNotification', label('emailNotification'), true), toggle('usageNotification', label('usageNotification'), false),
@@ -149,17 +159,17 @@ function settingsMessages(locale: ConsoleLocale): Readonly<Record<string, string
 }
 
 function optionMessages(locale: ConsoleLocale): Readonly<Record<string, string>> {
-  const messages = locale === 'zh-CN' ? shellSettingsZhCn.options : shellSettingsEnUs.options;
-  return Object.fromEntries(Object.entries(messages));
+  return locale === 'zh-CN' ? shellSettingsZhCn.options : shellSettingsEnUs.options;
+}
+
+function defaultMessages(locale: ConsoleLocale): Readonly<Record<string, string>> {
+  return locale === 'zh-CN' ? shellSettingsZhCn.defaults : shellSettingsEnUs.defaults;
 }
 
 function localizeSettingDefault(value: ConsoleSettingValue, locale: ConsoleLocale): ConsoleSettingValue {
   if (typeof value !== 'string') return value;
-  const englishDefaults = new Map(Object.entries(shellSettingsEnUs.defaults));
-  if (locale === 'en-US') return englishDefaults.get(value) ?? value;
-  const canonical = [...englishDefaults].find(([, translated]) => translated === value)?.[0];
-  const chineseDefaults = new Map(Object.entries(shellSettingsZhCn.defaults));
-  return canonical === undefined ? value : chineseDefaults.get(canonical) ?? canonical;
+  const canonical = canonicalSettingDefault(value);
+  return canonical === undefined ? value : defaultMessages(locale)[canonical] ?? canonical;
 }
 
 export function localizeConsoleSettingsSections(pageId: ConsolePageId, locale: ConsoleLocale): readonly ConsoleSettingsSection[] {
@@ -176,10 +186,7 @@ export function localizeConsoleSettingsSections(pageId: ConsolePageId, locale: C
       defaultValue: localizeSettingDefault(field.defaultValue, locale),
       ...(field.description === undefined ? {} : { description: messages[field.description] ?? field.description }),
       ...(field.options === undefined ? {} : {
-        options: field.options.map((option) => {
-          const canonical = Object.entries(settingOptionCodes).find(([, code]) => code === option.value)?.[0] ?? option.value;
-          return { ...option, label: options[canonical] ?? canonical };
-        }),
+        options: field.options.map((option) => ({ ...option, label: options[option.value] ?? option.value })),
       }),
     })),
   }));
@@ -189,12 +196,27 @@ export function getConsoleSettingsSections(pageId: ConsolePageId, locale: Consol
   return localizeConsoleSettingsSections(pageId, locale);
 }
 
+/**
+ * Maps persisted settings values back to the canonical representation used by
+ * the blueprints: stable select codes and English sample-default keys. Legacy
+ * localized values persisted by earlier console versions are canonicalized the
+ * same way, so a save round-trip is idempotent.
+ */
 export function normalizeConsoleSettingsValues(
   sections: readonly ConsoleSettingsSection[],
   values: Readonly<Record<string, ConsoleSettingValue>>,
 ): Readonly<Record<string, ConsoleSettingValue>> {
-  const normalized = localizeConsoleSettingsValues(sections, values, 'zh-CN');
-  return Object.fromEntries(sections.flatMap((section) => section.fields.map((field) => [field.id, normalized[field.id] ?? field.defaultValue])));
+  return Object.fromEntries(sections.flatMap((section) => section.fields.map((field) => {
+    const fallback = typeof field.defaultValue === 'string' && field.type !== 'select'
+      ? canonicalSettingDefault(field.defaultValue) ?? field.defaultValue
+      : field.defaultValue;
+    const value = values[field.id];
+    if (value === undefined || value === null) return [field.id, fallback];
+    if (typeof value !== 'string') return [field.id, value];
+    if (field.type === 'select') return [field.id, settingOptionCode(value)];
+    if (typeof field.defaultValue !== 'string') return [field.id, value];
+    return [field.id, canonicalSettingDefault(value) ?? value];
+  })));
 }
 
 export function localizeConsoleSettingsValues(
@@ -208,8 +230,6 @@ export function localizeConsoleSettingsValues(
     if (field === undefined || typeof value !== 'string') return [id, value];
     if (field.type === 'select') return [id, settingOptionCode(value)];
     if (typeof field.defaultValue !== 'string') return [id, value];
-    const canonical = localizeSettingDefault(field.defaultValue, 'zh-CN');
-    const localized = localizeSettingDefault(canonical, locale);
-    return [id, value === canonical || value === localized ? localized : value];
+    return [id, localizeSettingDefault(value, locale)];
   }));
 }

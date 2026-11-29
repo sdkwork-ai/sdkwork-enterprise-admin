@@ -156,8 +156,12 @@ export function createEnterpriseAdminConsoleComposition({
     : createEnterpriseAdminClientDownloadsService({
         marketReleases: appstoreBackendClient.market.appstore.marketReleases,
         marketChannels: appstoreBackendClient.market.appstore.marketChannels,
+        clientReleases: appstoreBackendClient.releases.appstore.releases,
+        downloadGrants: appstoreBackendClient.downloadGrants.appstore.downloadGrants,
       });
-  const usageService = agentsBackendClient === null ? null : createAgentsUsageService(agentsBackendClient);
+  const usageService = agentsBackendClient === null
+    ? null
+    : createAgentsUsageService(agentsBackendClient, iamBackendClient, organizationId);
   const expertsService = agentsBackendClient === null
     ? null
     : createEnterpriseAdminExpertsService({
@@ -235,6 +239,8 @@ export function createEnterpriseAdminConsoleComposition({
  */
 function createAgentsUsageService(
   client: NonNullable<EnterpriseAdminAuthClients['agentsBackendClient']>,
+  iamClient: EnterpriseAdminAuthClients['iamBackendClient'],
+  organizationId: string,
 ): EnterpriseAdminUsageService {
   const filters = (query: {
     readonly from?: string;
@@ -264,7 +270,13 @@ function createAgentsUsageService(
         ...(query.pageSize === undefined ? {} : { pageSize: query.pageSize }),
       }),
     },
-  });
+    ...(iamClient === null ? {} : {
+      directory: {
+        members: iamClient.iam.organizationMemberships.roster,
+        departments: iamClient.iam.departments,
+      },
+    }),
+  }, { organizationId });
 }
 
 export function localizeEnterpriseAdminRuntimeStatus(

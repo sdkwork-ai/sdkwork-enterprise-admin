@@ -8,6 +8,14 @@ import type {
 import { shellCollectionZhCn } from '../i18n/zh-CN/enterprise/shell/collection.js';
 import { shellCollectionEnUs } from '../i18n/en-US/enterprise/shell/collection.js';
 
+/**
+ * Collection blueprints carry stable category codes only. User-facing category
+ * copy lives in the package-local `zh-CN`/`en-US` shell catalogs
+ * (`shellCollectionZhCn.categories` / `shellCollectionEnUs.categories`), keyed
+ * by the same canonical codes, so these definitions stay locale-neutral
+ * (`I18N_SPEC.md` §1).
+ */
+
 const nameField: ConsoleField = {
   id: 'title', label: 'field.name.label', type: 'text', required: true, placeholder: 'field.name.placeholder', defaultValue: '',
 };
@@ -29,7 +37,7 @@ const usernameField: ConsoleField = {
 const categoryField = (collectionId: ConsoleCollectionId, options: readonly string[]): ConsoleField => ({
   id: 'category', label: 'field.category.label', type: 'select',
   options: options.map((value) => ({ value, label: `category.${collectionId}.${value}` })),
-  defaultValue: options[0] ?? '默认',
+  defaultValue: options[0] ?? 'default',
 });
 const ownerField: ConsoleField = {
   id: 'owner', label: 'field.owner.label', type: 'text', required: true,
@@ -88,113 +96,113 @@ const collectionBlueprints = {
   }),
   'seat-members': defineCollection({
     id: 'seat-members', title: 'collection.seat-members.title', singularName: 'collection.seat-members.singularName', createLabel: 'collection.seat-members.createLabel',
-    description: 'collection.seat-members.description', categories: ['指定成员', '自动分配', '登录分配'],
+    description: 'collection.seat-members.description', categories: ['specific-members', 'automatic', 'on-sign-in'],
     columns: [
       { id: 'title', label: 'collection.seat-members.columns.title' }, { id: 'category', label: 'collection.seat-members.columns.category' },
       { id: 'owner', label: 'collection.seat-members.columns.owner' }, { id: 'status', label: 'collection.seat-members.columns.status' },
       { id: 'meta', label: 'collection.seat-members.columns.meta' }, { id: 'updatedAt', label: 'collection.seat-members.columns.updatedAt' },
     ],
-    fields: standardFields('seat-members', ['指定成员', '自动分配', '登录分配']),
+    fields: standardFields('seat-members', ['specific-members', 'automatic', 'on-sign-in']),
   }),
   models: defineCollection({
     id: 'models', title: 'collection.models.title', singularName: 'collection.models.singularName', createLabel: 'collection.models.createLabel',
-    description: 'collection.models.description', categories: ['内置模型', '自定义模型'],
+    description: 'collection.models.description', categories: ['builtin-model', 'custom-model'],
     columns: [
       { id: 'title', label: 'collection.models.columns.title' }, { id: 'category', label: 'collection.models.columns.category' },
       { id: 'owner', label: 'collection.models.columns.owner' }, { id: 'status', label: 'collection.models.columns.status' },
       { id: 'meta', label: 'collection.models.columns.meta' }, { id: 'updatedAt', label: 'collection.models.columns.updatedAt' },
     ],
-    fields: standardFields('models', ['内置模型', '自定义模型']),
+    fields: standardFields('models', ['builtin-model', 'custom-model']),
   }),
   playbooks: defineCollection({
     id: 'playbooks', title: 'collection.playbooks.title', singularName: 'collection.playbooks.singularName', createLabel: 'collection.playbooks.createLabel',
-    description: 'collection.playbooks.description', categories: ['数据分析', '研发', '市场', '设计', '运营'],
+    description: 'collection.playbooks.description', categories: ['data-analytics', 'engineering', 'marketing', 'design', 'operations'],
     columns: [
       { id: 'title', label: 'collection.playbooks.columns.title' }, { id: 'category', label: 'collection.playbooks.columns.category' },
       { id: 'owner', label: 'collection.playbooks.columns.owner' }, { id: 'status', label: 'collection.playbooks.columns.status' },
       { id: 'meta', label: 'collection.playbooks.columns.meta' }, { id: 'updatedAt', label: 'collection.playbooks.columns.updatedAt' },
     ],
-    fields: standardFields('playbooks', ['数据分析', '研发', '市场', '设计', '运营']),
+    fields: standardFields('playbooks', ['data-analytics', 'engineering', 'marketing', 'design', 'operations']),
   }),
   skills: defineCollection({
     id: 'skills', title: 'collection.skills.title', singularName: 'collection.skills.singularName', createLabel: 'collection.skills.createLabel',
-    description: 'collection.skills.description', categories: ['内置', '企业技能', 'SkillHub', '套件'],
+    description: 'collection.skills.description', categories: ['builtin', 'enterprise-skill', 'skillhub', 'suite'],
     columns: [
       { id: 'title', label: 'collection.skills.columns.title' }, { id: 'category', label: 'collection.skills.columns.category' },
       { id: 'owner', label: 'collection.skills.columns.owner' }, { id: 'status', label: 'collection.skills.columns.status' },
       { id: 'meta', label: 'collection.skills.columns.meta' }, { id: 'updatedAt', label: 'collection.skills.columns.updatedAt' },
     ],
-    fields: standardFields('skills', ['内置', '企业技能', 'SkillHub', '套件']),
+    fields: standardFields('skills', ['builtin', 'enterprise-skill', 'skillhub', 'suite']),
   }),
   suites: defineCollection({
     id: 'suites', title: 'collection.suites.title', singularName: 'collection.suites.singularName', createLabel: 'collection.suites.createLabel',
-    description: 'collection.suites.description', categories: ['内置套件', '企业套件'],
+    description: 'collection.suites.description', categories: ['builtin-suite', 'enterprise-suite'],
     columns: [
       { id: 'title', label: 'collection.suites.columns.title' }, { id: 'category', label: 'collection.suites.columns.category' },
       { id: 'owner', label: 'collection.suites.columns.owner' }, { id: 'status', label: 'collection.suites.columns.status' },
       { id: 'meta', label: 'collection.suites.columns.meta' }, { id: 'updatedAt', label: 'collection.suites.columns.updatedAt' },
     ],
-    fields: standardFields('suites', ['内置套件', '企业套件']),
+    fields: standardFields('suites', ['builtin-suite', 'enterprise-suite']),
   }),
   experts: defineCollection({
     id: 'experts', title: 'collection.experts.title', singularName: 'collection.experts.singularName', createLabel: 'collection.experts.createLabel',
-    description: 'collection.experts.description', categories: ['企业自建', '内置市场'],
+    description: 'collection.experts.description', categories: ['custom', 'builtin-marketplace'],
     columns: [
       { id: 'title', label: 'collection.experts.columns.title' }, { id: 'category', label: 'collection.experts.columns.category' },
       { id: 'owner', label: 'collection.experts.columns.owner' }, { id: 'status', label: 'collection.experts.columns.status' },
       { id: 'meta', label: 'collection.experts.columns.meta' }, { id: 'updatedAt', label: 'collection.experts.columns.updatedAt' },
     ],
-    fields: standardFields('experts', ['企业自建', '内置市场']),
+    fields: standardFields('experts', ['custom', 'builtin-marketplace']),
   }),
   instructions: defineCollection({
     id: 'instructions', title: 'collection.instructions.title', singularName: 'collection.instructions.singularName', createLabel: 'collection.instructions.createLabel',
-    description: 'collection.instructions.description', categories: ['研发', '产品', '设计', '通用'],
+    description: 'collection.instructions.description', categories: ['engineering', 'product', 'design', 'general'],
     columns: [
       { id: 'title', label: 'collection.instructions.columns.title' }, { id: 'category', label: 'collection.instructions.columns.category' },
       { id: 'owner', label: 'collection.instructions.columns.owner' }, { id: 'status', label: 'collection.instructions.columns.status' },
       { id: 'meta', label: 'collection.instructions.columns.meta' }, { id: 'updatedAt', label: 'collection.instructions.columns.updatedAt' },
     ],
-    fields: standardFields('instructions', ['研发', '产品', '设计', '通用']),
+    fields: standardFields('instructions', ['engineering', 'product', 'design', 'general']),
   }),
   connectors: defineCollection({
     id: 'connectors', title: 'collection.connectors.title', singularName: 'collection.connectors.singularName', createLabel: 'collection.connectors.createLabel',
-    description: 'collection.connectors.description', categories: ['官方连接器', '自定义连接器'],
+    description: 'collection.connectors.description', categories: ['official-connector', 'custom-connector'],
     columns: [
       { id: 'title', label: 'collection.connectors.columns.title' }, { id: 'category', label: 'collection.connectors.columns.category' },
       { id: 'owner', label: 'collection.connectors.columns.owner' }, { id: 'status', label: 'collection.connectors.columns.status' },
       { id: 'meta', label: 'collection.connectors.columns.meta' }, { id: 'updatedAt', label: 'collection.connectors.columns.updatedAt' },
     ],
-    fields: standardFields('connectors', ['官方连接器', '自定义连接器']),
+    fields: standardFields('connectors', ['official-connector', 'custom-connector']),
   }),
   'buddy-apps': defineCollection({
     id: 'buddy-apps', title: 'collection.buddy-apps.title', singularName: 'collection.buddy-apps.singularName', createLabel: 'collection.buddy-apps.createLabel',
-    description: 'collection.buddy-apps.description', categories: ['效率', '研发', '客户服务', '数据'],
+    description: 'collection.buddy-apps.description', categories: ['productivity', 'engineering', 'customer-service', 'data'],
     columns: [
       { id: 'title', label: 'collection.buddy-apps.columns.title' }, { id: 'category', label: 'collection.buddy-apps.columns.category' },
       { id: 'owner', label: 'collection.buddy-apps.columns.owner' }, { id: 'status', label: 'collection.buddy-apps.columns.status' },
       { id: 'meta', label: 'collection.buddy-apps.columns.meta' }, { id: 'updatedAt', label: 'collection.buddy-apps.columns.updatedAt' },
     ],
-    fields: standardFields('buddy-apps', ['效率', '研发', '客户服务', '数据']),
+    fields: standardFields('buddy-apps', ['productivity', 'engineering', 'customer-service', 'data']),
   }),
   agents: defineCollection({
     id: 'agents', title: 'collection.agents.title', singularName: 'collection.agents.singularName', createLabel: 'collection.agents.createLabel',
-    description: 'collection.agents.description', categories: ['研发助手', '数据分析', '客户服务', '知识助手', '自动化'],
+    description: 'collection.agents.description', categories: ['engineering-assistant', 'data-analytics', 'customer-service', 'knowledge-assistant', 'automation'],
     columns: [
       { id: 'title', label: 'collection.agents.columns.title' }, { id: 'category', label: 'collection.agents.columns.category' },
       { id: 'owner', label: 'collection.agents.columns.owner' }, { id: 'status', label: 'collection.agents.columns.status' },
       { id: 'meta', label: 'collection.agents.columns.meta' }, { id: 'updatedAt', label: 'collection.agents.columns.updatedAt' },
     ],
-    fields: standardFields('agents', ['研发助手', '数据分析', '客户服务', '知识助手', '自动化']),
+    fields: standardFields('agents', ['engineering-assistant', 'data-analytics', 'customer-service', 'knowledge-assistant', 'automation']),
   }),
   usage: defineCollection({
     id: 'usage', title: 'collection.usage.title', singularName: 'collection.usage.singularName', createLabel: 'collection.usage.createLabel',
-    description: 'collection.usage.description', categories: ['公共 Credit', '模型调用', '企业智能体', '网盘容量'],
+    description: 'collection.usage.description', categories: ['shared-credit', 'model-calls', 'enterprise-agent', 'drive-storage'],
     columns: [
       { id: 'title', label: 'collection.usage.columns.title' }, { id: 'category', label: 'collection.usage.columns.category' },
       { id: 'owner', label: 'collection.usage.columns.owner' }, { id: 'status', label: 'collection.usage.columns.status' },
       { id: 'meta', label: 'collection.usage.columns.meta' }, { id: 'updatedAt', label: 'collection.usage.columns.updatedAt' },
     ],
-    fields: standardFields('usage', ['公共 Credit', '模型调用', '企业智能体', '网盘容量']),
+    fields: standardFields('usage', ['shared-credit', 'model-calls', 'enterprise-agent', 'drive-storage']),
   }),
   'admin-logs': defineCollection({
     id: 'admin-logs', title: 'collection.admin-logs.title', singularName: 'collection.admin-logs.singularName', createLabel: 'collection.admin-logs.createLabel',
@@ -208,33 +216,33 @@ const collectionBlueprints = {
   }),
   'conversation-logs': defineCollection({
     id: 'conversation-logs', title: 'collection.conversation-logs.title', singularName: 'collection.conversation-logs.singularName', createLabel: 'collection.conversation-logs.createLabel',
-    description: 'collection.conversation-logs.description', categories: ['日常办公', '研发', '数据分析', '客户服务'],
+    description: 'collection.conversation-logs.description', categories: ['daily-work', 'engineering', 'data-analytics', 'customer-service'],
     columns: [
       { id: 'title', label: 'collection.conversation-logs.columns.title' }, { id: 'category', label: 'collection.conversation-logs.columns.category' },
       { id: 'owner', label: 'collection.conversation-logs.columns.owner' }, { id: 'status', label: 'collection.conversation-logs.columns.status' },
       { id: 'meta', label: 'collection.conversation-logs.columns.meta' }, { id: 'updatedAt', label: 'collection.conversation-logs.columns.updatedAt' },
     ],
-    fields: standardFields('conversation-logs', ['日常办公', '研发', '数据分析', '客户服务']),
+    fields: standardFields('conversation-logs', ['daily-work', 'engineering', 'data-analytics', 'customer-service']),
   }),
   applications: defineCollection({
     id: 'applications', title: 'collection.applications.title', singularName: 'collection.applications.singularName', createLabel: 'collection.applications.createLabel',
-    description: 'collection.applications.description', categories: ['内部系统', '数据服务', '自动化', '第三方集成'],
+    description: 'collection.applications.description', categories: ['internal-system', 'data-service', 'automation', 'third-party-integration'],
     columns: [
       { id: 'title', label: 'collection.applications.columns.title' }, { id: 'category', label: 'collection.applications.columns.category' },
       { id: 'owner', label: 'collection.applications.columns.owner' }, { id: 'status', label: 'collection.applications.columns.status' },
       { id: 'meta', label: 'collection.applications.columns.meta' }, { id: 'updatedAt', label: 'collection.applications.columns.updatedAt' },
     ],
-    fields: standardFields('applications', ['内部系统', '数据服务', '自动化', '第三方集成']),
+    fields: standardFields('applications', ['internal-system', 'data-service', 'automation', 'third-party-integration']),
   }),
   orders: defineCollection({
     id: 'orders', title: 'collection.orders.title', singularName: 'collection.orders.singularName', createLabel: 'collection.orders.createLabel',
-    description: 'collection.orders.description', categories: ['新购', '续费', '扩容', '增购'],
+    description: 'collection.orders.description', categories: ['new-purchase', 'renewal', 'expansion', 'add-on'],
     columns: [
       { id: 'title', label: 'collection.orders.columns.title' }, { id: 'category', label: 'collection.orders.columns.category' },
       { id: 'owner', label: 'collection.orders.columns.owner' }, { id: 'status', label: 'collection.orders.columns.status' },
       { id: 'meta', label: 'collection.orders.columns.meta' }, { id: 'updatedAt', label: 'collection.orders.columns.updatedAt' },
     ],
-    fields: standardFields('orders', ['新购', '续费', '扩容', '增购']),
+    fields: standardFields('orders', ['new-purchase', 'renewal', 'expansion', 'add-on']),
   }),
 } satisfies Readonly<Record<ConsoleCollectionId, ConsoleCollectionDefinition>>;
 
@@ -284,9 +292,18 @@ export function localizeConsoleCollection(id: ConsoleCollectionId, locale: Conso
   };
 }
 
+const canonicalCategoryKeys: ReadonlySet<string> = new Set(Object.keys(shellCollectionZhCn.categories));
+
+/**
+ * Maps any category/owner value to its canonical stable code: SDK-provided
+ * codes pass through, and legacy localized labels (including values persisted
+ * before the catalog migration) resolve back to their canonical code.
+ */
 function canonicalCategory(value: string): string {
-  if (value in shellCollectionZhCn.categories) return value;
-  return Object.entries(shellCollectionEnUs.categories).find(([, label]) => label === value)?.[0] ?? value;
+  if (canonicalCategoryKeys.has(value)) return value;
+  return Object.entries(shellCollectionEnUs.categories).find(([, label]) => label === value)?.[0]
+    ?? Object.entries(shellCollectionZhCn.categories).find(([, label]) => label === value)?.[0]
+    ?? value;
 }
 
 export function localizeConsoleCategory(_id: ConsoleCollectionId, value: string, locale: ConsoleLocale): string {

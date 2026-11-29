@@ -8,13 +8,18 @@
 - Consuming admin package: `apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-appstore` (`@sdkwork/enterprise-admin-pc-admin-appstore`)
 - Console page: `client-downloads`
 
-Client release distribution: browse client release records and the market channel directory, filter by release id, channel id, and market status, and page through server cursors.
+Client release distribution: browse storefront releases and installer artifacts, read market distribution
+records and channels, and obtain a server-issued short-lived download grant for verified artifacts.
 
 ## Operations Used
 
 | SDK operation | Purpose |
 | --- | --- |
-| `client.market.appstore.marketReleases.list` | Cursor-paginated market release list with `releaseId`, `channelId`, and `marketStatus` filters |
+| `client.releases.appstore.releases.list` | Storefront release list with keyword, status, platform, channel, listing, and cursor filters |
+| `client.releases.appstore.releases.retrieve` | One release record |
+| `client.releases.appstore.releases.artifacts.list` | Installer artifacts of a release (platform, architecture, format, exact size, SHA-256, status) |
+| `client.downloadGrants.appstore.downloadGrants.create` | Server-issued short-lived admin download grant/URL for a verified artifact |
+| `client.market.appstore.marketReleases.list` | Market distribution records with `releaseId`, `channelId`, and `marketStatus` filters |
 | `client.market.appstore.marketChannels.list` | Market channel directory used to resolve channel ids to channel codes |
 
 ## Runtime Wiring
@@ -25,14 +30,15 @@ Client release distribution: browse client release records and the market channe
 
 ## Integration Rules
 
-- The service publishes only `listReleases` and `listChannels`; release artifact inventory and download URL resolution are not exposed by the backend admin API and are not invented.
-- The page shows an explicit unavailable note for installer/artifact data instead of a fabricated download button, URL, size, or checksum.
-- Market statuses normalize both lowercase codes and serde variant names from the owning module into one canonical union; unknown values reject the payload.
+- Downloads always go through the owning module's `appstore.downloadGrants.create`; the console never
+  constructs a download URL, size, checksum, or expiry itself.
+- The grant is tenant/organization scoped, user-attributed, single-use, and short-lived in the owning
+  module; the page displays only what the grant response returns and never logs the URL.
+- Artifact DTOs intentionally omit internal storage identifiers; unknown or non-published records are
+  rejected by the module, not repaired in the console.
+- Market statuses normalize both lowercase codes and serde variant names into one canonical union; unknown
+  values reject the payload.
 - Server cursors are forwarded unchanged; no client-side business filtering is added.
-
-## Known Owning-Module Gap
-
-`sdkwork-appstore` backend-admin API publishes market release and channel reads only. True installer downloads require either a backend-admin release/artifact read plus download resolution, or an approved app-SDK import for this page; the page stays honest until one is decided.
 
 ## Verification
 
@@ -42,4 +48,5 @@ pnpm --filter @sdkwork/enterprise-admin-pc-admin-appstore test
 node --test tests/repository-contract.test.mjs
 ```
 
-See `../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md` and the [page SDK matrix](../engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md).
+See `../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md` and the
+[page SDK matrix](../engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md).

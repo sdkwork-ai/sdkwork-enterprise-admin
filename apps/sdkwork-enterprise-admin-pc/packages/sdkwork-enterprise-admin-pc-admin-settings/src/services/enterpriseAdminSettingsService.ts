@@ -32,6 +32,15 @@ export interface EnterpriseAdminSettingsService {
   save(values: Readonly<Record<string, string | number | boolean | readonly string[]>>): Promise<EnterpriseAdminPreferences>;
 }
 
+/**
+ * Typed enterprise-settings failures.
+ *
+ * User-facing copy is resolved from the stable typed `code` by the console error
+ * mapping (`consoleErrors.ts` in the shell); the `message` payload is an English
+ * developer diagnostic and MUST NOT be rendered to users. Keeping these
+ * diagnostics locale-neutral is required by `I18N_SPEC.md` §1/§8 and the shell
+ * `i18nParity` gate.
+ */
 export class EnterpriseAdminSettingsValidationError extends Error {
   readonly code = 'ENTERPRISE_ADMIN_SETTINGS_VALIDATION_ERROR' as const;
 
@@ -77,27 +86,27 @@ function toSettingsServiceError(
   const message = reason instanceof Error ? reason.message : '';
   if (message.includes('requires Access-Token before request dispatch')
     || sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID' || httpStatus === 401) {
-    return new EnterpriseAdminSettingsServiceError('AUTH_REQUIRED', '当前会话缺少有效访问令牌，请重新登录后重试。', reason);
+    return new EnterpriseAdminSettingsServiceError('AUTH_REQUIRED', 'The session has no valid access token. Sign in again and retry.', reason);
   }
   if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
-    return new EnterpriseAdminSettingsServiceError('PERMISSION_DENIED', '当前账号没有管理企业设置的权限。', reason);
+    return new EnterpriseAdminSettingsServiceError('PERMISSION_DENIED', 'The current account is not allowed to manage enterprise settings.', reason);
   }
   if (sdkCode === 'NOT_FOUND' || httpStatus === 404) {
-    return new EnterpriseAdminSettingsServiceError('NOT_FOUND', '企业设置不存在或已被移除。', reason);
+    return new EnterpriseAdminSettingsServiceError('NOT_FOUND', 'The enterprise settings do not exist or have been removed.', reason);
   }
   if (sdkCode === 'VALIDATION_ERROR' || httpStatus === 400) {
-    return new EnterpriseAdminSettingsServiceError('VALIDATION_FAILED', '企业设置内容无效，请检查后重试。', reason);
+    return new EnterpriseAdminSettingsServiceError('VALIDATION_FAILED', 'The enterprise settings are invalid. Check the input and retry.', reason);
   }
   if (sdkCode === 'CONFLICT' || httpStatus === 409) {
-    return new EnterpriseAdminSettingsServiceError('CONFLICT', '企业设置已被其他管理员更新，请刷新后重试。', reason);
+    return new EnterpriseAdminSettingsServiceError('CONFLICT', 'The enterprise settings were updated by another administrator. Refresh and retry.', reason);
   }
   if (sdkCode === 'NETWORK_ERROR') {
-    return new EnterpriseAdminSettingsServiceError('NETWORK_FAILED', '无法连接企业设置服务，请检查网络后重试。', reason);
+    return new EnterpriseAdminSettingsServiceError('NETWORK_FAILED', 'Could not reach the enterprise settings service. Check the network and retry.', reason);
   }
   if (sdkCode === 'TIMEOUT') {
-    return new EnterpriseAdminSettingsServiceError('TIMEOUT', '企业设置服务响应超时，请稍后重试。', reason);
+    return new EnterpriseAdminSettingsServiceError('TIMEOUT', 'The enterprise settings service timed out. Retry later.', reason);
   }
-  return new EnterpriseAdminSettingsServiceError('SERVER_FAILED', '企业设置服务暂时不可用，请稍后重试。', reason);
+  return new EnterpriseAdminSettingsServiceError('SERVER_FAILED', 'The enterprise settings service is temporarily unavailable. Retry later.', reason);
 }
 
 async function requestSettings<T>(operation: () => Promise<T>): Promise<T> {
@@ -143,8 +152,8 @@ function toSdkPreferenceValues(
     if (!preferenceKeys.has(key)) {
       throw new EnterpriseAdminSettingsValidationError(
         key === 'proxyPassword'
-          ? '代理密码必须通过部署密钥管理，不能通过企业控制台保存。'
-          : `不支持的企业设置项：${key}`,
+          ? 'Proxy passwords must be managed through deployment secrets and cannot be saved from the enterprise console.'
+          : `Unsupported enterprise setting: ${key}`,
       );
     }
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
@@ -152,7 +161,7 @@ function toSdkPreferenceValues(
       continue;
     }
     if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
-      throw new EnterpriseAdminSettingsValidationError(`企业设置项 ${key} 的值格式无效。`);
+      throw new EnterpriseAdminSettingsValidationError(`The value format of enterprise setting ${key} is invalid.`);
     }
     safeValues[key as keyof EnterpriseAdminPreferenceValues] = [...value];
   }

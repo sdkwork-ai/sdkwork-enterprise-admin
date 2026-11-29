@@ -139,6 +139,9 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
           onReset={reset}
         />
         {result?.truncated === true ? <p className="ea-message" role="status">{messages.truncated}</p> : null}
+        {result?.directory === 'unavailable' ? (
+          <p className="ea-message" role="status">{messages.departmentDirectoryUnavailable}</p>
+        ) : null}
         <div className="ea-table-scroll">
           <table className="ea-table" aria-label={title}>
             <thead>
@@ -188,7 +191,13 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
             <span className="ea-pagination-summary">
               {formatUsageMessage(messages.showingRecords, { count: formatUsageNumber(locale, rows.length) })}
             </span>
-            {result.aggregation === 'client' ? <span>{messages.aggregationFromRecords}</span> : null}
+            {result.aggregation === 'client-directory' ? (
+              <span>
+                {formatUsageMessage(messages.compositionFromDirectory, {
+                  count: formatUsageNumber(locale, result.recordCount ?? 0),
+                })}
+              </span>
+            ) : result.aggregation === 'client' ? <span>{messages.aggregationFromRecords}</span> : null}
           </div>
         ) : null}
       </section>

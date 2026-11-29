@@ -49,6 +49,12 @@ export interface ConnectorsToolListQuery {
   readonly page: number;
   readonly pageSize: number;
   readonly keyword?: string;
+  /**
+   * Admin-only switch mapped to the generated SDK `includeDisabled` parameter:
+   * `true` also returns the disabled tools of the server. Omitted keeps the
+   * enabled-only listing the app surface serves.
+   */
+  readonly includeDisabled?: boolean;
 }
 
 export interface ConnectorsPageResult<T> {
@@ -718,6 +724,7 @@ export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConn
           page: normalized.page,
           pageSize: normalized.pageSize,
           ...(normalized.keyword !== undefined ? { q: normalized.keyword } : {}),
+          ...(query.includeDisabled !== undefined ? { includeDisabled: query.includeDisabled } : {}),
         });
         return toPageResult(page, page.pageInfo, normalized, parseMcpTool);
       });

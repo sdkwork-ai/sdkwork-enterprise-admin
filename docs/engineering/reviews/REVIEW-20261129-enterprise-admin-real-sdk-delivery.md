@@ -67,14 +67,24 @@ ownership is ambiguous. The authoritative page map is
   truthfully reports a single `unattributed` bucket because departments are IAM-owned.
 - The `experts` page is served by a new backend-admin expert catalog read surface (`agents.experts.*`, `agents.expertTeams.*`, `agents.expertPersonas.*`) added to the owning module and consumed read-only by the console. No page remains in the generic blocked/placeholder state.
 
+- The `sdkwork-appstore` backend admin API now publishes storefront release/artifact reads and a
+  server-issued short-lived admin download grant; the client-downloads page consumes only those.
+- The `sdkwork-mcp` backend admin tool list supports `include_disabled` for admins (app-api remains
+  enabled-only), and the `sdkwork-log` status aggregate now returns server-side duration metrics
+  (count / avg / max / p95).
+- Department usage is composed in the console from agents usage records plus the IAM roster/departments
+  directory; unmatched rows stay in one honest `unattributed` bucket.
+- Hard-coded Chinese diagnostics were removed from non-i18n production sources: the strict i18n gate
+  now reports zero offenders with an empty allowlist.
+
 ## 5. Residual Gaps (fix forward)
 
 | Area | Gap | Owner |
 | --- | --- | --- |
-| department attribution on usage facts | organization usage grouping honestly reports a single `unattributed` bucket; departments are IAM-owned and turn facts carry no attribution | product decision / `sdkwork-iam` × `sdkwork-agents` |
-| client downloads | release artifacts/download URLs exist on app-api only; backend read/URL resolution needs owning-module design and security review | `sdkwork-appstore` |
+| Multi-department usage attribution | a member assigned to several departments is counted in each department by design; exclusive totals need an explicit product attribution rule | product decision / sdkwork-enterprise-admin |
+| Live integration run | no live backend/database end-to-end run in this environment; verification is generated-contract + typed SDK + fake-client tests plus owning-module Rust suites | platform CI |
+| Duration p95 cost | the server-side p95 aggregate sorts the filtered duration set (no duration index) and may be heavier on very large request-log tables | sdkwork-log tuning |
 
-| localization debt | legacy hard-coded Chinese in some service/i18n files, frozen as an explicit baseline in `i18nParity.test.mjs` | sdkwork-enterprise-admin follow-up |
 
 ## 6. Review Notes
 

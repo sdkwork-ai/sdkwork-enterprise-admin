@@ -83,6 +83,16 @@ const tool: McpTool = {
   requiresApproval: false,
 };
 
+const disabledTool: McpTool = {
+  ...tool,
+  id: '42',
+  uuid: 'tool-uuid-42',
+  toolKey: 'north.legacy',
+  name: 'North legacy',
+  description: 'Legacy north endpoint',
+  enabled: false,
+};
+
 const category: McpServerCategory = {
   id: '3',
   uuid: 'cat-uuid-3',
@@ -247,6 +257,53 @@ describe('AdminConnectorsPage', () => {
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText(messages.emptyTools)).toBeTruthy();
     expect(within(dialog).getByText(messages.emptyToolsHint)).toBeTruthy();
+  });
+
+  it('toggles the admin include-disabled listing, refetches it, and labels disabled rows honestly', async () => {
+    const listTools = vi.fn<EnterpriseAdminConnectorsService['listTools']>(async ({ includeDisabled }) => (
+      includeDisabled ? pageOf([tool, disabledTool]) : pageOf([tool])
+    ));
+    const service = createFakeService({ listTools });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
+    const dialog = await screen.findByRole('dialog');
+    const toggle = await within(dialog).findByRole('checkbox', { name: messages.includeDisabledTools });
+    expect((toggle as HTMLInputElement).checked).toBe(false);
+    expect(within(dialog).getByText(messages.includeDisabledToolsHint)).toBeTruthy();
+    const toolsTable = await within(dialog).findByRole('table', { name: messages.detailToolsTitle });
+    // `enabledStatus` (the column header) and `enabledYes` (the row badge) share
+    // the same English copy, so the badge assertion counts occurrences.
+    expect(within(toolsTable).getAllByText(messages.enabledYes).length).toBe(2);
+    expect(within(toolsTable).queryByText('North legacy')).toBeNull();
+
+    fireEvent.click(toggle);
+
+    expect(await within(dialog).findByText('North legacy')).toBeTruthy();
+    const updatedToolsTable = await within(dialog).findByRole('table', { name: messages.detailToolsTitle });
+    expect(within(updatedToolsTable).getByText(messages.enabledNo)).toBeTruthy();
+    expect(within(updatedToolsTable).getAllByText(messages.enabledYes).length).toBe(2);
+    await waitFor(() => expect(listTools).toHaveBeenLastCalledWith({
+      serverId: '11',
+      page: 1,
+      pageSize: 5,
+      includeDisabled: true,
+    }));
+    expect((toggle as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('explains the empty include-disabled listing instead of claiming no enabled tools', async () => {
+    const service = createFakeService({
+      listTools: vi.fn<EnterpriseAdminConnectorsService['listTools']>(async () => pageOf([])),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(messages.emptyTools)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: messages.includeDisabledTools }));
+    expect(await within(dialog).findByText(messages.emptyAllTools)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyAllToolsHint)).toBeTruthy();
   });
 
   it('surfaces a typed tool error inside the drawer and retries only real data', async () => {

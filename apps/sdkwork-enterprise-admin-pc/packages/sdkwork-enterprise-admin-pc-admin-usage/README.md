@@ -3,10 +3,12 @@
 Backend-admin AI usage service and pages for the Enterprise Admin PC surface (`member-usage`,
 `organization-usage`, `application-usage`, `usage-details`, `analytics`, `analytics-details`).
 
-The owning module is **`sdkwork-agents`**. Its backend SDK (`@sdkwork/agents-backend-sdk`) owns the
-`agents.usage.summary.retrieve` and `agents.usage.records.list` operations. This package only
-projects whatever those operations report: it never fabricates, seeds, caches, or locally persists
-business records.
+The owning module for usage facts is **`sdkwork-agents`**. Its backend SDK
+(`@sdkwork/agents-backend-sdk`) owns the `agents.usage.summary.retrieve` and
+`agents.usage.records.list` operations. The owning module for members and departments is
+**`sdkwork-iam`**: its backend SDK (`@sdkwork/iam-backend-sdk`) owns the organization roster and
+department list. This package only projects and composes whatever those operations report: it never
+fabricates, seeds, caches, or locally persists business records.
 
 ## Public surface
 
@@ -24,9 +26,9 @@ Every page takes `{ service: EnterpriseAdminUsageService; locale: 'zh-CN' | 'en-
 
 ## Wiring
 
-The service is built against a structural port, so the composition root can inject either the
-extended generated backend client namespace once the `sdkwork-agents` usage extension ships, or a
-thin adapter with the same shape:
+The service is built against structural ports, so the composition root injects the generated
+`client.ai.agents.usage` namespace plus the optional sdkwork-iam organization directory slices, and
+supplies the current organization context:
 
 ```ts
 import {
@@ -34,19 +36,40 @@ import {
   type EnterpriseAdminUsageApis,
 } from '@sdkwork/enterprise-admin-pc-admin-usage';
 
-// Preferred: the generated namespace satisfies the port directly.
-const apis: EnterpriseAdminUsageApis = { usage: client.ai.agents.usage };
-
-// Adapter form when the generated parameter/response naming differs.
-const adapter: EnterpriseAdminUsageApis = {
-  usage: {
-    summary: (params) => client.ai.agents.usage.summary(params),
-    records: (params) => client.ai.agents.usage.records(params),
+const apis: EnterpriseAdminUsageApis = {
+  usage: client.ai.agents.usage,
+  // Optional: enables console-side department composition from real IAM assignments.
+  directory: {
+    members: client.iam.organizationMemberships.roster,
+    departments: client.iam.departments,
   },
 };
 
-const service = createEnterpriseAdminUsageService(adapter);
+const service = createEnterpriseAdminUsageService(apis, { organizationId });
 ```
+
+`EnterpriseAdminUsageApis.directory` and the `options` argument are optional. Omitting the directory
+(or passing a blank/`"0"` organization id) keeps the honest backend grouping instead of fabricating
+department attribution.
+
+### Department composition
+
+`listUsageByDimension('department', query)` composes the department dimension in the console:
+
+1. It reads at most `USAGE_DIRECTORY_MAX_PAGES = 50` pages of
+   `USAGE_DIRECTORY_PAGE_SIZE = 200` roster entries and departments through the generated IAM
+   operations, once per service lifetime, and caches the resolution in memory only.
+2. It maps each usage record's member (`userId`) through the roster to that member's departments and
+   adds the record's turns/tokens to every assigned department, so a member in several departments is
+   counted in each of them. Summed row totals can therefore exceed the fetched record window total.
+3. Usage with no member, a member unknown to the directory, or a member without a department
+   assignment goes into the single `unattributed` bucket. Departments without usage are not shown.
+4. A `departmentId` filter is applied locally through the directory mapping instead of being
+   forwarded to the backend, whose usage facts currently carry no department attribution.
+5. The result reports `aggregation: 'client-directory'`, `directory: 'composed'`,
+   `recordCount` (the bounded record window size) and `truncated` when the record window bound was
+   hit. When the directory is unavailable, the backend grouping is used and the result reports
+   `directory: 'unavailable'` so the pages keep the honest limitation copy.
 
 ### Canonical backend contract
 
@@ -80,12 +103,12 @@ unavailable/empty state.
 
 ## Client-side aggregation fallback
 
-`listUsageByDimension` uses server `groups` when the summary response carries them. When it does
-not, the service aggregates a **bounded** record window itself: at most
-`USAGE_AGGREGATION_MAX_PAGES = 5` pages of `USAGE_AGGREGATION_PAGE_SIZE = 100` records. The bound is
-reported through `UsageDimensionResult.truncated`, and the pages render a localized partial-data
-notice instead of presenting a partial total as complete. Empty windows return empty rows; nothing
-is fabricated.
+`listUsageByDimension` uses server `groups` when the summary response carries them (except for the
+composed department dimension above). When it does not, the service aggregates a **bounded** record
+window itself: at most `USAGE_AGGREGATION_MAX_PAGES = 5` pages of
+`USAGE_AGGREGATION_PAGE_SIZE = 100` records. The bound is reported through
+`UsageDimensionResult.truncated`, and the pages render a localized partial-data notice instead of
+presenting a partial total as complete. Empty windows return empty rows; nothing is fabricated.
 
 `buildAnalytics` performs the same bounded fetch and derives the daily UTC series plus top
 agent/model lists on the client, reporting the fetched record count and the truncation flag.
@@ -101,8 +124,9 @@ shown.
 ## Constraints
 
 - No `fetch`/`XMLHttpRequest`/`axios`, manually built `Authorization` headers, `localStorage`, or
-  `sessionStorage`; the injected usage port is the only data source.
+  `sessionStorage`; the injected usage and IAM directory ports are the only data sources.
 - No imports from `generated/...` transport internals and no `@sdkwork/*-app-sdk` imports.
+- The IAM directory resolution is in-memory for the service lifetime only; it is never persisted.
 - Only global `ea-*` console CSS classes are used; all copy lives under `src/i18n/`.
 
 ## Verification

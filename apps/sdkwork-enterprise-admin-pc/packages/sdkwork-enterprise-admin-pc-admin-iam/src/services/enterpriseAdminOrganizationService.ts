@@ -58,6 +58,14 @@ interface UserRecord {
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100;
 
+/**
+ * Organization port failure.
+ *
+ * The console maps this failure through `consoleErrors.ts` and never renders the
+ * `message`; the payload is an English developer diagnostic only. Keeping it
+ * locale-neutral is required by `I18N_SPEC.md` §1/§8 and the shell `i18nParity`
+ * gate.
+ */
 export class EnterpriseAdminOrganizationError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -71,7 +79,7 @@ export function createEnterpriseAdminOrganizationPort(
 ): OrganizationPort {
   const selectedOrganizationId = organizationId.trim();
   if (selectedOrganizationId.length === 0 || selectedOrganizationId === '0') {
-    throw new EnterpriseAdminOrganizationError('当前会话没有有效的组织上下文，请重新选择组织登录。');
+    throw new EnterpriseAdminOrganizationError('The current session has no valid organization context. Select an organization and sign in again.');
   }
   const resolveOrganizationId = async (): Promise<string> => selectedOrganizationId;
   const listDepartments = async (): Promise<readonly OrganizationDepartment[]> => {
@@ -141,7 +149,7 @@ export function createEnterpriseAdminOrganizationPort(
     const memberships = await readAllPages((page) => apis.organizationMemberships.list({ organizationId, page, pageSize: PAGE_SIZE }));
     const membership = memberships.map(parseMembership).find((item) => item.userId === userId);
     if (membership === undefined) {
-      throw new EnterpriseAdminOrganizationError('该成员不属于当前组织，请刷新后重试。');
+      throw new EnterpriseAdminOrganizationError('The member does not belong to the current organization. Refresh and retry.');
     }
     return membership;
   };
@@ -174,8 +182,8 @@ export function createEnterpriseAdminOrganizationPort(
       }
       const cause = cleanupFailure === undefined
         ? reason
-        : new AggregateError([reason, cleanupFailure], '成员账号补偿删除失败。');
-      throw new EnterpriseAdminOrganizationError('成员账号已创建，但组织关系写入失败；请使用已有成员功能重试。', { cause });
+        : new AggregateError([reason, cleanupFailure], 'Compensating deletion of the member account failed.');
+      throw new EnterpriseAdminOrganizationError('The member account was created but writing the organization membership failed. Retry with the existing-member flow.', { cause });
     }
     return {
       ...toMember({ userId: created.id, displayName: created.displayName, username: created.username, email: created.email, phone: created.phone }, created),
@@ -224,7 +232,7 @@ export function createEnterpriseAdminOrganizationPort(
       const organizationId = await resolveOrganizationId();
       const departments = await readAllPages((page) => apis.departments.list({ organizationId, page, pageSize: PAGE_SIZE }));
       if (departments.some((department) => text(department, 'parentDepartmentId') === id)) {
-        throw new EnterpriseAdminOrganizationError('该部门仍包含子部门，请先移动或删除子部门。');
+        throw new EnterpriseAdminOrganizationError('The department still has child departments. Move or delete them first.');
       }
       await apis.departments.delete(id);
     },
@@ -240,7 +248,7 @@ export function createEnterpriseAdminOrganizationPort(
       const membership = await findMembership(organizationId, memberId);
       const current = await readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE }));
       const item = current.find((entry) => text(entry, 'userId') === memberId);
-      if (item === undefined) throw new EnterpriseAdminOrganizationError('成员不存在或已被移除。');
+      if (item === undefined) throw new EnterpriseAdminOrganizationError('The member does not exist or has been removed.');
       const nextIds = [...new Set([...readDepartmentIds(item), departmentId])];
       await replaceDepartments(organizationId, membership.id, nextIds);
       return toMember({ ...item, departments: nextIds.map((id) => ({ departmentId: id })) });
@@ -250,7 +258,7 @@ export function createEnterpriseAdminOrganizationPort(
       const membership = await findMembership(organizationId, memberId);
       const current = await readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE }));
       const item = current.find((entry) => text(entry, 'userId') === memberId);
-      if (item === undefined) throw new EnterpriseAdminOrganizationError('成员不存在或已被移除。');
+      if (item === undefined) throw new EnterpriseAdminOrganizationError('The member does not exist or has been removed.');
       const nextIds = readDepartmentIds(item).filter((id) => id !== departmentId);
       await replaceDepartments(organizationId, membership.id, nextIds);
       return toMember({ ...item, departments: nextIds.map((id) => ({ departmentId: id })) });
@@ -273,7 +281,7 @@ async function readAllPages<T>(fetchPage: (page: number) => Promise<{
     }
     if (result.pageInfo.hasMore === false || result.items.length === 0) return items;
   }
-  throw new EnterpriseAdminOrganizationError('组织数据超过单次加载上限，请缩小查询范围后重试。');
+  throw new EnterpriseAdminOrganizationError('Organization data exceeds the single-load limit. Narrow the query and retry.');
 }
 
 function totalItems(result: PageResult): number {
@@ -291,14 +299,14 @@ function text(value: unknown, key: string): string {
 
 function requiredText(value: unknown, key: string): string {
   const result = text(value, key);
-  if (result.length === 0) throw new EnterpriseAdminOrganizationError(`IAM 响应缺少有效字段：${key}`);
+  if (result.length === 0) throw new EnterpriseAdminOrganizationError(`IAM response is missing a valid field: ${key}`);
   return result;
 }
 
 function requiredTextOr(value: unknown, primaryKey: string, fallbackKey: string): string {
   const result = text(value, primaryKey) || text(value, fallbackKey);
   if (result.length === 0) {
-    throw new EnterpriseAdminOrganizationError(`IAM 响应缺少有效字段：${primaryKey} 或 ${fallbackKey}`);
+    throw new EnterpriseAdminOrganizationError(`IAM response is missing a valid field: ${primaryKey} or ${fallbackKey}`);
   }
   return result;
 }

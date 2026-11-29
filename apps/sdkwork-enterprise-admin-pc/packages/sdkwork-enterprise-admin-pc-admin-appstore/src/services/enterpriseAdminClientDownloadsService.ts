@@ -20,6 +20,20 @@ export const CLIENT_RELEASE_MARKET_STATUSES = [
 
 export type ClientReleaseMarketStatus = (typeof CLIENT_RELEASE_MARKET_STATUSES)[number];
 
+/**
+ * Storefront release lifecycle codes read through the backend-admin release
+ * namespace (`appstore.releases.list`), one per `ReleaseStatus` variant.
+ */
+export const CLIENT_RELEASE_STATUSES = [
+  'draft',
+  'submitted',
+  'approved',
+  'published',
+  'retired',
+] as const;
+
+export type ClientReleaseStatus = (typeof CLIENT_RELEASE_STATUSES)[number];
+
 const MARKET_STATUS_BY_WIRE_VALUE: Readonly<Record<string, ClientReleaseMarketStatus>> = {
   draft: 'draft',
   Draft: 'draft',
@@ -35,6 +49,14 @@ const MARKET_STATUS_BY_WIRE_VALUE: Readonly<Record<string, ClientReleaseMarketSt
   Published: 'published',
   retired: 'retired',
   Retired: 'retired',
+};
+
+const RELEASE_STATUS_BY_WIRE_VALUE: Readonly<Record<string, ClientReleaseStatus>> = {
+  draft: 'draft',
+  submitted: 'submitted',
+  approved: 'approved',
+  published: 'published',
+  retired: 'retired',
 };
 
 /** One client release distribution record projected from `MarketRelease`. */
@@ -57,6 +79,77 @@ export interface ClientRelease {
   readonly lastSyncedAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+/**
+ * One storefront release read through the backend-admin release namespace.
+ * Every owning-module release state of the tenant is visible to operators.
+ */
+export interface ClientReleaseRecord {
+  readonly id: string;
+  readonly releaseNo: string;
+  readonly listingId: string;
+  readonly channelId: string;
+  readonly versionName: string;
+  readonly versionCode: string;
+  readonly buildNumber: string | null;
+  readonly releaseStatus: ClientReleaseStatus;
+  readonly minimumOsVersion: string | null;
+  readonly submittedAt: string | null;
+  readonly approvedAt: string | null;
+  readonly publishedAt: string | null;
+  readonly retiredAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** One installer artifact of a release (`appstore.releases.artifacts.list`). */
+export interface ClientReleaseArtifact {
+  readonly id: string;
+  readonly artifactNo: string;
+  readonly releaseId: string;
+  readonly platform: string;
+  readonly architecture: string;
+  readonly packageFormat: string;
+  readonly artifactStatus: string;
+  /** Raw byte count as published by the owning module (string, never rounded). */
+  readonly fileSizeBytes: string;
+  readonly contentType: string;
+  readonly checksumSha256: string;
+  readonly minOsVersion: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/**
+ * Server-issued installer location returned by `appstore.downloadGrants.create`.
+ * `downloadUrl` is signed by the owning module and must never be derived
+ * client-side.
+ */
+export interface ClientDownloadDelivery {
+  readonly downloadUrl: string;
+  readonly downloadUrlExpiresAt: string;
+  readonly platform: string;
+  readonly architecture: string;
+  readonly packageFormat: string;
+  readonly fileSizeBytes: string;
+  readonly checksumSha256: string;
+}
+
+/** One audit-visible admin download grant with its resolved delivery. */
+export interface ClientDownloadGrant {
+  readonly id: string;
+  readonly grantNo: string;
+  readonly listingId: string;
+  readonly releaseId: string;
+  readonly artifactId: string;
+  readonly grantStatus: string;
+  readonly grantReason: string;
+  readonly expiresAt: string;
+  readonly consumedAt: string | null;
+  readonly downloadCount: number;
+  readonly maxDownloadCount: number;
+  readonly delivery: ClientDownloadDelivery;
 }
 
 /** One Appstore market channel from the channel directory read. */
@@ -84,6 +177,16 @@ export interface ClientChannelPage {
   readonly pageInfo: ClientReleasePageInfo;
 }
 
+export interface ClientReleaseRecordPage {
+  readonly items: readonly ClientReleaseRecord[];
+  readonly pageInfo: ClientReleasePageInfo;
+}
+
+export interface ClientReleaseArtifactPage {
+  readonly items: readonly ClientReleaseArtifact[];
+  readonly pageInfo: ClientReleasePageInfo;
+}
+
 export interface ClientReleaseQuery {
   /** Owning-module release id; sent as the backend `release_id` filter. */
   readonly releaseId?: string;
@@ -103,6 +206,36 @@ export interface ClientChannelQuery {
   readonly signal?: AbortSignal;
 }
 
+export interface ClientReleaseRecordQuery {
+  /** Case-insensitive match on version name, version code, or release number. */
+  readonly q?: string;
+  /** Release lifecycle status filter; `all` or an omitted value lists every status. */
+  readonly status?: ClientReleaseStatus | 'all';
+  /** Only releases owning an artifact for this platform. */
+  readonly platform?: string;
+  readonly channelId?: string;
+  readonly listingId?: string;
+  readonly cursor?: string | null;
+  readonly pageSize?: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface ClientArtifactQuery {
+  readonly cursor?: string | null;
+  readonly pageSize?: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface ClientDownloadGrantCommand {
+  readonly artifactId: string;
+  /**
+   * Optional idempotency key; a random UUID is generated when omitted so a
+   * double click cannot mint two grants.
+   */
+  readonly idempotencyKey?: string;
+  readonly signal?: AbortSignal;
+}
+
 /** Structural slices of the generated Appstore backend client wired by the composition root. */
 export interface EnterpriseAdminClientDownloadsApis {
   readonly marketReleases: Pick<
@@ -113,11 +246,32 @@ export interface EnterpriseAdminClientDownloadsApis {
     SdkworkBackendClient['market']['appstore']['marketChannels'],
     'list'
   >;
+  readonly clientReleases: Pick<
+    SdkworkBackendClient['releases']['appstore']['releases'],
+    'list' | 'retrieve' | 'artifacts'
+  >;
+  readonly downloadGrants: Pick<
+    SdkworkBackendClient['downloadGrants']['appstore']['downloadGrants'],
+    'create'
+  >;
 }
 
 export interface EnterpriseAdminClientDownloadsService {
+  /** Market distribution projections (`appstore.marketReleases.list`). */
   listReleases(query?: ClientReleaseQuery): Promise<ClientReleasePage>;
+  /** Market channel directory (`appstore.marketChannels.list`). */
   listChannels(query?: ClientChannelQuery): Promise<ClientChannelPage>;
+  /** Storefront release inventory (`appstore.releases.list`). */
+  listClientReleases(query?: ClientReleaseRecordQuery): Promise<ClientReleaseRecordPage>;
+  /** One storefront release (`appstore.releases.retrieve`). */
+  retrieveClientRelease(releaseId: string, signal?: AbortSignal): Promise<ClientReleaseRecord>;
+  /** Installer artifacts of one release (`appstore.releases.artifacts.list`). */
+  listReleaseArtifacts(
+    releaseId: string,
+    query?: ClientArtifactQuery,
+  ): Promise<ClientReleaseArtifactPage>;
+  /** Mint a short-lived admin download grant and resolve the signed URL. */
+  createDownloadGrant(command: ClientDownloadGrantCommand): Promise<ClientDownloadGrant>;
 }
 
 export type EnterpriseAdminClientDownloadsServiceErrorCode =
@@ -155,12 +309,27 @@ type MarketReleasesListParams = NonNullable<
 type MarketChannelsListParams = NonNullable<
   Parameters<SdkworkBackendClient['market']['appstore']['marketChannels']['list']>[0]
 >;
+type ClientReleasesListParams = NonNullable<
+  Parameters<SdkworkBackendClient['releases']['appstore']['releases']['list']>[0]
+>;
+type ClientArtifactsListParams = NonNullable<
+  Parameters<SdkworkBackendClient['releases']['appstore']['releases']['artifacts']['list']>[1]
+>;
 type ReleasesRequestOptions = Parameters<
   SdkworkBackendClient['market']['appstore']['marketReleases']['list']
 >[1];
 type ChannelsRequestOptions = Parameters<
   SdkworkBackendClient['market']['appstore']['marketChannels']['list']
 >[1];
+type ClientReleasesRequestOptions = Parameters<
+  SdkworkBackendClient['releases']['appstore']['releases']['list']
+>[1];
+type ClientArtifactsRequestOptions = Parameters<
+  SdkworkBackendClient['releases']['appstore']['releases']['artifacts']['list']
+>[2];
+type DownloadGrantRequestOptions = Parameters<
+  SdkworkBackendClient['downloadGrants']['appstore']['downloadGrants']['create']
+>[2];
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 200;
@@ -207,6 +376,14 @@ function marketStatusOf(value: unknown): ClientReleaseMarketStatus {
     if (status !== undefined) return status;
   }
   throw new EnterpriseAdminClientDownloadsValidationError('The Appstore release market status is not supported.');
+}
+
+function releaseStatusOf(value: unknown): ClientReleaseStatus {
+  if (typeof value === 'string') {
+    const status = RELEASE_STATUS_BY_WIRE_VALUE[value.trim().toLowerCase()];
+    if (status !== undefined) return status;
+  }
+  throw new EnterpriseAdminClientDownloadsValidationError('The Appstore release status is not supported.');
 }
 
 function pageItemsOf(value: unknown): readonly unknown[] {
@@ -273,6 +450,76 @@ export function parseClientRelease(value: unknown): ClientRelease {
   };
 }
 
+/** Projects one generated storefront `Release` item into the console view type. */
+export function parseClientReleaseRecord(value: unknown): ClientReleaseRecord {
+  const record = recordOf(value, 'release');
+  return {
+    id: requiredText(record.id, 'id'),
+    releaseNo: requiredText(record.releaseNo, 'releaseNo'),
+    listingId: requiredText(record.listingId, 'listingId'),
+    channelId: requiredText(record.channelId, 'channelId'),
+    versionName: requiredText(record.versionName, 'versionName'),
+    versionCode: requiredText(record.versionCode, 'versionCode'),
+    buildNumber: optionalText(record.buildNumber),
+    releaseStatus: releaseStatusOf(record.releaseStatus),
+    minimumOsVersion: optionalText(record.minimumOsVersion),
+    submittedAt: optionalText(record.submittedAt),
+    approvedAt: optionalText(record.approvedAt),
+    publishedAt: optionalText(record.publishedAt),
+    retiredAt: optionalText(record.retiredAt),
+    createdAt: requiredText(record.createdAt, 'createdAt'),
+    updatedAt: requiredText(record.updatedAt, 'updatedAt'),
+  };
+}
+
+/** Projects one generated `ReleaseArtifact` item into the console view type. */
+export function parseReleaseArtifact(value: unknown): ClientReleaseArtifact {
+  const record = recordOf(value, 'release artifact');
+  return {
+    id: requiredText(record.id, 'id'),
+    artifactNo: requiredText(record.artifactNo, 'artifactNo'),
+    releaseId: requiredText(record.releaseId, 'releaseId'),
+    platform: requiredText(record.platform, 'platform'),
+    architecture: requiredText(record.architecture, 'architecture'),
+    packageFormat: requiredText(record.packageFormat, 'packageFormat'),
+    artifactStatus: requiredText(record.artifactStatus, 'artifactStatus'),
+    fileSizeBytes: requiredText(record.fileSizeBytes, 'fileSizeBytes'),
+    contentType: requiredText(record.contentType, 'contentType'),
+    checksumSha256: requiredText(record.checksumSha256, 'checksumSha256'),
+    minOsVersion: optionalText(record.minOsVersion),
+    createdAt: requiredText(record.createdAt, 'createdAt'),
+    updatedAt: requiredText(record.updatedAt, 'updatedAt'),
+  };
+}
+
+/** Projects the generated admin download grant (with server-issued URL). */
+export function parseDownloadGrant(value: unknown): ClientDownloadGrant {
+  const record = recordOf(value, 'download grant');
+  const delivery = recordOf(record.delivery, 'download grant delivery');
+  return {
+    id: requiredText(record.id, 'id'),
+    grantNo: requiredText(record.grantNo, 'grantNo'),
+    listingId: requiredText(record.listingId, 'listingId'),
+    releaseId: requiredText(record.releaseId, 'releaseId'),
+    artifactId: requiredText(record.artifactId, 'artifactId'),
+    grantStatus: requiredText(record.grantStatus, 'grantStatus'),
+    grantReason: requiredText(record.grantReason, 'grantReason'),
+    expiresAt: requiredText(record.expiresAt, 'expiresAt'),
+    consumedAt: optionalText(record.consumedAt),
+    downloadCount: optionalInteger(record.downloadCount) ?? 0,
+    maxDownloadCount: optionalInteger(record.maxDownloadCount) ?? 0,
+    delivery: {
+      downloadUrl: requiredText(delivery.downloadUrl, 'delivery.downloadUrl'),
+      downloadUrlExpiresAt: requiredText(delivery.downloadUrlExpiresAt, 'delivery.downloadUrlExpiresAt'),
+      platform: requiredText(delivery.platform, 'delivery.platform'),
+      architecture: requiredText(delivery.architecture, 'delivery.architecture'),
+      packageFormat: requiredText(delivery.packageFormat, 'delivery.packageFormat'),
+      fileSizeBytes: requiredText(delivery.fileSizeBytes, 'delivery.fileSizeBytes'),
+      checksumSha256: requiredText(delivery.checksumSha256, 'delivery.checksumSha256'),
+    },
+  };
+}
+
 /** Projects one generated `MarketChannel` item into the console channel view type. */
 export function parseClientChannel(value: unknown): ClientChannel {
   const record = recordOf(value, 'market channel');
@@ -313,6 +560,12 @@ function optionalCursor(value: string | null | undefined): string | undefined {
   return trimmed.length === 0 ? undefined : trimmed;
 }
 
+function requestOptionsFor<T extends { signal?: AbortSignal } | undefined>(
+  signal: AbortSignal | undefined,
+): T | undefined {
+  return signal === undefined ? undefined : ({ signal } as T);
+}
+
 function normalizeReleaseQuery(query: ClientReleaseQuery): {
   readonly listParams: MarketReleasesListParams;
   readonly requestOptions: ReleasesRequestOptions;
@@ -351,6 +604,64 @@ function normalizeChannelQuery(query: ClientChannelQuery): {
     },
     requestOptions: query.signal === undefined ? undefined : { signal: query.signal },
   };
+}
+
+function normalizeClientReleaseQuery(query: ClientReleaseRecordQuery): {
+  readonly listParams: ClientReleasesListParams;
+  readonly requestOptions: ClientReleasesRequestOptions;
+} {
+  const q = optionalFilter(query.q, 'q');
+  const platform = optionalFilter(query.platform, 'platform');
+  const channelId = optionalFilter(query.channelId, 'channelId');
+  const listingId = optionalFilter(query.listingId, 'listingId');
+  const cursor = optionalCursor(query.cursor);
+  const pageSize = normalizePageSize(query.pageSize);
+  const requestedStatus = query.status;
+  let status: ClientReleaseStatus | undefined;
+  if (requestedStatus !== undefined && requestedStatus !== 'all') {
+    status = releaseStatusOf(requestedStatus);
+  }
+  return {
+    listParams: {
+      pageSize,
+      ...(q === undefined ? {} : { q }),
+      ...(status === undefined ? {} : { status }),
+      ...(platform === undefined ? {} : { platform }),
+      ...(channelId === undefined ? {} : { channelId }),
+      ...(listingId === undefined ? {} : { listingId }),
+      ...(cursor === undefined ? {} : { cursor }),
+    },
+    requestOptions: query.signal === undefined ? undefined : { signal: query.signal },
+  };
+}
+
+function normalizeArtifactQuery(query: ClientArtifactQuery): {
+  readonly listParams: ClientArtifactsListParams;
+  readonly requestOptions: ClientArtifactsRequestOptions;
+} {
+  const cursor = optionalCursor(query.cursor);
+  const pageSize = normalizePageSize(query.pageSize);
+  return {
+    listParams: {
+      pageSize,
+      ...(cursor === undefined ? {} : { cursor }),
+    },
+    requestOptions: query.signal === undefined ? undefined : { signal: query.signal },
+  };
+}
+
+function normalizeArtifactId(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    throw new EnterpriseAdminClientDownloadsValidationError('The artifactId cannot be empty.');
+  }
+  return trimmed;
+}
+
+function normalizeIdempotencyKey(value: string | undefined): string {
+  const trimmed = value?.trim();
+  if (trimmed !== undefined && trimmed.length > 0) return trimmed;
+  return globalThis.crypto.randomUUID();
 }
 
 function errorProperty(reason: unknown, key: string): unknown {
@@ -398,7 +709,7 @@ function toServiceError(
       reason,
     );
   }
-  if (sdkCode === 'CONFLICT' || httpStatus === 409) {
+  if (sdkCode === 'CONFLICT' || httpStatus === 409 || httpStatus === 422) {
     return new EnterpriseAdminClientDownloadsServiceError(
       'CONFLICT',
       'The Appstore record state changed.',
@@ -437,11 +748,13 @@ async function request<T>(operation: () => Promise<T>): Promise<T> {
 /**
  * Builds the client-downloads service from the generated Appstore backend client slices.
  *
- * Only the two published read operations exist on the backend admin API:
- * `appstore.marketReleases.list` and `appstore.marketChannels.list`. The page needs
- * release artifact reads and download URL resolution, which the backend admin API does
- * not publish; this service therefore never exposes `retrieveRelease`, `listArtifacts`,
- * or `resolveDownloadUrl` and never infers an artifact URL or checksum.
+ * Reads: `appstore.marketReleases.list` / `appstore.marketChannels.list` (market
+ * distribution projections) and `appstore.releases.list` / `.retrieve` /
+ * `.artifacts.list` (storefront release inventory, including artifacts).
+ *
+ * Download: `appstore.downloadGrants.create` mints a short-lived, single-use
+ * grant and returns the owning module's signed installer URL. This service never
+ * constructs a URL, checksum, or size itself.
  */
 export function createEnterpriseAdminClientDownloadsService(
   apis: EnterpriseAdminClientDownloadsApis,
@@ -467,6 +780,50 @@ export function createEnterpriseAdminClientDownloadsService(
           items: mapped.items.map(parseClientChannel),
           pageInfo: mapPageInfo(mapped.pageInfo, normalizePageSize(query.pageSize)),
         };
+      });
+    },
+    async listClientReleases(query = {}) {
+      return request(async () => {
+        const { listParams, requestOptions } = normalizeClientReleaseQuery(query);
+        const page = await apis.clientReleases.list(listParams, requestOptions);
+        const mapped = pageRecordOf(page);
+        return {
+          items: mapped.items.map(parseClientReleaseRecord),
+          pageInfo: mapPageInfo(mapped.pageInfo, normalizePageSize(query.pageSize)),
+        };
+      });
+    },
+    async retrieveClientRelease(releaseId, signal) {
+      return request(async () => {
+        const id = commandText(releaseId, 'releaseId');
+        const options = requestOptionsFor<ClientReleasesRequestOptions>(signal);
+        const item = await apis.clientReleases.retrieve(id, options);
+        return parseClientReleaseRecord(item);
+      });
+    },
+    async listReleaseArtifacts(releaseId, query = {}) {
+      return request(async () => {
+        const id = commandText(releaseId, 'releaseId');
+        const { listParams, requestOptions } = normalizeArtifactQuery(query);
+        const page = await apis.clientReleases.artifacts.list(id, listParams, requestOptions);
+        const mapped = pageRecordOf(page);
+        return {
+          items: mapped.items.map(parseReleaseArtifact),
+          pageInfo: mapPageInfo(mapped.pageInfo, normalizePageSize(query.pageSize)),
+        };
+      });
+    },
+    async createDownloadGrant(command) {
+      return request(async () => {
+        const artifactId = normalizeArtifactId(command.artifactId);
+        const idempotencyKey = normalizeIdempotencyKey(command.idempotencyKey);
+        const options = requestOptionsFor<DownloadGrantRequestOptions>(command.signal);
+        const grant = await apis.downloadGrants.create(
+          { artifactId },
+          { idempotencyKey },
+          options,
+        );
+        return parseDownloadGrant(grant);
       });
     },
   };

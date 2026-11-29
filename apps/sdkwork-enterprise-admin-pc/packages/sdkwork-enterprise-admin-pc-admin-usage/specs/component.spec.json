@@ -100,6 +100,11 @@
         "provider": "@sdkwork/agents-backend-sdk"
       },
       {
+        "name": "iam-backend-sdk",
+        "export": "@sdkwork/iam-backend-sdk",
+        "provider": "@sdkwork/iam-backend-sdk"
+      },
+      {
         "name": "enterprise-admin-pc-core",
         "export": "@sdkwork/enterprise-admin-pc-core",
         "provider": "@sdkwork/enterprise-admin-pc-core"
@@ -116,15 +121,23 @@
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/agents-backend-sdk",
         "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-iam-backend-sdk",
+        "permissionModuleId": "iam",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/iam-backend-sdk",
+        "architecture": "pc"
       }
     ],
     "events": [],
     "configKeys": ["package.json#sdkwork"]
   },
   "integration": {
-    "authority": "The sdkwork-agents backend API and generated backend SDK remain authoritative for usage facts.",
-    "dependencyPolicy": "Inject the extended usage namespace (agents.usage.summary.retrieve / agents.usage.records.list) at the composition boundary as a structural EnterpriseAdminUsageApis port; this package owns console projection, bounded client-side aggregation, and the usage pages.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, generated transport imports, app-surface SDK imports, mock services, or local business persistence are allowed. Grouped totals use backend groups when present and a bounded client aggregation (max 5 pages of 100 records) otherwise; truncation is surfaced, never hidden."
+    "authority": "The sdkwork-agents backend API/generated SDK remain authoritative for usage facts, and the sdkwork-iam backend API/generated SDK remain authoritative for organization roster and departments.",
+    "dependencyPolicy": "Inject the agents usage namespace and the optional IAM roster/departments directory at the composition boundary as structural ports; this package owns console projection, bounded client-side aggregation, department attribution composed from the two owning-module APIs, and the usage pages.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, generated transport imports, app-surface SDK imports, mock services, or local business persistence are allowed. Grouped totals use backend groups when present; department grouping is composed from agents usage records plus the IAM member/department directory with an honest unattributed bucket, and a bounded client aggregation (max 5 pages of 100 records) whose truncation is surfaced, never hidden."
   },
   "verification": {
     "commands": [

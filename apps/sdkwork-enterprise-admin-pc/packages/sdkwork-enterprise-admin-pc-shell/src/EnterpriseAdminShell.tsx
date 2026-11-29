@@ -167,8 +167,8 @@ export function EnterpriseAdminShell({
               }}
               aria-label={messages.language}
             >
-              <option value="zh-CN">简体中文</option>
-              <option value="en-US">English</option>
+              <option value="zh-CN">{messages.languageZhCn}</option>
+              <option value="en-US">{messages.languageEnglish}</option>
             </select>
           </label>
           <span className="ea-session-badge">{sessionLabel}</span>

@@ -1,4 +1,5 @@
 import type { Int64String, PageInfo } from '@sdkwork/agents-backend-sdk';
+import type { SdkworkBackendClient as IamBackendClient } from '@sdkwork/iam-backend-sdk';
 
 /**
  * Structural contract for the sdkwork-agents usage operations.
@@ -102,12 +103,55 @@ export interface AgentUsageRecordPage {
   readonly total?: Int64String | number;
 }
 
-/** Injected usage API port; the generated `client.ai.agents.usage` namespace satisfies this shape. */
+/**
+ * Structural slices of the generated sdkwork-iam backend client used to compose department usage.
+ *
+ * The organization roster is the owning module's durable member→department assignment, and the
+ * department list supplies the human-readable department names. Both are read through the regular
+ * generated SDK operations: this package never joins the two modules on the backend and never
+ * invents assignments.
+ */
+export interface EnterpriseAdminUsageDirectoryApis {
+  readonly members: Pick<IamBackendClient['iam']['organizationMemberships']['roster'], 'list'>;
+  readonly departments: Pick<IamBackendClient['iam']['departments'], 'list'>;
+}
+
+/**
+ * Injected usage API port; the generated `client.ai.agents.usage` namespace satisfies `usage`.
+ *
+ * `directory` is optional: when the composition root can inject the organization directory, the
+ * `department` dimension is composed in the console from usage records plus IAM assignments. When
+ * it is absent (or no organization context is supplied), the service keeps the honest backend
+ * `unattributed` grouping instead of fabricating attribution.
+ */
 export interface EnterpriseAdminUsageApis {
   readonly usage: {
     readonly summary: (params: UsageQuery) => Promise<AgentUsageSummary>;
     readonly records: (params: UsageRecordQuery) => Promise<AgentUsageRecordPage>;
   };
+  readonly directory?: EnterpriseAdminUsageDirectoryApis;
+}
+
+/**
+ * Composition options. `organizationId` scopes the IAM roster and department reads; it is supplied
+ * by the composition root from the canonical session. A blank (or `"0"`) organization context keeps
+ * the honest fallback instead of reading the directory.
+ */
+export interface EnterpriseAdminUsageServiceOptions {
+  readonly organizationId: string;
+}
+
+/** One roster member as resolved from the IAM directory. */
+export interface UsageDirectoryMember {
+  readonly userId: string;
+  readonly displayName: string | null;
+  readonly departmentIds: readonly string[];
+}
+
+/** In-memory member/department resolution built from the IAM directory for this service lifetime. */
+export interface UsageDirectory {
+  readonly members: ReadonlyMap<string, UsageDirectoryMember>;
+  readonly departments: ReadonlyMap<string, string>;
 }
 
 export interface UsageTokenCounts {
@@ -159,18 +203,41 @@ export interface UsageGroupedRow {
   readonly share: number;
 }
 
+/**
+ * Where a grouped dimension result came from.
+ *
+ * - `server`: the backend usage summary returned grouped totals.
+ * - `client`: this package aggregated a bounded usage record window using the record's own fields.
+ * - `client-directory`: the `department` dimension was composed in the console by mapping usage
+ *   records through the sdkwork-iam organization roster and department list.
+ */
+export type UsageDimensionAggregation = 'server' | 'client' | 'client-directory';
+
+/**
+ * Whether the IAM organization directory participated in a `department` result.
+ *
+ * `composed` means real IAM member→department assignments were applied. `unavailable` means the
+ * console had no usable directory slice/context and fell back to the backend's own grouping, which
+ * currently reports one honest `unattributed` bucket.
+ */
+export type UsageDirectoryStatus = 'composed' | 'unavailable';
+
 export interface UsageDimensionResult {
   readonly dimension: UsageDimension;
   readonly items: readonly UsageGroupedRow[];
   readonly totalTurns: number;
   readonly totalTokens: number;
-  /**
-   * `server` when the backend summary returned grouped totals; `client` when the response carried
-   * no grouped totals and this package aggregated a bounded record window itself.
-   */
-  readonly aggregation: 'server' | 'client';
+  readonly aggregation: UsageDimensionAggregation;
   /** True when the bounded client aggregation stopped before the record window was exhausted. */
   readonly truncated: boolean;
+  /** Present for the `department` dimension: whether the IAM directory was applied. */
+  readonly directory?: UsageDirectoryStatus;
+  /**
+   * Number of usage records aggregated into this result. Omitted for server grouped totals; set for
+   * bounded client aggregation and for the composed department dimension so pages can state the
+   * aggregation window honestly.
+   */
+  readonly recordCount?: number;
 }
 
 export interface UsageDailyPoint {
@@ -211,6 +278,16 @@ export const USAGE_RECORD_PAGE_SIZE = 20;
 export const USAGE_AGGREGATION_PAGE_SIZE = 100;
 export const USAGE_AGGREGATION_MAX_PAGES = 5;
 export const USAGE_LEADERBOARD_LIMIT = 5;
+/**
+ * Bound for the IAM directory resolution: at most 50 pages of 200 roster entries/departments. The
+ * directory is resolved once per service lifetime and held in memory only; exceeding the bound is
+ * surfaced as a service error instead of silently dropping members and misattributing their usage.
+ */
+export const USAGE_DIRECTORY_PAGE_SIZE = 200;
+export const USAGE_DIRECTORY_MAX_PAGES = 50;
+
+/** Reserved bucket key for usage that no owning module attributes to a department/member/app. */
+const UNATTRIBUTED_KEY = 'unattributed';
 
 const MAX_PAGE_SIZE = 200;
 
@@ -547,6 +624,7 @@ function aggregateRecords(
     totalTokens: rows.reduce((sum, row) => sum + row.tokens.total, 0),
     aggregation: 'client',
     truncated,
+    recordCount: records.length,
   };
 }
 
@@ -664,6 +742,185 @@ async function fetchRecordWindow(
   return { items, truncated };
 }
 
+interface UsageDirectoryPageInfo {
+  readonly totalPages?: number;
+  readonly totalItems?: string | number;
+  readonly hasMore?: boolean;
+}
+
+interface UsageDirectoryPage {
+  readonly items: readonly Readonly<Record<string, unknown>>[];
+  readonly pageInfo?: UsageDirectoryPageInfo;
+}
+
+type UsageDirectoryPageFetcher = (params: {
+  readonly organizationId: string;
+  readonly page: number;
+  readonly pageSize: number;
+}) => Promise<UsageDirectoryPage>;
+
+function directoryTotalItems(value: string | number | undefined): number | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  if (typeof value === 'string' && /^[0-9]+$/u.test(value.trim())) {
+    const parsed = Number(value.trim());
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+/**
+ * Reads one bounded IAM directory listing (roster or departments) page by page.
+ *
+ * Pagination follows the generated `SdkWorkPageData` envelope: `pageInfo.totalPages`/`totalItems`
+ * when present, otherwise `pageInfo.hasMore === false`/an empty page ends the scan. Hitting
+ * `USAGE_DIRECTORY_MAX_PAGES` is an explicit failure rather than a silent partial directory, so
+ * members are never dropped and misattributed to the unattributed bucket.
+ */
+async function readUsageDirectoryPages(
+  fetcher: UsageDirectoryPageFetcher,
+  organizationId: string,
+): Promise<readonly Readonly<Record<string, unknown>>[]> {
+  const items: Readonly<Record<string, unknown>>[] = [];
+  for (let page = 1; page <= USAGE_DIRECTORY_MAX_PAGES; page += 1) {
+    const result = await fetcher({ organizationId, page, pageSize: USAGE_DIRECTORY_PAGE_SIZE });
+    items.push(...result.items);
+    const totalPages = result.pageInfo?.totalPages;
+    if (typeof totalPages === 'number' && Number.isSafeInteger(totalPages) && totalPages >= 0) {
+      if (page >= totalPages) return items;
+      continue;
+    }
+    const totalItems = directoryTotalItems(result.pageInfo?.totalItems);
+    if (totalItems !== null && items.length >= totalItems) return items;
+    if (result.pageInfo?.hasMore === false || result.items.length === 0) return items;
+  }
+  throw new EnterpriseAdminUsageServiceError(
+    'SERVER_FAILED',
+    `The organization directory exceeds the bounded load limit of ${USAGE_DIRECTORY_MAX_PAGES} pages of ${USAGE_DIRECTORY_PAGE_SIZE} entries. Narrow the usage window or organization and retry.`,
+    undefined,
+  );
+}
+
+function directoryText(entry: Readonly<Record<string, unknown>>, key: string): string | null {
+  return optionalText(entry[key]);
+}
+
+/** Reads the member's IAM department assignments from either roster projection shape. */
+function readDirectoryDepartmentIds(entry: Readonly<Record<string, unknown>>): readonly string[] {
+  const departmentIds = new Set<string>();
+  const assignments = entry.departments;
+  if (Array.isArray(assignments)) {
+    for (const assignment of assignments) {
+      if (!isRecord(assignment)) continue;
+      const id = optionalText(assignment.departmentId) ?? optionalText(assignment.id);
+      if (id !== null) departmentIds.add(id);
+    }
+  }
+  const ids = entry.departmentIds;
+  if (Array.isArray(ids)) {
+    for (const candidate of ids) {
+      const id = optionalText(candidate);
+      if (id !== null) departmentIds.add(id);
+    }
+  }
+  return [...departmentIds];
+}
+
+/**
+ * Builds the in-memory directory from the IAM roster and department pages. Rows without a real
+ * member or department identifier are skipped rather than guessed: the composed department rows
+ * only ever contain identifiers the owning module reported.
+ */
+function buildUsageDirectory(
+  memberEntries: readonly Readonly<Record<string, unknown>>[],
+  departmentEntries: readonly Readonly<Record<string, unknown>>[],
+): UsageDirectory {
+  const departments = new Map<string, string>();
+  for (const entry of departmentEntries) {
+    const id = directoryText(entry, 'departmentId') ?? directoryText(entry, 'id');
+    if (id === null) continue;
+    departments.set(id, directoryText(entry, 'name') ?? id);
+  }
+  const members = new Map<string, UsageDirectoryMember>();
+  for (const entry of memberEntries) {
+    const userId = directoryText(entry, 'userId') ?? directoryText(entry, 'id');
+    if (userId === null) continue;
+    members.set(userId, {
+      userId,
+      displayName: directoryText(entry, 'displayName')
+        ?? directoryText(entry, 'name')
+        ?? directoryText(entry, 'username'),
+      departmentIds: readDirectoryDepartmentIds(entry),
+    });
+  }
+  return { members, departments };
+}
+
+async function readUsageDirectory(
+  apis: EnterpriseAdminUsageDirectoryApis,
+  organizationId: string,
+): Promise<UsageDirectory> {
+  const [memberEntries, departmentEntries] = await Promise.all([
+    readUsageDirectoryPages((params) => apis.members.list(params), organizationId),
+    readUsageDirectoryPages((params) => apis.departments.list(params), organizationId),
+  ]);
+  return buildUsageDirectory(memberEntries, departmentEntries);
+}
+
+/**
+ * Composes the `department` dimension by mapping each usage record's member through the IAM
+ * organization roster to the departments that member is assigned to.
+ *
+ * Semantics:
+ * - A member assigned to several departments counts the full record in each of those departments, so
+ *   the summed row totals may exceed the fetched record window total. `share` is normalized against
+ *   the summed rows so shares still add up to 1.
+ * - A record with no member, a member unknown to the organization directory, or a member with no
+ *   department assignment is counted once in the single `unattributed` bucket.
+ * - Departments without usage do not appear; no zero rows are fabricated.
+ * - When a `departmentId` filter is supplied it is applied locally through the directory mapping
+ *   (records that do not map to it are excluded) instead of being forwarded to the backend, whose
+ *   usage facts currently carry no department attribution.
+ */
+function aggregateDepartmentRecords(
+  directory: UsageDirectory,
+  records: readonly UsageRecord[],
+  truncated: boolean,
+  departmentId: string | undefined,
+): UsageDimensionResult {
+  const buckets = new Map<string, GroupBucket>();
+  for (const record of records) {
+    const mapped = record.userId === null
+      ? []
+      : directory.members.get(record.userId)?.departmentIds ?? [];
+    const departmentIds = departmentId === undefined ? mapped : mapped.filter((id) => id === departmentId);
+    if (departmentIds.length === 0) {
+      if (departmentId !== undefined) continue;
+      const bucket = buckets.get(UNATTRIBUTED_KEY) ?? createBucket(UNATTRIBUTED_KEY, null);
+      addToBucket(bucket, record);
+      buckets.set(UNATTRIBUTED_KEY, bucket);
+      continue;
+    }
+    for (const id of departmentIds) {
+      const bucket = buckets.get(id) ?? createBucket(id, directory.departments.get(id) ?? id);
+      addToBucket(bucket, record);
+      buckets.set(id, bucket);
+    }
+  }
+  const rows = withShares('department', bucketRows(buckets));
+  return {
+    dimension: 'department',
+    items: rows,
+    totalTurns: rows.reduce((sum, row) => sum + row.turns, 0),
+    totalTokens: rows.reduce((sum, row) => sum + row.tokens.total, 0),
+    aggregation: 'client-directory',
+    truncated,
+    directory: 'composed',
+    recordCount: records.length,
+  };
+}
+
 function dayKey(record: UsageRecord): string {
   const parsed = new Date(record.occurredAt);
   return Number.isNaN(parsed.getTime())
@@ -736,7 +993,39 @@ function buildLeaderboard(
     .slice(0, USAGE_LEADERBOARD_LIMIT);
 }
 
-export function createEnterpriseAdminUsageService(apis: EnterpriseAdminUsageApis): EnterpriseAdminUsageService {
+export function createEnterpriseAdminUsageService(
+  apis: EnterpriseAdminUsageApis,
+  options?: EnterpriseAdminUsageServiceOptions,
+): EnterpriseAdminUsageService {
+  const selectedOrganizationId = options?.organizationId.trim() ?? '';
+  const directoryApis = apis.directory;
+  const directoryComposed = directoryApis !== undefined
+    && selectedOrganizationId.length > 0
+    && selectedOrganizationId !== '0';
+  let directoryPromise: Promise<UsageDirectory> | null = null;
+
+  /** Resolves the IAM directory once per service lifetime; failures are not cached, so a retry re-reads. */
+  const loadDirectory = async (): Promise<UsageDirectory> => {
+    if (directoryApis === undefined || !directoryComposed) {
+      throw new EnterpriseAdminUsageServiceError(
+        'SERVER_FAILED',
+        'The IAM organization directory is not available, so department usage cannot be composed in the console.',
+        undefined,
+      );
+    }
+    if (directoryPromise === null) {
+      directoryPromise = readUsageDirectory(directoryApis, selectedOrganizationId).catch((reason: unknown) => {
+        directoryPromise = null;
+        throw toUsageServiceError(reason);
+      });
+    }
+    return directoryPromise;
+  };
+
+  const departmentFallback = (result: UsageDimensionResult): UsageDimensionResult => (
+    result.dimension === 'department' ? { ...result, directory: 'unavailable' } : result
+  );
+
   return {
     async retrieveSummary(query) {
       return requestUsage(async () => {
@@ -755,34 +1044,40 @@ export function createEnterpriseAdminUsageService(apis: EnterpriseAdminUsageApis
     async listUsageByDimension(dimension, query) {
       return requestUsage(async () => {
         const filters = toSummaryParams(query);
+        if (dimension === 'department' && directoryComposed) {
+          const { departmentId, ...recordFilters } = filters;
+          const directory = await loadDirectory();
+          const window = await fetchRecordWindow(apis, recordFilters);
+          return aggregateDepartmentRecords(directory, window.items, window.truncated, departmentId);
+        }
         const raw = await apis.usage.summary({ ...filters, groupBy: dimension });
         const summary = parseUsageSummary(raw);
         const groups = raw.groups;
         if (Array.isArray(groups)) {
           if (groups.length === 0 && summary.turns === 0) {
-            return {
+            return departmentFallback({
               dimension,
               items: [],
               totalTurns: 0,
               totalTokens: 0,
               aggregation: 'server' as const,
               truncated: false,
-            };
+            });
           }
           if (groups.length > 0) {
             const rows = withShares(dimension, dimensionRowsFromGroups(groups));
-            return {
+            return departmentFallback({
               dimension,
               items: rows,
               totalTurns: rows.reduce((sum, row) => sum + row.turns, 0),
               totalTokens: rows.reduce((sum, row) => sum + row.tokens.total, 0),
               aggregation: 'server' as const,
               truncated: false,
-            };
+            });
           }
         }
         const window = await fetchRecordWindow(apis, filters);
-        return aggregateRecords(dimension, window.items, window.truncated);
+        return departmentFallback(aggregateRecords(dimension, window.items, window.truncated));
       });
     },
 

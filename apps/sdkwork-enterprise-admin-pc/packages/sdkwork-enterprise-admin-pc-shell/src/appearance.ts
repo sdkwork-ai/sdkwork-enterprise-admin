@@ -14,7 +14,6 @@ export interface ConsoleAppearance {
 
 export interface ConsoleThemePreset {
   readonly id: string;
-  readonly label: string;
   readonly color: string;
 }
 
@@ -32,13 +31,18 @@ export const DEFAULT_CONSOLE_APPEARANCE: ConsoleAppearance = {
   imageUrl: '',
 };
 
+/**
+ * Theme presets carry stable ids and colors only. The console resolves their
+ * user-facing names from `src/i18n/<locale>/enterprise/appearance/page.ts`
+ * (`techBlue`, `indigo`, ...), so this module stays locale-neutral.
+ */
 export const CONSOLE_THEME_PRESETS: readonly ConsoleThemePreset[] = [
-  { id: 'tech-blue', label: '科技蓝', color: '#1677ff' },
-  { id: 'indigo', label: '靛青', color: '#4f46e5' },
-  { id: 'cyan', label: '青碧', color: '#0891b2' },
-  { id: 'emerald', label: '翡翠', color: '#059669' },
-  { id: 'amber', label: '琥珀', color: '#d97706' },
-  { id: 'rose', label: '玫红', color: '#e11d48' },
+  { id: 'tech-blue', color: '#1677ff' },
+  { id: 'indigo', color: '#4f46e5' },
+  { id: 'cyan', color: '#0891b2' },
+  { id: 'emerald', color: '#059669' },
+  { id: 'amber', color: '#d97706' },
+  { id: 'rose', color: '#e11d48' },
 ];
 
 interface ConsoleAppearanceStorage {

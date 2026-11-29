@@ -9,6 +9,8 @@ import {
   EnterpriseAdminUsageValidationError,
   USAGE_AGGREGATION_MAX_PAGES,
   USAGE_AGGREGATION_PAGE_SIZE,
+  USAGE_DIRECTORY_MAX_PAGES,
+  USAGE_DIRECTORY_PAGE_SIZE,
 } from '../src/services/enterpriseAdminUsageService.ts';
 
 const SOURCE_ROOT = new URL('../src/', import.meta.url);
@@ -74,6 +76,45 @@ function createRecords(count, overrides = {}) {
     turnId: `turn-${overrides.turnPrefix ?? 'x'}-${index}`,
     ...overrides,
   }));
+}
+
+function createRosterEntry(userId, departmentIds, displayName) {
+  return {
+    userId,
+    ...(displayName === undefined ? {} : { displayName }),
+    departments: departmentIds.map((departmentId) => ({ departmentId })),
+  };
+}
+
+function createDepartmentEntry(departmentId, name) {
+  return { departmentId, name };
+}
+
+function createDirectoryApis(handlers = {}) {
+  const calls = [];
+  const api = {
+    members: {
+      async list(params) {
+        calls.push(['directory.members.list', params]);
+        return handlers.members
+          ? handlers.members(params)
+          : createPage([], { mode: 'offset', page: 1, pageSize: params.pageSize, totalItems: '0' });
+      },
+    },
+    departments: {
+      async list(params) {
+        calls.push(['directory.departments.list', params]);
+        return handlers.departments
+          ? handlers.departments(params)
+          : createPage([], { mode: 'offset', page: 1, pageSize: params.pageSize, totalItems: '0' });
+      },
+    },
+  };
+  return { apis: api, calls };
+}
+
+function callCount(calls, operation) {
+  return calls.filter(([name]) => name === operation).length;
 }
 
 test('retrieveSummary maps int64 strings, derives the token total, and forwards trimmed filters', async () => {
@@ -285,6 +326,247 @@ test('listUsageByDimension returns empty rows when the backend reports no usage'
   assert.equal(result.totalTurns, 0);
   assert.equal(result.totalTokens, 0);
   assert.deepEqual(calls.map(([operation]) => operation), ['usage.summary']);
+});
+
+test('listUsageByDimension composes department rows from usage records and the IAM roster', async () => {
+  const directory = createDirectoryApis({
+    members: async () => createPage(
+      [
+        createRosterEntry('user-1', ['dept-1', 'dept-2'], 'Alice'),
+        { userId: 'user-2', displayName: 'Bob', departmentIds: ['dept-1'] },
+      ],
+      { mode: 'offset', page: 1, pageSize: USAGE_DIRECTORY_PAGE_SIZE, totalItems: '2' },
+    ),
+    departments: async () => createPage(
+      [
+        createDepartmentEntry('dept-1', 'Product'),
+        createDepartmentEntry('dept-2', 'Engineering'),
+        createDepartmentEntry('dept-3', 'Sales'),
+      ],
+      { mode: 'offset', page: 1, pageSize: USAGE_DIRECTORY_PAGE_SIZE, totalItems: '3' },
+    ),
+  });
+  const { apis, calls } = createUsageApis({
+    summary: async () => createSummaryRecord({ groups: undefined }),
+    records: async () => createPage(
+      [
+        createRecord({ turnId: 'turn-1', userId: 'user-1', ownerUserId: undefined, departmentId: undefined, departmentName: undefined, inputTokens: '10', outputTokens: '5', cachedTokens: '2' }),
+        createRecord({ turnId: 'turn-2', userId: 'user-2', ownerUserId: undefined, departmentId: undefined, departmentName: undefined, inputTokens: '20', outputTokens: '10', cachedTokens: undefined }),
+        createRecord({ turnId: 'turn-3', userId: undefined, ownerUserId: undefined, departmentId: undefined, departmentName: undefined }),
+        createRecord({ turnId: 'turn-4', userId: 'user-removed', ownerUserId: undefined, departmentId: undefined, departmentName: undefined }),
+      ],
+      { mode: 'offset', page: 1, pageSize: USAGE_AGGREGATION_PAGE_SIZE, totalItems: '4' },
+    ),
+  });
+  const service = createEnterpriseAdminUsageService(
+    { ...apis, directory: directory.apis },
+    { organizationId: 'org-1' },
+  );
+
+  const result = await service.listUsageByDimension('department', {});
+
+  assert.equal(result.aggregation, 'client-directory');
+  assert.equal(result.directory, 'composed');
+  assert.equal(result.recordCount, 4);
+  assert.equal(result.truncated, false);
+  assert.deepEqual(result.items.map((row) => [row.key, row.label, row.turns, row.tokens.total]), [
+    ['dept-1', 'Product', 2, 45],
+    ['unattributed', null, 2, 30],
+    ['dept-2', 'Engineering', 1, 15],
+  ]);
+  // A member in two departments is counted in each: summed rows exceed the 75-token record window.
+  assert.equal(result.totalTokens, 90);
+  assert.equal(result.totalTurns, 5);
+  assert.ok(result.items.every((row) => row.key !== 'dept-3'), 'departments without usage must not be fabricated');
+  assert.deepEqual(calls.map(([operation]) => operation), ['usage.records']);
+});
+
+test('listUsageByDimension pages the IAM directory and caches it for the service lifetime', async () => {
+  const directory = createDirectoryApis({
+    members: async (params) => createPage(
+      params.page === 1
+        ? [createRosterEntry('user-1', ['dept-1'], 'Alice')]
+        : [createRosterEntry('user-2', ['dept-2'], 'Bob')],
+      { mode: 'offset', page: params.page, pageSize: params.pageSize, totalPages: 2 },
+    ),
+    departments: async () => createPage(
+      [createDepartmentEntry('dept-1', 'Product'), createDepartmentEntry('dept-2', 'Engineering')],
+      { mode: 'offset', page: 1, pageSize: USAGE_DIRECTORY_PAGE_SIZE, totalPages: 1 },
+    ),
+  });
+  const { apis } = createUsageApis({
+    records: async () => createPage(
+      [createRecord({ turnId: 'turn-1', userId: 'user-1' }), createRecord({ turnId: 'turn-2', userId: 'user-2' })],
+      { mode: 'offset', page: 1, pageSize: USAGE_AGGREGATION_PAGE_SIZE, totalItems: '2' },
+    ),
+  });
+  const service = createEnterpriseAdminUsageService(
+    { ...apis, directory: directory.apis },
+    { organizationId: 'org-1' },
+  );
+
+  const first = await service.listUsageByDimension('department', {});
+  const second = await service.listUsageByDimension('department', {});
+
+  assert.equal(callCount(directory.calls, 'directory.members.list'), 2);
+  assert.equal(callCount(directory.calls, 'directory.departments.list'), 1);
+  assert.deepEqual(first.items.map((row) => row.label).sort(), ['Engineering', 'Product']);
+  assert.deepEqual(second.items.map((row) => row.label).sort(), ['Engineering', 'Product']);
+});
+
+test('listUsageByDimension fails honestly when the IAM directory exceeds the bounded page limit', async () => {
+  const directory = createDirectoryApis({
+    members: async (params) => createPage(
+      [createRosterEntry(`user-${params.page}`, ['dept-1'])],
+      { mode: 'offset', page: params.page, pageSize: params.pageSize, hasMore: true },
+    ),
+    departments: async () => createPage(
+      [createDepartmentEntry('dept-1', 'Product')],
+      { mode: 'offset', page: 1, pageSize: USAGE_DIRECTORY_PAGE_SIZE, totalPages: 1 },
+    ),
+  });
+  const { apis, calls } = createUsageApis();
+  const service = createEnterpriseAdminUsageService(
+    { ...apis, directory: directory.apis },
+    { organizationId: 'org-1' },
+  );
+
+  await assert.rejects(service.listUsageByDimension('department', {}), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminUsageServiceError);
+    assert.equal(reason.code, 'SERVER_FAILED');
+    assert.match(reason.message, /bounded load limit/u);
+    return true;
+  });
+  assert.equal(callCount(directory.calls, 'directory.members.list'), USAGE_DIRECTORY_MAX_PAGES);
+  assert.equal(calls.length, 0);
+});
+
+test('listUsageByDimension keeps the honest backend grouping when no directory is injected', async () => {
+  const groups = [
+    { key: 'unattributed', label: 'Unattributed', turnCount: '4', inputTokens: '40', outputTokens: '20' },
+  ];
+  const { apis, calls } = createUsageApis({
+    summary: async () => createSummaryRecord({ groups }),
+  });
+  const service = createEnterpriseAdminUsageService(apis);
+
+  const result = await service.listUsageByDimension('department', {});
+
+  assert.equal(result.aggregation, 'server');
+  assert.equal(result.directory, 'unavailable');
+  assert.deepEqual(result.items.map((row) => [row.key, row.label]), [['unattributed', 'Unattributed']]);
+  assert.deepEqual(calls.map(([operation]) => operation), ['usage.summary']);
+});
+
+test('listUsageByDimension ignores the directory when the organization context is blank', async () => {
+  const directory = createDirectoryApis();
+  const groups = [
+    { key: 'unattributed', label: 'Unattributed', turnCount: '2', inputTokens: '20', outputTokens: '10' },
+  ];
+  const { apis } = createUsageApis({
+    summary: async () => createSummaryRecord({ groups }),
+  });
+  const service = createEnterpriseAdminUsageService(
+    { ...apis, directory: directory.apis },
+    { organizationId: '  ' },
+  );
+
+  const result = await service.listUsageByDimension('department', {});
+
+  assert.equal(result.aggregation, 'server');
+  assert.equal(result.directory, 'unavailable');
+  assert.equal(directory.calls.length, 0);
+});
+
+test('listUsageByDimension propagates IAM directory failures through the typed error contract', async () => {
+  const reason = Object.assign(new Error('forbidden'), { httpStatus: 403 });
+  const directory = createDirectoryApis({
+    members: async () => { throw reason; },
+  });
+  const { apis, calls } = createUsageApis();
+  const service = createEnterpriseAdminUsageService(
+    { ...apis, directory: directory.apis },
+    { organizationId: 'org-1' },
+  );
+
+  await assert.rejects(service.listUsageByDimension('department', {}), (error) => {
+    assert.ok(error instanceof EnterpriseAdminUsageServiceError);
+    assert.equal(error.code, 'PERMISSION_DENIED');
+    assert.equal(error.cause, reason);
+    return true;
+  });
+  assert.equal(calls.length, 0);
+});
+
+test('listUsageByDimension applies the department filter through the directory mapping', async () => {
+  const directory = createDirectoryApis({
+    members: async () => createPage(
+      [
+        createRosterEntry('user-1', ['dept-1', 'dept-2'], 'Alice'),
+        createRosterEntry('user-2', ['dept-2'], 'Bob'),
+      ],
+      { mode: 'offset', page: 1, pageSize: USAGE_DIRECTORY_PAGE_SIZE, totalItems: '2' },
+    ),
+    departments: async () => createPage(
+      [createDepartmentEntry('dept-1', 'Product'), createDepartmentEntry('dept-2', 'Engineering')],
+      { mode: 'offset', page: 1, pageSize: USAGE_DIRECTORY_PAGE_SIZE, totalItems: '2' },
+    ),
+  });
+  const { apis, calls } = createUsageApis({
+    records: async () => createPage(
+      [
+        createRecord({ turnId: 'turn-1', userId: 'user-1', departmentId: undefined, departmentName: undefined }),
+        createRecord({ turnId: 'turn-2', userId: 'user-2', departmentId: undefined, departmentName: undefined }),
+        createRecord({ turnId: 'turn-3', userId: undefined, ownerUserId: undefined }),
+      ],
+      { mode: 'offset', page: 1, pageSize: USAGE_AGGREGATION_PAGE_SIZE, totalItems: '3' },
+    ),
+  });
+  const service = createEnterpriseAdminUsageService(
+    { ...apis, directory: directory.apis },
+    { organizationId: 'org-1' },
+  );
+
+  const result = await service.listUsageByDimension('department', { departmentId: 'dept-1' });
+
+  assert.deepEqual(result.items.map((row) => [row.key, row.turns, row.tokens.total]), [['dept-1', 1, 15]]);
+  const recordsCall = calls.find(([operation]) => operation === 'usage.records');
+  assert.equal(Object.hasOwn(recordsCall[1], 'departmentId'), false);
+});
+
+test('listUsageByDimension reports a truncated composed window instead of a complete total', async () => {
+  const directory = createDirectoryApis({
+    members: async () => createPage(
+      [createRosterEntry('user-1', ['dept-1'], 'Alice')],
+      { mode: 'offset', page: 1, pageSize: USAGE_DIRECTORY_PAGE_SIZE, totalItems: '1' },
+    ),
+    departments: async () => createPage(
+      [createDepartmentEntry('dept-1', 'Product')],
+      { mode: 'offset', page: 1, pageSize: USAGE_DIRECTORY_PAGE_SIZE, totalItems: '1' },
+    ),
+  });
+  let recordsCallCount = 0;
+  const { apis } = createUsageApis({
+    records: async () => {
+      recordsCallCount += 1;
+      return createPage(
+        createRecords(USAGE_AGGREGATION_PAGE_SIZE, { userId: 'user-1', inputTokens: '1', outputTokens: '1', cachedTokens: undefined }),
+        { mode: 'cursor', pageSize: USAGE_AGGREGATION_PAGE_SIZE, nextCursor: `cursor-${recordsCallCount + 1}` },
+      );
+    },
+  });
+  const service = createEnterpriseAdminUsageService(
+    { ...apis, directory: directory.apis },
+    { organizationId: 'org-1' },
+  );
+
+  const result = await service.listUsageByDimension('department', {});
+
+  assert.equal(recordsCallCount, USAGE_AGGREGATION_MAX_PAGES);
+  assert.equal(result.aggregation, 'client-directory');
+  assert.equal(result.truncated, true);
+  assert.equal(result.recordCount, USAGE_AGGREGATION_MAX_PAGES * USAGE_AGGREGATION_PAGE_SIZE);
+  assert.deepEqual(result.items.map((row) => [row.key, row.turns]), [['dept-1', 500]]);
 });
 
 test('buildAnalytics derives the daily series and top lists from the fetched record window', async () => {

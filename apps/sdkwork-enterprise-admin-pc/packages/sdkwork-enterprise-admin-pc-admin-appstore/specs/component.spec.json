@@ -109,10 +109,9 @@
     "configKeys": ["package.json#sdkwork"]
   },
   "integration": {
-    "authority": "The sdkwork-appstore backend API authority and generated @sdkwork/appstore-backend-sdk remain authoritative.",
-    "dependencyPolicy": "Inject the Appstore backend SDK at the composition boundary; this package owns console projection of market release projections and channel directory reads. No other SDK family is imported.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Market release and channel lists must keep the generated cursor pagination and server-side filters.",
-    "knownReadGap": "The Appstore backend admin API publishes no client release/artifact read operation and no download URL resolution. appstore.releases.retrieve, appstore.listings.releases.list, appstore.releases.artifacts.create and appstore.downloadGrants.* exist only in the Appstore app API. The page renders the real market release projections and an explicit localized unavailable state instead of fabricated downloads."
+    "authority": "The sdkwork-appstore backend API and generated backend SDK remain authoritative for release, artifact, market distribution, and download-grant data.",
+    "dependencyPolicy": "Inject the appstore backend client release, artifact, market release/channel, and download-grant slices at the composition boundary. Downloads use the server-issued short-lived grant; the console never constructs download URLs.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, generated transport imports, app-surface SDK imports, mock services, or local business persistence are allowed. Release, artifact, and market lists keep the generated cursor pagination and server-side filters."
   },
   "verification": {
     "commands": [

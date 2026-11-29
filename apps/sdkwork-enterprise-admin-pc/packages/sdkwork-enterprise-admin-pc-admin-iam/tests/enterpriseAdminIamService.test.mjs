@@ -294,7 +294,7 @@ test('binds organization member queries to the organization selected during logi
 
   await assert.rejects(
     service.listOrganizationMembers({ page: 1, pageSize: 8, keyword: '', status: 'all' }, 'iamorg-1'),
-    /当前登录组织之外/,
+    /outside the signed-in organization/,
   );
   assert.equal(calls.length, 1);
 });
@@ -304,7 +304,7 @@ test('fails closed when organization member queries have no selected organizatio
   const service = createEnterpriseAdminIamService(apis);
   await assert.rejects(
     service.listOrganizationMembers({ page: 1, pageSize: 8, keyword: '', status: 'all' }),
-    /组织上下文/,
+    /organization context/,
   );
   assert.equal(calls.length, 0);
 });
@@ -422,10 +422,10 @@ test('maps role membership conflicts without exposing backend transport details'
 test('protects standard roles before every mutation dispatch', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminIamService(apis);
-  await assert.rejects(service.updateRole(standardRole.id, { name: '修改' }), /只读角色/);
-  await assert.rejects(service.deleteRole(standardRole.id), /不能删除/);
-  await assert.rejects(service.grantRolePermission(standardRole.id, 'iamp-1'), /不能修改/);
-  await assert.rejects(service.revokeRolePermission(standardRole.id, 'iamp-1'), /不能修改/);
+  await assert.rejects(service.updateRole(standardRole.id, { name: 'modify' }), /read-only/);
+  await assert.rejects(service.deleteRole(standardRole.id), /cannot be deleted/);
+  await assert.rejects(service.grantRolePermission(standardRole.id, 'iamp-1'), /cannot be modified/);
+  await assert.rejects(service.revokeRolePermission(standardRole.id, 'iamp-1'), /cannot be modified/);
   assert.deepEqual(calls, [
     ['roles.retrieve', standardRole.id], ['roles.retrieve', standardRole.id],
     ['roles.retrieve', standardRole.id], ['roles.retrieve', standardRole.id],
@@ -523,7 +523,7 @@ test('rejects invalid enterprise seat DTOs and commands before dispatch', async 
   assert.equal(calls.length, 0);
 });
 
-test('maps SDK failures to localized typed errors without leaking transport messages', async () => {
+test('maps SDK failures to typed errors with locale-neutral diagnostics', async () => {
   const { apis } = createApis({
     users: {
       async list() { throw new Error('non-open-api request requires Access-Token before request dispatch'); },
@@ -536,7 +536,8 @@ test('maps SDK failures to localized typed errors without leaking transport mess
   await assert.rejects(service.listUsers({ page: 1, pageSize: 8 }), (reason) => {
     assert.ok(reason instanceof EnterpriseAdminIamServiceError);
     assert.equal(reason.code, 'AUTH_REQUIRED');
-    assert.equal(reason.message, '当前会话缺少有效访问令牌，请重新登录后重试。');
+    assert.equal(reason.message, 'The session has no valid access token. Sign in again and retry.');
+    assert.equal(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(reason.message), false, 'diagnostics must stay locale-neutral');
     assert.ok(reason.cause instanceof Error);
     return true;
   });
@@ -612,7 +613,7 @@ test('console adapter routes IAM list, create, update, delete and keeps audit re
   assert.equal(roles.items[0].subtitle, 'department_admin');
   const audits = await port.list({ ...query, collectionId: 'admin-logs' });
   await assert.rejects(port.create('admin-logs', { title: 'x' }), EnterpriseAdminIamValidationError);
-  await assert.rejects(port.update(audits.items[0]), /只读/);
+  await assert.rejects(port.update(audits.items[0]), /read-only/);
 
   assert.deepEqual(calls.map(([name]) => name), [
     'users.list', 'users.create', 'users.update', 'users.delete', 'roles.list', 'roles.create',

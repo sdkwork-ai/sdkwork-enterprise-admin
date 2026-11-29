@@ -2,8 +2,62 @@ export interface ClientDownloadsMessages {
   readonly eyebrow: string;
   readonly title: string;
   readonly description: string;
-  readonly capabilityNoticeTitle: string;
-  readonly capabilityNoticeBody: string;
+  readonly downloadNoticeTitle: string;
+  readonly downloadNoticeBody: string;
+  readonly clientReleasesTitle: string;
+  readonly clientReleasesDescription: string;
+  readonly marketDistributionTitle: string;
+  readonly marketDistributionDescription: string;
+  readonly clientSearchLabel: string;
+  readonly clientSearchPlaceholder: string;
+  readonly clientStatusFilter: string;
+  readonly platformFilter: string;
+  readonly platformPlaceholder: string;
+  readonly listingIdFilter: string;
+  readonly listingIdPlaceholder: string;
+  readonly clientChannelIdFilter: string;
+  readonly clientChannelIdPlaceholder: string;
+  readonly versionName: string;
+  readonly versionCode: string;
+  readonly releaseNo: string;
+  readonly releaseStatus: string;
+  readonly createdAt: string;
+  readonly publishedAt: string;
+  readonly clientTotal: string;
+  readonly clientLoadedCount: string;
+  readonly clientListLoadFailed: string;
+  readonly clientListEmpty: string;
+  readonly clientListEmptyHint: string;
+  readonly clientListNoResults: string;
+  readonly clientListNoResultsHint: string;
+  readonly releaseDetailsTitle: string;
+  readonly detailReleaseNo: string;
+  readonly detailVersionName: string;
+  readonly detailVersionCode: string;
+  readonly detailReleaseStatus: string;
+  readonly detailBuildNumber: string;
+  readonly detailMinimumOsVersion: string;
+  readonly detailPublishedAt: string;
+  readonly detailRetiredAt: string;
+  readonly artifactEmpty: string;
+  readonly artifactEmptyHint: string;
+  readonly artifactLoadFailed: string;
+  readonly loadMoreArtifacts: string;
+  readonly artifactName: string;
+  readonly artifactPlatform: string;
+  readonly artifactArchitecture: string;
+  readonly artifactFormat: string;
+  readonly artifactSize: string;
+  readonly artifactChecksum: string;
+  readonly artifactStatus: string;
+  readonly artifactCreatedAt: string;
+  readonly download: string;
+  readonly downloading: string;
+  readonly downloadReady: string;
+  readonly downloadExpiresAt: string;
+  readonly downloadFailed: string;
+  readonly statusPending: string;
+  readonly statusVerified: string;
   readonly releaseIdFilter: string;
   readonly releaseIdPlaceholder: string;
   readonly channelIdFilter: string;
@@ -65,8 +119,6 @@ export interface ClientDownloadsMessages {
   readonly detailCreatedAt: string;
   readonly detailUpdatedAt: string;
   readonly artifactsTitle: string;
-  readonly artifactsUnavailable: string;
-  readonly artifactsUnavailableHint: string;
   readonly operationFailed: string;
   readonly authRequired: string;
   readonly permissionDenied: string;
@@ -81,9 +133,63 @@ export interface ClientDownloadsMessages {
 export const clientDownloadsZhCn: ClientDownloadsMessages = {
   eyebrow: '客户端分发',
   title: '客户端发行与下载',
-  description: '查看 sdkwork-appstore 发布的客户端发行记录、渠道分发状态与发布时间。发行包下载由发布端 App API 提供。',
-  capabilityNoticeTitle: '发行包下载暂不可用',
-  capabilityNoticeBody: '后端管理 API 目前仅提供市场发行投影查询（appstore.marketReleases.list）与渠道查询，未提供发行包清单、校验和或下载地址解析接口（appstore.releases.retrieve、appstore.releases.artifacts.create 仅存在于 App API）。因此本页不展示下载按钮，也不会推测下载地址或校验和。',
+  description: '查看 sdkwork-appstore 发布的客户端发行版本、安装包清单与渠道分发状态，并为终端用户下载经过签名的安装包。',
+  downloadNoticeTitle: '下载地址由 Appstore 服务端签发',
+  downloadNoticeBody: '点击“下载”后，控制台会调用 appstore.downloadGrants.create 申请一次性下载授权，由 Appstore 服务端返回短时有效的签名地址。控制台不拼接下载地址、不生成校验和。',
+  clientReleasesTitle: '客户端发行版本',
+  clientReleasesDescription: '后端管理接口 appstore.releases.list 返回租户内全部发行状态（含草稿与已下线版本），可按关键字、状态、平台、上架记录与渠道筛选。',
+  marketDistributionTitle: '市场分发记录',
+  marketDistributionDescription: 'appstore.marketReleases.list 与 appstore.marketChannels.list 返回外部市场渠道的发行投影与渠道目录。',
+  clientSearchLabel: '关键字',
+  clientSearchPlaceholder: '搜索版本名称、版本号或发行编号',
+  clientStatusFilter: '发行状态',
+  platformFilter: '平台',
+  platformPlaceholder: '按安装包平台筛选',
+  listingIdFilter: '上架记录',
+  listingIdPlaceholder: '按上架记录标识筛选',
+  clientChannelIdFilter: '发行渠道',
+  clientChannelIdPlaceholder: '按发行渠道标识筛选',
+  versionName: '版本名称',
+  versionCode: '版本号',
+  releaseNo: '发行编号',
+  releaseStatus: '发行状态',
+  createdAt: '创建时间',
+  publishedAt: '发布时间',
+  clientTotal: '共 {total} 个发行版本',
+  clientLoadedCount: '当前页显示 {count} 个发行版本',
+  clientListLoadFailed: '客户端发行版本加载失败，请重试。',
+  clientListEmpty: '暂无客户端发行版本',
+  clientListEmptyHint: '发布端提交发行版本后，记录会在此展示。',
+  clientListNoResults: '没有匹配的客户端发行版本',
+  clientListNoResultsHint: '请调整关键字、发行状态、平台、上架记录或渠道筛选。',
+  releaseDetailsTitle: '发行版本详情',
+  detailReleaseNo: '发行编号',
+  detailVersionName: '版本名称',
+  detailVersionCode: '版本号',
+  detailReleaseStatus: '发行状态',
+  detailBuildNumber: '构建号',
+  detailMinimumOsVersion: '最低系统版本',
+  detailPublishedAt: '发布时间',
+  detailRetiredAt: '下线时间',
+  artifactEmpty: '该发行版本暂无安装包',
+  artifactEmptyHint: '发布端附加安装包后，安装包清单会在此展示。',
+  artifactLoadFailed: '安装包清单加载失败，请重试。',
+  loadMoreArtifacts: '加载更多安装包',
+  artifactName: '安装包编号',
+  artifactPlatform: '平台',
+  artifactArchitecture: '架构',
+  artifactFormat: '包格式',
+  artifactSize: '文件大小',
+  artifactChecksum: 'SHA-256 校验和',
+  artifactStatus: '校验状态',
+  artifactCreatedAt: '创建时间',
+  download: '下载',
+  downloading: '正在申请下载…',
+  downloadReady: '下载地址已签发',
+  downloadExpiresAt: '下载地址有效期至 {expiresAt}',
+  downloadFailed: '下载授权申请失败，请重试。',
+  statusPending: '待校验',
+  statusVerified: '已校验',
   releaseIdFilter: '发行标识',
   releaseIdPlaceholder: '按发行标识筛选',
   channelIdFilter: '渠道标识',
@@ -100,7 +206,7 @@ export const clientDownloadsZhCn: ClientDownloadsMessages = {
   retry: '重试',
   emptyList: '暂无客户端发行记录',
   emptyListHint: '发布端将发行版本提交到市场渠道后，记录会在此展示。',
-  noResults: '没有匹配的发行记录',
+  noResults: '没有匹配的分发记录',
   noResultsHint: '请调整发行标识、渠道标识或分发状态筛选。',
   marketReleaseNo: '发行编号',
   releaseId: '发行标识',
@@ -125,7 +231,7 @@ export const clientDownloadsZhCn: ClientDownloadsMessages = {
   pageLabel: '第 {page} 页',
   previousPage: '上一页',
   nextPage: '下一页',
-  detailsTitle: '发行详情',
+  detailsTitle: '分发详情',
   close: '关闭',
   detailMarketReleaseId: '发行记录标识',
   detailReleaseId: '发行标识',
@@ -144,9 +250,7 @@ export const clientDownloadsZhCn: ClientDownloadsMessages = {
   detailLastSyncedAt: '最近同步时间',
   detailCreatedAt: '创建时间',
   detailUpdatedAt: '更新时间',
-  artifactsTitle: '发行包与下载',
-  artifactsUnavailable: '后端管理 API 未提供发行包信息',
-  artifactsUnavailableHint: '缺少发行包清单与下载地址解析操作，因此无法展示文件名、大小、校验和或下载入口。请通过 Appstore 发布端 App API 处理发行包下载。',
+  artifactsTitle: '安装包与下载',
   operationFailed: '操作失败，请稍后重试。',
   authRequired: '当前会话缺少有效访问令牌，请重新登录后重试。',
   permissionDenied: '当前账号没有 Appstore 发行记录查看权限。',

@@ -96,152 +96,161 @@ const item = (
   ...keywords: string[]
 ): ConsoleNavigationItem => ({ id, label, description, keywords });
 
+/**
+ * Canonical navigation topology with locale-neutral English fallback copy.
+ *
+ * This module owns page ids, group structure, icons, routing and search
+ * keywords only. The shell resolves user-facing text from its
+ * `src/i18n/<locale>/enterprise/shell/navigation.ts` catalogs; the English
+ * defaults here are the documented fallback and must stay Han-free so a
+ * non-i18n module never carries localized copy (see `I18N_SPEC.md` §1).
+ */
 export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
   {
     id: 'overview',
-    label: '组织概览',
+    label: 'Organization overview',
     icon: 'overview',
     pageId: 'overview',
-    children: [item('overview', '组织概览', '订阅、用量与产品状态', '首页', 'dashboard')],
+    children: [item('overview', 'Organization overview', 'Subscription, usage and product status', 'home', 'dashboard')],
   },
   {
     id: 'accounts',
-    label: '成员与账号',
+    label: 'Members & accounts',
     icon: 'accounts',
     children: [
-      item('accounts', '组织与成员', '管理组织架构、部门与成员关系', '成员', '通讯录', '部门', '组织'),
-      item('account-visibility', '可见范围设置', '配置通讯录可见范围与优先级', '通讯录', '部门', '成员'),
-      item('account-egress', '服务器出口 IP', '查看身份与数据源白名单地址', 'SSO', 'IP', '白名单'),
+      item('accounts', 'Organization & members', 'Manage organization structure, departments and members', 'members', 'directory', 'department', 'organization'),
+      item('account-visibility', 'Visibility settings', 'Configure directory visibility and rule priority', 'directory', 'department', 'member'),
+      item('account-egress', 'Server egress IPs', 'View identity and data source allowlist addresses', 'SSO', 'IP', 'allowlist'),
     ],
   },
   {
     id: 'roles',
-    label: '角色管理',
+    label: 'Role management',
     icon: 'roles',
     pageId: 'roles',
-    children: [item('roles', '角色管理', '管理管理员角色、权限与部门范围', '权限', '管理员')],
+    children: [item('roles', 'Role management', 'Manage administrator roles, permissions and department scope', 'permission', 'administrator')],
   },
   {
     id: 'seats',
-    label: '席位管理',
+    label: 'Seat management',
     icon: 'seats',
     pageId: 'seats',
-    children: [item('seats', '席位管理', '分配、回收与审计企业席位', '许可证', '许可', '分配')],
+    children: [item('seats', 'Seat management', 'Assign, reclaim and audit enterprise seats', 'license', 'licence', 'allocation')],
   },
   {
     id: 'ai-resources',
-    label: 'AI 资源管理',
+    label: 'AI resources',
     icon: 'ai-resources',
     children: [
-      item('models', '模型管理', '统一接入、测试和分发企业模型', '模型', '供应商', 'API'),
-      item('playbooks', 'Playbook', '使用可复用的工作流模板', '模板', '工作流'),
-      item('skills', '技能管理', '上传、分类和下发企业技能', '技能', '分类'),
-      item('suites', '套件管理', '组合并统一分发能力套件', '套件', '插件'),
-      item('experts', '专家管理', '管理企业专家与内置专家市场', '专家', '专家团'),
-      item('instructions', '自定义指令', '配置团队可复用的提示词指令', '指令', '提示词'),
-      item('connectors', '连接器管理', '安全连接外部服务与 MCP', '连接器', 'MCP', 'OAuth'),
-      item('buddy-apps', 'Buddy 应用管理', '管理合作伙伴应用的可见范围', '应用', ' Buddy'),
+      item('models', 'Model management', 'Connect, test and distribute enterprise models', 'model', 'provider', 'API'),
+      item('playbooks', 'Playbooks', 'Use reusable workflow templates', 'template', 'workflow'),
+      item('skills', 'Skill management', 'Upload, categorize and distribute enterprise skills', 'skill', 'category'),
+      item('suites', 'Suite management', 'Combine and distribute capability suites', 'suite', 'plugin'),
+      item('experts', 'Expert management', 'Manage enterprise experts and the built-in marketplace', 'expert', 'team'),
+      item('instructions', 'Custom instructions', 'Configure reusable team prompt instructions', 'instruction', 'prompt'),
+      item('connectors', 'Connector management', 'Securely connect external services and MCP', 'connector', 'MCP', 'OAuth'),
+      item('buddy-apps', 'Buddy apps', 'Manage partner application visibility', 'application', 'Buddy'),
     ],
   },
   {
     id: 'agents',
-    label: '企业智能体',
+    label: 'Enterprise agents',
     icon: 'agents',
     pageId: 'agents',
-    children: [item('agents', '企业智能体', '创建、发布和运营企业智能体', 'Agent', '智能体', 'Runtime')],
+    children: [item('agents', 'Enterprise agents', 'Create, publish and operate enterprise agents', 'Agent', 'Runtime')],
   },
   {
     id: 'observability',
-    label: '可观测中心',
+    label: 'Observability',
     icon: 'observability',
     pageId: 'observability',
-    children: [item('observability', '可观测中心', '追踪调用、性能、质量与成本', '监控', 'Trace', '指标')],
+    children: [item('observability', 'Observability center', 'Track calls, performance, quality and cost', 'monitoring', 'Trace', 'metrics')],
   },
   {
     id: 'client-config',
-    label: '客户端配置',
+    label: 'Client configuration',
     icon: 'client-config',
     children: [
-      item('client-capabilities', '能力简介', '了解企业客户端配置能力', '简介'),
-      item('client-customization', '客户端定制', '配置导航、品牌与欢迎语', '菜单', '品牌'),
-      item('client-landing', '默认落地页', '设置成员登录后的默认页面', '落地页', '首页'),
-      item('client-assistant', '助理设置', '配置默认助理与助理能力', '助理', '助手'),
-      item('client-sharing', '分享与协作', '管理外部分享与协作策略', '分享', '协作'),
-      item('client-packaging', '打包与升级', '管理客户端安装包与升级策略', '打包', '升级', '版本'),
-      item('client-features', '客户端功能管理', '按成员和版本控制功能开放', '功能', '灰度'),
+      item('client-capabilities', 'Capabilities', 'Explore enterprise client configuration options', 'overview', 'introduction'),
+      item('client-customization', 'Client customization', 'Configure navigation, branding and welcome copy', 'menu', 'brand'),
+      item('client-landing', 'Default landing page', 'Set the default page after member sign-in', 'landing', 'home'),
+      item('client-assistant', 'Assistant settings', 'Configure the default assistant and capabilities', 'assistant'),
+      item('client-sharing', 'Sharing & collaboration', 'Manage external sharing and collaboration policies', 'sharing', 'collaboration'),
+      item('client-packaging', 'Packaging & updates', 'Manage client packages and update policies', 'package', 'update', 'version'),
+      item('client-features', 'Client features', 'Control feature access by member and version', 'feature', 'rollout'),
     ],
   },
   {
     id: 'client-downloads',
-    label: '客户端获取',
+    label: 'Get the client',
     icon: 'client-download',
     pageId: 'client-downloads',
-    children: [item('client-downloads', '客户端获取', '下载客户端并获取部署指引', '下载', '安装', 'Windows', 'macOS')],
+    children: [item('client-downloads', 'Get the client', 'Download clients and view deployment guidance', 'download', 'install', 'Windows', 'macOS')],
   },
   {
     id: 'subscription',
-    label: '订阅与用量',
+    label: 'Subscription & usage',
     icon: 'subscription',
     children: [
-      item('subscription', '订阅管理', '查看版本、有效期与资源配额', '订阅', '续费', '扩容'),
-      item('member-usage', '成员用量', '查看成员 Credit 与功能使用情况', '成员', 'Credit'),
-      item('organization-usage', '组织用量', '按组织维度分析资源消耗', '组织', '部门'),
-      item('application-usage', '应用用量', '查看各应用的资源使用排行', '应用', '排行'),
-      item('usage-details', '用量明细', '查询和导出逐条用量记录', '明细', '导出'),
+      item('subscription', 'Subscription management', 'View plans, validity periods and resource quotas', 'subscription', 'renewal', 'expansion'),
+      item('member-usage', 'Member usage', 'View member Credit and feature usage', 'member', 'Credit'),
+      item('organization-usage', 'Organization usage', 'Analyze resource consumption by organization', 'organization', 'department'),
+      item('application-usage', 'Application usage', 'View resource usage rankings by application', 'application', 'ranking'),
+      item('usage-details', 'Usage details', 'Query and export individual usage records', 'detail', 'export'),
     ],
   },
   {
     id: 'analytics',
-    label: '数据统计',
+    label: 'Analytics',
     icon: 'analytics',
     children: [
-      item('analytics', '研效看板', '洞察企业 AI 使用趋势与效能', '看板', '趋势', '效能'),
-      item('analytics-details', '明细数据', '查看统计数据与维度拆解', '明细', '维度'),
+      item('analytics', 'Productivity dashboard', 'Understand enterprise AI adoption and productivity', 'dashboard', 'trend', 'productivity'),
+      item('analytics-details', 'Detailed analytics', 'View statistics and dimensional breakdowns', 'detail', 'dimension'),
     ],
   },
   {
     id: 'logs',
-    label: '日志管理',
+    label: 'Logs',
     icon: 'logs',
     children: [
-      item('admin-logs', '管理员日志', '审计管理员操作与变更记录', '审计', '操作'),
-      item('conversation-logs', '对话日志', '按授权范围检索对话与工具调用', '对话', '会话'),
+      item('admin-logs', 'Administrator logs', 'Audit administrator actions and changes', 'audit', 'action'),
+      item('conversation-logs', 'Conversation logs', 'Search conversations and tool calls within authorized scope', 'conversation', 'session'),
     ],
   },
   {
     id: 'security',
-    label: '安全中心',
+    label: 'Security center',
     icon: 'security',
     children: [
-      item('security', '综合管理', '统一管理安全策略与风险控制', '安全', '策略', '风险'),
-      item('client-security', '客户端安全', '管理终端、水印与数据防护', '水印', '终端', 'DLP'),
+      item('security', 'General management', 'Manage security policies and risk controls', 'security', 'policy', 'risk'),
+      item('client-security', 'Client security', 'Manage endpoints, watermarks and data protection', 'watermark', 'endpoint', 'DLP'),
     ],
   },
   {
     id: 'settings',
-    label: '企业设置',
+    label: 'Enterprise settings',
     icon: 'settings',
     children: [
-      item('company-info', '企业信息', '维护企业资料与身份认证信息', '企业', '认证'),
-      item('appearance', '主题与外观', '配置明暗模式、主题色与页面背景', '主题', '颜色', '背景'),
-      item('proxy', '系统代理设置', '配置服务访问外部网络的代理', '代理', 'Proxy'),
-      item('network', '网络设置', '管理访问网络与私域连接', '网络', '私域'),
-      item('metering', '计量设置', '配置用量计量、账单与配额策略', '计量', '账单', '配额'),
+      item('company-info', 'Company information', 'Maintain company profile and identity information', 'company', 'authentication'),
+      item('appearance', 'Theme & appearance', 'Configure color mode, theme color and page background', 'theme', 'color', 'background'),
+      item('proxy', 'Proxy settings', 'Configure proxies for external service access', 'proxy', 'Proxy'),
+      item('network', 'Network settings', 'Manage access networks and private connections', 'network', 'private'),
+      item('metering', 'Metering settings', 'Configure metering, billing and quota policies', 'metering', 'billing', 'quota'),
     ],
   },
   {
     id: 'open-platform',
-    label: '开放平台',
+    label: 'Open platform',
     icon: 'open-platform',
     pageId: 'open-platform',
-    children: [item('open-platform', '自建应用', '管理自建应用、凭证与 API 权限', '应用', 'API', '凭证')],
+    children: [item('open-platform', 'Custom applications', 'Manage custom apps, credentials and API permissions', 'application', 'API', 'credential')],
   },
   {
     id: 'orders',
-    label: '订单管理',
+    label: 'Order management',
     icon: 'orders',
     pageId: 'orders',
-    children: [item('orders', '订单管理', '查询订单、发票与支付状态', '订单', '发票', '支付')],
+    children: [item('orders', 'Order management', 'View orders, invoices and payment status', 'order', 'invoice', 'payment')],
   },
 ];
 
@@ -255,8 +264,8 @@ export const defaultConsolePage: ConsolePageId = 'overview';
 
 const homeConsoleModule: ConsoleModule = {
   id: 'home',
-  label: '首页',
-  description: '组织概览与管理工作空间',
+  label: 'Home',
+  description: 'Organization overview and admin workspace',
   icon: 'overview',
   landingPage: defaultConsolePage,
   pageIds: consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id)),
@@ -270,7 +279,7 @@ export function resolveConsoleModule(pageId: ConsolePageId): ConsoleModule {
 
 const overviewGroup = consoleNavigation.find((group) => group.id === 'overview') ?? {
   id: 'overview',
-  label: '组织概览',
+  label: 'Organization overview',
   icon: 'overview',
   pageId: defaultConsolePage,
   children: [],
@@ -282,7 +291,7 @@ export function resolveConsoleNavigation(pageId: ConsolePageId): ResolvedConsole
     item: overviewGroup.children[0] ?? {
       id: defaultConsolePage,
       label: overviewGroup.label,
-      description: '订阅、用量与产品状态',
+      description: 'Subscription, usage and product status',
       keywords: [],
     },
   };

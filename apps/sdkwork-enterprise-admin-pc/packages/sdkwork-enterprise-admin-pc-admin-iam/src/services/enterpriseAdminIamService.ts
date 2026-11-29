@@ -320,6 +320,15 @@ export interface EnterpriseAdminIamApis {
   readonly auditEvents: Pick<SdkworkBackendClient['iam']['auditEvents'], 'list'>;
 }
 
+/**
+ * Typed IAM backend-admin failures.
+ *
+ * User-facing copy is resolved from the stable typed `code` by the console error
+ * mapping (`consoleErrors.ts` in the shell); the `message` payload is an English
+ * developer diagnostic and MUST NOT be rendered to users. Keeping these
+ * diagnostics locale-neutral is required by `I18N_SPEC.md` §1/§8 and the shell
+ * `i18nParity` gate.
+ */
 export class EnterpriseAdminIamValidationError extends Error {
   readonly code = 'ENTERPRISE_ADMIN_IAM_VALIDATION_ERROR' as const;
 
@@ -363,27 +372,27 @@ function toIamServiceError(reason: unknown): EnterpriseAdminIamValidationError |
   const message = reason instanceof Error ? reason.message : '';
   if (message.includes('requires Access-Token before request dispatch')
     || sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID' || httpStatus === 401) {
-    return new EnterpriseAdminIamServiceError('AUTH_REQUIRED', '当前会话缺少有效访问令牌，请重新登录后重试。', reason);
+    return new EnterpriseAdminIamServiceError('AUTH_REQUIRED', 'The session has no valid access token. Sign in again and retry.', reason);
   }
   if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
-    return new EnterpriseAdminIamServiceError('PERMISSION_DENIED', '当前账号没有执行此操作的权限。', reason);
+    return new EnterpriseAdminIamServiceError('PERMISSION_DENIED', 'The current account is not allowed to perform this action.', reason);
   }
   if (sdkCode === 'NOT_FOUND' || httpStatus === 404) {
-    return new EnterpriseAdminIamServiceError('NOT_FOUND', '请求的记录不存在或已被移除。', reason);
+    return new EnterpriseAdminIamServiceError('NOT_FOUND', 'The requested record does not exist or has been removed.', reason);
   }
   if (sdkCode === 'VALIDATION_ERROR' || httpStatus === 400) {
-    return new EnterpriseAdminIamServiceError('VALIDATION_FAILED', '请求参数无效，请检查填写内容后重试。', reason);
+    return new EnterpriseAdminIamServiceError('VALIDATION_FAILED', 'The request parameters are invalid. Check the input and retry.', reason);
   }
   if (sdkCode === 'CONFLICT' || httpStatus === 409) {
-    return new EnterpriseAdminIamServiceError('CONFLICT', '数据状态已变化，请刷新后重试。', reason);
+    return new EnterpriseAdminIamServiceError('CONFLICT', 'The data state changed. Refresh and retry.', reason);
   }
   if (sdkCode === 'NETWORK_ERROR') {
-    return new EnterpriseAdminIamServiceError('NETWORK_FAILED', '无法连接 IAM 服务，请检查网络后重试。', reason);
+    return new EnterpriseAdminIamServiceError('NETWORK_FAILED', 'Could not reach the IAM service. Check the network and retry.', reason);
   }
   if (sdkCode === 'TIMEOUT') {
-    return new EnterpriseAdminIamServiceError('TIMEOUT', 'IAM 服务响应超时，请稍后重试。', reason);
+    return new EnterpriseAdminIamServiceError('TIMEOUT', 'The IAM service timed out. Retry later.', reason);
   }
-  return new EnterpriseAdminIamServiceError('SERVER_FAILED', 'IAM 服务暂时不可用，请稍后重试。', reason);
+  return new EnterpriseAdminIamServiceError('SERVER_FAILED', 'The IAM service is temporarily unavailable. Retry later.', reason);
 }
 
 async function requestIam<T>(operation: () => Promise<T>): Promise<T> {
@@ -400,7 +409,7 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function requiredText(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new EnterpriseAdminIamValidationError(`IAM 响应缺少有效字段：${field}`);
+    throw new EnterpriseAdminIamValidationError(`IAM response is missing a valid field: ${field}`);
   }
   return value;
 }
@@ -420,7 +429,7 @@ function localeMap(value: unknown): Readonly<Record<string, string>> {
 
 function userStatus(value: unknown): IamUserStatus {
   if (value === 'active' || value === 'banned' || value === 'disabled' || value === 'locked') return value;
-  throw new EnterpriseAdminIamValidationError('IAM 用户状态不受支持。');
+  throw new EnterpriseAdminIamValidationError('The IAM user status is not supported.');
 }
 
 function consoleStatus(value: string): ConsoleRecordStatus {
@@ -431,7 +440,7 @@ function consoleStatus(value: string): ConsoleRecordStatus {
 }
 
 export function parseIamUser(value: unknown): IamUser {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 用户响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM user response is not a valid object.');
   return {
     id: requiredText(value.id ?? value.userId, 'id'),
     username: requiredText(value.username, 'username'),
@@ -449,7 +458,7 @@ export function isStandardIamRole(role: Pick<IamRole, 'code' | 'standard'>): boo
 }
 
 export function parseIamRole(value: unknown): IamRole {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 角色响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM role response is not a valid object.');
   const code = requiredText(value.code, 'code');
   return {
     id: requiredText(value.id ?? value.roleId, 'id'),
@@ -464,9 +473,9 @@ export function parseIamRole(value: unknown): IamRole {
 }
 
 export function parseIamPermission(value: unknown): IamPermission {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 权限响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM permission response is not a valid object.');
   if (value.assigned !== undefined && typeof value.assigned !== 'boolean') {
-    throw new EnterpriseAdminIamValidationError('IAM 权限授权状态无效。');
+    throw new EnterpriseAdminIamValidationError('The IAM permission assignment state is invalid.');
   }
   return {
     id: requiredText(value.id ?? value.permissionId, 'id'),
@@ -479,10 +488,10 @@ export function parseIamPermission(value: unknown): IamPermission {
 }
 
 export function parseIamPermissionResource(value: unknown): IamPermissionResource {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 权限资源响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM permission resource response is not a valid object.');
   const permissionCount = Number(requiredText(value.permissionCount, 'permissionCount'));
   if (!Number.isSafeInteger(permissionCount) || permissionCount < 0) {
-    throw new EnterpriseAdminIamValidationError('IAM 权限资源数量无效。');
+    throw new EnterpriseAdminIamValidationError('The IAM permission resource count is invalid.');
   }
   return {
     resource: requiredText(value.resource, 'resource'),
@@ -491,24 +500,24 @@ export function parseIamPermissionResource(value: unknown): IamPermissionResourc
 }
 
 export function parseIamRoleBinding(value: unknown): IamRoleBinding {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 角色成员响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM role binding response is not a valid object.');
   const principalKind = value.principalKind;
   const scopeKind = value.scopeKind;
   const effect = value.effect;
   const dataScopeKind = value.dataScopeKind;
   const status = value.status;
   if (principalKind !== 'user' && principalKind !== 'organization_membership' && principalKind !== 'group' && principalKind !== 'service_account') {
-    throw new EnterpriseAdminIamValidationError('IAM 角色成员主体类型不受支持。');
+    throw new EnterpriseAdminIamValidationError('The IAM role binding principal kind is not supported.');
   }
   if (scopeKind !== 'tenant' && scopeKind !== 'organization' && scopeKind !== 'department') {
-    throw new EnterpriseAdminIamValidationError('IAM 角色成员范围类型不受支持。');
+    throw new EnterpriseAdminIamValidationError('The IAM role binding scope kind is not supported.');
   }
-  if (effect !== 'allow' && effect !== 'deny') throw new EnterpriseAdminIamValidationError('IAM 角色成员授权效果不受支持。');
+  if (effect !== 'allow' && effect !== 'deny') throw new EnterpriseAdminIamValidationError('The IAM role binding effect is not supported.');
   if (dataScopeKind !== 'scope' && dataScopeKind !== 'self' && dataScopeKind !== 'department'
     && dataScopeKind !== 'department_and_children' && dataScopeKind !== 'organization' && dataScopeKind !== 'tenant') {
-    throw new EnterpriseAdminIamValidationError('IAM 角色成员数据范围不受支持。');
+    throw new EnterpriseAdminIamValidationError('The IAM role binding data scope is not supported.');
   }
-  if (status !== 'active' && status !== 'revoked') throw new EnterpriseAdminIamValidationError('IAM 角色成员状态不受支持。');
+  if (status !== 'active' && status !== 'revoked') throw new EnterpriseAdminIamValidationError('The IAM role binding status is not supported.');
   return {
     id: requiredText(value.id ?? value.roleBindingId, 'id'),
     roleId: requiredText(value.roleId, 'roleId'),
@@ -528,27 +537,27 @@ export function parseIamRoleBinding(value: unknown): IamRoleBinding {
 }
 
 export function parseIamEnterpriseOrder(value: unknown): IamEnterpriseOrder {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 企业授权订单响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM enterprise order response is not a valid object.');
   const mode = value.authorizationMode;
   const status = value.orderStatus;
   const duration = value.durationMonths;
-  if (mode !== 'all_members' && mode !== 'seat') throw new EnterpriseAdminIamValidationError('IAM 企业授权模式不受支持。');
+  if (mode !== 'all_members' && mode !== 'seat') throw new EnterpriseAdminIamValidationError('The IAM enterprise authorization mode is not supported.');
   if (status !== 'pending_authorization' && status !== 'active' && status !== 'pending_termination' && status !== 'terminated' && status !== 'cancelled') {
-    throw new EnterpriseAdminIamValidationError('IAM 企业授权状态不受支持。');
+    throw new EnterpriseAdminIamValidationError('The IAM enterprise order status is not supported.');
   }
-  if (duration !== 3 && duration !== 6 && duration !== 12) throw new EnterpriseAdminIamValidationError('IAM 企业授权期限不受支持。');
+  if (duration !== 3 && duration !== 6 && duration !== 12) throw new EnterpriseAdminIamValidationError('The IAM enterprise order duration is not supported.');
   const managementScope = value.managementScope;
   if (managementScope !== 'tenant' && managementScope !== 'organization' && managementScope !== 'department' && managementScope !== 'department_and_children' && managementScope !== 'self') {
-    throw new EnterpriseAdminIamValidationError('IAM 企业席位管理范围不受支持。');
+    throw new EnterpriseAdminIamValidationError('The IAM enterprise seat management scope is not supported.');
   }
   if (value.activeSeatCount !== undefined && (typeof value.activeSeatCount !== 'number' || !Number.isSafeInteger(value.activeSeatCount) || value.activeSeatCount < 0)) {
-    throw new EnterpriseAdminIamValidationError('IAM 企业已分配席位数无效。');
+    throw new EnterpriseAdminIamValidationError('The IAM active seat count is invalid.');
   }
   if (value.seatCount !== undefined && value.seatCount !== null && (typeof value.seatCount !== 'number' || !Number.isSafeInteger(value.seatCount) || value.seatCount < 0)) {
-    throw new EnterpriseAdminIamValidationError('IAM 企业席位数无效。');
+    throw new EnterpriseAdminIamValidationError('The IAM seat count is invalid.');
   }
   if (mode === 'seat' && (typeof value.seatCount !== 'number' || value.seatCount < 1)) {
-    throw new EnterpriseAdminIamValidationError('IAM 按席位授权订单缺少有效席位数。');
+    throw new EnterpriseAdminIamValidationError('The IAM seat-based order is missing a valid seat count.');
   }
   return {
     id: requiredText(value.id, 'id'),
@@ -569,11 +578,11 @@ export function parseIamEnterpriseOrder(value: unknown): IamEnterpriseOrder {
 }
 
 export function parseIamEnterpriseSeat(value: unknown): IamEnterpriseSeat {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 企业席位响应格式无效。');
-  if (value.seatStatus !== 'active' && value.seatStatus !== 'released') throw new EnterpriseAdminIamValidationError('IAM 企业席位状态不受支持。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM enterprise seat response is not a valid object.');
+  if (value.seatStatus !== 'active' && value.seatStatus !== 'released') throw new EnterpriseAdminIamValidationError('The IAM enterprise seat status is not supported.');
   const allocationMethod = value.allocationMethod;
   if (allocationMethod !== 'manual' && allocationMethod !== 'department_auto' && allocationMethod !== 'department_login') {
-    throw new EnterpriseAdminIamValidationError('IAM 企业席位分配方式不受支持。');
+    throw new EnterpriseAdminIamValidationError('The IAM enterprise seat allocation method is not supported.');
   }
   return {
     id: requiredText(value.id, 'id'),
@@ -598,9 +607,9 @@ export function parseIamEnterpriseSeat(value: unknown): IamEnterpriseSeat {
 }
 
 export function parseIamEnterpriseSeatPolicy(value: unknown): IamEnterpriseSeatPolicy {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 部门席位策略响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM department seat policy response is not a valid object.');
   if (value.allocationType !== 'auto' && value.allocationType !== 'login') {
-    throw new EnterpriseAdminIamValidationError('IAM 部门席位策略分配方式不受支持。');
+    throw new EnterpriseAdminIamValidationError('The IAM department seat policy allocation type is not supported.');
   }
   return {
     id: requiredText(value.id, 'id'),
@@ -619,7 +628,7 @@ export function parseIamEnterpriseSeatPolicy(value: unknown): IamEnterpriseSeatP
 }
 
 export function parseIamEnterpriseSeatBlacklistEntry(value: unknown): IamEnterpriseSeatBlacklistEntry {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 席位黑名单响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM seat blacklist response is not a valid object.');
   return {
     id: requiredText(value.id, 'id'),
     tenantId: requiredText(value.tenantId, 'tenantId'),
@@ -636,7 +645,7 @@ export function parseIamEnterpriseSeatBlacklistEntry(value: unknown): IamEnterpr
 }
 
 export function parseIamOrganizationMember(value: unknown): IamOrganizationMember {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 组织成员响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM organization member response is not a valid object.');
   return {
     userId: requiredText(value.userId, 'userId'),
     membershipId: requiredText(value.membershipId, 'membershipId'),
@@ -649,7 +658,7 @@ export function parseIamOrganizationMember(value: unknown): IamOrganizationMembe
 }
 
 export function parseIamAuditEvent(value: unknown): IamAuditEvent {
-  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('IAM 审计事件响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM audit event response is not a valid object.');
   return {
     id: requiredText(value.id ?? value.auditEventId, 'id'),
     action: requiredText(value.action, 'action'),
@@ -769,33 +778,33 @@ function toIamStatus(status: ConsoleRecordStatus | 'all' | undefined): string | 
 
 function trimCommandText(value: string | undefined, field: string, required = false): string | undefined {
   if (value === undefined) {
-    if (required) throw new EnterpriseAdminIamValidationError(`请填写${field}。`);
+    if (required) throw new EnterpriseAdminIamValidationError(`Fill in ${field}.`);
     return undefined;
   }
   const trimmed = value.trim();
-  if (required && trimmed.length === 0) throw new EnterpriseAdminIamValidationError(`请填写${field}。`);
+  if (required && trimmed.length === 0) throw new EnterpriseAdminIamValidationError(`Fill in ${field}.`);
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
 function requiredCommandText(value: string, field: string): string {
   const trimmed = value.trim();
-  if (trimmed.length === 0) throw new EnterpriseAdminIamValidationError(`请填写${field}。`);
+  if (trimmed.length === 0) throw new EnterpriseAdminIamValidationError(`Fill in ${field}.`);
   return trimmed;
 }
 
 function userCreateCommand(command: IamUserCreateCommand): AppbaseOperationCommand {
   const result: AppbaseOperationCommand = {
-    username: trimCommandText(command.username, '用户名', true),
-    displayName: trimCommandText(command.displayName, '姓名', true),
+    username: trimCommandText(command.username, 'username', true),
+    displayName: trimCommandText(command.displayName, 'display name', true),
   };
-  const email = trimCommandText(command.email, '邮箱');
-  const phone = trimCommandText(command.phone, '手机号');
+  const email = trimCommandText(command.email, 'email');
+  const phone = trimCommandText(command.phone, 'phone');
   const initialPassword = command.initialPassword;
   if (email !== undefined) result.email = email;
   if (phone !== undefined) result.phone = phone;
   if (initialPassword !== undefined) {
     if (initialPassword.length < 8 || initialPassword.length > 64) {
-      throw new EnterpriseAdminIamValidationError('初始密码长度必须为 8–64 个字符。');
+      throw new EnterpriseAdminIamValidationError('The initial password must be 8-64 characters long.');
     }
     result.initialPassword = initialPassword;
   }
@@ -804,10 +813,10 @@ function userCreateCommand(command: IamUserCreateCommand): AppbaseOperationComma
 
 function userUpdateCommand(command: IamUserUpdateCommand): AppbaseOperationCommand {
   const result: AppbaseOperationCommand = {};
-  const username = trimCommandText(command.username, '用户名');
-  const displayName = trimCommandText(command.displayName, '姓名');
-  const email = trimCommandText(command.email, '邮箱');
-  const phone = trimCommandText(command.phone, '手机号');
+  const username = trimCommandText(command.username, 'username');
+  const displayName = trimCommandText(command.displayName, 'display name');
+  const email = trimCommandText(command.email, 'email');
+  const phone = trimCommandText(command.phone, 'phone');
   if (username !== undefined) result.username = username;
   if (displayName !== undefined) result.displayName = displayName;
   if (email !== undefined) result.email = email;
@@ -815,29 +824,29 @@ function userUpdateCommand(command: IamUserUpdateCommand): AppbaseOperationComma
   if (command.status !== undefined) result.status = command.status;
   if (command.initialPassword !== undefined) {
     if (command.initialPassword.length < 8 || command.initialPassword.length > 64) {
-      throw new EnterpriseAdminIamValidationError('初始密码长度必须为 8–64 个字符。');
+      throw new EnterpriseAdminIamValidationError('The initial password must be 8-64 characters long.');
     }
     result.initialPassword = command.initialPassword;
   }
-  if (Object.keys(result).length === 0) throw new EnterpriseAdminIamValidationError('没有可保存的 IAM 用户字段。');
+  if (Object.keys(result).length === 0) throw new EnterpriseAdminIamValidationError('There are no IAM user fields to save.');
   return result;
 }
 
 function roleCreateCommand(command: IamRoleCreateCommand): AppbaseOperationCommand {
   return {
-    code: trimCommandText(command.code, '角色编码', true),
-    name: trimCommandText(command.name, '角色名称', true),
+    code: trimCommandText(command.code, 'role code', true),
+    name: trimCommandText(command.name, 'role name', true),
   };
 }
 
 function roleUpdateCommand(command: IamRoleUpdateCommand): AppbaseOperationCommand {
   const result: AppbaseOperationCommand = {};
-  const code = trimCommandText(command.code, '角色编码');
-  const name = trimCommandText(command.name, '角色名称');
+  const code = trimCommandText(command.code, 'role code');
+  const name = trimCommandText(command.name, 'role name');
   if (code !== undefined) result.code = code;
   if (name !== undefined) result.name = name;
   if (command.status !== undefined) result.status = command.status;
-  if (Object.keys(result).length === 0) throw new EnterpriseAdminIamValidationError('没有可保存的 IAM 角色字段。');
+  if (Object.keys(result).length === 0) throw new EnterpriseAdminIamValidationError('There are no IAM role fields to save.');
   return result;
 }
 
@@ -845,27 +854,27 @@ function roleBindingCommand(command: IamRoleBindingCreateCommand | IamRoleBindin
   const result: AppbaseOperationCommand = {};
   if (command.principalKind !== undefined) {
     if (!['user', 'organization_membership', 'group', 'service_account'].includes(command.principalKind)) {
-      throw new EnterpriseAdminIamValidationError('角色成员主体类型无效。');
+      throw new EnterpriseAdminIamValidationError('The role binding principal kind is invalid.');
     }
     result.principalKind = command.principalKind;
   }
   for (const field of ['principalId', 'scopeId'] as const) {
     const value = command[field];
-    if (value !== undefined) result[field] = requiredCommandText(value, field === 'principalId' ? '成员标识' : '范围标识');
+    if (value !== undefined) result[field] = requiredCommandText(value, field === 'principalId' ? 'member ID' : 'scope ID');
   }
   if (command.scopeKind !== undefined) {
     if (!['tenant', 'organization', 'department'].includes(command.scopeKind)) {
-      throw new EnterpriseAdminIamValidationError('角色成员范围类型无效。');
+      throw new EnterpriseAdminIamValidationError('The role binding scope kind is invalid.');
     }
     result.scopeKind = command.scopeKind;
   }
   if (command.effect !== undefined) {
-    if (command.effect !== 'allow' && command.effect !== 'deny') throw new EnterpriseAdminIamValidationError('角色成员授权效果无效。');
+    if (command.effect !== 'allow' && command.effect !== 'deny') throw new EnterpriseAdminIamValidationError('The role binding effect is invalid.');
     result.effect = command.effect;
   }
   if (command.dataScopeKind !== undefined) {
     if (!['scope', 'self', 'department', 'department_and_children', 'organization', 'tenant'].includes(command.dataScopeKind)) {
-      throw new EnterpriseAdminIamValidationError('角色成员数据范围无效。');
+      throw new EnterpriseAdminIamValidationError('The role binding data scope is invalid.');
     }
     result.dataScopeKind = command.dataScopeKind;
   }
@@ -875,24 +884,24 @@ function roleBindingCommand(command: IamRoleBindingCreateCommand | IamRoleBindin
       if (value === null) result[field] = null;
       else {
         const date = new Date(value);
-        if (!Number.isFinite(date.getTime())) throw new EnterpriseAdminIamValidationError('角色成员有效期无效。');
+        if (!Number.isFinite(date.getTime())) throw new EnterpriseAdminIamValidationError('The role binding validity period is invalid.');
         result[field] = date.toISOString();
       }
     }
   }
   const from = typeof result.effectiveFrom === 'string' ? result.effectiveFrom : null;
   const to = typeof result.effectiveTo === 'string' ? result.effectiveTo : null;
-  if (from !== null && to !== null && to < from) throw new EnterpriseAdminIamValidationError('结束时间不能早于开始时间。');
+  if (from !== null && to !== null && to < from) throw new EnterpriseAdminIamValidationError('The end time cannot be earlier than the start time.');
   if (creating) {
     if (typeof result.principalKind !== 'string' || typeof result.principalId !== 'string'
       || typeof result.scopeKind !== 'string' || typeof result.scopeId !== 'string') {
-      throw new EnterpriseAdminIamValidationError('请选择成员并填写授权范围。');
+      throw new EnterpriseAdminIamValidationError('Select a member and fill in the authorization scope.');
     }
     if (result.scopeKind === 'tenant') result.scopeId = '0';
     result.effect ??= 'allow';
     result.dataScopeKind ??= 'scope';
   }
-  if (Object.keys(result).length === 0) throw new EnterpriseAdminIamValidationError('没有可保存的角色成员字段。');
+  if (Object.keys(result).length === 0) throw new EnterpriseAdminIamValidationError('There are no role binding fields to save.');
   return result;
 }
 
@@ -950,7 +959,7 @@ export function createEnterpriseAdminIamService(
         const body = roleUpdateCommand(command);
         const current = parseIamRole(await apis.roles.retrieve(roleId));
         if (isStandardIamRole(current)) {
-          throw new EnterpriseAdminIamValidationError('系统预置角色为只读角色，不能修改。');
+          throw new EnterpriseAdminIamValidationError('System preset roles are read-only and cannot be modified.');
         }
         return parseIamRole(await apis.roles.update(roleId, body));
       });
@@ -959,7 +968,7 @@ export function createEnterpriseAdminIamService(
       await requestIam(async () => {
         const current = parseIamRole(await apis.roles.retrieve(roleId));
         if (isStandardIamRole(current)) {
-          throw new EnterpriseAdminIamValidationError('系统预置角色不能删除。');
+          throw new EnterpriseAdminIamValidationError('System preset roles cannot be deleted.');
         }
         await apis.roles.delete(roleId);
       });
@@ -984,46 +993,46 @@ export function createEnterpriseAdminIamService(
     },
     async grantRolePermission(roleId, permissionId) {
       await requestIam(async () => {
-        const id = requiredCommandText(permissionId, '权限标识');
+        const id = requiredCommandText(permissionId, 'permission ID');
         const current = parseIamRole(await apis.roles.retrieve(roleId));
         if (isStandardIamRole(current)) {
-          throw new EnterpriseAdminIamValidationError('系统预置角色的权限不能修改。');
+          throw new EnterpriseAdminIamValidationError('Permissions of system preset roles cannot be modified.');
         }
         await apis.roles.permissions.create(roleId, { permissionId: id });
       });
     },
     async revokeRolePermission(roleId, permissionId) {
       await requestIam(async () => {
-        const id = requiredCommandText(permissionId, '权限标识');
+        const id = requiredCommandText(permissionId, 'permission ID');
         const current = parseIamRole(await apis.roles.retrieve(roleId));
         if (isStandardIamRole(current)) {
-          throw new EnterpriseAdminIamValidationError('系统预置角色的权限不能修改。');
+          throw new EnterpriseAdminIamValidationError('Permissions of system preset roles cannot be modified.');
         }
         await apis.roles.permissions.delete(roleId, id);
       });
     },
     async listRoleBindings(roleId, query) {
       return requestIam(async () => {
-        const role = requiredCommandText(roleId, '角色标识');
+        const role = requiredCommandText(roleId, 'role ID');
         const page = await apis.roleBindings.list({ ...toListParams(query), roleId: role });
         return toTypedListResult(page, page.pageInfo, query, parseIamRoleBinding);
       });
     },
     async createRoleBinding(roleId, command) {
       return requestIam(async () => {
-        const role = requiredCommandText(roleId, '角色标识');
+        const role = requiredCommandText(roleId, 'role ID');
         return parseIamRoleBinding(await apis.roleBindings.create({ roleId: role, ...roleBindingCommand(command, true) }));
       });
     },
     async updateRoleBinding(roleBindingId, command) {
       return requestIam(async () => {
-        const id = requiredCommandText(roleBindingId, '角色成员标识');
+        const id = requiredCommandText(roleBindingId, 'role binding ID');
         return parseIamRoleBinding(await apis.roleBindings.update(id, roleBindingCommand(command, false)));
       });
     },
     async deleteRoleBinding(roleBindingId) {
       await requestIam(async () => {
-        const id = requiredCommandText(roleBindingId, '角色成员标识');
+        const id = requiredCommandText(roleBindingId, 'role binding ID');
         await apis.roleBindings.delete(id);
       });
     },
@@ -1035,7 +1044,7 @@ export function createEnterpriseAdminIamService(
     },
     async listEnterpriseOrders(tenantId, query) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
         const page = await apis.enterpriseGrants.list(tenant, { ...toListParams(query), authorizationMode: 'seat' });
         return toTypedListResult(page, page.pageInfo, query, parseIamEnterpriseOrder);
       });
@@ -1043,12 +1052,12 @@ export function createEnterpriseAdminIamService(
     async listOrganizationMembers(query, organizationId) {
       return requestIam(async () => {
         const selectedOrganizationId = options.organizationId?.trim();
-        const requestedOrganizationId = trimCommandText(organizationId, '组织标识');
+        const requestedOrganizationId = trimCommandText(organizationId, 'organization ID');
         if (selectedOrganizationId === undefined || selectedOrganizationId.length === 0 || selectedOrganizationId === '0') {
-          throw new EnterpriseAdminIamValidationError('当前会话没有有效的组织上下文，请重新选择组织登录。');
+          throw new EnterpriseAdminIamValidationError('The current session has no valid organization context. Select an organization and sign in again.');
         }
         if (requestedOrganizationId !== undefined && requestedOrganizationId !== selectedOrganizationId) {
-          throw new EnterpriseAdminIamValidationError('不能访问当前登录组织之外的组织成员。');
+          throw new EnterpriseAdminIamValidationError('Organization members outside the signed-in organization cannot be accessed.');
         }
         const page = await apis.organizationMemberships.list({
           ...toListParams(query),
@@ -1059,18 +1068,18 @@ export function createEnterpriseAdminIamService(
     },
     async listSeats(tenantId, orderId, query, status) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
         const page = await apis.enterpriseSeats.list(tenant, order, { ...toListParams(query), ...(status !== undefined ? { status } : {}) });
         return toTypedListResult(page, page.pageInfo, query, parseIamEnterpriseSeat);
       });
     },
     async assignSeat(tenantId, orderId, userId, organizationId) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
-        const user = requiredCommandText(userId, '成员标识');
-        const organization = trimCommandText(organizationId, '部门标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
+        const user = requiredCommandText(userId, 'member ID');
+        const organization = trimCommandText(organizationId, 'department ID');
         return parseIamEnterpriseSeat(await apis.enterpriseSeats.create(tenant, order, {
           userId: user,
           ...(organization !== undefined ? { organizationId: organization } : {}),
@@ -1079,35 +1088,35 @@ export function createEnterpriseAdminIamService(
     },
     async releaseSeat(tenantId, orderId, seatId) {
       await requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
-        const seat = requiredCommandText(seatId, '席位标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
+        const seat = requiredCommandText(seatId, 'seat ID');
         await apis.enterpriseSeats.delete(tenant, order, seat);
       });
     },
     async bulkReleaseSeats(tenantId, orderId, command) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
         if (command.items.length === 0 || command.items.length > 200) {
-          throw new EnterpriseAdminIamValidationError('批量回收必须选择 1–200 个席位。');
+          throw new EnterpriseAdminIamValidationError('Bulk release requires 1-200 seats.');
         }
-        const items = command.items.map((item) => ({ seatId: requiredCommandText(item.seatId, '席位标识') }));
+        const items = command.items.map((item) => ({ seatId: requiredCommandText(item.seatId, 'seat ID') }));
         if (new Set(items.map((item) => item.seatId)).size !== items.length) {
-          throw new EnterpriseAdminIamValidationError('批量回收的席位不能重复。');
+          throw new EnterpriseAdminIamValidationError('Bulk release seats must not contain duplicates.');
         }
-        const reason = trimCommandText(command.reason, '回收原因');
+        const reason = trimCommandText(command.reason, 'release reason');
         const result = await apis.enterpriseSeats.bulkRelease(tenant, order, {
           items,
           ...(reason !== undefined ? { reason } : {}),
         });
         if (!Array.isArray(result.items) || result.allOrNothing !== true) {
-          throw new EnterpriseAdminIamValidationError('IAM 批量回收响应格式无效。');
+          throw new EnterpriseAdminIamValidationError('The IAM bulk release response is not a valid object.');
         }
         return {
           allOrNothing: true,
           items: result.items.map((item: unknown) => {
-            if (!isObject(item) || typeof item.success !== 'boolean') throw new EnterpriseAdminIamValidationError('IAM 批量回收结果格式无效。');
+            if (!isObject(item) || typeof item.success !== 'boolean') throw new EnterpriseAdminIamValidationError('The IAM bulk release result is not a valid object.');
             return { seatId: requiredText(item.seatId, 'seatId'), success: item.success };
           }),
         };
@@ -1115,85 +1124,85 @@ export function createEnterpriseAdminIamService(
     },
     async listSeatPolicies(tenantId, orderId, query) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
         const page = await apis.enterpriseSeatPolicies.list(tenant, order, toListParams(query));
         return toTypedListResult(page, page.pageInfo, query, parseIamEnterpriseSeatPolicy);
       });
     },
     async createSeatPolicy(tenantId, orderId, command) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
         if (command.allocationType !== 'auto' && command.allocationType !== 'login') {
-          throw new EnterpriseAdminIamValidationError('部门席位策略分配方式无效。');
+          throw new EnterpriseAdminIamValidationError('The department seat policy allocation type is invalid.');
         }
         return parseIamEnterpriseSeatPolicy(await apis.enterpriseSeatPolicies.create(tenant, order, {
-          departmentId: requiredCommandText(command.departmentId, '部门标识'),
+          departmentId: requiredCommandText(command.departmentId, 'department ID'),
           allocationType: command.allocationType,
         }));
       });
     },
     async updateSeatPolicy(tenantId, orderId, policyId, command) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
-        const policy = requiredCommandText(policyId, '策略标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
+        const policy = requiredCommandText(policyId, 'policy ID');
         if (command.allocationType !== undefined && command.allocationType !== 'auto' && command.allocationType !== 'login') {
-          throw new EnterpriseAdminIamValidationError('部门席位策略分配方式无效。');
+          throw new EnterpriseAdminIamValidationError('The department seat policy allocation type is invalid.');
         }
         const body: { departmentId?: string; allocationType?: 'auto' | 'login' } = {};
-        if (command.departmentId !== undefined) body.departmentId = requiredCommandText(command.departmentId, '部门标识');
+        if (command.departmentId !== undefined) body.departmentId = requiredCommandText(command.departmentId, 'department ID');
         if (command.allocationType !== undefined) body.allocationType = command.allocationType;
-        if (Object.keys(body).length === 0) throw new EnterpriseAdminIamValidationError('没有可保存的部门席位策略字段。');
+        if (Object.keys(body).length === 0) throw new EnterpriseAdminIamValidationError('There are no department seat policy fields to save.');
         return parseIamEnterpriseSeatPolicy(await apis.enterpriseSeatPolicies.update(tenant, order, policy, body));
       });
     },
     async deleteSeatPolicy(tenantId, orderId, policyId, disposition) {
       await requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
-        const policy = requiredCommandText(policyId, '策略标识');
-        if (disposition !== 'release' && disposition !== 'keep') throw new EnterpriseAdminIamValidationError('部门席位策略删除方式无效。');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
+        const policy = requiredCommandText(policyId, 'policy ID');
+        if (disposition !== 'release' && disposition !== 'keep') throw new EnterpriseAdminIamValidationError('The department seat policy disposition is invalid.');
         await apis.enterpriseSeatPolicies.delete(tenant, order, policy, { disposition });
       });
     },
     async listSeatBlacklist(tenantId, orderId, query) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
         const page = await apis.enterpriseSeatBlacklist.list(tenant, order, toListParams(query));
         return toTypedListResult(page, page.pageInfo, query, parseIamEnterpriseSeatBlacklistEntry);
       });
     },
     async addSeatBlacklistEntry(tenantId, orderId, command) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
-        const reason = trimCommandText(command.reason, '黑名单原因');
-        if (reason !== undefined && reason.length > 500) throw new EnterpriseAdminIamValidationError('黑名单原因不能超过 500 个字符。');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
+        const reason = trimCommandText(command.reason, 'blacklist reason');
+        if (reason !== undefined && reason.length > 500) throw new EnterpriseAdminIamValidationError('The blacklist reason cannot exceed 500 characters.');
         return parseIamEnterpriseSeatBlacklistEntry(await apis.enterpriseSeatBlacklist.create(tenant, order, {
-          userId: requiredCommandText(command.userId, '成员标识'),
+          userId: requiredCommandText(command.userId, 'member ID'),
           ...(reason !== undefined ? { reason } : {}),
         }));
       });
     },
     async removeSeatBlacklistEntry(tenantId, orderId, entryId) {
       await requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
-        const entry = requiredCommandText(entryId, '黑名单标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
+        const entry = requiredCommandText(entryId, 'blacklist entry ID');
         await apis.enterpriseSeatBlacklist.delete(tenant, order, entry);
       });
     },
     async exportSeats(tenantId, orderId, command) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
         if (command.status !== undefined && command.status !== 'active' && command.status !== 'released') {
-          throw new EnterpriseAdminIamValidationError('席位导出状态无效。');
+          throw new EnterpriseAdminIamValidationError('The seat export status is invalid.');
         }
-        const keyword = trimCommandText(command.keyword, '搜索关键词');
+        const keyword = trimCommandText(command.keyword, 'search keyword');
         const result = await apis.enterpriseSeats.export(tenant, order, {
           ...(command.status !== undefined ? { status: command.status } : {}),
           ...(keyword !== undefined ? { q: keyword } : {}),
@@ -1203,19 +1212,19 @@ export function createEnterpriseAdminIamService(
     },
     async updateEnterpriseOrder(tenantId, orderId, command) {
       return requestIam(async () => {
-        const tenant = requiredCommandText(tenantId, '企业租户标识');
-        const order = requiredCommandText(orderId, '授权订单标识');
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const order = requiredCommandText(orderId, 'order ID');
         if (command.seatCount !== undefined && (!Number.isSafeInteger(command.seatCount) || command.seatCount < 1 || command.seatCount > 1_000_000)) {
-          throw new EnterpriseAdminIamValidationError('席位数必须为 1–1,000,000 之间的正整数。');
+          throw new EnterpriseAdminIamValidationError('The seat count must be a positive integer between 1 and 1,000,000.');
         }
         const body: { seatName?: string; seatCount?: number } = {};
         if (command.seatName !== undefined) {
-          const seatName = requiredCommandText(command.seatName, '席位名称');
-          if (seatName.length > 100) throw new EnterpriseAdminIamValidationError('席位名称不能超过 100 个字符。');
+          const seatName = requiredCommandText(command.seatName, 'seat name');
+          if (seatName.length > 100) throw new EnterpriseAdminIamValidationError('The seat name cannot exceed 100 characters.');
           body.seatName = seatName;
         }
         if (command.seatCount !== undefined) body.seatCount = command.seatCount;
-        if (Object.keys(body).length === 0) throw new EnterpriseAdminIamValidationError('没有可保存的席位配置字段。');
+        if (Object.keys(body).length === 0) throw new EnterpriseAdminIamValidationError('There are no seat configuration fields to save.');
         return parseIamEnterpriseOrder(await apis.enterpriseOrders.update(tenant, order, body));
       });
     },
@@ -1233,7 +1242,7 @@ export {
 
 export function toIamCollectionQuery(query: ConsoleListQuery): IamListQuery {
   if (query.collectionId !== 'accounts' && query.collectionId !== 'roles' && query.collectionId !== 'admin-logs') {
-    throw new EnterpriseAdminIamValidationError('该集合不属于 IAM backend-admin 服务。');
+    throw new EnterpriseAdminIamValidationError('The collection does not belong to the IAM backend-admin service.');
   }
   return {
     page: query.page,

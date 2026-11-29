@@ -153,6 +153,15 @@ export type EnterpriseAdminAgentsServiceErrorCode =
   | 'TIMEOUT'
   | 'SERVER_FAILED';
 
+/**
+ * Typed Agents backend-admin failures.
+ *
+ * User-facing copy is resolved from the stable typed `code` by the console error
+ * mapping (`consoleErrors.ts` in the shell); the `message` payload is an English
+ * developer diagnostic and MUST NOT be rendered to users. Keeping these
+ * diagnostics locale-neutral is required by `I18N_SPEC.md` §1/§8 and the shell
+ * `i18nParity` gate.
+ */
 export class EnterpriseAdminAgentsValidationError extends Error {
   readonly code = 'ENTERPRISE_ADMIN_AGENTS_VALIDATION_ERROR' as const;
 
@@ -178,7 +187,7 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function requiredText(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new EnterpriseAdminAgentsValidationError(`智能体响应缺少有效字段：${field}`);
+    throw new EnterpriseAdminAgentsValidationError(`Agents response is missing a valid field: ${field}`);
   }
   return value;
 }
@@ -218,27 +227,27 @@ export function toServiceError(reason: unknown): EnterpriseAdminAgentsValidation
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
   const message = reason instanceof Error ? reason.message : '';
   if (message.includes('requires Access-Token before request dispatch') || sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID' || httpStatus === 401) {
-    return new EnterpriseAdminAgentsServiceError('AUTH_REQUIRED', '当前会话缺少有效访问令牌，请重新登录后重试。', reason);
+    return new EnterpriseAdminAgentsServiceError('AUTH_REQUIRED', 'The session has no valid access token. Sign in again and retry.', reason);
   }
   if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
-    return new EnterpriseAdminAgentsServiceError('PERMISSION_DENIED', '当前账号没有管理智能体的权限。', reason);
+    return new EnterpriseAdminAgentsServiceError('PERMISSION_DENIED', 'The current account is not allowed to manage agents.', reason);
   }
   if (sdkCode === 'NOT_FOUND' || httpStatus === 404) {
-    return new EnterpriseAdminAgentsServiceError('NOT_FOUND', '智能体不存在或已被移除。', reason);
+    return new EnterpriseAdminAgentsServiceError('NOT_FOUND', 'The agent does not exist or has been removed.', reason);
   }
   if (sdkCode === 'VALIDATION_ERROR' || httpStatus === 400) {
-    return new EnterpriseAdminAgentsServiceError('VALIDATION_FAILED', '智能体配置无效，请检查填写内容后重试。', reason);
+    return new EnterpriseAdminAgentsServiceError('VALIDATION_FAILED', 'The agent configuration is invalid. Check the input and retry.', reason);
   }
   if (sdkCode === 'CONFLICT' || httpStatus === 409) {
-    return new EnterpriseAdminAgentsServiceError('CONFLICT', '智能体已被其他操作更新，请刷新后重试。', reason);
+    return new EnterpriseAdminAgentsServiceError('CONFLICT', 'The agent was updated by another operation. Refresh and retry.', reason);
   }
   if (sdkCode === 'NETWORK_ERROR') {
-    return new EnterpriseAdminAgentsServiceError('NETWORK_FAILED', '无法连接智能体服务，请检查网络后重试。', reason);
+    return new EnterpriseAdminAgentsServiceError('NETWORK_FAILED', 'Could not reach the agents service. Check the network and retry.', reason);
   }
   if (sdkCode === 'TIMEOUT') {
-    return new EnterpriseAdminAgentsServiceError('TIMEOUT', '智能体服务响应超时，请稍后重试。', reason);
+    return new EnterpriseAdminAgentsServiceError('TIMEOUT', 'The agents service timed out. Retry later.', reason);
   }
-  return new EnterpriseAdminAgentsServiceError('SERVER_FAILED', '智能体服务暂时不可用，请稍后重试。', reason);
+  return new EnterpriseAdminAgentsServiceError('SERVER_FAILED', 'The agents service is temporarily unavailable. Retry later.', reason);
 }
 
 /** Executes one generated Agents SDK operation and normalizes its failure through {@link toServiceError}. */
@@ -252,12 +261,12 @@ export async function requestAgents<T>(operation: () => Promise<T>): Promise<T> 
 
 function statusValue(value: unknown): EnterpriseAgentStatus {
   if (value === 'draft' || value === 'active' || value === 'disabled' || value === 'archived' || value === 'deleted') return value;
-  throw new EnterpriseAdminAgentsValidationError('智能体状态不受支持。');
+  throw new EnterpriseAdminAgentsValidationError('The agent status is not supported.');
 }
 
 function visibilityValue(value: unknown): EnterpriseAgentVisibility {
   if (value === 'private' || value === 'organization' || value === 'tenant' || value === 'public') return value;
-  throw new EnterpriseAdminAgentsValidationError('智能体可见范围不受支持。');
+  throw new EnterpriseAdminAgentsValidationError('The agent visibility is not supported.');
 }
 
 function implementationTypeValue(value: unknown, fallback: AgentImplementationType): AgentImplementationType {
@@ -323,7 +332,7 @@ function localPackageFromManifest(manifest: Readonly<Record<string, unknown>>): 
 }
 
 export function parseEnterpriseAgent(value: unknown): EnterpriseAgent {
-  if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('智能体响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('The agent response is not a valid object.');
   const manifest = isObject(value.manifest) ? value.manifest : {};
   const profileValue = value.managementProfile;
   const profile = isObject(profileValue) ? profileValue : {};
@@ -360,7 +369,7 @@ export function parseEnterpriseAgent(value: unknown): EnterpriseAgent {
 }
 
 function parseCategory(value: unknown): EnterpriseAgentCategory {
-  if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('智能体分类响应格式无效。');
+  if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('The agent category response is not a valid object.');
   return {
     id: requiredText(value.id, 'id'),
     code: requiredText(value.categoryCode, 'categoryCode'),
@@ -375,7 +384,7 @@ function toPage<T, R>(value: SdkWorkPageData & { items: T[] }, parse: (entry: T)
   const page = value.pageInfo.page ?? query.page;
   const pageSize = value.pageInfo.pageSize ?? query.pageSize;
   const total = Number(value.pageInfo.totalItems ?? value.items.length);
-  if (!Number.isSafeInteger(total) || total < 0) throw new EnterpriseAdminAgentsValidationError('智能体分页信息无效。');
+  if (!Number.isSafeInteger(total) || total < 0) throw new EnterpriseAdminAgentsValidationError('The agent pagination metadata is invalid.');
   return { items: value.items.map(parse), total, page, pageSize };
 }
 
@@ -608,13 +617,13 @@ export function createEnterpriseAdminAgentsService(
           const total = Number(result.pageInfo.totalItems ?? result.items.length);
           if (page >= Math.max(1, Math.ceil(total / 200))) return categories;
         }
-        throw new EnterpriseAdminAgentsValidationError('智能体分类超过加载上限。');
+        throw new EnterpriseAdminAgentsValidationError('Agent categories exceed the supported page limit.');
       });
     },
 
     async uploadLocalPackage(agentId, file, signal) {
-      if (!uploadPort) throw new EnterpriseAdminAgentsValidationError('Drive 上传服务未配置。');
-      if (!file.name.toLowerCase().endsWith('.zip')) throw new EnterpriseAdminAgentsValidationError('本地执行智能体仅支持 ZIP 安装包。');
+      if (!uploadPort) throw new EnterpriseAdminAgentsValidationError('The Drive upload service is not configured.');
+      if (!file.name.toLowerCase().endsWith('.zip')) throw new EnterpriseAdminAgentsValidationError('Local-execution agents only accept ZIP packages.');
       const id = requiredText(agentId, 'agentId');
       const result = await requestAgents(() => uploadPort.uploadAttachment({
         file,
@@ -625,7 +634,7 @@ export function createEnterpriseAdminAgentsService(
         scene: 'agent-package',
         source: 'enterprise-admin',
       }, signal ? { signal } : undefined));
-      if (!result.nodeId || !result.spaceId) throw new EnterpriseAdminAgentsValidationError('Drive 上传未返回完整资源标识。');
+      if (!result.nodeId || !result.spaceId) throw new EnterpriseAdminAgentsValidationError('The Drive upload did not return complete resource identifiers.');
       return {
         kind: 'archive',
         format: 'zip',
@@ -648,7 +657,7 @@ export function createEnterpriseAdminAgentsService(
             sessionKind: 'assistant',
             entrySurface: 'api',
             sourceModule: 'enterprise-admin',
-            title: '智能体预览',
+            title: 'Agent preview',
             idempotencyKey,
             payloadHash: await sha256(id),
             requestedAt: nowIso(),

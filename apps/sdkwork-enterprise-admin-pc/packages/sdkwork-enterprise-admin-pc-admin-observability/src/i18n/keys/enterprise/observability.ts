@@ -59,6 +59,10 @@ export interface ObservabilityMessages {
   readonly currentPageHint: string;
   readonly serverSummaryHint: string;
   readonly aggregateUnavailable: string;
+  readonly durationServerHint: string;
+  readonly durationNotPublished: string;
+  readonly durationNoSamples: string;
+  readonly durationUnavailable: string;
 
   readonly columnTime: string;
   readonly columnMethod: string;

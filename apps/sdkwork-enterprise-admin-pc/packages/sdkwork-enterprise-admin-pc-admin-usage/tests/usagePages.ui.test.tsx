@@ -192,6 +192,60 @@ describe('organization and application usage pages', () => {
     expect(within(table).getByText('Chat')).toBeTruthy();
     expect(within(table).getByText('40%')).toBeTruthy();
   });
+
+  it('renders department rows composed with the IAM directory plus the unattributed bucket', async () => {
+    const service = createService({
+      listUsageByDimension: async (dimension: UsageDimension): Promise<UsageDimensionResult> => ({
+        dimension,
+        items: [
+          {
+            dimension,
+            key: 'dept-1',
+            label: 'Product',
+            turns: 7,
+            tokens: { input: 700, output: 500, cached: null, total: 1200 },
+            share: 0.8,
+          },
+          {
+            dimension,
+            key: 'unattributed',
+            label: null,
+            turns: 3,
+            tokens: { input: 200, output: 100, cached: null, total: 300 },
+            share: 0.2,
+          },
+        ],
+        totalTurns: 10,
+        totalTokens: 1500,
+        aggregation: 'client-directory',
+        truncated: false,
+        directory: 'composed',
+        recordCount: 10,
+      }),
+    });
+    render(<AdminOrganizationUsagePage service={service} locale={LOCALE} />);
+
+    const table = await screen.findByRole('table', { name: 'Organization usage' });
+    expect(within(table).getByText('Product')).toBeTruthy();
+    expect(within(table).getByText('Unattributed')).toBeTruthy();
+    expect(screen.getByText(/sdkwork-agents usage records and the sdkwork-iam organization roster/u)).toBeTruthy();
+    expect(
+      screen.getByText(/Composed in the console from 10 sdkwork-agents usage records mapped through the sdkwork-iam organization roster\./u),
+    ).toBeTruthy();
+  });
+
+  it('states the honest fallback when the IAM directory is unavailable', async () => {
+    const service = createService({
+      listUsageByDimension: async (dimension: UsageDimension): Promise<UsageDimensionResult> => ({
+        ...dimensionResult(dimension),
+        aggregation: 'client',
+        directory: 'unavailable',
+      }),
+    });
+    render(<AdminOrganizationUsagePage service={service} locale={LOCALE} />);
+
+    expect(await screen.findByText(/IAM organization directory was not available/u)).toBeTruthy();
+  });
 });
 
 describe('usage details page', () => {

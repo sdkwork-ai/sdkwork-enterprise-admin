@@ -89,9 +89,28 @@ export interface EnterpriseAdminRequestLogPage {
 }
 
 /**
+ * Server-side duration metrics projected from
+ * `requestLogs.statusSummary.retrieve`. `count` is the number of matching
+ * requests that recorded a duration. The statistics are `null` exactly when the
+ * filtered set recorded no duration: an average over zero samples does not
+ * exist, so it is never rendered as a fabricated `0`.
+ */
+export interface EnterpriseAdminRequestDurationSummary {
+  /** Matching requests with a recorded duration (`<= total`). */
+  readonly count: number;
+  /** Mean recorded duration in milliseconds; `null` when nothing was recorded. */
+  readonly avgDurationMs: number | null;
+  /** Largest recorded duration in milliseconds; `null` when nothing was recorded. */
+  readonly maxDurationMs: number | null;
+  /** Nearest-rank p95 recorded duration in milliseconds; `null` when nothing was recorded. */
+  readonly p95DurationMs: number | null;
+}
+
+/**
  * Server-side request-log aggregate projected from
- * `requestLogs.statusSummary.retrieve`. Every count is computed by the owning
- * module over the complete filtered set; nothing is derived from a page sample.
+ * `requestLogs.statusSummary.retrieve`. Every count and duration statistic is
+ * computed by the owning module over the complete filtered set; nothing is
+ * derived from a page sample.
  */
 export interface EnterpriseAdminRequestStatusSummary {
   /** Rows matching the filters (`sum(counts) + unclassified`). */
@@ -99,6 +118,12 @@ export interface EnterpriseAdminRequestStatusSummary {
   /** Rows whose status code is absent or outside `200..=599`. */
   readonly unclassified: number;
   readonly counts: Readonly<Record<EnterpriseAdminRequestStatusClass, number>>;
+  /**
+   * Duration metrics over the same filtered set, or `null` when the response
+   * shape does not publish them (older server or generated SDK). The page must
+   * render `null` as an explicit "not available" state, never as zero.
+   */
+  readonly duration: EnterpriseAdminRequestDurationSummary | null;
 }
 
 /**
@@ -280,6 +305,61 @@ function requiredNonNegativeInteger(value: unknown, field: string): number {
   return parsed;
 }
 
+/**
+ * Projects the optional `duration` aggregate of a status summary.
+ *
+ * An absent object means the response shape does not publish duration metrics
+ * (older server or generated SDK); it is reported as `null` so the page can
+ * render an explicit "not available" state instead of a fabricated zero. When
+ * the object is present its statistics are validated strictly: the sample count
+ * is a non-negative integer no larger than the filtered total, and the
+ * statistics are present exactly when at least one duration was sampled.
+ */
+function durationSummaryValue(
+  value: unknown,
+  total: number,
+): EnterpriseAdminRequestDurationSummary | null {
+  if (value === undefined || value === null) return null;
+  if (!isObject(value)) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      'request log status summary duration is not an object',
+    );
+  }
+  const count = requiredNonNegativeInteger(value.count, 'duration.count');
+  if (count > total) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      'request log status summary duration sample count exceeds the filtered total',
+    );
+  }
+  const avgDurationMs = nonNegativeInteger(value.avgDurationMs, 'duration.avgDurationMs');
+  const maxDurationMs = nonNegativeInteger(value.maxDurationMs, 'duration.maxDurationMs');
+  const p95DurationMs = nonNegativeInteger(value.p95DurationMs, 'duration.p95DurationMs');
+  if (count === 0) {
+    if (avgDurationMs !== null || maxDurationMs !== null || p95DurationMs !== null) {
+      throw new EnterpriseAdminObservabilityValidationError(
+        'request log status summary duration reports statistics without any recorded duration',
+      );
+    }
+    return { count, avgDurationMs: null, maxDurationMs: null, p95DurationMs: null };
+  }
+  if (avgDurationMs === null || maxDurationMs === null) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      'request log status summary duration is missing its recorded statistics',
+    );
+  }
+  if (avgDurationMs > maxDurationMs) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      'request log status summary duration average exceeds the maximum',
+    );
+  }
+  if (p95DurationMs !== null && p95DurationMs > maxDurationMs) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      'request log status summary duration p95 exceeds the maximum',
+    );
+  }
+  return { count, avgDurationMs, maxDurationMs, p95DurationMs };
+}
+
 function parseRequestLogRecord(record: UnknownRecord): EnterpriseAdminRequestLog {
   return {
     id: requiredText(record.id, 'id'),
@@ -329,8 +409,10 @@ export function parseEnterpriseAdminRequestLogDetail(value: unknown): Enterprise
 
 /**
  * Projects one `requestLogs.statusSummary.retrieve` item; exported for contract tests. The
- * aggregate is validated for internal consistency so an inconsistent server response is reported
- * as a typed validation failure instead of being rendered as fabricated counts.
+ * aggregate is validated for internal consistency so an inconsistent server response (including
+ * an incoherent duration aggregate) is reported as a typed validation failure instead of being
+ * rendered as fabricated counts. A response without the duration aggregate keeps `duration: null`
+ * so the page can state that the metric is not available.
  */
 export function parseEnterpriseAdminRequestStatusSummary(
   value: unknown,
@@ -380,7 +462,7 @@ export function parseEnterpriseAdminRequestStatusSummary(
       'request log status summary counts do not add up to the total',
     );
   }
-  return { total, unclassified, counts };
+  return { total, unclassified, counts, duration: durationSummaryValue(value.duration, total) };
 }
 
 function toServiceError(

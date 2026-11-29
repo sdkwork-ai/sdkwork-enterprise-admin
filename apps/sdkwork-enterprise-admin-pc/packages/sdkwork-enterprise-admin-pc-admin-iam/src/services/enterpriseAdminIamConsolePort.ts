@@ -95,7 +95,7 @@ function updateRoleCommand(record: ConsoleRecord, values: Readonly<Record<string
 
 function assertMutationSupported(collectionId: ConsoleCollectionId): void {
   if (collectionId === 'admin-logs') {
-    throw new EnterpriseAdminIamValidationError('IAM 审计日志只读，不能创建、修改或删除。');
+    throw new EnterpriseAdminIamValidationError('IAM audit logs are read-only; they cannot be created, modified, or deleted.');
   }
 }
 
@@ -143,7 +143,7 @@ export function createEnterpriseAdminIamConsolePort(
     async update(record, values = {}) {
       const collectionId = collectionById.get(record.id);
       if (collectionId === undefined) {
-        throw new EnterpriseAdminIamValidationError('找不到该 IAM 记录的集合上下文，请刷新后重试。');
+        throw new EnterpriseAdminIamValidationError('The collection context for this IAM record was not found. Refresh and retry.');
       }
       assertMutationSupported(collectionId);
       const changes: Readonly<Record<string, string>> = {

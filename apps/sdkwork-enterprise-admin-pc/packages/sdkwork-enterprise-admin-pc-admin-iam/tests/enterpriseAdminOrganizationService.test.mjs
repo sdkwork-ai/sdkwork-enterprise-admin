@@ -226,6 +226,6 @@ test('uses the organization selected by the login session without listing or aut
 
 test('fails closed when the login session has no eligible organization context', () => {
   const { apis } = createApis();
-  assert.throws(() => createEnterpriseAdminOrganizationPort(apis, '0'), /组织上下文/);
-  assert.throws(() => createEnterpriseAdminOrganizationPort(apis, ''), /组织上下文/);
+  assert.throws(() => createEnterpriseAdminOrganizationPort(apis, '0'), /organization context/i);
+  assert.throws(() => createEnterpriseAdminOrganizationPort(apis, ''), /organization context/i);
 });

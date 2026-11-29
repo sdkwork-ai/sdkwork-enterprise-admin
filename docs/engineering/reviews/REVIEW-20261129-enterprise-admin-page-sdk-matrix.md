@@ -47,7 +47,7 @@ unavailable state).
 | 10 | `suites` | Capability suites | VOID | none identified | — | — |
 | 11 | `experts` | Expert catalog (read-only market) | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` (read-only) | `agents.experts.list/retrieve`, `agents.experts.divisions.list`, `agents.expertTeams.list/retrieve`, `agents.expertPersonas.list`, `agents.expertCollections.list` |
 | 12 | `instructions` | Custom instructions / prompt templates | SDK | `sdkwork-prompts` | `@sdkwork/prompts-backend-sdk` | `prompts.admin.definitions.list/create`, `prompts.admin.versions.list/create/publish`, `prompts.admin.bindings.list` |
-| 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `mcpAdmin.listConnectors/upsertConnector/deleteConnector`, `mcpAdmin.listCategories`, `mcpAdmin.listTools/listResources/listPrompts` |
+| 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `mcpAdmin.listConnectors/upsertConnector/deleteConnector`, `mcpAdmin.listCategories`, `mcpAdmin.listTools` (with `include_disabled`)/`listResources`/`listPrompts` |
 | 14 | `buddy-apps` | Partner ("Buddy") application visibility | VOID | none identified (no `buddy` entity in any API authority) | — | — |
 | 15 | `agents` | Enterprise agents & editor | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.*`, `agentCategories.*`, `agents.tools.*`, `agents.auditEvents.list` |
 | 16 | `observability` | Request/trace observability | SDK | `sdkwork-log` | `@sdkwork/log-backend-sdk` | `requestLogs.list` (with server-side `status_class`), `requestLogs.retrieve`, `requestLogs.statusSummary.retrieve` |
@@ -58,10 +58,10 @@ unavailable state).
 | 21 | `client-sharing` | External sharing policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 22 | `client-packaging` | Client release channel policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 23 | `client-features` | Feature rollout policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
-| 24 | `client-downloads` | Client release downloads | SDK | `sdkwork-appstore` | `@sdkwork/appstore-backend-sdk` | `appstore.marketReleases.list`, `appstore.marketChannels.list` |
+| 24 | `client-downloads` | Client release downloads | SDK | `sdkwork-appstore` | `@sdkwork/appstore-backend-sdk` | `appstore.releases.list/retrieve`, `appstore.releases.artifacts.list`, `appstore.downloadGrants.create`, `appstore.marketReleases.list`, `appstore.marketChannels.list` |
 | 25 | `subscription` | Enterprise subscription & entitlements | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `enterpriseOrders.*`, `enterpriseGrants.list` |
 | 26 | `member-usage` | Per-member AI usage | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.summary.retrieve` (member dimension; approved extension) |
-| 27 | `organization-usage` | Per-department AI usage | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.summary.retrieve` (department dimension; approved extension) |
+| 27 | `organization-usage` | Per-department AI usage | SDK | `sdkwork-agents` + `sdkwork-iam` (console composition) | `@sdkwork/agents-backend-sdk`, `@sdkwork/iam-backend-sdk` | `agents.usage.records.list` + IAM `organizationMemberships.roster.list` / `departments.list` for member→department attribution |
 | 28 | `application-usage` | Per-application AI usage | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.summary.retrieve` (application/agent dimension; approved extension) |
 | 29 | `usage-details` | Turn-level usage records | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.records.list` |
 | 30 | `analytics` | AI usage analytics dashboard | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.summary.retrieve`, `agents.usage.records.list` (client-side aggregation) |
@@ -149,7 +149,7 @@ integration-unavailable state.
 | `connectors` | LIVE | `AdminConnectorsPage` over `@sdkwork/mcp-backend-sdk` mcpAdmin servers/connectors/categories |
 | `buddy-apps` | NO-OWNER | no `buddy` entity in any API authority |
 | `agents` | LIVE | `AgentsPage` / `AgentEditorPage` over `@sdkwork/agents-backend-sdk` |
-| `observability` | READ-ONLY | `AdminObservabilityPage` over `@sdkwork/log-backend-sdk`: server-side status-class filtering plus a server-side status-class aggregate (total, 2xx/3xx/4xx/5xx, unclassified) |
+| `observability` | READ-ONLY | `AdminObservabilityPage` over `@sdkwork/log-backend-sdk`: server-side status-class filtering, status-class aggregate, and a server-side duration aggregate (count / avg / max / p95) with an explicit not-available state |
 | `client-capabilities` | CFG | live runtime component status and profile/environment configuration |
 | `client-customization` | LIVE | Settings preferences |
 | `client-landing` | LIVE | Settings preferences |
@@ -157,10 +157,10 @@ integration-unavailable state.
 | `client-sharing` | LIVE | Settings preferences |
 | `client-packaging` | LIVE | Settings preferences |
 | `client-features` | LIVE | Settings preferences |
-| `client-downloads` | READ-ONLY | `AdminClientDownloadsPage` over `@sdkwork/appstore-backend-sdk` market releases/channels; installer artifacts and download URLs are only on the appstore app-api today, so the page states that limitation honestly |
+| `client-downloads` | READ-ONLY | `AdminClientDownloadsPage` over `@sdkwork/appstore-backend-sdk`: storefront release/artifact inventory, market distribution records, and server-issued short-lived admin download grants (no client-side URL construction) |
 | `subscription` | READ-ONLY | `SubscriptionPage` over IAM enterprise orders/grants |
 | `member-usage` | READ-ONLY | `AdminUsagePage` over the regenerated agents backend `agents.usage.summary` with the durable member (`userId`) dimension |
-| `organization-usage` | READ-ONLY | `AdminOrganizationUsagePage`; department grouping honestly reports the single `unattributed` bucket because departments are IAM-owned and turn facts carry no department attribution |
+| `organization-usage` | READ-ONLY | `AdminOrganizationUsagePage`; department grouping is composed in the console from agents usage records plus the IAM roster/departments directory; unmatched records go to a single honest `unattributed` bucket |
 | `application-usage` | READ-ONLY | `AdminApplicationUsagePage`; application dimension is the Agents-owned agent definition id |
 | `usage-details` | READ-ONLY | `AdminUsageDetailsPage` over `agents.usage.records` cursor pagination |
 | `analytics` | READ-ONLY | `AdminAnalyticsPage`; server grouped totals when available and bounded client-side aggregation over the record window otherwise |
@@ -191,9 +191,9 @@ integration-unavailable state.
 
 | Module | Gap | Console impact |
 | --- | --- | --- |
-| `sdkwork-agents` | department attribution on usage facts | organization usage grouping reports an honest single `unattributed` bucket; departments are IAM-owned |
+
 
 
 
 | `sdkwork-models` | create rejects `rerank`/`moderation` types | create dialog offers the five supported creatable types |
-| `sdkwork-iam` | enterprise order list needs a publisher application id; cancel has no reason field | orders page lists enterprise grants; cancel has no reason || `sdkwork-appstore` | backend admin API has no release/artifact read or download-URL resolution (app-api only) | client downloads page shows real market distribution records and an honest artifact limitation |
+| `sdkwork-iam` | enterprise order list needs a publisher application id; cancel has no reason field | orders page lists enterprise grants; cancel has no reason |

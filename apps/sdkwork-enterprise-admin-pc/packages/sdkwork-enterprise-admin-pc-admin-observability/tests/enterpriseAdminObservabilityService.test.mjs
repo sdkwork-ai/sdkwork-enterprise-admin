@@ -65,6 +65,16 @@ function createListPage(items, params = {}, pageInfo = {}) {
   };
 }
 
+function createWireDurationSummary(overrides = {}) {
+  return {
+    count: '8',
+    avgDurationMs: '250',
+    maxDurationMs: '1200',
+    p95DurationMs: '980',
+    ...overrides,
+  };
+}
+
 function createWireStatusSummary(overrides = {}) {
   const counts = {
     '2xx': '8',
@@ -76,7 +86,7 @@ function createWireStatusSummary(overrides = {}) {
   const unclassified = overrides.unclassified ?? '0';
   const classed = ['2xx', '3xx', '4xx', '5xx']
     .reduce((sum, statusClass) => sum + Number(counts[statusClass]), 0);
-  return {
+  const summary = {
     total: overrides.total ?? String(classed + Number(unclassified)),
     statusClasses: ['2xx', '3xx', '4xx', '5xx'].map((statusClass) => ({
       statusClass,
@@ -84,6 +94,12 @@ function createWireStatusSummary(overrides = {}) {
     })),
     unclassified,
   };
+  if ('duration' in overrides) {
+    if (overrides.duration !== undefined) summary.duration = overrides.duration;
+  } else {
+    summary.duration = createWireDurationSummary(overrides.durationOverrides ?? {});
+  }
+  return summary;
 }
 
 function createRequestLogsApis(handlers = {}) {
@@ -296,6 +312,7 @@ test('summarizeRequests maps the filters onto requestLogs.statusSummary.retrieve
     total: 12,
     unclassified: 0,
     counts: { '2xx': 8, '3xx': 1, '4xx': 2, '5xx': 1 },
+    duration: { count: 8, avgDurationMs: 250, maxDurationMs: 1200, p95DurationMs: 980 },
   });
 });
 
@@ -320,6 +337,7 @@ test('parseEnterpriseAdminRequestStatusSummary rejects inconsistent aggregates i
     total: 12,
     unclassified: 0,
     counts: { '2xx': 8, '3xx': 1, '4xx': 2, '5xx': 1 },
+    duration: { count: 8, avgDurationMs: 250, maxDurationMs: 1200, p95DurationMs: 980 },
   });
 
   const cases = [
@@ -350,6 +368,51 @@ test('parseEnterpriseAdminRequestStatusSummary rejects inconsistent aggregates i
     },
   ];
   for (const value of cases) {
+    assert.throws(
+      () => parseEnterpriseAdminRequestStatusSummary(value),
+      EnterpriseAdminObservabilityValidationError,
+      JSON.stringify(value),
+    );
+  }
+});
+
+test('parseEnterpriseAdminRequestStatusSummary keeps absent or empty duration metrics honest', () => {
+  // An older server/SDK response omits the duration aggregate entirely: the page must be able to
+  // render "not available" instead of zero.
+  const older = createWireStatusSummary({ duration: undefined });
+  assert.deepEqual(parseEnterpriseAdminRequestStatusSummary(older), {
+    total: 12,
+    unclassified: 0,
+    counts: { '2xx': 8, '3xx': 1, '4xx': 2, '5xx': 1 },
+    duration: null,
+  });
+
+  // A filtered set where nothing recorded a duration reports the sample count only; no statistic
+  // is invented.
+  assert.deepEqual(
+    parseEnterpriseAdminRequestStatusSummary(createWireStatusSummary({ duration: { count: '0' } })),
+    {
+      total: 12,
+      unclassified: 0,
+      counts: { '2xx': 8, '3xx': 1, '4xx': 2, '5xx': 1 },
+      duration: { count: 0, avgDurationMs: null, maxDurationMs: null, p95DurationMs: null },
+    },
+  );
+});
+
+test('parseEnterpriseAdminRequestStatusSummary rejects contract drift in the duration aggregate', () => {
+  const drift = [
+    { duration: 'not-an-object' },
+    { duration: { count: '8' } },
+    { duration: createWireDurationSummary({ count: '-1' }) },
+    { duration: createWireDurationSummary({ count: '13' }) },
+    { duration: createWireDurationSummary({ avgDurationMs: 'not-a-number' }) },
+    { duration: createWireDurationSummary({ avgDurationMs: '1300' }) },
+    { duration: createWireDurationSummary({ p95DurationMs: '1300' }) },
+    { duration: { count: '0', avgDurationMs: '1', maxDurationMs: '2', p95DurationMs: '3' } },
+  ];
+  for (const overrides of drift) {
+    const value = createWireStatusSummary(overrides);
     assert.throws(
       () => parseEnterpriseAdminRequestStatusSummary(value),
       EnterpriseAdminObservabilityValidationError,

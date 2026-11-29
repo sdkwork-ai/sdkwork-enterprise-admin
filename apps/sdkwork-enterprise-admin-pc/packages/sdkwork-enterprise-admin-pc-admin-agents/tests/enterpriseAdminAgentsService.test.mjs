@@ -674,7 +674,7 @@ test('agents preview creates a session, disables streaming, and returns delta te
   assert.equal(sessionBody.sessionKind, 'assistant');
   assert.equal(sessionBody.entrySurface, 'api');
   assert.equal(sessionBody.sourceModule, 'enterprise-admin');
-  assert.equal(sessionBody.title, '智能体预览');
+  assert.equal(sessionBody.title, 'Agent preview');
   assert.match(sessionBody.idempotencyKey, /^[a-f0-9-]{36}$/u);
   assert.equal(sessionBody.payloadHash, sha256('agent-1'));
   assertIsoTimestamp(sessionBody.requestedAt);

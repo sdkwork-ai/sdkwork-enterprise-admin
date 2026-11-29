@@ -158,6 +158,49 @@ function statusText(statusCode: number | null, messages: ObservabilityMessages):
   return statusCode === null ? messages.notAvailable : String(statusCode);
 }
 
+interface DurationMetric {
+  readonly value: string;
+  readonly hint: string;
+}
+
+/**
+ * The average-duration card renders the server-side aggregate only. Every
+ * unavailable state is named explicitly: the aggregate is still loading or
+ * failed, the response shape carries no duration aggregate (older server or
+ * generated SDK), and the filtered set recorded no duration. A page-scoped
+ * average or a fabricated zero is never shown.
+ */
+function durationMetric(
+  summary: EnterpriseAdminRequestStatusSummary | null,
+  summaryFailed: boolean,
+  messages: ObservabilityMessages,
+  formatNumber: (value: number) => string,
+): DurationMetric {
+  if (summaryFailed || summary === null) {
+    return { value: messages.notAvailable, hint: messages.durationUnavailable };
+  }
+  const duration = summary.duration;
+  if (duration === null) {
+    return { value: messages.notAvailable, hint: messages.durationNotPublished };
+  }
+  if (duration.avgDurationMs === null) {
+    return { value: messages.notAvailable, hint: messages.durationNoSamples };
+  }
+  const milliseconds = (value: number | null): string => (
+    value === null
+      ? messages.notAvailable
+      : formatMessage(messages.milliseconds, { value: formatNumber(value) })
+  );
+  return {
+    value: formatMessage(messages.milliseconds, { value: formatNumber(duration.avgDurationMs) }),
+    hint: formatMessage(messages.durationServerHint, {
+      count: formatNumber(duration.count),
+      p95: milliseconds(duration.p95DurationMs),
+      max: milliseconds(duration.maxDurationMs),
+    }),
+  };
+}
+
 /** Keeps dialog focus inside the drawer, closes on Escape, and restores the prior focus. */
 function useDialogFocus(
   open: boolean,
@@ -356,10 +399,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
     : summary.counts['4xx'] + summary.counts['5xx'];
   const serverErrors = summary === null ? serverErrorsOnPage : summary.counts['5xx'];
   const countHint = summary === null ? messages.currentPageHint : messages.serverSummaryHint;
-  const durations = rows.flatMap((row) => (row.durationMs === null ? [] : [row.durationMs]));
-  const averageDuration = durations.length === 0
-    ? null
-    : Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length);
+  const duration = durationMetric(summary, summaryFailed, messages, formatNumber);
   const errorMessage = issueMessage(error, messages);
   const detailErrorMessage = issueMessage(detailError, messages);
   const dateRangeInvalid = error !== null && 'key' in error && error.key === 'dateRangeInvalid';
@@ -369,10 +409,8 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
     { label: messages.serverErrorsTotal, value: formatNumber(serverErrors), hint: countHint },
     {
       label: messages.averageDuration,
-      value: averageDuration === null
-        ? messages.notAvailable
-        : formatMessage(messages.milliseconds, { value: formatNumber(averageDuration) }),
-      hint: messages.currentPageHint,
+      value: duration.value,
+      hint: duration.hint,
     },
   ];
 

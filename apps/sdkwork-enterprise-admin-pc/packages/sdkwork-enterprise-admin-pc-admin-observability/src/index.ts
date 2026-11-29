@@ -11,6 +11,7 @@ export type {
   EnterpriseAdminObservabilityService,
   EnterpriseAdminObservabilityServiceErrorCode,
   EnterpriseAdminRequestApiSurface,
+  EnterpriseAdminRequestDurationSummary,
   EnterpriseAdminRequestLog,
   EnterpriseAdminRequestLogDetail,
   EnterpriseAdminRequestLogFilterQuery,

@@ -72,6 +72,7 @@ const serverSummary: EnterpriseAdminRequestStatusSummary = {
   total: 12,
   unclassified: 0,
   counts: { '2xx': 8, '3xx': 1, '4xx': 2, '5xx': 1 },
+  duration: { count: 9, avgDurationMs: 250, maxDurationMs: 1200, p95DurationMs: 980 },
 };
 
 function createFakeService() {
@@ -124,6 +125,13 @@ describe('enterprise admin observability page', () => {
     expect(
       screen.getAllByText('Server-side count for the active filters across all status classes'),
     ).toHaveLength(2);
+
+    // The duration card renders the server-side aggregate, including p95 and max.
+    const durationCard = metricCard('Average duration');
+    expect(within(durationCard).getByText('250 ms')).toBeTruthy();
+    expect(within(durationCard).getByText(
+      'Server-side over 9 timed requests; p95 980 ms; max 1,200 ms',
+    )).toBeTruthy();
   });
 
   it('requests the server again when the method filter changes', async () => {
@@ -197,9 +205,67 @@ describe('enterprise admin observability page', () => {
     expect(within(metricCard('5xx requests')).getByText('1')).toBeTruthy();
     expect(
       within(metricCard('4xx + 5xx requests')).getByText(
-        'Current page only; the log API does not aggregate duration.',
+        'Current page only; the server aggregate did not load.',
       ),
     ).toBeTruthy();
+
+    // Duration never falls back to a page-scoped estimate: it states the aggregate did not load.
+    const durationCard = metricCard('Average duration');
+    expect(within(durationCard).getByText('—')).toBeTruthy();
+    expect(within(durationCard).getByText(
+      'Not available: the server duration aggregate did not load.',
+    )).toBeTruthy();
+    // 42 ms and 1200 ms on this page average to 621 ms; a page-scoped value must never appear.
+    expect(within(durationCard).queryByText('621 ms')).toBeNull();
+  });
+
+  it('renders the server-side average duration rather than a page-scoped estimate', async () => {
+    const { service, summarizeRequests } = createFakeService();
+    summarizeRequests.mockResolvedValue({
+      ...serverSummary,
+      duration: { count: 4, avgDurationMs: 7, maxDurationMs: 42, p95DurationMs: 40 },
+    });
+    render(<AdminObservabilityPage service={service} locale="en-US" />);
+
+    expect(await screen.findByText('/v1/users')).toBeTruthy();
+    const durationCard = metricCard('Average duration');
+    expect(within(durationCard).getByText('7 ms')).toBeTruthy();
+    expect(within(durationCard).getByText(
+      'Server-side over 4 timed requests; p95 40 ms; max 42 ms',
+    )).toBeTruthy();
+    // The two rendered rows would average to 621 ms; that page-scoped number must not appear.
+    expect(within(durationCard).queryByText('621 ms')).toBeNull();
+  });
+
+  it('states that duration is not available when the response omits the aggregate', async () => {
+    const { service, summarizeRequests } = createFakeService();
+    summarizeRequests.mockResolvedValue({ ...serverSummary, duration: null });
+    render(<AdminObservabilityPage service={service} locale="en-US" />);
+
+    expect(await screen.findByText('/v1/users')).toBeTruthy();
+    const durationCard = metricCard('Average duration');
+    expect(within(durationCard).getByText('—')).toBeTruthy();
+    expect(within(durationCard).getByText(
+      'Not available: this response carries no server duration aggregate.',
+    )).toBeTruthy();
+    expect(within(durationCard).queryByText('0 ms')).toBeNull();
+  });
+
+  it('states that no duration was recorded instead of showing a zero average', async () => {
+    const { service, summarizeRequests } = createFakeService();
+    summarizeRequests.mockResolvedValue({
+      ...serverSummary,
+      duration: { count: 0, avgDurationMs: null, maxDurationMs: null, p95DurationMs: null },
+    });
+    render(<AdminObservabilityPage service={service} locale="en-US" />);
+
+    expect(await screen.findByText('/v1/users')).toBeTruthy();
+    const durationCard = metricCard('Average duration');
+    expect(within(durationCard).getByText('—')).toBeTruthy();
+    expect(within(durationCard).getByText(
+      'Not available: no request in the active filters recorded a duration.',
+    )).toBeTruthy();
+    expect(within(durationCard).queryByText('0 ms')).toBeNull();
   });
 
   it('opens the accessible detail drawer from a request row and closes it with Escape', async () => {

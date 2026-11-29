@@ -45,6 +45,9 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
   const [toolsLoading, setToolsLoading] = useState(true);
   const [toolsError, setToolsError] = useState('');
   const [toolPage, setToolPage] = useState(1);
+  // Admin-only switch mapped to `mcpAdmin.listTools?include_disabled`; the app
+  // surface never sends it, so the default listing stays enabled-only.
+  const [includeDisabledTools, setIncludeDisabledTools] = useState(false);
   const [invocations, setInvocations] = useState<ConnectorsPageResult<McpInvocation> | null>(null);
   const [invocationsLoading, setInvocationsLoading] = useState(true);
   const [invocationsError, setInvocationsError] = useState('');
@@ -68,7 +71,12 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
     let current = true;
     setToolsLoading(true);
     setToolsError('');
-    void service.listTools({ serverId: server.id, page: toolPage, pageSize: DETAIL_PAGE_SIZE }).then((next) => {
+    void service.listTools({
+      serverId: server.id,
+      page: toolPage,
+      pageSize: DETAIL_PAGE_SIZE,
+      ...(includeDisabledTools ? { includeDisabled: true } : {}),
+    }).then((next) => {
       if (!current) return;
       setTools(next);
       const lastPage = Math.max(1, Math.ceil(next.total / Math.max(1, next.pageSize)));
@@ -79,7 +87,14 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
       if (current) setToolsLoading(false);
     });
     return () => { current = false; };
-  }, [messages, revision, server.id, service, toolPage]);
+  }, [includeDisabledTools, messages, revision, server.id, service, toolPage]);
+
+  const toggleIncludeDisabledTools = (checked: boolean): void => {
+    setIncludeDisabledTools(checked);
+    // The filtered collection is a different result set; restart at page one so
+    // an out-of-range page cannot show a false empty state.
+    setToolPage(1);
+  };
 
   useEffect(() => {
     let current = true;
@@ -152,16 +167,34 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
           )}
         </section>
         <section className="ea-connectors-detail-section" aria-label={messages.detailToolsTitle}>
-          <h3>{messages.detailToolsTitle}</h3>
+          <div className="ea-connectors-detail-heading">
+            <h3>{messages.detailToolsTitle}</h3>
+            <label className="ea-connectors-tool-toggle">
+              <input
+                type="checkbox"
+                checked={includeDisabledTools}
+                onChange={(event) => toggleIncludeDisabledTools(event.currentTarget.checked)}
+              />
+              <span>{messages.includeDisabledTools}</span>
+            </label>
+          </div>
+          <p className="ea-connectors-muted">{messages.includeDisabledToolsHint}</p>
           {toolsError.length > 0 ? (
             <div className="ea-message is-error" role="alert"><p>{toolsError}</p><button className="ea-text-button" type="button" onClick={retry}>{messages.retry}</button></div>
           ) : toolsLoading ? (
             <p className="ea-connectors-muted">{messages.loading}</p>
           ) : (tools?.items.length ?? 0) === 0 ? (
-            <>
-              <p className="ea-connectors-muted">{messages.emptyTools}</p>
-              <p className="ea-connectors-muted">{messages.emptyToolsHint}</p>
-            </>
+            includeDisabledTools ? (
+              <>
+                <p className="ea-connectors-muted">{messages.emptyAllTools}</p>
+                <p className="ea-connectors-muted">{messages.emptyAllToolsHint}</p>
+              </>
+            ) : (
+              <>
+                <p className="ea-connectors-muted">{messages.emptyTools}</p>
+                <p className="ea-connectors-muted">{messages.emptyToolsHint}</p>
+              </>
+            )
           ) : (
             <>
               <div className="ea-table-scroll">

@@ -51,7 +51,7 @@ test('settings service rejects proxy credentials and unknown keys', async () => 
   await assert.rejects(service.save({ tenantId: '100001' }), EnterpriseAdminSettingsValidationError);
 });
 
-test('settings service maps SDK authentication failures to localized typed errors', async () => {
+test('settings service maps SDK authentication failures to typed errors with locale-neutral diagnostics', async () => {
   const api = createPreferencesApi();
   const cause = new Error('non-open-api request requires Access-Token before request dispatch');
   api.retrieve = async () => { throw cause; };
@@ -59,7 +59,8 @@ test('settings service maps SDK authentication failures to localized typed error
   await assert.rejects(service.retrieve(), (reason) => {
     assert.ok(reason instanceof EnterpriseAdminSettingsServiceError);
     assert.equal(reason.code, 'AUTH_REQUIRED');
-    assert.equal(reason.message, '当前会话缺少有效访问令牌，请重新登录后重试。');
+    assert.equal(reason.message, 'The session has no valid access token. Sign in again and retry.');
+    assert.equal(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(reason.message), false, 'diagnostics must stay locale-neutral');
     assert.equal(reason.cause, cause);
     return true;
   });

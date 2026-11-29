@@ -61,24 +61,34 @@ test('agent editor routes decode escaped ids and reject malformed escapes', () =
   assert.deepEqual(parseConsoleRoute('/agents/%E0%A4%A'), { pageId: defaultConsolePage });
 });
 
-test('navigation resolution returns the owning group and item', () => {
+test('navigation resolution returns the owning group and item with locale-neutral fallback copy', () => {
   const resolved = resolveConsoleNavigation('connectors');
   assert.equal(resolved.group.id, 'ai-resources');
-  assert.equal(resolved.item.label, '连接器管理');
+  assert.equal(resolved.item.label, 'Connector management');
   assert.equal(resolveConsoleNavigation('missing').item.id, defaultConsolePage);
 });
 
 test('account navigation uses the organization and member product naming', () => {
   const resolved = resolveConsoleNavigation('accounts');
-  assert.equal(resolved.group.label, '成员与账号');
-  assert.equal(resolved.item.label, '组织与成员');
-  assert.equal(resolved.item.keywords.includes('组织'), true);
+  assert.equal(resolved.group.label, 'Members & accounts');
+  assert.equal(resolved.item.label, 'Organization & members');
+  assert.equal(resolved.item.keywords.includes('organization'), true);
 });
 
 test('header modules currently expose home as the active workspace module', () => {
   assert.deepEqual(consoleModules.map((module) => module.id), ['home']);
-  assert.equal(consoleModules[0]?.label, '首页');
+  assert.equal(consoleModules[0]?.label, 'Home');
   assert.equal(consoleModules[0]?.landingPage, defaultConsolePage);
   assert.equal(resolveConsoleModule('appearance').id, 'home');
   assert.equal(resolveConsoleModule('missing').id, 'home');
+});
+
+test('canonical navigation defaults stay locale-neutral so catalogs own localized copy', () => {
+  const han = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
+  const labels = consoleNavigation.flatMap((group) => [
+    group.label,
+    ...group.children.flatMap((entry) => [entry.label, entry.description, ...entry.keywords]),
+  ]);
+  labels.push(consoleModules[0]?.label ?? '', consoleModules[0]?.description ?? '');
+  assert.deepEqual(labels.filter((label) => han.test(label)), []);
 });
