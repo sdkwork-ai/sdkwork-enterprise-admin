@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
 import {
   EnterpriseAdminAgentsServiceError,
+  type EnterpriseAdminAgentAuditEvent,
   type EnterpriseAdminAgentsService,
   type EnterpriseAgent,
   type EnterpriseAgentAdvancedConfig,
   type EnterpriseAgentConfig,
   type EnterpriseAgentVisibility,
 } from '../services/enterpriseAdminAgentsService.ts';
-import { agentIssueMessage, messagesFor, statusLabel, type AgentsLocale, type AgentsMessageIssue } from './AgentsPage.tsx';
+import { agentIssueMessage, formatDate, messagesFor, statusLabel, type AgentsLocale, type AgentsMessageIssue } from './AgentsPage.tsx';
 import type { AgentsMessages } from '../i18n/manifest.ts';
 import '../styles.css';
 
@@ -23,6 +24,7 @@ export interface AgentEditorPageProps {
 type BusyAction = 'save' | 'publish' | 'avatar' | 'package' | null;
 type EditorNotice = 'saveSuccess' | 'publishSuccess' | 'avatarSaved' | 'packageUploaded';
 type PreviewMessage = { readonly id: string; readonly role: 'user' | 'assistant'; readonly content: string };
+const AUDIT_EVENT_PAGE_SIZE = 20;
 
 export function AgentEditorPage({ locale, service, agentId, uploadPort, onBack }: AgentEditorPageProps) {
   const messages = messagesFor(locale);
@@ -43,6 +45,12 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, onBack }
   const [previewSending, setPreviewSending] = useState(false);
   const [previewError, setPreviewError] = useState<AgentsMessageIssue | null>(null);
   const [sessionId, setSessionId] = useState('');
+  const [auditEvents, setAuditEvents] = useState<readonly EnterpriseAdminAgentAuditEvent[] | null>(null);
+  const [auditNextCursor, setAuditNextCursor] = useState<string | null>(null);
+  const [auditLoading, setAuditLoading] = useState(true);
+  const [auditLoadingMore, setAuditLoadingMore] = useState(false);
+  const [auditError, setAuditError] = useState<AgentsMessageIssue | null>(null);
+  const [auditRevision, setAuditRevision] = useState(0);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const packageInputRef = useRef<HTMLInputElement>(null);
   const previewEndRef = useRef<HTMLDivElement>(null);
@@ -55,6 +63,9 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, onBack }
   const errorMessage = agentIssueMessage(error, messages);
   const noticeMessage = notice === null ? '' : messages[notice];
   const previewErrorMessage = agentIssueMessage(previewError, messages);
+  const auditErrorMessage = agentIssueMessage(auditError, messages);
+  const auditRows = auditEvents ?? [];
+  const auditHasMore = auditNextCursor !== null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -92,6 +103,26 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, onBack }
       controller.abort();
     };
   }, [agentId, revision, service]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setAuditLoading(true);
+    setAuditError(null);
+    void service.listAuditEvents(agentId, { pageSize: AUDIT_EVENT_PAGE_SIZE, signal: controller.signal }).then((page) => {
+      if (!current || controller.signal.aborted) return;
+      setAuditEvents(page.items);
+      setAuditNextCursor(page.nextCursor);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setAuditError({ reason });
+    }).finally(() => {
+      if (current && !controller.signal.aborted) setAuditLoading(false);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [agentId, auditRevision, service]);
 
   useEffect(() => {
     previewEndRef.current?.scrollIntoView({ block: 'nearest' });
@@ -276,6 +307,21 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, onBack }
     }
   };
 
+  const loadMoreAuditEvents = async (): Promise<void> => {
+    if (auditNextCursor === null || auditLoadingMore) return;
+    setAuditLoadingMore(true);
+    setAuditError(null);
+    try {
+      const page = await service.listAuditEvents(agentId, { pageSize: AUDIT_EVENT_PAGE_SIZE, cursor: auditNextCursor });
+      setAuditEvents((current) => [...(current ?? []), ...page.items]);
+      setAuditNextCursor(page.nextCursor);
+    } catch (reason) {
+      setAuditError({ reason });
+    } finally {
+      setAuditLoadingMore(false);
+    }
+  };
+
   const leave = (): void => {
     if (dirty && !window.confirm(messages.leaveConfirm)) return;
     onBack();
@@ -358,6 +404,27 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, onBack }
           <form className="ea-agents-preview-form" onSubmit={(event) => void sendPreview(event)}><textarea aria-label={messages.previewPlaceholder} value={previewInput} rows={4} maxLength={12000} placeholder={messages.previewPlaceholder} onChange={(event) => setPreviewInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><button className="ea-button is-primary" type="submit" disabled={previewSending || previewInput.trim().length === 0}>{previewSending ? messages.sending : messages.send}</button></form>
         </aside>
       </div>
+      <section className="ea-panel ea-agents-audit-panel" aria-labelledby="ea-agents-audit-heading">
+        <header><h3 id="ea-agents-audit-heading">{messages.auditEventsSection}</h3><p>{messages.auditEventsHint}</p></header>
+        {auditErrorMessage && auditRows.length > 0 ? <div className="ea-message is-error" role="alert"><strong>{messages.auditEventsLoadFailed}</strong><p>{auditErrorMessage}</p><button className="ea-text-button" type="button" onClick={() => setAuditError(null)}>{messages.close}</button></div> : null}
+        {auditLoading && auditRows.length === 0 ? <div className="ea-table-state" role="status"><span className="ea-loading-dot" /><strong>{messages.loading}</strong></div> : auditErrorMessage && auditRows.length === 0 ? <div className="ea-table-state"><strong>{messages.auditEventsLoadFailed}</strong><p>{auditErrorMessage}</p><button className="ea-button" type="button" onClick={() => setAuditRevision((value) => value + 1)}>{messages.retry}</button></div> : auditRows.length > 0 ? <>
+          <ol className="ea-agents-audit-list">
+            {auditRows.map((event) => (
+              <li key={event.eventId} className="ea-agents-audit-event">
+                <div className="ea-agents-audit-meta">
+                  <strong>{event.eventType}</strong>
+                  <span className="ea-agents-audit-severity">{event.severity}</span>
+                  <time dateTime={event.occurredAt}>{formatDate(event.occurredAt, messages.locale)}</time>
+                </div>
+                <details className="ea-agents-audit-payload"><summary>{messages.auditEventPayload}</summary><pre>{event.payload}</pre></details>
+              </li>
+            ))}
+          </ol>
+          <div className="ea-agents-audit-footer">
+            {auditHasMore ? <button className="ea-button" type="button" disabled={auditLoadingMore} onClick={() => void loadMoreAuditEvents()}>{auditLoadingMore ? messages.auditEventsLoadingMore : messages.auditEventsLoadMore}</button> : <p className="ea-agents-audit-end">{messages.auditEventsEnd}</p>}
+          </div>
+        </> : <div className="ea-table-state"><strong>{messages.auditEventsEmpty}</strong><p>{messages.auditEventsEmptyHint}</p></div>}
+      </section>
     </div>
   );
 }

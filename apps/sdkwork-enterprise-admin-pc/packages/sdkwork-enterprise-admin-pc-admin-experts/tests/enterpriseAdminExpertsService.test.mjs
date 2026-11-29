@@ -8,7 +8,7 @@ import {
   createEnterpriseAdminExpertsService,
   EnterpriseAdminExpertsServiceError,
   EnterpriseAdminExpertsValidationError,
-} from '../src/services/enterpriseAdminExpertsService.ts';
+} from '../src/index.ts';
 
 const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
@@ -76,6 +76,38 @@ function createPersonaRecord(overrides = {}) {
   };
 }
 
+function createExpertDetailRecord(overrides = {}) {
+  return {
+    ...createExpertRecord(),
+    persona: '# 界面设计师',
+    personaLocale: 'zh-CN',
+    personaLocales: ['zh-CN', 'en-US'],
+    contentSha256: 'b'.repeat(64),
+    ...overrides,
+  };
+}
+
+function createCollectionRecord(overrides = {}) {
+  return {
+    collectionCode: 'market-featured',
+    name: '精选专家',
+    nameEn: 'Featured experts',
+    description: '编辑精选的专家合集。',
+    descriptionEn: 'Editorial expert picks.',
+    coverKey: 'market-featured',
+    sortOrder: 5,
+    experts: [
+      {
+        expertSlug: 'design-ui',
+        expertAgentId: 'agent.expert.design-ui',
+        label: '界面设计师',
+        labelEn: 'Interface designer',
+      },
+    ],
+    ...overrides,
+  };
+}
+
 function createPage(items, pageInfo) {
   return { items, pageInfo };
 }
@@ -92,9 +124,9 @@ function createExpertsApis(handlers = {}) {
           ? handlers.list(params, options)
           : createPage([createExpertRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
       },
-      async retrieve(slug, options) {
-        call('experts.retrieve', slug, options);
-        return handlers.retrieve ? handlers.retrieve(slug, options) : createExpertRecord();
+      async retrieve(slug, params, options) {
+        call('experts.retrieve', slug, params, options);
+        return handlers.retrieve ? handlers.retrieve(slug, params, options) : createExpertDetailRecord();
       },
       divisions: {
         async list(params, options) {
@@ -119,6 +151,14 @@ function createExpertsApis(handlers = {}) {
         return handlers.listPersonas
           ? handlers.listPersonas(params, options)
           : createPage([createPersonaRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+      },
+    },
+    expertCollections: {
+      async list(params, options) {
+        call('expertCollections.list', params, options);
+        return handlers.listCollections
+          ? handlers.listCollections(params, options)
+          : createPage([createCollectionRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
       },
     },
   };
@@ -288,6 +328,168 @@ test('listPersonas forwards the locale and projects persona bodies', async () =>
   }]);
 });
 
+test('retrieveExpert forwards the slug, locale, and abort signal and parses the persona', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.retrieveExpert('design-ui', 'en-US', controller.signal);
+
+  assert.deepEqual(calls, [
+    ['experts.retrieve', 'design-ui', { locale: 'en-US' }, { signal: controller.signal }],
+  ]);
+  assert.deepEqual(result, {
+    ...createExpertRecord(),
+    persona: '# 界面设计师',
+    personaLocale: 'zh-CN',
+    personaLocales: ['zh-CN', 'en-US'],
+    contentSha256: 'b'.repeat(64),
+  });
+
+  await service.retrieveExpert('design-ui', 'zh-CN');
+  assert.deepEqual(calls[1], ['experts.retrieve', 'design-ui', { locale: 'zh-CN' }, undefined]);
+});
+
+test('retrieveExpert keeps an empty persona empty instead of inventing persona text', async () => {
+  const { apis } = createExpertsApis({ retrieve: async () => createExpertDetailRecord({ persona: '' }) });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const result = await service.retrieveExpert('design-ui', 'zh-CN');
+
+  assert.equal(result.persona, '');
+  assert.equal(result.contentSha256, 'b'.repeat(64));
+});
+
+test('retrieveExpert rejects a malformed persona response instead of guessing', async () => {
+  const malformed = [
+    createExpertDetailRecord({ personaLocale: 'fr-FR' }),
+    createExpertDetailRecord({ personaLocales: ['zh-CN', 'fr-FR'] }),
+    createExpertDetailRecord({ personaLocales: 'zh-CN' }),
+    createExpertDetailRecord({ persona: 42 }),
+    createExpertDetailRecord({ contentSha256: '   ' }),
+    { slug: 'design-ui' },
+  ];
+  for (const record of malformed) {
+    const { apis } = createExpertsApis({ retrieve: async () => record });
+    const service = createEnterpriseAdminExpertsService(apis);
+    await assert.rejects(
+      service.retrieveExpert('design-ui', 'zh-CN'),
+      (reason) => {
+        assert.ok(reason instanceof EnterpriseAdminExpertsValidationError);
+        return true;
+      },
+    );
+  }
+});
+
+test('retrieveExpert rejects a blank slug and an unsupported locale before dispatch', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await assert.rejects(
+    service.retrieveExpert('   ', 'zh-CN'),
+    (reason) => {
+      assert.ok(reason instanceof EnterpriseAdminExpertsValidationError);
+      return true;
+    },
+  );
+  await assert.rejects(
+    service.retrieveExpert('design-ui', 'fr-FR'),
+    (reason) => {
+      assert.ok(reason instanceof EnterpriseAdminExpertsValidationError);
+      return true;
+    },
+  );
+  assert.deepEqual(calls, []);
+});
+
+test('retrieveExpert maps a missing expert to NOT_FOUND and keeps the cause', async () => {
+  const reason = Object.assign(new Error('missing'), { code: 'NOT_FOUND' });
+  const { apis } = createExpertsApis({
+    retrieve: async () => {
+      throw reason;
+    },
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await assert.rejects(service.retrieveExpert('ghost-expert', 'zh-CN'), (error) => {
+    assert.ok(error instanceof EnterpriseAdminExpertsServiceError);
+    assert.equal(error.code, 'NOT_FOUND');
+    assert.equal(error.cause, reason);
+    return true;
+  });
+});
+
+test('listCollections walks every server page and maps the ordered members', async () => {
+  const firstPage = Array.from({ length: 200 }, (_, index) => createCollectionRecord({
+    collectionCode: `collection-${index}`,
+    name: `Collection ${index}`,
+  }));
+  const lastCollection = createCollectionRecord({
+    collectionCode: 'market-data',
+    name: '数据精选',
+    nameEn: 'Data picks',
+    description: '数据与指标专家。',
+    descriptionEn: 'Data and metric experts.',
+    coverKey: 'market-data',
+    sortOrder: 9,
+    experts: [
+      {
+        expertSlug: 'engineering-api',
+        expertAgentId: 'agent.expert.engineering-api',
+        label: '接口工程师',
+        labelEn: 'API engineer',
+      },
+      {
+        expertSlug: 'design-ui',
+        expertAgentId: 'agent.expert.design-ui',
+        label: '界面设计师',
+        labelEn: 'Interface designer',
+      },
+    ],
+  });
+  const { apis, calls } = createExpertsApis({
+    listCollections: async (params) => createPage(
+      params.page === 1 ? firstPage : [lastCollection],
+      { page: params.page, pageSize: params.pageSize, totalItems: '201' },
+    ),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.listCollections('en-US', controller.signal);
+
+  assert.equal(result.length, 201);
+  assert.deepEqual(result[0], createCollectionRecord({ collectionCode: 'collection-0', name: 'Collection 0' }));
+  assert.deepEqual(result[200], lastCollection);
+  assert.deepEqual(result[200].experts.map((member) => member.expertSlug), ['engineering-api', 'design-ui']);
+  assert.deepEqual(calls, [
+    ['expertCollections.list', { page: 1, pageSize: 200, locale: 'en-US' }, { signal: controller.signal }],
+    ['expertCollections.list', { page: 2, pageSize: 200, locale: 'en-US' }, { signal: controller.signal }],
+  ]);
+});
+
+test('listCollections keeps an empty collection empty and rejects an unsupported locale', async () => {
+  const { apis } = createExpertsApis({
+    listCollections: async () => createPage(
+      [createCollectionRecord({ experts: [] })],
+      { page: 1, pageSize: 200, totalItems: '1' },
+    ),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const result = await service.listCollections('zh-CN');
+
+  assert.deepEqual(result[0].experts, []);
+  await assert.rejects(
+    service.listCollections('fr-FR'),
+    (reason) => {
+      assert.ok(reason instanceof EnterpriseAdminExpertsValidationError);
+      return true;
+    },
+  );
+});
+
 test('malformed expert responses fail with a typed validation error', async () => {
   const { apis } = createExpertsApis({
     list: async () => createPage([{ slug: 'design-ui' }], { totalItems: '1' }),
@@ -419,4 +621,6 @@ test('production source consumes only the generated agents backend SDK entrypoin
   assert.match(serviceSource, /SdkworkBackendClient\['ai'\]\['agents'\]\['experts'\]/u);
   assert.match(serviceSource, /SdkworkBackendClient\['ai'\]\['agents'\]\['expertTeams'\]/u);
   assert.match(serviceSource, /SdkworkBackendClient\['ai'\]\['agents'\]\['expertPersonas'\]/u);
+  assert.match(serviceSource, /SdkworkBackendClient\['ai'\]\['agents'\]\['expertCollections'\]/u);
+  assert.match(serviceSource, /'list' \| 'retrieve'/u);
 });

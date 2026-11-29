@@ -34,6 +34,11 @@
       "types": "./src/pages/OpenPlatformPage.tsx",
       "import": "./src/pages/OpenPlatformPage.tsx",
       "default": "./src/pages/OpenPlatformPage.tsx"
+    },
+    "./audit-logs": {
+      "types": "./src/pages/AuditLogsPage.tsx",
+      "import": "./src/pages/AuditLogsPage.tsx",
+      "default": "./src/pages/AuditLogsPage.tsx"
     }
   },
   "files": [

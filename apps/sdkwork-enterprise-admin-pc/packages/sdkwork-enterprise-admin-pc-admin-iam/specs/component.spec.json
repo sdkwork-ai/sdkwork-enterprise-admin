@@ -70,7 +70,7 @@
   ],
   "contracts": {
     "layerRole": "frontend-feature",
-    "publicExports": [".", "./roles", "./seats", "./orders", "./subscription", "./open-platform"],
+    "publicExports": [".", "./roles", "./seats", "./orders", "./subscription", "./open-platform", "./audit-logs"],
     "providedPorts": [
       { "name": "enterprise-admin-iam-service", "export": "." },
       { "name": "enterprise-admin-iam-commerce-service", "export": "." },
@@ -80,7 +80,8 @@
       { "name": "enterprise-admin-iam-seats-page", "export": "./seats" },
       { "name": "enterprise-admin-iam-orders-page", "export": "./orders" },
       { "name": "enterprise-admin-iam-subscription-page", "export": "./subscription" },
-      { "name": "enterprise-admin-iam-open-platform-page", "export": "./open-platform" }
+      { "name": "enterprise-admin-iam-open-platform-page", "export": "./open-platform" },
+      { "name": "enterprise-admin-iam-audit-logs-page", "export": "./audit-logs" }
     ],
     "requiredPorts": [
       {

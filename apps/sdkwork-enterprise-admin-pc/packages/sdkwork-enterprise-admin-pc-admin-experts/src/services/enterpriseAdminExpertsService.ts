@@ -21,6 +21,45 @@ export interface EnterpriseExpert {
   readonly publishedAt: string | null;
 }
 
+/**
+ * Console projection of one expert detail record.
+ *
+ * The detail read adds the persona the owning module serves for the resolved
+ * locale to the catalog summary. The console renders `persona` verbatim: an
+ * empty persona stays empty and is never replaced by generated copy.
+ */
+export interface EnterpriseExpertDetail extends EnterpriseExpert {
+  readonly persona: string;
+  readonly personaLocale: 'zh-CN' | 'en-US';
+  readonly personaLocales: readonly ('zh-CN' | 'en-US')[];
+  readonly contentSha256: string;
+}
+
+/** Console projection of one ordered curated-collection member. */
+export interface EnterpriseExpertCollectionMember {
+  readonly expertSlug: string;
+  readonly expertAgentId: string;
+  readonly label: string;
+  readonly labelEn: string;
+}
+
+/**
+ * Console projection of one curated expert collection.
+ *
+ * `name`, `description`, and each member `label` are already resolved for the
+ * requested locale by the owning module; the console never re-localizes them.
+ */
+export interface EnterpriseExpertCollection {
+  readonly collectionCode: string;
+  readonly name: string;
+  readonly nameEn: string;
+  readonly description: string;
+  readonly descriptionEn: string;
+  readonly coverKey: string;
+  readonly sortOrder: number;
+  readonly experts: readonly EnterpriseExpertCollectionMember[];
+}
+
 /** Console projection of one expert catalog division. */
 export interface EnterpriseExpertDivision {
   readonly code: string;
@@ -97,6 +136,7 @@ export interface EnterpriseAdminExpertsApis {
   };
   readonly expertTeams: Pick<SdkworkBackendClient['ai']['agents']['expertTeams'], 'list'>;
   readonly expertPersonas: Pick<SdkworkBackendClient['ai']['agents']['expertPersonas'], 'list'>;
+  readonly expertCollections: Pick<SdkworkBackendClient['ai']['agents']['expertCollections'], 'list'>;
 }
 
 /**
@@ -104,14 +144,24 @@ export interface EnterpriseAdminExpertsApis {
  *
  * `listPersonas` is the catalog locale sync read: it returns every persona body
  * for one locale and is intentionally not used by the page (the payload is the
- * whole catalog). The page only consumes the paginated expert list plus the
- * small division/team catalogs.
+ * whole catalog). The page consumes the paginated expert list, the small
+ * division/team/collection catalogs, and one expert detail read per opened
+ * drawer.
  */
 export interface EnterpriseAdminExpertsService {
   listExperts(query: EnterpriseAdminExpertsListQuery): Promise<EnterpriseAdminExpertsPage>;
+  retrieveExpert(
+    slug: string,
+    locale: EnterpriseAdminExpertsLocale,
+    signal?: AbortSignal,
+  ): Promise<EnterpriseExpertDetail>;
   listDivisions(signal?: AbortSignal): Promise<readonly EnterpriseExpertDivision[]>;
   listTeams(locale: EnterpriseAdminExpertsLocale, signal?: AbortSignal): Promise<readonly EnterpriseExpertTeam[]>;
   listPersonas(locale: EnterpriseAdminExpertsLocale, signal?: AbortSignal): Promise<readonly EnterpriseExpertPersona[]>;
+  listCollections(
+    locale: EnterpriseAdminExpertsLocale,
+    signal?: AbortSignal,
+  ): Promise<readonly EnterpriseExpertCollection[]>;
 }
 
 export type EnterpriseAdminExpertsServiceErrorCode =
@@ -158,6 +208,20 @@ function textValue(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+/**
+ * Reads a required free-text field.
+ *
+ * Unlike `requiredText` an empty value is legitimate here and stays empty: the
+ * console must render exactly the persona the owning module serves and must
+ * never substitute copy of its own.
+ */
+function requiredFreeText(value: unknown, field: string): string {
+  if (typeof value !== 'string') {
+    throw new EnterpriseAdminExpertsValidationError(`The expert catalog response is missing the required text field: ${field}.`);
+  }
+  return value;
+}
+
 function optionalNumber(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
@@ -182,6 +246,14 @@ function nullableText(value: unknown): string | null {
 function localeValue(value: unknown): EnterpriseAdminExpertsLocale {
   if (value === 'zh-CN' || value === 'en-US') return value;
   throw new EnterpriseAdminExpertsValidationError('The expert catalog locale is not supported.');
+}
+
+/** Reads the persona locale list; an unsupported entry is a contract drift, not a gap to guess. */
+function localeList(value: unknown): readonly EnterpriseAdminExpertsLocale[] {
+  if (!Array.isArray(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert persona locale list is not an array.');
+  }
+  return value.map((entry) => localeValue(entry));
 }
 
 function coordinatorModeValue(value: unknown): 'template' | 'custom' {
@@ -291,6 +363,19 @@ export function parseEnterpriseExpert(value: unknown): EnterpriseExpert {
   };
 }
 
+export function parseEnterpriseExpertDetail(value: unknown): EnterpriseExpertDetail {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert detail record is not an object.');
+  }
+  return {
+    ...parseEnterpriseExpert(value),
+    persona: requiredFreeText(value.persona, 'persona'),
+    personaLocale: localeValue(value.personaLocale),
+    personaLocales: localeList(value.personaLocales),
+    contentSha256: requiredText(value.contentSha256, 'contentSha256'),
+  };
+}
+
 export function parseEnterpriseExpertDivision(value: unknown): EnterpriseExpertDivision {
   if (!isObject(value)) {
     throw new EnterpriseAdminExpertsValidationError('The expert division record is not an object.');
@@ -346,6 +431,34 @@ export function parseEnterpriseExpertPersona(value: unknown): EnterpriseExpertPe
     locale: localeValue(value.locale),
     persona: textValue(value.persona),
     contentSha256: requiredText(value.contentSha256, 'contentSha256'),
+  };
+}
+
+function parseEnterpriseExpertCollectionMember(value: unknown): EnterpriseExpertCollectionMember {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert collection member record is not an object.');
+  }
+  return {
+    expertSlug: requiredText(value.expertSlug, 'expertSlug'),
+    expertAgentId: requiredText(value.expertAgentId, 'expertAgentId'),
+    label: requiredText(value.label, 'label'),
+    labelEn: textValue(value.labelEn),
+  };
+}
+
+export function parseEnterpriseExpertCollection(value: unknown): EnterpriseExpertCollection {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert collection record is not an object.');
+  }
+  return {
+    collectionCode: requiredText(value.collectionCode, 'collectionCode'),
+    name: requiredText(value.name, 'name'),
+    nameEn: textValue(value.nameEn),
+    description: textValue(value.description),
+    descriptionEn: textValue(value.descriptionEn),
+    coverKey: textValue(value.coverKey),
+    sortOrder: optionalNumber(value.sortOrder, 0),
+    experts: Array.isArray(value.experts) ? value.experts.map(parseEnterpriseExpertCollectionMember) : [],
   };
 }
 
@@ -434,6 +547,16 @@ export function createEnterpriseAdminExpertsService(
       });
     },
 
+    async retrieveExpert(slug, locale, signal) {
+      return requestExperts(async () => {
+        if (typeof slug !== 'string' || slug.trim().length === 0) {
+          throw new EnterpriseAdminExpertsValidationError('The expert slug is required to read one expert detail.');
+        }
+        const record = await apis.experts.retrieve(slug, { locale: localeValue(locale) }, requestOptions(signal));
+        return parseEnterpriseExpertDetail(record);
+      });
+    },
+
     async listDivisions(signal) {
       return requestExperts(async () => {
         const divisions = await readCatalogPages('expert division', (page, pageSize) => (
@@ -458,6 +581,16 @@ export function createEnterpriseAdminExpertsService(
           apis.expertPersonas.list({ page, pageSize, locale }, requestOptions(signal))
         ));
         return personas.map(parseEnterpriseExpertPersona);
+      });
+    },
+
+    async listCollections(locale, signal) {
+      return requestExperts(async () => {
+        const resolvedLocale = localeValue(locale);
+        const collections = await readCatalogPages('expert collection', (page, pageSize) => (
+          apis.expertCollections.list({ page, pageSize, locale: resolvedLocale }, requestOptions(signal))
+        ));
+        return collections.map(parseEnterpriseExpertCollection);
       });
     },
   };

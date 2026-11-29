@@ -10,7 +10,9 @@ import { rolesZhCn as legacyRolesZhCn } from '../src/i18n/zh-CN/enterprise/admin
 import { rolesEnUs as legacyRolesEnUs } from '../src/i18n/en-US/enterprise/admin-iam/roles.ts';
 import { seatsZhCn as legacySeatsZhCn } from '../src/i18n/zh-CN/enterprise/admin-iam/seats.ts';
 import { seatsEnUs as legacySeatsEnUs } from '../src/i18n/en-US/enterprise/admin-iam/seats.ts';
-import { localizedText, rolesMessagesFor, seatsMessagesFor } from '../src/i18n.ts';
+import { auditLogsZhCn } from '../src/i18n/zh-CN/enterprise/audit-logs/page.ts';
+import { auditLogsEnUs } from '../src/i18n/en-US/enterprise/audit-logs/page.ts';
+import { auditLogsMessagesFor, localizedText, rolesMessagesFor, seatsMessagesFor } from '../src/i18n.ts';
 import { rolesErrorMessage, seatsErrorMessage } from '../src/iamErrors.ts';
 import { EnterpriseAdminIamServiceError, EnterpriseAdminIamValidationError } from '../src/services/enterpriseAdminIamService.ts';
 
@@ -109,4 +111,17 @@ test('production sources no longer import legacy flat IAM catalogs', async () =>
     if (/\/(?:roles|seats)\.ts$/.test(relativePath) && relativePath.includes('/i18n/')) continue;
     assert.doesNotMatch(await readFile(file, 'utf8'), legacyCatalog, relativePath);
   }
+});
+
+test('audit log catalog keeps locale parity and authored Han copy stays inside zh-CN', () => {
+  assert.deepEqual(Object.keys(auditLogsZhCn).sort(), Object.keys(auditLogsEnUs).sort());
+  for (const key of Object.keys(auditLogsZhCn)) {
+    assert.ok(auditLogsZhCn[key].trim().length > 0, `zh-CN: ${key}`);
+    assert.ok(auditLogsEnUs[key].trim().length > 0, `en-US: ${key}`);
+    assert.equal(/[\u4E00-\u9FFF]/u.test(auditLogsEnUs[key]), false, `en-US carries Han copy: ${key}`);
+  }
+  assert.ok(Object.values(auditLogsZhCn).some((value) => /[\u4E00-\u9FFF]/u.test(value)));
+  assert.equal(auditLogsMessagesFor('zh-CN'), auditLogsZhCn);
+  assert.equal(auditLogsMessagesFor('en-US'), auditLogsEnUs);
+  assert.notEqual(auditLogsZhCn.title, auditLogsEnUs.title);
 });

@@ -1,0 +1,25 @@
+import type { AgentsMediaToolsMessages } from '../../../keys/enterprise/agents.ts';
+
+export const agentsMediaToolsZhCn: AgentsMediaToolsMessages = {
+  views: '智能体管理视图',
+  agentsTab: '智能体',
+  mediaToolsTab: '媒体工具',
+  mediaToolsTitle: '媒体工具目录',
+  mediaToolsDescription: '由智能体模块发布的全局媒体工具，并展示当前租户已生效的配置。',
+  mediaToolName: '工具',
+  mediaToolId: '工具 ID',
+  mediaToolCategory: '分类',
+  mediaToolEnabled: '已启用',
+  mediaToolConfigured: '租户配置',
+  mediaToolSideEffect: '副作用级别',
+  mediaToolEnable: '启用 {name}',
+  mediaToolSave: '保存',
+  mediaToolSaving: '正在保存',
+  mediaToolConfiguredYes: '已配置',
+  mediaToolConfiguredNo: '未配置',
+  mediaToolNotAvailable: '未提供',
+  mediaToolsEmpty: '暂无媒体工具',
+  mediaToolsEmptyHint: '智能体模块返回了当前租户的空白媒体工具目录。',
+  mediaToolsLoadFailed: '媒体工具加载失败',
+  mediaToolsSaved: '媒体工具配置已保存。',
+};

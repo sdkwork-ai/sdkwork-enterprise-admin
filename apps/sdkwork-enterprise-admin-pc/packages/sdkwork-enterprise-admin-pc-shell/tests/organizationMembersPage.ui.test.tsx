@@ -81,6 +81,44 @@ describe('organization member removal', () => {
     expect(port.removeMemberFromDepartment).not.toHaveBeenCalled();
   });
 
+  it('surfaces a department load failure with a reload action', async () => {
+    setConsoleLocale('en-US');
+    const listDepartments = vi.fn()
+      .mockRejectedValueOnce({ code: 'NETWORK_ERROR' })
+      .mockResolvedValue([department]);
+    renderPage(createPort({ listDepartments }));
+
+    expect(await screen.findByText('Failed to load organization')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+
+    expect((await screen.findAllByText('Engineering')).length).toBeGreaterThan(0);
+    expect(listDepartments).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders the honest empty member state for a department without members', async () => {
+    setConsoleLocale('en-US');
+    renderPage(createPort({ listMembers: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 8 }) }));
+
+    expect(await screen.findByText('No members')).toBeTruthy();
+    expect(screen.getByText('Add a member to this department or select an existing member.')).toBeTruthy();
+    expect(screen.queryByText('Ada Lovelace')).toBeNull();
+  });
+
+  it('surfaces a member load failure and reloads the selected department', async () => {
+    setConsoleLocale('en-US');
+    const listMembers = vi.fn()
+      .mockRejectedValueOnce({ code: 'NETWORK_ERROR' })
+      .mockResolvedValue({ items: [member], total: 1, page: 1, pageSize: 8 });
+    renderPage(createPort({ listMembers }));
+
+    const failed = await screen.findByText('Failed to load members');
+    expect(failed).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+
+    expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
+    expect(listMembers).toHaveBeenCalledTimes(2);
+  });
+
   it('shows accurate Chinese account-preservation copy', async () => {
     setConsoleLocale('zh-CN');
     renderPage(createPort());

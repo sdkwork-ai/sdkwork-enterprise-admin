@@ -188,4 +188,40 @@ export interface AgentsEditorMessages {
   readonly savedConfigPreview: string;
 }
 
-export interface AgentsMessages extends AgentsCommonMessages, AgentsListMessages, AgentsEditorMessages {}
+export interface AgentsMediaToolsMessages {
+  readonly views: string;
+  readonly agentsTab: string;
+  readonly mediaToolsTab: string;
+  readonly mediaToolsTitle: string;
+  readonly mediaToolsDescription: string;
+  readonly mediaToolName: string;
+  readonly mediaToolId: string;
+  readonly mediaToolCategory: string;
+  readonly mediaToolEnabled: string;
+  readonly mediaToolConfigured: string;
+  readonly mediaToolSideEffect: string;
+  readonly mediaToolEnable: string;
+  readonly mediaToolSave: string;
+  readonly mediaToolSaving: string;
+  readonly mediaToolConfiguredYes: string;
+  readonly mediaToolConfiguredNo: string;
+  readonly mediaToolNotAvailable: string;
+  readonly mediaToolsEmpty: string;
+  readonly mediaToolsEmptyHint: string;
+  readonly mediaToolsLoadFailed: string;
+  readonly mediaToolsSaved: string;
+}
+
+export interface AgentsAuditMessages {
+  readonly auditEventsSection: string;
+  readonly auditEventsHint: string;
+  readonly auditEventsEmpty: string;
+  readonly auditEventsEmptyHint: string;
+  readonly auditEventsLoadFailed: string;
+  readonly auditEventsLoadMore: string;
+  readonly auditEventsLoadingMore: string;
+  readonly auditEventsEnd: string;
+  readonly auditEventPayload: string;
+}
+
+export interface AgentsMessages extends AgentsCommonMessages, AgentsListMessages, AgentsEditorMessages, AgentsMediaToolsMessages, AgentsAuditMessages {}

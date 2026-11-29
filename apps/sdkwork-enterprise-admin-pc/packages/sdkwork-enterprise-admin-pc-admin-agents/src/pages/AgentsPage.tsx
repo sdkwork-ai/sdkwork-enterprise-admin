@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
 import {
   EnterpriseAdminAgentsServiceError,
   type EnterpriseAdminAgentsService,
+  type EnterpriseAdminMediaTool,
   type EnterpriseAgent,
   type EnterpriseAgentCategory,
   type EnterpriseAgentKind,
@@ -26,6 +27,8 @@ export interface AgentsPageProps {
 type ArchiveAction = 'archive' | 'restore';
 type AgentsNotice = 'enabledSuccess' | 'disabledSuccess' | 'archivedSuccess' | 'restoredSuccess';
 export type AgentsMessageIssue = { readonly key: keyof AgentsMessages } | { readonly reason: unknown };
+export type AgentsView = 'agents' | 'mediaTools';
+const AGENTS_VIEWS: readonly AgentsView[] = ['agents', 'mediaTools'];
 const PAGE_SIZES = [10, 20, 50, 100] as const;
 
 export function agentIssueMessage(issue: AgentsMessageIssue | null, messages: AgentsMessages): string {
@@ -126,7 +129,16 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<{ agent: EnterpriseAgent; action: ArchiveAction } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [view, setView] = useState<AgentsView>('agents');
+  const [mediaTools, setMediaTools] = useState<readonly EnterpriseAdminMediaTool[] | null>(null);
+  const [mediaToolsLoading, setMediaToolsLoading] = useState(false);
+  const [mediaToolsError, setMediaToolsError] = useState<AgentsMessageIssue | null>(null);
+  const [mediaToolsNotice, setMediaToolsNotice] = useState<'mediaToolsSaved' | null>(null);
+  const [mediaToolDrafts, setMediaToolDrafts] = useState<Readonly<Record<string, boolean>>>({});
+  const [mediaToolSaving, setMediaToolSaving] = useState<string | null>(null);
+  const [mediaToolsRevision, setMediaToolsRevision] = useState(0);
   const requestRevision = useRef(0);
+  const viewTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const errorMessage = agentIssueMessage(error, messages);
   const noticeMessage = notice === null ? '' : messages[notice];
   const categoriesErrorMessage = agentIssueMessage(categoriesError, messages);
@@ -188,6 +200,28 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
     };
   }, [categoryCode, debouncedKeyword, page, pageSize, revision, service]);
 
+  useEffect(() => {
+    if (view !== 'mediaTools') return;
+    const controller = new AbortController();
+    let current = true;
+    setMediaToolsLoading(true);
+    setMediaToolsError(null);
+    setMediaToolsNotice(null);
+    void service.listMediaTools(controller.signal).then((next) => {
+      if (!current || controller.signal.aborted) return;
+      setMediaTools(next);
+      setMediaToolDrafts({});
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setMediaToolsError({ reason });
+    }).finally(() => {
+      if (current && !controller.signal.aborted) setMediaToolsLoading(false);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [mediaToolsRevision, service, view]);
+
   const runStatus = async (agent: EnterpriseAgent, status: 'active' | 'disabled'): Promise<void> => {
     if (actionBusy) return;
     setActionBusy(true);
@@ -230,6 +264,53 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
     { label: messages.localOnPage, value: agents.filter((agent) => agent.kind === 'local-execution').length, hint: messages.currentPageHint },
     { label: messages.archivedOnPage, value: agents.filter((agent) => agent.status === 'archived').length, hint: messages.currentPageHint },
   ];
+  const mediaToolRows = mediaTools ?? [];
+  const mediaToolsErrorMessage = agentIssueMessage(mediaToolsError, messages);
+  const mediaToolsNoticeMessage = mediaToolsNotice === null ? '' : messages[mediaToolsNotice];
+  const mediaToolsLoadFailed = mediaTools === null && !mediaToolsLoading && mediaToolsError !== null;
+  const mediaToolsActionError = mediaTools !== null && mediaToolsError !== null;
+
+  const changeView = (next: AgentsView, index: number): void => {
+    setView(next);
+    viewTabRefs.current[index]?.focus();
+  };
+
+  const handleViewKey = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const target = event.key === 'ArrowRight'
+      ? (index + 1) % AGENTS_VIEWS.length
+      : event.key === 'ArrowLeft'
+        ? (index - 1 + AGENTS_VIEWS.length) % AGENTS_VIEWS.length
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? AGENTS_VIEWS.length - 1
+            : null;
+    if (target === null) return;
+    const next = AGENTS_VIEWS[target];
+    if (next === undefined) return;
+    event.preventDefault();
+    changeView(next, target);
+  };
+
+  const mediaToolDraft = (tool: EnterpriseAdminMediaTool): boolean => mediaToolDrafts[tool.toolId] ?? tool.enabled;
+  const mediaToolChanged = (tool: EnterpriseAdminMediaTool): boolean => mediaToolDraft(tool) !== tool.enabled;
+
+  const saveMediaTool = async (tool: EnterpriseAdminMediaTool): Promise<void> => {
+    if (!mediaToolChanged(tool) || mediaToolSaving !== null) return;
+    setMediaToolSaving(tool.toolId);
+    setMediaToolsError(null);
+    setMediaToolsNotice(null);
+    try {
+      const saved = await service.updateMediaTool(tool.toolId, { enabled: mediaToolDraft(tool) });
+      setMediaTools((current) => current === null ? null : current.map((entry) => entry.toolId === saved.toolId ? saved : entry));
+      setMediaToolDrafts((current) => Object.fromEntries(Object.entries(current).filter(([toolId]) => toolId !== saved.toolId)));
+      setMediaToolsNotice('mediaToolsSaved');
+    } catch (reason) {
+      setMediaToolsError({ reason });
+    } finally {
+      setMediaToolSaving(null);
+    }
+  };
 
   return (
     <div className="ea-page-stack ea-agents-page">
@@ -239,41 +320,79 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
       </section>
       {errorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{errorMessage}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
       {noticeMessage ? <div className="ea-message is-success" role="status">{noticeMessage}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
-      <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
-        {metrics.map((metric) => <article className="ea-metric-card" key={metric.label}><span>{metric.label}</span><strong>{formatNumber(metric.value)}</strong><small>{metric.hint}</small></article>)}
-      </section>
-      <section className="ea-panel ea-table-panel ea-agents-table-panel">
+      <div className="ea-tabs" role="tablist" aria-label={messages.views}>
+        {AGENTS_VIEWS.map((id, index) => <button ref={(node) => { viewTabRefs.current[index] = node; }} key={id} id={`ea-agents-tab-${id}`} className={`ea-tab${view === id ? ' is-active' : ''}`} type="button" role="tab" tabIndex={view === id ? 0 : -1} aria-selected={view === id} aria-controls={`ea-agents-panel-${id}`} onClick={() => changeView(id, index)} onKeyDown={(event) => handleViewKey(event, index)}>{id === 'agents' ? messages.agentsTab : messages.mediaToolsTab}</button>)}
+      </div>
+      <div id="ea-agents-panel-agents" className="ea-agents-view" role="tabpanel" aria-labelledby="ea-agents-tab-agents" hidden={view !== 'agents'}>
+        <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
+          {metrics.map((metric) => <article className="ea-metric-card" key={metric.label}><span>{metric.label}</span><strong>{formatNumber(metric.value)}</strong><small>{metric.hint}</small></article>)}
+        </section>
+        <section className="ea-panel ea-table-panel ea-agents-table-panel">
+          <div className="ea-table-toolbar ea-agents-toolbar">
+            <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}</label>
+            <label className="ea-select-field"><span>{messages.category}</span><select value={categoryCode} onChange={(event) => { setCategoryCode(event.target.value); setPage(1); }}><option value="">{messages.allCategories}</option>{activeCategories.map((category) => <option key={category.id} value={category.code}>{category.parentId === null ? category.name : `— ${category.name}`}</option>)}</select></label>
+            <span className="ea-toolbar-spacer" />
+            {categoriesErrorMessage ? <button className="ea-button" type="button" onClick={() => setCategoryRevision((value) => value + 1)}>{messages.retry}</button> : null}
+            <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
+          </div>
+          <div className="ea-table-scroll">
+            <table className="ea-table ea-agents-table">
+              <thead><tr><th>{messages.name}</th><th>{messages.kind}</th><th>{messages.category}</th><th>{messages.status}</th><th>{messages.updatedAt}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
+              <tbody>
+                {loading ? <tr><td colSpan={6}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={6}><TableState title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
+                  <tr key={agent.agentId}>
+                    <td><button className="ea-agents-name-button" type="button" onClick={() => onOpenEditor(agent.agentId)}><strong>{agent.name}</strong><small>{agent.agentId}</small></button></td>
+                    <td>{kindLabel(agent.kind, messages)}</td>
+                    <td>{categoryName(agent.config.categoryCode)}</td>
+                    <td><span className={`ea-status-badge is-${agent.status === 'active' ? 'active' : 'inactive'}`}><i />{statusLabel(agent.status, messages)}</span><small className="ea-agents-version">{messages.version} {agent.version}</small></td>
+                    <td><time dateTime={agent.updatedAt}>{formatDate(agent.updatedAt, messages.locale)}</time></td>
+                    <td className="ea-action-cell"><div className="ea-agents-row-actions">
+                      <button type="button" onClick={() => onOpenEditor(agent.agentId)}>{messages.open}</button>
+                      {agent.status === 'archived' ? <button type="button" disabled={actionBusy} onClick={() => setPendingAction({ agent, action: 'restore' })}>{messages.restore}</button> : agent.status !== 'deleted' ? <>
+                        {agent.status === 'active' ? <button type="button" disabled={actionBusy} onClick={() => void runStatus(agent, 'disabled')}>{messages.disable}</button> : <button type="button" disabled={actionBusy} onClick={() => void runStatus(agent, 'active')}>{messages.enable}</button>}
+                        <button type="button" className="is-danger" disabled={actionBusy} onClick={() => setPendingAction({ agent, action: 'archive' })}>{messages.archive}</button>
+                      </> : null}
+                    </div></td>
+                  </tr>
+                )) : <tr><td colSpan={6}><TableState title={debouncedKeyword || categoryCode ? messages.noResults : messages.empty} {...(debouncedKeyword || categoryCode ? {} : { description: messages.emptyHint })} action={<button className="ea-button" type="button" onClick={() => { setKeyword(''); setCategoryCode(''); setPage(1); }}>{messages.resetFilters}</button>} /></td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} totalPages={totalPages} loading={loading} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
+        </section>
+      </div>
+      <section id="ea-agents-panel-mediaTools" className="ea-panel ea-table-panel ea-agents-media-tools-panel" role="tabpanel" aria-labelledby="ea-agents-tab-mediaTools" hidden={view !== 'mediaTools'}>
         <div className="ea-table-toolbar ea-agents-toolbar">
-          <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}</label>
-          <label className="ea-select-field"><span>{messages.category}</span><select value={categoryCode} onChange={(event) => { setCategoryCode(event.target.value); setPage(1); }}><option value="">{messages.allCategories}</option>{activeCategories.map((category) => <option key={category.id} value={category.code}>{category.parentId === null ? category.name : `— ${category.name}`}</option>)}</select></label>
+          <div className="ea-agents-media-tools-heading"><strong>{messages.mediaToolsTitle}</strong><p>{messages.mediaToolsDescription}</p></div>
           <span className="ea-toolbar-spacer" />
-          {categoriesErrorMessage ? <button className="ea-button" type="button" onClick={() => setCategoryRevision((value) => value + 1)}>{messages.retry}</button> : null}
-          <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
+          <button className="ea-button" type="button" disabled={mediaToolsLoading} onClick={() => setMediaToolsRevision((value) => value + 1)}>{messages.retry}</button>
         </div>
+        {mediaToolsNoticeMessage ? <div className="ea-message is-success" role="status">{mediaToolsNoticeMessage}<button className="ea-text-button" type="button" onClick={() => setMediaToolsNotice(null)}>{messages.close}</button></div> : null}
+        {mediaToolsActionError ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{mediaToolsErrorMessage}</p><button className="ea-text-button" type="button" onClick={() => setMediaToolsError(null)}>{messages.close}</button></div> : null}
         <div className="ea-table-scroll">
-          <table className="ea-table ea-agents-table">
-            <thead><tr><th>{messages.name}</th><th>{messages.kind}</th><th>{messages.category}</th><th>{messages.status}</th><th>{messages.updatedAt}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
+          <table className="ea-table ea-agents-media-tools-table">
+            <thead><tr><th>{messages.mediaToolName}</th><th>{messages.mediaToolId}</th><th>{messages.mediaToolCategory}</th><th>{messages.mediaToolEnabled}</th><th>{messages.mediaToolConfigured}</th><th>{messages.mediaToolSideEffect}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
             <tbody>
-              {loading ? <tr><td colSpan={6}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={6}><TableState title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
-                <tr key={agent.agentId}>
-                  <td><button className="ea-agents-name-button" type="button" onClick={() => onOpenEditor(agent.agentId)}><strong>{agent.name}</strong><small>{agent.agentId}</small></button></td>
-                  <td>{kindLabel(agent.kind, messages)}</td>
-                  <td>{categoryName(agent.config.categoryCode)}</td>
-                  <td><span className={`ea-status-badge is-${agent.status === 'active' ? 'active' : 'inactive'}`}><i />{statusLabel(agent.status, messages)}</span><small className="ea-agents-version">{messages.version} {agent.version}</small></td>
-                  <td><time dateTime={agent.updatedAt}>{formatDate(agent.updatedAt, messages.locale)}</time></td>
-                  <td className="ea-action-cell"><div className="ea-agents-row-actions">
-                    <button type="button" onClick={() => onOpenEditor(agent.agentId)}>{messages.open}</button>
-                    {agent.status === 'archived' ? <button type="button" disabled={actionBusy} onClick={() => setPendingAction({ agent, action: 'restore' })}>{messages.restore}</button> : agent.status !== 'deleted' ? <>
-                      {agent.status === 'active' ? <button type="button" disabled={actionBusy} onClick={() => void runStatus(agent, 'disabled')}>{messages.disable}</button> : <button type="button" disabled={actionBusy} onClick={() => void runStatus(agent, 'active')}>{messages.enable}</button>}
-                      <button type="button" className="is-danger" disabled={actionBusy} onClick={() => setPendingAction({ agent, action: 'archive' })}>{messages.archive}</button>
-                    </> : null}
-                  </div></td>
-                </tr>
-              )) : <tr><td colSpan={6}><TableState title={debouncedKeyword || categoryCode ? messages.noResults : messages.empty} {...(debouncedKeyword || categoryCode ? {} : { description: messages.emptyHint })} action={<button className="ea-button" type="button" onClick={() => { setKeyword(''); setCategoryCode(''); setPage(1); }}>{messages.resetFilters}</button>} /></td></tr>}
+              {mediaToolsLoading && mediaTools === null
+                ? <tr><td colSpan={7}><TableState title={messages.loading} loading /></td></tr>
+                : mediaToolsLoadFailed
+                  ? <tr><td colSpan={7}><TableState title={messages.mediaToolsLoadFailed} description={mediaToolsErrorMessage} action={<button className="ea-button" type="button" onClick={() => setMediaToolsRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
+                  : mediaToolRows.length > 0
+                    ? mediaToolRows.map((tool) => (
+                      <tr key={tool.toolId}>
+                        <td><strong className="ea-agents-media-tool-name">{tool.displayName}</strong><small className="ea-agents-version">{tool.name}</small></td>
+                        <td><code className="ea-agents-media-tool-id">{tool.toolId}</code>{tool.version === null ? null : <small className="ea-agents-version">{messages.version} {tool.version}</small>}</td>
+                        <td>{tool.category}</td>
+                        <td><label className="ea-agents-media-tool-toggle"><input type="checkbox" checked={mediaToolDraft(tool)} disabled={mediaToolSaving !== null} aria-label={formatMessage(messages.mediaToolEnable, { name: tool.displayName })} onChange={(event) => { const checked = event.target.checked; setMediaToolDrafts((current) => ({ ...current, [tool.toolId]: checked })); }} /><span>{mediaToolDraft(tool) ? messages.active : messages.disabled}</span></label></td>
+                        <td>{tool.configured ? messages.mediaToolConfiguredYes : messages.mediaToolConfiguredNo}</td>
+                        <td>{tool.sideEffectLevel ?? messages.mediaToolNotAvailable}</td>
+                        <td className="ea-action-cell"><button className="ea-button" type="button" disabled={!mediaToolChanged(tool) || mediaToolSaving !== null} onClick={() => void saveMediaTool(tool)}>{mediaToolSaving === tool.toolId ? messages.mediaToolSaving : messages.mediaToolSave}</button></td>
+                      </tr>
+                    ))
+                    : <tr><td colSpan={7}><TableState title={messages.mediaToolsEmpty} description={messages.mediaToolsEmptyHint} /></td></tr>}
             </tbody>
           </table>
         </div>
-        <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} totalPages={totalPages} loading={loading} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
       </section>
       {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} /> : null}
       {pendingAction ? <ArchiveDialog agent={pendingAction.agent} action={pendingAction.action} busy={actionBusy} messages={messages} onClose={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void runArchiveAction()} /> : null}
@@ -281,7 +400,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   );
 }
 
-function formatDate(value: string, locale: string): string {
+export function formatDate(value: string, locale: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }

@@ -119,9 +119,11 @@ async function renderRoute(pageId: string): Promise<void> {
   renderConsole();
   // Waiting for an h2 proves the lazy `consolePageRegistry` module resolved and
   // the Suspense fallback was replaced by the real route component. The timeout
-  // is generous because the whole suite renders 42 full shell instances and may
-  // run under CPU contention with the rest of the PC vitest projects.
-  const headings = await screen.findAllByRole('heading', { level: 2 }, { timeout: 5000 });
+  // is deliberately close to the 15s Vitest `testTimeout`: the whole suite
+  // renders 42 full shell instances, and a cold lazy-chunk transform under
+  // parallel project load has been observed to exceed 5s (a healthy page then
+  // took 5.1s and failed). This guards the wait, not the assertion itself.
+  const headings = await screen.findAllByRole('heading', { level: 2 }, { timeout: 12000 });
   const headingText = headings
     .map((heading) => heading.textContent?.trim() ?? '')
     .filter((text) => text.length > 0);
@@ -132,7 +134,7 @@ async function renderRoute(pageId: string): Promise<void> {
 
 /** Assert the honest "Page unavailable" status region and its exact reason copy. */
 async function statusText(): Promise<string> {
-  const status = await screen.findByRole('status', {}, { timeout: 5000 });
+  const status = await screen.findByRole('status', {}, { timeout: 12000 });
   return status.textContent ?? '';
 }
 

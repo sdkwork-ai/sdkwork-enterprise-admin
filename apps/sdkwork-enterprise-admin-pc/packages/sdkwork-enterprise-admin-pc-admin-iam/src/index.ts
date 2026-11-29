@@ -4,6 +4,7 @@ export {
   EnterpriseAdminIamValidationError,
   isStandardIamRole,
   parseIamAuditEvent,
+  parseIamAuditEventDetail,
   parseIamPermission,
   parseIamEnterpriseOrder,
   parseIamEnterpriseSeat,
@@ -21,6 +22,7 @@ export type {
   EnterpriseAdminIamService,
   EnterpriseAdminIamServiceErrorCode,
   IamAuditEvent,
+  IamAuditEventDetail,
   IamEnterpriseOrder,
   IamEnterpriseSeat,
   IamEnterpriseSeatBlacklistEntry,
@@ -85,3 +87,4 @@ export {
   EnterpriseAdminOrganizationError,
 } from './services/enterpriseAdminOrganizationService.ts';
 export type { EnterpriseAdminOrganizationApis } from './services/enterpriseAdminOrganizationService.ts';
+export type { AuditLogsPageProps } from './pages/AuditLogsPage.tsx';

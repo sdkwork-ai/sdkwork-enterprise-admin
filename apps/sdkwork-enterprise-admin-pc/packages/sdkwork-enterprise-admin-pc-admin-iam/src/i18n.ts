@@ -8,6 +8,8 @@ import { subscriptionZhCn, type SubscriptionMessages } from './i18n/zh-CN/enterp
 import { subscriptionEnUs } from './i18n/en-US/enterprise/admin-iam/subscription/page.ts';
 import { openPlatformZhCn, type OpenPlatformMessages } from './i18n/zh-CN/enterprise/admin-iam/open-platform/page.ts';
 import { openPlatformEnUs } from './i18n/en-US/enterprise/admin-iam/open-platform/page.ts';
+import { auditLogsZhCn, type AuditLogsMessages } from './i18n/zh-CN/enterprise/audit-logs/page.ts';
+import { auditLogsEnUs } from './i18n/en-US/enterprise/audit-logs/page.ts';
 
 export type IamLocale = 'zh-CN' | 'en-US';
 export interface RoleNotice {
@@ -19,6 +21,7 @@ export type { RolesMessages } from './i18n/zh-CN/enterprise/admin-iam/roles/role
 export type { OrdersMessages } from './i18n/zh-CN/enterprise/admin-iam/orders/page.ts';
 export type { SubscriptionMessages } from './i18n/zh-CN/enterprise/admin-iam/subscription/page.ts';
 export type { OpenPlatformMessages } from './i18n/zh-CN/enterprise/admin-iam/open-platform/page.ts';
+export type { AuditLogsMessages } from './i18n/zh-CN/enterprise/audit-logs/page.ts';
 
 export function rolesMessagesFor(locale: IamLocale): RolesMessages {
   return locale === 'zh-CN' ? rolesZhCn : rolesEnUs;
@@ -38,6 +41,10 @@ export function subscriptionMessagesFor(locale: IamLocale): SubscriptionMessages
 
 export function openPlatformMessagesFor(locale: IamLocale): OpenPlatformMessages {
   return locale === 'zh-CN' ? openPlatformZhCn : openPlatformEnUs;
+}
+
+export function auditLogsMessagesFor(locale: IamLocale): AuditLogsMessages {
+  return locale === 'zh-CN' ? auditLogsZhCn : auditLogsEnUs;
 }
 
 export function localizedText(values: Readonly<Record<string, string>>, locale: IamLocale): string {

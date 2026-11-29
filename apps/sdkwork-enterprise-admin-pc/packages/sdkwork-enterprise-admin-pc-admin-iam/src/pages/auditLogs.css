@@ -1,0 +1,4 @@
+.ea-audit-logs-page .ea-audit-logs-table { min-width: 900px; }
+.ea-audit-logs-page .ea-audit-logs-table th { white-space: nowrap; }
+.ea-audit-logs-page .ea-audit-logs-table td { vertical-align: middle; }
+.ea-audit-payload { max-height: 320px; margin: 8px 0 0; padding: 12px 14px; overflow: auto; border: 1px solid var(--ea-line); border-radius: 8px; background: var(--ea-surface-alt, rgba(127, 127, 127, 0.06)); color: var(--ea-text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

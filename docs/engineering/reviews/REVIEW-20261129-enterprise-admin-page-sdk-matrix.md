@@ -36,20 +36,20 @@ unavailable state).
 | # | Page id | Capability | Source | Owning module | SDK package | Operations |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `overview` | Organization dashboard | SDK | iam + agents (cross-domain page composition) | `@sdkwork/iam-backend-sdk`, `@sdkwork/agents-backend-sdk` | `organizations.retrieve`, `organizationMemberships.roster.list`, `enterpriseSeats.list`, `enterpriseOrders.list`, `agents.list`, `auditEvents.list` |
-| 2 | `accounts` | Organization members & departments | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `departments.*`, `organizationMemberships.*`, `users.*` |
+| 2 | `accounts` | Organization members & departments | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `departments.list/create/update/delete`, `organizationMemberships.roster.list`, `organizationMemberships.departments.update`, `users.list/create/update/delete` |
 | 3 | `account-visibility` | Directory visibility policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.retrieve`, `preferences.update` |
 | 4 | `account-egress` | Server egress IP allowlist | VOID | none identified | — | — |
-| 5 | `roles` | Roles, permissions, bindings | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `roles.*`, `permissions.*`, `roleBindings.*` |
-| 6 | `seats` | Enterprise seats, policies, blacklist | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `enterpriseSeats.*`, `enterpriseSeatPolicies.*`, `enterpriseSeatBlacklist.*` |
+| 5 | `roles` | Roles, permissions, bindings | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `roles.list/retrieve/create/update/delete`, `roles.permissions.list/create/delete`, `permissions.list`, `permissions.resources.list`, `roleBindings.list/create/update/delete` |
+| 6 | `seats` | Enterprise seats, policies, blacklist | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `enterpriseSeats.list/create/delete/bulkRelease/export`, `enterpriseSeatPolicies.list/create/retrieve/update/delete`, `enterpriseSeatBlacklist.list/create/delete` |
 | 7 | `models` | Enterprise AI model catalog | SDK | `sdkwork-models` | `@sdkwork/models-backend-sdk` | `models.list/create/update/delete` (7 canonical create types incl. `rerank`/`moderation`), `modelVendors.list` |
 | 8 | `playbooks` | Reusable workflow templates | VOID | none identified | — | — |
 | 9 | `skills` | Enterprise skill packages | SDK | `sdkwork-skills` | `@sdkwork/skills-backend-sdk` | `skillPackages.list/retrieve/update/delete`, `skillPackages.artifacts.list`, `skillCategories.list` |
 | 10 | `suites` | Capability suites | VOID | none identified | — | — |
-| 11 | `experts` | Expert catalog (read-only market) | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` (read-only) | `agents.experts.list/retrieve`, `agents.experts.divisions.list`, `agents.expertTeams.list/retrieve`, `agents.expertPersonas.list`, `agents.expertCollections.list` |
+| 11 | `experts` | Expert catalog (read-only market) | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` (read-only) | `agents.experts.list/retrieve`, `agents.experts.divisions.list`, `agents.expertTeams.list`, `agents.expertPersonas.list`, `agents.expertCollections.list` |
 | 12 | `instructions` | Custom instructions / prompt templates | SDK | `sdkwork-prompts` | `@sdkwork/prompts-backend-sdk` | `prompts.admin.definitions.list/create`, `prompts.admin.versions.list/create/publish`, `prompts.admin.bindings.list` |
 | 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `mcpAdmin.listConnectors/upsertConnector/deleteConnector`, `mcpAdmin.listCategories`, `mcpAdmin.listTools` (with `include_disabled`)/`listResources`/`listPrompts` |
 | 14 | `buddy-apps` | Partner ("Buddy") application visibility | VOID | none identified (no `buddy` entity in any API authority) | — | — |
-| 15 | `agents` | Enterprise agents & editor | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.*`, `agentCategories.*`, `agents.tools.*`, `agents.auditEvents.list` |
+| 15 | `agents` | Enterprise agents & editor | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.list/create/retrieve/update/restore`, `agents.status.create`, `agents.sessions.create`, `agents.turns.stream`, `agentCategories.list`, `agents.tools.list/update`, `agents.auditEvents.list` |
 | 16 | `observability` | Request/trace observability | SDK | `sdkwork-log` | `@sdkwork/log-backend-sdk` | `requestLogs.list` (with server-side `status_class`), `requestLogs.retrieve`, `requestLogs.statusSummary.retrieve` |
 | 17 | `client-capabilities` | Product capability overview | CFG | app component selection / runtime status | — | `specs/components.selected.json`, runtime component status |
 | 18 | `client-customization` | Client branding & navigation | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.retrieve`, `preferences.update` |
@@ -59,7 +59,7 @@ unavailable state).
 | 22 | `client-packaging` | Client release channel policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 23 | `client-features` | Feature rollout policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 24 | `client-downloads` | Client release downloads | SDK | `sdkwork-appstore` | `@sdkwork/appstore-backend-sdk` | `appstore.releases.list/retrieve`, `appstore.releases.artifacts.list`, `appstore.downloadGrants.create`, `appstore.marketReleases.list`, `appstore.marketChannels.list` |
-| 25 | `subscription` | Enterprise subscription & entitlements | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `enterpriseOrders.*`, `enterpriseGrants.list` |
+| 25 | `subscription` | Enterprise subscription & entitlements | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `enterpriseOrders.list`, `enterpriseGrants.list` |
 | 26 | `member-usage` | Per-member AI usage | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.summary.retrieve` (member dimension; approved extension) |
 | 27 | `organization-usage` | Per-department AI usage | SDK | `sdkwork-agents` + `sdkwork-iam` (console composition) | `@sdkwork/agents-backend-sdk`, `@sdkwork/iam-backend-sdk` | `agents.usage.records.list` + IAM `organizationMemberships.roster.list` / `departments.list` for member→department attribution |
 | 28 | `application-usage` | Per-application AI usage | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.summary.retrieve` (application/agent dimension; approved extension) |
@@ -75,7 +75,7 @@ unavailable state).
 | 38 | `proxy` | Outbound proxy policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 39 | `network` | Network access policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 40 | `metering` | Metering & budget policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
-| 41 | `open-platform` | Self-built apps, credentials, API permissions | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `iam.oauth.clients.*`, `apiKeys.*`, `installations.*` |
+| 41 | `open-platform` | Self-built apps, credentials, API permissions | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `iam.oauth.clients.list/create/retrieve/update/delete`, `apiKeys.list/create/revoke/rotate`, `installations.list` |
 | 42 | `orders` | Enterprise orders | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `publisherEnterpriseOrders.list` (tenant-wide, optional application/status filters), `enterpriseOrders.retrieve/update/cancel (optional reason)/terminate`, `enterpriseOrders.events.list` |
 
 ## 4. Confirmed No-Owner Capabilities
@@ -117,6 +117,9 @@ local backend. Revisit only when a new owning module publishes the contract.
 
 ## 7. Verification
 
+- `docs/engineering/reviews/REVIEW-20261129-enterprise-admin-sdk-completeness.md` — the page-by-page
+  verification ledger (matrix row → service → generated operation → page states → tests) and the defects fixed
+  by the audit.
 - `tests/repository-contract.test.mjs` — asserts every `ConsolePageId` is present in this matrix, every
   matrix `SDK` row names a declared `sdkDependencies` package, and no production module hides business data
   behind `localStorage`, mock services, raw `fetch`, or manual auth headers.
@@ -144,11 +147,11 @@ integration-unavailable state.
 | `playbooks` | NO-OWNER | zero `playbook` operations in any workspace API authority |
 | `skills` | LIVE | `AdminSkillsPage` over `@sdkwork/skills-backend-sdk` (list/search/status/delete/artifacts) |
 | `suites` | NO-OWNER | zero `suite` operations in any workspace API authority |
-| `experts` | READ-ONLY | `AdminExpertsPage` over the backend-admin expert catalog (`client.ai.agents.experts/expertTeams/expertPersonas`) added by the approved owning-module repair |
+| `experts` | READ-ONLY | `AdminExpertsPage` over the backend-admin expert catalog (`client.ai.agents.experts/expertTeams/expertPersonas/expertCollections`): paginated list, division/collection catalogs, team membership, and a per-expert detail drawer that loads the served persona through `agents.experts.retrieve` (locale-scoped, with an honest empty persona) |
 | `instructions` | LIVE | `AdminInstructionsPage` over `@sdkwork/prompts-backend-sdk` definitions/versions/bindings |
 | `connectors` | LIVE | `AdminConnectorsPage` over `@sdkwork/mcp-backend-sdk` mcpAdmin servers/connectors/categories, plus the server-detail tool/resource/prompt collections with the admin `include_disabled` switch |
 | `buddy-apps` | NO-OWNER | no `buddy` entity in any API authority |
-| `agents` | LIVE | `AgentsPage` / `AgentEditorPage` over `@sdkwork/agents-backend-sdk` |
+| `agents` | LIVE | `AgentsPage` / `AgentEditorPage` over `@sdkwork/agents-backend-sdk`: agent CRUD and editor, a media-tool directory view with tenant enablement updates through `agents.tools.list/update`, and a per-agent audit-events panel with cursor pagination through `agents.auditEvents.list` |
 | `observability` | READ-ONLY | `AdminObservabilityPage` over `@sdkwork/log-backend-sdk`: server-side status-class filtering, status-class aggregate, and a server-side duration aggregate (count / avg / max / p95) with an explicit not-available state |
 | `client-capabilities` | CFG | live runtime component status and profile/environment configuration |
 | `client-customization` | LIVE | Settings preferences |
@@ -165,7 +168,7 @@ integration-unavailable state.
 | `usage-details` | READ-ONLY | `AdminUsageDetailsPage` over `agents.usage.records` cursor pagination |
 | `analytics` | READ-ONLY | `AdminAnalyticsPage`; server grouped totals when available and bounded client-side aggregation over the record window otherwise |
 | `analytics-details` | READ-ONLY | `AdminAnalyticsDetailsPage` over the same usage dimensions |
-| `admin-logs` | READ-ONLY | IAM audit events through the IAM console port |
+| `admin-logs` | READ-ONLY | `AuditLogsPage` over IAM `auditEvents.list` with server pagination, plus an `auditEvents.retrieve` detail drawer that shows the owned columns and the raw event payload as escaped text |
 | `conversation-logs` | READ-ONLY | `ConversationLogsPage` over agents sessions/session items/turns (agent-scoped by the owning API) |
 | `security` | LIVE | Settings preferences |
 | `client-security` | LIVE | Settings preferences |

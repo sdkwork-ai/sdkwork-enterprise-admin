@@ -96,6 +96,80 @@ describe('every settings-backed console page renders from the settings port', ()
     await waitFor(() => expect(port.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ [budgetField!.id]: '42' })));
   });
 
+  it('renders the loading state until the settings port responds', async () => {
+    setConsoleLocale('en-US');
+    const pageId: ConsolePageId = 'company-info';
+    const values = defaultsFor(pageId, 'en-US');
+    const port = createSettingsPort(values);
+    let resolveRead: ((settings: { values: Readonly<Record<string, ConsoleSettingValue>> }) => void) | undefined;
+    port.readSettings.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveRead = resolve;
+    }));
+    const navigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
+    const sections = getConsoleSettingsSections(pageId, 'en-US');
+
+    render(
+      <ConsoleLocaleProvider>
+        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+
+    expect(screen.getByText('Loading enterprise settings')).toBeTruthy();
+    if (resolveRead === undefined) throw new Error('the settings read was not dispatched');
+    resolveRead({ values });
+    expect(await screen.findByLabelText(new RegExp(escapeRegExp(sections[0]!.fields[0]!.label)))).toBeTruthy();
+  });
+
+  it('surfaces a load failure with a reload action that reads the settings again', async () => {
+    setConsoleLocale('en-US');
+    const pageId: ConsolePageId = 'security';
+    const values = defaultsFor(pageId, 'en-US');
+    const port = createSettingsPort(values);
+    port.readSettings.mockRejectedValueOnce({ code: 'NETWORK_ERROR' }).mockResolvedValue({ values });
+    const navigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
+    const sections = getConsoleSettingsSections(pageId, 'en-US');
+
+    render(
+      <ConsoleLocaleProvider>
+        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('The service could not be reached. Check your network and retry.');
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+
+    expect(await screen.findByLabelText(new RegExp(escapeRegExp(sections[0]!.fields[0]!.label)))).toBeTruthy();
+    expect(port.readSettings).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the typed save failure visible and does not report a false success', async () => {
+    setConsoleLocale('en-US');
+    const pageId: ConsolePageId = 'proxy';
+    const values = defaultsFor(pageId, 'en-US');
+    const port = createSettingsPort(values);
+    port.saveSettings.mockRejectedValueOnce({ code: 'SERVER_FAILED' });
+    const navigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
+    const sections = getConsoleSettingsSections(pageId, 'en-US');
+
+    render(
+      <ConsoleLocaleProvider>
+        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+
+    const field = sections[0]!.fields.find((entry) => entry.type === 'text');
+    expect(field).toBeDefined();
+    const input = await screen.findByLabelText(new RegExp(escapeRegExp(field!.label)));
+    fireEvent.change(input, { target: { value: 'changed' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('The service is temporarily unavailable. Try again later.');
+    expect(screen.queryByText('Settings saved. They will take effect at the next client sync.')).toBeNull();
+  });
+
   it('translates every settings page without refetching the settings', async () => {
     setConsoleLocale('en-US');
     const pageId: ConsolePageId = 'company-info';

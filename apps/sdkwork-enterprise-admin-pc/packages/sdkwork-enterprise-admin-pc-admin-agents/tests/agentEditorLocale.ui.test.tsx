@@ -75,6 +75,9 @@ describe('agent editor locale switching', () => {
       restore: vi.fn(),
       setStatus: vi.fn(),
       listCategories: vi.fn(),
+      listMediaTools: vi.fn(),
+      updateMediaTool: vi.fn(),
+      listAuditEvents: vi.fn().mockResolvedValue({ items: [], nextCursor: null, total: null }),
       uploadLocalPackage: vi.fn(),
       preview: vi.fn(),
     };

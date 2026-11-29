@@ -125,6 +125,38 @@ function createPage(items, pageInfo) {
   return { items, pageInfo };
 }
 
+function createMediaToolEntry(overrides = {}) {
+  return {
+    toolId: 'media.image.generate',
+    category: 'image',
+    name: 'image.generate',
+    displayName: 'Image generation',
+    version: '1.4.0',
+    description: 'Generate an image from a text prompt.',
+    inputSchema: { type: 'object' },
+    outputSchema: { type: 'object' },
+    sideEffectLevel: 'read-write',
+    policyCategories: ['media'],
+    timeoutMs: '45000',
+    availability: 'available',
+    enabled: true,
+    saveToDriveDefault: true,
+    configured: true,
+    ...overrides,
+  };
+}
+
+function createAuditEvent(overrides = {}) {
+  return {
+    eventId: 'evt-1',
+    eventType: 'agent.updated',
+    severity: 'info',
+    payload: '{"changed":["displayName"]}',
+    occurredAt: '2026-11-28T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
 function createEventStream(events) {
   return {
     async *[Symbol.asyncIterator]() {
@@ -233,6 +265,33 @@ function createAgentsApis(handlers = {}) {
         return handlers.listCategories
           ? handlers.listCategories(params, options)
           : createPage([], { page: params.page, pageSize: params.pageSize, totalItems: '0' });
+      },
+    },
+    tools: {
+      async list(options) {
+        call('tools.list', options);
+        return handlers.listMediaTools ? handlers.listMediaTools(options) : [createMediaToolEntry()];
+      },
+      async update(toolId, body, options) {
+        call('tools.update', toolId, body, options);
+        return handlers.updateMediaTool
+          ? handlers.updateMediaTool(toolId, body, options)
+          : createMediaToolEntry({
+            toolId,
+            enabled: body.enabled,
+            ...(body.saveToDriveDefault === undefined ? {} : { saveToDriveDefault: body.saveToDriveDefault }),
+          });
+      },
+    },
+    auditEvents: {
+      async list(agentId, params, options) {
+        call('auditEvents.list', agentId, params, options);
+        return handlers.listAuditEvents
+          ? handlers.listAuditEvents(agentId, params, options)
+          : {
+            items: [createAuditEvent()],
+            pageInfo: { mode: 'cursor', pageSize: params?.pageSize, nextCursor: null, totalItems: '1' },
+          };
       },
     },
   };
@@ -720,6 +779,211 @@ test('agents preview reuses an existing session and reads completion output', as
   assert.deepEqual(calls[0][4], { stream: false });
   assert.deepEqual(calls[0][5], undefined);
   assert.deepEqual(result, { sessionId: 'session-existing', text: '第一段第二段' });
+});
+
+test('media tools list projects the directory and forwards the abort signal', async () => {
+  const { apis, calls } = createAgentsApis({
+    listMediaTools: async () => [
+      createMediaToolEntry(),
+      createMediaToolEntry({
+        toolId: 'media.video.generate',
+        category: 'video',
+        name: 'video.generate',
+        displayName: 'Video generation',
+        version: undefined,
+        description: undefined,
+        sideEffectLevel: undefined,
+        timeoutMs: undefined,
+        saveToDriveDefault: undefined,
+        configured: undefined,
+      }),
+    ],
+  });
+  const service = createEnterpriseAdminAgentsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.listMediaTools(controller.signal);
+
+  assert.deepEqual(calls[0], ['tools.list', { signal: controller.signal }]);
+  assert.deepEqual(result[0], {
+    toolId: 'media.image.generate',
+    category: 'image',
+    name: 'image.generate',
+    displayName: 'Image generation',
+    version: '1.4.0',
+    description: 'Generate an image from a text prompt.',
+    enabled: true,
+    saveToDriveDefault: true,
+    configured: true,
+    sideEffectLevel: 'read-write',
+    timeoutMs: 45000,
+  });
+  assert.deepEqual(result[1], {
+    toolId: 'media.video.generate',
+    category: 'video',
+    name: 'video.generate',
+    displayName: 'Video generation',
+    version: null,
+    description: '',
+    enabled: true,
+    saveToDriveDefault: false,
+    configured: false,
+    sideEffectLevel: null,
+    timeoutMs: null,
+  });
+
+  await service.listMediaTools();
+  assert.deepEqual(calls[1], ['tools.list', undefined]);
+});
+
+test('media tools list rejects malformed directory entries instead of fabricating them', async () => {
+  const { apis } = createAgentsApis({
+    listMediaTools: async () => [
+      createMediaToolEntry(),
+      createMediaToolEntry({ displayName: '' }),
+    ],
+  });
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  await assert.rejects(service.listMediaTools(), EnterpriseAdminAgentsValidationError);
+
+  const { apis: notBooleanApis } = createAgentsApis({ listMediaTools: async () => [createMediaToolEntry({ enabled: 'true' })] });
+  await assert.rejects(createEnterpriseAdminAgentsService(notBooleanApis).listMediaTools(), EnterpriseAdminAgentsValidationError);
+
+  const { apis: notListApis } = createAgentsApis({ listMediaTools: async () => ({ items: [] }) });
+  await assert.rejects(createEnterpriseAdminAgentsService(notListApis).listMediaTools(), EnterpriseAdminAgentsValidationError);
+});
+
+test('media tool update sends only provided configuration fields and maps the response', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const disabled = await service.updateMediaTool('  media.image.generate  ', { enabled: false });
+
+  assert.deepEqual(calls[0], ['tools.update', 'media.image.generate', { enabled: false }, undefined]);
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.saveToDriveDefault, true);
+
+  await service.updateMediaTool('media.image.generate', { enabled: true, saveToDriveDefault: false });
+  assert.deepEqual(calls[1][2], { enabled: true, saveToDriveDefault: false });
+  assert.equal(calls[1][3], undefined);
+});
+
+test('media tool update rejects a blank tool id and a non-boolean enabled flag before dispatch', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  await assert.rejects(service.updateMediaTool('   ', { enabled: true }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(service.updateMediaTool('media.image.generate', { enabled: 'false' }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(service.updateMediaTool('media.image.generate', { enabled: true, saveToDriveDefault: 'no' }), EnterpriseAdminAgentsValidationError);
+  assert.equal(calls.length, 0);
+});
+
+test('audit events map a cursor page with total and forward trimmed filters', async () => {
+  const { apis, calls } = createAgentsApis({
+    listAuditEvents: async () => ({
+      items: [
+        createAuditEvent(),
+        createAuditEvent({ eventId: 'evt-2', eventType: 'agent.status_changed', severity: 'warning' }),
+      ],
+      pageInfo: { mode: 'cursor', pageSize: 20, nextCursor: 'cursor-2', totalItems: '42' },
+    }),
+  });
+  const service = createEnterpriseAdminAgentsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.listAuditEvents('  agent-1  ', {
+    cursor: '  cursor-1  ',
+    pageSize: 20,
+    action: '  updated  ',
+    from: '2026-11-01T00:00:00.000Z',
+    to: '2026-11-29T23:59:59.000Z',
+    signal: controller.signal,
+  });
+
+  assert.deepEqual(calls[0], ['auditEvents.list', 'agent-1', {
+    cursor: 'cursor-1',
+    pageSize: 20,
+    action: 'updated',
+    from_: '2026-11-01T00:00:00.000Z',
+    to: '2026-11-29T23:59:59.000Z',
+  }, { signal: controller.signal }]);
+  assert.deepEqual(result, {
+    items: [
+      { eventId: 'evt-1', eventType: 'agent.updated', severity: 'info', payload: '{"changed":["displayName"]}', occurredAt: '2026-11-28T10:00:00.000Z' },
+      { eventId: 'evt-2', eventType: 'agent.status_changed', severity: 'warning', payload: '{"changed":["displayName"]}', occurredAt: '2026-11-28T10:00:00.000Z' },
+    ],
+    nextCursor: 'cursor-2',
+    total: 42,
+  });
+});
+
+test('audit events omit absent filters, default the total to null, and accept a root cursor', async () => {
+  const { apis, calls } = createAgentsApis({
+    listAuditEvents: async () => ({ items: [], pageInfo: { mode: 'cursor' }, nextCursor: 'root-cursor' }),
+  });
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const result = await service.listAuditEvents('agent-1', { action: '   ' });
+
+  assert.deepEqual(calls[0], ['auditEvents.list', 'agent-1', {}, undefined]);
+  assert.deepEqual(result, { items: [], nextCursor: 'root-cursor', total: null });
+});
+
+test('audit events reject an invalid scope, page size, action, or timestamp before dispatch', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  await assert.rejects(service.listAuditEvents('   ', { pageSize: 20 }), EnterpriseAdminAgentsValidationError);
+  for (const pageSize of [0, 201, 1.5]) {
+    await assert.rejects(service.listAuditEvents('agent-1', { pageSize }), EnterpriseAdminAgentsValidationError);
+  }
+  await assert.rejects(service.listAuditEvents('agent-1', { action: 'unknown_action' }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(service.listAuditEvents('agent-1', { from: '2026-11-01' }), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(service.listAuditEvents('agent-1', { to: 'not-a-timestamp' }), EnterpriseAdminAgentsValidationError);
+  assert.equal(calls.length, 0);
+});
+
+test('audit events reject malformed rows and pagination metadata', async () => {
+  const serviceFor = (page) => createEnterpriseAdminAgentsService(createAgentsApis({ listAuditEvents: async () => page }).apis);
+
+  await assert.rejects(serviceFor({ items: [{ ...createAuditEvent(), eventId: '' }], pageInfo: { mode: 'cursor' } }).listAuditEvents('agent-1', {}), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(serviceFor({ items: [{ ...createAuditEvent(), occurredAt: '' }], pageInfo: { mode: 'cursor' } }).listAuditEvents('agent-1', {}), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(serviceFor({ items: 'not-a-list', pageInfo: { mode: 'cursor' } }).listAuditEvents('agent-1', {}), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(serviceFor({ items: [], pageInfo: { mode: 'cursor', totalItems: 'many' } }).listAuditEvents('agent-1', {}), EnterpriseAdminAgentsValidationError);
+  await assert.rejects(serviceFor({ items: [], pageInfo: { mode: 'cursor', nextCursor: 42 } }).listAuditEvents('agent-1', {}), EnterpriseAdminAgentsValidationError);
+});
+
+test('media tool and audit event operations map 403 and 404 through the typed service error', async () => {
+  const forbidden = Object.assign(new Error('forbidden'), { httpStatus: 403 });
+  const missing = Object.assign(new Error('missing'), { code: 'NOT_FOUND' });
+
+  const permissionService = createEnterpriseAdminAgentsService(createAgentsApis({
+    listMediaTools: async () => { throw forbidden; },
+    listAuditEvents: async () => { throw forbidden; },
+  }).apis);
+  await assert.rejects(permissionService.listMediaTools(), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminAgentsServiceError);
+    assert.equal(reason.code, 'PERMISSION_DENIED');
+    assert.equal(reason.cause, forbidden);
+    return true;
+  });
+  await assert.rejects(permissionService.listAuditEvents('agent-1', {}), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminAgentsServiceError);
+    assert.equal(reason.code, 'PERMISSION_DENIED');
+    assert.equal(reason.cause, forbidden);
+    return true;
+  });
+
+  const missingService = createEnterpriseAdminAgentsService(createAgentsApis({
+    updateMediaTool: async () => { throw missing; },
+  }).apis);
+  await assert.rejects(missingService.updateMediaTool('media.image.generate', { enabled: true }), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminAgentsServiceError);
+    assert.equal(reason.code, 'NOT_FOUND');
+    assert.equal(reason.cause, missing);
+    return true;
+  });
 });
 
 const serviceErrorCases = [

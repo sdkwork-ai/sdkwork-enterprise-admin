@@ -59,6 +59,36 @@ operation map. Update it in the same change as any page, data source, or SDK wir
 - `tests/repository-contract.test.mjs` enforces matrix coverage and scans production source for the forbidden
   patterns above; it runs as part of `pnpm test`.
 
+### Page Delivery Acceptance (verified page by page)
+
+Every page or feature is delivered only when ALL of the following hold, and the evidence is recorded for that
+page in `docs/engineering/reviews/REVIEW-20261129-enterprise-admin-sdk-completeness.md`:
+
+1. **Matrix truth.** Its row in
+   `docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md` names the owning module, the
+   generated SDK family, and every operation the page actually invokes. An operation listed for a page MUST be
+   reachable from that page's service. A listed owning-module operation that no page invokes is a matrix defect:
+   implement the page capability in the same change, or remove the operation from the row with a recorded reason.
+   Never narrow the matrix merely because the page is unfinished.
+2. **Real contract.** The feature service receives a `Pick` of the owning generated SDK namespace (or an
+   equivalent generated-client type alias), so the generated contract is the type authority. Response projection,
+   validation, and typed error mapping stay in the feature service. A structural fake client is test-only and
+   never production wiring.
+3. **Complete states.** The page renders live loading, empty, error-with-retry, and — for forms — client-side
+   validation states. A capability with no owning module renders the honest unavailable state and is listed under
+   "Confirmed No-Owner Capabilities"; it never fabricates data.
+4. **Tests.** A service test drives a generated-SDK-compatible fake client that declares every operation the page
+   uses, and a page or hook test covers loading, empty, error, validation, and the successful mutation/read path
+   the matrix declares. Adding an SDK operation without its page test is incomplete work.
+5. **Locale and boundary gates.** en-US/zh-CN keys and placeholders stay identical, Han copy stays inside zh-CN
+   catalogs, and the forbidden-pattern scan stays clean.
+
+A page-by-page audit is part of every feature round: start from the navigation authority (`ConsolePageId`), walk
+each matrix row into its service, generated namespace, page states, and tests, and record the verdict (`LIVE`,
+`READ-ONLY`, `CFG`, `DEVICE`, or `NO-OWNER`) with file/operation evidence. Re-audit whenever a page, data source,
+or dependency SDK version changes. When the owning module is absent or ambiguous, stop for human confirmation —
+do not create a local backend, mock, or fallback to fill the gap.
+
 ## Local Dictionary Structure
 
 - `AGENTS.md` — agent execution rules and relative standards entrypoint.

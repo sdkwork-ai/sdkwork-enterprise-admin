@@ -1,9 +1,13 @@
 import type {
+  AgentAuditEvent,
   AgentImplementationKind,
   AgentImplementationType,
   AgentStatus,
   AgentVisibility,
+  AuditAction,
   CreateAgentRequest,
+  MediaToolConfigurationBody,
+  MediaToolDirectoryEntry,
   SdkWorkPageData,
   SdkworkBackendClient,
   UpdateAgentRequest,
@@ -121,6 +125,63 @@ export interface EnterpriseAgentPreviewResult {
   readonly text: string;
 }
 
+/**
+ * One row of the global admin media-tool directory with the tenant configuration applied.
+ * Optional directory fields are projected honestly: an absent value maps to `null` (or `false`
+ * for the configuration flags) instead of being guessed.
+ */
+export interface EnterpriseAdminMediaTool {
+  readonly toolId: string;
+  readonly category: string;
+  readonly name: string;
+  readonly displayName: string;
+  readonly version: string | null;
+  readonly description: string;
+  readonly enabled: boolean;
+  readonly saveToDriveDefault: boolean;
+  readonly configured: boolean;
+  readonly sideEffectLevel: string | null;
+  readonly timeoutMs: number | null;
+}
+
+/** Tenant configuration command accepted by {@link EnterpriseAdminAgentsService.updateMediaTool}. */
+export interface EnterpriseAdminMediaToolUpdateCommand {
+  readonly enabled: boolean;
+  readonly saveToDriveDefault?: boolean;
+}
+
+/** One audit event recorded by the owning sdkwork-agents module for one managed agent. */
+export interface EnterpriseAdminAgentAuditEvent {
+  readonly eventId: string;
+  readonly eventType: string;
+  readonly severity: string;
+  readonly payload: string;
+  readonly occurredAt: string;
+}
+
+/** One cursor page of agent audit events; `total` is only present when the backend reports it. */
+export interface EnterpriseAdminAgentAuditPage {
+  readonly items: readonly EnterpriseAdminAgentAuditEvent[];
+  readonly nextCursor: string | null;
+  readonly total: number | null;
+}
+
+/** Cursor query accepted by {@link EnterpriseAdminAgentsService.listAuditEvents}. */
+export interface EnterpriseAdminAgentAuditQuery {
+  readonly cursor?: string;
+  readonly pageSize?: number;
+  readonly action?: string;
+  readonly from?: string;
+  readonly to?: string;
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Generated Agents SDK surface consumed by {@link createEnterpriseAdminAgentsService}.
+ * In addition to managed agents and categories this covers the global admin media-tool directory
+ * (`tools.list`/`tools.update`) and per-agent audit events (`auditEvents.list`); no other transport
+ * is permitted.
+ */
 export interface EnterpriseAdminAgentsApis {
   readonly agents: Pick<SdkworkBackendClient['ai']['agents'], 'list' | 'create' | 'retrieve' | 'update' | 'restore'> & {
     readonly status: Pick<SdkworkBackendClient['ai']['agents']['status'], 'create'>;
@@ -128,6 +189,8 @@ export interface EnterpriseAdminAgentsApis {
     readonly turns: Pick<SdkworkBackendClient['ai']['agents']['turns'], 'stream'>;
   };
   readonly categories: Pick<SdkworkBackendClient['ai']['agentCategories'], 'list'>;
+  readonly tools: Pick<SdkworkBackendClient['ai']['agents']['tools'], 'list' | 'update'>;
+  readonly auditEvents: Pick<SdkworkBackendClient['ai']['agents']['auditEvents'], 'list'>;
 }
 
 export interface EnterpriseAdminAgentsService {
@@ -139,6 +202,12 @@ export interface EnterpriseAdminAgentsService {
   restore(agentId: string, expectedVersion: string): Promise<EnterpriseAgent>;
   setStatus(agentId: string, status: 'active' | 'disabled', expectedVersion: string): Promise<EnterpriseAgent>;
   listCategories(signal?: AbortSignal): Promise<readonly EnterpriseAgentCategory[]>;
+  /** Lists the global admin media-tool directory with the current tenant configuration applied. */
+  listMediaTools(signal?: AbortSignal): Promise<readonly EnterpriseAdminMediaTool[]>;
+  /** Updates one media tool tenant configuration and returns the replaced directory entry. */
+  updateMediaTool(toolId: string, command: EnterpriseAdminMediaToolUpdateCommand): Promise<EnterpriseAdminMediaTool>;
+  /** Lists one cursor page of audit events recorded for one managed agent, newest first. */
+  listAuditEvents(agentId: string, query: EnterpriseAdminAgentAuditQuery): Promise<EnterpriseAdminAgentAuditPage>;
   uploadLocalPackage(agentId: string, file: File, signal?: AbortSignal): Promise<EnterpriseAgentLocalPackage>;
   preview(agentId: string, content: string, sessionId?: string, signal?: AbortSignal): Promise<EnterpriseAgentPreviewResult>;
 }
@@ -202,6 +271,24 @@ function optionalBoolean(value: unknown, fallback = false): boolean {
 
 function optionalNumber(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function requiredBoolean(value: unknown, field: string): boolean {
+  if (typeof value !== 'boolean') {
+    throw new EnterpriseAdminAgentsValidationError(`Agents response is missing a valid field: ${field}`);
+  }
+  return value;
+}
+
+function nullableText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+function optionalNumberOrNull(value: unknown): number | null {
+  const parsed = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim().length > 0 ? Number(value.trim()) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function stringList(value: unknown): readonly string[] {
@@ -377,6 +464,96 @@ function parseCategory(value: unknown): EnterpriseAgentCategory {
     parentId: typeof value.parentId === 'string' ? value.parentId : null,
     sortOrder: optionalNumber(value.sortOrder, 0),
     active: value.lifecycleStatus === 'active',
+  };
+}
+
+function parseMediaTool(value: unknown): EnterpriseAdminMediaTool {
+  if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('The media tool directory entry is not a valid object.');
+  return {
+    toolId: requiredText(value.toolId, 'toolId'),
+    category: requiredText(value.category, 'category'),
+    name: requiredText(value.name, 'name'),
+    displayName: requiredText(value.displayName, 'displayName'),
+    version: nullableText(value.version),
+    description: optionalText(value.description),
+    enabled: requiredBoolean(value.enabled, 'enabled'),
+    saveToDriveDefault: optionalBoolean(value.saveToDriveDefault),
+    configured: optionalBoolean(value.configured),
+    sideEffectLevel: nullableText(value.sideEffectLevel),
+    timeoutMs: optionalNumberOrNull(value.timeoutMs),
+  };
+}
+
+function parseMediaToolDirectory(value: unknown): readonly EnterpriseAdminMediaTool[] {
+  if (!Array.isArray(value)) throw new EnterpriseAdminAgentsValidationError('The media tool directory response is not a valid list.');
+  return value.map(parseMediaTool);
+}
+
+const AUDIT_MAX_PAGE_SIZE = 200;
+const AUDIT_ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/u;
+
+function auditActionValue(value: unknown): AuditAction | null {
+  return value === 'created' || value === 'updated' || value === 'deleted' || value === 'restored'
+    || value === 'started' || value === 'completed' || value === 'failed' || value === 'cancelled'
+    || value === 'status_changed' || value === 'provider_binding_changed'
+    ? value
+    : null;
+}
+
+function isoTimestampValue(value: unknown, field: string): string {
+  if (typeof value !== 'string') {
+    throw new EnterpriseAdminAgentsValidationError(`The agent audit event query requires an ISO timestamp for ${field}.`);
+  }
+  const timestamp = value.trim();
+  if (!AUDIT_ISO_TIMESTAMP.test(timestamp) || Number.isNaN(Date.parse(timestamp))) {
+    throw new EnterpriseAdminAgentsValidationError(`The agent audit event query requires an ISO timestamp for ${field}.`);
+  }
+  return timestamp;
+}
+
+function auditPageSizeValue(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > AUDIT_MAX_PAGE_SIZE) {
+    throw new EnterpriseAdminAgentsValidationError(`The agent audit event query requires a page size between 1 and ${AUDIT_MAX_PAGE_SIZE}.`);
+  }
+  return value;
+}
+
+function pageCursor(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw new EnterpriseAdminAgentsValidationError('The agent audit event pagination cursor is invalid.');
+  const cursor = value.trim();
+  return cursor.length > 0 ? cursor : null;
+}
+
+function pageTotal(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  const total = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim().length > 0 ? Number(value.trim()) : Number.NaN;
+  if (!Number.isSafeInteger(total) || total < 0) throw new EnterpriseAdminAgentsValidationError('The agent audit event pagination total is invalid.');
+  return total;
+}
+
+function parseAgentAuditEvent(value: unknown): EnterpriseAdminAgentAuditEvent {
+  if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('The agent audit event row is not a valid object.');
+  return {
+    eventId: requiredText(value.eventId, 'eventId'),
+    eventType: requiredText(value.eventType, 'eventType'),
+    severity: requiredText(value.severity, 'severity'),
+    payload: requiredText(value.payload, 'payload'),
+    occurredAt: requiredText(value.occurredAt, 'occurredAt'),
+  };
+}
+
+function parseAgentAuditPage(value: unknown): EnterpriseAdminAgentAuditPage {
+  if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('The agent audit event response is not a valid object.');
+  const items = value.items;
+  if (!Array.isArray(items)) throw new EnterpriseAdminAgentsValidationError('The agent audit event response is missing its items.');
+  const pageInfo = isObject(value.pageInfo) ? value.pageInfo : {};
+  return {
+    items: items.map(parseAgentAuditEvent),
+    nextCursor: pageCursor(pageInfo.nextCursor) ?? pageCursor(value.nextCursor),
+    total: pageTotal(pageInfo.totalItems),
   };
 }
 
@@ -618,6 +795,57 @@ export function createEnterpriseAdminAgentsService(
           if (page >= Math.max(1, Math.ceil(total / 200))) return categories;
         }
         throw new EnterpriseAdminAgentsValidationError('Agent categories exceed the supported page limit.');
+      });
+    },
+
+    async listMediaTools(signal) {
+      return requestAgents(async () => {
+        const entries: readonly MediaToolDirectoryEntry[] = await apis.tools.list(signal === undefined ? undefined : { signal });
+        return parseMediaToolDirectory(entries);
+      });
+    },
+
+    async updateMediaTool(toolId, command) {
+      return requestAgents(async () => {
+        const id = requiredText(toolId, 'toolId').trim();
+        if (typeof command.enabled !== 'boolean') {
+          throw new EnterpriseAdminAgentsValidationError('The media tool configuration requires a boolean enabled flag.');
+        }
+        if (command.saveToDriveDefault !== undefined && typeof command.saveToDriveDefault !== 'boolean') {
+          throw new EnterpriseAdminAgentsValidationError('The media tool configuration requires a boolean saveToDriveDefault flag.');
+        }
+        const body: MediaToolConfigurationBody = {
+          enabled: command.enabled,
+          ...(command.saveToDriveDefault === undefined ? {} : { saveToDriveDefault: command.saveToDriveDefault }),
+        };
+        return parseMediaTool(await apis.tools.update(id, body));
+      });
+    },
+
+    async listAuditEvents(agentId, query) {
+      return requestAgents(async () => {
+        const id = requiredText(agentId, 'agentId').trim();
+        const cursor = pageCursor(query.cursor);
+        const pageSize = query.pageSize === undefined ? null : auditPageSizeValue(query.pageSize);
+        const from = query.from === undefined ? null : isoTimestampValue(query.from, 'from');
+        const to = query.to === undefined ? null : isoTimestampValue(query.to, 'to');
+        let action: AuditAction | null = null;
+        if (query.action !== undefined) {
+          const candidate = query.action.trim();
+          if (candidate.length > 0) {
+            const resolved = auditActionValue(candidate);
+            if (resolved === null) throw new EnterpriseAdminAgentsValidationError('The agent audit event query action is not supported.');
+            action = resolved;
+          }
+        }
+        const page: SdkWorkPageData & { items: AgentAuditEvent[] } = await apis.auditEvents.list(id, {
+          ...(cursor === null ? {} : { cursor }),
+          ...(pageSize === null ? {} : { pageSize }),
+          ...(action === null ? {} : { action }),
+          ...(from === null ? {} : { from_: from }),
+          ...(to === null ? {} : { to }),
+        }, query.signal === undefined ? undefined : { signal: query.signal });
+        return parseAgentAuditPage(page);
       });
     },
 

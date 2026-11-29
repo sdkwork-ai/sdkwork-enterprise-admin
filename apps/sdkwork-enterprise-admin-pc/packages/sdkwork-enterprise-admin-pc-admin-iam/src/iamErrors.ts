@@ -1,5 +1,9 @@
-import { EnterpriseAdminIamServiceError } from './services/enterpriseAdminIamService.ts';
-import type { RolesMessages, SeatsMessages } from './i18n.ts';
+import {
+  EnterpriseAdminIamServiceError,
+  EnterpriseAdminIamValidationError,
+  type EnterpriseAdminIamServiceErrorCode,
+} from './services/enterpriseAdminIamService.ts';
+import type { AuditLogsMessages, RolesMessages, SeatsMessages } from './i18n.ts';
 
 export type RoleErrorContext = 'role' | 'members' | 'permissions';
 
@@ -44,5 +48,27 @@ export function seatsErrorMessage(reason: unknown, messages: SeatsMessages): str
     if (reason.code === 'TIMEOUT') return messages.timeout;
     if (reason.code === 'SERVER_FAILED') return messages.serverFailed;
   }
+  return messages.operationFailed;
+}
+
+/**
+ * Resolves a typed audit-log failure onto localized copy. Every service error code is
+ * mapped explicitly, so a new code cannot silently fall through to a generic message.
+ */
+export function auditLogsErrorMessage(reason: unknown, messages: AuditLogsMessages): string {
+  if (reason instanceof EnterpriseAdminIamServiceError) {
+    const copy: Readonly<Record<EnterpriseAdminIamServiceErrorCode, string>> = {
+      AUTH_REQUIRED: messages.authRequired,
+      PERMISSION_DENIED: messages.permissionDenied,
+      NOT_FOUND: messages.notFound,
+      VALIDATION_FAILED: messages.validationFailed,
+      CONFLICT: messages.conflict,
+      NETWORK_FAILED: messages.networkFailed,
+      TIMEOUT: messages.timeout,
+      SERVER_FAILED: messages.serverFailed,
+    };
+    return copy[reason.code];
+  }
+  if (reason instanceof EnterpriseAdminIamValidationError) return messages.validationFailed;
   return messages.operationFailed;
 }

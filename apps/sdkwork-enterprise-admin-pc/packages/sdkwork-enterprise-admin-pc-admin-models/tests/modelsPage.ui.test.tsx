@@ -151,6 +151,34 @@ describe('admin models page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('renders the honest empty catalog state instead of a fabricated row', async () => {
+    const service = createService({ listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => pageOf([])) });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+
+    expect(await screen.findByText('No models yet')).toBeTruthy();
+    expect(screen.getByText('Add the first enterprise model to start maintaining the catalog.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'GPT-4o mini' })).toBeNull();
+  });
+
+  it('blocks the create dialog on missing required fields before calling the service', async () => {
+    const service = createService({ listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => pageOf([])) });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByText('No models yet');
+    fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add model' }));
+
+    expect(await within(dialog).findByText('Enter a display name.')).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'GPT-4o' } });
+    fireEvent.change(within(dialog).getByLabelText(/Model identifier/u), { target: { value: 'gpt-4o' } });
+    fireEvent.change(within(dialog).getByLabelText(/Context tokens/u), { target: { value: 'not-a-number' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add model' }));
+
+    expect(await within(dialog).findByText('Context tokens must be a positive integer.')).toBeTruthy();
+    expect(service.createModel).not.toHaveBeenCalled();
+  });
+
   it('shows the failure state and retries the catalog request', async () => {
     const listModels = vi.fn()
       .mockRejectedValueOnce(new EnterpriseAdminModelsServiceError('SERVER_FAILED', 'catalog unavailable', undefined))

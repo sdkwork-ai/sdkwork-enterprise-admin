@@ -28,6 +28,7 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
   const [values, setValues] = useState<ConsoleSettings['values']>({});
   const [original, setOriginal] = useState<ConsoleSettings['values']>({});
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<SettingsError>(null);
   const [saved, setSaved] = useState(false);
@@ -36,12 +37,15 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
+    setLoadFailed(false);
+    setError(null);
     try {
       const settings = await port.readSettings();
       const normalized = normalizeConsoleSettingsValues(sectionsRef.current, settings.values);
       setValues(normalized);
       setOriginal(normalized);
     } catch (reason) {
+      setLoadFailed(true);
       setError({ fallback: consoleErrorKey(reason, 'settingsLoadError') });
     } finally {
       setLoading(false);
@@ -73,7 +77,7 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
         <div><p className="ea-eyebrow">{messages.settingsEyebrow}</p><h2>{title}</h2><p>{description}</p></div>
         <div className="ea-page-actions"><button className="ea-button" type="button" disabled={!dirty || saving} onClick={() => setValues(original)}>{messages.settingsRevert}</button><button className="ea-button is-primary" type="button" disabled={!dirty || saving} onClick={() => void save()}>{saving ? messages.settingsSaving : messages.settingsSave}</button></div>
       </section>
-      {error ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{messages[error.fallback]}</p></div> : null}
+      {error ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{messages[error.fallback]}</p>{loadFailed ? <button className="ea-text-button" type="button" onClick={() => void load()}>{messages.retry}</button> : null}</div> : null}
       {saved ? <div className="ea-message is-success" role="status"><strong>{messages.operationSuccess}</strong><p>{messages.settingsSaved}</p></div> : null}
       {loading ? <div className="ea-loading"><span className="ea-spinner" /><div><strong>{messages.settingsLoading}</strong><p>{messages.settingsLoadingHint}</p></div></div> : (
         <div className="ea-settings-layout">

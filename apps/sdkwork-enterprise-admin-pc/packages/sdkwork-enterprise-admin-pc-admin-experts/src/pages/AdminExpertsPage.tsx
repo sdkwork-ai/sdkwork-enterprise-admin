@@ -14,6 +14,9 @@ import {
   type EnterpriseAdminExpertsPage,
   type EnterpriseAdminExpertsService,
   type EnterpriseExpert,
+  type EnterpriseExpertCollection,
+  type EnterpriseExpertCollectionMember,
+  type EnterpriseExpertDetail,
   type EnterpriseExpertDivision,
   type EnterpriseExpertTeam,
   type EnterpriseExpertTeamMember,
@@ -25,6 +28,20 @@ const PAGE_SIZE = 8;
 export interface AdminExpertsPageProps {
   readonly service: EnterpriseAdminExpertsService;
   readonly locale: ExpertsLocale;
+}
+
+/**
+ * What the detail drawer knows before the detail read answers.
+ *
+ * `expert` is the catalog row the drawer was opened from, when it was opened
+ * from the table; a collection member may not be on the visible page, so the
+ * drawer can start with only the slug and the member label the owning module
+ * served, and fills every other field from the detail read.
+ */
+interface ExpertDetailTarget {
+  readonly slug: string;
+  readonly label: string;
+  readonly expert: EnterpriseExpert | null;
 }
 
 export type ExpertsMessageIssue = { readonly key: keyof ExpertsMessages } | { readonly reason: unknown };
@@ -152,8 +169,9 @@ export function AdminExpertsPage({ service, locale }: AdminExpertsPageProps) {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [divisions, setDivisions] = useState<readonly EnterpriseExpertDivision[]>([]);
   const [teams, setTeams] = useState<readonly EnterpriseExpertTeam[]>([]);
+  const [collections, setCollections] = useState<readonly EnterpriseExpertCollection[]>([]);
   const [catalogError, setCatalogError] = useState<ExpertsMessageIssue | null>(null);
-  const [detailExpert, setDetailExpert] = useState<EnterpriseExpert | null>(null);
+  const [detailTarget, setDetailTarget] = useState<ExpertDetailTarget | null>(null);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
   const catalogErrorMessage = issueMessage(catalogError, messages);
@@ -162,6 +180,10 @@ export function AdminExpertsPage({ service, locale }: AdminExpertsPageProps) {
   const sortedDivisions = useMemo(
     () => [...divisions].sort((left, right) => left.sortOrder - right.sortOrder),
     [divisions],
+  );
+  const sortedCollections = useMemo(
+    () => [...collections].sort((left, right) => left.sortOrder - right.sortOrder),
+    [collections],
   );
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
   const retryCatalog = useCallback((): void => setCatalogRevision((value) => value + 1), []);
@@ -182,10 +204,12 @@ export function AdminExpertsPage({ service, locale }: AdminExpertsPageProps) {
     void Promise.all([
       service.listDivisions(controller.signal),
       service.listTeams(locale, controller.signal),
-    ]).then(([nextDivisions, nextTeams]) => {
+      service.listCollections(locale, controller.signal),
+    ]).then(([nextDivisions, nextTeams, nextCollections]) => {
       if (!current) return;
       setDivisions(nextDivisions);
       setTeams(nextTeams);
+      setCollections(nextCollections);
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setCatalogError({ reason });
     }).finally(() => {
@@ -231,6 +255,16 @@ export function AdminExpertsPage({ service, locale }: AdminExpertsPageProps) {
     { label: messages.featuredOnPage, value: experts.filter((expert) => expert.badgeCode !== null).length },
   ];
   const filtersActive = debouncedKeyword.length > 0 || divisionCode.length > 0;
+  const openExpertDetail = (expert: EnterpriseExpert): void => {
+    setDetailTarget({ slug: expert.slug, label: expert.name, expert });
+  };
+  const openCollectionMember = (member: EnterpriseExpertCollectionMember): void => {
+    setDetailTarget({
+      slug: member.expertSlug,
+      label: member.label,
+      expert: experts.find((expert) => expert.slug === member.expertSlug) ?? null,
+    });
+  };
 
   return (
     <div className="ea-page-stack">
@@ -262,6 +296,54 @@ export function AdminExpertsPage({ service, locale }: AdminExpertsPageProps) {
             <small>{messages.currentPageHint}</small>
           </article>
         ))}
+      </section>
+      <section className="ea-panel" aria-label={messages.collectionsTitle}>
+        <div className="ea-panel-heading">
+          <div>
+            <h3>{messages.collectionsTitle}</h3>
+            <p>{messages.collectionsHint}</p>
+          </div>
+          <span className="ea-panel-count">
+            {formatMessage(messages.collectionCount, { count: formatNumber(sortedCollections.length) })}
+          </span>
+        </div>
+        {catalogLoading ? (
+          <p className="ea-panel-muted">{messages.collectionsLoading}</p>
+        ) : catalogError !== null ? (
+          <p className="ea-panel-muted">{messages.collectionsFailed}</p>
+        ) : sortedCollections.length === 0 ? (
+          <p className="ea-panel-muted">{messages.collectionsEmpty}</p>
+        ) : (
+          <dl className="ea-detail-list">
+            {sortedCollections.map((collection) => (
+              <div key={collection.collectionCode}>
+                <dt>{collection.name}</dt>
+                <dd>
+                  <p>{collection.description.length > 0 ? collection.description : messages.notProvided}</p>
+                  <small>
+                    {formatMessage(messages.collectionMemberCount, {
+                      count: formatNumber(collection.experts.length),
+                    })}
+                  </small>
+                  {collection.experts.length === 0 ? (
+                    <p className="ea-panel-muted">{messages.collectionEmpty}</p>
+                  ) : (
+                    <div className="ea-page-actions">
+                      {collection.experts.map((member) => (
+                        <button
+                          className="ea-text-button"
+                          key={member.expertSlug}
+                          type="button"
+                          onClick={() => openCollectionMember(member)}
+                        >{member.label}</button>
+                      ))}
+                    </div>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </section>
       <section className="ea-panel ea-table-panel">
         <div className="ea-table-toolbar">
@@ -327,7 +409,7 @@ export function AdminExpertsPage({ service, locale }: AdminExpertsPageProps) {
               ) : experts.length > 0 ? experts.map((expert) => (
                 <tr key={expert.slug}>
                   <td>
-                    <button className="ea-text-button" type="button" onClick={() => setDetailExpert(expert)}>
+                    <button className="ea-text-button" type="button" onClick={() => openExpertDetail(expert)}>
                       <strong>{expert.emoji ? `${expert.emoji} ${expert.name}` : expert.name}</strong>
                     </button>
                     <small>{expert.slug} · {expert.agentId}</small>
@@ -346,7 +428,7 @@ export function AdminExpertsPage({ service, locale }: AdminExpertsPageProps) {
                       : <time dateTime={expert.publishedAt}>{formatDate(expert.publishedAt, locale)}</time>}
                   </td>
                   <td className="ea-action-cell">
-                    <button type="button" onClick={() => setDetailExpert(expert)}>{messages.open}</button>
+                    <button type="button" onClick={() => openExpertDetail(expert)}>{messages.open}</button>
                   </td>
                 </tr>
               )) : (
@@ -384,16 +466,17 @@ export function AdminExpertsPage({ service, locale }: AdminExpertsPageProps) {
           onPage={setPage}
         />
       </section>
-      {detailExpert ? (
+      {detailTarget ? (
         <ExpertDetailDrawer
-          expert={detailExpert}
+          target={detailTarget}
+          service={service}
           divisions={divisions}
           teams={teams}
           teamsLoading={catalogLoading}
           teamsError={catalogErrorMessage !== ''}
           messages={messages}
           locale={locale}
-          onClose={() => setDetailExpert(null)}
+          onClose={() => setDetailTarget(null)}
           onRetryTeams={retryCatalog}
         />
       ) : null}
@@ -476,8 +559,15 @@ function Pagination({ page, pageSize, total, totalPages, loading, messages, loca
   );
 }
 
-function ExpertDetailDrawer({ expert, divisions, teams, teamsLoading, teamsError, messages, locale, onClose, onRetryTeams }: {
-  readonly expert: EnterpriseExpert;
+/** The drawer heading: the served expert name while available, else the label it was opened with. */
+function expertDisplayName(expert: EnterpriseExpert | null, fallback: string): string {
+  if (expert === null) return fallback;
+  return expert.emoji.length > 0 ? `${expert.emoji} ${expert.name}` : expert.name;
+}
+
+function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, teamsError, messages, locale, onClose, onRetryTeams }: {
+  readonly target: ExpertDetailTarget;
+  readonly service: EnterpriseAdminExpertsService;
   readonly divisions: readonly EnterpriseExpertDivision[];
   readonly teams: readonly EnterpriseExpertTeam[];
   readonly teamsLoading: boolean;
@@ -491,8 +581,34 @@ function ExpertDetailDrawer({ expert, divisions, teams, teamsLoading, teamsError
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   useDialogFocus(true, onClose, dialogRef, closeRef);
+  const slug = target.slug;
+  const [detail, setDetail] = useState<EnterpriseExpertDetail | null>(null);
+  const [detailIssue, setDetailIssue] = useState<ExpertsMessageIssue | null>(null);
+  const [detailLoading, setDetailLoading] = useState(true);
+  const [detailRevision, setDetailRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setDetailLoading(true);
+    setDetailIssue(null);
+    setDetail(null);
+    void service.retrieveExpert(slug, locale, controller.signal).then((next) => {
+      if (current && !controller.signal.aborted) setDetail(next);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setDetailIssue({ reason });
+    }).finally(() => {
+      if (current && !controller.signal.aborted) setDetailLoading(false);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [detailRevision, locale, service, slug]);
+
+  const summary: EnterpriseExpert | null = detail ?? target.expert;
   const memberships = teams
-    .map((team) => ({ team, member: team.members.find((member) => member.expertSlug === expert.slug) }))
+    .map((team) => ({ team, member: team.members.find((member) => member.expertSlug === slug) }))
     .filter((entry): entry is { team: EnterpriseExpertTeam; member: EnterpriseExpertTeamMember } => entry.member !== undefined);
 
   return (
@@ -507,32 +623,67 @@ function ExpertDetailDrawer({ expert, divisions, teams, teamsLoading, teamsError
         <header className="ea-drawer-header">
           <div>
             <p className="ea-eyebrow">{messages.detailTitle}</p>
-            <h2 id={titleId}>{expert.emoji ? `${expert.emoji} ${expert.name}` : expert.name}</h2>
-            <p>{expert.slug} · {messages.agentId}: {expert.agentId}</p>
+            <h2 id={titleId}>{expertDisplayName(summary, target.label)}</h2>
+            <p>
+              {slug}
+              {summary === null ? '' : ` · ${messages.agentId}: ${summary.agentId}`}
+            </p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
         </header>
         <div className="ea-drawer-body">
-          <dl className="ea-detail-list">
-            <div><dt>{messages.descriptionLabel}</dt><dd>{expert.description || messages.notProvided}</dd></div>
-            <div><dt>{messages.division}</dt><dd>{expertDivisionLabel(expert.divisionCode, divisions, messages)}</dd></div>
-            <div><dt>{messages.tags}</dt><dd>{expert.tags.length > 0 ? expert.tags.join(', ') : messages.notProvided}</dd></div>
-            <div>
-              <dt>{messages.badge}</dt>
-              <dd>{expert.badgeCode === null ? messages.notProvided : expertBadgeLabel(expert.badgeCode, messages)}</dd>
+          {summary === null ? null : (
+            <dl className="ea-detail-list">
+              <div><dt>{messages.descriptionLabel}</dt><dd>{summary.description || messages.notProvided}</dd></div>
+              <div><dt>{messages.division}</dt><dd>{expertDivisionLabel(summary.divisionCode, divisions, messages)}</dd></div>
+              <div><dt>{messages.tags}</dt><dd>{summary.tags.length > 0 ? summary.tags.join(', ') : messages.notProvided}</dd></div>
+              <div>
+                <dt>{messages.badge}</dt>
+                <dd>{summary.badgeCode === null ? messages.notProvided : expertBadgeLabel(summary.badgeCode, messages)}</dd>
+              </div>
+              <div><dt>{messages.usageCount}</dt><dd>{new Intl.NumberFormat(locale).format(summary.usageCount)}</dd></div>
+              <div><dt>{messages.sortOrder}</dt><dd>{new Intl.NumberFormat(locale).format(summary.sortOrder)}</dd></div>
+              <div>
+                <dt>{messages.publishedAt}</dt>
+                <dd>
+                  {summary.publishedAt === null
+                    ? messages.notProvided
+                    : <time dateTime={summary.publishedAt}>{formatDate(summary.publishedAt, locale)}</time>}
+                </dd>
+              </div>
+              <div><dt>{messages.slug}</dt><dd>{summary.slug}</dd></div>
+            </dl>
+          )}
+          <h3>{messages.personaTitle}</h3>
+          {detailIssue !== null ? (
+            <div className="ea-message is-error" role="alert">
+              <strong>{messages.personaFailed}</strong>
+              <p>{issueMessage(detailIssue, messages)}</p>
+              <button
+                className="ea-text-button"
+                type="button"
+                onClick={() => setDetailRevision((value) => value + 1)}
+              >{messages.retry}</button>
             </div>
-            <div><dt>{messages.usageCount}</dt><dd>{new Intl.NumberFormat(locale).format(expert.usageCount)}</dd></div>
-            <div><dt>{messages.sortOrder}</dt><dd>{new Intl.NumberFormat(locale).format(expert.sortOrder)}</dd></div>
-            <div>
-              <dt>{messages.publishedAt}</dt>
-              <dd>
-                {expert.publishedAt === null
-                  ? messages.notProvided
-                  : <time dateTime={expert.publishedAt}>{formatDate(expert.publishedAt, locale)}</time>}
-              </dd>
-            </div>
-            <div><dt>{messages.slug}</dt><dd>{expert.slug}</dd></div>
-          </dl>
+          ) : detailLoading ? (
+            <p className="ea-panel-muted" role="status">{messages.personaLoading}</p>
+          ) : detail === null ? (
+            <p className="ea-panel-muted">{messages.personaEmpty}</p>
+          ) : (
+            <>
+              {detail.persona.length > 0
+                ? <pre className="ea-detail-note">{detail.persona}</pre>
+                : <p className="ea-panel-muted">{messages.personaEmpty}</p>}
+              <dl className="ea-detail-list">
+                <div><dt>{messages.personaLocale}</dt><dd>{detail.personaLocale}</dd></div>
+                <div>
+                  <dt>{messages.personaLocales}</dt>
+                  <dd>{detail.personaLocales.length > 0 ? detail.personaLocales.join(', ') : messages.notProvided}</dd>
+                </div>
+                <div><dt>{messages.contentSha256}</dt><dd>{detail.contentSha256}</dd></div>
+              </dl>
+            </>
+          )}
           <h3>{messages.teamsTitle}</h3>
           {teamsLoading ? (
             <p className="ea-panel-muted">{messages.teamsLoading}</p>

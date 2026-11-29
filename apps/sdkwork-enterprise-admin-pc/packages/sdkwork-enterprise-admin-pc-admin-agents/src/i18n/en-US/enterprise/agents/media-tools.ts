@@ -1,0 +1,25 @@
+import type { AgentsMediaToolsMessages } from '../../../keys/enterprise/agents.ts';
+
+export const agentsMediaToolsEnUs: AgentsMediaToolsMessages = {
+  views: 'Agent management views',
+  agentsTab: 'Agents',
+  mediaToolsTab: 'Media tools',
+  mediaToolsTitle: 'Media tool directory',
+  mediaToolsDescription: 'Global media tools published by the agents module, with the configuration applied to this tenant.',
+  mediaToolName: 'Tool',
+  mediaToolId: 'Tool ID',
+  mediaToolCategory: 'Category',
+  mediaToolEnabled: 'Enabled',
+  mediaToolConfigured: 'Tenant configuration',
+  mediaToolSideEffect: 'Side effect',
+  mediaToolEnable: 'Enable {name}',
+  mediaToolSave: 'Save',
+  mediaToolSaving: 'Saving',
+  mediaToolConfiguredYes: 'Configured',
+  mediaToolConfiguredNo: 'Not configured',
+  mediaToolNotAvailable: 'Not reported',
+  mediaToolsEmpty: 'No media tools are published',
+  mediaToolsEmptyHint: 'The agents module returned an empty media tool directory for this tenant.',
+  mediaToolsLoadFailed: 'Could not load media tools',
+  mediaToolsSaved: 'Media tool configuration saved.',
+};

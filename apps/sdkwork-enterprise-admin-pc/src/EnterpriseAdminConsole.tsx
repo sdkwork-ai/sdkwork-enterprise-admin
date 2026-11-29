@@ -23,6 +23,7 @@ const AdminExpertsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-e
 const OpenPlatformPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/open-platform').then((module) => ({ default: module.OpenPlatformPage })));
 const OrdersPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/orders').then((module) => ({ default: module.OrdersPage })));
 const SubscriptionPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/subscription').then((module) => ({ default: module.SubscriptionPage })));
+const AuditLogsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/audit-logs').then((module) => ({ default: module.AuditLogsPage })));
 const RolesPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/roles').then((module) => ({ default: module.RolesPage })));
 const SeatsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/seats').then((module) => ({ default: module.SeatsPage })));
 const AdminModelsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-models/page').then((module) => ({ default: module.AdminModelsPage })));
@@ -165,6 +166,9 @@ export default function EnterpriseAdminConsole({
           subscription: ({ locale: pageLocale }) => <SubscriptionPage service={iamCommerceService} locale={pageLocale} />,
           'open-platform': ({ locale: pageLocale }) => <OpenPlatformPage service={iamCommerceService} locale={pageLocale} />,
         }),
+        'admin-logs': ({ locale: pageLocale }) => (
+          <AuditLogsPage service={composition.iamService} locale={pageLocale} />
+        ),
         ...(expertsService === null ? {} : {
           experts: ({ locale: pageLocale }) => <AdminExpertsPage service={expertsService} locale={pageLocale} />,
         }),

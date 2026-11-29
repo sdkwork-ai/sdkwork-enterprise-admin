@@ -103,6 +103,8 @@ export function createEnterpriseAdminConsoleComposition({
     : createEnterpriseAdminAgentsService({
         agents: agentsBackendClient.ai.agents,
         categories: agentsBackendClient.ai.agentCategories,
+        tools: agentsBackendClient.ai.agents.tools,
+        auditEvents: agentsBackendClient.ai.agents.auditEvents,
       }, uploadPort ?? undefined);
   const agentsSessionService = agentsBackendClient === null
     ? null
@@ -169,6 +171,7 @@ export function createEnterpriseAdminConsoleComposition({
         experts: agentsBackendClient.ai.agents.experts,
         expertTeams: agentsBackendClient.ai.agents.expertTeams,
         expertPersonas: agentsBackendClient.ai.agents.expertPersonas,
+        expertCollections: agentsBackendClient.ai.agents.expertCollections,
       });
   const unavailableConsolePort = createUnavailableConsolePort();
   const iamService = iamBackendClient === null
@@ -362,6 +365,9 @@ function createUnavailableAgentsService(): EnterpriseAdminAgentsService {
     listCategories: unavailable,
     uploadLocalPackage: unavailable,
     preview: unavailable,
+    listMediaTools: unavailable,
+    updateMediaTool: unavailable,
+    listAuditEvents: unavailable,
   };
 }
 
@@ -389,6 +395,7 @@ function createUnavailableIamService(): EnterpriseAdminIamService {
     updateRoleBinding: unavailable,
     deleteRoleBinding: unavailable,
     listAuditEvents: unavailable,
+    retrieveAuditEvent: unavailable,
     listEnterpriseOrders: unavailable,
     listOrganizationMembers: unavailable,
     listSeats: unavailable,

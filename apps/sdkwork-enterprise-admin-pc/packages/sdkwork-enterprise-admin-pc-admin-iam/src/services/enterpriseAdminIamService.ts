@@ -239,6 +239,25 @@ export interface IamAuditEvent {
   readonly createdAt: string | null;
 }
 
+/**
+ * One IAM audit event read from `iam.auditEvents.retrieve`.
+ *
+ * The generated operation returns an untyped `Record<string, unknown>`; the known
+ * columns are projected with the same parsers as the list projection, and the raw
+ * event payload is preserved as plain data so the console can show exactly what the
+ * owning module returned without inventing fields.
+ */
+export interface IamAuditEventDetail {
+  readonly id: string;
+  readonly action: string;
+  readonly resourceType: string;
+  readonly resourceId: string | null;
+  readonly actorUserId: string | null;
+  readonly environment: string | null;
+  readonly createdAt: string | null;
+  readonly payload: Readonly<Record<string, unknown>>;
+}
+
 export interface IamUserCreateCommand {
   readonly username: string;
   readonly displayName: string;
@@ -287,6 +306,7 @@ export interface EnterpriseAdminIamService {
   updateRoleBinding(roleBindingId: string, command: IamRoleBindingUpdateCommand): Promise<IamRoleBinding>;
   deleteRoleBinding(roleBindingId: string): Promise<void>;
   listAuditEvents(query: IamListQuery): Promise<ConsoleListResult>;
+  retrieveAuditEvent(auditEventId: string): Promise<IamAuditEventDetail>;
   listEnterpriseOrders(tenantId: string, query: IamListQuery): Promise<IamPageResult<IamEnterpriseOrder>>;
   listOrganizationMembers(query: IamListQuery, organizationId?: string): Promise<IamPageResult<IamOrganizationMember>>;
   listSeats(tenantId: string, orderId: string, query: IamListQuery, status?: 'active' | 'released'): Promise<IamPageResult<IamEnterpriseSeat>>;
@@ -323,7 +343,7 @@ export interface EnterpriseAdminIamApis {
     readonly resources: Pick<SdkworkBackendClient['iam']['permissions']['resources'], 'list'>;
   };
   readonly roleBindings: Pick<SdkworkBackendClient['iam']['roleBindings'], 'list' | 'create' | 'update' | 'delete'>;
-  readonly auditEvents: Pick<SdkworkBackendClient['iam']['auditEvents'], 'list'>;
+  readonly auditEvents: Pick<SdkworkBackendClient['iam']['auditEvents'], 'list' | 'retrieve'>;
 }
 
 /**
@@ -411,6 +431,36 @@ async function requestIam<T>(operation: () => Promise<T>): Promise<T> {
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Accepts only object literals and null-prototype records, so SDK responses that
+ * happen to be arrays, class instances, or transport wrappers are rejected instead
+ * of being projected as audit event fields.
+ */
+function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (!isObject(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/** Recursively copies JSON-like data, dropping every non-plain value (functions, undefined, symbols). */
+function plainValueCopy(value: unknown, depth = 0): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (depth > 32) return null;
+  if (Array.isArray(value)) return value.map((entry: unknown) => plainValueCopy(entry, depth + 1));
+  if (isPlainRecord(value)) return plainRecordCopy(value, depth + 1);
+  return null;
+}
+
+function plainRecordCopy(value: Readonly<Record<string, unknown>>, depth = 0): Readonly<Record<string, unknown>> {
+  const copy: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry === undefined || typeof entry === 'function') continue;
+    copy[key] = plainValueCopy(entry, depth);
+  }
+  return copy;
 }
 
 function requiredText(value: unknown, field: string): string {
@@ -675,6 +725,34 @@ export function parseIamAuditEvent(value: unknown): IamAuditEvent {
     actorUserId: optionalText(value.actorUserId),
     environment: optionalText(value.environment),
     createdAt: optionalText(value.createdAt),
+  };
+}
+
+/**
+ * Projects `iam.auditEvents.retrieve` onto the known audit columns while keeping the
+ * raw event payload.
+ *
+ * The generated operation returns `Record<string, unknown>`; the response must be a
+ * plain object. When the response omits both `id` and `auditEventId`, the requested
+ * id is used so the drawer always has a stable identity. A nested `payload` object is
+ * preserved as-is; otherwise the whole response body is the payload.
+ */
+export function parseIamAuditEventDetail(value: unknown, requestedId: string): IamAuditEventDetail {
+  if (!isPlainRecord(value)) throw new EnterpriseAdminIamValidationError('The IAM audit event detail response is not a valid object.');
+  const identified: Readonly<Record<string, unknown>> = value.id === undefined && value.auditEventId === undefined
+    ? { ...value, id: requestedId }
+    : value;
+  const event = parseIamAuditEvent(identified);
+  const payload = isPlainRecord(value.payload) ? value.payload : value;
+  return {
+    id: event.id,
+    action: event.action,
+    resourceType: event.resourceType,
+    resourceId: event.resourceId,
+    actorUserId: event.actorUserId,
+    environment: event.environment,
+    createdAt: event.createdAt,
+    payload: plainRecordCopy(payload),
   };
 }
 
@@ -1048,6 +1126,12 @@ export function createEnterpriseAdminIamService(
       return requestIam(async () => {
         const page = await apis.auditEvents.list(toListParams(query));
         return toListResult(page, page.pageInfo, query, parseIamAuditEvent, toIamAuditRecord);
+      });
+    },
+    async retrieveAuditEvent(auditEventId) {
+      return requestIam(async () => {
+        const id = requiredCommandText(auditEventId, 'audit event ID');
+        return parseIamAuditEventDetail(await apis.auditEvents.retrieve(id), id);
       });
     },
     async listEnterpriseOrders(tenantId, query) {

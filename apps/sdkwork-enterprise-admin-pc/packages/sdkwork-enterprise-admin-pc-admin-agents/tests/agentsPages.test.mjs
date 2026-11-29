@@ -9,6 +9,10 @@ import { agentsListZhCn } from '../src/i18n/zh-CN/enterprise/agents/list.ts';
 import { agentsListEnUs } from '../src/i18n/en-US/enterprise/agents/list.ts';
 import { agentsEditorZhCn } from '../src/i18n/zh-CN/enterprise/agents/editor.ts';
 import { agentsEditorEnUs } from '../src/i18n/en-US/enterprise/agents/editor.ts';
+import { agentsMediaToolsZhCn } from '../src/i18n/zh-CN/enterprise/agents/media-tools.ts';
+import { agentsMediaToolsEnUs } from '../src/i18n/en-US/enterprise/agents/media-tools.ts';
+import { agentsAuditZhCn } from '../src/i18n/zh-CN/enterprise/agents/audit-events.ts';
+import { agentsAuditEnUs } from '../src/i18n/en-US/enterprise/agents/audit-events.ts';
 import { messagesFor } from '../src/i18n/manifest.ts';
 
 const agentsPage = readFileSync(new URL('../src/pages/AgentsPage.tsx', import.meta.url), 'utf8');
@@ -164,11 +168,61 @@ test('all agent configuration fields and suggested prompt limits are editable', 
   ]);
 });
 
+test('media tools view is an accessible tab switch over live directory data with unchanged-row protection', () => {
+  includesAll(agentsPage, [
+    'role="tablist"',
+    'aria-label={messages.views}',
+    'role="tab"',
+    'aria-selected={view === id}',
+    'aria-controls={`ea-agents-panel-${id}`}',
+    "event.key === 'ArrowRight'",
+    "event.key === 'ArrowLeft'",
+    "event.key === 'Home'",
+    "event.key === 'End'",
+    'service.listMediaTools(controller.signal)',
+    'service.updateMediaTool(tool.toolId, { enabled: mediaToolDraft(tool) })',
+    'if (!mediaToolChanged(tool) || mediaToolSaving !== null) return;',
+    'disabled={!mediaToolChanged(tool) || mediaToolSaving !== null}',
+    "setMediaToolsNotice('mediaToolsSaved')",
+    'messages.mediaToolsEmpty',
+    'messages.mediaToolsLoadFailed',
+    'key={tool.toolId}',
+  ]);
+  excludesAll(agentsPage, ['updateMediaTool(tool.toolId, { enabled: tool.enabled })']);
+  includesAll(styles, [
+    '.ea-agents-view[hidden]',
+    '.ea-agents-media-tools-table',
+    '.ea-agents-media-tool-toggle',
+    '.ea-agents-audit-panel',
+    '.ea-agents-audit-payload pre',
+  ]);
+});
+
+test('agent audit events load a cursor page, escape the raw payload, and load more', () => {
+  includesAll(editorPage, [
+    'const AUDIT_EVENT_PAGE_SIZE = 20;',
+    'service.listAuditEvents(agentId, { pageSize: AUDIT_EVENT_PAGE_SIZE, signal: controller.signal })',
+    'service.listAuditEvents(agentId, { pageSize: AUDIT_EVENT_PAGE_SIZE, cursor: auditNextCursor })',
+    'setAuditNextCursor(page.nextCursor)',
+    'messages.auditEventsLoadMore',
+    'messages.auditEventsLoadFailed',
+    'messages.auditEventsEmpty',
+    'messages.auditEventPayload',
+    '<pre>{event.payload}</pre>',
+    'event.eventType',
+    'event.severity',
+    'dateTime={event.occurredAt}',
+  ]);
+  excludesAll(editorPage, ['dangerouslySetInnerHTML', 'JSON.parse(event.payload)']);
+});
+
 test('locale fragments have identical non-empty keys', () => {
   const fragmentPairs = [
     [agentsCommonZhCn, agentsCommonEnUs],
     [agentsListZhCn, agentsListEnUs],
     [agentsEditorZhCn, agentsEditorEnUs],
+    [agentsMediaToolsZhCn, agentsMediaToolsEnUs],
+    [agentsAuditZhCn, agentsAuditEnUs],
   ];
   for (const [zhCn, enUs] of fragmentPairs) {
     assert.deepEqual(Object.keys(enUs).sort(), Object.keys(zhCn).sort());
@@ -189,7 +243,7 @@ test('locale fragments have identical non-empty keys', () => {
 test('pages resolve the injected locale without browser or shell dependencies', () => {
   for (const locale of ['zh-CN', 'en-US']) {
     assert.deepEqual(readdirSync(new URL(`../src/i18n/${locale}/`, import.meta.url)).sort(), ['enterprise']);
-    assert.deepEqual(readdirSync(new URL(`../src/i18n/${locale}/enterprise/agents/`, import.meta.url)).sort(), ['common.ts', 'conversation-logs', 'editor.ts', 'index.ts', 'list.ts']);
+    assert.deepEqual(readdirSync(new URL(`../src/i18n/${locale}/enterprise/agents/`, import.meta.url)).sort(), ['audit-events.ts', 'common.ts', 'conversation-logs', 'editor.ts', 'index.ts', 'list.ts', 'media-tools.ts']);
   }
   includesAll(agentsPage, [
     'readonly locale: AgentsLocale;',

@@ -168,6 +168,19 @@ function createApis(overrides = {}) {
         calls.push(['auditEvents.list', params]);
         return { items: [auditEvent], pageInfo };
       },
+      async retrieve(auditEventId) {
+        calls.push(['auditEvents.retrieve', auditEventId]);
+        return {
+          ...auditEvent,
+          payload: {
+            before: { status: 'locked' },
+            after: { status: 'active' },
+            dropped: () => 'not plain data',
+            missing: undefined,
+            nested: { list: [1, 'two', null, () => 'not plain data'] },
+          },
+        };
+      },
     },
     organizationMemberships: {
       async list(params) {
@@ -640,4 +653,87 @@ test('console adapter maps member phone fields and does not activate unknown sta
   const roles = await port.list({ ...query, collectionId: 'roles' });
   await port.update({ ...roles.items[0], status: 'unknown', title: '部门管理员（更新）' });
   assert.ok(!('status' in calls[5][2]));
+});
+
+test('retrieves one audit event through the generated SDK and keeps the raw payload as plain data', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const detail = await service.retrieveAuditEvent('iamae-1');
+  assert.deepEqual(detail, {
+    id: 'iamae-1',
+    action: 'iam.user.update',
+    resourceType: 'iam_user',
+    resourceId: 'iamu-1',
+    actorUserId: 'iamu-admin',
+    environment: 'production',
+    createdAt: '2026-11-28T09:00:00Z',
+    payload: {
+      before: { status: 'locked' },
+      after: { status: 'active' },
+      nested: { list: [1, 'two', null, null] },
+    },
+  });
+  assert.equal(typeof detail.payload.dropped, 'undefined');
+  assert.deepEqual(calls, [['auditEvents.retrieve', 'iamae-1']]);
+});
+
+test('falls back to the requested audit event id and honours the server identity', async () => {
+  const withoutId = createApis({
+    auditEvents: {
+      async list() { return { items: [], pageInfo }; },
+      async retrieve() { return { action: 'iam.role.update', resourceType: 'iam_role' }; },
+    },
+  });
+  const requested = await createEnterpriseAdminIamService(withoutId.apis).retrieveAuditEvent('iamae-requested');
+  assert.equal(requested.id, 'iamae-requested');
+  assert.deepEqual(requested.payload, { action: 'iam.role.update', resourceType: 'iam_role' });
+
+  const serverIdentity = createApis({
+    auditEvents: {
+      async list() { return { items: [], pageInfo }; },
+      async retrieve() { return { auditEventId: 'iamae-server', action: 'iam.role.update', resourceType: 'iam_role' }; },
+    },
+  });
+  const identified = await createEnterpriseAdminIamService(serverIdentity.apis).retrieveAuditEvent('iamae-requested');
+  assert.equal(identified.id, 'iamae-server');
+});
+
+test('rejects blank audit event ids and non-plain detail responses before projecting fields', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await assert.rejects(service.retrieveAuditEvent('   '), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.retrieveAuditEvent(''), EnterpriseAdminIamValidationError);
+  assert.equal(calls.length, 0);
+
+  for (const response of [[auditEvent], 'iam.user.update', null, 42]) {
+    const malformed = createApis({
+      auditEvents: {
+        async list() { return { items: [], pageInfo }; },
+        async retrieve() { return response; },
+      },
+    });
+    await assert.rejects(
+      createEnterpriseAdminIamService(malformed.apis).retrieveAuditEvent('iamae-1'),
+      EnterpriseAdminIamValidationError,
+    );
+  }
+});
+
+test('maps audit event detail failures to typed IAM errors', async () => {
+  const notFound = Object.assign(new Error('audit event missing'), { httpStatus: 404 });
+  const forbidden = Object.assign(new Error('audit event denied'), { httpStatus: 403 });
+  for (const [error, code] of [[notFound, 'NOT_FOUND'], [forbidden, 'PERMISSION_DENIED']]) {
+    const { apis } = createApis({
+      auditEvents: {
+        async list() { return { items: [], pageInfo }; },
+        async retrieve() { throw error; },
+      },
+    });
+    await assert.rejects(createEnterpriseAdminIamService(apis).retrieveAuditEvent('iamae-1'), (reason) => {
+      assert.ok(reason instanceof EnterpriseAdminIamServiceError);
+      assert.equal(reason.code, code);
+      assert.equal(reason.cause, error);
+      return true;
+    });
+  }
 });

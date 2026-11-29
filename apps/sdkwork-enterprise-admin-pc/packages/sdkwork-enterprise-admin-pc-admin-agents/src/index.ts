@@ -6,9 +6,14 @@ export {
   parseEnterpriseAgent,
 } from './services/enterpriseAdminAgentsService.ts';
 export type {
+  EnterpriseAdminAgentAuditEvent,
+  EnterpriseAdminAgentAuditPage,
+  EnterpriseAdminAgentAuditQuery,
   EnterpriseAdminAgentsApis,
   EnterpriseAdminAgentsService,
   EnterpriseAdminAgentsServiceErrorCode,
+  EnterpriseAdminMediaTool,
+  EnterpriseAdminMediaToolUpdateCommand,
   EnterpriseAgent,
   EnterpriseAgentAdvancedConfig,
   EnterpriseAgentCategory,
