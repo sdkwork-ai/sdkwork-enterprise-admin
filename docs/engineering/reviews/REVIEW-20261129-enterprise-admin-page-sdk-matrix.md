@@ -113,7 +113,7 @@ local backend. Revisit only when a new owning module publishes the contract.
 
 | Module | Change | Reason | Regeneration |
 | --- | --- | --- | --- |
-| `sdkwork-agents` | Extend `agents.usage.summary.retrieve` / `agents.usage.records.list` filters with `user_id`, `department_id`, and `application_id` dimensions and expose grouped totals. | `member-usage`, `organization-usage`, `application-usage` pages cannot be served by the current tenant-total contract. | Regenerate `sdkwork-agents-backend-sdk` (and app SDK parity) through `../sdkwork-sdk-generator/bin/sdkgen.js`; bump the workspace dependency. |
+| `sdkwork-agents` | **Implemented.** Backend `agents.usage.summary.retrieve` / `agents.usage.records.list` now accept `user_id`, `department_id`, `application_id`, and `group_by=user\|department\|application`; grouped totals and member attribution are durable (`ai_agent_turn.owner_user_id`), the application dimension is the managed agent definition id, and department grouping reports an honest single `unattributed` bucket. | `member-usage`, `organization-usage`, `application-usage` pages require these dimensions. | Regenerated `sdkwork-agents-backend-sdk` through `sdks/workspace-agent-sdkgen.mjs`; console consumes the nested `client.ai.agents.usage` namespace with a `from` → `from_` adapter. |
 
 ## 7. Verification
 
@@ -159,12 +159,12 @@ integration-unavailable state.
 | `client-features` | LIVE | Settings preferences |
 | `client-downloads` | READ-ONLY | `AdminClientDownloadsPage` over `@sdkwork/appstore-backend-sdk` market releases/channels; installer artifacts and download URLs are only on the appstore app-api today, so the page states that limitation honestly |
 | `subscription` | READ-ONLY | `SubscriptionPage` over IAM enterprise orders/grants |
-| `member-usage` | BLOCKED | `AdminUsagePage` implemented and tested against a structural usage port; wiring awaits the approved `sdkwork-agents` backend usage extension |
-| `organization-usage` | BLOCKED | `AdminOrganizationUsagePage`; same extension |
-| `application-usage` | BLOCKED | `AdminApplicationUsagePage`; same extension |
-| `usage-details` | BLOCKED | `AdminUsageDetailsPage`; same extension |
-| `analytics` | BLOCKED | `AdminAnalyticsPage`; same extension (client-side aggregation fallback is implemented) |
-| `analytics-details` | BLOCKED | `AdminAnalyticsDetailsPage`; same extension |
+| `member-usage` | READ-ONLY | `AdminUsagePage` over the regenerated agents backend `agents.usage.summary` with the durable member (`userId`) dimension |
+| `organization-usage` | READ-ONLY | `AdminOrganizationUsagePage`; department grouping honestly reports the single `unattributed` bucket because departments are IAM-owned and turn facts carry no department attribution |
+| `application-usage` | READ-ONLY | `AdminApplicationUsagePage`; application dimension is the Agents-owned agent definition id |
+| `usage-details` | READ-ONLY | `AdminUsageDetailsPage` over `agents.usage.records` cursor pagination |
+| `analytics` | READ-ONLY | `AdminAnalyticsPage`; server grouped totals when available and bounded client-side aggregation over the record window otherwise |
+| `analytics-details` | READ-ONLY | `AdminAnalyticsDetailsPage` over the same usage dimensions |
 | `admin-logs` | READ-ONLY | IAM audit events through the IAM console port |
 | `conversation-logs` | READ-ONLY | `ConversationLogsPage` over agents sessions/session items/turns (agent-scoped by the owning API) |
 | `security` | LIVE | Settings preferences |
@@ -191,7 +191,7 @@ integration-unavailable state.
 
 | Module | Gap | Console impact |
 | --- | --- | --- |
-| `sdkwork-agents` | backend-admin usage dimensions (approved extension) | usage/analytics pages blocked until the SDK is regenerated |
+| `sdkwork-agents` | department attribution on usage facts | organization usage grouping reports an honest single `unattributed` bucket; departments are IAM-owned |
 | `sdkwork-agents` | backend-admin expert catalog read | `experts` page blocked |
 | `sdkwork-mcp` | no `mcpAdmin.listTools` collection read | connector detail shows an honest unavailable note for tool lists |
 | `sdkwork-log` | no status-class aggregate filter | observability status-class filter narrows the current page only |

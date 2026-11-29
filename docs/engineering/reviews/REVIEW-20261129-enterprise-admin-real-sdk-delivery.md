@@ -20,9 +20,8 @@ ownership is ambiguous. The authoritative page map is
   routing, and navigation only; it renders business pages only through injected renderers or the
   registered fallback.
 - **PC pages.** 42/42 pages resolve to a real data source, a configuration source, a documented
-  confirmed-no-owner state, or a documented blocked state: 24 live, 5 read-only live, 6 blocked on the
-  approved agents usage extension, 4 confirmed no owner, 1 blocked on an owning-module catalog API, and
-  2 configuration/device-local pages.
+  confirmed-no-owner state, or a documented blocked state: 24 live, 11 read-only live, 4 confirmed no
+  owner, 1 blocked on an owning-module catalog API, and 2 configuration/device-local pages.
 - **New client admin packages.** `admin-models`, `admin-skills`, `admin-connectors`, `admin-prompts`,
   `admin-observability`, `admin-usage`, `admin-appstore`, `admin-overview`; `admin-iam` extended with
   enterprise orders, subscription, and open-platform; `admin-agents` extended with conversation logs.
@@ -55,15 +54,17 @@ ownership is ambiguous. The authoritative page map is
   mock services and tracked compiler emit (matrix §2).
 - Confirmed no-owner capabilities keep an honest unavailable state: `account-egress`, `playbooks`,
   `suites`, `buddy-apps`.
-- Blocked capabilities are implemented against structural ports but not wired until the owning module
-  publishes the API: usage/analytics pages (agents usage dimensions), experts (backend-admin catalog
-  read).
+- The `sdkwork-agents` backend usage extension shipped in this delivery: `agents.usage.summary` /
+  `agents.usage.records` now expose member, application, and `group_by` dimensions with grouped totals;
+  the console consumes `client.ai.agents.usage` through a `from` → `from_` adapter. Department grouping
+  truthfully reports a single `unattributed` bucket because departments are IAM-owned.
+- The only remaining blocked page is `experts` (backend-admin catalog read).
 
 ## 5. Residual Gaps (fix forward)
 
 | Area | Gap | Owner |
 | --- | --- | --- |
-| agents usage dimensions | backend-admin usage API + regenerated SDK | `sdkwork-agents` (in progress in this delivery) |
+| department attribution on usage facts | organization usage grouping honestly reports a single `unattributed` bucket; departments are IAM-owned and turn facts carry no attribution | product decision / `sdkwork-iam` × `sdkwork-agents` |
 | experts | expert catalog exists on app-api only; backend-admin read required | `sdkwork-agents` |
 | client downloads | release artifacts/download URLs exist on app-api only | `sdkwork-appstore` |
 | connector tools | no `mcpAdmin.listTools` collection read | `sdkwork-mcp` |

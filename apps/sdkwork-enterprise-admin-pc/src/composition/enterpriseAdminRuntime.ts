@@ -33,6 +33,10 @@ import {
   createEnterpriseAdminSkillsService,
   type EnterpriseAdminSkillsService,
 } from '@sdkwork/enterprise-admin-pc-admin-skills';
+import {
+  createEnterpriseAdminUsageService,
+  type EnterpriseAdminUsageService,
+} from '@sdkwork/enterprise-admin-pc-admin-usage';
 import { createEnterpriseAdminSettingsConsolePort } from '@sdkwork/enterprise-admin-pc-admin-settings';
 import {
   createEnterpriseAdminIamConsolePort,
@@ -73,6 +77,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly observabilityService: EnterpriseAdminObservabilityService | null;
   readonly overviewService: EnterpriseAdminOverviewService | null;
   readonly clientDownloadsService: EnterpriseAdminClientDownloadsService | null;
+  readonly usageService: EnterpriseAdminUsageService | null;
 }
 
 export function createEnterpriseAdminConsoleComposition({
@@ -147,6 +152,7 @@ export function createEnterpriseAdminConsoleComposition({
         marketReleases: appstoreBackendClient.market.appstore.marketReleases,
         marketChannels: appstoreBackendClient.market.appstore.marketChannels,
       });
+  const usageService = agentsBackendClient === null ? null : createAgentsUsageService(agentsBackendClient);
   const unavailableConsolePort = createUnavailableConsolePort();
   const iamService = iamBackendClient === null
     ? createUnavailableIamService()
@@ -205,7 +211,47 @@ export function createEnterpriseAdminConsoleComposition({
     observabilityService,
     overviewService,
     clientDownloadsService,
+    usageService,
   };
+}
+
+/**
+ * Adapts the generated agents backend usage namespace to the console usage port.
+ * The generated query parameter for the window start is `from_` (OpenAPI `from`),
+ * which would otherwise be silently dropped.
+ */
+function createAgentsUsageService(
+  client: NonNullable<EnterpriseAdminAuthClients['agentsBackendClient']>,
+): EnterpriseAdminUsageService {
+  const filters = (query: {
+    readonly from?: string;
+    readonly to?: string;
+    readonly agentId?: string;
+    readonly modelId?: string;
+    readonly userId?: string;
+    readonly departmentId?: string;
+    readonly applicationId?: string;
+    readonly groupBy?: 'user' | 'department' | 'application';
+  }) => ({
+    ...(query.agentId === undefined ? {} : { agentId: query.agentId }),
+    ...(query.modelId === undefined ? {} : { modelId: query.modelId }),
+    ...(query.userId === undefined ? {} : { userId: query.userId }),
+    ...(query.departmentId === undefined ? {} : { departmentId: query.departmentId }),
+    ...(query.applicationId === undefined ? {} : { applicationId: query.applicationId }),
+    ...(query.from === undefined ? {} : { from_: query.from }),
+    ...(query.to === undefined ? {} : { to: query.to }),
+    ...(query.groupBy === undefined ? {} : { groupBy: query.groupBy }),
+  });
+  return createEnterpriseAdminUsageService({
+    usage: {
+      summary: (query) => client.ai.agents.usage.summary.retrieve(filters(query)),
+      records: (query) => client.ai.agents.usage.records.list({
+        ...filters(query),
+        ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+        ...(query.pageSize === undefined ? {} : { pageSize: query.pageSize }),
+      }),
+    },
+  });
 }
 
 export function localizeEnterpriseAdminRuntimeStatus(

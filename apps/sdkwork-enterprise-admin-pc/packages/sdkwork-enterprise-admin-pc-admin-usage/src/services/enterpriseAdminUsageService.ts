@@ -8,7 +8,7 @@ import type { Int64String, PageInfo } from '@sdkwork/agents-backend-sdk';
  * honest empty state when the backend reports nothing.
  *
  * The interface below is deliberately structural so the composition root can pass either the
- * extended generated backend client namespace (`client.ai.usage`) directly, once
+ * extended generated backend client namespace (`client.ai.agents.usage`) directly, once
  * `agents.usage.summary.retrieve` / `agents.usage.records.list` expose the member, department, and
  * application dimensions, or a thin adapter with the same shape. Parameter names follow the
  * generated backend SDK convention (camelCase TypeScript parameters over the snake_case wire
@@ -102,7 +102,7 @@ export interface AgentUsageRecordPage {
   readonly total?: Int64String | number;
 }
 
-/** Injected usage API port; the generated `client.ai.usage` namespace satisfies this shape. */
+/** Injected usage API port; the generated `client.ai.agents.usage` namespace satisfies this shape. */
 export interface EnterpriseAdminUsageApis {
   readonly usage: {
     readonly summary: (params: UsageQuery) => Promise<AgentUsageSummary>;

@@ -15,6 +15,12 @@ import { AdminObservabilityPage } from '@sdkwork/enterprise-admin-pc-admin-obser
 import { AdminOverviewPage } from '@sdkwork/enterprise-admin-pc-admin-overview/page';
 import { AdminInstructionsPage } from '@sdkwork/enterprise-admin-pc-admin-prompts/page';
 import { AdminSkillsPage } from '@sdkwork/enterprise-admin-pc-admin-skills/page';
+import { AdminAnalyticsPage } from '@sdkwork/enterprise-admin-pc-admin-usage/analytics';
+import { AdminAnalyticsDetailsPage } from '@sdkwork/enterprise-admin-pc-admin-usage/analytics-details';
+import { AdminApplicationUsagePage } from '@sdkwork/enterprise-admin-pc-admin-usage/application';
+import { AdminOrganizationUsagePage } from '@sdkwork/enterprise-admin-pc-admin-usage/organization';
+import { AdminUsagePage } from '@sdkwork/enterprise-admin-pc-admin-usage/page';
+import { AdminUsageDetailsPage } from '@sdkwork/enterprise-admin-pc-admin-usage/usage-details';
 import { getSessionSnapshot, subscribeSession } from '@sdkwork/enterprise-admin-pc-core/session';
 import {
   createEnterpriseAdminConsoleComposition,
@@ -84,6 +90,7 @@ export default function EnterpriseAdminConsole({
   const observabilityService = composition.observabilityService;
   const overviewService = composition.overviewService;
   const clientDownloadsService = composition.clientDownloadsService;
+  const usageService = composition.usageService;
   const iamCommerceService = composition.iamCommerceService;
 
   return (
@@ -152,6 +159,14 @@ export default function EnterpriseAdminConsole({
           orders: ({ locale: pageLocale }) => <OrdersPage service={iamCommerceService} locale={pageLocale} />,
           subscription: ({ locale: pageLocale }) => <SubscriptionPage service={iamCommerceService} locale={pageLocale} />,
           'open-platform': ({ locale: pageLocale }) => <OpenPlatformPage service={iamCommerceService} locale={pageLocale} />,
+        }),
+        ...(usageService === null ? {} : {
+          'member-usage': ({ locale: pageLocale }) => <AdminUsagePage service={usageService} locale={pageLocale} />,
+          'organization-usage': ({ locale: pageLocale }) => <AdminOrganizationUsagePage service={usageService} locale={pageLocale} />,
+          'application-usage': ({ locale: pageLocale }) => <AdminApplicationUsagePage service={usageService} locale={pageLocale} />,
+          'usage-details': ({ locale: pageLocale }) => <AdminUsageDetailsPage service={usageService} locale={pageLocale} />,
+          analytics: ({ locale: pageLocale }) => <AdminAnalyticsPage service={usageService} locale={pageLocale} />,
+          'analytics-details': ({ locale: pageLocale }) => <AdminAnalyticsDetailsPage service={usageService} locale={pageLocale} />,
         }),
       }}
     />

@@ -35,13 +35,13 @@ import {
 } from '@sdkwork/enterprise-admin-pc-admin-usage';
 
 // Preferred: the generated namespace satisfies the port directly.
-const apis: EnterpriseAdminUsageApis = { usage: client.ai.usage };
+const apis: EnterpriseAdminUsageApis = { usage: client.ai.agents.usage };
 
 // Adapter form when the generated parameter/response naming differs.
 const adapter: EnterpriseAdminUsageApis = {
   usage: {
-    summary: (params) => client.ai.usage.summary(params),
-    records: (params) => client.ai.usage.records(params),
+    summary: (params) => client.ai.agents.usage.summary(params),
+    records: (params) => client.ai.agents.usage.records(params),
   },
 };
 
@@ -75,7 +75,7 @@ Parameters are the generated-SDK camelCase query names over the snake_case wire 
 
 The approved `sdkwork-agents` extension adds `user_id`, `department_id`, and `application_id`
 filters plus grouped totals; until that extension is published in the installed backend SDK, the
-composition root must not wire `client.ai.usage` directly and the pages stay in their honest
+composition root must not wire `client.ai.agents.usage` directly and the pages stay in their honest
 unavailable/empty state.
 
 ## Client-side aggregation fallback

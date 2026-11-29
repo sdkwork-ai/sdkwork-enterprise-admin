@@ -349,7 +349,8 @@
         ],
         "coverageEvidence": [
           "src/composition/enterpriseAdminConsoleClients.ts",
-          "packages/sdkwork-enterprise-admin-pc-admin-agents/src/services/enterpriseAdminAgentsService.ts"
+          "packages/sdkwork-enterprise-admin-pc-admin-agents/src/services/enterpriseAdminAgentsService.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-usage/src/services/enterpriseAdminUsageService.ts"
         ]
       },
       {
