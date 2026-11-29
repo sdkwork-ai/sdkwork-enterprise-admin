@@ -8,6 +8,11 @@ import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 import { readAppRuntimeEnvironment } from '../appbase/runtime';
 import type { EnterpriseAdminAuthClients } from './enterpriseAdminAuth.js';
 
+const DUAL_TOKEN_CLIENT_CONFIG = {
+  authMode: 'dual-token',
+  tokenManager: sessionTokenManager,
+} as const;
+
 export async function createEnterpriseAdminConsoleClients(
   authRuntime: SdkworkAppbasePcAuthRuntimeComposition,
   messagingClient: MessagingAppClient | null,
@@ -15,11 +20,17 @@ export async function createEnterpriseAdminConsoleClients(
   const environment = readAppRuntimeEnvironment();
   const apiBaseUrl = normalizeOptionalText(environment.apiBaseUrl);
   const backendApiBaseUrl = normalizeOptionalText(environment.backendApiBaseUrl);
-  const [driveSdk, settingsSdk, iamSdk, agentsSdk] = await Promise.all([
+  const [driveSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk] = await Promise.all([
     apiBaseUrl === null ? null : import('@sdkwork/drive-app-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/settings-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/iam-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/agents-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/models-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/skills-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/mcp-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/prompts-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/appstore-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/log-backend-sdk'),
   ]);
 
   const driveClient = apiBaseUrl === null || driveSdk === null
@@ -30,25 +41,31 @@ export async function createEnterpriseAdminConsoleClients(
       }));
   const settingsClient = backendApiBaseUrl === null || settingsSdk === null
     ? null
-    : attachClient(authRuntime, settingsSdk.createClient({
-        baseUrl: backendApiBaseUrl,
-        authMode: 'dual-token',
-        tokenManager: sessionTokenManager,
-      }));
+    : attachClient(authRuntime, settingsSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
   const iamBackendClient = backendApiBaseUrl === null || iamSdk === null
     ? null
-    : attachClient(authRuntime, iamSdk.createClient({
-        baseUrl: backendApiBaseUrl,
-        authMode: 'dual-token',
-        tokenManager: sessionTokenManager,
-      }));
+    : attachClient(authRuntime, iamSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
   const agentsBackendClient = backendApiBaseUrl === null || agentsSdk === null
     ? null
-    : attachClient(authRuntime, agentsSdk.createClient({
-        baseUrl: backendApiBaseUrl,
-        authMode: 'dual-token',
-        tokenManager: sessionTokenManager,
-      }));
+    : attachClient(authRuntime, agentsSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const modelsBackendClient = backendApiBaseUrl === null || modelsSdk === null
+    ? null
+    : attachBackendClient(authRuntime, modelsSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const skillsBackendClient = backendApiBaseUrl === null || skillsSdk === null
+    ? null
+    : attachBackendClient(authRuntime, skillsSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const mcpBackendClient = backendApiBaseUrl === null || mcpSdk === null
+    ? null
+    : attachBackendClient(authRuntime, mcpSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const promptsBackendClient = backendApiBaseUrl === null || promptsSdk === null
+    ? null
+    : attachBackendClient(authRuntime, promptsSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const appstoreBackendClient = backendApiBaseUrl === null || appstoreSdk === null
+    ? null
+    : attachBackendClient(authRuntime, appstoreSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const logBackendClient = backendApiBaseUrl === null || logSdk === null
+    ? null
+    : attachBackendClient(authRuntime, logSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
 
   return {
     driveClient,
@@ -56,7 +73,21 @@ export async function createEnterpriseAdminConsoleClients(
     iamBackendClient,
     messagingClient,
     agentsBackendClient,
+    modelsBackendClient,
+    skillsBackendClient,
+    mcpBackendClient,
+    promptsBackendClient,
+    appstoreBackendClient,
+    logBackendClient,
   };
+}
+
+interface LocaleCapableHttp {
+  setLocaleProvider(provider: () => string): void;
+}
+
+function hasLocaleProvider(http: object): http is LocaleCapableHttp {
+  return 'setLocaleProvider' in http && typeof Reflect.get(http, 'setLocaleProvider') === 'function';
 }
 
 function attachClient<TClient extends SdkworkSdkClientWithHttp>(
@@ -64,9 +95,24 @@ function attachClient<TClient extends SdkworkSdkClientWithHttp>(
   client: TClient,
 ): TClient {
   const http = client.http;
-  if (!http || !('setLocaleProvider' in http) || typeof http.setLocaleProvider !== 'function') {
+  if (!http || !hasLocaleProvider(http)) {
     throw new Error('The configured SDK does not support runtime locales.');
   }
   http.setLocaleProvider(getConsoleLocale);
+  return authRuntime.attachSdkClient(client);
+}
+
+/**
+ * Older generated backend SDK packages do not expose a runtime locale provider.
+ * They still participate in the shared session auth boundary; the backend
+ * applies its default locale. Regenerating those families with the current
+ * generator restores the locale provider and this fallback can be removed.
+ */
+function attachBackendClient<TClient extends SdkworkSdkClientWithHttp>(
+  authRuntime: SdkworkAppbasePcAuthRuntimeComposition,
+  client: TClient,
+): TClient {
+  const http = client.http;
+  if (http && hasLocaleProvider(http)) http.setLocaleProvider(getConsoleLocale);
   return authRuntime.attachSdkClient(client);
 }

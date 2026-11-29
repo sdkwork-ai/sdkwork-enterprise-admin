@@ -1,0 +1,223 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  EnterpriseAdminApp,
+  type ConsolePageRenderContext,
+  type EnterpriseAdminAccount,
+} from '@sdkwork/enterprise-admin-pc-shell';
+import {
+  setConsoleLocale,
+  type ConsolePort,
+  type ConsolePageId,
+  type EnterpriseAdminRuntimeStatus,
+  type OrganizationPort,
+} from '@sdkwork/enterprise-admin-pc-core';
+
+/**
+ * Renderer-injection contract for the PC console.
+ *
+ * The composition root injects capability admin pages through
+ * `EnterpriseAdminApp.pageRenderers`. This suite proves the injected renderer
+ * wins over the generic registry page, receives the documented render context
+ * (`{ locale, route, onNavigate, onOpenAgent }`), and that the agent editor
+ * route id is forwarded as `route.agentId` to the `agents` renderer.
+ */
+
+const RUNTIME: EnterpriseAdminRuntimeStatus = {
+  profile: 'standalone',
+  environment: 'test',
+  apiBaseUrl: null,
+  components: [],
+};
+
+const ACCOUNT: EnterpriseAdminAccount = {
+  status: 'ready',
+  error: false,
+  isSigningOut: false,
+  organization: { id: 'org-qa', name: 'QA Organization' },
+  user: { displayName: 'QA Operator', email: 'qa@sdkwork.test', initials: 'QA' },
+  retry: () => undefined,
+  signOut: async () => undefined,
+};
+
+function notExpected(operation: string): () => Promise<never> {
+  return async () => {
+    throw new Error(`${operation} must not be called while rendering an injected console page.`);
+  };
+}
+
+function createConsolePort(): ConsolePort {
+  return {
+    list: async () => ({ items: [], total: 0, page: 1, pageSize: 8 }),
+    create: notExpected('ConsolePort.create'),
+    update: notExpected('ConsolePort.update'),
+    remove: notExpected('ConsolePort.remove'),
+    readSettings: async () => ({ values: {} }),
+    saveSettings: async () => ({ values: {} }),
+  };
+}
+
+function createOrganizationPort(): OrganizationPort {
+  return {
+    listDepartments: async () => [],
+    listMembers: async () => ({ items: [], total: 0, page: 1, pageSize: 8 }),
+    createDepartment: notExpected('OrganizationPort.createDepartment'),
+    updateDepartment: notExpected('OrganizationPort.updateDepartment'),
+    removeDepartment: notExpected('OrganizationPort.removeDepartment'),
+    createMember: notExpected('OrganizationPort.createMember'),
+    updateMember: notExpected('OrganizationPort.updateMember'),
+    removeMember: notExpected('OrganizationPort.removeMember'),
+    addMemberToDepartment: notExpected('OrganizationPort.addMemberToDepartment'),
+    removeMemberFromDepartment: notExpected('OrganizationPort.removeMemberFromDepartment'),
+  };
+}
+
+type PageRenderers = Partial<Record<ConsolePageId, (context: ConsolePageRenderContext) => ReactNode>>;
+
+function pushRoute(path: string): void {
+  window.history.pushState({}, '', path);
+}
+
+/** Testing Library lookup with a timeout that tolerates parallel-suite CPU contention. */
+function findText(text: string): Promise<HTMLElement> {
+  return screen.findByText(text, {}, { timeout: 5000 });
+}
+
+function renderApp(pageRenderers: PageRenderers): void {
+  render(
+    <EnterpriseAdminApp
+      runtime={RUNTIME}
+      uploadPort={null}
+      sessionAuthenticated={false}
+      account={ACCOUNT}
+      consolePort={createConsolePort()}
+      organizationPort={createOrganizationPort()}
+      pageRenderers={pageRenderers}
+    />,
+  );
+}
+
+beforeEach(() => {
+  setConsoleLocale('en-US');
+  pushRoute('/');
+});
+
+afterEach(() => {
+  setConsoleLocale('en-US');
+  pushRoute('/');
+});
+
+describe('console page renderer injection contract', () => {
+  it.each(['overview', 'models', 'orders', 'conversation-logs'] as const)(
+    'the injected %s renderer replaces the registry page',
+    async (pageId) => {
+      pushRoute(`/${pageId}`);
+      renderApp({ [pageId]: () => <p>{`SENTINEL:${pageId}`}</p> } as PageRenderers);
+
+      expect(await findText(`SENTINEL:${pageId}`)).toBeTruthy();
+      // The registry fallback for these ids renders a "Page unavailable" status
+      // with a level-2 heading; neither may be present when the renderer wins.
+      expect(screen.queryByText('Page unavailable')).toBeNull();
+      expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+    },
+  );
+
+  it('passes { locale, route, onNavigate, onOpenAgent } to an injected renderer', async () => {
+    pushRoute('/overview');
+    let captured: ConsolePageRenderContext | null = null;
+    renderApp({
+      overview: (context) => {
+        captured = context;
+        return <p>SENTINEL:OVERVIEW</p>;
+      },
+    });
+
+    expect(await findText('SENTINEL:OVERVIEW')).toBeTruthy();
+    expect(captured).not.toBeNull();
+    const context = captured as ConsolePageRenderContext | null;
+    expect(context).not.toBeNull();
+    if (context === null) throw new Error('renderer context was not captured');
+    expect(context.locale).toBe('en-US');
+    expect(context.route).toEqual({ pageId: 'overview' });
+    expect(context.route.agentId).toBeUndefined();
+    expect(typeof context.onNavigate).toBe('function');
+    expect(typeof context.onOpenAgent).toBe('function');
+  });
+
+  it('falls back to the generic registry page for a route without an injected renderer', async () => {
+    pushRoute('/skills');
+    renderApp({ overview: () => <p>SENTINEL:OVERVIEW</p> });
+
+    // `skills` has no injected renderer here, so the registry CollectionPage
+    // renders its honest unavailable status instead.
+    expect(await findText('Page unavailable')).toBeTruthy();
+    expect(screen.queryByText('SENTINEL:OVERVIEW')).toBeNull();
+  });
+
+  it('forwards the agent editor route id to the agents renderer as route.agentId', async () => {
+    pushRoute('/agents/agent-42');
+    const contexts: ConsolePageRenderContext[] = [];
+    renderApp({
+      agents: (context) => {
+        contexts.push(context);
+        return <p>{`AGENTS:${context.route.agentId ?? 'list'}`}</p>;
+      },
+    });
+
+    expect(await findText('AGENTS:agent-42')).toBeTruthy();
+    expect(window.location.pathname).toBe('/agents/agent-42');
+    const context = contexts.at(-1);
+    expect(context?.route).toEqual({ pageId: 'agents', agentId: 'agent-42' });
+    expect(context?.route.pageId).toBe('agents');
+  });
+
+  it('keeps route.agentId undefined on the agents list route', async () => {
+    pushRoute('/agents');
+    const contexts: ConsolePageRenderContext[] = [];
+    renderApp({
+      agents: (context) => {
+        contexts.push(context);
+        return <p>{`AGENTS:${context.route.agentId ?? 'list'}`}</p>;
+      },
+    });
+
+    expect(await findText('AGENTS:list')).toBeTruthy();
+    expect(contexts.at(-1)?.route).toEqual({ pageId: 'agents' });
+    expect(contexts.at(-1)?.route.agentId).toBeUndefined();
+  });
+
+  it('routes onNavigate() calls from a renderer to the matching injected page', async () => {
+    pushRoute('/overview');
+    renderApp({
+      overview: (context) => (
+        <button type="button" onClick={() => context.onNavigate('models')}>
+          NAVIGATE:MODELS
+        </button>
+      ),
+      models: () => <p>SENTINEL:MODELS</p>,
+    });
+
+    fireEvent.click(await findText('NAVIGATE:MODELS'));
+
+    expect(await findText('SENTINEL:MODELS')).toBeTruthy();
+    expect(window.location.pathname).toBe('/models');
+  });
+
+  it('routes onOpenAgent() calls from a renderer to the agents editor renderer', async () => {
+    pushRoute('/overview');
+    renderApp({
+      overview: (context) => (
+        <button type="button" onClick={() => context.onOpenAgent('agent-7')}>
+          OPEN:AGENT-7
+        </button>
+      ),
+      agents: (context) => <p>{`AGENTS:${context.route.agentId ?? 'list'}`}</p>,
+    });
+
+    fireEvent.click(await findText('OPEN:AGENT-7'));
+
+    expect(await findText('AGENTS:agent-7')).toBeTruthy();
+    expect(window.location.pathname).toBe('/agents/agent-7');
+  });
+});

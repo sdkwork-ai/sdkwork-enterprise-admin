@@ -42,11 +42,15 @@ test('shell mounts Drive through its public entry and retains only compatibility
   );
   const shellSource = readSource('src/EnterpriseAdminShell.tsx');
   assert.match(shellSource, /import \{ FilesPage \} from '@sdkwork\/enterprise-admin-h5-drive'/u);
-  assert.match(shellSource, /<FilesPage uploadPort=\{uploadPort\} \/>/u);
+  assert.match(shellSource, /<FilesPage uploadPort=\{uploadPort\} filesPort=\{filesPort\} \/>/u);
+  assert.match(shellSource, /type DriveFilesPort/u);
   assert.doesNotMatch(shellSource, /appResourceType|appResourceId|enterprise-admin-attachment/u);
   const indexSource = readSource('src/index.ts');
   assert.match(indexSource, /createDriveUploadService/u);
+  assert.match(indexSource, /createDriveFilesService/u);
   assert.match(indexSource, /useDriveUpload/u);
+  assert.match(indexSource, /useDriveFiles/u);
+  assert.match(indexSource, /createDriveFilesPort/u);
 });
 
 test('shell delegates canonical browser history and deep-link restoration to core', () => {

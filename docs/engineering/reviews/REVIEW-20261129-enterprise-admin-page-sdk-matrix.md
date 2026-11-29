@@ -35,19 +35,19 @@ unavailable state).
 
 | # | Page id | Capability | Source | Owning module | SDK package | Operations |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `overview` | Organization dashboard | SDK | iam + agents + settings (cross-domain page composition) | `@sdkwork/iam-backend-sdk`, `@sdkwork/agents-backend-sdk`, `@sdkwork/settings-backend-sdk` | `organizations.retrieve`, `organizationMemberships.roster.list`, `enterpriseSeats.list`, `agents.list`, `agents.usage.summary.retrieve`, `auditEvents.list` |
+| 1 | `overview` | Organization dashboard | SDK | iam + agents (cross-domain page composition) | `@sdkwork/iam-backend-sdk`, `@sdkwork/agents-backend-sdk` | `organizations.retrieve`, `organizationMemberships.roster.list`, `enterpriseSeats.list`, `enterpriseOrders.list`, `agents.list`, `auditEvents.list` |
 | 2 | `accounts` | Organization members & departments | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `departments.*`, `organizationMemberships.*`, `users.*` |
 | 3 | `account-visibility` | Directory visibility policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.retrieve`, `preferences.update` |
 | 4 | `account-egress` | Server egress IP allowlist | VOID | none identified | — | — |
 | 5 | `roles` | Roles, permissions, bindings | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `roles.*`, `permissions.*`, `roleBindings.*` |
 | 6 | `seats` | Enterprise seats, policies, blacklist | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `enterpriseSeats.*`, `enterpriseSeatPolicies.*`, `enterpriseSeatBlacklist.*` |
-| 7 | `models` | Enterprise AI model catalog | SDK | `sdkwork-models` | `@sdkwork/models-backend-sdk` | `models.list/retrieve/create/update/delete/sync`, `modelVendors.*`, `modelMappings.*`, `resourceGroups.*` |
+| 7 | `models` | Enterprise AI model catalog | SDK | `sdkwork-models` | `@sdkwork/models-backend-sdk` | `models.list/create/update/delete`, `modelVendors.list` |
 | 8 | `playbooks` | Reusable workflow templates | VOID | none identified | — | — |
-| 9 | `skills` | Enterprise skill packages | SDK | `sdkwork-skills` | `@sdkwork/skills-backend-sdk` | `skillPackages.*`, `skillPackages.artifacts.*`, `skillCategories.*`, `skillCapabilities.*` |
+| 9 | `skills` | Enterprise skill packages | SDK | `sdkwork-skills` | `@sdkwork/skills-backend-sdk` | `skillPackages.list/retrieve/update/delete`, `skillPackages.artifacts.list`, `skillCategories.list` |
 | 10 | `suites` | Capability suites | VOID | none identified | — | — |
 | 11 | `experts` | Expert catalog (read-only market) | SDK | `sdkwork-agents` | `@sdkwork/agents-app-sdk` (read-only) | `experts.list/retrieve`, `experts.divisions.list`, `expertTeams.*`, `expertPersonas.list` |
-| 12 | `instructions` | Custom instructions / prompt templates | SDK | `sdkwork-prompts` | `@sdkwork/prompts-backend-sdk` | `prompts.admin.definitions.*`, `prompts.admin.versions.*`, `prompts.admin.bindings.*` |
-| 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/listConnectors/upsertServer/upsertConnector/getCategory/...`, `mcpAdmin.listTools/upsertTool` |
+| 12 | `instructions` | Custom instructions / prompt templates | SDK | `sdkwork-prompts` | `@sdkwork/prompts-backend-sdk` | `prompts.admin.definitions.list/create`, `prompts.admin.versions.list/create/publish`, `prompts.admin.bindings.list` |
+| 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `mcpAdmin.listConnectors/upsertConnector/deleteConnector`, `mcpAdmin.listCategories` |
 | 14 | `buddy-apps` | Partner ("Buddy") application visibility | VOID | none identified (no `buddy` entity in any API authority) | — | — |
 | 15 | `agents` | Enterprise agents & editor | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.*`, `agentCategories.*`, `agents.tools.*`, `agents.auditEvents.list` |
 | 16 | `observability` | Request/trace observability | SDK | `sdkwork-log` | `@sdkwork/log-backend-sdk` | `requestLogs.list`, `requestLogs.retrieve` |
@@ -58,7 +58,7 @@ unavailable state).
 | 21 | `client-sharing` | External sharing policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 22 | `client-packaging` | Client release channel policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 23 | `client-features` | Feature rollout policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
-| 24 | `client-downloads` | Client release downloads | SDK | `sdkwork-appstore` | `@sdkwork/appstore-backend-sdk` | `appstore.releases.retrieve`, `appstore.releases.artifacts.create`, `appstore.marketReleases.list` |
+| 24 | `client-downloads` | Client release downloads | SDK | `sdkwork-appstore` | `@sdkwork/appstore-backend-sdk` | `appstore.marketReleases.list`, `appstore.marketChannels.list` |
 | 25 | `subscription` | Enterprise subscription & entitlements | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `enterpriseOrders.*`, `enterpriseGrants.list` |
 | 26 | `member-usage` | Per-member AI usage | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.summary.retrieve` (member dimension; approved extension) |
 | 27 | `organization-usage` | Per-department AI usage | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.summary.retrieve` (department dimension; approved extension) |
@@ -99,11 +99,11 @@ local backend. Revisit only when a new owning module publishes the contract.
 | H5 | login gate | SDK | `sdkwork-iam` | `@sdkwork/iam-app-sdk` |
 | H5 | `/overview` | SDK | `sdkwork-iam` (session/organization/profile) | `@sdkwork/iam-app-sdk` |
 | H5 | `/components` | CFG | app component selection | `specs/components.selected.json` |
-| H5 | `/files` | SDK | `sdkwork-drive` | `@sdkwork/drive-app-sdk` (`nodes.list`, `uploader.*`) |
+| H5 | `/files` | SDK | `sdkwork-drive` | `@sdkwork/drive-app-sdk` (`spaces.list`, `nodes.list`, `uploader.*`) |
 | Mini program | login | SDK | `sdkwork-iam` | `@sdkwork/iam-app-sdk` |
 | Mini program | overview | SDK | `sdkwork-iam` | `@sdkwork/iam-app-sdk` |
 | Mini program | components | CFG | app component selection | `specs/components.selected.json` |
-| Mini program | files | SDK | `sdkwork-drive` | `@sdkwork/drive-app-sdk` |
+| Mini program | files | SDK | `sdkwork-drive` | `@sdkwork/drive-app-sdk` (`spaces.list`, `nodes.list`, `uploader.*`) |
 | Flutter | login | SDK | `sdkwork-iam` | `sdkwork_iam_app_sdk` |
 | Flutter | overview | SDK | `sdkwork-iam` | `sdkwork_iam_app_sdk` |
 | Flutter | components | CFG | app component selection | `specs/components.selected.json` |
@@ -123,3 +123,77 @@ local backend. Revisit only when a new owning module publishes the contract.
 - `pnpm check`, `pnpm test`, `pnpm build` per `AGENTS.md`.
 - `node ../sdkwork-specs/tools/check-frontend-composition.mjs --root .`
 - `node ../sdkwork-specs/tools/verify-repo.mjs --root .`
+
+## 8. Implementation Status (2026-11-29)
+
+Status legend — `LIVE`: page renders real owning-module SDK data through an injected port; `READ-ONLY`:
+live list/detail without mutations; `CFG`: configuration-derived page; `DEVICE`: device-local presentation;
+`BLOCKED`: implemented against a structural port but waiting on an owning-module API extension;
+`NO-OWNER`: confirmed no owner (honest unavailable state); `PLACEHOLDER`: still shows the honest
+integration-unavailable state.
+
+| Page | Status | Evidence / note |
+| --- | --- | --- |
+| `overview` | LIVE | `sdkwork-enterprise-admin-pc-admin-overview` composition page (IAM + agents metrics, recent audit activity) |
+| `accounts` | LIVE | organization port over IAM departments/memberships/users |
+| `account-visibility` | LIVE | Settings preferences through the console port |
+| `account-egress` | NO-OWNER | confirmed no owner; honest unavailable state |
+| `roles` | LIVE | `RolesPage` over IAM roles/permissions/bindings |
+| `seats` | LIVE | `SeatsPage` over IAM enterprise seats, policies, blacklist |
+| `models` | LIVE | `AdminModelsPage` over `@sdkwork/models-backend-sdk` (list/create/update/delete + vendors) |
+| `playbooks` | NO-OWNER | zero `playbook` operations in any workspace API authority |
+| `skills` | LIVE | `AdminSkillsPage` over `@sdkwork/skills-backend-sdk` (list/search/status/delete/artifacts) |
+| `suites` | NO-OWNER | zero `suite` operations in any workspace API authority |
+| `experts` | PLACEHOLDER | blocked: expert catalog exists only on the agents app-api; BACKEND_UI_SPEC §6 forbids app-api use in backend-admin, so a backend-admin catalog read operation is required in `sdkwork-agents` |
+| `instructions` | LIVE | `AdminInstructionsPage` over `@sdkwork/prompts-backend-sdk` definitions/versions/bindings |
+| `connectors` | LIVE | `AdminConnectorsPage` over `@sdkwork/mcp-backend-sdk` mcpAdmin servers/connectors/categories |
+| `buddy-apps` | NO-OWNER | no `buddy` entity in any API authority |
+| `agents` | LIVE | `AgentsPage` / `AgentEditorPage` over `@sdkwork/agents-backend-sdk` |
+| `observability` | READ-ONLY | `AdminObservabilityPage` over `@sdkwork/log-backend-sdk` request logs; status-class filtering needs an owning-module extension |
+| `client-capabilities` | CFG | live runtime component status and profile/environment configuration |
+| `client-customization` | LIVE | Settings preferences |
+| `client-landing` | LIVE | Settings preferences |
+| `client-assistant` | LIVE | Settings preferences |
+| `client-sharing` | LIVE | Settings preferences |
+| `client-packaging` | LIVE | Settings preferences |
+| `client-features` | LIVE | Settings preferences |
+| `client-downloads` | READ-ONLY | `AdminClientDownloadsPage` over `@sdkwork/appstore-backend-sdk` market releases/channels; installer artifacts and download URLs are only on the appstore app-api today, so the page states that limitation honestly |
+| `subscription` | READ-ONLY | `SubscriptionPage` over IAM enterprise orders/grants |
+| `member-usage` | BLOCKED | `AdminUsagePage` implemented and tested against a structural usage port; wiring awaits the approved `sdkwork-agents` backend usage extension |
+| `organization-usage` | BLOCKED | `AdminOrganizationUsagePage`; same extension |
+| `application-usage` | BLOCKED | `AdminApplicationUsagePage`; same extension |
+| `usage-details` | BLOCKED | `AdminUsageDetailsPage`; same extension |
+| `analytics` | BLOCKED | `AdminAnalyticsPage`; same extension (client-side aggregation fallback is implemented) |
+| `analytics-details` | BLOCKED | `AdminAnalyticsDetailsPage`; same extension |
+| `admin-logs` | READ-ONLY | IAM audit events through the IAM console port |
+| `conversation-logs` | READ-ONLY | `ConversationLogsPage` over agents sessions/session items/turns (agent-scoped by the owning API) |
+| `security` | LIVE | Settings preferences |
+| `client-security` | LIVE | Settings preferences |
+| `company-info` | LIVE | Settings preferences |
+| `appearance` | DEVICE | device-local theme/locale preference; no business data by design |
+| `proxy` | LIVE | Settings preferences (secrets stay in deployment key management) |
+| `network` | LIVE | Settings preferences |
+| `metering` | LIVE | Settings preferences |
+| `open-platform` | LIVE | `OpenPlatformPage` over IAM OAuth clients, API keys, installations |
+| `orders` | LIVE | `OrdersPage` over IAM enterprise grants/orders with events, cancel, terminate |
+
+### 8.1 Non-PC surfaces
+
+- H5 `/overview` now projects the canonical IAM session (member, organization, tenant, session expiry,
+  runtime profile) via `createH5OverviewModel`; `/files` stays upload-only pending the Drive listing port.
+- Mini program `overview` now projects the canonical IAM session context through `createMpOverviewModel`
+  and localized `overviewRows`.
+- Flutter overview now projects the authenticated IAM session context (`SessionOverview.fromSession`) with honest placeholders for fields IAM does not report; overview/router/home/auth-gate tests were added (`flutter analyze` clean, `flutter test` green).
+- H5 and mini program `/files` get a real Drive `nodes.list` listing through an injected port (see
+  `nonpc-files` workstream evidence).
+
+### 8.2 Known owning-module gaps (fix forward, do not work around)
+
+| Module | Gap | Console impact |
+| --- | --- | --- |
+| `sdkwork-agents` | backend-admin usage dimensions (approved extension) | usage/analytics pages blocked until the SDK is regenerated |
+| `sdkwork-agents` | backend-admin expert catalog read | `experts` page blocked |
+| `sdkwork-mcp` | no `mcpAdmin.listTools` collection read | connector detail shows an honest unavailable note for tool lists |
+| `sdkwork-log` | no status-class aggregate filter | observability status-class filter narrows the current page only |
+| `sdkwork-models` | create rejects `rerank`/`moderation` types | create dialog offers the five supported creatable types |
+| `sdkwork-iam` | enterprise order list needs a publisher application id; cancel has no reason field | orders page lists enterprise grants; cancel has no reason || `sdkwork-appstore` | backend admin API has no release/artifact read or download-URL resolution (app-api only) | client downloads page shows real market distribution records and an honest artifact limitation |

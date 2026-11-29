@@ -84,8 +84,50 @@
 
 .metric-card,
 .component-card,
+.files-card,
 .upload-card {
   padding: 20px;
+}
+
+.files-card {
+  display: grid;
+  gap: 14px;
+}
+
+.files-card h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.file-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-row {
+  display: grid;
+  gap: 4px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 12px;
+}
+
+.file-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.file-row-name {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.file-row-meta {
+  color: #64748b;
+  font-size: 0.82rem;
+  line-height: 1.45;
 }
 
 .metric-card {

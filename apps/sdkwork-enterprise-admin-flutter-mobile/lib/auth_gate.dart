@@ -16,6 +16,16 @@ AppDependenciesScope _scope(BuildContext context) {
   return scope;
 }
 
+/// Projects the installed session and runtime configuration for the shell.
+SessionOverview? _sessionOverview(AppDependencies dependencies) {
+  final EnterpriseAdminAppContext? context = dependencies.session.appContext;
+  if (context == null) return null;
+  return SessionOverview.fromSession(
+    context: context,
+    config: dependencies.config,
+  );
+}
+
 /// Restores one session and selects login or authenticated navigation.
 class AuthGate extends StatefulWidget {
   const AuthGate({required this.initialTab, super.key});
@@ -58,16 +68,18 @@ class _AuthGateState extends State<AuthGate> {
             SessionStatus.unauthenticated => LoginPage(
               controller: scope.loginController,
             ),
-            SessionStatus.authenticated => widget.initialTab < 0
-                ? LoginPage(controller: scope.loginController)
-                : MobileHome(
-                    picker: dependencies.picker,
-                    session: session,
-                    uploader: dependencies.uploader,
-                    uploadReferences: dependencies.uploadReferences,
-                    componentRegistry: dependencies.componentRegistry,
-                    initialTab: widget.initialTab,
-                  ),
+            SessionStatus.authenticated =>
+              widget.initialTab < 0
+                  ? LoginPage(controller: scope.loginController)
+                  : MobileHome(
+                      overview: _sessionOverview(dependencies),
+                      picker: dependencies.picker,
+                      session: session,
+                      uploader: dependencies.uploader,
+                      uploadReferences: dependencies.uploadReferences,
+                      componentRegistry: dependencies.componentRegistry,
+                      initialTab: widget.initialTab,
+                    ),
           },
     );
   }

@@ -2,11 +2,13 @@ import manifest from '../../agent.app.config.json';
 import uploadDeclaration from '../../specs/upload.declaration.json';
 import {
   createBrowserH5SessionStorage,
+  createDriveFilesPort,
   createDriveUploadPort,
   createH5SdkClients,
   createH5SessionService,
   ENTERPRISE_ADMIN_H5_ROUTES,
   readH5RuntimeConfig,
+  type DriveFilesPort,
   type DriveUploadPort,
   type H5RuntimeConfig,
   type H5SdkClients,
@@ -17,6 +19,7 @@ export interface EnterpriseAdminH5Runtime {
   readonly config: H5RuntimeConfig;
   readonly clients: H5SdkClients;
   readonly sessionService: H5SessionService;
+  readonly filesPort: DriveFilesPort;
   readonly uploadPort: DriveUploadPort;
   readonly routes: typeof ENTERPRISE_ADMIN_H5_ROUTES;
 }
@@ -61,6 +64,7 @@ export async function createEnterpriseAdminH5Runtime(): Promise<EnterpriseAdminH
     config,
     clients,
     sessionService,
+    filesPort: createDriveFilesPort(clients.drive),
     uploadPort: createDriveUploadPort(clients.drive, resolveUploadAttribution()),
     routes: ENTERPRISE_ADMIN_H5_ROUTES,
   };

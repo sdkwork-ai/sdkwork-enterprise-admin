@@ -1,0 +1,409 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import {
+  createEnterpriseAdminSkillsService,
+  EnterpriseAdminSkillsServiceError,
+  EnterpriseAdminSkillsValidationError,
+} from '../src/services/enterpriseAdminSkillsService.ts';
+
+const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
+
+function createPackageRecord(overrides = {}) {
+  return {
+    id: 'package-1',
+    uuid: 'uuid-1',
+    tenantId: 'tenant-1',
+    organizationId: 'org-1',
+    ownerUserId: 'user-1',
+    skillKey: 'skill.workflow-assistant',
+    packageKey: 'workflow-assistant',
+    code: 'workflow-assistant',
+    displayName: 'Workflow assistant',
+    summary: 'Automates recurring workflows.',
+    description: 'Full description.',
+    categories: ['automation'],
+    tags: ['workflow', ''],
+    allowedRoleCodes: ['admin'],
+    status: 'active',
+    visibility: 'organization',
+    featured: true,
+    sortWeight: 20,
+    version: '7',
+    createdAt: '2026-11-01T09:00:00.000Z',
+    updatedAt: '2026-11-20T10:00:00.000Z',
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+function createCategoryRecord(overrides = {}) {
+  return {
+    id: 'category-1',
+    uuid: 'uuid-category-1',
+    tenantId: 'tenant-1',
+    organizationId: 'org-1',
+    categoryType: 'skill_market',
+    code: 'automation',
+    name: 'Automation',
+    description: null,
+    parentId: null,
+    sortWeight: 3,
+    iconRef: null,
+    tags: [],
+    attributes: {},
+    permissionCode: 'skills.category.automation',
+    visible: true,
+    status: 1,
+    version: '1',
+    createdAt: '2026-10-01T09:00:00.000Z',
+    updatedAt: '2026-11-01T09:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function createArtifactRecord(overrides = {}) {
+  return {
+    id: 'artifact-1',
+    uuid: 'uuid-artifact-1',
+    tenantId: 'tenant-1',
+    packageId: 'package-1',
+    versionLabel: '1.2.0',
+    source: { kind: 'git', gitUrl: 'https://example.test/skills.git', gitRef: 'main' },
+    invocationKind: 'local-workflow',
+    entrypoint: 'main.js',
+    inputSchema: {},
+    outputSchema: {},
+    configSchema: {},
+    defaultConfig: {},
+    securityProfileId: null,
+    status: 'published',
+    capabilityKeys: ['workflow.run', ''],
+    publishedAt: '2026-11-15T08:00:00.000Z',
+    yankedAt: null,
+    createdAt: '2026-11-14T08:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function createPage(items, pageInfo) {
+  return { items, pageInfo };
+}
+
+function createSkillsApis(handlers = {}) {
+  const calls = [];
+  const record = createPackageRecord();
+  const call = (operation, ...args) => calls.push([operation, ...args]);
+
+  const apis = {
+    packages: {
+      async list(params, options) {
+        call('packages.list', params, options);
+        return handlers.list
+          ? handlers.list(params, options)
+          : createPage([record], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+      },
+      async retrieve(packageId, options) {
+        call('packages.retrieve', packageId, options);
+        return handlers.retrieve ? handlers.retrieve(packageId, options) : record;
+      },
+      async update(packageId, body, options) {
+        call('packages.update', packageId, body, options);
+        return handlers.update
+          ? handlers.update(packageId, body, options)
+          : createPackageRecord({ ...record, ...body, version: '8' });
+      },
+      async delete(packageId, options) {
+        call('packages.delete', packageId, options);
+        return handlers.delete ? handlers.delete(packageId, options) : undefined;
+      },
+      artifacts: {
+        async list(packageId, params, options) {
+          call('packages.artifacts.list', packageId, params, options);
+          return handlers.listArtifacts
+            ? handlers.listArtifacts(packageId, params, options)
+            : createPage([createArtifactRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+        },
+      },
+    },
+    categories: {
+      async list(params, options) {
+        call('categories.list', params, options);
+        return handlers.listCategories
+          ? handlers.listCategories(params, options)
+          : createPage([], { page: params.page, pageSize: params.pageSize, totalItems: '0' });
+      },
+    },
+  };
+
+  return { apis, calls };
+}
+
+test('listPackages maps keyword, category, abort signal, and server pagination', async () => {
+  const records = [createPackageRecord(), createPackageRecord({ id: 'package-2', code: 'report-summarizer' })];
+  const { apis, calls } = createSkillsApis({
+    list: async () => createPage(records, { page: 3, pageSize: 2, totalItems: '5', totalPages: 3 }),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.listPackages({
+    page: 2,
+    pageSize: 2,
+    keyword: '  workflow  ',
+    categoryCode: 'automation',
+    signal: controller.signal,
+  });
+
+  assert.deepEqual(calls[0], [
+    'packages.list',
+    { page: 2, pageSize: 2, q: 'workflow', categoryCode: 'automation' },
+    { signal: controller.signal },
+  ]);
+  assert.deepEqual(result.items[0], {
+    id: 'package-1',
+    code: 'workflow-assistant',
+    skillKey: 'skill.workflow-assistant',
+    packageKey: 'workflow-assistant',
+    name: 'Workflow assistant',
+    summary: 'Automates recurring workflows.',
+    description: 'Full description.',
+    categories: ['automation'],
+    tags: ['workflow'],
+    allowedRoleCodes: ['admin'],
+    status: 'active',
+    visibility: 'organization',
+    featured: true,
+    sortWeight: 20,
+    version: '7',
+    ownerUserId: 'user-1',
+    createdAt: '2026-11-01T09:00:00.000Z',
+    updatedAt: '2026-11-20T10:00:00.000Z',
+  });
+  assert.deepEqual(result.items.map((item) => item.id), ['package-1', 'package-2']);
+  assert.equal(result.total, 5);
+  assert.equal(result.page, 3);
+  assert.equal(result.pageSize, 2);
+
+  await service.listPackages({ page: 1, pageSize: 8, keyword: '   ' });
+  assert.deepEqual(calls[1], ['packages.list', { page: 1, pageSize: 8 }, undefined]);
+});
+
+test('listCategories walks every server page and projects console category views', async () => {
+  const firstPage = Array.from({ length: 200 }, (_, index) => createCategoryRecord({
+    id: `category-${index}`,
+    code: `category-${index}`,
+    name: `Category ${index}`,
+  }));
+  const lastCategory = createCategoryRecord({
+    id: 'category-200',
+    code: 'category-200',
+    name: 'Category 200',
+    categoryType: 'skills_collection',
+    parentId: 'category-0',
+    sortWeight: 9,
+    visible: false,
+    status: 0,
+  });
+  const { apis, calls } = createSkillsApis({
+    listCategories: async (params) => createPage(
+      params.page === 1 ? firstPage : [lastCategory],
+      { page: params.page, pageSize: params.pageSize, totalItems: '201' },
+    ),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.listCategories(controller.signal);
+
+  assert.equal(result.length, 201);
+  assert.deepEqual(result[0], {
+    id: 'category-0',
+    code: 'category-0',
+    name: 'Category 0',
+    categoryType: 'skill_market',
+    parentId: null,
+    sortOrder: 3,
+    visible: true,
+    active: true,
+  });
+  assert.deepEqual(result[200], {
+    id: 'category-200',
+    code: 'category-200',
+    name: 'Category 200',
+    categoryType: 'skills_collection',
+    parentId: 'category-0',
+    sortOrder: 9,
+    visible: false,
+    active: false,
+  });
+  assert.deepEqual(calls, [
+    ['categories.list', { page: 1, pageSize: 200 }, { signal: controller.signal }],
+    ['categories.list', { page: 2, pageSize: 200 }, { signal: controller.signal }],
+  ]);
+});
+
+test('listArtifacts forwards the package id and signal and projects artifact views', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.listArtifacts('package-1', controller.signal);
+
+  assert.deepEqual(calls[0], [
+    'packages.artifacts.list',
+    'package-1',
+    { page: 1, pageSize: 100 },
+    { signal: controller.signal },
+  ]);
+  assert.deepEqual(result, [{
+    id: 'artifact-1',
+    versionLabel: '1.2.0',
+    invocationKind: 'local-workflow',
+    entrypoint: 'main.js',
+    status: 'published',
+    capabilityKeys: ['workflow.run'],
+    publishedAt: '2026-11-15T08:00:00.000Z',
+    createdAt: '2026-11-14T08:00:00.000Z',
+  }]);
+});
+
+test('updatePackageStatus reads the current version before sending the update command', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const result = await service.updatePackageStatus('package-1', 'disabled');
+
+  assert.deepEqual(calls.map((call) => call[0]), ['packages.retrieve', 'packages.update']);
+  assert.equal(calls[0][1], 'package-1');
+  assert.deepEqual(calls[1], ['packages.update', 'package-1', { version: '7', status: 'disabled' }, undefined]);
+  assert.equal(result.status, 'disabled');
+  assert.equal(result.version, '8');
+});
+
+test('deletePackage sends the delete command for the exact package id', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await service.deletePackage('  package-1  ');
+
+  assert.deepEqual(calls, [['packages.delete', 'package-1', undefined]]);
+});
+
+test('malformed package responses fail with a typed validation error', async () => {
+  const { apis } = createSkillsApis({
+    list: async () => createPage([{ id: 'package-1' }], { totalItems: '1' }),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await assert.rejects(
+    service.listPackages({ page: 1, pageSize: 8 }),
+    (reason) => {
+      assert.ok(reason instanceof EnterpriseAdminSkillsValidationError);
+      return true;
+    },
+  );
+});
+
+const serviceErrorCases = [
+  {
+    name: '401',
+    reason: Object.assign(new Error('unauthorized'), { problem: { status: 401 } }),
+    code: 'AUTH_REQUIRED',
+  },
+  {
+    name: '403',
+    reason: Object.assign(new Error('forbidden'), { httpStatus: 403 }),
+    code: 'PERMISSION_DENIED',
+  },
+  {
+    name: '404',
+    reason: Object.assign(new Error('missing'), { code: 'NOT_FOUND' }),
+    code: 'NOT_FOUND',
+  },
+  {
+    name: '400',
+    reason: Object.assign(new Error('invalid'), { code: 'VALIDATION_ERROR' }),
+    code: 'VALIDATION_FAILED',
+  },
+  {
+    name: '409',
+    reason: Object.assign(new Error('conflict'), { httpStatus: 409 }),
+    code: 'CONFLICT',
+  },
+  {
+    name: 'NETWORK_ERROR',
+    reason: Object.assign(new Error('offline'), { code: 'NETWORK_ERROR' }),
+    code: 'NETWORK_FAILED',
+  },
+  {
+    name: 'TIMEOUT',
+    reason: Object.assign(new Error('deadline exceeded'), { code: 'TIMEOUT' }),
+    code: 'TIMEOUT',
+  },
+  {
+    name: 'unexpected',
+    reason: new Error('unexpected failure'),
+    code: 'SERVER_FAILED',
+  },
+];
+
+for (const errorCase of serviceErrorCases) {
+  test(`skill service maps ${errorCase.name} to ${errorCase.code} with its cause`, async () => {
+    const { apis } = createSkillsApis({
+      list: async () => {
+        throw errorCase.reason;
+      },
+    });
+    const service = createEnterpriseAdminSkillsService(apis);
+
+    await assert.rejects(service.listPackages({ page: 1, pageSize: 8 }), (reason) => {
+      assert.ok(reason instanceof EnterpriseAdminSkillsServiceError);
+      assert.equal(reason.code, errorCase.code);
+      assert.equal(reason.cause, errorCase.reason);
+      assert.equal(reason.message.length > 0, true);
+      return true;
+    });
+  });
+}
+
+function listSourceFiles(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const relative = path.join(directory, entry.name);
+    return entry.isDirectory() ? listSourceFiles(relative) : [relative];
+  });
+}
+
+test('production source consumes only the generated skills SDK entrypoint without local transport', () => {
+  const files = listSourceFiles(SOURCE_ROOT);
+  assert.equal(files.some((file) => file.endsWith('enterpriseAdminSkillsService.ts')), true);
+  const forbidden = [
+    { pattern: /\bfetch\s*\(/u, reason: 'raw HTTP fetch' },
+    { pattern: /\bXMLHttpRequest\b/u, reason: 'XMLHttpRequest' },
+    { pattern: /\baxios\b/u, reason: 'axios' },
+    { pattern: /\blocalStorage\b/u, reason: 'localStorage business persistence' },
+    { pattern: /\bsessionStorage\b/u, reason: 'sessionStorage business persistence' },
+    { pattern: /\bindexedDB\b/u, reason: 'IndexedDB business persistence' },
+    { pattern: /['"]Authorization['"]/u, reason: 'manual authorization header' },
+    { pattern: /generated\//u, reason: 'generated transport import path' },
+    { pattern: /@sdkwork\/enterprise-admin-pc-shell/u, reason: 'shell package dependency' },
+    { pattern: /\/src\/composition\//u, reason: 'composition root dependency' },
+    { pattern: /:\s*any\b/u, reason: 'explicit any type' },
+    { pattern: /\bas\s+any\b/u, reason: 'any type assertion' },
+  ];
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    for (const { pattern, reason } of forbidden) {
+      assert.doesNotMatch(source, pattern, `${path.relative(SOURCE_ROOT, file)}: ${reason}`);
+    }
+  }
+  const serviceSource = readFileSync(
+    files.find((file) => file.endsWith('enterpriseAdminSkillsService.ts')),
+    'utf8',
+  );
+  assert.match(serviceSource, /from '@sdkwork\/skills-backend-sdk'/u);
+  assert.doesNotMatch(serviceSource, /from '@sdkwork\/skills-backend-sdk\/generated/u);
+});

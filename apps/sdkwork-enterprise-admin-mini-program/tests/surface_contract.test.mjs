@@ -479,7 +479,8 @@ test("IAM and Drive share one core-owned token manager and session boundary", as
   assert.ok(bootstrap.includes("createDriveUploadPort(clients.drive, resolveUploadAttribution())"));
   assert.ok(bootstrap.includes('from "@sdkwork/enterprise-admin-mp-drive"'));
   assert.ok(bootstrap.includes("createDriveCapability({ media, uploadPort })"));
-  assert.ok(bootstrap.includes("createMpPageFactory({ config, drive, navigation, sessionService })"));
+  assert.ok(bootstrap.includes("createDriveFilesPort(clients.drive)"));
+  assert.ok(bootstrap.includes("createMpPageFactory({ config, drive, driveFiles, navigation, sessionService })"));
   assert.equal((bootstrap.match(/createMpSessionService\(/gu) ?? []).length, 1);
 
   const originalFetch = globalThis.fetch;
@@ -647,6 +648,22 @@ test("Drive upload delegates only to the generated uploader and has no provider 
   assert.match(pageFactorySource, /runtime\.drive\.uploadImage\(\)/u);
   assert.doesNotMatch(pageFactorySource, /runtime\.media|runtime\.uploadPort|uploadAttachment/iu);
   assert.match(readText("packages/sdkwork-enterprise-admin-mp-core/src/driveUpload.ts"), /uploadSessionId/u);
+});
+
+test("files page renders the SDK-backed list through the injected files port", () => {
+  const template = readText("src/pages/files/index.wxml");
+  const pageFactorySource = readText("packages/sdkwork-enterprise-admin-mp-shell/src/pages/pageFactory.ts");
+  assert.match(template, /wx:for="\{\{files\}\}"/u);
+  assert.match(template, /\{\{filesError\}\}/u);
+  assert.match(template, /bindtap="onLoadFiles"/u);
+  assert.match(template, /bindtap="onLoadMoreFiles"/u);
+  assert.match(template, /\{\{filesEmptyText\}\}/u);
+  assert.match(template, /\{\{filesLoadMoreText\}\}/u);
+  assert.match(pageFactorySource, /runtime\.driveFiles\.list\(/u);
+  assert.match(pageFactorySource, /\.\.\.\(pageToken \? \{ pageToken \} : \{\}\)/u);
+  assert.match(pageFactorySource, /filesLoading: true/u);
+  assert.match(pageFactorySource, /filesNextPageToken: result\.nextPageToken \?\? ""/u);
+  assert.doesNotMatch(pageFactorySource, /localStorage|sessionStorage|fetch\s*\(/u);
 });
 
 test("platform globals and business transport remain outside feature source", () => {

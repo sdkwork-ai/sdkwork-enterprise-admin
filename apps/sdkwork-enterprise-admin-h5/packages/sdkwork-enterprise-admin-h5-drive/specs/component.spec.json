@@ -121,6 +121,11 @@
         "provider": "@sdkwork/enterprise-admin-h5-core"
       },
       {
+        "name": "drive-files-port",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-h5-core"
+      },
+      {
         "name": "enterprise-admin-h5-commons",
         "export": ".",
         "provider": "@sdkwork/enterprise-admin-h5-commons"
@@ -142,9 +147,9 @@
   "integration": {
     "authority": "Global SDKWork specs remain authoritative.",
     "dependencyPolicy": "Drive owns its page, hook, and service. It consumes core and commons only through public package exports; shell mounts the capability without owning its business behavior.",
-    "sdkPolicy": "The injected DriveUploadPort is the only upload boundary. The capability does not import generated SDKs, construct clients, or define upload attribution.",
+    "sdkPolicy": "The injected DriveUploadPort is the only upload boundary and the injected DriveFilesPort is the only file-listing boundary. The capability does not import generated SDKs, construct clients, or define upload attribution.",
     "uploadPolicy": "The application composition root derives attribution from specs/upload.declaration.json. No raw HTTP, auth header, presign, object-key, or provider lifecycle implementation is permitted.",
-    "uiPolicy": "File selection and upload progress remain transient. Loading, success, failure, and retry states use safe localized copy."
+    "uiPolicy": "File selection and upload progress remain transient. The real Drive list renders loading, empty, permission-denied, error with retry, and cursor-based load-more states with safe localized copy; no file records are persisted locally."
   },
   "verification": {
     "commands": [

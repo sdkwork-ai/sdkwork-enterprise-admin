@@ -2,8 +2,19 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { EnterpriseAdminApp, useConsoleLocale, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
 import { AgentsPage } from '@sdkwork/enterprise-admin-pc-admin-agents/agents';
 import { AgentEditorPage } from '@sdkwork/enterprise-admin-pc-admin-agents/editor';
+import { ConversationLogsPage } from '@sdkwork/enterprise-admin-pc-admin-agents/conversation-logs';
+import { AdminClientDownloadsPage } from '@sdkwork/enterprise-admin-pc-admin-appstore/page';
+import { AdminConnectorsPage } from '@sdkwork/enterprise-admin-pc-admin-connectors/page';
+import { OpenPlatformPage } from '@sdkwork/enterprise-admin-pc-admin-iam/open-platform';
+import { OrdersPage } from '@sdkwork/enterprise-admin-pc-admin-iam/orders';
+import { SubscriptionPage } from '@sdkwork/enterprise-admin-pc-admin-iam/subscription';
 import { RolesPage } from '@sdkwork/enterprise-admin-pc-admin-iam/roles';
 import { SeatsPage } from '@sdkwork/enterprise-admin-pc-admin-iam/seats';
+import { AdminModelsPage } from '@sdkwork/enterprise-admin-pc-admin-models/page';
+import { AdminObservabilityPage } from '@sdkwork/enterprise-admin-pc-admin-observability/page';
+import { AdminOverviewPage } from '@sdkwork/enterprise-admin-pc-admin-overview/page';
+import { AdminInstructionsPage } from '@sdkwork/enterprise-admin-pc-admin-prompts/page';
+import { AdminSkillsPage } from '@sdkwork/enterprise-admin-pc-admin-skills/page';
 import { getSessionSnapshot, subscribeSession } from '@sdkwork/enterprise-admin-pc-core/session';
 import {
   createEnterpriseAdminConsoleComposition,
@@ -64,29 +75,85 @@ export default function EnterpriseAdminConsole({
     return <AuthStatus message={authMessages.connecting} />;
   }
 
+  const uploadPort = composition.uploadPort;
+  const modelsService = composition.modelsService;
+  const skillsService = composition.skillsService;
+  const connectorsService = composition.connectorsService;
+  const agentsSessionService = composition.agentsSessionService;
+  const promptsService = composition.promptsService;
+  const observabilityService = composition.observabilityService;
+  const overviewService = composition.overviewService;
+  const clientDownloadsService = composition.clientDownloadsService;
+  const iamCommerceService = composition.iamCommerceService;
+
   return (
     <EnterpriseAdminApp
       runtime={localizeEnterpriseAdminRuntimeStatus(composition.runtime, locale)}
-      uploadPort={composition.uploadPort}
+      uploadPort={uploadPort}
       sessionAuthenticated={sessionAuthenticated}
       account={account}
       consolePort={composition.consolePort}
       organizationPort={composition.organizationPort}
-      rolesPage={(locale) => <RolesPage service={composition.iamService} locale={locale} />}
-      seatsPage={(locale) => <SeatsPage service={composition.iamService} organizationPort={composition.organizationPort} locale={locale} />}
-      agentsPage={(locale, onOpenEditor) => <AgentsPage
-        service={composition.agentsService}
-        locale={locale}
-        {...(composition.uploadPort === null ? {} : { uploadPort: composition.uploadPort })}
-        onOpenEditor={onOpenEditor}
-      />}
-      agentEditorPage={(agentId, locale, onBack) => <AgentEditorPage
-        service={composition.agentsService}
-        agentId={agentId}
-        locale={locale}
-        {...(composition.uploadPort === null ? {} : { uploadPort: composition.uploadPort })}
-        onBack={onBack}
-      />}
+      pageRenderers={{
+        roles: ({ locale: pageLocale }) => (
+          <RolesPage service={composition.iamService} locale={pageLocale} />
+        ),
+        seats: ({ locale: pageLocale }) => (
+          <SeatsPage
+            service={composition.iamService}
+            organizationPort={composition.organizationPort}
+            locale={pageLocale}
+          />
+        ),
+        agents: ({ locale: pageLocale, route, onOpenAgent, onNavigate }) => (
+          route.agentId === undefined
+            ? <AgentsPage
+                service={composition.agentsService}
+                locale={pageLocale}
+                {...(uploadPort === null ? {} : { uploadPort })}
+                onOpenEditor={onOpenAgent}
+              />
+            : <AgentEditorPage
+                service={composition.agentsService}
+                agentId={route.agentId}
+                locale={pageLocale}
+                {...(uploadPort === null ? {} : { uploadPort })}
+                onBack={() => onNavigate('agents')}
+              />
+        ),
+        ...(overviewService === null ? {} : {
+          overview: ({ locale: pageLocale, onNavigate }) => (
+            <AdminOverviewPage service={overviewService} locale={pageLocale} onNavigate={onNavigate} />
+          ),
+        }),
+        ...(clientDownloadsService === null ? {} : {
+          'client-downloads': ({ locale: pageLocale }) => (
+            <AdminClientDownloadsPage service={clientDownloadsService} locale={pageLocale} />
+          ),
+        }),
+        ...(modelsService === null ? {} : {
+          models: ({ locale: pageLocale }) => <AdminModelsPage service={modelsService} locale={pageLocale} />,
+        }),        ...(skillsService === null ? {} : {
+          skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} />,
+        }),
+        ...(connectorsService === null ? {} : {
+          connectors: ({ locale: pageLocale }) => <AdminConnectorsPage service={connectorsService} locale={pageLocale} />,
+        }),
+        ...(agentsSessionService === null ? {} : {
+          'conversation-logs': ({ locale: pageLocale }) => <ConversationLogsPage service={agentsSessionService} locale={pageLocale} />,
+        }),
+        ...(promptsService === null ? {} : {
+          instructions: ({ locale: pageLocale }) => <AdminInstructionsPage service={promptsService} locale={pageLocale} />,
+        }),
+        ...(observabilityService === null ? {} : {
+          observability: ({ locale: pageLocale }) => <AdminObservabilityPage service={observabilityService} locale={pageLocale} />,
+        }),
+        ...(iamCommerceService === null ? {} : {
+          orders: ({ locale: pageLocale }) => <OrdersPage service={iamCommerceService} locale={pageLocale} />,
+          subscription: ({ locale: pageLocale }) => <SubscriptionPage service={iamCommerceService} locale={pageLocale} />,
+          'open-platform': ({ locale: pageLocale }) => <OpenPlatformPage service={iamCommerceService} locale={pageLocale} />,
+        }),
+      }}
     />
   );
 }

@@ -1,0 +1,478 @@
+import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import {
+  connectorsMessagesFor,
+  type ConnectorsLocale,
+  type ConnectorsMessages,
+} from '../i18n.ts';
+import { connectorsErrorMessage } from '../connectorsErrors.ts';
+import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
+import { parseListInput } from '../connectorsView.ts';
+import type {
+  ConnectorsPageResult,
+  EnterpriseAdminConnectorsService,
+  McpConnector,
+  McpConnectorUpsertCommand,
+  McpServer,
+  McpServerCategory,
+  McpServerCreateCommand,
+  McpServerUpdateCommand,
+} from '../services/enterpriseAdminConnectorsService.ts';
+import { ServerTable } from '../components/ServerTable.tsx';
+import { ConnectorTable } from '../components/ConnectorTable.tsx';
+import { ServerFormDialog, type ServerFormValues } from '../components/ServerFormDialog.tsx';
+import { ConnectorFormDialog, type ConnectorFormValues } from '../components/ConnectorFormDialog.tsx';
+import { DeleteConfirmDialog } from '../components/DeleteConfirmDialog.tsx';
+import { ServerDetailDrawer } from '../components/ServerDetailDrawer.tsx';
+
+export interface AdminConnectorsPageProps {
+  readonly service: EnterpriseAdminConnectorsService;
+  readonly locale: ConnectorsLocale;
+}
+
+type ConnectorsView = 'servers' | 'connectors';
+
+type ConnectorsDialog =
+  | { readonly kind: 'createServer' }
+  | { readonly kind: 'editServer'; readonly server: McpServer }
+  | { readonly kind: 'deleteServer'; readonly server: McpServer }
+  | { readonly kind: 'createConnector'; readonly server: McpServer }
+  | { readonly kind: 'editConnector'; readonly server: McpServer; readonly connector: McpConnector }
+  | { readonly kind: 'deleteConnector'; readonly server: McpServer; readonly connector: McpConnector }
+  | { readonly kind: 'detail'; readonly server: McpServer }
+  | null;
+
+const PAGE_SIZE = 8;
+const VIEWS: readonly ConnectorsView[] = ['servers', 'connectors'];
+
+function serverCreateCommandFromValues(values: ServerFormValues): McpServerCreateCommand {
+  return {
+    serverKey: values.serverKey,
+    name: values.name,
+    transport: values.transport,
+    visibility: values.visibility,
+    tags: parseListInput(values.tags),
+    allowedRoleCodes: parseListInput(values.allowedRoleCodes),
+    ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
+    ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
+  };
+}
+
+function serverUpdateCommandFromValues(values: ServerFormValues): McpServerUpdateCommand {
+  return {
+    name: values.name,
+    transport: values.transport,
+    visibility: values.visibility,
+    lifecycleStatus: values.lifecycleStatus,
+    tags: parseListInput(values.tags),
+    allowedRoleCodes: parseListInput(values.allowedRoleCodes),
+    ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
+    ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
+  };
+}
+
+function connectorCommandFromValues(values: ConnectorFormValues): McpConnectorUpsertCommand {
+  const timeoutMs = values.timeoutMs.trim();
+  return {
+    connectorKey: values.connectorKey,
+    transport: values.transport,
+    authType: values.authType,
+    publishStatus: values.publishStatus,
+    lifecycleStatus: values.lifecycleStatus,
+    ...(values.endpointUrl.trim().length > 0 ? { endpointUrl: values.endpointUrl.trim() } : {}),
+    ...(values.commandRef.trim().length > 0 ? { commandRef: values.commandRef.trim() } : {}),
+    ...(values.secretRef.trim().length > 0 ? { secretRef: values.secretRef.trim() } : {}),
+    ...(timeoutMs.length > 0 ? { timeoutMs: Number(timeoutMs) } : {}),
+    ...(values.argsJson.trim().length > 0 ? { argsJson: values.argsJson } : {}),
+    ...(values.envSchemaJson.trim().length > 0 ? { envSchemaJson: values.envSchemaJson } : {}),
+    ...(values.retryPolicyJson.trim().length > 0 ? { retryPolicyJson: values.retryPolicyJson } : {}),
+  };
+}
+
+/** Renders the MCP servers and connectors admin page against an injected generated-SDK service port. */
+export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProps) {
+  const messages = connectorsMessagesFor(locale);
+  const [view, setView] = useState<ConnectorsView>('servers');
+
+  const [serverKeyword, setServerKeyword] = useState('');
+  const debouncedServerKeyword = useDebouncedValue(serverKeyword.trim());
+  const [serverCategory, setServerCategory] = useState('');
+  const [serverPage, setServerPage] = useState(1);
+  const [servers, setServers] = useState<ConnectorsPageResult<McpServer> | null>(null);
+  const [serversLoading, setServersLoading] = useState(true);
+  const [serversError, setServersError] = useState<unknown | null>(null);
+  const [serversRevision, setServersRevision] = useState(0);
+
+  const [categories, setCategories] = useState<readonly McpServerCategory[]>([]);
+  const [categoriesError, setCategoriesError] = useState<unknown | null>(null);
+
+  const [selectedServer, setSelectedServer] = useState<McpServer | null>(null);
+  const [connectorKeyword, setConnectorKeyword] = useState('');
+  const debouncedConnectorKeyword = useDebouncedValue(connectorKeyword.trim());
+  const [connectorPage, setConnectorPage] = useState(1);
+  const [connectors, setConnectors] = useState<ConnectorsPageResult<McpConnector> | null>(null);
+  const [connectorsLoading, setConnectorsLoading] = useState(false);
+  const [connectorsError, setConnectorsError] = useState<unknown | null>(null);
+  const [connectorsRevision, setConnectorsRevision] = useState(0);
+
+  const [dialog, setDialog] = useState<ConnectorsDialog>(null);
+  const [dialogBusy, setDialogBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<unknown | null>(null);
+  const [notice, setNotice] = useState<keyof ConnectorsMessages | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    setCategoriesError(null);
+    void service.listCategories().then((next) => {
+      if (current) setCategories(next);
+    }).catch((reason: unknown) => {
+      if (current) setCategoriesError(reason);
+    });
+    return () => { current = false; };
+  }, [service]);
+
+  useEffect(() => {
+    let current = true;
+    setServersLoading(true);
+    setServersError(null);
+    void service.listServers({
+      page: serverPage,
+      pageSize: PAGE_SIZE,
+      ...(debouncedServerKeyword.length > 0 ? { keyword: debouncedServerKeyword } : {}),
+      ...(serverCategory.length > 0 ? { categoryCode: serverCategory } : {}),
+    }).then((next) => {
+      if (!current) return;
+      setServers(next);
+      const lastPage = Math.max(1, Math.ceil(next.total / Math.max(1, next.pageSize)));
+      if (next.page > lastPage) setServerPage(lastPage);
+    }).catch((reason: unknown) => {
+      if (current) setServersError(reason);
+    }).finally(() => {
+      if (current) setServersLoading(false);
+    });
+    return () => { current = false; };
+  }, [debouncedServerKeyword, serverCategory, serverPage, serversRevision, service]);
+
+  useEffect(() => {
+    let current = true;
+    setConnectors(null);
+    setConnectorsError(null);
+    if (selectedServer === null) {
+      setConnectorsLoading(false);
+      return () => { current = false; };
+    }
+    setConnectorsLoading(true);
+    void service.listConnectors(selectedServer.id, {
+      page: connectorPage,
+      pageSize: PAGE_SIZE,
+      ...(debouncedConnectorKeyword.length > 0 ? { keyword: debouncedConnectorKeyword } : {}),
+    }).then((next) => {
+      if (!current) return;
+      setConnectors(next);
+      const lastPage = Math.max(1, Math.ceil(next.total / Math.max(1, next.pageSize)));
+      if (next.page > lastPage) setConnectorPage(lastPage);
+    }).catch((reason: unknown) => {
+      if (current) setConnectorsError(reason);
+    }).finally(() => {
+      if (current) setConnectorsLoading(false);
+    });
+    return () => { current = false; };
+  }, [connectorPage, connectorsRevision, debouncedConnectorKeyword, selectedServer, service]);
+
+  useEffect(() => {
+    if (view !== 'connectors' || selectedServer !== null) return;
+    const first = servers?.items[0];
+    if (first !== undefined) setSelectedServer(first);
+  }, [selectedServer, servers, view]);
+
+  const refreshLists = useCallback((): void => {
+    setServersRevision((value) => value + 1);
+    setConnectorsRevision((value) => value + 1);
+  }, []);
+
+  const openDialog = (next: ConnectorsDialog): void => {
+    setDialogError(null);
+    setDialog(next);
+  };
+
+  const closeDialog = (): void => {
+    if (!dialogBusy) setDialog(null);
+  };
+
+  const runMutation = async (
+    action: () => Promise<void>,
+    success: keyof ConnectorsMessages,
+    after?: () => void,
+  ): Promise<void> => {
+    setDialogBusy(true);
+    setDialogError(null);
+    try {
+      await action();
+      setDialog(null);
+      setNotice(success);
+      after?.();
+      refreshLists();
+    } catch (reason) {
+      setDialogError(reason);
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+
+  const serverOptions: readonly McpServer[] = selectedServer !== null
+    && !(servers?.items ?? []).some((server) => server.id === selectedServer.id)
+    ? [selectedServer, ...(servers?.items ?? [])]
+    : servers?.items ?? [];
+
+  const dialogErrorText = dialogError === null ? '' : connectorsErrorMessage(dialogError, messages);
+  const categoriesErrorText = categoriesError === null ? '' : connectorsErrorMessage(categoriesError, messages);
+  const serversErrorText = serversError === null ? '' : connectorsErrorMessage(serversError, messages);
+  const connectorsErrorText = connectorsError === null ? '' : connectorsErrorMessage(connectorsError, messages);
+
+  const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, id: ConnectorsView): void => {
+    const index = VIEWS.indexOf(id);
+    const target = event.key === 'ArrowRight'
+      ? VIEWS[(index + 1) % VIEWS.length]
+      : event.key === 'ArrowLeft'
+        ? VIEWS[(index - 1 + VIEWS.length) % VIEWS.length]
+        : event.key === 'Home'
+          ? VIEWS[0]
+          : event.key === 'End'
+            ? VIEWS[VIEWS.length - 1]
+            : null;
+    if (target === undefined || target === null) return;
+    event.preventDefault();
+    setView(target);
+  };
+
+  const retryServers = (): void => setServersRevision((value) => value + 1);
+  const retryConnectors = (): void => setConnectorsRevision((value) => value + 1);
+
+  const openServerConnectors = (server: McpServer): void => {
+    setSelectedServer(server);
+    setConnectorPage(1);
+    setConnectorKeyword('');
+    setView('connectors');
+  };
+
+  return (
+    <div className="ea-page-stack ea-connectors-page">
+      <section className="ea-page-intro ea-page-intro-row">
+        <div>
+          <p className="ea-eyebrow">{messages.eyebrow}</p>
+          <h2>{messages.title}</h2>
+          <p>{messages.description}</p>
+        </div>
+        <div className="ea-page-actions">
+          {view === 'servers' ? (
+            <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createServer' })}>+ {messages.createServer}</button>
+          ) : (
+            <button className="ea-button is-primary" type="button" disabled={selectedServer === null} onClick={() => { if (selectedServer !== null) openDialog({ kind: 'createConnector', server: selectedServer }); }}>+ {messages.createConnector}</button>
+          )}
+        </div>
+      </section>
+
+      {notice !== null ? (
+        <div className="ea-message is-success" role="status">
+          {messages[notice]}
+          <button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button>
+        </div>
+      ) : null}
+
+      <div className="ea-tabs" role="tablist" aria-label={messages.title}>
+        {VIEWS.map((id) => (
+          <button
+            key={id}
+            id={`ea-connectors-tab-${id}`}
+            className={`ea-tab${view === id ? ' is-active' : ''}`}
+            type="button"
+            role="tab"
+            tabIndex={view === id ? 0 : -1}
+            aria-selected={view === id}
+            aria-controls={`ea-connectors-panel-${id}`}
+            onClick={() => setView(id)}
+            onKeyDown={(event) => handleTabKey(event, id)}
+          >
+            {id === 'servers' ? messages.serversTab : messages.connectorsTab}
+          </button>
+        ))}
+      </div>
+
+      {view === 'servers' ? (
+        <section
+          id="ea-connectors-panel-servers"
+          className="ea-panel ea-table-panel"
+          role="tabpanel"
+          aria-labelledby="ea-connectors-tab-servers"
+        >
+          <div className="ea-table-toolbar">
+            <label className="ea-search-field">
+              <input
+                value={serverKeyword}
+                placeholder={messages.searchServers}
+                aria-label={messages.searchServers}
+                onChange={(event) => { setServerKeyword(event.target.value); setServerPage(1); }}
+              />
+            </label>
+            <label className="ea-form-field ea-connectors-filter">
+              <span>{messages.categoryFilter}</span>
+              <select value={serverCategory} aria-label={messages.categoryFilter} onChange={(event) => { setServerCategory(event.target.value); setServerPage(1); }}>
+                <option value="">{messages.allCategories}</option>
+                {categories.map((category) => <option key={category.id} value={category.categoryCode}>{category.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <ServerTable
+            result={servers}
+            loading={serversLoading}
+            errorText={serversErrorText}
+            hasFilters={debouncedServerKeyword.length > 0 || serverCategory.length > 0}
+            locale={locale}
+            messages={messages}
+            onRetry={retryServers}
+            onPage={setServerPage}
+            onDetails={(server) => openDialog({ kind: 'detail', server })}
+            onConnectors={openServerConnectors}
+            onEdit={(server) => openDialog({ kind: 'editServer', server })}
+            onDelete={(server) => openDialog({ kind: 'deleteServer', server })}
+          />
+        </section>
+      ) : (
+        <section
+          id="ea-connectors-panel-connectors"
+          className="ea-panel ea-table-panel"
+          role="tabpanel"
+          aria-labelledby="ea-connectors-tab-connectors"
+        >
+          <div className="ea-table-toolbar">
+            <label className="ea-form-field ea-connectors-filter">
+              <span>{messages.serverSelectLabel}</span>
+              <select
+                value={selectedServer?.id ?? ''}
+                aria-label={messages.serverSelectLabel}
+                disabled={serversLoading || serverOptions.length === 0}
+                onChange={(event) => {
+                  const next = serverOptions.find((server) => server.id === event.target.value) ?? null;
+                  setSelectedServer(next);
+                  setConnectorPage(1);
+                }}
+              >
+                {serverOptions.length === 0 ? <option value="">{serversLoading ? messages.loading : messages.chooseServer}</option> : null}
+                {serverOptions.map((server) => <option key={server.id} value={server.id}>{server.name} · {server.serverKey}</option>)}
+              </select>
+            </label>
+            <label className="ea-search-field">
+              <input
+                value={connectorKeyword}
+                placeholder={messages.searchConnectors}
+                aria-label={messages.searchConnectors}
+                disabled={selectedServer === null}
+                onChange={(event) => { setConnectorKeyword(event.target.value); setConnectorPage(1); }}
+              />
+            </label>
+          </div>
+          {selectedServer === null ? (
+            <div className="ea-table-state">
+              <strong>{messages.emptyServers}</strong>
+              <p>{messages.serverSelectHint}</p>
+            </div>
+          ) : (
+            <ConnectorTable
+              result={connectors}
+              loading={connectorsLoading}
+              errorText={connectorsErrorText}
+              hasFilters={debouncedConnectorKeyword.length > 0}
+              locale={locale}
+              messages={messages}
+              onRetry={retryConnectors}
+              onPage={setConnectorPage}
+              onEdit={(connector) => openDialog({ kind: 'editConnector', server: selectedServer, connector })}
+              onDelete={(connector) => openDialog({ kind: 'deleteConnector', server: selectedServer, connector })}
+            />
+          )}
+        </section>
+      )}
+
+      {dialog?.kind === 'createServer' ? (
+        <ServerFormDialog
+          server={null}
+          categories={categories}
+          categoriesError={categoriesErrorText}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onSubmit={(values) => { void runMutation(async () => { await service.createServer(serverCreateCommandFromValues(values)); }, 'createdServer'); }}
+        />
+      ) : null}
+      {dialog?.kind === 'editServer' ? (
+        <ServerFormDialog
+          server={dialog.server}
+          categories={categories}
+          categoriesError={categoriesErrorText}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onSubmit={(values) => { void runMutation(async () => { await service.updateServer(dialog.server.serverKey, serverUpdateCommandFromValues(values)); }, 'updatedServer'); }}
+        />
+      ) : null}
+      {dialog?.kind === 'createConnector' ? (
+        <ConnectorFormDialog
+          connector={null}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onSubmit={(values) => { void runMutation(async () => { await service.upsertConnector(dialog.server.id, connectorCommandFromValues(values)); }, 'createdConnector'); }}
+        />
+      ) : null}
+      {dialog?.kind === 'editConnector' ? (
+        <ConnectorFormDialog
+          connector={dialog.connector}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onSubmit={(values) => { void runMutation(async () => { await service.upsertConnector(dialog.server.id, connectorCommandFromValues(values)); }, 'updatedConnector'); }}
+        />
+      ) : null}
+      {dialog?.kind === 'deleteServer' ? (
+        <DeleteConfirmDialog
+          title={messages.deleteServerTitle}
+          hint={messages.deleteServerHint}
+          confirmationValue={dialog.server.serverKey}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onConfirm={() => { void runMutation(async () => {
+            await service.deleteServer(dialog.server.serverKey);
+            setSelectedServer((current) => current?.id === dialog.server.id ? null : current);
+          }, 'deletedServer'); }}
+        />
+      ) : null}
+      {dialog?.kind === 'deleteConnector' ? (
+        <DeleteConfirmDialog
+          title={messages.deleteConnectorTitle}
+          hint={messages.deleteConnectorHint}
+          confirmationValue={dialog.connector.connectorKey}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onConfirm={() => { void runMutation(async () => { await service.deleteConnector(dialog.server.id, dialog.connector.connectorKey); }, 'deletedConnector'); }}
+        />
+      ) : null}
+      {dialog?.kind === 'detail' ? (
+        <ServerDetailDrawer
+          server={dialog.server}
+          service={service}
+          locale={locale}
+          messages={messages}
+          onClose={closeDialog}
+          onEdit={(server) => openDialog({ kind: 'editServer', server })}
+        />
+      ) : null}
+    </div>
+  );
+}

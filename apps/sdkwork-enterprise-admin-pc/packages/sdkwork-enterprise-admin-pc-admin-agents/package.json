@@ -19,6 +19,11 @@
       "types": "./src/pages/AgentEditorPage.tsx",
       "import": "./src/pages/AgentEditorPage.tsx",
       "default": "./src/pages/AgentEditorPage.tsx"
+    },
+    "./conversation-logs": {
+      "types": "./src/pages/ConversationLogsPage.tsx",
+      "import": "./src/pages/ConversationLogsPage.tsx",
+      "default": "./src/pages/ConversationLogsPage.tsx"
     }
   },
   "files": ["src", "specs"],

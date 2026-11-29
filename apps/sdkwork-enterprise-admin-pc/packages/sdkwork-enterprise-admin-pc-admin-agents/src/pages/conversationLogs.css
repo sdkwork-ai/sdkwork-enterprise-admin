@@ -1,0 +1,43 @@
+.ea-conversation-logs-page { padding-right: 8px; }
+.ea-conversation-logs-toolbar { align-items: flex-end; }
+.ea-conversation-logs-scope { display: flex; align-items: center; gap: 8px; }
+.ea-conversation-logs-agent-field { width: 280px; }
+.ea-conversation-logs-toolbar > .ea-search-field { min-width: min(240px, 100%); }
+.ea-conversation-logs-toolbar .ea-text-button { white-space: nowrap; }
+.ea-conversation-logs-table { min-width: 980px; }
+.ea-conversation-logs-table th { white-space: nowrap; }
+.ea-conversation-logs-table td { vertical-align: middle; }
+.ea-conversation-logs-session { display: flex; min-width: 190px; max-width: 300px; flex-direction: column; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--ea-text); text-align: left; }
+.ea-conversation-logs-session strong { font-size: 12px; font-weight: 650; }
+.ea-conversation-logs-session small { overflow: hidden; color: var(--ea-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.ea-conversation-logs-session:hover strong { color: var(--ea-accent); }
+.ea-conversation-logs-identifier { display: block; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ea-drawer.ea-conversation-logs-drawer { width: min(760px, 100%); }
+.ea-conversation-logs-section { margin-top: 24px; }
+.ea-conversation-logs-section:first-of-type { margin-top: 0; }
+.ea-conversation-logs-section > header { margin-bottom: 12px; }
+.ea-conversation-logs-section > header h3 { margin: 0; font-size: 13px; font-weight: 650; }
+.ea-conversation-logs-section > header p { margin: 5px 0 0; color: var(--ea-muted); font-size: 10px; line-height: 1.6; }
+.ea-conversation-logs-loading, .ea-conversation-logs-empty { margin: 12px 0; color: var(--ea-muted); font-size: 10px; }
+.ea-conversation-logs-records { display: grid; gap: 10px; margin: 12px 0; padding: 0; list-style: none; }
+.ea-conversation-logs-record { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--ea-line); border-radius: 10px; background: var(--ea-surface-soft); }
+.ea-conversation-logs-record header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ea-conversation-logs-record header strong { font-size: 11px; font-weight: 650; }
+.ea-conversation-logs-record header span { padding: 2px 7px; border-radius: 999px; background: var(--ea-surface); color: var(--ea-text-secondary); font-size: 9px; }
+.ea-conversation-logs-record header time { margin-left: auto; color: var(--ea-muted); font-size: 9px; white-space: nowrap; }
+.ea-conversation-logs-record p { margin: 0; color: var(--ea-text-secondary); font-size: 10px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ea-conversation-logs-record p.ea-conversation-logs-record-empty { color: var(--ea-muted); font-style: italic; }
+.ea-conversation-logs-record footer { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ea-muted); font-size: 9px; }
+.ea-conversation-logs-section .ea-pagination { padding: 8px 0 0; border-top: 0; }
+
+@media (max-width: 900px) {
+  .ea-conversation-logs-toolbar { align-items: stretch; }
+  .ea-conversation-logs-scope { width: 100%; }
+  .ea-conversation-logs-agent-field { min-width: 0; flex: 1; }
+  .ea-conversation-logs-toolbar > .ea-search-field { min-width: 100%; }
+}
+
+@media (max-width: 600px) {
+  .ea-conversation-logs-page { padding-right: 0; }
+  .ea-conversation-logs-record header time { margin-left: 0; }
+}

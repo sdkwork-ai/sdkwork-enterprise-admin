@@ -10,9 +10,15 @@
     "domain": "enterprise",
     "capability": "enterprise-admin",
     "surface": "backend-admin",
-    "languages": ["typescript","react"],
+    "languages": [
+      "typescript",
+      "react"
+    ],
     "generated": false,
-    "manifests": ["package.json", "agent.app.config.json"]
+    "manifests": [
+      "package.json",
+      "agent.app.config.json"
+    ]
   },
   "canonicalSpecs": [
     {
@@ -73,10 +79,15 @@
   ],
   "contracts": {
     "layerRole": "runtime-composition",
-    "publicExports": ["."],
+    "publicExports": [
+      "."
+    ],
     "providedPorts": [],
     "requiredPorts": [],
-    "runtimeEntrypoints": ["package.json#scripts.dev", "package.json#scripts.build"],
+    "runtimeEntrypoints": [
+      "package.json#scripts.dev",
+      "package.json#scripts.build"
+    ],
     "routeManifest": null,
     "sdkClients": [],
     "sdkDependencies": [
@@ -102,6 +113,54 @@
         "surface": "backend-api",
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/agents-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-models-backend-sdk",
+        "permissionModuleId": "models",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/models-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-skills-backend-sdk",
+        "permissionModuleId": "skills",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/skills-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-mcp-backend-sdk",
+        "permissionModuleId": "mcp",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/mcp-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-prompts-backend-sdk",
+        "permissionModuleId": "prompts",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/prompts-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-log-backend-sdk",
+        "permissionModuleId": "log",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/log-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-appstore-backend-sdk",
+        "permissionModuleId": "appstore",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/appstore-backend-sdk",
         "architecture": "pc"
       }
     ],
@@ -149,7 +208,10 @@
         "runtimeMode": "remote-sdk",
         "executablePublicExport": "@sdkwork/settings-backend-sdk",
         "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
-        "profileCoverage": ["standalone", "cloud"],
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
         "coverageEvidence": [
           "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
           "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-settings/src/services/enterpriseAdminSettingsService.ts"
@@ -164,7 +226,10 @@
         "runtimeMode": "remote-sdk",
         "executablePublicExport": "@sdkwork/iam-backend-sdk",
         "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
-        "profileCoverage": ["standalone", "cloud"],
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
         "coverageEvidence": [
           "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
           "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-iam/src/services/enterpriseAdminIamService.ts"
@@ -179,17 +244,135 @@
         "runtimeMode": "remote-sdk",
         "executablePublicExport": "@sdkwork/agents-backend-sdk",
         "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
-        "profileCoverage": ["standalone", "cloud"],
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
         "coverageEvidence": [
           "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
           "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-agents/src/services/enterpriseAdminAgentsService.ts"
         ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-models-backend-sdk",
+        "sdkFamily": "sdkwork-models-backend-sdk",
+        "apiAuthority": "sdkwork-models-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/models-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-models/src/services/enterpriseAdminModelsService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-skills-backend-sdk",
+        "sdkFamily": "sdkwork-skills-backend-sdk",
+        "apiAuthority": "sdkwork-skills-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/skills-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-skills/src/services/enterpriseAdminSkillsService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-mcp-backend-sdk",
+        "sdkFamily": "sdkwork-mcp-backend-sdk",
+        "apiAuthority": "sdkwork-mcp-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/mcp-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-connectors/src/services/enterpriseAdminConnectorsService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-prompts-backend-sdk",
+        "sdkFamily": "sdkwork-prompts-backend-sdk",
+        "apiAuthority": "sdkwork-prompts-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/prompts-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-prompts/src/services/enterpriseAdminPromptsService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-log-backend-sdk",
+        "sdkFamily": "sdkwork-log-backend-sdk",
+        "apiAuthority": "sdkwork-log-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/log-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-observability/src/services/enterpriseAdminObservabilityService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-appstore-backend-sdk",
+        "sdkFamily": "sdkwork-appstore-backend-sdk",
+        "apiAuthority": "sdkwork-appstore-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/appstore-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-appstore/src/services/enterpriseAdminClientDownloadsService.ts"
+        ]
       }
     ],
     "events": [],
-    "configKeys": ["agent.app.config.json", "etc/sdkwork.deployment.config.json"]
+    "configKeys": [
+      "agent.app.config.json",
+      "etc/sdkwork.deployment.config.json"
+    ]
   },
   "verification": {
-    "commands": ["pnpm check", "pnpm test", "pnpm build"]
+    "commands": [
+      "pnpm check",
+      "pnpm test",
+      "pnpm build"
+    ]
   }
 }

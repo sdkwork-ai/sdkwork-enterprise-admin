@@ -6,13 +6,75 @@ import {
   ENTERPRISE_ADMIN_MP_LOGIN_PAGE_PATH,
   ENTERPRISE_ADMIN_MP_ROUTES,
   MP_ORGANIZATION_LOGIN_REQUIRED_CODE,
+  createMpOverviewModel,
   resolveMpRoutePagePath,
+  type DriveFileEntry,
+  type DriveFilesPort,
   type MpLoginResult,
   type MpNavigationHost,
   type MpOrganizationChoice,
   type MpRuntimeConfig,
   type MpSessionService,
 } from "@sdkwork/enterprise-admin-mp-core";
+
+const FILES_ROUTE_ID = "app.enterprise.admin.files";
+const FILES_PAGE_SIZE = 20;
+
+interface MpOverviewRow {
+  label: string;
+  value: string;
+}
+
+interface MpFileRow {
+  id: string;
+  name: string;
+  kindText: string;
+  sizeText: string;
+  updatedText: string;
+}
+
+function formatFileSize(size: number | null): string {
+  if (size === null) return mpMessage("enterprise.admin.mp.files.unknownSize");
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(size / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+function formatUpdatedAt(updatedAt: string): string {
+  const date = new Date(updatedAt);
+  return Number.isNaN(date.getTime()) ? updatedAt : date.toISOString().slice(0, 10);
+}
+
+function mapFileRows(entries: readonly DriveFileEntry[]): MpFileRow[] {
+  return entries.map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    kindText: entry.kind === "folder"
+      ? mpMessage("enterprise.admin.mp.files.kindFolder")
+      : mpMessage("enterprise.admin.mp.files.kindFile"),
+    sizeText: formatFileSize(entry.size),
+    updatedText: formatUpdatedAt(entry.updatedAt),
+  }));
+}
+
+function appendFileRows(current: readonly MpFileRow[], entries: readonly DriveFileEntry[]): MpFileRow[] {
+  const known = new Set(current.map((row) => row.id));
+  return [...current, ...mapFileRows(entries).filter((row) => !known.has(row.id))];
+}
+
+function buildOverviewRows(runtime: MpShellRuntime): MpOverviewRow[] {
+  const model = createMpOverviewModel(runtime.config, runtime.sessionService.getContext());
+  const unavailable = mpMessage("enterprise.admin.mp.overview.unavailable");
+  return [
+    { label: mpMessage("enterprise.admin.mp.overview.member"), value: model.userId || unavailable },
+    { label: mpMessage("enterprise.admin.mp.overview.organization"), value: model.organizationId || unavailable },
+    { label: mpMessage("enterprise.admin.mp.overview.tenant"), value: model.tenantId || unavailable },
+    { label: mpMessage("enterprise.admin.mp.overview.session"), value: model.sessionId || unavailable },
+    { label: mpMessage("enterprise.admin.mp.overview.profile"), value: model.profileId || unavailable },
+    { label: mpMessage("enterprise.admin.mp.overview.environment"), value: model.environment || unavailable },
+  ];
+}
 interface MpPageData {
   account: string;
   accountPlaceholder: string;
@@ -25,12 +87,22 @@ interface MpPageData {
   continueOrganizationText: string;
   environment: string;
   errorText: string;
+  files: MpFileRow[];
+  filesEmptyText: string;
+  filesError: string;
+  filesLoading: boolean;
+  filesLoadingText: string;
+  filesLoadMoreText: string;
+  filesNextPageToken: string;
+  filesRetryText: string;
+  filesTitleText: string;
   nodeId: string;
   organizationDescription: string;
   organizationEmptyText: string;
   organizationSelectionRequired: boolean;
   organizationTitle: string;
   organizations: MpOrganizationChoice[];
+  overviewRows: MpOverviewRow[];
   password: string;
   passwordPlaceholder: string;
   profileId: string;
@@ -50,6 +122,7 @@ export interface MpPageInstance {
 export interface MpShellRuntime {
   readonly config: MpRuntimeConfig;
   readonly drive: DriveCapability;
+  readonly driveFiles: DriveFilesPort;
   readonly navigation: MpNavigationHost;
   readonly sessionService: MpSessionService;
 }
@@ -116,9 +189,36 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         componentEmptyText: mpMessage("enterprise.admin.mp.components.empty"),
         components: pickerState.visible.map((option) => option.label),
         environment: runtime.config.environment,
+        overviewRows: buildOverviewRows(runtime),
         profileId: runtime.config.profileId,
         title: mpMessage(resolvedRoute.titleKey),
       });
+    }
+
+    async function loadFiles(page: MpPageInstance, append: boolean): Promise<void> {
+      if (page.data.filesLoading) return;
+      const pageToken = append ? page.data.filesNextPageToken : "";
+      if (append && !pageToken) return;
+      page.setData({ filesError: "", filesLoading: true });
+      try {
+        const result = await runtime.driveFiles.list({
+          pageSize: FILES_PAGE_SIZE,
+          ...(pageToken ? { pageToken } : {}),
+        });
+        page.setData({
+          files: append ? appendFileRows(page.data.files, result.items) : mapFileRows(result.items),
+          filesLoading: false,
+          filesNextPageToken: result.nextPageToken ?? "",
+        });
+      } catch {
+        page.setData({
+          filesError: mpMessage("enterprise.admin.mp.files.loadFailed"),
+          filesLoading: false,
+          ...(append
+            ? {}
+            : { files: [], filesNextPageToken: "" }),
+        });
+      }
     }
 
     async function chooseAndUploadImage(page: MpPageInstance, runtime: MpShellRuntime): Promise<void> {
@@ -131,6 +231,9 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
           uploadStatus: "completed",
           uploadText: mpMessage("enterprise.admin.mp.files.completed"),
         });
+        if (resolvedRoute.id === FILES_ROUTE_ID) {
+          await loadFiles(page, false);
+        }
       } catch {
         page.setData({
           errorText: mpMessage("enterprise.admin.mp.files.failed"),
@@ -155,12 +258,22 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         continueOrganizationText: mpMessage("enterprise.admin.mp.login.continueOrganization"),
         environment: runtime.config.environment,
         errorText: "",
+        files: [],
+        filesEmptyText: mpMessage("enterprise.admin.mp.files.empty"),
+        filesError: "",
+        filesLoading: false,
+        filesLoadingText: mpMessage("enterprise.admin.mp.files.loading"),
+        filesLoadMoreText: mpMessage("enterprise.admin.mp.files.loadMore"),
+        filesNextPageToken: "",
+        filesRetryText: mpMessage("enterprise.admin.mp.files.retry"),
+        filesTitleText: mpMessage("enterprise.admin.mp.files.listTitle"),
         nodeId: "",
         organizationDescription: mpMessage("enterprise.admin.mp.login.organizationDescription"),
         organizationEmptyText: mpMessage("enterprise.admin.mp.login.organizationEmpty"),
         organizationSelectionRequired: false,
         organizationTitle: mpMessage("enterprise.admin.mp.login.organizationTitle"),
         organizations: [],
+        overviewRows: buildOverviewRows(runtime),
         password: "",
         passwordPlaceholder: mpMessage("enterprise.admin.mp.login.password"),
         profileId: runtime.config.profileId,
@@ -178,6 +291,10 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         render(this);
         if (resolvedRoute.auth === "required" && !runtime.sessionService.isAuthenticated()) {
           runtime.navigation.reLaunch(ENTERPRISE_ADMIN_MP_LOGIN_PAGE_PATH);
+          return;
+        }
+        if (resolvedRoute.id === FILES_ROUTE_ID && runtime.sessionService.isAuthenticated()) {
+          void loadFiles(this, false);
         }
       },
       onComponentQuery(this: MpPageInstance, event: { detail: { value: string } }) {
@@ -281,6 +398,12 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
       },
       onChooseImage(this: MpPageInstance) {
         return chooseAndUploadImage(this, runtime);
+      },
+      onLoadFiles(this: MpPageInstance) {
+        return loadFiles(this, false);
+      },
+      onLoadMoreFiles(this: MpPageInstance) {
+        return loadFiles(this, true);
       },
       async onRetry(this: MpPageInstance) {
         await chooseAndUploadImage(this, runtime);

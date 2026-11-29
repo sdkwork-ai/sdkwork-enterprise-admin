@@ -2,6 +2,18 @@
   <view class="brand">{{title}}</view>
   <view wx:if="{{errorText}}" class="error">{{errorText}}</view>
   <view class="card">
+    <view class="label">{{filesTitleText}}</view>
+    <view wx:if="{{filesError}}" class="error" role="alert">{{filesError}}</view>
+    <button wx:if="{{filesError}}" class="secondary" bindtap="onLoadFiles">{{filesRetryText}}</button>
+    <view wx:if="{{filesLoading && files.length === 0}}" class="value" role="status">{{filesLoadingText}}</view>
+    <view wx:if="{{!filesLoading && files.length === 0 && !filesError}}" class="value" role="status">{{filesEmptyText}}</view>
+    <view wx:for="{{files}}" wx:key="id" class="file-row">
+      <view class="file-row-name">{{item.name}}</view>
+      <view class="file-row-meta">{{item.kindText}} · {{item.sizeText}} · {{item.updatedText}}</view>
+    </view>
+    <button wx:if="{{filesNextPageToken && !filesError}}" class="secondary" loading="{{filesLoading}}" bindtap="onLoadMoreFiles">{{filesLoadMoreText}}</button>
+  </view>
+  <view class="card">
     <view class="label">Drive upload</view>
     <view class="value">{{uploadText}}</view>
     <button class="primary" loading="{{busy}}" bindtap="onChooseImage">Choose image</button>

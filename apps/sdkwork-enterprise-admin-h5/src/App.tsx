@@ -14,6 +14,7 @@ export function EnterpriseAdminH5App({ runtime }: { readonly runtime: Enterprise
     >
       <EnterpriseAdminShell
         config={runtime.config}
+        filesPort={runtime.filesPort}
         sessionService={runtime.sessionService}
         uploadPort={runtime.uploadPort}
       />

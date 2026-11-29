@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-overview",
+    "displayName": "SDKWork Enterprise Admin PC admin overview",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-overview",
+    "domain": "enterprise",
+    "capability": "admin-overview",
+    "surface": "backend-admin",
+    "languages": ["typescript"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and local spec inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "BACKEND_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md",
+      "purpose": "Backend-admin package and generated SDK integration rules."
+    },
+    {
+      "file": "APP_PC_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md",
+      "purpose": "PC package placement and composition rules."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Injected service-port SDK consumption rules."
+    },
+    {
+      "file": "APP_COMPOSITION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_COMPOSITION_SPEC.md",
+      "purpose": "Cross-domain page composition boundaries."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript package rules."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK consumption rules."
+    },
+    {
+      "file": "API_SPEC.md",
+      "path": "../../../../../sdkwork-specs/API_SPEC.md",
+      "purpose": "Owning-module API contract rules."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Package verification rules."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./page"],
+    "providedPorts": [
+      { "name": "enterprise-admin-overview-service", "export": "." },
+      { "name": "enterprise-admin-overview-page", "export": "./page" }
+    ],
+    "requiredPorts": [
+      {
+        "name": "iam-backend-sdk",
+        "export": "@sdkwork/iam-backend-sdk",
+        "provider": "@sdkwork/iam-backend-sdk"
+      },
+      {
+        "name": "agents-backend-sdk",
+        "export": "@sdkwork/agents-backend-sdk",
+        "provider": "@sdkwork/agents-backend-sdk"
+      },
+      {
+        "name": "enterprise-admin-pc-core",
+        "export": "@sdkwork/enterprise-admin-pc-core",
+        "provider": "@sdkwork/enterprise-admin-pc-core"
+      }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-iam-backend-sdk",
+        "permissionModuleId": "iam",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/iam-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-agents-backend-sdk",
+        "permissionModuleId": "agents",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/agents-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "sdkwork-iam and sdkwork-agents backend implementations and their generated SDKs remain authoritative. This package owns only cross-domain overview projection and composition layout.",
+    "dependencyPolicy": "Inject both backend SDK clients at the composition boundary. The page consumes only the injected overview service; the service calls IAM organizations, organization membership roster, enterprise seats, enterprise orders, and audit events plus agents list through structural Pick ports. Optional context (tenant, application, enterprise order) selects which optional metrics are loaded; a missing or failing optional dependency yields an omitted metric and a limitation code, never a fabricated value.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, mock services, local business persistence, app-surface SDK imports, or generated transport imports are allowed."
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-overview typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-overview test",
+      "pnpm exec vitest run packages/sdkwork-enterprise-admin-pc-admin-overview/tests/overviewPage.ui.test.tsx"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-11-28" }
+}

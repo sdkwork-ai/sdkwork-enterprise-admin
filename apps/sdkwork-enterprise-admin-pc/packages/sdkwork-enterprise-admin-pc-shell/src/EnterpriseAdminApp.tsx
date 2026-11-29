@@ -5,6 +5,7 @@ import {
   parseConsoleRoute,
   type ConsolePageId,
   type ConsolePort,
+  type ConsoleRoute,
   type OrganizationPort,
   type DriveUploadPort,
   type EnterpriseAdminRuntimeStatus,
@@ -18,6 +19,15 @@ import { PageLoading } from './components/PageLoading.js';
 import { consolePageRegistry } from './pageRegistry.js';
 import './styles.css';
 
+export interface ConsolePageRenderContext {
+  readonly locale: ConsoleLocale;
+  readonly route: ConsoleRoute;
+  readonly onNavigate: (pageId: ConsolePageId) => void;
+  readonly onOpenAgent: (agentId: string) => void;
+}
+
+export type ConsolePageRenderer = (context: ConsolePageRenderContext) => ReactNode;
+
 export interface EnterpriseAdminAppProps {
   readonly runtime: EnterpriseAdminRuntimeStatus;
   readonly uploadPort: DriveUploadPort | null;
@@ -25,10 +35,11 @@ export interface EnterpriseAdminAppProps {
   readonly account: EnterpriseAdminAccount;
   readonly consolePort: ConsolePort;
   readonly organizationPort: OrganizationPort;
-  readonly rolesPage?: (locale: ConsoleLocale) => ReactNode;
-  readonly seatsPage?: (locale: ConsoleLocale) => ReactNode;
-  readonly agentsPage?: (locale: ConsoleLocale, onOpenEditor: (agentId: string) => void) => ReactNode;
-  readonly agentEditorPage?: (agentId: string, locale: ConsoleLocale, onBack: () => void) => ReactNode;
+  /**
+   * Injected renderers for pages whose business logic lives in a client admin
+   * package. Unmapped pages fall back to the generic console page registry.
+   */
+  readonly pageRenderers?: Partial<Record<ConsolePageId, ConsolePageRenderer>>;
 }
 
 function getCurrentConsolePath(): string {
@@ -46,9 +57,9 @@ export function EnterpriseAdminApp(props: EnterpriseAdminAppProps) {
   );
 }
 
-function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, consolePort, organizationPort, rolesPage, seatsPage, agentsPage, agentEditorPage }: EnterpriseAdminAppProps) {
+function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, consolePort, organizationPort, pageRenderers }: EnterpriseAdminAppProps) {
   const { locale } = useConsoleLocale();
-  const [route, setRoute] = useState(() => parseConsoleRoute(getCurrentConsolePath()));
+  const [route, setRoute] = useState<ConsoleRoute>(() => parseConsoleRoute(getCurrentConsolePath()));
   const activePage = route.pageId;
   const backendApiConfigured = runtime.components.some(
     (component) => component.id === 'iam-backend' && component.availability === 'ready',
@@ -69,11 +80,13 @@ function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, con
   };
 
   const navigateToPage = (pageId: ConsolePageId): void => navigate(createConsolePath(pageId));
+  const openAgent = (agentId: string): void => navigate(createAgentEditorPath(agentId));
 
   const ActivePage = consolePageRegistry[activePage];
-  const agentContent = route.agentId !== undefined && agentEditorPage !== undefined
-    ? agentEditorPage(route.agentId, locale, () => navigate(createConsolePath('agents')))
-    : agentsPage?.(locale, (agentId) => navigate(createAgentEditorPath(agentId)));
+  const renderer = pageRenderers?.[activePage];
+  const pageContent = renderer === undefined
+    ? <ActivePage pageId={activePage} port={consolePort} organizationPort={organizationPort} runtime={runtime} onNavigate={navigateToPage} />
+    : renderer({ locale, route, onNavigate: navigateToPage, onOpenAgent: openAgent });
 
   return (
     <EnterpriseAdminShell
@@ -84,13 +97,7 @@ function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, con
       account={account}
     >
       <Suspense fallback={<PageLoading />}>
-        {activePage === 'agents' && agentContent !== undefined
-          ? agentContent
-          : activePage === 'roles' && rolesPage !== undefined
-            ? rolesPage(locale)
-            : activePage === 'seats' && seatsPage !== undefined
-              ? seatsPage(locale)
-              : <ActivePage pageId={activePage} port={consolePort} organizationPort={organizationPort} onNavigate={navigateToPage} />}
+        {pageContent}
       </Suspense>
     </EnterpriseAdminShell>
   );

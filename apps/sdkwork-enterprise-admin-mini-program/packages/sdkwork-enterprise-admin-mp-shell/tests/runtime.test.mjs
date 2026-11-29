@@ -19,6 +19,25 @@ const CHALLENGE_RESULT = {
   status: "organization-selection-required",
   organizations: ORGANIZATION_CHOICES,
 };
+const FILE_REPORT = {
+  id: "node-1",
+  name: "report.txt",
+  kind: "file",
+  mimeType: "text/plain",
+  size: 2048,
+  updatedAt: "2026-11-02T03:04:05.000Z",
+  parentId: null,
+};
+const FILE_CONTRACT = {
+  id: "node-2",
+  name: "Contracts",
+  kind: "folder",
+  mimeType: null,
+  size: null,
+  updatedAt: "2026-11-03T00:00:00.000Z",
+  parentId: null,
+};
+const DEFAULT_FILES_PAGE = { items: [FILE_REPORT], nextPageToken: "cursor-2" };
 
 function createPage(definition) {
   const page = {
@@ -36,12 +55,14 @@ function createRuntime(overrides = {}) {
   const continuations = [];
   const cancellations = [];
   const uploads = [];
+  const fileListCalls = [];
   let authenticated = true;
   return {
     navigation,
     continuations,
     cancellations,
     uploads,
+    fileListCalls,
     runtime: {
       config: { environment: "development", profileId: "standalone.development" },
       drive: {
@@ -50,11 +71,18 @@ function createRuntime(overrides = {}) {
           return { nodeId: "node-1", uploadItemId: "item-1", uploadSessionId: "session-1" };
         },
       },
+      driveFiles: {
+        async list(query) {
+          fileListCalls.push(query);
+          return overrides.listFiles ? overrides.listFiles(query) : DEFAULT_FILES_PAGE;
+        },
+      },
       navigation: {
         navigateTo(path) { navigation.push(["navigateTo", path]); },
         reLaunch(path) { navigation.push(["reLaunch", path]); },
       },
       sessionService: {
+        getContext() { return overrides.context; },
         isAuthenticated() { return authenticated; },
         cancelLogin() { cancellations.push("cancel"); },
         async login() {
@@ -124,6 +152,91 @@ test("files page retries the Drive workflow instead of only clearing its error",
   assert.equal(page.data.errorText, "");
   assert.equal(page.data.nodeId, "node-1");
   assert.equal(page.data.busy, false);
+});
+
+test("files page loads real Drive rows from the injected files port", async () => {
+  const harness = createRuntime();
+  const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.files"));
+
+  await page.onLoadFiles();
+
+  assert.deepEqual(harness.fileListCalls, [{ pageSize: 20 }]);
+  assert.equal(page.data.filesLoading, false);
+  assert.equal(page.data.filesError, "");
+  assert.equal(page.data.files.length, 1);
+  assert.equal(page.data.files[0].id, "node-1");
+  assert.equal(page.data.files[0].name, "report.txt");
+  assert.equal(page.data.files[0].kindText, "File");
+  assert.equal(page.data.files[0].sizeText, "2.0 KB");
+  assert.equal(page.data.files[0].updatedText, "2026-11-02");
+  assert.equal(page.data.filesNextPageToken, "cursor-2");
+  assert.match(page.data.filesEmptyText, /No files/u);
+  assert.match(page.data.filesLoadMoreText, /Load more/u);
+});
+
+test("files page loads more with the next page token and appends rows", async () => {
+  const harness = createRuntime({
+    listFiles: (query) => query.pageToken === undefined
+      ? { items: [FILE_REPORT], nextPageToken: "cursor-2" }
+      : { items: [FILE_CONTRACT], nextPageToken: undefined },
+  });
+  const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.files"));
+
+  await page.onLoadFiles();
+  await page.onLoadMoreFiles();
+
+  assert.deepEqual(harness.fileListCalls, [
+    { pageSize: 20 },
+    { pageSize: 20, pageToken: "cursor-2" },
+  ]);
+  assert.equal(page.data.files.length, 2);
+  assert.equal(page.data.files[1].name, "Contracts");
+  assert.equal(page.data.files[1].kindText, "Folder");
+  assert.equal(page.data.files[1].sizeText, "Unknown size");
+  assert.equal(page.data.filesNextPageToken, "");
+  assert.equal(page.data.filesLoading, false);
+
+  await page.onLoadMoreFiles();
+  assert.equal(harness.fileListCalls.length, 2);
+});
+
+test("files page fails closed with a localized retryable error", async () => {
+  let attempts = 0;
+  const harness = createRuntime({
+    listFiles: () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("offline provider detail");
+      return { items: [FILE_REPORT], nextPageToken: undefined };
+    },
+  });
+  const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.files"));
+
+  await page.onLoadFiles();
+
+  assert.equal(page.data.filesLoading, false);
+  assert.deepEqual(page.data.files, []);
+  assert.equal(page.data.filesNextPageToken, "");
+  assert.match(page.data.filesError, /Drive files could not be loaded/u);
+  assert.doesNotMatch(page.data.filesError, /provider detail/u);
+
+  await page.onLoadFiles();
+
+  assert.equal(page.data.filesError, "");
+  assert.equal(page.data.files.length, 1);
+  assert.equal(attempts, 2);
+});
+
+test("successful Drive upload refreshes the injected files list", async () => {
+  const harness = createRuntime();
+  const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.files"));
+
+  await page.onChooseImage();
+
+  assert.deepEqual(harness.uploads, ["image"]);
+  assert.equal(harness.fileListCalls.length, 1);
+  assert.equal(harness.fileListCalls[0].pageSize, 20);
+  assert.equal(page.data.uploadStatus, "completed");
+  assert.equal(page.data.files.length, 1);
 });
 
 test("components page presents an explicit empty filter result", () => {
@@ -291,4 +404,30 @@ test("sign-out clears authenticated UI state and navigates even when remote logo
   assert.equal(page.data.busy, false);
   assert.match(page.data.errorText, /Sign out failed/u);
   assert.deepEqual(harness.navigation, [["reLaunch", "pages/login/index"]]);
+});
+
+test("overview page projects the authenticated session context into real overview rows", () => {
+  const harness = createRuntime({
+    context: {
+      appId: "sdkwork-enterprise-admin",
+      authLevel: "password",
+      dataScope: ["organization"],
+      deploymentMode: "saas",
+      environment: "test",
+      loginScope: "ORGANIZATION",
+      organizationId: "org-42",
+      permissionScope: ["iam:self"],
+      sessionId: "session-7",
+      tenantId: "100001",
+      userId: "user-9",
+    },
+  });
+  const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.overview"));
+  const valueOf = (label) => page.data.overviewRows.find((row) => row.label === label)?.value;
+  assert.equal(valueOf("Tenant"), "100001");
+  assert.equal(valueOf("Organization"), "org-42");
+  assert.equal(valueOf("Member"), "user-9");
+  assert.equal(valueOf("Session"), "session-7");
+  assert.equal(valueOf("Profile"), "standalone.development");
+  assert.equal(valueOf("Environment"), "development");
 });

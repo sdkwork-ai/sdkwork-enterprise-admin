@@ -34,4 +34,4 @@ File storage, upload sessions, media resources, avatars, attachments, and downlo
 - Keep credentials in the global token manager / host adapter, never in component config.
 - Change component settings through `apps/sdkwork-enterprise-admin-pc/config/components/drive.json`, not by editing generated code.
 
-See `../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md`.
+See `../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md`.

@@ -20,6 +20,8 @@ const apiEnvironment = {
   backendApiBaseUrl: null,
 };
 
+const BACKEND_CLIENT_COUNT = 9;
+
 describe('enterprise admin real SDK client construction', () => {
   it('constructs and attaches only the Drive client for an app-API-only runtime', async () => {
     vi.mocked(readAppRuntimeEnvironment).mockReturnValue(apiEnvironment);
@@ -31,11 +33,17 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.settingsClient).toBeNull();
     expect(clients.iamBackendClient).toBeNull();
     expect(clients.agentsBackendClient).toBeNull();
+    expect(clients.modelsBackendClient).toBeNull();
+    expect(clients.skillsBackendClient).toBeNull();
+    expect(clients.mcpBackendClient).toBeNull();
+    expect(clients.promptsBackendClient).toBeNull();
+    expect(clients.appstoreBackendClient).toBeNull();
+    expect(clients.logBackendClient).toBeNull();
     expect(runtime.attachSdkClient).toHaveBeenCalledTimes(1);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.driveClient);
   });
 
-  it('constructs and attaches all backend clients for a backend-API-only runtime', async () => {
+  it('constructs and attaches every owning-module backend client for a backend-API-only runtime', async () => {
     vi.mocked(readAppRuntimeEnvironment).mockReturnValue({
       ...apiEnvironment,
       apiBaseUrl: null,
@@ -48,10 +56,16 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.settingsClient).not.toBeNull();
     expect(clients.iamBackendClient).not.toBeNull();
     expect(clients.agentsBackendClient).not.toBeNull();
-    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(3);
-    expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.settingsClient);
+    expect(clients.modelsBackendClient).not.toBeNull();
+    expect(clients.skillsBackendClient).not.toBeNull();
+    expect(clients.mcpBackendClient).not.toBeNull();
+    expect(clients.promptsBackendClient).not.toBeNull();
+    expect(clients.appstoreBackendClient).not.toBeNull();
+    expect(clients.logBackendClient).not.toBeNull();
+    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.iamBackendClient);
-    expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.agentsBackendClient);
+    expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.modelsBackendClient);
+    expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.logBackendClient);
   });
 
   it('constructs all clients when both API surfaces are configured', async () => {
@@ -66,7 +80,8 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.settingsClient).not.toBeNull();
     expect(clients.iamBackendClient).not.toBeNull();
     expect(clients.agentsBackendClient).not.toBeNull();
-    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(4);
+    expect(clients.modelsBackendClient).not.toBeNull();
+    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT + 1);
   });
 
   it('constructs no SDK clients when neither API surface is configured', async () => {
@@ -81,6 +96,12 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.settingsClient).toBeNull();
     expect(clients.iamBackendClient).toBeNull();
     expect(clients.agentsBackendClient).toBeNull();
+    expect(clients.modelsBackendClient).toBeNull();
+    expect(clients.skillsBackendClient).toBeNull();
+    expect(clients.mcpBackendClient).toBeNull();
+    expect(clients.promptsBackendClient).toBeNull();
+    expect(clients.appstoreBackendClient).toBeNull();
+    expect(clients.logBackendClient).toBeNull();
     expect(runtime.attachSdkClient).not.toHaveBeenCalled();
   });
 });

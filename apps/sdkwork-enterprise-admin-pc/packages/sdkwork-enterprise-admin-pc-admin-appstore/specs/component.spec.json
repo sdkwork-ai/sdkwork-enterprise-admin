@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-appstore",
+    "displayName": "SDKWork Enterprise Admin PC admin Appstore",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-appstore",
+    "domain": "enterprise",
+    "capability": "admin-appstore",
+    "surface": "backend-admin",
+    "languages": ["typescript"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and local spec inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "BACKEND_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md",
+      "purpose": "Backend-admin package and generated SDK integration rules."
+    },
+    {
+      "file": "APP_PC_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md",
+      "purpose": "PC package placement and composition rules."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript package rules."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK consumption rules."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Injected service port and generated SDK consumer rules."
+    },
+    {
+      "file": "API_SPEC.md",
+      "path": "../../../../../sdkwork-specs/API_SPEC.md",
+      "purpose": "Backend API contract rules."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Package verification rules."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./page"],
+    "providedPorts": [
+      { "name": "enterprise-admin-client-downloads-service", "export": "." },
+      { "name": "enterprise-admin-client-downloads-page", "export": "./page" }
+    ],
+    "requiredPorts": [
+      {
+        "name": "appstore-backend-sdk",
+        "export": "@sdkwork/appstore-backend-sdk",
+        "provider": "@sdkwork/appstore-backend-sdk"
+      },
+      {
+        "name": "enterprise-admin-pc-core",
+        "export": "@sdkwork/enterprise-admin-pc-core",
+        "provider": "@sdkwork/enterprise-admin-pc-core"
+      }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-appstore-backend-sdk",
+        "permissionModuleId": "appstore",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/appstore-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "The sdkwork-appstore backend API authority and generated @sdkwork/appstore-backend-sdk remain authoritative.",
+    "dependencyPolicy": "Inject the Appstore backend SDK at the composition boundary; this package owns console projection of market release projections and channel directory reads. No other SDK family is imported.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Market release and channel lists must keep the generated cursor pagination and server-side filters.",
+    "knownReadGap": "The Appstore backend admin API publishes no client release/artifact read operation and no download URL resolution. appstore.releases.retrieve, appstore.listings.releases.list, appstore.releases.artifacts.create and appstore.downloadGrants.* exist only in the Appstore app API. The page renders the real market release projections and an explicit localized unavailable state instead of fabricated downloads."
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-appstore typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-appstore test"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-11-28" }
+}

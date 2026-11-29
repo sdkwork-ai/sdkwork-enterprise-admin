@@ -16,6 +16,12 @@ describe('enterprise admin runtime availability', () => {
       iamBackendClient: null,
       messagingClient: null,
       agentsBackendClient: null,
+      modelsBackendClient: null,
+      skillsBackendClient: null,
+      mcpBackendClient: null,
+      promptsBackendClient: null,
+      appstoreBackendClient: null,
+      logBackendClient: null,
     }, runtime, 'org-1');
 
     await expect(composition.consolePort.list({

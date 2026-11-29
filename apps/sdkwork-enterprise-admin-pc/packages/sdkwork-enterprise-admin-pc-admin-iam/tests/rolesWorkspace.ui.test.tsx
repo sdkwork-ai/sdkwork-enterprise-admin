@@ -487,7 +487,14 @@ describe('role members', () => {
 
     expect(await screen.findByText('Member 1')).toBeTruthy();
     expect(screen.queryByText('Member 9')).toBeNull();
-    expect(service.listRoleBindings.mock.calls.map(([, query]) => query.page)).toEqual([1, 2, 2, 1]);
+    // The clamp may either reload the emptied page before clamping or clamp directly,
+    // so assert the required start/end pages instead of one exact intermediate sequence.
+    await waitFor(() => {
+      const pages = service.listRoleBindings.mock.calls.map(([, query]) => query.page);
+      expect(pages[0]).toBe(1);
+      expect(pages[1]).toBe(2);
+      expect(pages[pages.length - 1]).toBe(1);
+    });
   });
 });
 

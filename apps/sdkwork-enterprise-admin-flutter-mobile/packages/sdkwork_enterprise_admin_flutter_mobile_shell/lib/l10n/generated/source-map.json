@@ -27,7 +27,7 @@
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/overview/overview.json",
-      "sha256": "8b92f52625634205dc4da69757466627488257f867198f2e7fdd2343bf89c957"
+      "sha256": "7d00209e3b6112f69a76f2207c6ffb73e82513a9094fe38fa05461c2544a9423"
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/states/states.json",
@@ -55,7 +55,7 @@
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/overview/overview.json",
-      "sha256": "38c4c8d615212633315a73851e8525580680835a14f51f2b682d2de993b2b8f5"
+      "sha256": "37ea18e113cc78c9ed1aa71849762529d9f3f3906c0dc66d8b7d50988e498ca7"
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/states/states.json",

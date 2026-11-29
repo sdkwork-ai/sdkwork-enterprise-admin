@@ -1,6 +1,7 @@
 // Runtime configuration, composition registries, and canonical route contributions.
 export 'composition/index.dart';
 export 'src/config/runtime_config.dart';
+export 'src/overview/session_overview.dart';
 export 'src/routes/component_registry.dart';
 export 'src/platform/file_picker_port.dart';
 export 'src/routes/route_contribution.dart';

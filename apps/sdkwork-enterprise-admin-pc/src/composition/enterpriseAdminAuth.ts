@@ -4,6 +4,12 @@ import {
 } from '@sdkwork/auth-runtime-pc-react';
 import type { SdkworkBackendClient as SettingsBackendClient } from '@sdkwork/settings-backend-sdk';
 import type { SdkworkBackendClient as AgentsBackendClient } from '@sdkwork/agents-backend-sdk';
+import type { SdkworkBackendClient as ModelsBackendClient } from '@sdkwork/models-backend-sdk';
+import type { SdkworkSkillsBackendClient as SkillsBackendClient } from '@sdkwork/skills-backend-sdk';
+import type { SdkworkMcpBackendClient as McpBackendClient } from '@sdkwork/mcp-backend-sdk';
+import type { SdkworkPromptsBackendClient as PromptsBackendClient } from '@sdkwork/prompts-backend-sdk';
+import type { SdkworkAppstoreBackendClient as AppstoreBackendClient } from '@sdkwork/appstore-backend-sdk';
+import type { SdkworkBackendClient as LogBackendClient } from '@sdkwork/log-backend-sdk';
 import { createSdkworkIamRuntimeAuthController, type SdkworkAuthController } from '@sdkwork/auth-pc-react';
 import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
 import type { SdkworkBackendClient as IamBackendClient } from '@sdkwork/iam-backend-sdk';
@@ -26,6 +32,12 @@ export interface EnterpriseAdminAuthClients {
   readonly iamBackendClient: IamBackendClient | null;
   readonly messagingClient: MessagingAppClient | null;
   readonly agentsBackendClient: AgentsBackendClient | null;
+  readonly modelsBackendClient: ModelsBackendClient | null;
+  readonly skillsBackendClient: SkillsBackendClient | null;
+  readonly mcpBackendClient: McpBackendClient | null;
+  readonly promptsBackendClient: PromptsBackendClient | null;
+  readonly appstoreBackendClient: AppstoreBackendClient | null;
+  readonly logBackendClient: LogBackendClient | null;
 }
 
 export interface EnterpriseAdminAuthComposition {
@@ -74,6 +86,48 @@ export function createEnterpriseAdminAuthComposition(): EnterpriseAdminAuthCompo
           available: backendApiBaseUrl !== null,
           configuredDetail: messages.agentsBackendConfigured,
           unconfiguredDetail: messages.agentsBackendUnconfigured,
+        }),
+        createRuntimeComponentStatus({
+          id: 'models-backend',
+          label: 'Models Backend',
+          available: backendApiBaseUrl !== null,
+          configuredDetail: messages.modelsBackendConfigured,
+          unconfiguredDetail: messages.modelsBackendUnconfigured,
+        }),
+        createRuntimeComponentStatus({
+          id: 'skills-backend',
+          label: 'Skills Backend',
+          available: backendApiBaseUrl !== null,
+          configuredDetail: messages.skillsBackendConfigured,
+          unconfiguredDetail: messages.skillsBackendUnconfigured,
+        }),
+        createRuntimeComponentStatus({
+          id: 'mcp-backend',
+          label: 'MCP Backend',
+          available: backendApiBaseUrl !== null,
+          configuredDetail: messages.mcpBackendConfigured,
+          unconfiguredDetail: messages.mcpBackendUnconfigured,
+        }),
+        createRuntimeComponentStatus({
+          id: 'prompts-backend',
+          label: 'Prompts Backend',
+          available: backendApiBaseUrl !== null,
+          configuredDetail: messages.promptsBackendConfigured,
+          unconfiguredDetail: messages.promptsBackendUnconfigured,
+        }),
+        createRuntimeComponentStatus({
+          id: 'appstore-backend',
+          label: 'App Store Backend',
+          available: backendApiBaseUrl !== null,
+          configuredDetail: messages.appstoreBackendConfigured,
+          unconfiguredDetail: messages.appstoreBackendUnconfigured,
+        }),
+        createRuntimeComponentStatus({
+          id: 'log-backend',
+          label: 'Request Log Backend',
+          available: backendApiBaseUrl !== null,
+          configuredDetail: messages.logBackendConfigured,
+          unconfiguredDetail: messages.logBackendUnconfigured,
         }),
         createRuntimeComponentStatus({
           id: 'messaging',

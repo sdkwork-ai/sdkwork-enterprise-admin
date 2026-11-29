@@ -28,11 +28,13 @@
   ],
   "contracts": {
     "layerRole": "frontend-feature",
-    "publicExports": [".", "./agents", "./editor"],
+    "publicExports": [".", "./agents", "./editor", "./conversation-logs"],
     "providedPorts": [
       { "name": "enterprise-admin-agents-service", "export": "." },
       { "name": "enterprise-admin-agents-page", "export": "./agents" },
-      { "name": "enterprise-admin-agent-editor-page", "export": "./editor" }
+      { "name": "enterprise-admin-agent-editor-page", "export": "./editor" },
+      { "name": "enterprise-admin-agents-session-service", "export": "." },
+      { "name": "enterprise-admin-conversation-logs-page", "export": "./conversation-logs" }
     ],
     "requiredPorts": [
       { "name": "agents-backend-sdk", "export": "@sdkwork/agents-backend-sdk", "provider": "@sdkwork/agents-backend-sdk" },
@@ -56,7 +58,7 @@
   },
   "integration": {
     "authority": "sdkwork-agents backend API and generated SDK remain authoritative.",
-    "dependencyPolicy": "Inject the Agents backend SDK at the composition boundary; this package owns typed managed-agent projection and administration UI.",
+    "dependencyPolicy": "Inject the Agents backend SDK at the composition boundary; this package owns typed managed-agent and conversation-log projection plus administration UI.",
     "sdkPolicy": "No fetch, raw HTTP client, credential headers, generated transport imports, or app-surface SDK imports are allowed."
   },
   "verification": {

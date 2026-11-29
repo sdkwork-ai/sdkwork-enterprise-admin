@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-prompts",
+    "displayName": "SDKWork Enterprise Admin PC admin prompts",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-prompts",
+    "domain": "enterprise",
+    "capability": "admin-prompts",
+    "surface": "backend-admin",
+    "languages": ["typescript"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    { "file": "COMPONENT_SPEC.md", "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md", "purpose": "Component contract and local spec inventory." },
+    { "file": "MODULE_SPEC.md", "path": "../../../../../sdkwork-specs/MODULE_SPEC.md", "purpose": "Module ownership and dependency boundaries." },
+    { "file": "BACKEND_UI_SPEC.md", "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md", "purpose": "Backend-admin package and generated SDK integration rules." },
+    { "file": "APP_PC_ARCHITECTURE_SPEC.md", "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md", "purpose": "PC package placement and composition rules." },
+    { "file": "CODE_STYLE_SPEC.md", "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md", "purpose": "Authored source structure." },
+    { "file": "NAMING_SPEC.md", "path": "../../../../../sdkwork-specs/NAMING_SPEC.md", "purpose": "Canonical naming." },
+    { "file": "TYPESCRIPT_CODE_SPEC.md", "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md", "purpose": "Strict TypeScript package rules." },
+    { "file": "SDK_SPEC.md", "path": "../../../../../sdkwork-specs/SDK_SPEC.md", "purpose": "Generated SDK consumption rules." },
+    { "file": "API_SPEC.md", "path": "../../../../../sdkwork-specs/API_SPEC.md", "purpose": "Backend API contract rules." },
+    { "file": "TEST_SPEC.md", "path": "../../../../../sdkwork-specs/TEST_SPEC.md", "purpose": "Package verification rules." }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./page"],
+    "providedPorts": [
+      { "name": "enterprise-admin-prompts-service", "export": "." },
+      { "name": "enterprise-admin-instructions-page", "export": "./page" }
+    ],
+    "requiredPorts": [
+      { "name": "prompts-backend-sdk", "export": "@sdkwork/prompts-backend-sdk", "provider": "@sdkwork/prompts-backend-sdk" },
+      { "name": "enterprise-admin-pc-core", "export": "@sdkwork/enterprise-admin-pc-core", "provider": "@sdkwork/enterprise-admin-pc-core" }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-prompts-backend-sdk",
+        "permissionModuleId": "prompts",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/prompts-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "sdkwork-prompts backend API and generated SDK remain authoritative.",
+    "dependencyPolicy": "Inject the Prompts backend SDK at the composition boundary; this package owns console projection, typed prompt definition commands, and version publishing. createDefinition maps to prompts.admin.definitions.create plus prompts.admin.versions.create for the initial draft version; publishVersion maps to prompts.admin.versions.publish; bindings are read through prompts.admin.bindings.list. The generated backend SDK exposes no definition update or delete operation, so the console does not offer inline editing.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, generated transport imports, or app-surface SDK imports are allowed. App-level template operations (templates.*, agentTemplates.list) live in @sdkwork/prompts-app-sdk and are not consumed by this backend-admin package."
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-prompts typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-prompts test"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-11-28" }
+}

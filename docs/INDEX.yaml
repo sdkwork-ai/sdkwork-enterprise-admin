@@ -4,8 +4,14 @@ repository: sdkwork-enterprise-admin
 canon:
   prd: docs/product/prd/PRD.md
   techArchitecture: docs/architecture/tech/TECH_ARCHITECTURE.md
-entries: []
+entries:
+  - id: REVIEW-20261129-enterprise-admin-page-sdk-matrix
+    path: docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md
+    layer: work
+    audience: [product, engineering]
+    status: ready
 domains:
   - name: enterprise
     path: docs/domains/enterprise/
     owner: sdkwork-platform
+# Component and owning-module integration records: docs/components/README.md

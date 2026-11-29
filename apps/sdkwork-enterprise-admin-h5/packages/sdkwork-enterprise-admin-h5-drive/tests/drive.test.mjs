@@ -93,7 +93,9 @@ test('capability exposes one public entry and shell-compatible adapter', () => {
   assert.match(index, /export \* from '\.\/pages\/FilesPage\.js'/u);
   assert.match(index, /export \* from '\.\/hooks\/useDriveUpload\.js'/u);
   assert.match(index, /export \* from '\.\/services\/driveUploadService\.js'/u);
-  assert.match(index, /export \{ createDriveUploadPort \} from '@sdkwork\/enterprise-admin-h5-core'/u);
+  assert.match(index, /export \{ createDriveFilesPort, createDriveUploadPort \} from '@sdkwork\/enterprise-admin-h5-core'/u);
+  assert.match(index, /export \* from '\.\/hooks\/useDriveFiles\.js'/u);
+  assert.match(index, /export \* from '\.\/services\/driveFilesService\.js'/u);
   const contract = JSON.parse(readSource('specs/component.spec.json'));
   assert.equal(contract.component.capability, 'drive');
   assert.equal(contract.contracts.layerRole, 'frontend-feature');

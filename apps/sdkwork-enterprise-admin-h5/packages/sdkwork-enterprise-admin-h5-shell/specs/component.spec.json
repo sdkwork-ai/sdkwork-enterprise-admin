@@ -106,6 +106,11 @@
         "provider": "@sdkwork/enterprise-admin-h5-core"
       },
       {
+        "name": "drive-files-port",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-h5-core"
+      },
+      {
         "name": "enterprise-admin-h5-commons",
         "export": ".",
         "provider": "@sdkwork/enterprise-admin-h5-commons"
@@ -131,7 +136,7 @@
   },
   "integration": {
     "authority": "Global SDKWork specs remain authoritative.",
-    "dependencyPolicy": "Shell owns navigation, layout, and session composition. It mounts the Drive capability through its public root export; Drive owns the files page, upload hook, and upload service. Shell compatibility modules only re-export Drive APIs and never own upload business behavior or attribution.",
+    "dependencyPolicy": "Shell owns navigation, layout, and session composition. It mounts the Drive capability through its public root export and forwards injected Drive upload/files ports; Drive owns the files page, file-list hook/service, upload hook, and upload service. Shell compatibility modules only re-export Drive APIs and never own Drive business behavior or attribution.",
     "sdkPolicy": "No generated SDK package, raw HTTP client, or manual auth header construction is permitted in shell source.",
     "uiPolicy": "Preserve loading, empty, error, permission-denied, validation, and success states; use safe-area insets and touch targets of at least 44px. Organization login requires explicit selection from IAM-provided choices, never auto-selects the first choice, and keeps personal scope unavailable for Enterprise Admin."
   },

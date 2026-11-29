@@ -54,4 +54,4 @@ Login, session, current user, tenant/organization context, token lifecycle, and 
 - Keep credentials in the global token manager / host adapter, never in component config.
 - Change component settings through `apps/sdkwork-enterprise-admin-pc/config/components/iam.json`, not by editing generated code.
 
-See `../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md`.
+See `../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md`.

@@ -47,6 +47,36 @@ export type {
   IamUserUpdateCommand,
 } from './services/enterpriseAdminIamService.ts';
 export type { IamLocale } from './i18n.ts';
+export {
+  createEnterpriseAdminIamCommerceService,
+  parseIamApiKey,
+  parseIamApiKeySecret,
+  parseIamEnterpriseOrderEvent,
+  parseIamInstallation,
+  parseIamOauthClient,
+} from './services/enterpriseAdminIamCommerceService.ts';
+export type {
+  CreateEnterpriseAdminIamCommerceServiceOptions,
+  EnterpriseAdminIamCommerceApis,
+  EnterpriseAdminIamCommerceService,
+  IamApiKey,
+  IamApiKeyCreateInput,
+  IamApiKeySecret,
+  IamCommerceInstallationQuery,
+  IamCommerceOrderQuery,
+  IamCommerceOrderUpdateCommand,
+  IamCommercePageQuery,
+  IamCommerceTenantId,
+  IamEnterpriseAuthorizationMode,
+  IamEnterpriseManagementScope,
+  IamEnterpriseOrderEvent,
+  IamEnterpriseOrderEventActorKind,
+  IamEnterpriseOrderStatus,
+  IamInstallation,
+  IamOauthClient,
+  IamOauthClientCreateInput,
+  IamOauthClientUpdateInput,
+} from './services/enterpriseAdminIamCommerceService.ts';
 export { createEnterpriseAdminIamConsolePort } from './services/enterpriseAdminIamConsolePort.ts';
 export {
   createEnterpriseAdminOrganizationPort,

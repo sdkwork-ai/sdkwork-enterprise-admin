@@ -7,6 +7,7 @@ Canon documentation for `sdkwork-enterprise-admin`.
 - [Product PRD](product/prd/PRD.md)
 - [Technical architecture](architecture/tech/TECH_ARCHITECTURE.md)
 - [Component integration](components/README.md)
+- [Page → Owning Module → SDK matrix](engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md)
 - [Browser access contract](browser-access-contract.md)
 - [Documentation index](INDEX.yaml)
 
@@ -16,8 +17,9 @@ Canon documentation for `sdkwork-enterprise-admin`.
 - `product/requirements/` — requirement records (`REQ-*`).
 - `architecture/tech/` — technical architecture Canon and architecture shards.
 - `architecture/decisions/` — architecture decision records (`ADR-*`).
+- `components/` — selected component and owning-module SDK integration records.
 - `engineering/plans/` — implementation plans and evidence.
-- `engineering/reviews/` — review evidence.
+- `engineering/reviews/` — review evidence, including the page → owning module → SDK matrix.
 - `guides/developer/` — developer onboarding and workflows.
 - `guides/operator/` — operations and deployment guides.
 - `runbooks/` — incident and recovery runbooks.
@@ -31,5 +33,6 @@ Canon documentation for `sdkwork-enterprise-admin`.
 - Keep each document focused and linked from its directory index.
 - Do not duplicate global `sdkwork-specs` rule bodies here; link the authority instead.
 - Record requirements, architecture decisions, and plans with stable ids when they become durable.
+- Page data ownership is recorded in the review matrix, not restated per page in this index.
 
-Follow `../sdkwork-specs/DOCUMENTATION_SPEC.md`.
+Follow `../../sdkwork-specs/DOCUMENTATION_SPEC.md`.

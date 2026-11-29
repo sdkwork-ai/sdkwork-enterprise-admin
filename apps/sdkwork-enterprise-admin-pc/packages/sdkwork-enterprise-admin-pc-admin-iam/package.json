@@ -19,6 +19,21 @@
       "types": "./src/pages/SeatsPage.tsx",
       "import": "./src/pages/SeatsPage.tsx",
       "default": "./src/pages/SeatsPage.tsx"
+    },
+    "./orders": {
+      "types": "./src/pages/OrdersPage.tsx",
+      "import": "./src/pages/OrdersPage.tsx",
+      "default": "./src/pages/OrdersPage.tsx"
+    },
+    "./subscription": {
+      "types": "./src/pages/SubscriptionPage.tsx",
+      "import": "./src/pages/SubscriptionPage.tsx",
+      "default": "./src/pages/SubscriptionPage.tsx"
+    },
+    "./open-platform": {
+      "types": "./src/pages/OpenPlatformPage.tsx",
+      "import": "./src/pages/OpenPlatformPage.tsx",
+      "default": "./src/pages/OpenPlatformPage.tsx"
     }
   },
   "files": [

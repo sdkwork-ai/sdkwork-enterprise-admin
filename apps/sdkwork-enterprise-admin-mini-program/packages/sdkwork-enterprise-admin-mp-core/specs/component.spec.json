@@ -160,6 +160,10 @@
       {
         "name": "drive-upload-port",
         "export": "."
+      },
+      {
+        "name": "drive-files-port",
+        "export": "."
       }
     ],
     "requiredPorts": [
@@ -183,6 +187,7 @@
     "runtimeEntrypoints": [
       "src/sdk/clients.ts",
       "src/session/session.ts",
+      "src/driveFiles.ts",
       "src/driveUpload.ts",
       "src/composition/registries.ts"
     ],
@@ -283,6 +288,7 @@
         ],
         "coverageEvidence": [
           "src/sdk/clients.ts",
+          "src/driveFiles.ts",
           "src/driveUpload.ts"
         ]
       }
@@ -298,6 +304,7 @@
     "sdkPolicy": "IAM and Drive share one TokenManager created in src/sdk/clients.ts. No other authored package creates a TokenManager.",
     "sessionPolicy": "Persist only complete dual-token sessions with an ORGANIZATION AppContext before in-memory and TokenManager mutation. Login-context challenges and continuation tokens remain transient, require explicit organization continuation, and are never committed as business sessions. TENANT, platform-organization, missing-context, malformed, and network-invalid restored sessions fail closed to the public application token; restore validates through auth.sessions.current.retrieve.",
     "uploadPolicy": "Core defines DriveUploadInput, DriveUploadResult, and DriveUploadPort only. The drive capability package implements generated uploader delegation and use-case orchestration.",
+    "filesPolicy": "Core defines a framework-neutral DriveFilesPort that resolves the personal space through the generated spaces.list operation, lists nodes through client.drive.nodes.list with cursor pagination, maps only SDK-returned fields, and fails closed on malformed pages without persisting file records.",
     "hostPolicy": "Core defines host interfaces and never calls wx.* or other platform globals."
   },
   "verification": {

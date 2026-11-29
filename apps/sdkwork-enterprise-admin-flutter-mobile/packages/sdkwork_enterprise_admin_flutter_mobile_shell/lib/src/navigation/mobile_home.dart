@@ -14,6 +14,7 @@ class MobileHome extends StatefulWidget {
   const MobileHome({
     required this.picker,
     required this.session,
+    required this.overview,
     required this.uploader,
     required this.uploadReferences,
     required this.componentRegistry,
@@ -23,6 +24,10 @@ class MobileHome extends StatefulWidget {
 
   final FilePickerPort picker;
   final EnterpriseAdminSessionService session;
+
+  /// Token-free session/runtime projection passed down by the auth gate.
+  final SessionOverview? overview;
+
   final AttachmentUploader uploader;
   final UploadReferenceStore uploadReferences;
   final EnterpriseAdminComponentRegistry componentRegistry;
@@ -87,6 +92,7 @@ class _MobileHomeState extends State<MobileHome> {
     ).messages;
     final List<Widget> pages = <Widget>[
       OverviewPage(
+        overview: widget.overview,
         onOpenComponents: () => _selectTab(1),
         onOpenFiles: () => _selectTab(2),
       ),

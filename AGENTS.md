@@ -124,7 +124,7 @@ pnpm build
 pnpm verify     # check + test + build
 ```
 
-Record exact commands and outputs. `pnpm build` writes browser artifacts to `apps/sdkwork-enterprise-admin-<surface>/dist/standalone/prod`.
+Record exact commands and outputs. `pnpm build` writes browser artifacts to `apps/sdkwork-enterprise-admin-<surface>/dist/<deployment-profile>/<environment-alias>/` (for example `dist/cloud/prod/`).
 
 ## Agent Execution Rules
 

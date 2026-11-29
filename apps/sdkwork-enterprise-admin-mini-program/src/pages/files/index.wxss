@@ -1,0 +1,22 @@
+.file-row {
+  display: flex;
+  flex-direction: column;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #e4e4e7;
+}
+
+.file-row:last-child {
+  border-bottom: 0;
+}
+
+.file-row-name {
+  font-size: 30rpx;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.file-row-meta {
+  margin-top: 6rpx;
+  color: #71717a;
+  font-size: 24rpx;
+}

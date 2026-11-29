@@ -280,6 +280,7 @@
         ],
         "coverageEvidence": [
           "packages/sdkwork-enterprise-admin-mp-core/src/sdk/clients.ts",
+          "packages/sdkwork-enterprise-admin-mp-core/src/driveFiles.ts",
           "packages/sdkwork-enterprise-admin-mp-core/src/driveUpload.ts",
           "packages/sdkwork-enterprise-admin-mp-drive/src/services/driveUploadService.ts"
         ]
@@ -304,6 +305,7 @@
     "sdkPolicy": "IAM and Drive receive one shared TokenManager. UI and services never create raw HTTP clients or manual auth headers.",
     "sessionPolicy": "The IAM integration requires ORGANIZATION login. Core persists normalized organization AppContext with dual-token sessions before in-memory and TokenManager updates, keeps selection challenges transient, and requires explicit organization continuation. TENANT personal sessions and invalid cached state fail closed; restore validates through auth.sessions.current.retrieve before committing.",
     "uploadPolicy": "The drive capability receives root-bound attribution and delegates only to client.uploader.uploadAttachment. No app-local presign, object-key, provider-session, upload-part, or provider SDK implementation is permitted.",
+    "filesPolicy": "The composition root injects a core Drive files port built over client.drive.nodes.list. The files page renders only SDK-returned nodes with cursor pagination; file business records are never persisted locally.",
     "hostPolicy": "Native pages are thin projections. Only @sdkwork/enterprise-admin-mp-host may access wx.*.",
     "configurationPolicy": "All ten source profiles are indexed by the component deployment descriptor. The build selects one profile and emits generated runtime and projection artifacts; generated output is never hand-edited."
   },

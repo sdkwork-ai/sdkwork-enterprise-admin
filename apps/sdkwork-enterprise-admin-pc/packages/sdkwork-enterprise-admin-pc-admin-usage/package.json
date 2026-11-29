@@ -1,0 +1,76 @@
+{
+  "name": "@sdkwork/enterprise-admin-pc-admin-usage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend-admin AI usage service and pages for the Enterprise Admin PC surface.",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./page": {
+      "types": "./src/pages/AdminUsagePage.tsx",
+      "import": "./src/pages/AdminUsagePage.tsx",
+      "default": "./src/pages/AdminUsagePage.tsx"
+    },
+    "./organization": {
+      "types": "./src/pages/AdminOrganizationUsagePage.tsx",
+      "import": "./src/pages/AdminOrganizationUsagePage.tsx",
+      "default": "./src/pages/AdminOrganizationUsagePage.tsx"
+    },
+    "./application": {
+      "types": "./src/pages/AdminApplicationUsagePage.tsx",
+      "import": "./src/pages/AdminApplicationUsagePage.tsx",
+      "default": "./src/pages/AdminApplicationUsagePage.tsx"
+    },
+    "./usage-details": {
+      "types": "./src/pages/AdminUsageDetailsPage.tsx",
+      "import": "./src/pages/AdminUsageDetailsPage.tsx",
+      "default": "./src/pages/AdminUsageDetailsPage.tsx"
+    },
+    "./analytics": {
+      "types": "./src/pages/AdminAnalyticsPage.tsx",
+      "import": "./src/pages/AdminAnalyticsPage.tsx",
+      "default": "./src/pages/AdminAnalyticsPage.tsx"
+    },
+    "./analytics-details": {
+      "types": "./src/pages/AdminAnalyticsDetailsPage.tsx",
+      "import": "./src/pages/AdminAnalyticsDetailsPage.tsx",
+      "default": "./src/pages/AdminAnalyticsDetailsPage.tsx"
+    }
+  },
+  "files": [
+    "src",
+    "specs"
+  ],
+  "scripts": {
+    "typecheck": "node ../../../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@sdkwork/agents-backend-sdk": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.2",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "jsdom": "29.0.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.0",
+    "vitest": "4.1.2"
+  },
+  "sdkwork": {
+    "workspace": "sdkwork-enterprise-admin",
+    "architecture": "pc-react",
+    "domain": "enterprise",
+    "capability": "admin-usage",
+    "surface": "backend-admin",
+    "status": "ready"
+  }
+}

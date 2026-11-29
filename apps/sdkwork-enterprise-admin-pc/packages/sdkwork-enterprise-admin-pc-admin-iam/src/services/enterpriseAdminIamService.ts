@@ -357,6 +357,7 @@ function errorProperty(reason: unknown, key: string): unknown {
 
 function toIamServiceError(reason: unknown): EnterpriseAdminIamValidationError | EnterpriseAdminIamServiceError {
   if (reason instanceof EnterpriseAdminIamValidationError) return reason;
+  if (reason instanceof EnterpriseAdminIamServiceError) return reason;
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
   const message = reason instanceof Error ? reason.message : '';
@@ -1220,6 +1221,15 @@ export function createEnterpriseAdminIamService(
     },
   };
 }
+
+/**
+ * Shared normalization boundary for IAM backend-admin feature packages.
+ * Commerce pages reuse the same typed error mapping instead of forking it.
+ */
+export {
+  toIamServiceError as normalizeEnterpriseAdminIamError,
+  requestIam as requestEnterpriseAdminIam,
+};
 
 export function toIamCollectionQuery(query: ConsoleListQuery): IamListQuery {
   if (query.collectionId !== 'accounts' && query.collectionId !== 'roles' && query.collectionId !== 'admin-logs') {

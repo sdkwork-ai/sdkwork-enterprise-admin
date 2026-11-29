@@ -1,18 +1,51 @@
 import {
   createEnterpriseAdminAgentsService,
+  createEnterpriseAdminAgentsSessionService,
   EnterpriseAdminAgentsValidationError,
   type EnterpriseAdminAgentsService,
+  type EnterpriseAdminAgentsSessionService,
 } from '@sdkwork/enterprise-admin-pc-admin-agents';
+import {
+  createEnterpriseAdminClientDownloadsService,
+  type EnterpriseAdminClientDownloadsService,
+} from '@sdkwork/enterprise-admin-pc-admin-appstore';
+import {
+  createEnterpriseAdminConnectorsService,
+  type EnterpriseAdminConnectorsService,
+} from '@sdkwork/enterprise-admin-pc-admin-connectors';
+import {
+  createEnterpriseAdminModelsService,
+  type EnterpriseAdminModelsService,
+} from '@sdkwork/enterprise-admin-pc-admin-models';
+import {
+  createEnterpriseAdminObservabilityService,
+  type EnterpriseAdminObservabilityService,
+} from '@sdkwork/enterprise-admin-pc-admin-observability';
+import {
+  createEnterpriseAdminOverviewService,
+  type EnterpriseAdminOverviewService,
+} from '@sdkwork/enterprise-admin-pc-admin-overview';
+import {
+  createEnterpriseAdminPromptsService,
+  type EnterpriseAdminPromptsService,
+} from '@sdkwork/enterprise-admin-pc-admin-prompts';
+import {
+  createEnterpriseAdminSkillsService,
+  type EnterpriseAdminSkillsService,
+} from '@sdkwork/enterprise-admin-pc-admin-skills';
 import { createEnterpriseAdminSettingsConsolePort } from '@sdkwork/enterprise-admin-pc-admin-settings';
 import {
   createEnterpriseAdminIamConsolePort,
+  createEnterpriseAdminIamCommerceService,
   createEnterpriseAdminIamService,
   createEnterpriseAdminOrganizationPort,
   EnterpriseAdminIamValidationError,
+  type EnterpriseAdminIamCommerceService,
   type EnterpriseAdminIamService,
 } from '@sdkwork/enterprise-admin-pc-admin-iam';
 import {
   getConsoleLocale,
+  getSessionTenantId,
   type ConsoleLocale,
   type ConsolePort,
   type DriveUploadPort,
@@ -30,7 +63,16 @@ export interface EnterpriseAdminConsoleComposition {
   readonly consolePort: ConsolePort;
   readonly organizationPort: OrganizationPort;
   readonly iamService: EnterpriseAdminIamService;
+  readonly iamCommerceService: EnterpriseAdminIamCommerceService | null;
   readonly agentsService: EnterpriseAdminAgentsService;
+  readonly agentsSessionService: EnterpriseAdminAgentsSessionService | null;
+  readonly connectorsService: EnterpriseAdminConnectorsService | null;
+  readonly modelsService: EnterpriseAdminModelsService | null;
+  readonly skillsService: EnterpriseAdminSkillsService | null;
+  readonly promptsService: EnterpriseAdminPromptsService | null;
+  readonly observabilityService: EnterpriseAdminObservabilityService | null;
+  readonly overviewService: EnterpriseAdminOverviewService | null;
+  readonly clientDownloadsService: EnterpriseAdminClientDownloadsService | null;
 }
 
 export function createEnterpriseAdminConsoleComposition({
@@ -38,6 +80,12 @@ export function createEnterpriseAdminConsoleComposition({
   settingsClient,
   iamBackendClient,
   agentsBackendClient,
+  modelsBackendClient,
+  skillsBackendClient,
+  mcpBackendClient,
+  promptsBackendClient,
+  appstoreBackendClient,
+  logBackendClient,
 }: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string): EnterpriseAdminConsoleComposition {
   const uploadPort = driveClient === null ? null : createDriveUploadPort(driveClient);
   const agentsService = agentsBackendClient === null
@@ -46,6 +94,59 @@ export function createEnterpriseAdminConsoleComposition({
         agents: agentsBackendClient.ai.agents,
         categories: agentsBackendClient.ai.agentCategories,
       }, uploadPort ?? undefined);
+  const agentsSessionService = agentsBackendClient === null
+    ? null
+    : createEnterpriseAdminAgentsSessionService({
+        sessions: agentsBackendClient.ai.agents.sessions,
+        sessionItems: agentsBackendClient.ai.agents.sessionItems,
+        turns: agentsBackendClient.ai.agents.turns,
+      });
+  const connectorsService = mcpBackendClient === null
+    ? null
+    : createEnterpriseAdminConnectorsService({ mcpAdmin: mcpBackendClient.mcp.mcpAdmin });
+  const iamCommerceService = iamBackendClient === null
+    ? null
+    : createEnterpriseAdminIamCommerceService({
+        enterpriseOrders: iamBackendClient.iam.enterpriseOrders,
+        enterpriseGrants: iamBackendClient.iam.enterpriseGrants,
+        oauthClients: iamBackendClient.iamOauth.iam.oauth.clients,
+        apiKeys: iamBackendClient.iam.apiKeys,
+        installations: iamBackendClient.iam.installations,
+      }, { organizationId, tenantId: getSessionTenantId });
+  const modelsService = modelsBackendClient === null
+    ? null
+    : createEnterpriseAdminModelsService({
+        models: modelsBackendClient.ai.models,
+        modelVendors: modelsBackendClient.ai.modelVendors,
+      });
+  const skillsService = skillsBackendClient === null
+    ? null
+    : createEnterpriseAdminSkillsService({
+        packages: skillsBackendClient.skills.skillPackages,
+        categories: skillsBackendClient.skills.skillCategories,
+      });
+  const promptsService = promptsBackendClient === null
+    ? null
+    : createEnterpriseAdminPromptsService(promptsBackendClient.promptsAdmin.prompts.admin);
+  const observabilityService = logBackendClient === null
+    ? null
+    : createEnterpriseAdminObservabilityService({ requestLogs: logBackendClient.log.requestLogs });
+  const overviewService = iamBackendClient === null || agentsBackendClient === null
+    ? null
+    : createEnterpriseAdminOverviewService({
+        organization: iamBackendClient.iam.organizations,
+        members: iamBackendClient.iam.organizationMemberships.roster,
+        seats: iamBackendClient.iam.enterpriseSeats,
+        orders: iamBackendClient.iam.enterpriseOrders,
+        agents: agentsBackendClient.ai.agents,
+        auditEvents: iamBackendClient.iam.auditEvents,
+      }, { organizationId, tenantId: getSessionTenantId, auditEventLimit: 8 });
+  const clientDownloadsService = appstoreBackendClient === null
+    ? null
+    : createEnterpriseAdminClientDownloadsService({
+        marketReleases: appstoreBackendClient.market.appstore.marketReleases,
+        marketChannels: appstoreBackendClient.market.appstore.marketChannels,
+      });
   const unavailableConsolePort = createUnavailableConsolePort();
   const iamService = iamBackendClient === null
     ? createUnavailableIamService()
@@ -94,7 +195,16 @@ export function createEnterpriseAdminConsoleComposition({
     consolePort: settingsConsolePort,
     organizationPort,
     iamService,
+    iamCommerceService,
     agentsService,
+    agentsSessionService,
+    connectorsService,
+    modelsService,
+    skillsService,
+    promptsService,
+    observabilityService,
+    overviewService,
+    clientDownloadsService,
   };
 }
 
@@ -107,6 +217,12 @@ export function localizeEnterpriseAdminRuntimeStatus(
     iam: [messages.iamConfigured, messages.iamUnconfigured],
     'iam-backend': [messages.iamBackendConfigured, messages.iamBackendUnconfigured],
     'agents-backend': [messages.agentsBackendConfigured, messages.agentsBackendUnconfigured],
+    'models-backend': [messages.modelsBackendConfigured, messages.modelsBackendUnconfigured],
+    'skills-backend': [messages.skillsBackendConfigured, messages.skillsBackendUnconfigured],
+    'mcp-backend': [messages.mcpBackendConfigured, messages.mcpBackendUnconfigured],
+    'prompts-backend': [messages.promptsBackendConfigured, messages.promptsBackendUnconfigured],
+    'appstore-backend': [messages.appstoreBackendConfigured, messages.appstoreBackendUnconfigured],
+    'log-backend': [messages.logBackendConfigured, messages.logBackendUnconfigured],
     messaging: [messages.messagingConfigured, messages.messagingUnconfigured],
     'settings-backend': [messages.settingsBackendConfigured, messages.settingsBackendUnconfigured],
     appbase: [messages.appbaseConfigured, messages.appbaseUnconfigured],

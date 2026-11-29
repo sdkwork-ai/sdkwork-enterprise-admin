@@ -72,12 +72,29 @@ abstract class ShellMessages {
   String get navigation_files;
   String get navigation_login;
   String get navigation_overview;
+  String get overview_deploymentProfileLabel;
+  String get overview_environmentLabel;
+  String get overview_expiryLabel;
+  String get overview_identityTitle;
+  String get overview_loginScopeLabel;
   String get overview_logout;
+  String get overview_organizationIdLabel;
+  String get overview_organizationLabel;
+  String get overview_profileLabel;
   String get overview_routesTitle;
-  String get overview_sessionBody;
+  String get overview_runtimeTargetLabel;
+  String get overview_runtimeTitle;
+  String get overview_sessionIdLabel;
   String get overview_sessionTitle;
+  String get overview_tenantLabel;
   String get overview_title;
+  String get overview_unavailableBody;
+  String get overview_unavailableTitle;
+  String get overview_unavailableValue;
+  String get overview_userIdLabel;
+  String get overview_userLabel;
   String get overview_welcomeBody;
+  String get overview_welcomeNamedBody;
   String get overview_welcomeTitle;
   String get states_boundaryBody;
   String get states_boundaryTitle;
@@ -316,24 +333,75 @@ class ShellMessagesEnUs extends ShellMessages {
   String get navigation_overview => "Overview";
 
   @override
+  String get overview_deploymentProfileLabel => "Deployment profile";
+
+  @override
+  String get overview_environmentLabel => "Environment";
+
+  @override
+  String get overview_expiryLabel => "Expires";
+
+  @override
+  String get overview_identityTitle => "Signed-in identity";
+
+  @override
+  String get overview_loginScopeLabel => "Login scope";
+
+  @override
   String get overview_logout => "Sign out";
+
+  @override
+  String get overview_organizationIdLabel => "Organization ID";
+
+  @override
+  String get overview_organizationLabel => "Organization";
+
+  @override
+  String get overview_profileLabel => "Profile";
 
   @override
   String get overview_routesTitle => "Available surfaces";
 
   @override
-  String get overview_sessionBody =>
-      "One session service keeps IAM and Drive credentials aligned.";
+  String get overview_runtimeTargetLabel => "Runtime target";
 
   @override
-  String get overview_sessionTitle => "Session synchronized";
+  String get overview_runtimeTitle => "Runtime profile";
+
+  @override
+  String get overview_sessionIdLabel => "Session ID";
+
+  @override
+  String get overview_sessionTitle => "Session";
+
+  @override
+  String get overview_tenantLabel => "Tenant";
 
   @override
   String get overview_title => "Overview";
 
   @override
+  String get overview_unavailableBody =>
+      "No validated IAM session context is available on this device.";
+
+  @override
+  String get overview_unavailableTitle => "Session context unavailable";
+
+  @override
+  String get overview_unavailableValue => "Not available";
+
+  @override
+  String get overview_userIdLabel => "User ID";
+
+  @override
+  String get overview_userLabel => "User";
+
+  @override
   String get overview_welcomeBody =>
-      "Your authenticated mobile foundation is ready.";
+      "Your authenticated mobile workspace is ready.";
+
+  @override
+  String get overview_welcomeNamedBody => "Signed in as {name}.";
 
   @override
   String get overview_welcomeTitle => "Enterprise Admin";
@@ -590,22 +658,73 @@ class ShellMessagesZhCn extends ShellMessages {
   String get navigation_overview => "概览";
 
   @override
+  String get overview_deploymentProfileLabel => "部署配置";
+
+  @override
+  String get overview_environmentLabel => "环境";
+
+  @override
+  String get overview_expiryLabel => "到期时间";
+
+  @override
+  String get overview_identityTitle => "登录身份";
+
+  @override
+  String get overview_loginScopeLabel => "登录范围";
+
+  @override
   String get overview_logout => "退出登录";
+
+  @override
+  String get overview_organizationIdLabel => "组织 ID";
+
+  @override
+  String get overview_organizationLabel => "组织";
+
+  @override
+  String get overview_profileLabel => "配置档";
 
   @override
   String get overview_routesTitle => "可用功能";
 
   @override
-  String get overview_sessionBody => "统一会话服务保持 IAM 与 Drive 凭据一致。";
+  String get overview_runtimeTargetLabel => "运行目标";
 
   @override
-  String get overview_sessionTitle => "会话已同步";
+  String get overview_runtimeTitle => "运行配置";
+
+  @override
+  String get overview_sessionIdLabel => "会话 ID";
+
+  @override
+  String get overview_sessionTitle => "会话";
+
+  @override
+  String get overview_tenantLabel => "租户";
 
   @override
   String get overview_title => "概览";
 
   @override
-  String get overview_welcomeBody => "移动端认证基础工程已就绪。";
+  String get overview_unavailableBody => "此设备上当前没有已通过校验的 IAM 会话上下文。";
+
+  @override
+  String get overview_unavailableTitle => "会话上下文不可用";
+
+  @override
+  String get overview_unavailableValue => "暂不可用";
+
+  @override
+  String get overview_userIdLabel => "用户 ID";
+
+  @override
+  String get overview_userLabel => "用户";
+
+  @override
+  String get overview_welcomeBody => "移动端认证工作区已就绪。";
+
+  @override
+  String get overview_welcomeNamedBody => "已以 {name} 身份登录。";
 
   @override
   String get overview_welcomeTitle => "企业管理";

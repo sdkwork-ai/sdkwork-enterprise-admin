@@ -115,6 +115,11 @@
         "provider": "@sdkwork/enterprise-admin-mp-core"
       },
       {
+        "name": "drive-files-port",
+        "export": ".",
+        "provider": "@sdkwork/enterprise-admin-mp-core"
+      },
+      {
         "name": "enterprise-admin-mp-commons",
         "export": ".",
         "provider": "@sdkwork/enterprise-admin-mp-commons"
@@ -151,7 +156,8 @@
     "sdkPolicy": "No raw HTTP client, manual auth header, platform global, or independent TokenManager is permitted in shell source.",
     "sessionPolicy": "Authentication redirects, explicit organization choice, continuation, and sign-out UI consume the core session service; shell does not persist tokens, retain continuation credentials, select a default organization, or implement IAM operations.",
     "uploadPolicy": "Shell calls the injected DriveCapability.uploadImage use case and projects its result into page state. The drive capability owns media selection, upload-port orchestration, and generated uploader delegation; shell owns no attribution literals or provider lifecycle implementation.",
-    "uiPolicy": "The page factory preserves explicit busy, credential-validation, organization-selection, empty-organization, denied, continuation-error, upload, completed, failed, retry, and unauthenticated states. Organization continuation stays disabled until the user explicitly selects a returned organization. Native page files remain thin projections."
+    "filesPolicy": "Shell consumes the injected core DriveFilesPort for the files page: load and load-more handlers project SDK-returned rows into page data, keep cursor state, fail closed with localized retry, and refresh after a successful upload. Shell never persists file records or builds raw transport.",
+    "uiPolicy": "The page factory preserves explicit busy, credential-validation, organization-selection, empty-organization, denied, continuation-error, files, files-loading, files-empty, files-error/retry, files-load-more, upload, completed, failed, retry, and unauthenticated states. Organization continuation stays disabled until the user explicitly selects a returned organization. Native page files remain thin projections."
   },
   "verification": {
     "commands": [

@@ -70,13 +70,17 @@
   ],
   "contracts": {
     "layerRole": "frontend-feature",
-    "publicExports": [".", "./roles", "./seats"],
+    "publicExports": [".", "./roles", "./seats", "./orders", "./subscription", "./open-platform"],
     "providedPorts": [
       { "name": "enterprise-admin-iam-service", "export": "." },
+      { "name": "enterprise-admin-iam-commerce-service", "export": "." },
       { "name": "enterprise-admin-iam-console-port", "export": "." },
       { "name": "enterprise-admin-organization-port", "export": "." },
       { "name": "enterprise-admin-iam-roles-page", "export": "./roles" },
-      { "name": "enterprise-admin-iam-seats-page", "export": "./seats" }
+      { "name": "enterprise-admin-iam-seats-page", "export": "./seats" },
+      { "name": "enterprise-admin-iam-orders-page", "export": "./orders" },
+      { "name": "enterprise-admin-iam-subscription-page", "export": "./subscription" },
+      { "name": "enterprise-admin-iam-open-platform-page", "export": "./open-platform" }
     ],
     "requiredPorts": [
       {

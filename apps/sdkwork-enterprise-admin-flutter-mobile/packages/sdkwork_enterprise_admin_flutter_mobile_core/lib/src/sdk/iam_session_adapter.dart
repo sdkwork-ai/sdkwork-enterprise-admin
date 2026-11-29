@@ -157,7 +157,10 @@ class IamSessionAdapter implements IamSessionPort {
     final Map<String, Object?> item = _asMap(payload['item']);
     final Map<String, Object?> session = _asMap(payload['session']);
     final Map<String, Object?> context = _asMap(payload['context']);
-    final Map<String, Object?> user = _asMap(payload['user']);
+    final Map<String, Object?> user = <String, Object?>{
+      ..._asMap(item['user']),
+      ..._asMap(payload['user']),
+    };
     final Map<String, Object?> root = <String, Object?>{
       ...session,
       ...context,
@@ -208,6 +211,25 @@ class IamSessionAdapter implements IamSessionPort {
         organizationId: organizationId,
         loginScope: loginScope,
         sessionId: sessionId,
+        // Optional presentation metadata IAM reports alongside the session.
+        // Absent values stay null; nothing is inferred from ids.
+        organizationName:
+            _readString(context, const <String>[
+              'organizationName',
+              'organization_name',
+            ]) ??
+            _readString(root, const <String>[
+              'organizationName',
+              'organization_name',
+            ]),
+        sessionExpiresAt: _parseDateTime(
+          _readString(root, const <String>['expiresAt', 'expires_at']),
+        ),
+        userDisplayName: _readString(user, const <String>[
+          'displayName',
+          'display_name',
+          'name',
+        ]),
         refreshToken:
             _readString(root, const <String>[
               'refreshToken',
@@ -278,5 +300,10 @@ class IamSessionAdapter implements IamSessionPort {
       if (value is String && value.trim().isNotEmpty) return value.trim();
     }
     return null;
+  }
+
+  static DateTime? _parseDateTime(String? value) {
+    if (value == null) return null;
+    return DateTime.tryParse(value)?.toUtc();
   }
 }

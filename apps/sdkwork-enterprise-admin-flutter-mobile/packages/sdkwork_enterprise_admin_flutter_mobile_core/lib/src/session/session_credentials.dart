@@ -20,6 +20,9 @@ class SessionCredentials {
     required this.organizationId,
     required this.loginScope,
     required this.sessionId,
+    this.organizationName,
+    this.sessionExpiresAt,
+    this.userDisplayName,
     this.refreshToken,
   });
 
@@ -32,6 +35,9 @@ class SessionCredentials {
     required String organizationId,
     required String loginScope,
     required String sessionId,
+    String? organizationName,
+    DateTime? sessionExpiresAt,
+    String? userDisplayName,
     String? refreshToken,
   }) {
     final String? normalizedAccessToken = _string(accessToken);
@@ -62,6 +68,9 @@ class SessionCredentials {
       organizationId: normalizedOrganizationId,
       loginScope: normalizedLoginScope,
       sessionId: normalizedSessionId,
+      organizationName: _string(organizationName),
+      sessionExpiresAt: sessionExpiresAt?.toUtc(),
+      userDisplayName: _string(userDisplayName),
       refreshToken: _string(refreshToken),
     );
     credentials._validateTokenCoherence();
@@ -98,6 +107,9 @@ class SessionCredentials {
       organizationId: organizationId,
       loginScope: loginScope,
       sessionId: sessionId,
+      organizationName: _string(decoded['organizationName']),
+      sessionExpiresAt: _date(decoded['sessionExpiresAt']),
+      userDisplayName: _string(decoded['userDisplayName']),
       refreshToken: _string(decoded['refreshToken']),
     );
   }
@@ -123,6 +135,21 @@ class SessionCredentials {
   /// IAM session identifier used for token/context coherence checks.
   final String sessionId;
 
+  /// Organization display name reported by IAM when the response includes it.
+  ///
+  /// The current IAM session resource does not always carry a display name, so
+  /// this remains null instead of being inferred from the organization id.
+  final String? organizationName;
+
+  /// Session expiry reported by IAM when the response includes it.
+  ///
+  /// Null means the authenticated session snapshot did not report an expiry;
+  /// no client-side default is substituted.
+  final DateTime? sessionExpiresAt;
+
+  /// User display name reported by the IAM user resource when present.
+  final String? userDisplayName;
+
   /// Private refresh token; never exposed to widgets.
   final String? refreshToken;
 
@@ -135,6 +162,9 @@ class SessionCredentials {
     'organizationId': organizationId,
     'loginScope': loginScope,
     'sessionId': sessionId,
+    'organizationName': organizationName,
+    'sessionExpiresAt': sessionExpiresAt?.toUtc().toIso8601String(),
+    'userDisplayName': userDisplayName,
     'refreshToken': refreshToken,
   });
 
@@ -142,6 +172,11 @@ class SessionCredentials {
     if (value is! String) return null;
     final String normalized = value.trim();
     return normalized.isEmpty ? null : normalized;
+  }
+
+  static DateTime? _date(Object? value) {
+    final String? normalized = _string(value);
+    return normalized == null ? null : DateTime.tryParse(normalized)?.toUtc();
   }
 
   static void _validateLoginScope({
@@ -230,6 +265,9 @@ class EnterpriseAdminAppContext {
     required this.organizationId,
     required this.loginScope,
     required this.sessionId,
+    this.organizationName,
+    this.sessionExpiresAt,
+    this.userDisplayName,
   });
 
   factory EnterpriseAdminAppContext.fromSession(SessionCredentials session) =>
@@ -239,6 +277,9 @@ class EnterpriseAdminAppContext {
         organizationId: session.organizationId,
         loginScope: session.loginScope,
         sessionId: session.sessionId,
+        organizationName: session.organizationName,
+        sessionExpiresAt: session.sessionExpiresAt,
+        userDisplayName: session.userDisplayName,
       );
 
   final String tenantId;
@@ -246,4 +287,13 @@ class EnterpriseAdminAppContext {
   final String organizationId;
   final String loginScope;
   final String sessionId;
+
+  /// Organization display name, when IAM reported one.
+  final String? organizationName;
+
+  /// Session expiry, when IAM reported one.
+  final DateTime? sessionExpiresAt;
+
+  /// User display name, when IAM reported one.
+  final String? userDisplayName;
 }

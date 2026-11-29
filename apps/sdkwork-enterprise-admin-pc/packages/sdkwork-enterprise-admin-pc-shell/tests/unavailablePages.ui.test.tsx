@@ -29,7 +29,6 @@ const ownerlessPages = [
   ['overview', <OverviewPage />],
   ['account egress', <AccountEgressPage />],
   ['observability', <ObservabilityPage />],
-  ['client capabilities', <ClientCapabilitiesPage />],
   ['client downloads', <DownloadsPage />],
   ['subscription', <SubscriptionPage />],
   ['member usage', <MemberUsagePage />],
@@ -38,6 +37,16 @@ const ownerlessPages = [
   ['analytics', <AnalyticsPage />],
   ['analytics details', <AnalyticsDetailsPage />],
 ] as const;
+
+const runtimeStatus = {
+  profile: 'cloud',
+  environment: 'test',
+  apiBaseUrl: 'https://api-test.sdkwork.com',
+  components: [
+    { id: 'iam', label: 'IAM', availability: 'ready' as const, detail: 'IAM configured' },
+    { id: 'models-backend', label: 'Models Backend', availability: 'unconfigured' as const, detail: 'Models backend not configured' },
+  ],
+};
 
 describe('ownerless pages', () => {
   it('labels an unconfigured backend as unavailable in both locales', () => {
@@ -71,10 +80,30 @@ describe('ownerless pages', () => {
 
     expect(screen.getByRole('status')).toHaveProperty(
       'textContent',
-      expect.stringContaining('This capability is not connected to an owning independent-module SDK.'),
+      expect.stringMatching(/not connected to an owning independent-module SDK|no confirmed owning independent module/u),
     );
     expect(screen.queryByRole('button')).toBeNull();
     expect(container.querySelector('.ea-metric-card, .ea-table, .ea-plan-grid, .ea-download-grid, .ea-overview-grid')).toBeNull();
+  });
+
+  it('client capabilities renders the live runtime component configuration, not business data', () => {
+    render(
+      <ConsoleLocaleProvider>
+        <ClientCapabilitiesPage
+          pageId="client-capabilities"
+          port={{ list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), readSettings: vi.fn(), saveSettings: vi.fn() }}
+          organizationPort={{ listDepartments: vi.fn(), listMembers: vi.fn(), createDepartment: vi.fn(), updateDepartment: vi.fn(), removeDepartment: vi.fn(), createMember: vi.fn(), updateMember: vi.fn(), removeMember: vi.fn(), addMemberToDepartment: vi.fn(), removeMemberFromDepartment: vi.fn() }}
+          runtime={runtimeStatus}
+          onNavigate={vi.fn()}
+        />
+      </ConsoleLocaleProvider>,
+    );
+
+    expect(screen.getByText('IAM configured')).toBeTruthy();
+    expect(screen.getByText('Models backend not configured')).toBeTruthy();
+    expect(screen.getByText('Configured')).toBeTruthy();
+    expect(screen.getByText('Not configured')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   it('does not call a collection port or expose actions when no SDK surface is declared', () => {

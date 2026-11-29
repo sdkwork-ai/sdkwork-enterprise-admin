@@ -37,6 +37,10 @@ a canonical `env/sdkwork.<deployment-profile>.<environment>.json` with
 
 - One application `SessionService` persists only in OS-backed secure storage and
   synchronizes IAM and Drive clients on login, validation, refresh, and logout.
+- The overview tab renders a token-free `SessionOverview` projection of the
+  validated IAM session and the materialized runtime profile. Fields IAM does
+  not report (display name, organization name, expiry) render a localized
+  unavailable value; they are never inferred from ids or seeded locally.
 - IAM password login uses generated `AppbaseSessionCreateCommand`; no copied wire
   DTOs or raw HTTP clients are authored here.
 - Host pickers return bytes and metadata only. All presign, multipart, retry, and

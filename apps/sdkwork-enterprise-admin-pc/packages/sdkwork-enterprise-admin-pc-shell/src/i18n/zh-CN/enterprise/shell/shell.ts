@@ -7,4 +7,10 @@ export const shellZhCn = {
   navigation: '企业控制台导航', closeNavigation: '关闭导航', openNavigation: '打开导航', collapseSidebar: '收起侧边栏', expandSidebar: '展开侧边栏',
   switchDark: '切换到深色模式', switchLight: '切换到浅色模式', userMenu: '用户菜单', language: '界面语言',
   sdkworkEnterprise: 'SDKWork 企业管理', controlledBoundaries: '权限与数据边界受控', loadingPage: '正在加载页面', loadingPageHint: '正在准备当前企业配置…', pageUnavailable: '页面暂不可用', pageNotConfigured: '尚未配置。', pageIntegrationUnavailable: '当前能力尚未接入所属独立模块的 SDK，真实数据与操作均不可用。',
+  pageNoOwner: '该能力经核查暂无归属独立模块。需先确定归属模块并由其发布 API 后，才能接入真实数据。',
+  capabilityReady: '已配置',
+  capabilityUnavailable: '未配置',
+  runtimeComponents: '运行时组件',
+  runtimeProfile: '运行时配置',
+  runtimeEnvironment: '环境',
 } as const;

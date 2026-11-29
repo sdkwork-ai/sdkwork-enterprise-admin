@@ -9,6 +9,7 @@ import {
   installWeixinFetchRuntime,
 } from "@sdkwork/enterprise-admin-mp-host";
 import {
+  createDriveFilesPort,
   createMpSdkClients,
   createMpSessionService,
   ENTERPRISE_ADMIN_MP_HOME_PAGE_PATH,
@@ -16,6 +17,7 @@ import {
   ENTERPRISE_ADMIN_MP_ROUTES,
   readMpRuntimeConfig,
   resolveMpRoutePagePath,
+  type DriveFilesPort,
   type MpNavigationHost,
   type MpRuntimeConfig,
   type MpRuntimeEnvironment,
@@ -30,6 +32,7 @@ import { createMpPageFactory } from "@sdkwork/enterprise-admin-mp-shell";
 export interface EnterpriseAdminMpRuntime {
   readonly config: MpRuntimeConfig;
   readonly createPage: ReturnType<typeof createMpPageFactory>;
+  readonly driveFiles: DriveFilesPort;
   readonly navigation: MpNavigationHost;
   readonly routes: typeof ENTERPRISE_ADMIN_MP_ROUTES;
   readonly sessionService: MpSessionService;
@@ -91,9 +94,11 @@ export function bootstrapEnterpriseAdminMpRuntime(
   });
   const uploadPort = createDriveUploadPort(clients.drive, resolveUploadAttribution());
   const drive = createDriveCapability({ media, uploadPort });
+  const driveFiles = createDriveFilesPort(clients.drive);
   runtime = {
     config,
-    createPage: createMpPageFactory({ config, drive, navigation, sessionService }),
+    createPage: createMpPageFactory({ config, drive, driveFiles, navigation, sessionService }),
+    driveFiles,
     navigation,
     routes: ENTERPRISE_ADMIN_MP_ROUTES,
     sessionService,

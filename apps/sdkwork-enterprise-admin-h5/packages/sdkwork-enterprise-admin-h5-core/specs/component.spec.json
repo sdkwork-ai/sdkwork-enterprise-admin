@@ -155,6 +155,10 @@
       {
         "name": "drive-upload-port",
         "export": "."
+      },
+      {
+        "name": "drive-files-port",
+        "export": "."
       }
     ],
     "requiredPorts": [
@@ -174,6 +178,7 @@
     "runtimeEntrypoints": [
       "src/sdk/clients.ts",
       "src/session/session.ts",
+      "src/driveFiles.ts",
       "src/driveUpload.ts"
     ],
     "routeManifest": null,
@@ -273,6 +278,7 @@
         ],
         "coverageEvidence": [
           "src/sdk/clients.ts",
+          "src/driveFiles.ts",
           "src/driveUpload.ts"
         ]
       }
@@ -286,6 +292,7 @@
     "authority": "Global SDKWork specs remain authoritative.",
     "dependencyPolicy": "Core owns generated SDK construction and exposes narrow framework-neutral ports to the H5 composition root and shell.",
     "sdkPolicy": "IAM and Drive share one TokenManager. Credential-entry operations use the canonical wrapper and public bootstrap token.",
+    "filesPolicy": "The Drive files adapter reads personal-space nodes through client.drive.nodes.list with cursor pagination and maps only SDK-returned node fields. It never fabricates rows, persists file records, or constructs transport.",
     "sessionPolicy": "Persist normalized organization sessions before propagating context and token state; current-session validation is required during restore. Login-context continuation stays private to the session service until IAM returns a final organization session, and personal, missing-scope, zero-organization, or incoherent sessions fail closed.",
     "uploadPolicy": "The Drive adapter accepts declaration-derived attribution and delegates only to client.uploader.uploadAttachment."
   },

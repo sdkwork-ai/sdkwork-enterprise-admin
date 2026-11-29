@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-usage",
+    "displayName": "SDKWork Enterprise Admin PC admin usage",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-usage",
+    "domain": "enterprise",
+    "capability": "admin-usage",
+    "surface": "backend-admin",
+    "languages": ["typescript"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and local spec inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "BACKEND_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md",
+      "purpose": "Backend-admin package and generated SDK integration rules."
+    },
+    {
+      "file": "APP_PC_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md",
+      "purpose": "PC package placement and composition rules."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Injected SDK port and page data integration rules."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript package rules."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK consumption rules."
+    },
+    {
+      "file": "API_SPEC.md",
+      "path": "../../../../../sdkwork-specs/API_SPEC.md",
+      "purpose": "Backend API contract rules."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Package verification rules."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [
+      ".",
+      "./page",
+      "./organization",
+      "./application",
+      "./usage-details",
+      "./analytics",
+      "./analytics-details"
+    ],
+    "providedPorts": [
+      { "name": "enterprise-admin-usage-service", "export": "." },
+      { "name": "enterprise-admin-usage-page", "export": "./page" },
+      { "name": "enterprise-admin-organization-usage-page", "export": "./organization" },
+      { "name": "enterprise-admin-application-usage-page", "export": "./application" },
+      { "name": "enterprise-admin-usage-details-page", "export": "./usage-details" },
+      { "name": "enterprise-admin-analytics-page", "export": "./analytics" },
+      { "name": "enterprise-admin-analytics-details-page", "export": "./analytics-details" }
+    ],
+    "requiredPorts": [
+      {
+        "name": "agents-backend-sdk",
+        "export": "@sdkwork/agents-backend-sdk",
+        "provider": "@sdkwork/agents-backend-sdk"
+      },
+      {
+        "name": "enterprise-admin-pc-core",
+        "export": "@sdkwork/enterprise-admin-pc-core",
+        "provider": "@sdkwork/enterprise-admin-pc-core"
+      }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-agents-backend-sdk",
+        "permissionModuleId": "agents",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/agents-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "The sdkwork-agents backend API and generated backend SDK remain authoritative for usage facts.",
+    "dependencyPolicy": "Inject the extended usage namespace (agents.usage.summary.retrieve / agents.usage.records.list) at the composition boundary as a structural EnterpriseAdminUsageApis port; this package owns console projection, bounded client-side aggregation, and the usage pages.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, generated transport imports, app-surface SDK imports, mock services, or local business persistence are allowed. Grouped totals use backend groups when present and a bounded client aggregation (max 5 pages of 100 records) otherwise; truncation is surfaced, never hidden."
+  },
+  "verification": {
+    "commands": [
+      "pnpm exec tsc --noEmit -p apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-usage/tsconfig.json",
+      "cd apps/sdkwork-enterprise-admin-pc && node --test packages/sdkwork-enterprise-admin-pc-admin-usage/tests/*.test.mjs",
+      "cd apps/sdkwork-enterprise-admin-pc && pnpm exec vitest run packages/sdkwork-enterprise-admin-pc-admin-usage/tests/usagePages.ui.test.tsx"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-11-28" }
+}

@@ -207,7 +207,12 @@ function errorProperty(reason: unknown, key: string): unknown {
     : undefined;
 }
 
-function toServiceError(reason: unknown): EnterpriseAdminAgentsValidationError | EnterpriseAdminAgentsServiceError {
+/**
+ * Normalizes one generated Agents SDK failure into the typed enterprise-admin error model.
+ * Unknown failures become a typed `SERVER_FAILED` error so callers never receive raw SDK exceptions.
+ * Shared with the conversation-logs session service so both services map failures identically.
+ */
+export function toServiceError(reason: unknown): EnterpriseAdminAgentsValidationError | EnterpriseAdminAgentsServiceError {
   if (reason instanceof EnterpriseAdminAgentsValidationError || reason instanceof EnterpriseAdminAgentsServiceError) return reason;
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
@@ -236,7 +241,8 @@ function toServiceError(reason: unknown): EnterpriseAdminAgentsValidationError |
   return new EnterpriseAdminAgentsServiceError('SERVER_FAILED', '智能体服务暂时不可用，请稍后重试。', reason);
 }
 
-async function requestAgents<T>(operation: () => Promise<T>): Promise<T> {
+/** Executes one generated Agents SDK operation and normalizes its failure through {@link toServiceError}. */
+export async function requestAgents<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
   } catch (reason) {

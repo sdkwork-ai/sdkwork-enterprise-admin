@@ -7,4 +7,10 @@ export const shellEnUs = {
   navigation: 'Enterprise console navigation', closeNavigation: 'Close navigation', openNavigation: 'Open navigation', collapseSidebar: 'Collapse sidebar', expandSidebar: 'Expand sidebar',
   switchDark: 'Switch to dark mode', switchLight: 'Switch to light mode', userMenu: 'User menu', language: 'Interface language',
   sdkworkEnterprise: 'SDKWork Enterprise Admin', controlledBoundaries: 'Permissions and data boundaries controlled', loadingPage: 'Loading page', loadingPageHint: 'Preparing your enterprise configuration…', pageUnavailable: 'Page unavailable', pageNotConfigured: 'is not configured yet.', pageIntegrationUnavailable: 'This capability is not connected to an owning independent-module SDK. Live data and actions are unavailable.',
+  pageNoOwner: 'This capability has no confirmed owning independent module yet. Real data can only be connected after ownership is decided and the module publishes its API.',
+  capabilityReady: 'Configured',
+  capabilityUnavailable: 'Not configured',
+  runtimeComponents: 'Runtime components',
+  runtimeProfile: 'Runtime profile',
+  runtimeEnvironment: 'Environment',
 } as const;
