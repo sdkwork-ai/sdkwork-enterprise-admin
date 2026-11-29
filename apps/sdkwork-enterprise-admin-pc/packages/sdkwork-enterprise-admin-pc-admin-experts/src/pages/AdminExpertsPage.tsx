@@ -56,6 +56,7 @@ export function expertsFailure(reason: unknown, messages: ExpertsMessages): stri
       AUTH_REQUIRED: messages.authRequired,
       PERMISSION_DENIED: messages.permissionDenied,
       NOT_FOUND: messages.notFound,
+      CATALOG_UNAVAILABLE: messages.catalogUnavailable,
       VALIDATION_FAILED: messages.validationFailed,
       CONFLICT: messages.conflict,
       NETWORK_FAILED: messages.networkFailed,

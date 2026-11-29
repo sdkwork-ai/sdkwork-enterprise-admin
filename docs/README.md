@@ -11,6 +11,7 @@ Canon documentation for `sdkwork-enterprise-admin`.
 - [Page-by-page SDK completeness audit](engineering/reviews/REVIEW-20261129-enterprise-admin-sdk-completeness.md)
 - [Application registration and access token review](engineering/reviews/REVIEW-20261129-enterprise-admin-app-registration.md)
 - [Application access token initialization](runbooks/access-token-initialization.md)
+- [Experts backend alignment](runbooks/experts-backend-alignment.md)
 - [Browser access contract](browser-access-contract.md)
 - [Documentation index](INDEX.yaml)
 

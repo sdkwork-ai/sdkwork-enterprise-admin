@@ -40,6 +40,7 @@ export const expertsZhCn: ExpertsMessages = {
   authRequired: '当前会话缺少有效访问令牌，请重新登录后重试。',
   permissionDenied: '当前账号没有查看专家目录的权限。',
   notFound: '专家不存在或已被移除。',
+  catalogUnavailable: '当前部署未提供专家目录后端路由。请确认 sdkwork-agents 的后台管理路由已部署并登记到网关路由清单。',
   validationFailed: '专家目录返回的数据无效，请稍后重试。',
   conflict: '专家目录已被其他操作更新，请刷新后重试。',
   networkFailed: '无法连接 Agents 服务，请检查网络后重试。',

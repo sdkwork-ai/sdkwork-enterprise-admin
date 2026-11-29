@@ -30,6 +30,11 @@ entries:
     layer: work
     audience: [engineering, operations]
     status: ready
+  - id: RUNBOOK-enterprise-admin-experts-backend-alignment
+    path: docs/runbooks/experts-backend-alignment.md
+    layer: work
+    audience: [engineering, operations]
+    status: ready
 domains:
   - name: enterprise
     path: docs/domains/enterprise/

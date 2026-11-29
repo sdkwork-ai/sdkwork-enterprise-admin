@@ -520,6 +520,31 @@ test('an invalid catalog pagination total fails instead of silently truncating',
   );
 });
 
+test('a catalog list 404 reports the unpublished backend route instead of a missing expert', async () => {
+  const reason = Object.assign(new Error('route is not registered in the gateway route manifest'), {
+    code: 'NOT_FOUND',
+    problem: { status: 404 },
+  });
+  const { apis } = createExpertsApis({
+    list: async () => { throw reason; },
+    listCollections: async () => { throw reason; },
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  for (const operation of [
+    () => service.listExperts({ page: 1, pageSize: 8 }),
+    () => service.listCollections('zh-CN'),
+  ]) {
+    await assert.rejects(operation(), (error) => {
+      assert.ok(error instanceof EnterpriseAdminExpertsServiceError);
+      assert.equal(error.code, 'CATALOG_UNAVAILABLE');
+      assert.match(error.message, /backend route is not available in this deployment/u);
+      assert.equal(error.cause, reason);
+      return true;
+    });
+  }
+});
+
 const serviceErrorCases = [
   {
     name: '401',
@@ -534,7 +559,7 @@ const serviceErrorCases = [
   {
     name: '404',
     reason: Object.assign(new Error('missing'), { code: 'NOT_FOUND' }),
-    code: 'NOT_FOUND',
+    code: 'CATALOG_UNAVAILABLE',
   },
   {
     name: '400',

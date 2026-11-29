@@ -168,6 +168,7 @@ export type EnterpriseAdminExpertsServiceErrorCode =
   | 'AUTH_REQUIRED'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
+  | 'CATALOG_UNAVAILABLE'
   | 'VALIDATION_FAILED'
   | 'CONFLICT'
   | 'NETWORK_FAILED'
@@ -340,6 +341,38 @@ async function requestExperts<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
   } catch (reason) {
+    throw toServiceError(reason);
+  }
+}
+
+/**
+ * Runs one catalog *list* operation.
+ *
+ * A 404 from a list endpoint cannot mean "the expert is gone": the owning list
+ * handlers answer an empty catalog with `200` and an empty `items` list. A 404
+ * therefore means the backend-admin route is not published by the deployment
+ * (the production cloud gateway answers `404 / 40401 "route is not registered in
+ * the gateway route manifest"` when the module's expert routes are not in its
+ * route manifest). Reporting that as `NOT_FOUND` would tell the operator an
+ * expert was removed when the deployment is simply missing the route, so list
+ * operations surface a distinct, actionable code instead.
+ */
+async function requestCatalog<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (reason) {
+    if (reason instanceof EnterpriseAdminExpertsServiceError || reason instanceof EnterpriseAdminExpertsValidationError) {
+      throw reason;
+    }
+    const sdkCode = errorProperty(reason, 'code');
+    const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+    if (sdkCode === 'NOT_FOUND' || httpStatus === 404) {
+      throw new EnterpriseAdminExpertsServiceError(
+        'CATALOG_UNAVAILABLE',
+        'The expert catalog backend route is not available in this deployment. Verify the sdkwork-agents backend-admin routes are deployed.',
+        reason,
+      );
+    }
     throw toServiceError(reason);
   }
 }
@@ -525,7 +558,7 @@ export function createEnterpriseAdminExpertsService(
 ): EnterpriseAdminExpertsService {
   return {
     async listExperts(query) {
-      return requestExperts(async () => {
+      return requestCatalog(async () => {
         const keyword = query.keyword?.trim() ?? '';
         const divisionCode = query.divisionCode?.trim() ?? '';
         const result = await apis.experts.list(
@@ -558,7 +591,7 @@ export function createEnterpriseAdminExpertsService(
     },
 
     async listDivisions(signal) {
-      return requestExperts(async () => {
+      return requestCatalog(async () => {
         const divisions = await readCatalogPages('expert division', (page, pageSize) => (
           apis.experts.divisions.list({ page, pageSize }, requestOptions(signal))
         ));
@@ -567,7 +600,7 @@ export function createEnterpriseAdminExpertsService(
     },
 
     async listTeams(locale, signal) {
-      return requestExperts(async () => {
+      return requestCatalog(async () => {
         const teams = await readCatalogPages('expert team', (page, pageSize) => (
           apis.expertTeams.list({ page, pageSize, locale }, requestOptions(signal))
         ));
@@ -576,7 +609,7 @@ export function createEnterpriseAdminExpertsService(
     },
 
     async listPersonas(locale, signal) {
-      return requestExperts(async () => {
+      return requestCatalog(async () => {
         const personas = await readCatalogPages('expert persona', (page, pageSize) => (
           apis.expertPersonas.list({ page, pageSize, locale }, requestOptions(signal))
         ));
@@ -585,7 +618,7 @@ export function createEnterpriseAdminExpertsService(
     },
 
     async listCollections(locale, signal) {
-      return requestExperts(async () => {
+      return requestCatalog(async () => {
         const resolvedLocale = localeValue(locale);
         const collections = await readCatalogPages('expert collection', (page, pageSize) => (
           apis.expertCollections.list({ page, pageSize, locale: resolvedLocale }, requestOptions(signal))

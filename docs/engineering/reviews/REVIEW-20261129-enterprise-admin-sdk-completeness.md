@@ -41,6 +41,7 @@ records, mocks, or seeded data. `tests/repository-contract.test.mjs` enforces th
 | D6 | Baseline `pnpm test` was red: `pageRegistryCoverage.ui.test.tsx` waited only 5 s for the lazy page heading, while its Vitest `testTimeout` is 15 s; the cold `/account-visibility` chunk took 5.1 s under the full suite's CPU contention (passed in isolation). | Baseline failure: `1 failed | 272 passed (273)`, `/account-visibility ... 5077ms`. | The heading/status waits use 12 s (below `testTimeout`), with the reason documented in the test. This preserves the assertion — it only stops the wait from timing out on a healthy page. |
 | D7 | `SettingsPage` (13 settings pages) had no load retry and kept the previous error visible after a successful reload; nothing tested loading, load failure, or save failure. | `SettingsPage.tsx` set `loading` only; error alert had no action. | Added a `loadFailed` state, a **Reload** action in the load error alert, `setError(null)` on every load, and tests for loading, load failure + retry, and typed save failure. |
 | D8 | Several high-traffic pages had no test for their honest empty/validation states even though the states existed: models empty catalog and create-form validation, organization department/member load failures and empty members. | UI suites only exercised the success/mutation path. | Added the missing state tests (see §3 evidence). |
+| D9 | A catalog *list* 404 was reported as "the expert does not exist or has been removed", which is wrong for a list endpoint: the owning list handlers answer an empty catalog with `200` and an empty `items` list, so a 404 means the backend-admin route is not published by the deployment. | The production gateway answers `404/40401 "route is not registered in the gateway route manifest"` for the expert backend routes (see §7). | Added `CATALOG_UNAVAILABLE` to the experts service error contract: list/collection reads map 404 to an actionable deployment message, while `retrieveExpert` keeps `NOT_FOUND` for a genuinely missing expert. Covered by service and page tests. |
 
 ## 3. PC page ledger (42 pages)
 
@@ -109,17 +110,14 @@ Commands run from the repository root unless noted. Exact final results:
 pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck
   typecheck-strict: 15 project(s), own=0, external=224, scope=own   (exit 0)
 
-pnpm test                                                           (exit 0)
-  node:test:  all suites green — aggregate repository run 597/597; per-surface runs 392/392, 83/83, 81/81
-  vitest:     302 passed / 302 (28 files)
-  flutter:    All tests passed! (101 tests)
-
-pnpm check                                                          (exit 0)
-  typecheck + SDKWork standards gates, repository baseline, workspace layout,
-  docs, manifest, pnpm scripts, composition, API assembly: all pass
-
-pnpm build                                                          (exit 0)
-  PC browser artifacts at apps/sdkwork-enterprise-admin-pc/dist/cloud/prod/
+pnpm verify                                                          (exit 0)
+  check:  typecheck + SDKWork standards gates, repository baseline, workspace layout,
+          docs, manifest, pnpm scripts, composition, API assembly — all pass
+  test:   node:test all suites green — 604/604, 399/399, 83/83, 81/81
+          vitest 303/303 (28 files)
+          flutter 101/101
+  build:  PC + H5 cloud.production and the mini program built
+          (apps/sdkwork-enterprise-admin-pc/dist/cloud/prod/)
 
 node --test tests/repository-contract.test.mjs                      (exit 0)
   32/32 pass — 42-page matrix coverage and forbidden-pattern scan
@@ -128,14 +126,28 @@ node --test tests/repository-contract.test.mjs                      (exit 0)
 Targeted evidence for the repaired packages (from `apps/sdkwork-enterprise-admin-pc`):
 
 ```
-node --test packages/sdkwork-enterprise-admin-pc-admin-experts/tests/*.test.mjs          → 22 pass
+node --test packages/sdkwork-enterprise-admin-pc-admin-experts/tests/*.test.mjs          → 23 pass
+node --test tests/experts.backend-contract.test.mjs                                      → 6 pass
 node --test packages/sdkwork-enterprise-admin-pc-admin-agents/tests/*.test.mjs           → 68 pass
 node --test packages/sdkwork-enterprise-admin-pc-admin-iam/tests/*.test.mjs              → 77 pass
 vitest run packages/.../admin-experts/tests packages/.../admin-agents/tests \
   packages/.../admin-iam/tests/auditLogsPage.ui.test.tsx \
   packages/.../shell/tests/{pageRegistryCoverage,settingsPages,organizationMembersPage}.ui.test.tsx \
-  packages/.../admin-models/tests/modelsPage.ui.test.tsx                                 → 9 files, 125 tests pass
+  packages/.../admin-models/tests/modelsPage.ui.test.tsx                                 → 9 files, 126 tests pass
 ```
+
+Backend-side parity proof (from `../sdkwork-agents`):
+
+```
+cargo test -p sdkwork-intelligence-agents-service --lib \
+  serves_the_same_expert_catalog_on_the_backend_admin_surface
+  → test result: ok. 1 passed; 0 failed (435 filtered out)
+```
+
+This owning-module test mounts both surfaces and asserts that every backend-admin expert route returns
+the same status and byte-identical JSON body as its `/app/v3/api` counterpart (divisions, list, detail,
+teams, team detail, personas, collections). It proves the handlers and payloads behind the console's
+generated SDK are the real catalog query, not a second implementation.
 
 ## 6. Deliberate boundaries and residual decisions
 
@@ -150,3 +162,64 @@ vitest run packages/.../admin-experts/tests packages/.../admin-agents/tests \
   render the honest unavailable state and must be revisited only when an owning module publishes a contract.
 - Human-decision residuals that are not SDK defects remain unchanged: brand media/launch, exclusive
   multi-department attribution, live end-to-end execution evidence, and p95 cost in analytics.
+
+## 7. Experts frontend/backend alignment (2026-11-29)
+
+The experts page consumes only `sdkwork-agents`; this section records the explicit FE↔BE check requested
+after the page audit. Authority chain:
+
+```
+AdminExpertsPage
+  → enterpriseAdminExpertsService (injected client.ai.agents.* port)
+  → @sdkwork/agents-backend-sdk (generated from agents-backend-api.openapi.yaml)
+  → sdkwork-agents backend-admin routes
+```
+
+### 7.1 Static alignment (automated)
+
+`apps/sdkwork-enterprise-admin-pc/tests/experts.backend-contract.test.mjs` is a committed gate that reads
+the owning module's authority and generated SDK and asserts:
+
+- `agents.experts.list/retrieve`, `agents.experts.divisions.list`, `agents.expertTeams.list`,
+  `agents.expertPersonas.list`, and `agents.expertCollections.list` are `GET` operations with
+  `AuthToken` + `AccessToken`, `x-sdkwork-permission: ai.agents.read`, and tenant scope;
+- the generated SDK maps `/ai/expert_divisions`, `/ai/experts`, `/ai/experts/{slug}`, `/ai/expert_teams`,
+  `/ai/expert_personas`, and `/ai/expert_collections` with the `page`/`page_size`/`q`/`division`/`locale`
+  parameters the console sends, and unwraps `page`/`item` envelopes;
+- every response field the parsers read is declared by the generated DTOs, and the parsers round-trip a
+  DTO built from that schema without inventing or dropping data;
+- the page envelope exposes `items` and the `pageInfo` metadata the service reads.
+
+`node --test tests/experts.backend-contract.test.mjs` → **6/6 pass**.
+
+### 7.2 Live deployment probe
+
+Unauthenticated probes against the deployed cloud gateway (`https://api.sdkwork.com`) on 2026-11-29:
+
+| Probe | Result | Interpretation |
+| --- | --- | --- |
+| `GET /backend/v3/api/ai/agents` | `401` | The agents backend surface is published and requires auth. |
+| `GET /backend/v3/api/ai/experts` | `404` `{"code":40401,...,"detail":"route is not registered in the gateway route manifest","reason":"route-not-in-manifest"}` | The deployed manifest predates the expert backend routes. |
+| `GET /backend/v3/api/ai/expert_collections` | `404` same reason | Same deployment gap. |
+| `GET /backend/v3/api/settings/enterprise_admin/preferences` | `404` same reason | Another backend route newer than the deployed manifest, corroborating a stale manifest rather than an agents-only defect. |
+| `GET /app/v3/api/ai/experts` | `401` | The app-api expert route is published; only the backend-admin mirror is missing from the manifest. |
+
+The current module source mounts the backend routes (`expert_catalog::backend_routes()` in
+`http.rs`) and its assembly generates the route manifest from the OpenAPI authority, so a gateway rebuilt
+from the current `sdkwork-agents` assembly will register them. No console, SDK, or owning-module contract
+change is needed for this gap.
+
+### 7.3 Console behaviour for the deployment gap
+
+Because a list-endpoint 404 cannot mean "expert removed", the experts service now raises
+`CATALOG_UNAVAILABLE` for 404 on list/collection reads and the page renders
+"The expert catalog backend route is not available in this deployment. Verify the sdkwork-agents
+backend-admin routes are deployed and registered in the gateway route manifest." (zh-CN parity kept).
+`retrieveExpert` still maps 404 to `NOT_FOUND` for a genuinely missing expert or persona.
+
+### 7.4 Remediation and re-verification
+
+Follow `docs/runbooks/experts-backend-alignment.md`: rebuild/redeploy the cloud gateway from the current
+agents assembly, re-probe `/backend/v3/api/ai/experts` until it answers `401` unauthenticated, then run the
+authenticated probes and confirm the `200` `data.items` / `data.item` envelopes. The static contract gate
+and the package tests stay green throughout.

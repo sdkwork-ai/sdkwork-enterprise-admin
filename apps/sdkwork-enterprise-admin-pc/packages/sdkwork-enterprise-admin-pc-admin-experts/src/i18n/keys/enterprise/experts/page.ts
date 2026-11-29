@@ -40,6 +40,7 @@ export interface ExpertsMessages {
   readonly authRequired: string;
   readonly permissionDenied: string;
   readonly notFound: string;
+  readonly catalogUnavailable: string;
   readonly validationFailed: string;
   readonly conflict: string;
   readonly networkFailed: string;

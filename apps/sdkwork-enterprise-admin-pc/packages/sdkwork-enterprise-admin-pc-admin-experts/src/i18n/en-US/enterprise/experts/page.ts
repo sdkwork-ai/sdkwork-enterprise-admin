@@ -40,6 +40,7 @@ export const expertsEnUs: ExpertsMessages = {
   authRequired: 'The current session has no valid access token. Sign in again and retry.',
   permissionDenied: 'This account does not have permission to read the expert catalog.',
   notFound: 'The expert does not exist or has been removed.',
+  catalogUnavailable: 'The expert catalog backend route is not available in this deployment. Verify the sdkwork-agents backend-admin routes are deployed and registered in the gateway route manifest.',
   validationFailed: 'The expert catalog returned invalid data. Retry later.',
   conflict: 'The expert catalog was updated by another operation. Refresh and retry.',
   networkFailed: 'The Agents service is unreachable. Check the network and retry.',

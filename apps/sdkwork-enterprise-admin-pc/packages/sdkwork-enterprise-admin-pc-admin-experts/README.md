@@ -41,6 +41,13 @@ The detail and collection projections validate every field they render. A person
 verbatim: an empty persona stays empty, and an unsupported `personaLocale`/`personaLocales` value
 is a typed validation failure rather than a guessed value.
 
+A catalog **list** 404 is reported as `CATALOG_UNAVAILABLE`, not `NOT_FOUND`: the owning list
+handlers answer an empty catalog with `200` and an empty list, so a 404 means the deployed gateway
+has not registered the backend-admin expert routes. The page renders the actionable deployment
+message; `retrieveExpert` keeps `NOT_FOUND` for a genuinely missing expert or persona. The FE↔BE
+contract is checked by `apps/sdkwork-enterprise-admin-pc/tests/experts.backend-contract.test.mjs` and
+the probe/remediation steps live in `docs/runbooks/experts-backend-alignment.md`.
+
 ## Exports
 
 - `.` — `createEnterpriseAdminExpertsService`, typed service errors, console view types, parsers,

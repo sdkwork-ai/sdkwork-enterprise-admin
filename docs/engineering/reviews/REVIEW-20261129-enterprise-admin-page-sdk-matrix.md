@@ -119,7 +119,10 @@ local backend. Revisit only when a new owning module publishes the contract.
 
 - `docs/engineering/reviews/REVIEW-20261129-enterprise-admin-sdk-completeness.md` — the page-by-page
   verification ledger (matrix row → service → generated operation → page states → tests) and the defects fixed
-  by the audit.
+  by the audit; §7 records the experts FE↔BE alignment gate and the live gateway probe.
+- `apps/sdkwork-enterprise-admin-pc/tests/experts.backend-contract.test.mjs` — reads the owning
+  `sdkwork-agents` backend OpenAPI, the generated backend SDK, and the console service/parsers, and fails on any
+  route, parameter, permission, envelope, or DTO-field drift for the expert catalog.
 - `tests/repository-contract.test.mjs` — asserts every `ConsolePageId` is present in this matrix, every
   matrix `SDK` row names a declared `sdkDependencies` package, and no production module hides business data
   behind `localStorage`, mock services, raw `fetch`, or manual auth headers.
@@ -194,4 +197,5 @@ integration-unavailable state.
 
 | Module | Gap | Console impact |
 | --- | --- | --- |
-| — | No known owning-module capability gaps remain in this matrix. Human-decision residuals (brand media/launch, exclusive multi-department attribution, live end-to-end execution, p95 cost) are tracked in the delivery review §5. | — |
+| `sdkwork-agents` (deployment) | The backend-admin expert operations are published by the module (OpenAPI + handlers + generated SDK) and the static FE/BE contract gate is green, but the deployed cloud gateway route manifest at `api.sdkwork.com` does not register `/backend/v3/api/ai/experts*`: `GET /backend/v3/api/ai/agents` answers `401` while the expert paths answer `404` `route-not-in-manifest`. The same staleness affects the settings backend preferences route. | Until the gateway is rebuilt from the current agents assembly, `experts` renders the actionable `CATALOG_UNAVAILABLE` state instead of fabricated data. Remediation and probes: `docs/runbooks/experts-backend-alignment.md`. |
+| — | No other known owning-module capability gaps remain in this matrix. Human-decision residuals (brand media/launch, exclusive multi-department attribution, live end-to-end execution, p95 cost) are tracked in the delivery review §5. | — |

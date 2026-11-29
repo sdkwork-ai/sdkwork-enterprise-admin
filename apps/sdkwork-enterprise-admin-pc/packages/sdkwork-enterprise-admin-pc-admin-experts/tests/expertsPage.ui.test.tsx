@@ -336,6 +336,23 @@ describe('expert catalog page', () => {
     expect(listCollections).toHaveBeenCalledTimes(2);
   });
 
+  it('explains a missing backend route instead of claiming the expert is gone', async () => {
+    const { service, listExperts } = createService();
+    listExperts.mockRejectedValueOnce(
+      new EnterpriseAdminExpertsServiceError(
+        'CATALOG_UNAVAILABLE',
+        'The expert catalog backend route is not available in this deployment.',
+        new Error('route is not registered in the gateway route manifest'),
+      ),
+    );
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('The expert catalog backend route is not available in this deployment.');
+    expect(alert.textContent).toContain('Verify the sdkwork-agents backend-admin routes are deployed');
+    expect(alert.textContent).not.toContain('The expert does not exist or has been removed.');
+  });
+
   it('shows the failure state and recovers after retry', async () => {
     const { service, listExperts } = createService();
     listExperts.mockRejectedValueOnce(new Error('unavailable'));
