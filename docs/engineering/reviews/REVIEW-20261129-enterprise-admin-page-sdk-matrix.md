@@ -47,10 +47,10 @@ unavailable state).
 | 10 | `suites` | Capability suites | VOID | none identified | — | — |
 | 11 | `experts` | Expert catalog (read-only market) | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` (read-only) | `agents.experts.list/retrieve`, `agents.experts.divisions.list`, `agents.expertTeams.list/retrieve`, `agents.expertPersonas.list`, `agents.expertCollections.list` |
 | 12 | `instructions` | Custom instructions / prompt templates | SDK | `sdkwork-prompts` | `@sdkwork/prompts-backend-sdk` | `prompts.admin.definitions.list/create`, `prompts.admin.versions.list/create/publish`, `prompts.admin.bindings.list` |
-| 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `mcpAdmin.listConnectors/upsertConnector/deleteConnector`, `mcpAdmin.listCategories` |
+| 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `mcpAdmin.listConnectors/upsertConnector/deleteConnector`, `mcpAdmin.listCategories`, `mcpAdmin.listTools/listResources/listPrompts` |
 | 14 | `buddy-apps` | Partner ("Buddy") application visibility | VOID | none identified (no `buddy` entity in any API authority) | — | — |
 | 15 | `agents` | Enterprise agents & editor | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.*`, `agentCategories.*`, `agents.tools.*`, `agents.auditEvents.list` |
-| 16 | `observability` | Request/trace observability | SDK | `sdkwork-log` | `@sdkwork/log-backend-sdk` | `requestLogs.list`, `requestLogs.retrieve` |
+| 16 | `observability` | Request/trace observability | SDK | `sdkwork-log` | `@sdkwork/log-backend-sdk` | `requestLogs.list` (with server-side `status_class`), `requestLogs.retrieve`, `requestLogs.statusSummary.retrieve` |
 | 17 | `client-capabilities` | Product capability overview | CFG | app component selection / runtime status | — | `specs/components.selected.json`, runtime component status |
 | 18 | `client-customization` | Client branding & navigation | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.retrieve`, `preferences.update` |
 | 19 | `client-landing` | Default landing page | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
@@ -149,7 +149,7 @@ integration-unavailable state.
 | `connectors` | LIVE | `AdminConnectorsPage` over `@sdkwork/mcp-backend-sdk` mcpAdmin servers/connectors/categories |
 | `buddy-apps` | NO-OWNER | no `buddy` entity in any API authority |
 | `agents` | LIVE | `AgentsPage` / `AgentEditorPage` over `@sdkwork/agents-backend-sdk` |
-| `observability` | READ-ONLY | `AdminObservabilityPage` over `@sdkwork/log-backend-sdk` request logs; status-class filtering needs an owning-module extension |
+| `observability` | READ-ONLY | `AdminObservabilityPage` over `@sdkwork/log-backend-sdk`: server-side status-class filtering plus a server-side status-class aggregate (total, 2xx/3xx/4xx/5xx, unclassified) |
 | `client-capabilities` | CFG | live runtime component status and profile/environment configuration |
 | `client-customization` | LIVE | Settings preferences |
 | `client-landing` | LIVE | Settings preferences |
@@ -193,7 +193,7 @@ integration-unavailable state.
 | --- | --- | --- |
 | `sdkwork-agents` | department attribution on usage facts | organization usage grouping reports an honest single `unattributed` bucket; departments are IAM-owned |
 
-| `sdkwork-mcp` | no `mcpAdmin.listTools` collection read | connector detail shows an honest unavailable note for tool lists |
-| `sdkwork-log` | no status-class aggregate filter | observability status-class filter narrows the current page only |
+
+
 | `sdkwork-models` | create rejects `rerank`/`moderation` types | create dialog offers the five supported creatable types |
 | `sdkwork-iam` | enterprise order list needs a publisher application id; cancel has no reason field | orders page lists enterprise grants; cancel has no reason || `sdkwork-appstore` | backend admin API has no release/artifact read or download-URL resolution (app-api only) | client downloads page shows real market distribution records and an honest artifact limitation |

@@ -15,8 +15,10 @@ import {
   type EnterpriseAdminRequestApiSurface,
   type EnterpriseAdminRequestLog,
   type EnterpriseAdminRequestLogDetail,
+  type EnterpriseAdminRequestLogFilterQuery,
   type EnterpriseAdminRequestLogListQuery,
   type EnterpriseAdminRequestLogPage,
+  type EnterpriseAdminRequestStatusSummary,
 } from '../services/enterpriseAdminObservabilityService.ts';
 import { messagesFor, type ObservabilityMessages } from '../i18n/manifest.ts';
 
@@ -54,6 +56,33 @@ export function statusClassOf(statusCode: number | null): StatusClass | null {
   if (statusCode < 400) return '3xx';
   if (statusCode < 500) return '4xx';
   return '5xx';
+}
+
+interface ObservabilityFilters {
+  readonly keyword: string;
+  readonly method: string;
+  readonly from: string;
+  readonly to: string;
+  readonly statusClass: StatusClassFilter;
+}
+
+/**
+ * Filter subset sent to the owning request-log operations. The status class is
+ * applied on the server by `requestLogs.list`; the status-summary operation is
+ * deliberately queried without it so its counts describe every status class of
+ * the active filter set.
+ */
+function filterQuery(
+  filters: ObservabilityFilters,
+  includeStatusClass: boolean,
+): EnterpriseAdminRequestLogFilterQuery {
+  return {
+    ...(filters.keyword === '' ? {} : { keyword: filters.keyword }),
+    ...(filters.method === '' ? {} : { method: filters.method }),
+    ...(filters.from === '' ? {} : { from: filters.from }),
+    ...(filters.to === '' ? {} : { to: filters.to }),
+    ...(filters.statusClass === '' || !includeStatusClass ? {} : { statusClass: filters.statusClass }),
+  };
 }
 
 /** Localized message for a typed transport failure; unknown reasons fall back honestly. */
@@ -189,6 +218,8 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<EnterpriseAdminRequestLogPage | null>(null);
+  const [summary, setSummary] = useState<EnterpriseAdminRequestStatusSummary | null>(null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<MessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
@@ -227,10 +258,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
       page,
       pageSize: OBSERVABILITY_PAGE_SIZE,
       signal: controller.signal,
-      ...(debouncedKeyword ? { keyword: debouncedKeyword } : {}),
-      ...(method ? { method } : {}),
-      ...(from ? { from } : {}),
-      ...(to ? { to } : {}),
+      ...filterQuery({ keyword: debouncedKeyword, method, from, to, statusClass }, true),
     };
     void service.listRequests(query).then((next) => {
       if (request !== requestRevision.current || controller.signal.aborted) return;
@@ -243,7 +271,39 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
       if (request === requestRevision.current && !controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [debouncedKeyword, from, method, page, rangeInvalid, revision, service, to]);
+  }, [debouncedKeyword, from, method, page, rangeInvalid, revision, service, statusClass, to]);
+
+  // Server-side status-class aggregate for the active filters. It intentionally excludes the
+  // page and the status-class selector so the metric cards keep describing the whole filtered
+  // set; page-level counts are rendered (and labelled) as the honest fallback when this fails.
+  useEffect(() => {
+    if (rangeInvalid) {
+      setSummary(null);
+      setSummaryFailed(false);
+      return;
+    }
+    const controller = new AbortController();
+    let current = true;
+    setSummaryFailed(false);
+    const query = {
+      ...filterQuery({ keyword: debouncedKeyword, method, from, to, statusClass: '' }, false),
+      signal: controller.signal,
+    };
+    void service.summarizeRequests(query).then((next) => {
+      if (!current || controller.signal.aborted) return;
+      setSummary(next);
+      setSummaryFailed(false);
+    }).catch(() => {
+      // The list stays usable; the cards fall back to clearly labelled current-page counts.
+      if (!current || controller.signal.aborted) return;
+      setSummary(null);
+      setSummaryFailed(true);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [debouncedKeyword, from, method, rangeInvalid, revision, service, to]);
 
   useEffect(() => {
     if (detailRow === null) return;
@@ -284,16 +344,19 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
     setPage(1);
   };
 
-  const allRows = result?.items ?? [];
-  const rows = statusClass === ''
-    ? allRows
-    : allRows.filter((row) => statusClassOf(row.statusCode) === statusClass);
+  const rows = result?.items ?? [];
   const total = result?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / (result?.pageSize ?? OBSERVABILITY_PAGE_SIZE)));
   const hasFilters = method !== '' || from !== '' || to !== '' || debouncedKeyword !== '' || statusClass !== '';
-  const failuresOnPage = allRows.filter((row) => row.statusCode !== null && row.statusCode >= 400).length;
-  const serverErrorsOnPage = allRows.filter((row) => row.statusCode !== null && row.statusCode >= 500).length;
-  const durations = allRows.flatMap((row) => (row.durationMs === null ? [] : [row.durationMs]));
+  const failuresOnPage = rows.filter((row) => row.statusCode !== null && row.statusCode >= 400).length;
+  const serverErrorsOnPage = rows.filter((row) => row.statusCode !== null && row.statusCode >= 500).length;
+  // Server aggregate when available; otherwise honestly labelled current-page counts.
+  const failures = summary === null
+    ? failuresOnPage
+    : summary.counts['4xx'] + summary.counts['5xx'];
+  const serverErrors = summary === null ? serverErrorsOnPage : summary.counts['5xx'];
+  const countHint = summary === null ? messages.currentPageHint : messages.serverSummaryHint;
+  const durations = rows.flatMap((row) => (row.durationMs === null ? [] : [row.durationMs]));
   const averageDuration = durations.length === 0
     ? null
     : Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length);
@@ -302,10 +365,10 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
   const dateRangeInvalid = error !== null && 'key' in error && error.key === 'dateRangeInvalid';
   const metrics = [
     { label: messages.matchedTotal, value: formatNumber(total), hint: messages.matchedTotalHint },
-    { label: messages.failuresOnPage, value: formatNumber(failuresOnPage), hint: messages.currentPageHint },
-    { label: messages.serverErrorsOnPage, value: formatNumber(serverErrorsOnPage), hint: messages.currentPageHint },
+    { label: messages.failuresTotal, value: formatNumber(failures), hint: countHint },
+    { label: messages.serverErrorsTotal, value: formatNumber(serverErrors), hint: countHint },
     {
-      label: messages.averageDurationOnPage,
+      label: messages.averageDuration,
       value: averageDuration === null
         ? messages.notAvailable
         : formatMessage(messages.milliseconds, { value: formatNumber(averageDuration) }),
@@ -337,6 +400,12 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
           </article>
         ))}
       </section>
+
+      {summaryFailed ? (
+        <p className="ea-observability-note" role="note">
+          {messages.aggregateUnavailable}
+        </p>
+      ) : null}
 
       <section className="ea-panel ea-table-panel" aria-label={messages.title}>
         <div className="ea-table-toolbar">
@@ -381,7 +450,10 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
             <span>{messages.filterStatusClass}</span>
             <select
               value={statusClass}
-              onChange={(event) => setStatusClass(statusClassFilterValue(event.target.value))}
+              onChange={(event) => {
+                setStatusClass(statusClassFilterValue(event.target.value));
+                setPage(1);
+              }}
             >
               <option value="">{messages.statusClassAll}</option>
               {STATUS_CLASSES.map((value) => (
@@ -478,7 +550,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
               ) : (
                 <tr>
                   <td colSpan={8}>
-                    {statusClass !== '' && allRows.length > 0 ? (
+                    {statusClass !== '' && result !== null ? (
                       <TableState
                         title={messages.classFilteredEmpty}
                         description={messages.classFilteredEmptyHint}

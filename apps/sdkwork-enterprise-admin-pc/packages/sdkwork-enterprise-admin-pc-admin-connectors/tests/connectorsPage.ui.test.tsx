@@ -11,6 +11,7 @@ import {
   type McpInvocation,
   type McpServer,
   type McpServerCategory,
+  type McpTool,
 } from '../src/services/enterpriseAdminConnectorsService.ts';
 
 const messages = connectorsMessagesFor('en-US');
@@ -68,6 +69,20 @@ const invocation: McpInvocation = {
   invokedAt: '2026-11-28T09:00:00Z',
 };
 
+const tool: McpTool = {
+  id: '41',
+  uuid: 'tool-uuid-41',
+  serverId: '11',
+  connectorId: '21',
+  toolKey: 'north.search',
+  name: 'North search',
+  description: 'Searches the north index',
+  enabled: true,
+  lifecycleStatus: 'active',
+  riskLevel: 'low',
+  requiresApproval: false,
+};
+
 const category: McpServerCategory = {
   id: '3',
   uuid: 'cat-uuid-3',
@@ -106,6 +121,7 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
     })),
     deleteServer: vi.fn<EnterpriseAdminConnectorsService['deleteServer']>(async () => undefined),
     listConnectors: vi.fn<EnterpriseAdminConnectorsService['listConnectors']>(async () => pageOf([connector])),
+    listTools: vi.fn<EnterpriseAdminConnectorsService['listTools']>(async () => pageOf([tool])),
     upsertConnector: vi.fn<EnterpriseAdminConnectorsService['upsertConnector']>(async (_serverId, command) => ({
       ...connector,
       connectorKey: command.connectorKey,
@@ -205,7 +221,7 @@ describe('AdminConnectorsPage', () => {
     }));
   });
 
-  it('opens the detail drawer with live connectors and invocations', async () => {
+  it('opens the detail drawer with live connectors, tools, and invocations', async () => {
     const service = createFakeService();
     render(<AdminConnectorsPage service={service} locale="en-US" />);
     await screen.findByText('Alpha server');
@@ -213,8 +229,67 @@ describe('AdminConnectorsPage', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(messages.detailTitle)).toBeTruthy();
     await waitFor(() => expect(service.listInvocations).toHaveBeenCalledWith('11', { page: 1, pageSize: 5 }));
-    expect(await within(dialog).findByText('north.search')).toBeTruthy();
-    expect(within(dialog).getByText(messages.toolCapabilityNote)).toBeTruthy();
+    await waitFor(() => expect(service.listTools).toHaveBeenCalledWith({ serverId: '11', page: 1, pageSize: 5 }));
+    const toolsTable = await within(dialog).findByRole('table', { name: messages.detailToolsTitle });
+    expect(within(toolsTable).getByText('North search')).toBeTruthy();
+    expect(within(toolsTable).getByText('north.search')).toBeTruthy();
+    expect(within(toolsTable).getByText('Searches the north index')).toBeTruthy();
+    expect(within(dialog).getByText(messages.detailToolsTitle)).toBeTruthy();
+  });
+
+  it('renders the honest empty tool state when a server has no enabled tools', async () => {
+    const service = createFakeService({
+      listTools: vi.fn<EnterpriseAdminConnectorsService['listTools']>(async () => pageOf([])),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(messages.emptyTools)).toBeTruthy();
+    expect(within(dialog).getByText(messages.emptyToolsHint)).toBeTruthy();
+  });
+
+  it('surfaces a typed tool error inside the drawer and retries only real data', async () => {
+    let attempt = 0;
+    const service = createFakeService({
+      listTools: vi.fn<EnterpriseAdminConnectorsService['listTools']>(async () => {
+        attempt += 1;
+        if (attempt === 1) {
+          throw new EnterpriseAdminConnectorsServiceError('SERVER_FAILED', 'raw backend detail', null);
+        }
+        return pageOf([tool]);
+      }),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
+    const dialog = await screen.findByRole('dialog');
+    const alert = await within(dialog).findByRole('alert');
+    expect(within(alert).getByText(messages.serverFailed)).toBeTruthy();
+    fireEvent.click(within(alert).getByRole('button', { name: messages.retry }));
+    expect(await within(dialog).findByText('North search')).toBeTruthy();
+    expect(service.listTools).toHaveBeenCalledTimes(2);
+  });
+
+  it('pages the drawer tool list through the server-side pagination contract', async () => {
+    const service = createFakeService({
+      listTools: vi.fn<EnterpriseAdminConnectorsService['listTools']>(async ({ page }) => (page === 1
+        ? { items: [tool], total: 7, page: 1, pageSize: 5 }
+        : {
+            items: [{ ...tool, id: '42', uuid: 'tool-uuid-42', toolKey: 'north.lookup', name: 'North lookup' }],
+            total: 7,
+            page: 2,
+            pageSize: 5,
+          })),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('North search')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: messages.nextPage }));
+    expect(await within(dialog).findByText('North lookup')).toBeTruthy();
+    expect(service.listTools).toHaveBeenLastCalledWith({ serverId: '11', page: 2, pageSize: 5 });
   });
 
   it('surfaces a typed error and retries the failed request', async () => {

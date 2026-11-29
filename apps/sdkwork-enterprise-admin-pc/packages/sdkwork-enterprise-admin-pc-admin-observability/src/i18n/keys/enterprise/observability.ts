@@ -53,10 +53,12 @@ export interface ObservabilityMessages {
 
   readonly matchedTotal: string;
   readonly matchedTotalHint: string;
-  readonly failuresOnPage: string;
-  readonly serverErrorsOnPage: string;
-  readonly averageDurationOnPage: string;
+  readonly failuresTotal: string;
+  readonly serverErrorsTotal: string;
+  readonly averageDuration: string;
   readonly currentPageHint: string;
+  readonly serverSummaryHint: string;
+  readonly aggregateUnavailable: string;
 
   readonly columnTime: string;
   readonly columnMethod: string;

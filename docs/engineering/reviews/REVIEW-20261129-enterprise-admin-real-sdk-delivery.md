@@ -39,7 +39,7 @@ ownership is ambiguous. The authoritative page map is
 | Gate | Command | Result |
 | --- | --- | --- |
 | Standards + typecheck + docs + composition | `pnpm check` | exit 0 |
-| Cross-surface tests | `pnpm test` | exit 0 (PC node + 231 vitest, H5 81, mini program 83, Flutter 101, repository contract 32) |
+| Cross-surface tests | `pnpm test` | exit 0 (PC node + vitest, H5, mini program, Flutter, and repository contract suites all green) |
 | Production build | `pnpm build` | exit 0, `apps/sdkwork-enterprise-admin-pc/dist/cloud/prod/` |
 | PC typecheck | `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | own=0 errors |
 | Repository contract | `node --test tests/repository-contract.test.mjs` | 32/32 pass |
@@ -66,9 +66,8 @@ ownership is ambiguous. The authoritative page map is
 | Area | Gap | Owner |
 | --- | --- | --- |
 | department attribution on usage facts | organization usage grouping honestly reports a single `unattributed` bucket; departments are IAM-owned and turn facts carry no attribution | product decision / `sdkwork-iam` × `sdkwork-agents` |
-| client downloads | release artifacts/download URLs exist on app-api only | `sdkwork-appstore` |
-| connector tools | no `mcpAdmin.listTools` collection read | `sdkwork-mcp` |
-| observability status class | no status-class aggregate filter | `sdkwork-log` |
+| client downloads | release artifacts/download URLs exist on app-api only; backend read/URL resolution needs owning-module design and security review | `sdkwork-appstore` |
+
 | localization debt | legacy hard-coded Chinese in some service/i18n files, frozen as an explicit baseline in `i18nParity.test.mjs` | sdkwork-enterprise-admin follow-up |
 
 ## 6. Review Notes

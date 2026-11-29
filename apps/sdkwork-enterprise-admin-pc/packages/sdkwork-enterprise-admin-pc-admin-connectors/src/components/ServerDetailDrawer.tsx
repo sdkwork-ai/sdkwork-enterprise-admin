@@ -5,6 +5,7 @@ import type {
   McpConnector,
   McpInvocation,
   McpServer,
+  McpTool,
 } from '../services/enterpriseAdminConnectorsService.ts';
 import type { ConnectorsLocale, ConnectorsMessages } from '../i18n.ts';
 import { connectorsErrorMessage } from '../connectorsErrors.ts';
@@ -21,6 +22,7 @@ import {
   visibilityLabel,
 } from '../connectorsView.ts';
 import { AccessibleDialog } from './AccessibleDialog.tsx';
+import { ConnectorsPagination } from './ConnectorsPagination.tsx';
 import { ServerBadge } from './ServerTable.tsx';
 
 interface ServerDetailDrawerProps {
@@ -39,6 +41,10 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
   const [connectors, setConnectors] = useState<ConnectorsPageResult<McpConnector> | null>(null);
   const [connectorsLoading, setConnectorsLoading] = useState(true);
   const [connectorsError, setConnectorsError] = useState('');
+  const [tools, setTools] = useState<ConnectorsPageResult<McpTool> | null>(null);
+  const [toolsLoading, setToolsLoading] = useState(true);
+  const [toolsError, setToolsError] = useState('');
+  const [toolPage, setToolPage] = useState(1);
   const [invocations, setInvocations] = useState<ConnectorsPageResult<McpInvocation> | null>(null);
   const [invocationsLoading, setInvocationsLoading] = useState(true);
   const [invocationsError, setInvocationsError] = useState('');
@@ -57,6 +63,23 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
     });
     return () => { current = false; };
   }, [messages, revision, server.id, service]);
+
+  useEffect(() => {
+    let current = true;
+    setToolsLoading(true);
+    setToolsError('');
+    void service.listTools({ serverId: server.id, page: toolPage, pageSize: DETAIL_PAGE_SIZE }).then((next) => {
+      if (!current) return;
+      setTools(next);
+      const lastPage = Math.max(1, Math.ceil(next.total / Math.max(1, next.pageSize)));
+      if (next.page > lastPage) setToolPage(lastPage);
+    }).catch((reason: unknown) => {
+      if (current) setToolsError(connectorsErrorMessage(reason, messages));
+    }).finally(() => {
+      if (current) setToolsLoading(false);
+    });
+    return () => { current = false; };
+  }, [messages, revision, server.id, service, toolPage]);
 
   useEffect(() => {
     let current = true;
@@ -128,6 +151,62 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
             </ul>
           )}
         </section>
+        <section className="ea-connectors-detail-section" aria-label={messages.detailToolsTitle}>
+          <h3>{messages.detailToolsTitle}</h3>
+          {toolsError.length > 0 ? (
+            <div className="ea-message is-error" role="alert"><p>{toolsError}</p><button className="ea-text-button" type="button" onClick={retry}>{messages.retry}</button></div>
+          ) : toolsLoading ? (
+            <p className="ea-connectors-muted">{messages.loading}</p>
+          ) : (tools?.items.length ?? 0) === 0 ? (
+            <>
+              <p className="ea-connectors-muted">{messages.emptyTools}</p>
+              <p className="ea-connectors-muted">{messages.emptyToolsHint}</p>
+            </>
+          ) : (
+            <>
+              <div className="ea-table-scroll">
+                <table className="ea-table ea-connectors-tool-table" aria-label={messages.detailToolsTitle}>
+                  <thead>
+                    <tr>
+                      <th scope="col">{messages.name}</th>
+                      <th scope="col">{messages.toolKey}</th>
+                      <th scope="col">{messages.descriptionField}</th>
+                      <th scope="col">{messages.riskLevel}</th>
+                      <th scope="col">{messages.enabledStatus}</th>
+                      <th scope="col">{messages.lifecycleStatus}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(tools?.items ?? []).map((tool) => (
+                      <tr key={tool.id}>
+                        <td>
+                          <span className="ea-table-title">
+                            {tool.name}
+                            {tool.requiresApproval ? <small>{messages.requiresApproval}</small> : null}
+                          </span>
+                        </td>
+                        <td>{tool.toolKey}</td>
+                        <td>{tool.description ?? '—'}</td>
+                        <td>{tool.riskLevel ?? '—'}</td>
+                        <td><ServerBadge tone={tool.enabled ? 'active' : 'inactive'} label={tool.enabled ? messages.enabledYes : messages.enabledNo} /></td>
+                        <td><ServerBadge tone={lifecycleTone(tool.lifecycleStatus)} label={lifecycleLabel(tool.lifecycleStatus, messages)} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ConnectorsPagination
+                page={tools?.page ?? toolPage}
+                pageSize={tools?.pageSize ?? DETAIL_PAGE_SIZE}
+                total={tools?.total ?? 0}
+                locale={locale}
+                messages={messages}
+                loading={toolsLoading}
+                onPage={setToolPage}
+              />
+            </>
+          )}
+        </section>
         <section className="ea-connectors-detail-section" aria-label={messages.invocationsTitle}>
           <h3>{messages.invocationsTitle}</h3>
           {invocationsError.length > 0 ? (
@@ -159,7 +238,6 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
             </table>
           )}
         </section>
-        <div className="ea-message is-warning" role="note"><p>{messages.toolCapabilityNote}</p></div>
       </div>
       <footer className="ea-drawer-footer">
         <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>

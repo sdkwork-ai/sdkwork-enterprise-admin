@@ -13,10 +13,12 @@ export {
   parseMcpInvocation,
   parseMcpServer,
   parseMcpServerCategory,
+  parseMcpTool,
 } from './services/enterpriseAdminConnectorsService.ts';
 export type {
   ConnectorsListQuery,
   ConnectorsPageResult,
+  ConnectorsToolListQuery,
   EnterpriseAdminConnectorsApis,
   EnterpriseAdminConnectorsService,
   EnterpriseAdminConnectorsServiceErrorCode,
@@ -30,6 +32,7 @@ export type {
   McpServerCategory,
   McpServerCreateCommand,
   McpServerUpdateCommand,
+  McpTool,
   McpTransport,
   McpVisibility,
 } from './services/enterpriseAdminConnectorsService.ts';

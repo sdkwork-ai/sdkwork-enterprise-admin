@@ -16,6 +16,7 @@ import {
   parseMcpInvocation,
   parseMcpServer,
   parseMcpServerCategory,
+  parseMcpTool,
 } from '../src/services/enterpriseAdminConnectorsService.ts';
 import { connectorsErrorMessage } from '../src/connectorsErrors.ts';
 import { connectorsMessagesFor, formatConnectorsMessage } from '../src/i18n.ts';
@@ -85,6 +86,20 @@ const invocationRecord = {
   invoked_at: '2026-11-28T09:00:00Z',
 };
 
+const toolRecord = {
+  id: '41',
+  uuid: 'tool-uuid-41',
+  server_id: '11',
+  connector_id: '21',
+  tool_key: 'north.search',
+  name: 'North search',
+  description: 'Searches the north index',
+  enabled: true,
+  lifecycle_status: 'active',
+  risk_level: 'low',
+  requires_approval: false,
+};
+
 function createApis(overrides = {}) {
   const calls = [];
   const mcpAdmin = {
@@ -107,6 +122,10 @@ function createApis(overrides = {}) {
     async listConnectors(serverId, params) {
       calls.push(['listConnectors', serverId, params]);
       return { items: [connectorRecord], pageInfo };
+    },
+    async listTools(serverId, params) {
+      calls.push(['listTools', serverId, params]);
+      return { items: [toolRecord], pageInfo };
     },
     async upsertConnector(serverId, body) {
       calls.push(['upsertConnector', serverId, body]);
@@ -266,6 +285,45 @@ test('connector list keeps the numeric server id path and server-side search', a
   assert.equal(result.items[0].endpointUrl, 'https://mcp.example.com/north');
 });
 
+test('tool list keeps the server id path, pagination window, and search filter', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+  const result = await service.listTools({ serverId: '11', page: 2, pageSize: 5, keyword: ' search ' });
+  assert.deepEqual(calls, [['listTools', '11', { page: 2, pageSize: 5, q: 'search' }]]);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].toolKey, 'north.search');
+  assert.equal(result.items[0].name, 'North search');
+  assert.equal(result.items[0].serverId, '11');
+  assert.equal(result.items[0].connectorId, '21');
+  assert.equal(result.items[0].enabled, true);
+  assert.equal(result.items[0].lifecycleStatus, 'active');
+  assert.equal(result.items[0].riskLevel, 'low');
+  assert.equal(result.items[0].requiresApproval, false);
+  assert.equal(result.total, 1);
+  assert.equal(result.page, 1);
+  assert.equal(result.pageSize, 20);
+});
+
+test('tool list validates the numeric server id and normalizes SDK failures', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+  await assert.rejects(
+    service.listTools({ serverId: 'mcp.alpha', page: 1, pageSize: 5 }),
+    EnterpriseAdminConnectorsValidationError,
+  );
+  assert.equal(calls.length, 0);
+
+  const { apis: failingApis } = createApis({
+    listTools: async () => { throw sdkFailure({ code: 'NOT_FOUND' }); },
+  });
+  const failingService = createEnterpriseAdminConnectorsService(failingApis);
+  await assert.rejects(failingService.listTools({ serverId: '11', page: 1, pageSize: 5 }), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminConnectorsServiceError);
+    assert.equal(reason.code, 'NOT_FOUND');
+    return true;
+  });
+});
+
 test('upsertConnector maps the generated DTO and enforces transport requirements', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminConnectorsService(apis);
@@ -352,6 +410,9 @@ test('invalid SDK record shapes fail with a typed validation error', () => {
   assert.throws(() => parseMcpConnector({ ...connectorRecord, connector_key: undefined }), EnterpriseAdminConnectorsValidationError);
   assert.throws(() => parseMcpServerCategory({ ...categoryRecord, name: '' }), EnterpriseAdminConnectorsValidationError);
   assert.throws(() => parseMcpInvocation({ ...invocationRecord, invoked_at: '' }), EnterpriseAdminConnectorsValidationError);
+  assert.throws(() => parseMcpTool({ ...toolRecord, tool_key: '' }), EnterpriseAdminConnectorsValidationError);
+  assert.throws(() => parseMcpTool({ ...toolRecord, enabled: 'yes' }), EnterpriseAdminConnectorsValidationError);
+  assert.equal(parseMcpTool({ ...toolRecord, id: 41 }).id, '41');
 });
 
 test('SDK failures normalize to typed console error codes', async () => {

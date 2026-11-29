@@ -22,7 +22,7 @@ MCP servers and connectors: browse and search servers, create/edit/delete server
 | `client.mcp.mcpAdmin.upsertConnector` | Create or update a connector transport |
 | `client.mcp.mcpAdmin.deleteConnector` | Delete a connector |
 | `client.mcp.mcpAdmin.listCategories` | Category directory used by filters |
-| `client.mcp.mcpAdmin.listInvocations` | Read invocation records for a server |
+| `client.mcp.mcpAdmin.listInvocations` | Read invocation records for a server |`n| `client.mcp.mcpAdmin.listTools` | Paginated tool list for a server, shown in the server detail drawer |`n| `client.mcp.mcpAdmin.listResources` | Paginated resource list for a server |`n| `client.mcp.mcpAdmin.listPrompts` | Paginated prompt list for a server |
 
 ## Runtime Wiring
 

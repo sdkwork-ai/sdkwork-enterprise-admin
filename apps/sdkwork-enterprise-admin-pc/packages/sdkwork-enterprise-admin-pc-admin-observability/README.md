@@ -24,7 +24,8 @@ clients.
 
 | Operation | Use |
 | --- | --- |
-| `requestLogs.list` | server-paginated request-log list with path-prefix, method, status, api surface, trace/request id, and created-at range filters |
+| `requestLogs.list` | server-paginated request-log list with path-prefix, method, exact status, status-class, api surface, trace/request id, and created-at range filters |
+| `requestLogs.statusSummary.retrieve` | server-side HTTP status-class aggregate (`2xx`/`3xx`/`4xx`/`5xx` counts plus unclassified rows) over the same filter set |
 | `requestLogs.retrieve` | one request-log row including the redacted request/response bodies for the detail drawer |
 
 The service also resolves a detail row from a `traceId` or `requestId` by calling
@@ -39,11 +40,16 @@ because the retrieve route is keyed by the request-log row id.
   10 rows per page.
 - Errors are normalized to `AUTH_REQUIRED`, `PERMISSION_DENIED`, `NOT_FOUND`, `VALIDATION_FAILED`,
   `CONFLICT`, `NETWORK_FAILED`, `TIMEOUT`, or `SERVER_FAILED`, and the page localizes each code.
-- The page shows only counts derived from the current page (explicitly labelled) plus the
-  server-reported total; the request-log API publishes no aggregate endpoint.
-- The request-log list API filters exact HTTP status codes. The page's status-class control is
-  therefore documented in the UI as a current-page narrowing; a class-level server filter would
-  require an `sdkwork-log` API extension.
+- The status-class control is a real server-side filter: `requestLogs.list` receives `statusClass`
+  and returns only rows of that class, with `pageInfo.totalItems` reflecting the filtered set.
+- The metric cards take failure and 5xx counts from `requestLogs.statusSummary.retrieve`, labelled
+  as server-side totals for the active filters across all status classes. The aggregate request is
+  sent without the selected status class so it keeps describing the whole filter set. Duration is
+  still page-scoped and labelled accordingly because the owning API publishes no duration
+  aggregate. If the aggregate request fails, the cards fall back to clearly labelled current-page
+  counts and the page states that the totals are unavailable — no number is fabricated.
+- The loaded summary is validated for internal consistency (`sum(counts) + unclassified = total`);
+  an inconsistent or malformed payload is reported as a typed validation failure.
 
 ## Localization
 

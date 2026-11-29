@@ -43,6 +43,14 @@ export interface ConnectorsListQuery {
   readonly categoryCode?: string;
 }
 
+/** Page query of one server's tool collection; `serverId` is the numeric record id. */
+export interface ConnectorsToolListQuery {
+  readonly serverId: string;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+}
+
 export interface ConnectorsPageResult<T> {
   readonly items: readonly T[];
   readonly total: number;
@@ -104,6 +112,21 @@ export interface McpInvocation {
   readonly invokedAt: string;
 }
 
+/** One MCP tool row as the backend `mcpAdmin.listTools` operation returns it. */
+export interface McpTool {
+  readonly id: string;
+  readonly uuid: string;
+  readonly serverId: string;
+  readonly connectorId: string;
+  readonly toolKey: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly enabled: boolean;
+  readonly lifecycleStatus: string;
+  readonly riskLevel: string | null;
+  readonly requiresApproval: boolean;
+}
+
 export interface McpServerCreateCommand {
   readonly serverKey: string;
   readonly name: string;
@@ -150,6 +173,7 @@ export interface EnterpriseAdminConnectorsService {
   updateServer(serverKey: string, command: McpServerUpdateCommand): Promise<McpServer>;
   deleteServer(serverKey: string): Promise<void>;
   listConnectors(serverId: string, query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpConnector>>;
+  listTools(query: ConnectorsToolListQuery): Promise<ConnectorsPageResult<McpTool>>;
   upsertConnector(serverId: string, command: McpConnectorUpsertCommand): Promise<McpConnector>;
   deleteConnector(serverId: string, connectorKey: string): Promise<void>;
   listInvocations(serverId: string, query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpInvocation>>;
@@ -168,6 +192,7 @@ export interface EnterpriseAdminConnectorsApis {
     | 'updateServer'
     | 'deleteServer'
     | 'listConnectors'
+    | 'listTools'
     | 'upsertConnector'
     | 'deleteConnector'
     | 'listCategories'
@@ -282,6 +307,20 @@ function optionalStringList(value: unknown): readonly string[] {
   return value.filter((entry): entry is string => typeof entry === 'string');
 }
 
+/** Identity fields are decimal strings in the generated SDK and may arrive as JSON numbers. */
+function identifierText(value: unknown, field: string): string {
+  if (typeof value === 'string' && value.trim().length > 0) return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  throw new EnterpriseAdminConnectorsValidationError(`MCP response is missing a valid ${field}.`);
+}
+
+function requiredBoolean(value: unknown, field: string): boolean {
+  if (typeof value !== 'boolean') {
+    throw new EnterpriseAdminConnectorsValidationError(`MCP response is missing a valid ${field}.`);
+  }
+  return value;
+}
+
 export function parseMcpServer(value: unknown): McpServer {
   if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP server response is not an object.');
   return {
@@ -314,6 +353,24 @@ export function parseMcpConnector(value: unknown): McpConnector {
     publishStatus: requiredText(value.publish_status, 'publish_status'),
     lifecycleStatus: requiredText(value.lifecycle_status, 'lifecycle_status'),
     endpointUrl: optionalText(value.endpoint_url),
+  };
+}
+
+export function parseMcpTool(value: unknown): McpTool {
+  if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP tool response is not an object.');
+  const requiresApproval = value.requires_approval;
+  return {
+    id: identifierText(value.id, 'tool id'),
+    uuid: requiredText(value.uuid, 'tool uuid'),
+    serverId: identifierText(value.server_id, 'server_id'),
+    connectorId: identifierText(value.connector_id, 'connector_id'),
+    toolKey: requiredText(value.tool_key, 'tool_key'),
+    name: requiredText(value.name, 'name'),
+    description: optionalText(value.description),
+    enabled: requiredBoolean(value.enabled, 'enabled'),
+    lifecycleStatus: requiredText(value.lifecycle_status, 'lifecycle_status'),
+    riskLevel: optionalText(value.risk_level),
+    requiresApproval: typeof requiresApproval === 'boolean' ? requiresApproval : false,
   };
 }
 
@@ -651,6 +708,18 @@ export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConn
           ...(normalized.keyword !== undefined ? { q: normalized.keyword } : {}),
         });
         return toPageResult(page, page.pageInfo, normalized, parseMcpConnector);
+      });
+    },
+    async listTools(query) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(query.serverId, 'server_id');
+        const normalized = normalizeQuery(query);
+        const page = await apis.mcpAdmin.listTools(id, {
+          page: normalized.page,
+          pageSize: normalized.pageSize,
+          ...(normalized.keyword !== undefined ? { q: normalized.keyword } : {}),
+        });
+        return toPageResult(page, page.pageInfo, normalized, parseMcpTool);
       });
     },
     async upsertConnector(serverId, command) {

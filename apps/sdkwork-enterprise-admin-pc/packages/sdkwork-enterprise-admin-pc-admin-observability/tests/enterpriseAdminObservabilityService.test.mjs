@@ -9,6 +9,7 @@ import {
   EnterpriseAdminObservabilityServiceError,
   EnterpriseAdminObservabilityValidationError,
   parseEnterpriseAdminRequestLog,
+  parseEnterpriseAdminRequestStatusSummary,
 } from '../src/services/enterpriseAdminObservabilityService.ts';
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,6 +65,27 @@ function createListPage(items, params = {}, pageInfo = {}) {
   };
 }
 
+function createWireStatusSummary(overrides = {}) {
+  const counts = {
+    '2xx': '8',
+    '3xx': '1',
+    '4xx': '2',
+    '5xx': '1',
+    ...(overrides.counts ?? {}),
+  };
+  const unclassified = overrides.unclassified ?? '0';
+  const classed = ['2xx', '3xx', '4xx', '5xx']
+    .reduce((sum, statusClass) => sum + Number(counts[statusClass]), 0);
+  return {
+    total: overrides.total ?? String(classed + Number(unclassified)),
+    statusClasses: ['2xx', '3xx', '4xx', '5xx'].map((statusClass) => ({
+      statusClass,
+      count: counts[statusClass],
+    })),
+    unclassified,
+  };
+}
+
 function createRequestLogsApis(handlers = {}) {
   const calls = [];
   const apis = {
@@ -79,6 +101,14 @@ function createRequestLogsApis(handlers = {}) {
         return handlers.retrieve
           ? handlers.retrieve(id, options)
           : createWireDetail();
+      },
+      statusSummary: {
+        async retrieve(params, options) {
+          calls.push(['requestLogs.statusSummary.retrieve', params, options]);
+          return handlers.statusSummary
+            ? handlers.statusSummary(params, options)
+            : createWireStatusSummary();
+        },
       },
     },
   };
@@ -120,6 +150,7 @@ test('listRequests maps every filter onto requestLogs.list and keeps server pagi
     keyword: '  /backend/v3/api/iam  ',
     method: '  GET ',
     status: 404,
+    statusClass: '4xx',
     traceId: ' trace-1 ',
     requestId: ' req-1 ',
     apiSurface: 'backend-api',
@@ -134,6 +165,7 @@ test('listRequests maps every filter onto requestLogs.list and keeps server pagi
     path: '/backend/v3/api/iam',
     method: 'GET',
     status: 404,
+    statusClass: '4xx',
     traceId: 'trace-1',
     requestId: 'req-1',
     apiSurface: 'backend-api',
@@ -211,6 +243,7 @@ test('listRequests rejects invalid paging, status, and date ranges before dispat
   await assert.rejects(service.listRequests({ page: 1, pageSize: 0 }), EnterpriseAdminObservabilityValidationError);
   await assert.rejects(service.listRequests({ page: 1, pageSize: 201 }), EnterpriseAdminObservabilityValidationError);
   await assert.rejects(service.listRequests({ page: 1, pageSize: 10, status: 99 }), EnterpriseAdminObservabilityValidationError);
+  await assert.rejects(service.listRequests({ page: 1, pageSize: 10, statusClass: '6xx' }), EnterpriseAdminObservabilityValidationError);
   await assert.rejects(service.listRequests({ page: 1, pageSize: 10, from: 'not-a-date' }), EnterpriseAdminObservabilityValidationError);
   await assert.rejects(
     service.listRequests({ page: 1, pageSize: 10, from: '2026-12-01', to: '2026-11-01' }),
@@ -226,6 +259,145 @@ test('listRequests rejects a list response without a server total', async () => 
   const service = createEnterpriseAdminObservabilityService(apis);
 
   await assert.rejects(service.listRequests({ page: 1, pageSize: 10 }), EnterpriseAdminObservabilityValidationError);
+});
+
+test('summarizeRequests maps the filters onto requestLogs.statusSummary.retrieve without pagination', async () => {
+  const { apis, calls } = createRequestLogsApis();
+  const service = createEnterpriseAdminObservabilityService(apis);
+  const controller = new AbortController();
+
+  const result = await service.summarizeRequests({
+    keyword: ' /backend/v3/api/iam ',
+    method: ' POST ',
+    status: 500,
+    statusClass: '5xx',
+    traceId: ' trace-1 ',
+    requestId: ' req-1 ',
+    apiSurface: 'backend-api',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    signal: controller.signal,
+  });
+
+  assert.deepEqual(calls[0], ['requestLogs.statusSummary.retrieve', {
+    path: '/backend/v3/api/iam',
+    method: 'POST',
+    status: 500,
+    statusClass: '5xx',
+    traceId: 'trace-1',
+    requestId: 'req-1',
+    apiSurface: 'backend-api',
+    createdFrom: boundarySeconds('2026-11-01', false),
+    createdTo: boundarySeconds('2026-11-30', true),
+  }, { signal: controller.signal }]);
+  assert.equal('page' in calls[0][1], false);
+  assert.equal('pageSize' in calls[0][1], false);
+  assert.deepEqual(result, {
+    total: 12,
+    unclassified: 0,
+    counts: { '2xx': 8, '3xx': 1, '4xx': 2, '5xx': 1 },
+  });
+});
+
+test('summarizeRequests omits empty filters and accepts ISO-8601 range bounds', async () => {
+  const { apis, calls } = createRequestLogsApis();
+  const service = createEnterpriseAdminObservabilityService(apis);
+
+  await service.summarizeRequests({ keyword: '   ', statusClass: '2xx' });
+  assert.deepEqual(calls[0], ['requestLogs.statusSummary.retrieve', { statusClass: '2xx' }, {}]);
+
+  await service.summarizeRequests({
+    from: '2026-11-01T00:00:00.000Z',
+    to: '2026-11-30T12:00:00.000Z',
+  });
+  const params = calls[1][1];
+  assert.equal(params.createdFrom, String(Math.floor(Date.parse('2026-11-01T00:00:00.000Z') / 1000)));
+  assert.equal(params.createdTo, String(Math.floor(Date.parse('2026-11-30T12:00:00.000Z') / 1000)));
+});
+
+test('parseEnterpriseAdminRequestStatusSummary rejects inconsistent aggregates instead of inventing counts', () => {
+  assert.deepEqual(parseEnterpriseAdminRequestStatusSummary(createWireStatusSummary()), {
+    total: 12,
+    unclassified: 0,
+    counts: { '2xx': 8, '3xx': 1, '4xx': 2, '5xx': 1 },
+  });
+
+  const cases = [
+    null,
+    {},
+    { ...createWireStatusSummary(), statusClasses: 'not-an-array' },
+    {
+      ...createWireStatusSummary(),
+      statusClasses: createWireStatusSummary().statusClasses.filter((entry) => entry.statusClass !== '3xx'),
+    },
+    {
+      ...createWireStatusSummary(),
+      statusClasses: [...createWireStatusSummary().statusClasses, { statusClass: '4xx', count: '2' }],
+    },
+    {
+      ...createWireStatusSummary(),
+      statusClasses: [{ statusClass: '6xx', count: '1' }, { statusClass: '2xx', count: '1' }],
+    },
+    { ...createWireStatusSummary(), total: '99' },
+    {
+      ...createWireStatusSummary(),
+      statusClasses: [
+        { statusClass: '2xx', count: '-1' },
+        { statusClass: '3xx', count: '1' },
+        { statusClass: '4xx', count: '2' },
+        { statusClass: '5xx', count: '1' },
+      ],
+    },
+  ];
+  for (const value of cases) {
+    assert.throws(
+      () => parseEnterpriseAdminRequestStatusSummary(value),
+      EnterpriseAdminObservabilityValidationError,
+      JSON.stringify(value),
+    );
+  }
+});
+
+test('summarizeRequests rejects invalid filters before dispatch and normalizes transport failures', async () => {
+  const invalid = createRequestLogsApis({ statusSummary: async () => { throw new Error('must not dispatch'); } });
+  const invalidService = createEnterpriseAdminObservabilityService(invalid.apis);
+  await assert.rejects(
+    invalidService.summarizeRequests({ statusClass: '4xx', status: 99 }),
+    EnterpriseAdminObservabilityValidationError,
+  );
+  await assert.rejects(
+    invalidService.summarizeRequests({ from: '2026-12-01', to: '2026-11-01' }),
+    EnterpriseAdminObservabilityValidationError,
+  );
+  assert.deepEqual(invalid.calls, []);
+
+  for (const [reason, code] of [
+    [Object.assign(new Error('forbidden'), { httpStatus: 403 }), 'PERMISSION_DENIED'],
+    [Object.assign(new Error('invalid'), { httpStatus: 400 }), 'VALIDATION_FAILED'],
+    [Object.assign(new Error('offline'), { code: 'NETWORK_ERROR' }), 'NETWORK_FAILED'],
+    [Object.assign(new Error('boom'), { code: 'SERVER_ERROR' }), 'SERVER_FAILED'],
+  ]) {
+    const { apis } = createRequestLogsApis({ statusSummary: async () => { throw reason; } });
+    const service = createEnterpriseAdminObservabilityService(apis);
+    await assert.rejects(service.summarizeRequests({}), (error) => {
+      assert.ok(error instanceof EnterpriseAdminObservabilityServiceError);
+      assert.equal(error.code, code);
+      assert.equal(error.cause, reason);
+      return true;
+    });
+  }
+});
+
+test('summarizeRequests rejects a malformed aggregate as a validation failure', async () => {
+  const { apis } = createRequestLogsApis({
+    statusSummary: async () => ({ total: '3', unclassified: '0', statusClasses: [] }),
+  });
+  const service = createEnterpriseAdminObservabilityService(apis);
+
+  await assert.rejects(
+    service.summarizeRequests({}),
+    EnterpriseAdminObservabilityValidationError,
+  );
 });
 
 test('retrieveRequest loads the redacted body detail by request-log row id', async () => {

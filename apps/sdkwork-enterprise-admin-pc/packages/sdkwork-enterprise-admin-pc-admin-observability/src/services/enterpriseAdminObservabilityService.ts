@@ -48,13 +48,18 @@ export interface EnterpriseAdminRequestLogDetail extends EnterpriseAdminRequestL
   readonly responseBody: string | null;
 }
 
-/** Filters accepted by the observability list port. */
-export interface EnterpriseAdminRequestLogListQuery {
+/** HTTP status class published by `requestLogs.list` and `requestLogs.statusSummary.retrieve`. */
+export type EnterpriseAdminRequestStatusClass = '2xx' | '3xx' | '4xx' | '5xx';
+
+/** Filters accepted by the observability list and status-summary ports. */
+export interface EnterpriseAdminRequestLogFilterQuery {
   /** Literal path prefix (`requestLogs.list` `path` filter, including nested paths). */
   readonly keyword?: string;
   readonly method?: string;
-  /** Exact HTTP status code (`100..=599`); the owning API has no status-class filter. */
+  /** Exact HTTP status code (`100..=599`). */
   readonly status?: number;
+  /** Server-side HTTP status class filter (`2xx`..`5xx`). */
+  readonly statusClass?: EnterpriseAdminRequestStatusClass;
   readonly traceId?: string;
   readonly requestId?: string;
   readonly apiSurface?: EnterpriseAdminRequestApiSurface;
@@ -62,8 +67,17 @@ export interface EnterpriseAdminRequestLogListQuery {
   readonly from?: string;
   /** Inclusive upper bound: `YYYY-MM-DD` (local day) or an ISO-8601 instant. */
   readonly to?: string;
+}
+
+/** Filters accepted by the observability list port. */
+export interface EnterpriseAdminRequestLogListQuery extends EnterpriseAdminRequestLogFilterQuery {
   readonly page: number;
   readonly pageSize: number;
+  readonly signal?: AbortSignal;
+}
+
+/** Filters accepted by the observability server-side aggregate port. */
+export interface EnterpriseAdminRequestLogSummaryQuery extends EnterpriseAdminRequestLogFilterQuery {
   readonly signal?: AbortSignal;
 }
 
@@ -72,6 +86,19 @@ export interface EnterpriseAdminRequestLogPage {
   readonly total: number;
   readonly page: number;
   readonly pageSize: number;
+}
+
+/**
+ * Server-side request-log aggregate projected from
+ * `requestLogs.statusSummary.retrieve`. Every count is computed by the owning
+ * module over the complete filtered set; nothing is derived from a page sample.
+ */
+export interface EnterpriseAdminRequestStatusSummary {
+  /** Rows matching the filters (`sum(counts) + unclassified`). */
+  readonly total: number;
+  /** Rows whose status code is absent or outside `200..=599`. */
+  readonly unclassified: number;
+  readonly counts: Readonly<Record<EnterpriseAdminRequestStatusClass, number>>;
 }
 
 /**
@@ -85,11 +112,18 @@ export type EnterpriseAdminRequestLogReference =
 
 /** Structural subset of the generated client this feature depends on. */
 export interface EnterpriseAdminObservabilityApis {
-  readonly requestLogs: Pick<SdkworkBackendClient['log']['requestLogs'], 'list' | 'retrieve'>;
+  readonly requestLogs: Pick<
+    SdkworkBackendClient['log']['requestLogs'],
+    'list' | 'retrieve' | 'statusSummary'
+  >;
 }
 
 export interface EnterpriseAdminObservabilityService {
   listRequests(query: EnterpriseAdminRequestLogListQuery): Promise<EnterpriseAdminRequestLogPage>;
+  /** Server-side status-class aggregate for a filter set (no page sample). */
+  summarizeRequests(
+    query: EnterpriseAdminRequestLogSummaryQuery,
+  ): Promise<EnterpriseAdminRequestStatusSummary>;
   retrieveRequest(
     reference: EnterpriseAdminRequestLogReference,
     signal?: AbortSignal,
@@ -136,6 +170,13 @@ const API_SURFACES: readonly EnterpriseAdminRequestApiSurface[] = [
   'internal-api',
   'gateway-api',
   'unknown',
+];
+
+const STATUS_CLASSES: readonly EnterpriseAdminRequestStatusClass[] = [
+  '2xx',
+  '3xx',
+  '4xx',
+  '5xx',
 ];
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
@@ -220,6 +261,25 @@ function apiSurfaceValue(value: unknown): EnterpriseAdminRequestApiSurface {
   return API_SURFACES.find((candidate) => candidate === surface) ?? 'unknown';
 }
 
+function statusClassValue(value: unknown): EnterpriseAdminRequestStatusClass {
+  const statusClass = requiredText(value, 'statusClass');
+  const known = STATUS_CLASSES.find((candidate) => candidate === statusClass);
+  if (known === undefined) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      'request log response statusClass is not a known HTTP status class',
+    );
+  }
+  return known;
+}
+
+function requiredNonNegativeInteger(value: unknown, field: string): number {
+  const parsed = nonNegativeInteger(value, field);
+  if (parsed === null) {
+    throw new EnterpriseAdminObservabilityValidationError(`request log response is missing ${field}`);
+  }
+  return parsed;
+}
+
 function parseRequestLogRecord(record: UnknownRecord): EnterpriseAdminRequestLog {
   return {
     id: requiredText(record.id, 'id'),
@@ -265,6 +325,62 @@ export function parseEnterpriseAdminRequestLogDetail(value: unknown): Enterprise
     requestBody: optionalText(value.requestBody, 'requestBody'),
     responseBody: optionalText(value.responseBody, 'responseBody'),
   };
+}
+
+/**
+ * Projects one `requestLogs.statusSummary.retrieve` item; exported for contract tests. The
+ * aggregate is validated for internal consistency so an inconsistent server response is reported
+ * as a typed validation failure instead of being rendered as fabricated counts.
+ */
+export function parseEnterpriseAdminRequestStatusSummary(
+  value: unknown,
+): EnterpriseAdminRequestStatusSummary {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminObservabilityValidationError('request log status summary response is not an object');
+  }
+  const total = requiredNonNegativeInteger(value.total, 'total');
+  const unclassified = requiredNonNegativeInteger(value.unclassified, 'unclassified');
+  if (!Array.isArray(value.statusClasses)) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      'request log status summary response is missing statusClasses',
+    );
+  }
+  const counts: Record<EnterpriseAdminRequestStatusClass, number> = {
+    '2xx': 0,
+    '3xx': 0,
+    '4xx': 0,
+    '5xx': 0,
+  };
+  const seen = new Set<EnterpriseAdminRequestStatusClass>();
+  for (const entry of value.statusClasses) {
+    if (!isObject(entry)) {
+      throw new EnterpriseAdminObservabilityValidationError(
+        'request log status summary statusClasses entry is not an object',
+      );
+    }
+    const statusClass = statusClassValue(entry.statusClass);
+    if (seen.has(statusClass)) {
+      throw new EnterpriseAdminObservabilityValidationError(
+        `request log status summary repeats the ${statusClass} class`,
+      );
+    }
+    seen.add(statusClass);
+    counts[statusClass] = requiredNonNegativeInteger(entry.count, 'count');
+  }
+  for (const statusClass of STATUS_CLASSES) {
+    if (!seen.has(statusClass)) {
+      throw new EnterpriseAdminObservabilityValidationError(
+        `request log status summary is missing the ${statusClass} class`,
+      );
+    }
+  }
+  const classed = STATUS_CLASSES.reduce((sum, statusClass) => sum + counts[statusClass], 0);
+  if (classed + unclassified !== total) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      'request log status summary counts do not add up to the total',
+    );
+  }
+  return { total, unclassified, counts };
 }
 
 function toServiceError(
@@ -379,22 +495,40 @@ function trimmedFilter(value: string | undefined): string | undefined {
   return trimmed.length === 0 ? undefined : trimmed;
 }
 
-function buildListParams(query: EnterpriseAdminRequestLogListQuery): NonNullable<
+type RequestLogListParams = NonNullable<
   Parameters<EnterpriseAdminObservabilityApis['requestLogs']['list']>[0]
-> {
-  const page = positiveInteger(query.page, 'page');
-  const pageSize = positiveInteger(query.pageSize, 'pageSize');
-  if (pageSize > MAX_PAGE_SIZE) {
-    throw new EnterpriseAdminObservabilityValidationError(
-      `request log query pageSize must not exceed ${MAX_PAGE_SIZE}`,
-    );
-  }
+>;
+
+/** Filter-only parameter object shared by `requestLogs.list` and `requestLogs.statusSummary.retrieve`. */
+type RequestLogFilterParams = Pick<
+  RequestLogListParams,
+  | 'path'
+  | 'method'
+  | 'status'
+  | 'statusClass'
+  | 'traceId'
+  | 'requestId'
+  | 'apiSurface'
+  | 'createdFrom'
+  | 'createdTo'
+>;
+
+/** Validates and maps the shared list/aggregate filters onto the generated SDK parameter names. */
+function buildFilterParams(query: EnterpriseAdminRequestLogFilterQuery): RequestLogFilterParams {
   if (query.status !== undefined) {
     if (!Number.isSafeInteger(query.status) || query.status < MIN_STATUS || query.status > MAX_STATUS) {
       throw new EnterpriseAdminObservabilityValidationError(
         `request log query status must be an HTTP status code in ${MIN_STATUS}..${MAX_STATUS}`,
       );
     }
+  }
+  if (
+    query.statusClass !== undefined
+    && !STATUS_CLASSES.some((candidate) => candidate === query.statusClass)
+  ) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      'request log query statusClass must be one of 2xx, 3xx, 4xx, 5xx',
+    );
   }
   const keyword = trimmedFilter(query.keyword);
   const method = trimmedFilter(query.method);
@@ -410,16 +544,30 @@ function buildListParams(query: EnterpriseAdminRequestLogListQuery): NonNullable
     );
   }
   return {
-    page,
-    pageSize,
     ...(keyword === undefined ? {} : { path: keyword }),
     ...(method === undefined ? {} : { method }),
     ...(query.status === undefined ? {} : { status: query.status }),
+    ...(query.statusClass === undefined ? {} : { statusClass: query.statusClass }),
     ...(traceId === undefined ? {} : { traceId }),
     ...(requestId === undefined ? {} : { requestId }),
     ...(query.apiSurface === undefined ? {} : { apiSurface: query.apiSurface }),
     ...(createdFrom === undefined ? {} : { createdFrom }),
     ...(createdTo === undefined ? {} : { createdTo }),
+  };
+}
+
+function buildListParams(query: EnterpriseAdminRequestLogListQuery): RequestLogListParams {
+  const page = positiveInteger(query.page, 'page');
+  const pageSize = positiveInteger(query.pageSize, 'pageSize');
+  if (pageSize > MAX_PAGE_SIZE) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      `request log query pageSize must not exceed ${MAX_PAGE_SIZE}`,
+    );
+  }
+  return {
+    page,
+    pageSize,
+    ...buildFilterParams(query),
   };
 }
 
@@ -490,6 +638,17 @@ export function createEnterpriseAdminObservabilityService(
           { ...(query.signal === undefined ? {} : { signal: query.signal }) },
         );
         return toPage(result, query);
+      });
+    },
+
+    async summarizeRequests(query) {
+      return requestObservability(async () => {
+        const params = buildFilterParams(query);
+        const result = await apis.requestLogs.statusSummary.retrieve(
+          params,
+          { ...(query.signal === undefined ? {} : { signal: query.signal }) },
+        );
+        return parseEnterpriseAdminRequestStatusSummary(result);
       });
     },
 
