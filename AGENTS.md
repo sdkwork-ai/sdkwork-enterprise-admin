@@ -6,6 +6,16 @@ Read `../sdkwork-specs/SOUL.md` before executing repository tasks. Standards bef
 
 ## SDKWORK Standards
 
+<!-- SDKWORK-PROGRESSIVE-LOADING: v1 -->
+Resolve this standards root once and use it as the global authority for the current task:
+
+- `../sdkwork-specs/README.md`
+- `../sdkwork-specs/SOUL.md`
+- `../sdkwork-specs/AGENTS_SPEC.md`
+
+Read only the relevant README task-matrix row or navigation heading, then load the selected authority sections.
+<!-- /SDKWORK-PROGRESSIVE-LOADING: v1 -->
+
 This repository follows `../sdkwork-specs/README.md`. Global standards are the single source of truth; do not copy their bodies locally. Use the nearest local `AGENTS.md` and local specs first, then load only the task-specific global specs.
 
 ## Application Identity
@@ -68,6 +78,15 @@ operation map. Update it in the same change as any page, data source, or SDK wir
 
 ## Spec Resolution Order
 
+<!-- SDKWORK-PROGRESSIVE-LOADING: v1 -->
+Use dynamic progressive loading for the current task: resolve the selected root and task category before reading broad source context.
+
+1. Read this `AGENTS.md` routing material and classify the owned surface.
+2. Read `agent.app.config.json`, module `specs/`, repository/application `specs/`, and `.sdkwork/` only when the task reaches the contract each item governs.
+3. Locate only the relevant task-matrix row or navigation heading in `../sdkwork-specs/README.md`; do not load the full catalog.
+4. Read only the task-specific global spec sections selected by that route, then inspect implementation files.
+<!-- /SDKWORK-PROGRESSIVE-LOADING: v1 -->
+
 1. Current or nearest `AGENTS.md`.
 2. `agent.app.config.json` when identity or release is involved.
 3. Nearest module `specs/README.md` and `specs/component.spec.json`.
@@ -114,6 +133,12 @@ Loading is progressive. Do not eagerly load unrelated language, runtime, UI, dep
 
 ## Build, Test, and Verification
 
+<!-- SDKWORK-VERIFICATION-ROUTING: v1 -->
+Choose only the narrowest verification selected by the changed surface. This is not a default full-suite command list.
+Run workspace-wide checks only when the change crosses that boundary.
+`bootstrap-*`, `align-*`, `sync-*`, `--write`, and other mutating repair commands are not verification defaults; use them only for an explicitly scoped repair, migration, bootstrap, or alignment task and inspect the resulting diff.
+<!-- /SDKWORK-VERIFICATION-ROUTING: v1 -->
+
 ```bash
 pnpm install
 pnpm check      # typecheck plus SDKWork standards gates
@@ -126,6 +151,14 @@ Record exact commands and outputs. `pnpm build` writes browser artifacts to `app
 
 ## Agent Execution Rules
 
+<!-- SDKWORK-PROGRESSIVE-LOADING: v1 -->
+Use dynamic progressive loading for the current task; treat indexes and cross-references as discovery, not as a startup bundle.
+Keep `../sdkwork-specs/SOUL.md` and the task-selected standards authoritative; expand context only when evidence exposes a new contract boundary.
+Language-specific specs are on-demand: only the touched language loads `../sdkwork-specs/RUST_CODE_SPEC.md`, `../sdkwork-specs/JAVA_CODE_SPEC.md`, `../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md`, or `../sdkwork-specs/FRONTEND_CODE_SPEC.md`.
+Package command standardization loads `../sdkwork-specs/PNPM_SCRIPT_SPEC.md` only when the current task changes package commands or scripts; GitHub packaging work loads `../sdkwork-specs/GITHUB_WORKFLOW_SPEC.md` only when it reaches that workflow boundary.
+Do not infer a recursive workspace scan or a broad validation suite from the presence of a path alone.
+<!-- /SDKWORK-PROGRESSIVE-LOADING: v1 -->
+
 - Read the nearest `AGENTS.md` first, then only the specs required by the task.
 - Inspect before editing. Do not claim a command passed without running it.
 - Stop and report when a required standard path is unresolved or two authorities conflict.
@@ -133,13 +166,9 @@ Record exact commands and outputs. `pnpm build` writes browser artifacts to `app
 - Do not commit secrets, credentials, local env files, build output, or user data.
 - Development happens on `main`. A detached HEAD or side branch is not an authoring venue.
 
-## App SDK Consumer Imports
+## Task-Specific Standards
 
-Consume generated SDKs owned by independent modules. Follow `../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md` §9 and import only supported `@sdkwork/*-app-sdk` or `@sdkwork/*-backend-sdk` package entrypoints. Do not import generated transport internals or construct raw HTTP clients for business flows.
-
-## HTTP API Response Envelope
-
-This repository owns no HTTP API operations. API contracts and envelope enforcement belong to the independent module that owns the capability. That module must follow `../sdkwork-specs/API_SPEC.md` §4.5 and §14-§16, including the `SdkWorkApiResponse` envelope, numeric `ProblemDetail` errors, operation patterns, and `check-api-operation-patterns.mjs`.
+API work loads `../sdkwork-specs/API_SPEC.md` and its validators. List/search work loads `../sdkwork-specs/PAGINATION_SPEC.md` and `check-pagination.mjs`. Source configuration work loads `../sdkwork-specs/SOURCE_CONFIG_SPEC.md` and `check-source-config-standard.mjs`. Link these authorities instead of copying their normative bodies into `AGENTS.md`.
 
 ## Human Review Rules
 

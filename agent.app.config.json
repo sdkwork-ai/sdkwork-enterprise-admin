@@ -5,7 +5,7 @@
     "key": "sdkwork-enterprise-admin",
     "name": "sdkwork-enterprise-admin",
     "displayName": "SDKWork Enterprise Admin",
-    "description": "SDKWork enterprise administration console.",
+    "description": "SDKWork enterprise administration console: organization members, IAM roles and enterprise seats, agent and AI resource management, usage and observability, enterprise settings, open platform, and commerce workflows across PC, H5, Flutter, and the WeChat mini program.",
     "officialWebsiteUrl": "https://sdkwork.com/apps/sdkwork-enterprise-admin",
     "appType": "APP_REACT",
     "identifiers": {
@@ -103,15 +103,18 @@
         "version": "0.1.0",
         "releaseChannel": "DEV",
         "title": "SDKWork Enterprise Admin 0.1.0",
-        "summary": "Initial SDKWork PC, H5, mini-program, and Flutter administration surfaces.",
-        "content": "Repository baseline and multi-surface application shells initialized from sdkwork-scaffold.",
+        "summary": "Enterprise administration console with real owning-module SDK integration across 42 PC pages and four client surfaces.",
+        "content": "The console composes the generated SDKs of the independent SDKWork modules (IAM, agents, settings, drive, models, skills, MCP, prompts, appstore, and request log) through injected service ports. Every PC page renders live module data or an explicitly documented honest state; no application-owned backend, database, API contract, or backend SDK generation exists in this repository. H5 and mini program surfaces project the canonical IAM session and real Drive nodes; Flutter projects the authenticated session. Capabilities whose owning module or contract is unresolved are recorded in the page/SDK matrix instead of being fabricated.",
         "highlights": [
-          "Standard repository layout and Canon documentation",
-          "PC React/Vite and phone-first H5 application shells",
-          "Native WeChat mini-program runtime projection",
-          "Flutter mobile shell with canonical TLS trust bootstrap",
-          "Shared IAM session and Drive uploader boundaries",
-          "Standard pnpm command surface"
+          "42/42 PC pages mapped to an owning module and a generated SDK operation",
+          "Organization members, IAM roles/permissions, enterprise seats, orders, subscription, and open platform",
+          "Agents and editor, experts, models, skills, MCP connectors, custom instructions, conversation logs",
+          "AI usage by member/organization/application, usage details, analytics, and request-log observability",
+          "13 enterprise settings pages persisted through the Settings backend SDK",
+          "Client release downloads through server-issued short-lived admin download grants",
+          "H5, mini program, and Flutter surfaces with real IAM session and Drive integration",
+          "Contract tests for page/SDK matrix coverage, route rendering, renderer injection, i18n parity, and production boundaries",
+          "Frontend-only repository: no application-owned backend code, API contract, or backend SDK generation"
         ],
         "packageIds": [],
         "current": true,
@@ -131,7 +134,7 @@
     "enabled": true
   },
   "metadata": {
-    "status": "scaffold",
+    "status": "active",
     "deploymentConfig": "etc/sdkwork.deployment.config.json",
     "scaffold": {
       "generator": "sdkwork-scaffold",

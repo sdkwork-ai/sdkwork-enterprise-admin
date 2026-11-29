@@ -1,0 +1,268 @@
+{
+  "$schema": "../sdkwork-github-workflow/schemas/agent-workflow.schema.json",
+  "schemaVersion": "2026-06-06.agent.workflow.v1",
+  "app": {
+    "id": "sdkwork-enterprise-admin",
+    "name": "sdkwork-enterprise-admin",
+    "repository": "sdkwork-ai/sdkwork-enterprise-admin",
+    "sourcePath": ".",
+    "configPath": "agent.app.config.json"
+  },
+  "release": {
+    "artifactPrefix": "sdkwork-enterprise-admin",
+    "defaultVersion": "0.1.0"
+  },
+  "dependencies": [
+    {
+      "id": "sdkwork-agents",
+      "repository": "sdkwork-ai/sdkwork-agents",
+      "refInput": "SDKWORK_AGENTS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-app-topology",
+      "repository": "sdkwork-ai/sdkwork-app-topology",
+      "refInput": "SDKWORK_APP_TOPOLOGY_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-appbase",
+      "repository": "sdkwork-ai/sdkwork-appbase",
+      "refInput": "SDKWORK_APPBASE_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-appstore",
+      "repository": "sdkwork-ai/sdkwork-appstore",
+      "refInput": "SDKWORK_APPSTORE_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-core",
+      "repository": "sdkwork-ai/sdkwork-core",
+      "refInput": "SDKWORK_CORE_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-drive",
+      "repository": "sdkwork-ai/sdkwork-drive",
+      "refInput": "SDKWORK_DRIVE_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-iam",
+      "repository": "sdkwork-ai/sdkwork-iam",
+      "refInput": "SDKWORK_IAM_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-log",
+      "repository": "sdkwork-ai/sdkwork-log",
+      "refInput": "SDKWORK_LOG_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-mcp",
+      "repository": "sdkwork-ai/sdkwork-mcp",
+      "refInput": "SDKWORK_MCP_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-messaging",
+      "repository": "sdkwork-ai/sdkwork-messaging",
+      "refInput": "SDKWORK_MESSAGING_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-models",
+      "repository": "sdkwork-ai/sdkwork-models",
+      "refInput": "SDKWORK_MODELS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-prompts",
+      "repository": "sdkwork-ai/sdkwork-prompts",
+      "refInput": "SDKWORK_PROMPTS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-sdk-commons",
+      "repository": "sdkwork-ai/sdkwork-sdk-commons",
+      "refInput": "SDKWORK_SDK_COMMONS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-settings",
+      "repository": "sdkwork-ai/sdkwork-settings",
+      "refInput": "SDKWORK_SETTINGS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-skills",
+      "repository": "sdkwork-ai/sdkwork-skills",
+      "refInput": "SDKWORK_SKILLS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-specs",
+      "repository": "sdkwork-ai/sdkwork-specs",
+      "refInput": "SDKWORK_SPECS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-ui",
+      "repository": "sdkwork-ai/sdkwork-ui",
+      "refInput": "SDKWORK_UI_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-utils",
+      "repository": "sdkwork-ai/sdkwork-utils",
+      "refInput": "SDKWORK_UTILS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    }
+  ],
+  "toolchains": {
+    "node": "22",
+    "pnpm": "10.30.2"
+  },
+  "lifecycle": {},
+  "targets": [
+    {
+      "id": "pc-web-browser-standalone-web-url",
+      "packageId": "pc-web-browser-standalone-web-url",
+      "profileBinding": "fixed",
+      "deploymentProfile": "standalone",
+      "runtimeTarget": "browser",
+      "targetPlatform": "web",
+      "clientArchitecture": "pc-web",
+      "profile": "browser",
+      "platform": "web",
+      "architecture": "universal",
+      "formats": [
+        "zip"
+      ],
+      "runner": "ubuntu-24.04",
+      "outputGlobs": [
+        "apps/sdkwork-enterprise-admin-pc/dist/**"
+      ]
+    },
+    {
+      "id": "pc-web-browser-cloud-web-url",
+      "packageId": "pc-web-browser-cloud-web-url",
+      "profileBinding": "fixed",
+      "deploymentProfile": "cloud",
+      "runtimeTarget": "browser",
+      "targetPlatform": "web",
+      "clientArchitecture": "pc-web",
+      "profile": "browser",
+      "platform": "web",
+      "architecture": "universal",
+      "formats": [
+        "zip"
+      ],
+      "runner": "ubuntu-24.04",
+      "outputGlobs": [
+        "apps/sdkwork-enterprise-admin-pc/dist/**"
+      ]
+    },
+    {
+      "id": "h5-browser-standalone-web-url",
+      "packageId": "h5-browser-standalone-web-url",
+      "profileBinding": "fixed",
+      "deploymentProfile": "standalone",
+      "runtimeTarget": "browser",
+      "targetPlatform": "h5",
+      "clientArchitecture": "h5",
+      "profile": "browser",
+      "platform": "h5",
+      "architecture": "universal",
+      "formats": [
+        "zip"
+      ],
+      "runner": "ubuntu-24.04",
+      "outputGlobs": [
+        "apps/sdkwork-enterprise-admin-h5/dist/**"
+      ]
+    },
+    {
+      "id": "h5-browser-cloud-web-url",
+      "packageId": "h5-browser-cloud-web-url",
+      "profileBinding": "fixed",
+      "deploymentProfile": "cloud",
+      "runtimeTarget": "browser",
+      "targetPlatform": "h5",
+      "clientArchitecture": "h5",
+      "profile": "browser",
+      "platform": "h5",
+      "architecture": "universal",
+      "formats": [
+        "zip"
+      ],
+      "runner": "ubuntu-24.04",
+      "outputGlobs": [
+        "apps/sdkwork-enterprise-admin-h5/dist/**"
+      ]
+    },
+    {
+      "id": "mp-weixin-mini-program-standalone-binary",
+      "packageId": "mp-weixin-mini-program-standalone-binary",
+      "profileBinding": "fixed",
+      "deploymentProfile": "standalone",
+      "runtimeTarget": "mini-program",
+      "targetPlatform": "mp-weixin",
+      "clientArchitecture": "mini-program",
+      "profile": "mobile",
+      "platform": "mp-weixin",
+      "architecture": "any",
+      "formats": [
+        "zip"
+      ],
+      "runner": "ubuntu-24.04",
+      "outputGlobs": [
+        "apps/sdkwork-enterprise-admin-mini-program/src/**"
+      ]
+    },
+    {
+      "id": "flutter-ios-standalone-binary",
+      "packageId": "flutter-ios-standalone-binary",
+      "profileBinding": "fixed",
+      "deploymentProfile": "standalone",
+      "runtimeTarget": "flutter-ios",
+      "targetPlatform": "ios",
+      "clientArchitecture": "flutter",
+      "profile": "mobile",
+      "platform": "ios",
+      "architecture": "arm64",
+      "formats": [
+        "ipa"
+      ],
+      "runner": "ubuntu-24.04",
+      "outputGlobs": [
+        "apps/sdkwork-enterprise-admin-flutter-mobile/build/**"
+      ]
+    },
+    {
+      "id": "flutter-android-standalone-binary",
+      "packageId": "flutter-android-standalone-binary",
+      "profileBinding": "fixed",
+      "deploymentProfile": "standalone",
+      "runtimeTarget": "flutter-android",
+      "targetPlatform": "android",
+      "clientArchitecture": "flutter",
+      "profile": "mobile",
+      "platform": "android",
+      "architecture": "universal",
+      "formats": [
+        "apk"
+      ],
+      "runner": "ubuntu-24.04",
+      "outputGlobs": [
+        "apps/sdkwork-enterprise-admin-flutter-mobile/build/**"
+      ]
+    }
+  ],
+  "security": {},
+  "publish": {},
+  "deployments": []
+}

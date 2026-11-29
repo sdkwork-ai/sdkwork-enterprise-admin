@@ -52,6 +52,7 @@ ownership is ambiguous. The authoritative page map is
 | Frontend composition | `node ../sdkwork-specs/tools/check-frontend-composition.mjs --root .` | pass |
 | Documentation standard | `node ../sdkwork-specs/tools/check-repository-docs-standard.mjs --root .` | pass |
 | Empty API assembly | `pnpm api:assembly:validate` | pass (`apiMode: none`, 0 route crates) |
+| Agent/workflow standard | `node ../sdkwork-specs/tools/check-agent-workflow-standard.mjs --root . --entrypoints` | pass (4 AGENTS roots, 3 shims, pinned reusable workflow) |
 | Flutter | `flutter analyze`, `flutter test` | no issues; 101 tests pass |
 
 ## 4. Decisions Recorded
@@ -88,8 +89,7 @@ ownership is ambiguous. The authoritative page map is
 | Multi-department usage attribution | a member assigned to several departments is counted in each department by design; exclusive totals need an explicit product attribution rule | product decision / sdkwork-enterprise-admin |
 | Live integration run | no live backend/database end-to-end run in this environment; verification is generated-contract + typed SDK + fake-client tests plus owning-module Rust suites | platform CI |
 | Duration p95 cost | the server-side p95 aggregate sorts the filtered duration set (no duration index) and may be heavier on very large request-log tables | sdkwork-log tuning |
-| Release declaration | `agent.app.config.json` still carries scaffold `metadata.status`/`DRAFT` publish state and a scaffold-generated icon; version, publish status, and brand media are product/release decisions | product + release review |
-| CI workflows | no `.github/workflows` or `agent.workflow.json` in this repository; adding them needs the org reusable-workflow ref, dependency refs, and secrets | platform CI owner |
+| Brand media and store publication | `agent.app.config.json` declares `metadata.status: active` with real release notes and a pinned CI pipeline, but the primary icon is still scaffold-generated and `publish.status` stays `DRAFT`; designed media and the launch decision remain product/release decisions | product + release review |
 
 
 ## 6. Review Notes
