@@ -47,7 +47,7 @@ unavailable state).
 | 10 | `suites` | Capability suites | VOID | none identified | — | — |
 | 11 | `experts` | Expert catalog (read-only market) | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` (read-only) | `agents.experts.list/retrieve`, `agents.experts.divisions.list`, `agents.expertTeams.list`, `agents.expertPersonas.list`, `agents.expertCollections.list` |
 | 12 | `instructions` | Custom instructions / prompt templates | SDK | `sdkwork-prompts` | `@sdkwork/prompts-backend-sdk` | `prompts.admin.definitions.list/create`, `prompts.admin.versions.list/create/publish`, `prompts.admin.bindings.list` |
-| 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `mcpAdmin.listConnectors/upsertConnector/deleteConnector`, `mcpAdmin.listCategories`, `mcpAdmin.listTools` (with `include_disabled`)/`listResources`/`listPrompts` |
+| 13 | `connectors` | MCP servers, connectors, tools | SDK | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `mcpAdmin.listConnectors/upsertConnector/deleteConnector`, `mcpAdmin.listCategories`, `mcpAdmin.listTools` (with `include_disabled`)/`listResources`/`listPrompts`, `mcpAdmin.listInvocations` |
 | 14 | `buddy-apps` | Partner ("Buddy") application visibility | VOID | none identified (no `buddy` entity in any API authority) | — | — |
 | 15 | `agents` | Enterprise agents & editor | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.list/create/retrieve/update/restore`, `agents.status.create`, `agents.sessions.create`, `agents.turns.stream`, `agentCategories.list`, `agents.tools.list/update`, `agents.auditEvents.list` |
 | 16 | `observability` | Request/trace observability | SDK | `sdkwork-log` | `@sdkwork/log-backend-sdk` | `requestLogs.list` (with server-side `status_class`), `requestLogs.retrieve`, `requestLogs.statusSummary.retrieve` |
@@ -75,8 +75,8 @@ unavailable state).
 | 38 | `proxy` | Outbound proxy policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 39 | `network` | Network access policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 40 | `metering` | Metering & budget policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
-| 41 | `open-platform` | Self-built apps, credentials, API permissions | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `iam.oauth.clients.list/create/retrieve/update/delete`, `apiKeys.list/create/revoke/rotate`, `installations.list` |
-| 42 | `orders` | Enterprise orders | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `publisherEnterpriseOrders.list` (tenant-wide, optional application/status filters), `enterpriseOrders.retrieve/update/cancel (optional reason)/terminate`, `enterpriseOrders.events.list` |
+| 41 | `open-platform` | Self-built apps, credentials, API permissions | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `iam.oauth.clients.list/create/update/delete`, `apiKeys.list/create/revoke/rotate`, `installations.list` |
+| 42 | `orders` | Enterprise orders | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `publisherEnterpriseOrders.list/retrieve` (tenant-wide, optional application/status filters), `enterpriseOrders.update/cancel (optional reason)/terminate`, `enterpriseOrders.events.list` |
 
 ## 4. Confirmed No-Owner Capabilities
 

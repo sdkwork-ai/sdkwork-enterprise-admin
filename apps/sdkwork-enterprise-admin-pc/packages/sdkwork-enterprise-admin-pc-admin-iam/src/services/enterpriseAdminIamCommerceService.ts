@@ -178,7 +178,7 @@ export interface EnterpriseAdminIamCommerceService {
 
 /** Structural slices of the generated IAM backend client wired by the composition root. */
 export interface EnterpriseAdminIamCommerceApis {
-  readonly enterpriseOrders: Pick<SdkworkBackendClient['iam']['enterpriseOrders'], 'list' | 'retrieve' | 'update' | 'cancel' | 'terminate'> & {
+  readonly enterpriseOrders: Pick<SdkworkBackendClient['iam']['enterpriseOrders'], 'list' | 'update' | 'cancel' | 'terminate'> & {
     readonly events: Pick<SdkworkBackendClient['iam']['enterpriseOrders']['events'], 'list'>;
   };
   /**
@@ -188,7 +188,7 @@ export interface EnterpriseAdminIamCommerceApis {
    */
   readonly publisherEnterpriseOrders: Pick<SdkworkBackendClient['iam']['publisherEnterpriseOrders'], 'list' | 'retrieve'>;
   readonly enterpriseGrants: Pick<SdkworkBackendClient['iam']['enterpriseGrants'], 'list'>;
-  readonly oauthClients: Pick<SdkworkBackendClient['iamOauth']['iam']['oauth']['clients'], 'list' | 'create' | 'retrieve' | 'update' | 'delete'>;
+  readonly oauthClients: Pick<SdkworkBackendClient['iamOauth']['iam']['oauth']['clients'], 'list' | 'create' | 'update' | 'delete'>;
   readonly apiKeys: Pick<SdkworkBackendClient['iam']['apiKeys'], 'list' | 'create' | 'revoke' | 'rotate'>;
   readonly installations: Pick<SdkworkBackendClient['iam']['installations'], 'list'>;
 }
