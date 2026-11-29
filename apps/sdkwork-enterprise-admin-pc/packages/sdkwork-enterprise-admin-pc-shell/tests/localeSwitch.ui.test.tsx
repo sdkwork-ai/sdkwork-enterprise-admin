@@ -1,6 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
+import type {
+  OrganizationDepartment,
+  OrganizationListResult,
+  OrganizationMember,
+  OrganizationMemberQuery,
+  OrganizationPort,
+} from '@sdkwork/enterprise-admin-pc-core';
 import { CollectionPage } from '../src/components/CollectionPage';
 import { CommandPalette } from '../src/components/CommandPalette';
 import { ConsoleLocaleProvider } from '../src/components/ConsoleLocaleContext';
@@ -8,8 +15,6 @@ import { SettingsPage } from '../src/components/SettingsPage';
 import { getConsoleCollection } from '../src/data/collectionDefinitions';
 import { getConsoleSettingsSections } from '../src/data/settingsDefinitions';
 import { OrganizationMembersPage } from '../src/pages/OrganizationMembersPage';
-import { createLocalOrganizationService } from '../src/services/localOrganizationService';
-import { createLocalConsoleService } from '../src/services/localConsoleService';
 
 function createPort() {
   return {
@@ -28,6 +33,46 @@ function createPort() {
       canFilterStatus: true,
       canFilterCategory: true,
     }),
+  };
+}
+
+/**
+ * In-memory backend-double for the organization port. This is a test fixture only:
+ * production code always receives the generated IAM backend SDK adapter.
+ */
+function createFakeOrganizationPort(): OrganizationPort {
+  const departments: readonly OrganizationDepartment[] = [
+    { id: 'dept-company', name: '星海科技有限公司', parentId: null, sortOrder: 0, memberCount: 1, updatedAt: '2026-11-28T09:30:00.000Z' },
+    { id: 'dept-product', name: '产品技术中心', parentId: 'dept-company', sortOrder: 0, memberCount: 0, updatedAt: '2026-11-28T09:30:00.000Z' },
+  ];
+  const members: readonly OrganizationMember[] = [{
+    id: 'member-lin',
+    name: '林知远',
+    username: 'lin.zhiyuan',
+    email: 'lin.zhiyuan@acme.cn',
+    phone: '13800000001',
+    status: 'active',
+    departmentIds: ['dept-company'],
+    lastActiveAt: '2026-11-28T09:42:00.000Z',
+    updatedAt: '2026-11-28T09:30:00.000Z',
+  }];
+  const pageMembers = (query: OrganizationMemberQuery): OrganizationListResult<OrganizationMember> => ({
+    items: members.slice(0, query.pageSize),
+    total: members.length,
+    page: query.page,
+    pageSize: query.pageSize,
+  });
+  return {
+    listDepartments: async () => departments,
+    listMembers: async (query) => pageMembers(query),
+    createDepartment: async () => { throw Object.assign(new Error('duplicate_name'), { code: 'duplicate_name' }); },
+    updateDepartment: async () => { throw new Error('not implemented in fixture'); },
+    removeDepartment: async () => { throw new Error('not implemented in fixture'); },
+    createMember: async () => { throw new Error('not implemented in fixture'); },
+    updateMember: async () => { throw new Error('not implemented in fixture'); },
+    removeMember: async () => { throw new Error('not implemented in fixture'); },
+    addMemberToDepartment: async () => { throw new Error('not implemented in fixture'); },
+    removeMemberFromDepartment: async () => { throw new Error('not implemented in fixture'); },
   };
 }
 
@@ -69,10 +114,9 @@ describe('collection locale switching', () => {
   });
 
   it('retranslates organization drawer feedback without losing input, focus, or reloading members', async () => {
-    localStorage.clear();
     setConsoleLocale('en-US');
-    const port = createLocalOrganizationService();
-    const createDepartment = vi.spyOn(port, 'createDepartment').mockRejectedValue({ code: 'duplicate_name' });
+    const port = createFakeOrganizationPort();
+    const createDepartment = vi.spyOn(port, 'createDepartment');
     const listMembers = vi.spyOn(port, 'listMembers');
     render(
       <ConsoleLocaleProvider>
@@ -104,16 +148,19 @@ describe('collection locale switching', () => {
     expect(listMembers).toHaveBeenCalledTimes(memberLoads);
   });
 
-  it('persists preview timestamps as ISO instead of locale-formatted text', async () => {
-    localStorage.clear();
-    const timestamp = '2026-11-29T01:30:00.000Z';
-    const service = createLocalConsoleService({ now: () => timestamp, locale: () => 'zh-CN' });
-    const created = await service.create('models', { title: 'Custom model' });
-    expect(created.updatedAt).toBe(timestamp);
+  it('renders an honest unavailable state when a collection has no owning-module port', () => {
+    setConsoleLocale('en-US');
+    const port = { ...createPort(), describeCollection: vi.fn().mockReturnValue(undefined) };
+    render(
+      <ConsoleLocaleProvider>
+        <CollectionPage definition={getConsoleCollection('models', 'en-US')} port={port} />
+      </ConsoleLocaleProvider>,
+    );
 
-    const englishService = createLocalConsoleService({ locale: () => 'en-US' });
-    const result = await englishService.list({ collectionId: 'models', keyword: 'Custom model', status: 'all', category: 'all', page: 1, pageSize: 8 });
-    expect(result.items.find((entry) => entry.id === created.id)?.updatedAt).toBe(timestamp);
+    expect(screen.getByRole('heading', { name: /Model/ })).toBeTruthy();
+    expect(screen.getByText('Page unavailable')).toBeTruthy();
+    expect(screen.getByText(/not connected to an owning independent-module SDK/)).toBeTruthy();
+    expect(port.list).not.toHaveBeenCalled();
   });
 });
 

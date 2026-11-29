@@ -12,6 +12,7 @@ apps/sdkwork-enterprise-admin-mini-program/src/pages/login/index.js
 apps/sdkwork-enterprise-admin-mini-program/src/pages/overview/index.js
 apps/sdkwork-enterprise-admin-mini-program/src/pages/components/index.js
 apps/sdkwork-enterprise-admin-mini-program/src/pages/files/index.js
+apps/sdkwork-enterprise-admin-mini-program/src/pages/runtime-error/index.js
 apps/sdkwork-enterprise-admin-mini-program/src/runtime/enterprise-admin-app.js
 apps/sdkwork-enterprise-admin-mini-program/src/runtime/runtime-env.js
 apps/sdkwork-enterprise-admin-mini-program/src/runtime/build-manifest.json

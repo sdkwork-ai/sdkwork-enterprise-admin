@@ -616,3 +616,99 @@ test('Canon documentation exists', () => {
     assertExists(relativePath);
   }
 });
+
+const PAGE_SDK_MATRIX = 'docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md';
+const OWNERLESS_PAGES = ['account-egress', 'playbooks', 'suites', 'buddy-apps'];
+const SOURCE_KINDS = ['SDK', 'CFG', 'DEVICE', 'VOID'];
+
+function walkAuthoredSource(relativeDirectory, suffixes) {
+  const ignoredDirectories = new Set(['node_modules', 'dist', 'build', 'generated', '.sdkwork', 'tests', 'test', 'i18n']);
+  const results = [];
+  const visit = (relative) => {
+    for (const entry of fs.readdirSync(path.join(ROOT, relative), { withFileTypes: true })) {
+      if (ignoredDirectories.has(entry.name)) continue;
+      const child = path.posix.join(relative, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (suffixes.some((suffix) => entry.name.endsWith(suffix))) results.push(child);
+    }
+  };
+  visit(relativeDirectory);
+  return results;
+}
+
+function consolePageIdsFromNavigation() {
+  const navigation = readText('apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-core/src/navigation.ts');
+  return [...new Set([...navigation.matchAll(/\bitem\('([a-z0-9-]+)'/gu)].map((match) => match[1]))];
+}
+
+function pageSdkMatrixRows() {
+  return readText(PAGE_SDK_MATRIX)
+    .split('\n')
+    .filter((line) => /^\| \d+ \| `[a-z0-9-]+`/u.test(line))
+    .map((line) => {
+      const cells = line.split('|').map((cell) => cell.trim());
+      return {
+        pageId: cells[2].replaceAll('`', ''),
+        source: cells[4],
+        owner: cells[5],
+        sdk: cells[6],
+      };
+    });
+}
+
+test('every console page declares its owning module and data source in the integration matrix', () => {
+  const pageIds = consolePageIdsFromNavigation();
+  assert.equal(pageIds.length, 42, 'navigation.ts must declare 42 console pages');
+  const rows = pageSdkMatrixRows();
+  assert.equal(rows.length, 42, `${PAGE_SDK_MATRIX} must document 42 pages`);
+  assert.equal(new Set(rows.map((row) => row.pageId)).size, rows.length, 'matrix page ids must be unique');
+  assert.deepEqual([...rows.map((row) => row.pageId)].sort(), [...pageIds].sort(), 'matrix must cover every console page id');
+
+  for (const row of rows) {
+    assert.ok(SOURCE_KINDS.includes(row.source), `${row.pageId}: unknown source kind ${row.source}`);
+    if (row.source === 'SDK') {
+      const sdkPackage = /`(@sdkwork\/[a-z0-9-]+)`/u.exec(row.sdk)?.[1];
+      assert.ok(sdkPackage, `${row.pageId}: SDK page must name a generated SDK package`);
+      const moduleCode = /^@sdkwork\/([a-z0-9]+)-(?:backend|app)?-?sdk$/u.exec(sdkPackage)?.[1];
+      assert.ok(moduleCode, `${row.pageId}: cannot derive owning module from ${sdkPackage}`);
+      assertExists(`../sdkwork-${moduleCode}/sdks/sdkwork-${moduleCode}-backend-sdk/sdk-manifest.json`);
+    }
+    if (row.source === 'VOID') {
+      assert.ok(OWNERLESS_PAGES.includes(row.pageId), `${row.pageId}: unexpected no-owner page; update the reviewed decision`);
+    }
+  }
+  assert.deepEqual(rows.filter((row) => row.source === 'VOID').map((row) => row.pageId).sort(), [...OWNERLESS_PAGES].sort());
+});
+
+test('PC production source has no mock services, local business persistence, or raw HTTP fallback', () => {
+  const localStorageExceptions = new Set([
+    'apps/sdkwork-enterprise-admin-pc/src/composition/authSession.ts',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-core/src/locale.ts',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell/src/appearance.ts',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell/src/hooks/useConsoleTheme.ts',
+  ]);
+  const retiredMockPaths = [
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell/src/services/localConsoleService.ts',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell/src/services/localOrganizationService.ts',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell/src/i18n/zh-CN/enterprise/local-console/seed.ts',
+    'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell/src/i18n/en-US/enterprise/local-console/seed.ts',
+  ];
+  for (const retired of retiredMockPaths) {
+    assert.ok(!fs.existsSync(path.join(ROOT, retired)), `${retired}: local mock business service must not exist`);
+  }
+
+  const sources = [
+    ...walkAuthoredSource('apps/sdkwork-enterprise-admin-pc/src', ['.ts', '.tsx']),
+    ...walkAuthoredSource('apps/sdkwork-enterprise-admin-pc/packages', ['.ts', '.tsx']),
+  ];
+  for (const sourcePath of sources) {
+    const source = readText(sourcePath);
+    assert.doesNotMatch(source, /\bfetch\s*\(/u, `${sourcePath}: raw fetch is forbidden`);
+    assert.doesNotMatch(source, /\bXMLHttpRequest\b|\baxios\b/u, `${sourcePath}: raw HTTP client is forbidden`);
+    assert.doesNotMatch(source, /\bAuthorization\b/u, `${sourcePath}: manual authorization headers are forbidden`);
+    if (!localStorageExceptions.has(sourcePath)) {
+      assert.doesNotMatch(source, /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b/u, `${sourcePath}: local business persistence is forbidden`);
+    }
+  }
+});
+

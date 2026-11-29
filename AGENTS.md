@@ -23,6 +23,32 @@ This repository owns the `enterprise-admin` application in the `enterprise` doma
 - Console code MUST NOT use raw HTTP, construct authentication headers manually, fork backend DTOs, hide missing SDK capabilities behind mocks, or silently fall back to local persistence.
 - Existing `crates/` scaffolding and any legacy `apis/` or `sdks/` application-owned backend artifacts are migration debt, not permission to add backend behavior. They MUST NOT be extended; ownership and removal require explicit review.
 
+## Page And Feature SDK Integration Standard
+
+`docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md` is the authoritative page → owning module → SDK
+operation map. Update it in the same change as any page, data source, or SDK wiring change.
+
+- Every page, panel, and action MUST render live data from the owning independent module's generated SDK through
+  an injected service port. No page may present static, seeded, or locally cached business records as live data.
+- FORBIDDEN in production code: mock services, fixture/seed business data, `localStorage`/`sessionStorage`/
+  IndexedDB storage of business records, hard-coded record lists presented as business data, raw
+  `fetch`/`XMLHttpRequest`/`axios`, manually constructed `Authorization` or token headers, forked backend DTOs,
+  and silent local-business fallbacks.
+- Permitted local persistence is limited to the IAM session bridge mandated by the canonical IAM runtime and
+  device-presentation preferences (locale, theme). Neither may hold business records.
+- A capability with no owning module MUST be recorded in the matrix section "Confirmed No-Owner Capabilities"
+  and MUST render the honest unavailable state. It MUST NOT fabricate data or add a local backend.
+- Missing or incomplete dependency operations MUST be repaired in the owning independent module: update its
+  API authority, backend implementation, and tests; regenerate its SDK through
+  `../sdkwork-sdk-generator/bin/sdkgen.js`; bump the workspace dependency; then integrate. Raw HTTP here is
+  never a workaround.
+- Every new integration MUST ship a service test with a generated-SDK-compatible fake client, a page or hook
+  test covering loading, empty, error, and validation states, a component contract update
+  (`specs/component.spec.json#contracts.sdkDependencies` and `dependencyApiSurfaces`), and — when it is a
+  client admin package — the `*-admin-<capability>` package shape from `BACKEND_UI_SPEC.md`.
+- `tests/repository-contract.test.mjs` enforces matrix coverage and scans production source for the forbidden
+  patterns above; it runs as part of `pnpm test`.
+
 ## Local Dictionary Structure
 
 - `AGENTS.md` — agent execution rules and relative standards entrypoint.
@@ -66,6 +92,7 @@ Local files may narrow a task but may not contradict global standards.
 | App identity or release | `APP_MANIFEST_SPEC.md`, `CONFIG_SPEC.md`, `DEPLOYMENT_SPEC.md` |
 | Source config or environment profiles | `SOURCE_CONFIG_SPEC.md`, `CONFIG_SPEC.md`, `ENVIRONMENT_SPEC.md`, `DEPLOYMENT_SPEC.md` |
 | API work | Not owned by this repository; perform API work in the owning independent module using its applicable specs. |
+| Page or feature data integration | `APP_SDK_INTEGRATION_SPEC.md`, `BACKEND_UI_SPEC.md`, `docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md` |
 | SDK generation or consumption | `SDK_SPEC.md`, `SDK_WORKSPACE_GENERATION_SPEC.md`, `API_SPEC.md`, `APP_SDK_INTEGRATION_SPEC.md`; generation belongs to the owning independent module. |
 | Component selection or configuration | `APP_COMPOSITION_SPEC.md`, `COMPONENT_SPEC.md`, `APP_SDK_INTEGRATION_SPEC.md`, `specs/components.selected.json` |
 | Build scripts or dev runners | `CODE_STYLE_SPEC.md` §7, `TYPESCRIPT_CODE_SPEC.md` §5, `PNPM_SCRIPT_SPEC.md` §11 |
