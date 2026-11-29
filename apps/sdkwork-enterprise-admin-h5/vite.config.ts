@@ -126,6 +126,12 @@ export default defineConfig(({ mode, command }) => {
       host: '127.0.0.1',
       port,
       strictPort: true,
+      watch: {
+        // Test runners create short-lived `<file>.tmpdir` trees under package
+        // tests; watching them can emit EBUSY on Windows and kill the dev
+        // server mid-session. They are never application modules.
+        ignored: ['**/*.tmpdir/**', '**/coverage/**', '**/dist/**'],
+      },
     },
     preview: {
       host: '127.0.0.1',
