@@ -19,7 +19,7 @@ const collectionPages: Readonly<Partial<Record<ConsolePageId, ConsoleCollectionI
   roles: 'roles', models: 'models', playbooks: 'playbooks', skills: 'skills',
   suites: 'suites', experts: 'experts', instructions: 'instructions', connectors: 'connectors',
   'buddy-apps': 'buddy-apps', agents: 'agents', 'usage-details': 'usage',
-  'admin-logs': 'admin-logs', 'conversation-logs': 'conversation-logs', 'open-platform': 'applications', orders: 'orders',
+  'admin-logs': 'admin-logs', 'conversation-logs': 'conversation-logs', 'open-platform': 'applications', orders: 'orders', commerce: 'orders',
 };
 
 /**

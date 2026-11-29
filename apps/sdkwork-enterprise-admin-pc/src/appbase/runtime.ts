@@ -43,3 +43,33 @@ export function toIamEnvironment(environment: string): 'dev' | 'test' | 'prod' {
   if (environment === 'dev' || environment === 'development') return 'dev';
   throw new Error(`Unsupported enterprise-admin IAM environment: ${environment}`);
 }
+
+export interface AppBrandIdentity {
+  readonly brandName: string;
+  readonly brandNames: Readonly<Record<string, string>>;
+}
+
+export function readAppBrandIdentity(
+  env: ImportMetaEnv = import.meta.env,
+): AppBrandIdentity | undefined {
+  const brandName = normalized(env.VITE_SDKWORK_BRAND_NAME);
+  const locales = normalized(env.VITE_SDKWORK_OEM_LOCALES)
+    .split(';')
+    .map((locale) => locale.trim())
+    .filter((locale) => locale.length > 0);
+  const envRecord = env as unknown as Record<string, string | undefined>;
+  const brandNames: Record<string, string> = {};
+  for (const locale of locales) {
+    const token = locale.toUpperCase().replace(/-/gu, '_');
+    const localizedName = normalized(envRecord[`VITE_SDKWORK_BRAND_NAME_${token}`]);
+    if (localizedName.length > 0) {
+      brandNames[locale] = localizedName;
+    }
+  }
+  const fallbackName = locales.map((locale) => brandNames[locale]).find((name) => name !== undefined);
+  const resolvedBrandName = brandName.length > 0 ? brandName : fallbackName;
+  if (resolvedBrandName === undefined) {
+    return undefined;
+  }
+  return { brandName: resolvedBrandName, brandNames };
+}

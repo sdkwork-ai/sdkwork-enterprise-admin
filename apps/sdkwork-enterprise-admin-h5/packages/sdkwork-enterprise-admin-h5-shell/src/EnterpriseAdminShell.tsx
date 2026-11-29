@@ -3,6 +3,7 @@ import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
 import {
   ENTERPRISE_ADMIN_H5_ROUTES,
   createH5RouteController,
+  resolveH5BrandName,
   type DriveFilesPort,
   type DriveUploadPort,
   type H5SessionService,
@@ -35,15 +36,20 @@ export function EnterpriseAdminShell({ config, filesPort, sessionService, upload
     return () => routeController.disconnect();
   }, [routeController]);
 
+  const brandName = resolveH5BrandName(
+    config,
+    typeof navigator === 'undefined' ? undefined : navigator.language,
+  );
+
   if (!signedIn) {
-    return <LoginPage sessionService={sessionService} onSignedIn={() => setSignedIn(true)} />;
+    return <LoginPage sessionService={sessionService} brandName={brandName} onSignedIn={() => setSignedIn(true)} />;
   }
 
   return (
     <div className="mobile-shell">
       <header className="app-header">
         <div>
-          <p className="eyebrow">SDKWork</p>
+          <p className="eyebrow">{brandName}</p>
           <h1>{h5Message('enterprise.admin.h5.app.title')}</h1>
           <p>{h5Message('enterprise.admin.h5.app.subtitle')}</p>
         </div>

@@ -211,6 +211,14 @@ export interface IamOrganizationMember {
   readonly phone: string | null;
 }
 
+export interface IamRolePrincipalCandidate {
+  readonly id: string;
+  readonly kind: IamRoleBindingPrincipalKind;
+  readonly displayName: string;
+  readonly subtitle: string;
+  readonly organizationId: string | null;
+}
+
 export interface IamPageResult<T> {
   readonly items: readonly T[];
   readonly total: number;
@@ -309,6 +317,7 @@ export interface EnterpriseAdminIamService {
   retrieveAuditEvent(auditEventId: string): Promise<IamAuditEventDetail>;
   listEnterpriseOrders(tenantId: string, query: IamListQuery): Promise<IamPageResult<IamEnterpriseOrder>>;
   listOrganizationMembers(query: IamListQuery, organizationId?: string): Promise<IamPageResult<IamOrganizationMember>>;
+  listRolePrincipalCandidates(kind: IamRoleBindingPrincipalKind, query: IamListQuery): Promise<IamPageResult<IamRolePrincipalCandidate>>;
   listSeats(tenantId: string, orderId: string, query: IamListQuery, status?: 'active' | 'released'): Promise<IamPageResult<IamEnterpriseSeat>>;
   assignSeat(tenantId: string, orderId: string, userId: string, organizationId?: string): Promise<IamEnterpriseSeat>;
   releaseSeat(tenantId: string, orderId: string, seatId: string): Promise<void>;
@@ -715,6 +724,18 @@ export function parseIamOrganizationMember(value: unknown): IamOrganizationMembe
   };
 }
 
+function parseIamRolePrincipalCandidate(value: unknown, kind: IamRoleBindingPrincipalKind): IamRolePrincipalCandidate {
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM role principal response is not a valid object.');
+  const subtitle = [value.username, value.code, value.email].find((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
+  return {
+    id: requiredText(value.id ?? value.membershipId ?? value.userId, 'id'),
+    kind,
+    displayName: requiredText(value.displayName ?? value.name, 'displayName'),
+    subtitle: subtitle ?? requiredText(value.id ?? value.membershipId ?? value.userId, 'id'),
+    organizationId: optionalText(value.organizationId),
+  };
+}
+
 export function parseIamAuditEvent(value: unknown): IamAuditEvent {
   if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM audit event response is not a valid object.');
   return {
@@ -992,11 +1013,13 @@ function roleBindingCommand(command: IamRoleBindingCreateCommand | IamRoleBindin
 }
 
 export type EnterpriseAdminIamServiceApis = EnterpriseAdminIamApis & {
+  readonly groups: Pick<SdkworkBackendClient['iam']['groups'], 'list'>;
+  readonly serviceAccounts: Pick<SdkworkBackendClient['iam']['serviceAccounts'], 'list'>;
   readonly organizationMemberships: Pick<SdkworkBackendClient['iam']['organizationMemberships'], 'list'>;
   readonly enterpriseGrants: Pick<SdkworkBackendClient['iam']['enterpriseGrants'], 'list'>;
   readonly enterpriseOrders: Pick<SdkworkBackendClient['iam']['enterpriseOrders'], 'update'>;
   readonly enterpriseSeats: Pick<SdkworkBackendClient['iam']['enterpriseSeats'], 'list' | 'create' | 'delete' | 'bulkRelease' | 'export'>;
-  readonly enterpriseSeatPolicies: Pick<SdkworkBackendClient['iam']['enterpriseSeatPolicies'], 'list' | 'create' | 'retrieve' | 'update' | 'delete'>;
+  readonly enterpriseSeatPolicies: Pick<SdkworkBackendClient['iam']['enterpriseSeatPolicies'], 'list' | 'create' | 'update' | 'delete'>;
   readonly enterpriseSeatBlacklist: Pick<SdkworkBackendClient['iam']['enterpriseSeatBlacklist'], 'list' | 'create' | 'delete'>;
 };
 
@@ -1008,6 +1031,21 @@ export function createEnterpriseAdminIamService(
   apis: EnterpriseAdminIamServiceApis,
   options: CreateEnterpriseAdminIamServiceOptions = {},
 ): EnterpriseAdminIamService {
+  const listOrganizationMembers = async (query: IamListQuery, organizationId?: string): Promise<IamPageResult<IamOrganizationMember>> => requestIam(async () => {
+    const selectedOrganizationId = options.organizationId?.trim();
+    const requestedOrganizationId = trimCommandText(organizationId, 'organization ID');
+    if (selectedOrganizationId === undefined || selectedOrganizationId.length === 0 || selectedOrganizationId === '0') {
+      throw new EnterpriseAdminIamValidationError('The current session has no valid organization context. Select an organization and sign in again.');
+    }
+    if (requestedOrganizationId !== undefined && requestedOrganizationId !== selectedOrganizationId) {
+      throw new EnterpriseAdminIamValidationError('Organization members outside the signed-in organization cannot be accessed.');
+    }
+    const page = await apis.organizationMemberships.list({
+      ...toListParams(query),
+      organizationId: selectedOrganizationId,
+    });
+    return toTypedListResult(page, page.pageInfo, query, parseIamOrganizationMember);
+  });
   return {
     async listUsers(query) {
       return requestIam(async () => {
@@ -1142,20 +1180,31 @@ export function createEnterpriseAdminIamService(
       });
     },
     async listOrganizationMembers(query, organizationId) {
+      return listOrganizationMembers(query, organizationId);
+    },
+    async listRolePrincipalCandidates(kind, query) {
       return requestIam(async () => {
-        const selectedOrganizationId = options.organizationId?.trim();
-        const requestedOrganizationId = trimCommandText(organizationId, 'organization ID');
-        if (selectedOrganizationId === undefined || selectedOrganizationId.length === 0 || selectedOrganizationId === '0') {
-          throw new EnterpriseAdminIamValidationError('The current session has no valid organization context. Select an organization and sign in again.');
+        if (kind === 'organization_membership') {
+          const result = await listOrganizationMembers(query);
+          return {
+            ...result,
+            items: result.items.map((member) => ({
+              id: member.membershipId,
+              kind,
+              displayName: member.displayName,
+              subtitle: [member.username, member.email].filter((entry): entry is string => entry !== null && entry.length > 0).join(' · '),
+              organizationId: member.organizationId,
+            })),
+          };
         }
-        if (requestedOrganizationId !== undefined && requestedOrganizationId !== selectedOrganizationId) {
-          throw new EnterpriseAdminIamValidationError('Organization members outside the signed-in organization cannot be accessed.');
+        if (kind === 'user') {
+          const page = await apis.users.list(toListParams(query));
+          return toTypedListResult(page, page.pageInfo, query, (value) => parseIamRolePrincipalCandidate(parseIamUser(value), kind));
         }
-        const page = await apis.organizationMemberships.list({
-          ...toListParams(query),
-          organizationId: selectedOrganizationId,
-        });
-        return toTypedListResult(page, page.pageInfo, query, parseIamOrganizationMember);
+        const page = kind === 'group'
+          ? await apis.groups.list(toListParams(query))
+          : await apis.serviceAccounts.list(toListParams(query));
+        return toTypedListResult(page, page.pageInfo, query, (value) => parseIamRolePrincipalCandidate(value, kind));
       });
     },
     async listSeats(tenantId, orderId, query, status) {

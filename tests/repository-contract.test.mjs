@@ -66,6 +66,8 @@ const TYPESCRIPT_PACKAGES = [
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-experts', '@sdkwork/enterprise-admin-pc-admin-experts', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-prompts', '@sdkwork/enterprise-admin-pc-admin-prompts', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-observability', '@sdkwork/enterprise-admin-pc-admin-observability', 'pc-react'],
+  ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-commerce', '@sdkwork/enterprise-admin-pc-admin-commerce', 'pc-react'],
+  ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-cloudrouter', '@sdkwork/enterprise-admin-pc-admin-cloudrouter', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-overview', '@sdkwork/enterprise-admin-pc-admin-overview', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-usage', '@sdkwork/enterprise-admin-pc-admin-usage', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-commons', '@sdkwork/enterprise-admin-h5-commons', 'h5-react'],
@@ -605,6 +607,107 @@ test('client environment checks do not fabricate deployment identity', () => {
   assert.doesNotMatch(wrapper, /process\.env\.SDKWORK_DEPLOY_APPLICATION_ID/u);
 });
 
+const OEM_LIFECYCLE_SUFFIX = {
+  development: '-dev',
+  test: '-test',
+  staging: '-staging',
+  demo: '-demo',
+  production: '',
+};
+
+function readOemCatalog() {
+  const catalog = readJson('etc/oem/oem.catalog.json');
+  assert.equal(catalog.kind, 'sdkwork.oem.catalog');
+  assert.ok(catalog.oems && typeof catalog.oems === 'object', 'catalog declares oems');
+  return catalog;
+}
+
+function readOemBinding(catalog, key) {
+  const entry = catalog.oems[key];
+  assert.ok(entry && typeof entry.binding === 'string', `catalog entry ${key} declares a binding`);
+  const binding = readJson(path.posix.join('etc/oem', entry.binding));
+  assert.equal(binding.key, key, `${key} binding identity matches its catalog key`);
+  return binding;
+}
+
+test('OEM catalog declares the brand bindings and a resolvable default', () => {
+  const catalog = readOemCatalog();
+  for (const key of ['sdkwork', 'birdcoder', 'aidaxuesheng']) {
+    assert.ok(Object.hasOwn(catalog.oems, key), `catalog declares ${key}`);
+    readOemBinding(catalog, key);
+  }
+  assert.ok(Object.hasOwn(catalog.oems, catalog.default), 'default resolves to a declared binding');
+});
+
+test('staged OEM bindings carry brand identity but no deploy-application anchors', () => {
+  const catalog = readOemCatalog();
+  const stagedKeys = [];
+  for (const key of Object.keys(catalog.oems)) {
+    const binding = readOemBinding(catalog, key);
+    if (binding.release?.enabled !== false) continue;
+    stagedKeys.push(key);
+    assert.equal(binding.repository?.deployApplicationId, undefined, `${key}: staged binding authors no repository anchor`);
+    for (const [surfaceId, surface] of Object.entries(binding.surfaces ?? {})) {
+      assert.equal(surface.deployApplicationId, undefined, `${key}/${surfaceId}: staged binding authors no surface anchor`);
+      assert.equal(typeof surface.primaryDomain, 'string', `${key}/${surfaceId}: staged binding still declares a domain formula`);
+    }
+  }
+  assert.deepEqual(stagedKeys.sort(), ['aidaxuesheng', 'birdcoder'], 'expected staged bindings');
+});
+
+test('release-enabled OEM bindings carry deploy-application anchors', () => {
+  const catalog = readOemCatalog();
+  const binding = readOemBinding(catalog, catalog.default);
+  assert.notEqual(binding.release?.enabled, false, 'default binding is release-enabled');
+  assert.match(String(binding.repository?.deployApplicationId ?? ''), /^\d+$/u, 'default binding authors a repository anchor');
+  const surfaces = Object.entries(binding.surfaces ?? {});
+  assert.ok(surfaces.length > 0, 'default binding declares surfaces');
+  for (const [surfaceId, surface] of surfaces) {
+    assert.match(String(surface.deployApplicationId ?? ''), /^\d+$/u, `${surfaceId}: default binding authors a surface anchor`);
+  }
+});
+
+test('non-default OEM bindings use independent, lifecycle-suffixed brand hosts', () => {
+  const catalog = readOemCatalog();
+  for (const key of Object.keys(catalog.oems)) {
+    if (key === catalog.default) continue;
+    const binding = readOemBinding(catalog, key);
+    const suffix = binding.brand?.domainSuffix;
+    assert.ok(typeof suffix === 'string' && suffix.length > 0, `${key}: declares a domainSuffix`);
+    for (const environment of ENVIRONMENTS) {
+      const env = binding.environments?.[environment];
+      assert.ok(env, `${key}: declares environment ${environment}`);
+      const lifecycleSuffix = OEM_LIFECYCLE_SUFFIX[environment];
+      assert.equal(
+        new URL(env.apiBaseUrl).host,
+        `api${lifecycleSuffix}.${suffix}`,
+        `${key}/${environment}: api host is the lifecycle gateway on the brand domain`,
+      );
+      for (const urlKey of ['deployBaseUrl', 'iamBaseUrl']) {
+        assert.ok(new URL(env[urlKey]).host.endsWith(`.${suffix}`), `${key}/${environment}: ${urlKey} is on the brand domain`);
+      }
+    }
+  }
+});
+
+test('browser builds refuse a mismatched or missing OEM binding', () => {
+  for (const relativePath of [
+    'apps/sdkwork-enterprise-admin-pc/vite.config.ts',
+    'apps/sdkwork-enterprise-admin-h5/vite.config.ts',
+  ]) {
+    const config = readText(relativePath);
+    assert.match(config, /selectedOemKey\s*=\s*\(env\.SDKWORK_OEM/u, `${relativePath}: reads the build-selected OEM`);
+    assert.match(config, /materializedOemKey\s*=\s*\(env\.VITE_SDKWORK_OEM/u, `${relativePath}: reads the materialized OEM`);
+    assert.match(config, /materializedOemKey\s*!==\s*selectedOemKey/u, `${relativePath}: fails a mismatched OEM build`);
+  }
+});
+
+test('package scripts expose the OEM matrix and release gates', () => {
+  const manifest = readJson('package.json');
+  assert.match(manifest.scripts['check:oem'] ?? '', /check-oem-binding-standard\.mjs.*--all\b/u);
+  assert.match(manifest.scripts['check:oem:release'] ?? '', /check-oem-binding-standard\.mjs.*--all --require-materialized\b/u);
+});
+
 test('standard root command surface is complete', () => {
   const manifest = readJson('package.json');
   for (const script of [
@@ -679,9 +782,9 @@ function pageSdkMatrixRows() {
 
 test('every console page declares its owning module and data source in the integration matrix', () => {
   const pageIds = consolePageIdsFromNavigation();
-  assert.equal(pageIds.length, 42, 'navigation.ts must declare 42 console pages');
+  assert.equal(pageIds.length, 43, 'navigation.ts must declare 43 console pages');
   const rows = pageSdkMatrixRows();
-  assert.equal(rows.length, 42, `${PAGE_SDK_MATRIX} must document 42 pages`);
+  assert.equal(rows.length, 43, `${PAGE_SDK_MATRIX} must document 43 pages`);
   assert.equal(new Set(rows.map((row) => row.pageId)).size, rows.length, 'matrix page ids must be unique');
   assert.deepEqual([...rows.map((row) => row.pageId)].sort(), [...pageIds].sort(), 'matrix must cover every console page id');
 

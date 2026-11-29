@@ -52,7 +52,8 @@ test('three tabs share one role selector and mount only the active workspace pan
   assert.match(workspace, /aria-selected=\{activeTab === tab\.value\}/);
   assert.match(workspace, /aria-controls=/);
   assert.match(workspace, /hidden=\{activeTab !== tab\.value\}/);
-  assert.match(workspace, /activeTab === tab\.value &&/);
+  assert.match(workspace, /visitedTabs\.has\(tab\.value\) &&/);
+  assert.match(workspace, /setVisitedTabs\(\(current\)[\s\S]*?new Set/);
   for (const panel of ['RoleMembersPanel', 'RoleResourcesPanel', 'RolePermissionsPanel']) assert.match(workspace, new RegExp(`<${panel}`));
 });
 
@@ -75,6 +76,20 @@ test('resource mutations use role permission commands and preserve partial failu
   const load = panel.slice(panel.indexOf('const load ='), panel.indexOf('useEffect(() => { void load();'));
   assert.doesNotMatch(load, /setError\(''\)/);
   assert.doesNotMatch(panel, /grantRoleResource|revokeRoleResource|iam_role_resource/);
+});
+
+test('resource and permission tabs share an authorization revision', () => {
+  const workspace = source('RoleWorkspace.tsx');
+  const resources = source('RoleResourcesPanel.tsx');
+  const permissions = source('RolePermissionsPanel.tsx');
+  assert.match(workspace, /authorizationRevision=\{authorizationRevision\}/);
+  assert.match(workspace, /onAuthorizationChange=\{\(\) => setAuthorizationRevision\(\(value\) => value \+ 1\)\}/);
+  for (const panel of [resources, permissions]) {
+    assert.match(panel, /authorizationRevision = 0/);
+    assert.match(panel, /observedAuthorizationRevision/);
+    assert.match(panel, /onAuthorizationChange\?\.\(\)/);
+  }
+  assert.match(resources, /selectedIds: nextAssignedIds/);
 });
 
 test('role resource and permission catalogs are complete and non-empty in both locales', () => {

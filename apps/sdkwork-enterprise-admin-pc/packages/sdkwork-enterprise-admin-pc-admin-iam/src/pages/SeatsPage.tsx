@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   EnterpriseAdminIamService,
@@ -26,6 +26,7 @@ export interface SeatsPageProps {
   readonly service: EnterpriseAdminIamService;
   readonly organizationPort: OrganizationPort;
   readonly locale: IamLocale;
+  readonly renderSeatConsumption?: (seat: IamEnterpriseSeat) => ReactNode;
 }
 
 type SeatView = 'members' | 'policies' | 'blacklist';
@@ -50,7 +51,7 @@ const ORDER_PAGE_SIZE = 20;
 const POLICY_PAGE_SIZE = 8;
 const BLACKLIST_PAGE_SIZE = 8;
 
-export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps) {
+export function SeatsPage({ service, organizationPort, locale, renderSeatConsumption }: SeatsPageProps) {
   const messages = seatsMessagesFor(locale);
   const { signedIn, tenantId } = useSessionTenant();
   const permissionScopes = useSessionPermissionScopes();
@@ -86,6 +87,7 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
   const [blacklistError, setBlacklistError] = useState<SeatError | null>(null);
   const [departments, setDepartments] = useState<readonly { readonly id: string; readonly name: string; readonly parentId: string | null; readonly sortOrder: number; readonly memberCount: number; readonly updatedAt: string }[]>([]);
   const [selectedSeats, setSelectedSeats] = useState<ReadonlyMap<string, IamEnterpriseSeat>>(new Map());
+  const [consumptionSeat, setConsumptionSeat] = useState<IamEnterpriseSeat | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<SeatError | null>(null);
@@ -109,6 +111,7 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
     && canManage;
   const refresh = useCallback((): void => {
     setSelectedSeats(new Map());
+    setConsumptionSeat(null);
     setRevision((value) => value + 1);
     setOrderRevision((value) => value + 1);
   }, []);
@@ -253,6 +256,7 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
     setPolicyPage(1);
     setBlacklistPage(1);
     setSelectedSeats(new Map());
+    setConsumptionSeat(null);
     setDialog(null);
   };
   const openDialog = (next: DialogState): void => {
@@ -403,7 +407,11 @@ export function SeatsPage({ service, organizationPort, locale }: SeatsPageProps)
           onClearSelection={() => setSelectedSeats(new Map())} onBatchRelease={() => openDialog({ kind: 'batchRelease', seats: [...selectedSeats.values()] })}
           onRelease={(seat) => openDialog({ kind: 'release', seat })} onBlacklist={(seat) => openDialog({ kind: 'blacklist', member: { userId: seat.userId, displayName: seat.displayName } })}
           onAssign={() => openDialog({ kind: 'assign' })}
+          {...(renderSeatConsumption === undefined ? {} : { onConsumption: (seat: IamEnterpriseSeat) => setConsumptionSeat(seat) })}
         /></div> : null}
+        {view === 'members' && consumptionSeat !== null && renderSeatConsumption !== null && renderSeatConsumption !== undefined
+          ? <div className="ea-seat-consumption-slot">{renderSeatConsumption(consumptionSeat)}</div>
+          : null}
         {view === 'policies' ? <div id="ea-seat-panel-policies" role="tabpanel" aria-labelledby="ea-seat-tab-policies"><SeatPolicyPanel result={policies} loading={policiesLoading} error={policiesErrorText || policyCatalogErrorText} messages={messages} locale={locale} canManage={canManage} addDisabled={policyCatalogLoading || policyCatalogError !== null} onRetry={refresh} onPage={setPolicyPage} onAdd={() => openDialog({ kind: 'policy', policy: null })} onEdit={(policy) => openDialog({ kind: 'policy', policy })} onDelete={(policy) => openDialog({ kind: 'deletePolicy', policy })} /></div> : null}
         {view === 'blacklist' ? <div id="ea-seat-panel-blacklist" role="tabpanel" aria-labelledby="ea-seat-tab-blacklist"><SeatBlacklistPanel result={blacklist} loading={blacklistLoading} error={blacklistErrorText} messages={messages} locale={locale} canManage={canManage} onRetry={refresh} onPage={setBlacklistPage} onAdd={() => openDialog({ kind: 'blacklist', member: null })} onRemove={(entry) => void removeBlacklist(entry)} /></div> : null}
       </> : null}

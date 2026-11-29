@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamPermission, type IamRole } from '../services/enterpriseAdminIamService.ts';
 import { rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
 import { formatRoleMessage, formatRoleNumber, Pagination, TableState, toErrorMessage } from './RolePanelPrimitives.tsx';
-import { isWildcardPermission } from './roleWorkspaceModel.ts';
+import { isWildcardPermission, type RolePanelError } from './roleWorkspaceModel.ts';
 
 const PAGE_SIZE = 8;
 
@@ -10,7 +10,10 @@ interface RolePermissionsPanelProps {
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
+  readonly authorizationRevision?: number;
+  readonly onAuthorizationChange?: () => void;
   readonly onNotice: (notice: RoleNotice) => void;
+  readonly onError: (error: RolePanelError) => void;
 }
 
 interface PermissionQuery {
@@ -20,7 +23,7 @@ interface PermissionQuery {
   readonly catalogPage: number;
 }
 
-export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePermissionsPanelProps) {
+export function RolePermissionsPanel({ role, service, locale, authorizationRevision = 0, onAuthorizationChange, onNotice, onError }: RolePermissionsPanelProps) {
   const messages = rolesMessagesFor(locale);
   const standard = isStandardIamRole(role);
   const readOnly = standard || role.status === 'disabled';
@@ -34,16 +37,17 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
   const [catalog, setCatalog] = useState<IamPageResult<IamPermission> | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [busy, setBusy] = useState('');
-  const [error, setError] = useState<unknown>(null);
   const requestId = useRef(0);
   const mutationRef = useRef(false);
+  const observedAuthorizationRevision = useRef(authorizationRevision);
   const mountedRef = useRef(true);
   const activeRoleRef = useRef(role.id);
   const queryRef = useRef<PermissionQuery>({ assignedKeyword: '', catalogKeyword: '', assignedPage: 1, catalogPage: 1 });
   activeRoleRef.current = role.id;
   const mutating = busy.length > 0;
-  const errorMessage = error === null ? null : toErrorMessage(error, messages, 'permissions');
+  const loadErrorMessage = loadError === null ? null : toErrorMessage(loadError, messages, 'permissions');
 
   useEffect(() => {
     mountedRef.current = true;
@@ -72,12 +76,12 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
     return () => window.clearTimeout(timer);
   }, [catalogKeyword]);
 
-  const load = useCallback(async (preserveError = false): Promise<boolean> => {
+  const load = useCallback(async (): Promise<boolean> => {
     const query = queryRef.current;
     const currentRequest = ++requestId.current;
     setLoading(true);
     setFailed(false);
-    if (!preserveError) setError(null);
+    setLoadError(null);
     try {
       const [nextAssigned, nextCatalog] = await Promise.all([
         service.listRolePermissions(role.id, { page: query.assignedPage, pageSize: PAGE_SIZE, keyword: query.assignedKeyword }),
@@ -92,8 +96,11 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
       setAssignedPage(nextAssignedPage);
       setCatalogPage(nextCatalogPage);
       return true;
-    } catch {
-      if (currentRequest === requestId.current) setFailed(true);
+    } catch (reason: unknown) {
+      if (currentRequest === requestId.current) {
+        setFailed(true);
+        setLoadError(reason);
+      }
       return false;
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
@@ -103,6 +110,11 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
   useEffect(() => {
     if (!mutationRef.current) void load();
   }, [load, assignedPage, catalogPage, debouncedAssigned, debouncedCatalog]);
+  useEffect(() => {
+    if (observedAuthorizationRevision.current === authorizationRevision) return;
+    observedAuthorizationRevision.current = authorizationRevision;
+    if (!mutationRef.current) void load();
+  }, [authorizationRevision, load]);
 
   const updateAssignedKeyword = (value: string): void => {
     queryRef.current = { ...queryRef.current, assignedKeyword: value.trim(), assignedPage: 1 };
@@ -130,7 +142,6 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
     requestId.current += 1;
     setLoading(false);
     setBusy(`${action}:${permission.id}`);
-    setError(null);
     try {
       if (action === 'grant') await service.grantRolePermission(role.id, permission.id);
       else await service.revokeRolePermission(role.id, permission.id);
@@ -141,14 +152,15 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
       }
     } catch (reason) {
       if (mountedRef.current && activeRoleRef.current === mutationRoleId) {
-        setError(reason);
+        onError({ kind: 'service', reason, context: 'permissions' });
         mutationRef.current = false;
-        await load(true);
+        await load();
       }
     } finally {
       if (mountedRef.current && activeRoleRef.current === mutationRoleId) {
         mutationRef.current = false;
         setBusy('');
+        onAuthorizationChange?.();
       }
     }
   };
@@ -157,10 +169,9 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
     <section className="ea-role-tab-panel ea-role-permissions-panel" aria-label={messages.permissionTitle}>
       {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
       {!standard && role.status === 'disabled' ? <div className="ea-message is-warning">{messages.disabledRolePermissionHint}</div> : null}
-      {errorMessage !== null ? <div className="ea-message is-error" role="alert">{errorMessage}</div> : null}
       <div className="ea-permission-columns">
-        <PermissionTable title={messages.assignedPermissions} keyword={assignedKeyword} onKeyword={updateAssignedKeyword} searchLabel={messages.searchAssigned} page={assignedPage} total={assigned?.total ?? 0} loading={loading} failed={failed} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateAssignedPage} emptyTitle={messages.noPermissions} emptyHint={messages.noPermissionsHint} permissions={assigned?.items ?? []} action={(permission) => <button type="button" aria-label={formatRoleMessage(messages.revokePermissionAction, { permission: permission.code })} disabled={readOnly || mutating} onClick={() => void mutate('revoke', permission)}>{busy === `revoke:${permission.id}` ? messages.saving : messages.revoke}</button>} />
-        <PermissionTable title={messages.permissionCatalog} keyword={catalogKeyword} onKeyword={updateCatalogKeyword} searchLabel={messages.searchCatalog} page={catalogPage} total={catalog?.total ?? 0} loading={loading} failed={failed} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateCatalogPage} emptyTitle={messages.noCatalog} permissions={catalog?.items ?? []} action={(permission, wildcardHintId) => {
+        <PermissionTable title={messages.assignedPermissions} keyword={assignedKeyword} onKeyword={updateAssignedKeyword} searchLabel={messages.searchAssigned} page={assignedPage} total={assigned?.total ?? 0} loading={loading} failed={failed} loadErrorMessage={loadErrorMessage ?? undefined} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateAssignedPage} emptyTitle={messages.noPermissions} emptyHint={messages.noPermissionsHint} permissions={assigned?.items ?? []} action={(permission) => <button type="button" aria-label={formatRoleMessage(messages.revokePermissionAction, { permission: permission.code })} disabled={readOnly || mutating} onClick={() => void mutate('revoke', permission)}>{busy === `revoke:${permission.id}` ? messages.saving : messages.revoke}</button>} />
+        <PermissionTable title={messages.permissionCatalog} keyword={catalogKeyword} onKeyword={updateCatalogKeyword} searchLabel={messages.searchCatalog} page={catalogPage} total={catalog?.total ?? 0} loading={loading} failed={failed} loadErrorMessage={loadErrorMessage ?? undefined} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateCatalogPage} emptyTitle={messages.noCatalog} permissions={catalog?.items ?? []} action={(permission, wildcardHintId) => {
           const wildcard = isWildcardPermission(permission);
           return <button type="button" aria-label={formatRoleMessage(messages.grantPermissionAction, { permission: permission.code })} aria-describedby={wildcard ? wildcardHintId : undefined} disabled={readOnly || wildcard || mutating} title={wildcard ? messages.wildcardDenied : undefined} onClick={() => void mutate('grant', permission)}>{busy === `grant:${permission.id}` ? messages.saving : messages.grant}</button>;
         }} />
@@ -169,7 +180,7 @@ export function RolePermissionsPanel({ role, service, locale, onNotice }: RolePe
   );
 }
 
-function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, loading, failed, messages, locale, queryDisabled, onRetry, onPage, emptyTitle, emptyHint, permissions, action }: {
+function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, loading, failed, loadErrorMessage, messages, locale, queryDisabled, onRetry, onPage, emptyTitle, emptyHint, permissions, action }: {
   readonly title: string;
   readonly keyword: string;
   readonly onKeyword: (value: string) => void;
@@ -178,6 +189,7 @@ function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, 
   readonly total: number;
   readonly loading: boolean;
   readonly failed: boolean;
+  readonly loadErrorMessage?: string | undefined;
   readonly queryDisabled: boolean;
   readonly messages: RolesMessages;
   readonly locale: IamLocale;
@@ -199,7 +211,7 @@ function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, 
           <thead><tr><th>{messages.permission}</th><th>{messages.resource}</th><th>{messages.action}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
           <tbody>
             {loading ? <tr><td colSpan={4}><TableState title={messages.loadingPermissions} loading /></td></tr>
-              : failed ? <tr><td colSpan={4}><TableState title={messages.loadFailed} action={<button className="ea-button" type="button" disabled={queryDisabled} onClick={onRetry}>{messages.retry}</button>} /></td></tr>
+              : failed ? <tr><td colSpan={4}><TableState title={messages.permissionsLoadFailed} {...(loadErrorMessage !== undefined ? { description: loadErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={queryDisabled} onClick={onRetry}>{messages.retry}</button>} /></td></tr>
                 : permissions.length > 0 ? permissions.map((permission) => <tr key={permission.id}><td><div className="ea-role-description"><strong>{permission.name}</strong><small>{permission.code}</small></div></td><td>{permission.resource}</td><td>{permission.action}</td><td className="ea-action-cell">{action(permission, wildcardHintId)}</td></tr>)
                   : <tr><td colSpan={4}><TableState title={emptyTitle} {...(emptyHint !== undefined ? { description: emptyHint } : {})} /></td></tr>}
           </tbody>

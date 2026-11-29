@@ -231,6 +231,30 @@
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/appstore-backend-sdk",
         "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-cloudrouter-backend-sdk",
+        "permissionModuleId": "cloudrouter",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/cloudrouter-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-order-backend-sdk",
+        "permissionModuleId": "order",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/order-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-payment-backend-sdk",
+        "permissionModuleId": "payment",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/payment-backend-sdk",
+        "architecture": "pc"
       }
     ],
     "permissionComposition": {
@@ -263,6 +287,24 @@
         {
           "moduleId": "enterprise-settings",
           "manifestRef": "../../../sdkwork-settings/specs/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "cloudrouter",
+          "manifestRef": "../../../sdkwork-cloudrouter/apps/sdkwork-cloudrouter-pc/specs/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "order",
+          "manifestRef": "../../../sdkwork-order/specs/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "payment",
+          "manifestRef": "../../../sdkwork-payment/specs/iam.module.manifest.json",
           "inheritPermissions": true,
           "inheritRoles": false
         }
@@ -495,6 +537,54 @@
         "coverageEvidence": [
           "src/composition/enterpriseAdminConsoleClients.ts",
           "packages/sdkwork-enterprise-admin-pc-admin-appstore/src/services/enterpriseAdminClientDownloadsService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-cloudrouter-backend-sdk",
+        "sdkFamily": "sdkwork-cloudrouter-backend-sdk",
+        "apiAuthority": "sdkwork-cloudrouter-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/cloudrouter-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-cloudrouter/src/services/seatConsumptionService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-order-backend-sdk",
+        "sdkFamily": "sdkwork-order-backend-sdk",
+        "apiAuthority": "sdkwork-order-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/order-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-commerce/src/services/commerceService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-payment-backend-sdk",
+        "sdkFamily": "sdkwork-payment-backend-sdk",
+        "apiAuthority": "sdkwork-payment-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/payment-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": ["standalone", "cloud"],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-commerce/src/services/commerceService.ts"
         ]
       }
     ],

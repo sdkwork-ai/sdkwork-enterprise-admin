@@ -1,0 +1,253 @@
+import type { SdkworkBackendClient as OrderClient, OrderDetail, OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
+import type { SdkworkBackendClient as PaymentClient, PaymentAttempt, Refund } from '@sdkwork/payment-backend-sdk';
+
+export interface CommerceQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly q?: string;
+  readonly status?: string;
+  readonly scene?: OrderSummary['scene'];
+  readonly providerCode?: string;
+  readonly orderId?: string;
+  readonly currencyCode?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface CommercePage<T> {
+  readonly items: readonly T[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+export interface EnterpriseAdminCommerceApis {
+  readonly orders: Pick<OrderClient['orders']['admin'], 'list' | 'retrieve'> & {
+    readonly events: Pick<OrderClient['orders']['admin']['events'], 'list'>;
+  };
+  readonly attempts: Pick<PaymentClient['payments']['attempts'], 'list'>;
+  readonly refunds: Pick<PaymentClient['payments']['refunds'], 'list'>;
+}
+
+export interface EnterpriseAdminCommerceService {
+  listOrders(query: CommerceQuery): Promise<CommercePage<OrderSummary>>;
+  retrieveOrder(orderId: string, signal?: AbortSignal): Promise<OrderDetail>;
+  listOrderEvents(orderId: string, query: CommerceQuery): Promise<CommercePage<OrderEvent>>;
+  listPaymentAttempts(query: CommerceQuery): Promise<CommercePage<PaymentAttempt>>;
+  listRefunds(query: CommerceQuery): Promise<CommercePage<Refund>>;
+}
+
+export type CommerceErrorCode = 'VALIDATION_FAILED' | 'REQUEST_FAILED' | 'INVALID_RESPONSE';
+
+export class EnterpriseAdminCommerceError extends Error {
+  readonly code: CommerceErrorCode;
+
+  constructor(code: CommerceErrorCode, message: string, cause?: unknown) {
+    super(message, cause === undefined ? undefined : { cause });
+    this.name = 'EnterpriseAdminCommerceError';
+    this.code = code;
+  }
+}
+
+type UnknownRecord = Readonly<Record<string, unknown>>;
+
+function isRecord(value: unknown): value is UnknownRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function filter(value: string | undefined, field: string, maxLength: number): string | undefined {
+  if (value === undefined) return undefined;
+  if (value.trim() !== value || value.length === 0 || value.length > maxLength || !/^[\x21-\x7E]+$/u.test(value)) {
+    throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', `${field} must contain ${maxLength} or fewer visible ASCII characters`);
+  }
+  return value;
+}
+
+function invalidItem(): EnterpriseAdminCommerceError {
+  return new EnterpriseAdminCommerceError('INVALID_RESPONSE', 'Commerce item is malformed');
+}
+
+function optionalText(value: UnknownRecord, field: string): string | undefined {
+  const text = value[field];
+  if (text === undefined) return undefined;
+  return typeof text === 'string' ? text : (() => { throw invalidItem(); })();
+}
+
+function requiredAmount(value: UnknownRecord, field: string): boolean {
+  const text = value[field];
+  return typeof text === 'string' && /^(0|[1-9]\d*)$/u.test(text)
+    && text.length <= 19 && BigInt(text) <= 9223372036854775807n;
+}
+
+function requiredCurrency(value: UnknownRecord, field: string): boolean {
+  return typeof value[field] === 'string' && /^[A-Z]{3}$/u.test(value[field]);
+}
+
+function requiredStatus(value: UnknownRecord, field: string, statuses: readonly string[]): boolean {
+  const status = value[field];
+  return typeof status === 'string' && statuses.includes(status);
+}
+
+function requiredScene(value: UnknownRecord): boolean {
+  return typeof value.scene === 'string' && ['web', 'h5', 'app', 'mini_program', 'cashier', 'membership', 'recharge', 'platform', 'default'].includes(value.scene);
+}
+
+function isOrderItem(value: unknown): value is OrderDetail['items'][number] {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.productName === 'string'
+    && requiredAmount(value, 'quantity') && requiredAmount(value, 'unitPrice') && requiredAmount(value, 'totalAmount');
+}
+
+function isOrderSummary(value: unknown): value is OrderSummary {
+  return isRecord(value) && typeof value.orderId === 'string' && typeof value.orderSn === 'string'
+    && typeof value.status === 'string' && typeof value.statusName === 'string' && typeof value.subject === 'string'
+    && requiredAmount(value, 'totalAmount') && requiredCurrency(value, 'currencyCode') && requiredAmount(value, 'quantity') && typeof value.createdAt === 'string'
+    && requiredScene(value) && Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === 'string')
+    && (value.paidAmount === undefined || requiredAmount(value, 'paidAmount'))
+    && (value.discountAmount === undefined || requiredAmount(value, 'discountAmount'))
+    && (value.payTime === undefined || typeof value.payTime === 'string')
+    && (value.expireTime === undefined || typeof value.expireTime === 'string')
+    && (value.paymentMethod === undefined || typeof value.paymentMethod === 'string')
+    && (value.partnerId === undefined || typeof value.partnerId === 'string')
+    && (value.partnerName === undefined || typeof value.partnerName === 'string')
+    && (value.partnerLevelNo === undefined || typeof value.partnerLevelNo === 'string')
+    && (value.partnerStatus === undefined || typeof value.partnerStatus === 'string')
+    && (value.remark === undefined || typeof value.remark === 'string');
+}
+
+function isOrderDetail(value: unknown): value is OrderDetail {
+  return isOrderSummary(value) && isRecord(value) && Array.isArray(value.items) && value.items.every(isOrderItem)
+    && (value.outTradeNo === undefined || typeof value.outTradeNo === 'string')
+    && (value.transactionId === undefined || typeof value.transactionId === 'string');
+}
+
+function isOrderEvent(value: unknown): value is OrderEvent {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.eventType === 'string'
+    && typeof value.toStatus === 'string' && typeof value.actorType === 'string' && typeof value.createdAt === 'string'
+    && (value.fromStatus === undefined || typeof value.fromStatus === 'string')
+    && (value.actorId === undefined || typeof value.actorId === 'string')
+    && (value.message === undefined || typeof value.message === 'string');
+}
+
+function isPaymentAttempt(value: unknown): value is PaymentAttempt {
+  return isRecord(value)
+    && ['id', 'paymentIntentId', 'attemptNo', 'providerCode', 'channelId', 'currencyCode', 'providerTransactionId', 'outTradeNo', 'paidAt', 'createdAt']
+      .every((field) => optionalText(value, field) === value[field])
+    && (value.amount === undefined || requiredAmount(value, 'amount'))
+    && (value.currencyCode === undefined || requiredCurrency(value, 'currencyCode'))
+    && (value.status === undefined || requiredStatus(value, 'status', ['created', 'pending', 'processing', 'succeeded', 'failed', 'canceled', 'closed']));
+}
+
+function isRefund(value: unknown): value is Refund {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.refundNo === 'string'
+    && typeof value.orderId === 'string' && typeof value.paymentIntentId === 'string' && typeof value.paymentAttemptId === 'string'
+    && requiredStatus(value, 'providerCode', ['stripe', 'alipay', 'wechat_pay', 'sandbox'])
+    && requiredAmount(value, 'amount') && requiredCurrency(value, 'currencyCode')
+    && requiredStatus(value, 'status', ['submitted', 'processing', 'succeeded', 'failed', 'closed'])
+    && requiredStatus(value, 'requestedByType', ['buyer', 'operator', 'system'])
+    && typeof value.createdAt === 'string' && typeof value.updatedAt === 'string'
+    && (value.providerAccountId === undefined || typeof value.providerAccountId === 'string')
+    && (value.reasonCode === undefined || requiredStatus(value, 'reasonCode', ['customer_request', 'duplicate', 'fraud', 'service_failure', 'other']))
+    && (value.requestedBy === undefined || typeof value.requestedBy === 'string');
+}
+
+function readPage<T>(value: unknown, isItem: (item: unknown) => item is T): CommercePage<T> {
+  if (!isRecord(value) || !Array.isArray(value.items) || !isRecord(value.pageInfo)) {
+    throw new EnterpriseAdminCommerceError('INVALID_RESPONSE', 'Commerce page is malformed');
+  }
+  const info = value.pageInfo;
+  const totalItems = info.totalItems;
+  if (info.mode !== 'offset' || typeof totalItems !== 'string' || !/^(0|[1-9]\d*)$/u.test(totalItems)
+    || BigInt(totalItems) > BigInt(Number.MAX_SAFE_INTEGER) || typeof info.page !== 'number' || typeof info.pageSize !== 'number'
+    || !Number.isSafeInteger(info.page) || info.page < 1
+    || !Number.isSafeInteger(info.pageSize) || info.pageSize < 1) {
+    throw new EnterpriseAdminCommerceError('INVALID_RESPONSE', 'Commerce page metadata is malformed');
+  }
+  const items: T[] = [];
+  for (const item of value.items) {
+    if (!isItem(item)) throw invalidItem();
+    items.push(item);
+  }
+  const total = Number(totalItems);
+  return { items, total, page: info.page, pageSize: info.pageSize };
+}
+
+function readItem<T>(value: unknown, isItem: (item: unknown) => item is T): T {
+  if (!isItem(value)) throw invalidItem();
+  return value;
+}
+
+function requestOptions(signal: AbortSignal | undefined): { signal: AbortSignal } | undefined {
+  return signal === undefined ? undefined : { signal };
+}
+
+export function createEnterpriseAdminCommerceService(apis: EnterpriseAdminCommerceApis): EnterpriseAdminCommerceService {
+  const run = async <T>(operation: () => Promise<T>): Promise<T> => {
+    try {
+      return await operation();
+    } catch (reason) {
+      if (reason instanceof EnterpriseAdminCommerceError) throw reason;
+      throw new EnterpriseAdminCommerceError('REQUEST_FAILED', 'Commerce request failed', reason);
+    }
+  };
+  const query = (input: CommerceQuery) => {
+    if (!Number.isSafeInteger(input.page) || input.page < 1 || !Number.isSafeInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 200) {
+      throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'page and pageSize must be within 1..200');
+    }
+    const q = filter(input.q, 'q', 128);
+    const status = filter(input.status, 'status', 64);
+    const providerCode = filter(input.providerCode, 'providerCode', 64);
+    const orderId = filter(input.orderId, 'orderId', 128);
+    const currencyCode = filter(input.currencyCode, 'currencyCode', 3);
+    return {
+      page: String(input.page), pageSize: String(input.pageSize),
+      ...(q === undefined ? {} : { q }),
+      ...(status === undefined ? {} : { status }),
+      ...(input.scene === undefined ? {} : { scene: input.scene }),
+      ...(providerCode === undefined ? {} : { providerCode }),
+      ...(orderId === undefined ? {} : { orderId }),
+      ...(currencyCode === undefined ? {} : { currencyCode }),
+    };
+  };
+  const isStatus = <T extends string>(value: string, statuses: readonly T[]): value is T =>
+    statuses.some((candidate) => candidate === value);
+  const attemptStatuses = ['created', 'pending', 'processing', 'succeeded', 'failed', 'canceled', 'closed'] as const;
+  const refundStatuses = ['submitted', 'processing', 'succeeded', 'failed', 'closed'] as const;
+  const attemptQuery = (input: CommerceQuery) => {
+    const { status, ...params } = query(input);
+    const validatedStatus = status === undefined ? undefined
+      : isStatus(status, attemptStatuses) ? status : undefined;
+    if (status !== undefined && validatedStatus === undefined) {
+      throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'Unsupported payment attempt status');
+    }
+    return { ...params, page: input.page, pageSize: input.pageSize, ...(validatedStatus === undefined ? {} : { status: validatedStatus }) };
+  };
+  const refundQuery = (input: CommerceQuery) => {
+    const { status, ...params } = query(input);
+    const validatedStatus = status === undefined ? undefined
+      : isStatus(status, refundStatuses) ? status : undefined;
+    if (status !== undefined && validatedStatus === undefined) {
+      throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'Unsupported refund status');
+    }
+    return { ...params, page: input.page, pageSize: input.pageSize, ...(validatedStatus === undefined ? {} : { status: validatedStatus }) };
+  };
+  return {
+    async listOrders(input) {
+      return run(async () => readPage(await apis.orders.list(query(input), requestOptions(input.signal)), isOrderSummary));
+    },
+    async retrieveOrder(orderId, signal) {
+      const id = filter(orderId, 'orderId', 128);
+      if (id === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'orderId is required');
+      return run(async () => readItem(await apis.orders.retrieve(id, requestOptions(signal)), isOrderDetail));
+    },
+    async listOrderEvents(orderId, input) {
+      const id = filter(orderId, 'orderId', 128);
+      if (id === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'orderId is required');
+      return run(async () => readPage(await apis.orders.events.list(id, query(input), requestOptions(input.signal)), isOrderEvent));
+    },
+    async listPaymentAttempts(input) {
+      return run(async () => readPage(await apis.attempts.list(attemptQuery(input), requestOptions(input.signal)), isPaymentAttempt));
+    },
+    async listRefunds(input) {
+      return run(async () => readPage(await apis.refunds.list(refundQuery(input), requestOptions(input.signal)), isRefund));
+    },
+  };
+}

@@ -71,7 +71,7 @@ export function useDialogFocus(
       document.removeEventListener('keydown', handleKeyDown, true);
       document.removeEventListener('focusin', handleFocusIn);
       document.body.style.overflow = previousOverflow;
-      if (previousFocus?.isConnected) previousFocus.focus();
+      if (previousFocus?.isConnected && document.activeElement === document.body) previousFocus.focus();
     };
   }, [enabled, initialFocusRef, restoreFocusRef]);
 

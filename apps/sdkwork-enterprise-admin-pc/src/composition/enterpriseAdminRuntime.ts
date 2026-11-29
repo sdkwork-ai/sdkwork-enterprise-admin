@@ -10,6 +10,10 @@ import {
   type EnterpriseAdminClientDownloadsService,
 } from '@sdkwork/enterprise-admin-pc-admin-appstore';
 import {
+  createEnterpriseAdminCommerceService,
+  type EnterpriseAdminCommerceService,
+} from '@sdkwork/enterprise-admin-pc-admin-commerce';
+import {
   createEnterpriseAdminConnectorsService,
   type EnterpriseAdminConnectorsService,
 } from '@sdkwork/enterprise-admin-pc-admin-connectors';
@@ -61,6 +65,10 @@ import {
   type OrganizationPort,
 } from '@sdkwork/enterprise-admin-pc-core';
 import { createDriveUploadPort } from '@sdkwork/enterprise-admin-pc-shell';
+import {
+  createEnterpriseAdminSeatConsumptionService,
+  type EnterpriseAdminSeatConsumptionService,
+} from '@sdkwork/enterprise-admin-pc-admin-cloudrouter';
 import { appRuntimeZhCn } from '../i18n/zh-CN/enterprise/app/runtime.js';
 import { appRuntimeEnUs } from '../i18n/en-US/enterprise/app/runtime.js';
 import type { EnterpriseAdminAuthClients } from './enterpriseAdminAuth.js';
@@ -72,6 +80,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly organizationPort: OrganizationPort;
   readonly iamService: EnterpriseAdminIamService;
   readonly iamCommerceService: EnterpriseAdminIamCommerceService | null;
+  readonly commerceService: EnterpriseAdminCommerceService | null;
   readonly agentsService: EnterpriseAdminAgentsService;
   readonly agentsSessionService: EnterpriseAdminAgentsSessionService | null;
   readonly connectorsService: EnterpriseAdminConnectorsService | null;
@@ -79,6 +88,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly skillsService: EnterpriseAdminSkillsService | null;
   readonly promptsService: EnterpriseAdminPromptsService | null;
   readonly observabilityService: EnterpriseAdminObservabilityService | null;
+  readonly seatConsumptionService: EnterpriseAdminSeatConsumptionService | null;
   readonly overviewService: EnterpriseAdminOverviewService | null;
   readonly clientDownloadsService: EnterpriseAdminClientDownloadsService | null;
   readonly usageService: EnterpriseAdminUsageService | null;
@@ -89,6 +99,8 @@ export function createEnterpriseAdminConsoleComposition({
   driveClient,
   settingsClient,
   iamBackendClient,
+  orderBackendClient,
+  paymentBackendClient,
   agentsBackendClient,
   modelsBackendClient,
   skillsBackendClient,
@@ -96,6 +108,7 @@ export function createEnterpriseAdminConsoleComposition({
   promptsBackendClient,
   appstoreBackendClient,
   logBackendClient,
+  cloudRouterBackendClient,
 }: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string): EnterpriseAdminConsoleComposition {
   const uploadPort = driveClient === null ? null : createDriveUploadPort(driveClient);
   const agentsService = agentsBackendClient === null
@@ -116,6 +129,13 @@ export function createEnterpriseAdminConsoleComposition({
   const connectorsService = mcpBackendClient === null
     ? null
     : createEnterpriseAdminConnectorsService({ mcpAdmin: mcpBackendClient.mcp.mcpAdmin });
+  const commerceService = orderBackendClient === null || paymentBackendClient === null
+    ? null
+    : createEnterpriseAdminCommerceService({
+        orders: orderBackendClient.orders.admin,
+        attempts: paymentBackendClient.payments.attempts,
+        refunds: paymentBackendClient.payments.refunds,
+      });
   const iamCommerceService = iamBackendClient === null
     ? null
     : createEnterpriseAdminIamCommerceService({
@@ -144,6 +164,9 @@ export function createEnterpriseAdminConsoleComposition({
   const observabilityService = logBackendClient === null
     ? null
     : createEnterpriseAdminObservabilityService({ requestLogs: logBackendClient.log.requestLogs });
+  const seatConsumptionService = cloudRouterBackendClient === null
+    ? null
+    : createEnterpriseAdminSeatConsumptionService({ records: cloudRouterBackendClient.system.records });
   const overviewService = iamBackendClient === null || agentsBackendClient === null
     ? null
     : createEnterpriseAdminOverviewService({
@@ -182,6 +205,8 @@ export function createEnterpriseAdminConsoleComposition({
         permissions: iamBackendClient.iam.permissions,
         roleBindings: iamBackendClient.iam.roleBindings,
         auditEvents: iamBackendClient.iam.auditEvents,
+        groups: iamBackendClient.iam.groups,
+        serviceAccounts: iamBackendClient.iam.serviceAccounts,
         organizationMemberships: iamBackendClient.iam.organizationMemberships,
         enterpriseGrants: iamBackendClient.iam.enterpriseGrants,
         enterpriseOrders: iamBackendClient.iam.enterpriseOrders,
@@ -204,6 +229,8 @@ export function createEnterpriseAdminConsoleComposition({
         permissions: iamBackendClient.iam.permissions,
         roleBindings: iamBackendClient.iam.roleBindings,
         auditEvents: iamBackendClient.iam.auditEvents,
+        groups: iamBackendClient.iam.groups,
+        serviceAccounts: iamBackendClient.iam.serviceAccounts,
         organizationMemberships: iamBackendClient.iam.organizationMemberships,
         enterpriseGrants: iamBackendClient.iam.enterpriseGrants,
         enterpriseOrders: iamBackendClient.iam.enterpriseOrders,
@@ -222,6 +249,7 @@ export function createEnterpriseAdminConsoleComposition({
     organizationPort,
     iamService,
     iamCommerceService,
+    commerceService,
     agentsService,
     agentsSessionService,
     connectorsService,
@@ -229,6 +257,7 @@ export function createEnterpriseAdminConsoleComposition({
     skillsService,
     promptsService,
     observabilityService,
+    seatConsumptionService,
     overviewService,
     clientDownloadsService,
     usageService,
@@ -398,6 +427,7 @@ function createUnavailableIamService(): EnterpriseAdminIamService {
     retrieveAuditEvent: unavailable,
     listEnterpriseOrders: unavailable,
     listOrganizationMembers: unavailable,
+    listRolePrincipalCandidates: unavailable,
     listSeats: unavailable,
     assignSeat: unavailable,
     releaseSeat: unavailable,

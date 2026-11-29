@@ -58,6 +58,8 @@ const roleBinding = {
 };
 
 const standardRole = { ...role, id: 'iamr-standard', roleId: 'iamr-standard', code: 'org_admin', standard: true };
+const group = { id: 'iamgrp-1', code: 'engineering', name: 'Engineering', organizationId: 'iamorg-1', status: 'active' };
+const serviceAccount = { id: 'iamsa-1', code: 'release-bot', name: 'Release bot', organizationId: 'iamorg-1', status: 'active' };
 
 const enterpriseOrder = {
   id: 'iaeo-1', orderNo: 'EO-2026-001', applicationId: 'sdkwork-enterprise-admin', enterpriseTenantId: 'iamtenant-1', enterpriseOrganizationId: 'iamorg-1', enterpriseName: '示例企业', authorizationMode: 'seat', managementScope: 'organization', seatName: '企业专业版', seatCount: 20, activeSeatCount: 7, durationMonths: 12, orderStatus: 'active', expiresAt: '2027-11-28T00:00:00Z',
@@ -145,6 +147,12 @@ function createApis(overrides = {}) {
         calls.push(['permissions.list', params]);
         return { items: [permission], pageInfo };
       },
+      resources: {
+        async list(params) {
+          calls.push(['permissions.resources.list', params]);
+          return { items: [{ resource: permission.resource, permissionCount: '1' }], pageInfo };
+        },
+      },
     },
     roleBindings: {
       async list(params) {
@@ -180,6 +188,18 @@ function createApis(overrides = {}) {
             nested: { list: [1, 'two', null, () => 'not plain data'] },
           },
         };
+      },
+    },
+    groups: {
+      async list(params) {
+        calls.push(['groups.list', params]);
+        return { items: [group], pageInfo };
+      },
+    },
+    serviceAccounts: {
+      async list(params) {
+        calls.push(['serviceAccounts.list', params]);
+        return { items: [serviceAccount], pageInfo };
       },
     },
     organizationMemberships: {
@@ -356,6 +376,15 @@ test('preserves the server-side role assignment projection on permission pages',
   assert.deepEqual(calls, [['permissions.list', { page: 1, pageSize: 8, resource: 'iam.roles', roleId: 'iamr-1' }]]);
 });
 
+test('loads grouped permission resources through the generated SDK with server pagination', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const result = await service.listPermissionResources({ page: 2, pageSize: 8, keyword: 'users' });
+  assert.deepEqual(result.items, [{ resource: 'users', permissionCount: 1 }]);
+  assert.equal(result.total, 1);
+  assert.deepEqual(calls, [['permissions.resources.list', { page: 2, pageSize: 8, q: 'users' }]]);
+});
+
 test('retrieves roles and paginates the permission catalog and role permissions through IAM', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminIamService(apis);
@@ -523,6 +552,33 @@ test('loads real organization members for scoped seat assignment', async () => {
     'organizationMemberships.list',
     { page: 1, pageSize: 30, q: '林', organizationId: 'iamorg-1' },
   ]]);
+});
+
+test('loads all supported role principal types through their generated SDK namespaces', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis, { organizationId: 'iamorg-1' });
+  const query = { page: 1, pageSize: 8, keyword: ' eng ' };
+  const { listRolePrincipalCandidates } = service;
+  const membership = await listRolePrincipalCandidates('organization_membership', query);
+  const user = await service.listRolePrincipalCandidates('user', query);
+  const group = await service.listRolePrincipalCandidates('group', query);
+  const serviceAccount = await service.listRolePrincipalCandidates('service_account', query);
+  assert.deepEqual(membership.items[0], {
+    id: 'iamom-1', kind: 'organization_membership', displayName: '林知远',
+    subtitle: 'lin.zhiyuan · lin@example.com', organizationId: 'iamorg-1',
+  });
+  assert.equal(user.items[0].id, 'iamu-1');
+  assert.equal(user.items[0].kind, 'user');
+  assert.equal(group.items[0].id, 'iamgrp-1');
+  assert.equal(group.items[0].subtitle, 'engineering');
+  assert.equal(serviceAccount.items[0].id, 'iamsa-1');
+  assert.equal(serviceAccount.items[0].subtitle, 'release-bot');
+  assert.deepEqual(calls, [
+    ['organizationMemberships.list', { page: 1, pageSize: 8, q: 'eng', organizationId: 'iamorg-1' }],
+    ['users.list', { page: 1, pageSize: 8, q: 'eng' }],
+    ['groups.list', { page: 1, pageSize: 8, q: 'eng' }],
+    ['serviceAccounts.list', { page: 1, pageSize: 8, q: 'eng' }],
+  ]);
 });
 
 test('rejects invalid enterprise seat DTOs and commands before dispatch', async () => {

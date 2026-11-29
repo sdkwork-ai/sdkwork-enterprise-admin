@@ -55,12 +55,22 @@ export default defineConfig(({ command, mode }) => {
     && environment === 'production';
   const developmentDev = command === 'serve' && environment === 'development';
   const sameOriginDev = productionDev || developmentDev;
+  const selectedOemKey = (env.SDKWORK_OEM ?? '').trim();
+  const materializedOemKey = (env.VITE_SDKWORK_OEM ?? '').trim();
+  if (command === 'build' && selectedOemKey && materializedOemKey !== selectedOemKey) {
+    throw new Error(
+      `The app env is materialized for OEM ${materializedOemKey || '<none>'}, but the build selected `
+      + `${selectedOemKey}; re-materialize the client env for the selected OEM.`,
+    );
+  }
+  // The generated `.env.<profile>` carries the selected OEM's API origin; the
+  // shared config/browser source is the default-brand fallback only.
   const apiBaseUrl = sameOriginDev
     ? '/'
-    : readBrowserRuntimeSource(profileId);
+    : (env.VITE_SDKWORK_API_BASE_URL ?? '').trim() || readBrowserRuntimeSource(profileId);
   const backendApiBaseUrl = sameOriginDev
     ? '/'
-    : readBrowserBackendRuntimeSource(profileId);
+    : (env.VITE_SDKWORK_BACKEND_API_BASE_URL ?? '').trim() || readBrowserBackendRuntimeSource(profileId);
   const port = Number(process.env.SDKWORK_DEV_PORT ?? '4173');
   const proxyTarget = productionDev
     ? env.SDKWORK_DEV_API_PROXY_TARGET

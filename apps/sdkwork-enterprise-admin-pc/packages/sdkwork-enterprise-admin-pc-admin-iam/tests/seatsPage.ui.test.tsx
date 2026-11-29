@@ -58,6 +58,17 @@ const organizationPort = {
 afterEach(cleanup);
 
 describe('seat management workspace', () => {
+  it('opens consumption only for the selected seat through the injected renderer', async () => {
+    const service = createService();
+    const renderSeatConsumption = vi.fn((selected: IamEnterpriseSeat) => <div>Consumption for {selected.id}</div>);
+    const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" renderSeatConsumption={renderSeatConsumption} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'View consumption: Alice' }));
+    expect(await screen.findByText('Consumption for seat-1')).toBeTruthy();
+    expect(renderSeatConsumption).toHaveBeenCalledWith(seat);
+    view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    expect(screen.queryByRole('button', { name: 'View consumption: Alice' })).toBeNull();
+  });
+
   it('supports keyboard tabs and confirms bulk release through the service', async () => {
     const service = createService();
     render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);

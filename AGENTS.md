@@ -24,6 +24,113 @@ This repository follows `../sdkwork-specs/README.md`. Global standards are the s
 
 This repository owns the `enterprise-admin` application in the `enterprise` domain.
 
+## OEM Multi-Brand Delivery
+
+Authority: `../sdkwork-specs/OEM_DEPLOYMENT_SPEC.md` (normative), `../sdkwork-specs/ENVIRONMENT_SPEC.md`,
+`../sdkwork-specs/BROWSER_RUNTIME_ENV_SPEC.md`, `../sdkwork-specs/SOURCE_CONFIG_SPEC.md`. Read the selected
+sections there before authoring or releasing an OEM; do not copy their normative bodies here.
+
+One repository delivers many white-label brands. Each brand is an OEM binding whose release is independent:
+its own registrable domain, its own Deploy and IAM servers, its own tenant, and its own deploy-application
+anchors. A binding is a selected layer over the two-segment `<deployment-profile>.<environment>` profile ids;
+there is never a third profile segment and never a per-OEM parallel env tree.
+
+### Sources Of Truth
+
+- `etc/oem/oem.catalog.json` — catalog of OEM keys, their labels, binding paths, and the `default` key.
+  Declares every binding in the repository; the set is validated together, not one binding at a time.
+- `etc/oem/<key>/oem.json` — one binding: brand names, `primaryDomain` / `domainSuffix` / `domainPattern`,
+  the `cluster` (`databaseProfileRef`, `tokenIssuer`), every environment's `apiBaseUrl` / `deployBaseUrl` /
+  `iamBaseUrl` / `tenantId` / `organizationId`, per-surface deploy-application anchors, and `release.enabled`.
+- `etc/oem/README.md` — the operator-facing onboarding and promotion checklist for this repository.
+- `.env.<profile>` and `public/runtime-env.json` under each browser app root — materialized output of the
+  selected binding; never hand-edited.
+
+### Current Bindings
+
+Three bindings are declared today. Keep this table in sync with `etc/oem/oem.catalog.json`.
+
+| Key | Role | Domain | Deploy / IAM | State |
+| --- | --- | --- | --- | --- |
+| `sdkwork` | default brand | existing platform hosts | existing platform hosts | release-enabled, materialized |
+| `birdcoder` | BirdCoder brand | `birdcoder.com` | independent (`api[-suffix].birdcoder.com`) | staged (`release.enabled=false`) |
+| `aidaxuesheng` | 爱大学生 brand | `aidaxuesheng.com` | independent (`api[-suffix].aidaxuesheng.com`) | staged (`release.enabled=false`) |
+
+A staged binding carries only brand/domain/cluster/token identity and per-surface domain formulas. It MUST NOT
+carry deploy-application anchors or a materialized `.env`; it cannot build. A binding becomes promotable only
+when its anchors are written from that brand's own registration and `release.enabled` is set to `true`.
+
+### Rules
+
+- One selected binding per build. `SDKWORK_OEM=<key>` selects it; there is no "merge two brands" build.
+- Independent brand server. Every non-default brand points `apiBaseUrl` / `deployBaseUrl` / `iamBaseUrl` at its
+  own servers. Non-development `apiBaseUrl` MUST be the lifecycle gateway host
+  `api[-dev|-test|-staging|-demo].<base-domain>` with a suffix that matches the environment.
+- Two-label base domain. `primaryDomain` / `domainSuffix` resolve to a registrable domain of exactly two labels
+  (`birdcoder.com`, not `admin.birdcoder.com`); host formulas build the rest.
+- Per-surface public hosts. Browser entries follow `admin{envSuffix}.{base}`, `h5{envSuffix}.{base}`,
+  `mp{envSuffix}.{base}`, `app{envSuffix}.{base}` via `{slug}` / `{env}` / `{envSuffix}` / `{suffix}`
+  placeholders. `admin.birdcoder.com` and `h5.birdcoder.com` MUST be distinct hosts.
+- No invented anchors or credentials. Never copy, synthesize, or borrow a deploy-application id, uuid, token, or
+  operator credential across OEMs. Each brand registers with that brand's own operator credentials, which are
+  never reused across brands, and no secret is committed to any env file.
+- No OEM identity in shared config. The shared application env overlay and installed config MUST NOT define
+  OEM-owned keys (`*OEM*`, `*BRAND_NAME*`, `*VENDOR_NAME*`, `*PRIMARY_DOMAIN*`, `SDKWORK_DEPLOY_APPLICATION_ID*`).
+  Those come only from the selected binding at materialize time.
+- Browser build authority. A `--oem <key>` browser build rewrites the API URL keys to the binding origin and
+  records `SDKWORK_OEM`, `SDKWORK_OEM_BINDING_SHA256`, and `SDKWORK_BRAND_NAME`; it refuses a source recorded for
+  a different OEM and refuses a staged binding. The PC/H5 `vite.config.ts` fails a build whose `SDKWORK_OEM`
+  disagrees with the materialized `VITE_SDKWORK_OEM`.
+
+### Onboarding A New Brand
+
+Fast path — one command scaffolds the staged binding and its catalog entry:
+
+```bash
+pnpm workflow:oem:new --key <key> --label "<Label>" --primary-domain <base-domain> \
+  --tenant <tenant> --org <org> --brand-en "<Name>" --brand-zh "<译名>" \
+  --vendor-en <Vendor> --vendor-zh <厂商>
+```
+
+It writes `etc/oem/<key>/oem.json` with `release.enabled=false`, the five lifecycle-suffixed
+`api`/`deploy`/`iam` hosts, the four per-surface domain formulas, `iam:self` + `TENANT` token scope, and
+localized brand/vendor names, adds the catalog entry (preserving the default), and runs the set-level gate.
+It never synthesizes deploy-application anchors. `--print` previews, `--force` overwrites a duplicate key.
+
+1. Author `etc/oem/<key>/oem.json` as a staged binding (via `pnpm workflow:oem:new` or by hand): brand names
+   (localized `displayNames` / `vendorNames` optional; base `displayName`/`vendorName` are the default),
+   two-label domain, cluster, token issuer, all five environments (`development`, `test`, `staging`,
+   `demo`, `production`) with independent Deploy/IAM hosts, tenant, and the four per-surface domain
+   formulas. Set `release.enabled=false`; omit anchors.
+2. Add the key to `etc/oem/oem.catalog.json` and to the table above (`pnpm workflow:oem:new` does this).
+3. Set the default brand's key as catalog `default` (unchanged unless the default brand itself changes).
+4. Register the brand's deploy applications with that brand's operator credentials, then write the returned
+   anchors into `etc/oem/<key>/oem.json` and set `release.enabled=true`.
+5. Materialize and verify, then build per surface with `--oem <key>`.
+
+The two capability pillars are carried by the binding itself: **i18n** via localized
+`brand.displayNames`/`vendorNames` (emitted as `SDKWORK_OEM_BRAND_NAME_<LOCALE>` / `VITE_SDKWORK_BRAND_NAME_<TOKEN>`
+plus `SDKWORK_OEM_LOCALES`, and resolved per console locale by the shell), and **IAM** via per-brand
+`tenantId` / `organizationId`, `tokens.permissionScope` (`iam:self`), `tokens.ownershipScope`, and the
+brand's own token issuer. A new brand inherits both without code changes.
+
+### Publish And Deploy Checklist
+
+```bash
+pnpm check:client-env          # topology + client env materialization and OEM/token checks
+pnpm check:oem                 # all bindings validate as a set (staged allowed)
+pnpm check:oem:release         # release closure: every release-enabled binding is materialized
+pnpm build:pc:prod:cloud -- --oem <key>   # then the H5 surface; one binding per build
+```
+
+- `pnpm check:oem:release` MUST pass for a brand before its release. It fails when a release-enabled binding has
+  no materialized resolved profile; staged bindings are skipped, so promoting a brand means enabling and
+  materializing it first.
+- Record the exact commands and outputs for each brand release. A build is never run against a staged binding or
+  a binding whose brand server is still the default brand's host.
+- Advertising an existing brand's Deploy/IAM host as the new brand's "independent server" is a defect, not a
+  shortcut: report it and stop for human confirmation.
+
 ## Frontend-Only Application Boundary
 
 - This repository is a frontend-only management console. It MUST NOT implement or host Rust backends, databases, server routes, application-owned HTTP API contracts, or application-owned backend SDK generation.
@@ -138,6 +245,7 @@ Local files may narrow a task but may not contradict global standards.
 | H5 surface | `APP_H5_ARCHITECTURE_SPEC.md`, `APP_MOBILE_REACT_UI_SPEC.md` |
 | App identity or release | `APP_MANIFEST_SPEC.md`, `CONFIG_SPEC.md`, `DEPLOYMENT_SPEC.md` |
 | Source config or environment profiles | `SOURCE_CONFIG_SPEC.md`, `CONFIG_SPEC.md`, `ENVIRONMENT_SPEC.md`, `DEPLOYMENT_SPEC.md` |
+| OEM brand onboarding or release | `OEM_DEPLOYMENT_SPEC.md`, `ENVIRONMENT_SPEC.md`, `BROWSER_RUNTIME_ENV_SPEC.md`, `SOURCE_CONFIG_SPEC.md`, `etc/oem/README.md` |
 | API work | Not owned by this repository; perform API work in the owning independent module using its applicable specs. |
 | Page or feature data integration | `APP_SDK_INTEGRATION_SPEC.md`, `BACKEND_UI_SPEC.md`, `docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md` |
 | SDK generation or consumption | `SDK_SPEC.md`, `SDK_WORKSPACE_GENERATION_SPEC.md`, `API_SPEC.md`, `APP_SDK_INTEGRATION_SPEC.md`; generation belongs to the owning independent module. |

@@ -20,7 +20,7 @@ export async function createEnterpriseAdminConsoleClients(
   const environment = readAppRuntimeEnvironment();
   const apiBaseUrl = normalizeOptionalText(environment.apiBaseUrl);
   const backendApiBaseUrl = normalizeOptionalText(environment.backendApiBaseUrl);
-  const [driveSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk] = await Promise.all([
+  const [driveSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk] = await Promise.all([
     apiBaseUrl === null ? null : import('@sdkwork/drive-app-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/settings-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/iam-backend-sdk'),
@@ -31,6 +31,9 @@ export async function createEnterpriseAdminConsoleClients(
     backendApiBaseUrl === null ? null : import('@sdkwork/prompts-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/appstore-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/log-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/cloudrouter-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/order-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/payment-backend-sdk'),
   ]);
 
   const driveClient = apiBaseUrl === null || driveSdk === null
@@ -66,11 +69,23 @@ export async function createEnterpriseAdminConsoleClients(
   const logBackendClient = backendApiBaseUrl === null || logSdk === null
     ? null
     : attachBackendClient(authRuntime, logSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const cloudRouterBackendClient = backendApiBaseUrl === null || cloudRouterSdk === null
+    ? null
+    : attachBackendClient(authRuntime, cloudRouterSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+
+  const orderBackendClient = backendApiBaseUrl === null || orderSdk === null
+    ? null
+    : attachClient(authRuntime, orderSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const paymentBackendClient = backendApiBaseUrl === null || paymentSdk === null
+    ? null
+    : attachClient(authRuntime, paymentSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
 
   return {
     driveClient,
     settingsClient,
     iamBackendClient,
+    orderBackendClient,
+    paymentBackendClient,
     messagingClient,
     agentsBackendClient,
     modelsBackendClient,
@@ -79,6 +94,7 @@ export async function createEnterpriseAdminConsoleClients(
     promptsBackendClient,
     appstoreBackendClient,
     logBackendClient,
+    cloudRouterBackendClient,
   };
 }
 

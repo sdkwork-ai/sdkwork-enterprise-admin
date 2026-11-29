@@ -58,6 +58,9 @@ export const shellNavigationEnUs = {
       metering: ['Metering settings', 'Configure metering, billing and quota policies', 'metering billing quota'],
     } },
     'open-platform': { label: 'Open platform', items: { 'open-platform': ['Custom applications', 'Manage custom apps, credentials and API permissions', 'application API credential'] } },
-    orders: { label: 'Order management', items: { orders: ['Order management', 'View orders, invoices and payment status', 'order invoice payment'] } },
+    orders: { label: 'Order management', items: {
+      orders: ['Enterprise authorization orders', 'View enterprise authorization orders and lifecycle events', 'order authorization enterprise'],
+      commerce: ['Commerce and payments', 'Review product orders, payment attempts and refunds', 'commerce payment refund'],
+    } },
   },
 } as const;

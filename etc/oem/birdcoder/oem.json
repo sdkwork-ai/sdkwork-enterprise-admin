@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.oem.binding",
+  "key": "birdcoder",
+  "release": {
+    "enabled": false
+  },
+  "brand": {
+    "displayName": "BirdCoder",
+    "vendorName": "BirdCoder",
+    "primaryDomain": "birdcoder.com",
+    "domainSuffix": "birdcoder.com",
+    "domainPattern": "{slug}.{env}.{suffix}"
+  },
+  "cluster": {
+    "id": "birdcoder-cloud-production",
+    "databaseProfileRef": "birdcoder_prod",
+    "tokenIssuer": {
+      "kind": "sdkwork-iam",
+      "service": "sdkwork-iam",
+      "appAccessTokenPath": "/app/v3/api/iam/app_access_tokens"
+    }
+  },
+  "environments": {
+    "development": {
+      "apiBaseUrl": "https://api-dev.birdcoder.com",
+      "deployBaseUrl": "https://deploy-dev.birdcoder.com",
+      "iamBaseUrl": "https://iam-dev.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    },
+    "test": {
+      "apiBaseUrl": "https://api-test.birdcoder.com",
+      "deployBaseUrl": "https://deploy-test.birdcoder.com",
+      "iamBaseUrl": "https://iam-test.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    },
+    "staging": {
+      "apiBaseUrl": "https://api-staging.birdcoder.com",
+      "deployBaseUrl": "https://deploy-staging.birdcoder.com",
+      "iamBaseUrl": "https://iam-staging.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    },
+    "demo": {
+      "apiBaseUrl": "https://api-demo.birdcoder.com",
+      "deployBaseUrl": "https://deploy-demo.birdcoder.com",
+      "iamBaseUrl": "https://iam-demo.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    },
+    "production": {
+      "apiBaseUrl": "https://api.birdcoder.com",
+      "deployBaseUrl": "https://deploy.birdcoder.com",
+      "iamBaseUrl": "https://iam.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    }
+  },
+  "surfaces": {
+    "sdkwork-enterprise-admin-pc": {
+      "primaryDomain": "admin{envSuffix}.{suffix}"
+    },
+    "sdkwork-enterprise-admin-h5": {
+      "primaryDomain": "h5{envSuffix}.{suffix}"
+    },
+    "sdkwork-enterprise-admin-mini-program": {
+      "primaryDomain": "mp{envSuffix}.{suffix}"
+    },
+    "sdkwork-enterprise-admin-flutter-mobile": {
+      "primaryDomain": "app{envSuffix}.{suffix}"
+    }
+  },
+  "tokens": {
+    "permissionScope": [
+      "iam:self"
+    ],
+    "ownershipScope": "TENANT"
+  }
+}

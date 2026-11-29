@@ -70,6 +70,11 @@
     "@sdkwork/prompts-backend-sdk": "workspace:*",
     "@sdkwork/appstore-backend-sdk": "workspace:*",
     "@sdkwork/log-backend-sdk": "workspace:*",
+    "@sdkwork/cloudrouter-backend-sdk": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-admin-cloudrouter": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-admin-commerce": "workspace:*",
+    "@sdkwork/order-backend-sdk": "workspace:*",
+    "@sdkwork/payment-backend-sdk": "workspace:*",
     "@sdkwork/enterprise-admin-pc-shell": "workspace:*"
   },
   "devDependencies": {

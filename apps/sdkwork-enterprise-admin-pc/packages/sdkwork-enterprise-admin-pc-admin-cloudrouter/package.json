@@ -1,0 +1,37 @@
+{
+  "name": "@sdkwork/enterprise-admin-pc-admin-cloudrouter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Seat consumption summary through the owning CloudRouter generated SDK.",
+  "exports": {
+    ".": { "types": "./src/index.ts", "import": "./src/index.ts", "default": "./src/index.ts" }
+  },
+  "files": ["src", "specs"],
+  "scripts": {
+    "typecheck": "node ../../../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
+    "test": "node --test tests/*.test.mjs && vitest run"
+  },
+  "dependencies": {
+    "@sdkwork/cloudrouter-backend-sdk": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-core": "workspace:*"
+  },
+  "peerDependencies": { "react": "^19.2.0" },
+  "devDependencies": {
+    "@testing-library/react": "16.3.2",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "jsdom": "29.0.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.0",
+    "vitest": "4.1.2"
+  },
+  "sdkwork": {
+    "workspace": "sdkwork-enterprise-admin",
+    "architecture": "pc-react",
+    "domain": "enterprise",
+    "capability": "admin-cloudrouter",
+    "surface": "backend-admin",
+    "status": "ready"
+  }
+}

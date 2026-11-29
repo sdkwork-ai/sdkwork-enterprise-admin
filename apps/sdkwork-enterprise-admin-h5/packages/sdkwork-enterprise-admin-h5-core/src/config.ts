@@ -10,6 +10,35 @@ export interface H5RuntimeConfig {
   readonly profileId: string;
   readonly runtimeTarget: H5RuntimeTarget;
   readonly browserOriginMode: H5BrowserOriginMode;
+  readonly brandName?: string;
+  readonly brandNames?: Readonly<Record<string, string>>;
+}
+
+export interface H5BrandIdentity {
+  readonly brandName?: string;
+  readonly brandNames?: Readonly<Record<string, string>>;
+}
+
+export const H5_DEFAULT_BRAND_NAME = 'SDKWork';
+
+export function resolveH5BrandName(
+  brand: H5BrandIdentity | undefined,
+  locale: string | undefined,
+): string {
+  const normalized = locale?.trim().toLowerCase() ?? '';
+  const entries = Object.entries(brand?.brandNames ?? {});
+  const exact = entries.find(([key]) => key.toLowerCase() === normalized);
+  if (exact !== undefined && exact[1].trim().length > 0) {
+    return exact[1].trim();
+  }
+  const language = normalized.split('-')[0];
+  const languageMatch = entries.find(
+    ([key, value]) => key.toLowerCase().split('-')[0] === language && value.trim().length > 0,
+  );
+  if (languageMatch !== undefined) {
+    return languageMatch[1].trim();
+  }
+  return brand?.brandName?.trim() || H5_DEFAULT_BRAND_NAME;
 }
 
 export interface H5RuntimeEnvironment {
@@ -18,6 +47,9 @@ export interface H5RuntimeEnvironment {
   readonly VITE_SDKWORK_ENVIRONMENT?: string | undefined;
   readonly VITE_SDKWORK_PROFILE_ID?: string | undefined;
   readonly VITE_SDKWORK_RUNTIME_TARGET?: string | undefined;
+  readonly VITE_SDKWORK_OEM?: string | undefined;
+  readonly VITE_SDKWORK_BRAND_NAME?: string | undefined;
+  readonly VITE_SDKWORK_OEM_LOCALES?: string | undefined;
 }
 
 export type H5ConfigurationErrorCode =
@@ -113,6 +145,20 @@ export function readH5RuntimeConfig(environment: H5RuntimeEnvironment): H5Runtim
     deploymentProfile,
   );
 
+  const brandName = environment.VITE_SDKWORK_BRAND_NAME?.trim() || undefined;
+  const brandNames: Record<string, string> = {};
+  const envRecord = environment as unknown as Record<string, string | undefined>;
+  for (const locale of (environment.VITE_SDKWORK_OEM_LOCALES ?? '')
+    .split(';')
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0)) {
+    const token = locale.toUpperCase().replace(/-/gu, '_');
+    const localizedName = envRecord[`VITE_SDKWORK_BRAND_NAME_${token}`]?.trim();
+    if (localizedName) {
+      brandNames[locale] = localizedName;
+    }
+  }
+
   return {
     apiBaseUrl,
     deploymentProfile,
@@ -120,5 +166,7 @@ export function readH5RuntimeConfig(environment: H5RuntimeEnvironment): H5Runtim
     profileId,
     runtimeTarget,
     browserOriginMode: deploymentProfile === 'standalone' ? 'same-origin' : 'cross-origin',
+    ...(brandName === undefined ? {} : { brandName }),
+    ...(Object.keys(brandNames).length === 0 ? {} : { brandNames }),
   };
 }

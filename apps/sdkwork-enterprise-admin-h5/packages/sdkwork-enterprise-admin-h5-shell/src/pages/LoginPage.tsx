@@ -2,8 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
 import type { H5OrganizationSelectionRequired, H5SessionService } from '@sdkwork/enterprise-admin-h5-core';
 
-export function LoginPage({ sessionService, onSignedIn }: {
+export function LoginPage({ sessionService, brandName, onSignedIn }: {
   readonly sessionService: H5SessionService;
+  readonly brandName: string;
   readonly onSignedIn: () => void;
 }) {
   const [account, setAccount] = useState('');
@@ -59,7 +60,7 @@ export function LoginPage({ sessionService, onSignedIn }: {
     return (
       <main className="login-page">
         <form className="card login-card" aria-busy={pending} onSubmit={(event) => void selectOrganization(event)}>
-          <p className="eyebrow">SDKWork</p>
+          <p className="eyebrow">{brandName}</p>
           <h1>{h5Message('enterprise.admin.h5.auth.selection.title')}</h1>
           <p>{h5Message('enterprise.admin.h5.auth.selection.body')}</p>
           <fieldset className="organization-choices" disabled={pending}>
@@ -114,7 +115,7 @@ export function LoginPage({ sessionService, onSignedIn }: {
   return (
     <main className="login-page">
       <form className="card login-card" aria-busy={pending} onSubmit={(event) => void submit(event)}>
-        <p className="eyebrow">SDKWork</p>
+        <p className="eyebrow">{brandName}</p>
         <h1>{h5Message('enterprise.admin.h5.auth.title')}</h1>
         <label>
           <span>{h5Message('enterprise.admin.h5.auth.account')}</span>

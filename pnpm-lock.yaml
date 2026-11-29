@@ -211,6 +211,25 @@ importers:
         specifier: ^0.11.0
         version: 0.11.0
 
+  ../sdkwork-cloudrouter/sdks/cloudrouter-backend-sdk/cloudrouter-backend-sdk-typescript:
+    dependencies:
+      '@sdkwork/sdk-common':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
+      '@sdkwork/utils':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-utils/packages/sdkwork-utils-typescript
+    devDependencies:
+      '@types/node':
+        specifier: 20.19.39
+        version: 20.19.39
+      rollup:
+        specifier: 4.60.1
+        version: 4.60.1
+      typescript:
+        specifier: 5.8.3
+        version: 5.8.3
+
   ../sdkwork-core/sdkwork-core-pc-react:
     dependencies:
       '@sdkwork/sdk-common':
@@ -603,6 +622,24 @@ importers:
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
+
+  ../sdkwork-order/sdks/sdkwork-order-backend-sdk/sdkwork-order-backend-sdk-typescript:
+    dependencies:
+      '@sdkwork/sdk-common':
+        specifier: ^1.0.8
+        version: 1.0.9
+      '@sdkwork/utils':
+        specifier: ^0.11.0
+        version: 0.11.0
+
+  ../sdkwork-payment/sdks/sdkwork-payment-backend-sdk/sdkwork-payment-backend-sdk-typescript:
+    dependencies:
+      '@sdkwork/sdk-common':
+        specifier: ^1.0.8
+        version: 1.0.9
+      '@sdkwork/utils':
+        specifier: ^0.11.0
+        version: 0.11.0
 
   ../sdkwork-prompts/sdks/sdkwork-prompts-backend-sdk/sdkwork-prompts-backend-sdk-typescript:
     dependencies:
@@ -1113,6 +1150,9 @@ importers:
       '@sdkwork/auth-runtime-pc-react':
         specifier: workspace:*
         version: link:../../../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-auth-runtime-pc-react
+      '@sdkwork/cloudrouter-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-cloudrouter/sdks/cloudrouter-backend-sdk/cloudrouter-backend-sdk-typescript
       '@sdkwork/core-pc-react':
         specifier: workspace:*
         version: link:../../../sdkwork-core/sdkwork-core-pc-react
@@ -1125,6 +1165,12 @@ importers:
       '@sdkwork/enterprise-admin-pc-admin-appstore':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-appstore
+      '@sdkwork/enterprise-admin-pc-admin-cloudrouter':
+        specifier: workspace:*
+        version: link:packages/sdkwork-enterprise-admin-pc-admin-cloudrouter
+      '@sdkwork/enterprise-admin-pc-admin-commerce':
+        specifier: workspace:*
+        version: link:packages/sdkwork-enterprise-admin-pc-admin-commerce
       '@sdkwork/enterprise-admin-pc-admin-connectors':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-connectors
@@ -1185,6 +1231,12 @@ importers:
       '@sdkwork/models-backend-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-models/sdks/sdkwork-models-backend-sdk/sdkwork-models-backend-sdk-typescript
+      '@sdkwork/order-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-order/sdks/sdkwork-order-backend-sdk/sdkwork-order-backend-sdk-typescript
+      '@sdkwork/payment-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-payment/sdks/sdkwork-payment-backend-sdk/sdkwork-payment-backend-sdk-typescript
       '@sdkwork/prompts-backend-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-prompts/sdks/sdkwork-prompts-backend-sdk/sdkwork-prompts-backend-sdk-typescript
@@ -1286,6 +1338,77 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      jsdom:
+        specifier: 29.0.1
+        version: 29.0.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.2
+        version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
+
+  apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-cloudrouter:
+    dependencies:
+      '@sdkwork/cloudrouter-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-cloudrouter/sdks/cloudrouter-backend-sdk/cloudrouter-backend-sdk-typescript
+      '@sdkwork/enterprise-admin-pc-core':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-core
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      jsdom:
+        specifier: 29.0.1
+        version: 29.0.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.2
+        version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
+
+  apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-commerce:
+    dependencies:
+      '@sdkwork/enterprise-admin-pc-core':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/order-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-order/sdks/sdkwork-order-backend-sdk/sdkwork-order-backend-sdk-typescript
+      '@sdkwork/payment-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-payment/sdks/sdkwork-payment-backend-sdk/sdkwork-payment-backend-sdk-typescript
       react:
         specifier: ^19.2.0
         version: 19.3.1

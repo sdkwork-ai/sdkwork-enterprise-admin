@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-cloudrouter",
+    "displayName": "SDKWork Enterprise Admin PC CloudRouter seat consumption",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-cloudrouter",
+    "domain": "enterprise",
+    "capability": "admin-cloudrouter",
+    "surface": "backend-admin",
+    "languages": ["typescript", "react"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    { "file": "COMPONENT_SPEC.md", "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md", "purpose": "Component contract." },
+    { "file": "MODULE_SPEC.md", "path": "../../../../../sdkwork-specs/MODULE_SPEC.md", "purpose": "Module ownership." },
+    { "file": "BACKEND_UI_SPEC.md", "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md", "purpose": "Admin package shape." },
+    { "file": "CODE_STYLE_SPEC.md", "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md", "purpose": "Authored source." },
+    { "file": "NAMING_SPEC.md", "path": "../../../../../sdkwork-specs/NAMING_SPEC.md", "purpose": "Naming." },
+    { "file": "TYPESCRIPT_CODE_SPEC.md", "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md", "purpose": "Strict TypeScript." },
+    { "file": "APP_SDK_INTEGRATION_SPEC.md", "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md", "purpose": "Generated SDK ports." }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": ["."],
+    "providedPorts": [{ "name": "enterprise-admin-seat-consumption-service", "export": "." }],
+    "requiredPorts": [
+      { "name": "cloudrouter-backend-sdk", "export": "@sdkwork/cloudrouter-backend-sdk", "provider": "@sdkwork/cloudrouter-backend-sdk" },
+      { "name": "enterprise-admin-pc-core", "export": "@sdkwork/enterprise-admin-pc-core", "provider": "@sdkwork/enterprise-admin-pc-core" }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      { "workspace": "sdkwork-cloudrouter-backend-sdk", "permissionModuleId": "cloudrouter", "surface": "backend-api", "credentialMode": "dual-token", "packageName": "@sdkwork/cloudrouter-backend-sdk", "architecture": "pc" }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "CloudRouter owns seat attribution, request facts, token and cost aggregation.",
+    "dependencyPolicy": "Inject Pick<SdkworkBackendClient['system']['records'], 'summary'>; validate and project the complete aggregate without pagination-derived totals.",
+    "sdkPolicy": "No raw HTTP, credentials, local business persistence, mocks, or fabricated usage records."
+  },
+  "verification": { "commands": ["pnpm --filter @sdkwork/enterprise-admin-pc-admin-cloudrouter typecheck", "pnpm --filter @sdkwork/enterprise-admin-pc-admin-cloudrouter test"] },
+  "metadata": { "standardVersion": "2026-11-30" }
+}

@@ -6,6 +6,11 @@ interface ImportMetaEnv {
   readonly VITE_SDKWORK_ENVIRONMENT?: string;
   readonly VITE_SDKWORK_PROFILE_ID?: string;
   readonly VITE_SDKWORK_RUNTIME_TARGET?: string;
+  readonly VITE_SDKWORK_OEM?: string;
+  readonly VITE_SDKWORK_BRAND_NAME?: string;
+  readonly VITE_SDKWORK_VENDOR_NAME?: string;
+  readonly VITE_SDKWORK_PRIMARY_DOMAIN?: string;
+  readonly VITE_SDKWORK_OEM_LOCALES?: string;
 }
 
 interface ImportMeta {

@@ -62,4 +62,5 @@ export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComp
   metering: ConsolePage,
   'open-platform': ConsolePage,
   orders: ConsolePage,
+  commerce: ConsolePage,
 };

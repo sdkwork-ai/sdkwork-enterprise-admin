@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-commerce",
+    "displayName": "SDKWork Enterprise Admin PC commerce operations",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-commerce",
+    "domain": "enterprise",
+    "capability": "admin-commerce",
+    "surface": "backend-admin",
+    "languages": ["typescript", "react"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    { "file": "COMPONENT_SPEC.md", "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md", "purpose": "Component contract." },
+    { "file": "MODULE_SPEC.md", "path": "../../../../../sdkwork-specs/MODULE_SPEC.md", "purpose": "Module ownership." },
+    { "file": "BACKEND_UI_SPEC.md", "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md", "purpose": "Admin package shape." },
+    { "file": "CODE_STYLE_SPEC.md", "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md", "purpose": "Authored source." },
+    { "file": "NAMING_SPEC.md", "path": "../../../../../sdkwork-specs/NAMING_SPEC.md", "purpose": "Naming." },
+    { "file": "TYPESCRIPT_CODE_SPEC.md", "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md", "purpose": "Strict TypeScript." },
+    { "file": "APP_SDK_INTEGRATION_SPEC.md", "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md", "purpose": "Generated SDK ports." }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": ["."],
+    "providedPorts": [{ "name": "enterprise-admin-commerce-service", "export": "." }],
+    "requiredPorts": [
+      { "name": "order-backend-sdk", "export": "@sdkwork/order-backend-sdk", "provider": "@sdkwork/order-backend-sdk" },
+      { "name": "payment-backend-sdk", "export": "@sdkwork/payment-backend-sdk", "provider": "@sdkwork/payment-backend-sdk" },
+      { "name": "enterprise-admin-pc-core", "export": "@sdkwork/enterprise-admin-pc-core", "provider": "@sdkwork/enterprise-admin-pc-core" }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      { "workspace": "sdkwork-order-backend-sdk", "permissionModuleId": "order", "surface": "backend-api", "credentialMode": "dual-token", "packageName": "@sdkwork/order-backend-sdk", "architecture": "pc" },
+      { "workspace": "sdkwork-payment-backend-sdk", "permissionModuleId": "payment", "surface": "backend-api", "credentialMode": "dual-token", "packageName": "@sdkwork/payment-backend-sdk", "architecture": "pc" }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "Order owns commercial order facts; Payment owns attempts and refunds; IAM enterprise authorization orders remain separate.",
+    "dependencyPolicy": "Inject generated SDK list/retrieve ports; server pagination only; no cross-domain amount aggregation or local business persistence.",
+    "sdkPolicy": "Read-only. No raw HTTP, credentials, mocks, fabricated transactions, or local fallback."
+  },
+  "verification": { "commands": ["pnpm --filter @sdkwork/enterprise-admin-pc-admin-commerce typecheck", "pnpm --filter @sdkwork/enterprise-admin-pc-admin-commerce test"] },
+  "metadata": { "standardVersion": "2026-11-30" }
+}

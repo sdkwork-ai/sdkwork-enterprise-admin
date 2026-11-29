@@ -12,5 +12,8 @@
   "VITE_SDKWORK_BACKEND_API_BASE_URL": "https://api.sdkwork.com",
   "cloudApiBaseUrls": [
     "https://api.sdkwork.com"
-  ]
+  ],
+  "SDKWORK_OEM": "sdkwork",
+  "SDKWORK_OEM_BINDING_SHA256": "8aca44289d6d6bdfa7301a87f0f1c3e84a2d44e80f4fb4de159dcac979beed5d",
+  "SDKWORK_BRAND_NAME": "SDKWork"
 }

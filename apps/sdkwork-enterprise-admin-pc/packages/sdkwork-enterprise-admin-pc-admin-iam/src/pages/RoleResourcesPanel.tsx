@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamPermission, type IamPermissionResource, type IamRole } from '../services/enterpriseAdminIamService.ts';
 import { rolesMessagesFor, type IamLocale, type RoleNotice } from '../i18n.ts';
+import { rolesErrorMessage } from '../iamErrors.ts';
 import { formatRoleMessage, formatRoleNumber, Pagination, TableState } from './RolePanelPrimitives.tsx';
-import { isWildcardPermission, rolePermissionChanges } from './roleWorkspaceModel.ts';
+import { isWildcardPermission, rolePermissionChanges, type RolePanelError } from './roleWorkspaceModel.ts';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 
 const PAGE_SIZE = 8;
@@ -11,7 +12,10 @@ interface RoleResourcesPanelProps {
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
+  readonly authorizationRevision?: number;
+  readonly onAuthorizationChange?: () => void;
   readonly onNotice: (notice: RoleNotice) => void;
+  readonly onError: (error: RolePanelError) => void;
 }
 
 interface ResourceSelection {
@@ -26,13 +30,7 @@ interface ResourcePermissionState extends ResourceSelection {
   readonly selectedIds: ReadonlySet<string>;
 }
 
-interface ResourceSaveFailure {
-  readonly kind: 'partial' | 'failed' | 'refresh';
-  readonly completed: number;
-  readonly total: number;
-}
-
-export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleResourcesPanelProps) {
+export function RoleResourcesPanel({ role, service, locale, authorizationRevision = 0, onAuthorizationChange, onNotice, onError }: RoleResourcesPanelProps) {
   const messages = rolesMessagesFor(locale);
   const standard = isStandardIamRole(role);
   const readOnly = standard || role.status === 'disabled';
@@ -46,15 +44,17 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   const [loadingPermissions, setLoadingPermissions] = useState(false);
   const [resourcesFailed, setResourcesFailed] = useState(false);
   const [permissionsFailed, setPermissionsFailed] = useState(false);
+  const [resourcesError, setResourcesError] = useState<unknown>(null);
+  const [permissionsError, setPermissionsError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
   const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<ResourceSaveFailure | null>(null);
   const [revision, setRevision] = useState(0);
   const resourceRequestId = useRef(0);
   const permissionRequestId = useRef(0);
   const savingRef = useRef(false);
+  const observedAuthorizationRevision = useRef(authorizationRevision);
   const mountedRef = useRef(true);
   const activeRoleRef = useRef(role.id);
   const cancelSaveRef = useRef<HTMLButtonElement | null>(null);
@@ -72,12 +72,8 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
   const catalog = permissionsReady ? permissionData.catalog : null;
   const assignedIds = permissionsReady ? permissionData.assignedIds : new Set<string>();
   const selectedIds = permissionsReady ? permissionData.selectedIds : new Set<string>();
-  const errorMessage = error === null ? null : formatRoleMessage(
-    error.kind === 'partial' ? messages.resourcePartialFailure
-      : error.kind === 'refresh' ? messages.resourceRefreshFailure
-        : messages.resourceSaveFailure,
-    { completed: formatRoleNumber(locale, error.completed), total: formatRoleNumber(locale, error.total) },
-  );
+  const resourcesErrorMessage = resourcesError === null ? null : rolesErrorMessage(resourcesError, messages, 'permissions');
+  const permissionsErrorMessage = permissionsError === null ? null : rolesErrorMessage(permissionsError, messages, 'permissions');
 
   useEffect(() => {
     mountedRef.current = true;
@@ -96,13 +92,14 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
       setPage(1);
     }, 220);
     return () => window.clearTimeout(timer);
-  }, [keyword]);
+  }, [keyword, saving]);
 
   const loadResources = useCallback(async (): Promise<boolean> => {
     if (savingRef.current) return false;
     const current = ++resourceRequestId.current;
     setLoadingResources(true);
     setResourcesFailed(false);
+    setResourcesError(null);
     try {
       const result = await service.listPermissionResources({ page, pageSize: PAGE_SIZE, keyword: debouncedKeyword });
       if (current !== resourceRequestId.current) return false;
@@ -115,8 +112,11 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
       });
       setPage((currentPage) => Math.min(currentPage, Math.max(1, Math.ceil(result.total / result.pageSize))));
       return true;
-    } catch {
-      if (current === resourceRequestId.current) setResourcesFailed(true);
+    } catch (reason: unknown) {
+      if (current === resourceRequestId.current) {
+        setResourcesFailed(true);
+        setResourcesError(reason);
+      }
       return false;
     } finally {
       if (current === resourceRequestId.current) setLoadingResources(false);
@@ -128,6 +128,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
     const current = ++permissionRequestId.current;
     setPermissionData(null);
     setPermissionsFailed(false);
+    setPermissionsError(null);
     setConfirming(false);
     if (selectedResource.length === 0) {
       setLoadingPermissions(false);
@@ -154,10 +155,11 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
         selectedIds: nextAssignedIds,
       });
       return true;
-    } catch {
+    } catch (reason: unknown) {
       if (current === permissionRequestId.current) {
         setPermissionData(null);
         setPermissionsFailed(true);
+        setPermissionsError(reason);
       }
       return false;
     } finally {
@@ -167,13 +169,17 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
 
   useEffect(() => { void loadResources(); }, [loadResources, revision]);
   useEffect(() => { void loadPermissions(); }, [loadPermissions, revision]);
+  useEffect(() => {
+    if (observedAuthorizationRevision.current === authorizationRevision) return;
+    observedAuthorizationRevision.current = authorizationRevision;
+    if (!savingRef.current) void loadPermissions();
+  }, [authorizationRevision, loadPermissions]);
 
   const selectGroup = (resource: string): void => {
     if (savingRef.current || (resource === selectedResource && permissionPage === 1)) return;
     setSelection({ resource, page: 1 });
     setPermissionData(null);
     setPermissionsFailed(false);
-    setError(null);
     setConfirming(false);
   };
 
@@ -206,7 +212,6 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
     resourceRequestId.current += 1;
     permissionRequestId.current += 1;
     setSaving(true);
-    setError(null);
     setProgress({ completed: 0, total: changeCount });
     let completed = 0;
     let mutationFailed = false;
@@ -233,12 +238,13 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
     savingRef.current = false;
     setSaving(false);
     if (!refreshed) {
-      setError({ kind: 'refresh', completed, total: changeCount });
+      onError({ kind: 'message', notice: { key: 'resourceRefreshFailure', values: { completed, total: changeCount } } });
     } else if (mutationFailed) {
-      setError({ kind: completed > 0 ? 'partial' : 'failed', completed, total: changeCount });
+      onError({ kind: 'message', notice: { key: completed > 0 ? 'resourcePartialFailure' : 'resourceSaveFailure', values: { completed, total: changeCount } } });
     } else {
       onNotice({ key: 'resourceSaved' });
     }
+    onAuthorizationChange?.();
   };
 
   return (
@@ -246,7 +252,6 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
       <p className="ea-role-panel-hint">{messages.resourcesHint}</p>
       {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
       {!standard && role.status === 'disabled' ? <div className="ea-message is-warning">{messages.disabledRolePermissionHint}</div> : null}
-      {errorMessage !== null ? <div className="ea-message is-error" role="alert">{errorMessage}<button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
       <div className="ea-resource-columns">
         <section className="ea-resource-column" aria-label={messages.resourcesTitle}>
           <header><h3>{messages.resourcesTitle}</h3><span>{formatRoleMessage(messages.totalResources, { count: formatRoleNumber(locale, resources?.total ?? 0) })}</span></header>
@@ -256,7 +261,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
               <thead><tr><th>{messages.resource}</th><th>{messages.resourceActions}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
               <tbody>
                 {loadingResources ? <tr><td colSpan={3}><TableState title={messages.loadingResources} loading /></td></tr>
-                  : resourcesFailed ? <tr><td colSpan={3}><TableState title={messages.resourcesLoadFailed} action={<button className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
+                  : resourcesFailed ? <tr><td colSpan={3}><TableState title={messages.resourcesLoadFailed} {...(resourcesErrorMessage !== null ? { description: resourcesErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
                     : (resources?.items.length ?? 0) > 0 ? resources?.items.map((resource) => <tr key={resource.resource} className={selectedResource === resource.resource ? 'is-selected' : ''}><td><code>{resource.resource}</code></td><td>{formatRoleNumber(locale, resource.permissionCount)}</td><td className="ea-action-cell"><button type="button" aria-label={formatRoleMessage(messages.configureResourceAction, { resource: resource.resource })} aria-pressed={selectedResource === resource.resource} disabled={saving || loadingResources} onClick={() => selectGroup(resource.resource)}>{messages.configure}</button></td></tr>)
                       : <tr><td colSpan={3}><TableState title={keyword ? messages.noResources : messages.noResourcesHint} /></td></tr>}
               </tbody>
@@ -272,7 +277,7 @@ export function RoleResourcesPanel({ role, service, locale, onNotice }: RoleReso
             {selectedResource.length === 0 ? <TableState title={messages.selectResource} description={messages.selectResourceHint} />
               : <table className="ea-table ea-resource-permission-table"><thead><tr><th>{messages.select}</th><th>{messages.permission}</th><th>{messages.action}</th><th>{messages.status}</th></tr></thead><tbody>
                 {loadingPermissions ? <tr><td colSpan={4}><TableState title={messages.loadingPermissions} loading /></td></tr>
-                  : permissionsFailed ? <tr><td colSpan={4}><TableState title={messages.loadFailed} action={<button className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
+                  : permissionsFailed ? <tr><td colSpan={4}><TableState title={messages.permissionsLoadFailed} {...(permissionsErrorMessage !== null ? { description: permissionsErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
                     : permissions.length > 0 ? permissions.map((permission) => {
                       const granted = assignedIds.has(permission.id);
                       const wildcard = isWildcardPermission(permission);

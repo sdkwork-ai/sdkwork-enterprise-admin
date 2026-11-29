@@ -40,7 +40,8 @@ export type ConsolePageId =
   | 'network'
   | 'metering'
   | 'open-platform'
-  | 'orders';
+  | 'orders'
+  | 'commerce';
 
 export type ConsoleIconId =
   | 'overview'
@@ -250,7 +251,10 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
     label: 'Order management',
     icon: 'orders',
     pageId: 'orders',
-    children: [item('orders', 'Order management', 'View orders, invoices and payment status', 'order', 'invoice', 'payment')],
+    children: [
+      item('orders', 'Order management', 'View enterprise authorization orders and lifecycle events', 'order', 'authorization', 'enterprise'),
+      item('commerce', 'Commerce and payments', 'Review product orders, payment attempts and refunds', 'commerce', 'payment', 'refund'),
+    ],
   },
 ];
 

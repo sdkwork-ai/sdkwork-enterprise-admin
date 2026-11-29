@@ -6,6 +6,14 @@
     "sdkwork": {
       "label": "SDKWork",
       "binding": "sdkwork/oem.json"
+    },
+    "birdcoder": {
+      "label": "BirdCoder",
+      "binding": "birdcoder/oem.json"
+    },
+    "aidaxuesheng": {
+      "label": "爱大学生",
+      "binding": "aidaxuesheng/oem.json"
     }
   }
 }

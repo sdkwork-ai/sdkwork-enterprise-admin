@@ -10,9 +10,12 @@ import type { SdkworkMcpBackendClient as McpBackendClient } from '@sdkwork/mcp-b
 import type { SdkworkPromptsBackendClient as PromptsBackendClient } from '@sdkwork/prompts-backend-sdk';
 import type { SdkworkAppstoreBackendClient as AppstoreBackendClient } from '@sdkwork/appstore-backend-sdk';
 import type { SdkworkBackendClient as LogBackendClient } from '@sdkwork/log-backend-sdk';
+import type { SdkworkBackendClient as CloudRouterBackendClient } from '@sdkwork/cloudrouter-backend-sdk';
 import { createSdkworkIamRuntimeAuthController, type SdkworkAuthController } from '@sdkwork/auth-pc-react';
 import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
 import type { SdkworkBackendClient as IamBackendClient } from '@sdkwork/iam-backend-sdk';
+import type { SdkworkBackendClient as OrderBackendClient } from '@sdkwork/order-backend-sdk';
+import type { SdkworkBackendClient as PaymentBackendClient } from '@sdkwork/payment-backend-sdk';
 import { createClient as createMessagingClient, type SdkworkAppClient as MessagingAppClient } from '@sdkwork/messaging-app-sdk';
 import {
   createRuntimeComponentStatus,
@@ -30,6 +33,8 @@ export interface EnterpriseAdminAuthClients {
   readonly driveClient: SdkworkDriveAppClient | null;
   readonly settingsClient: SettingsBackendClient | null;
   readonly iamBackendClient: IamBackendClient | null;
+  readonly orderBackendClient: OrderBackendClient | null;
+  readonly paymentBackendClient: PaymentBackendClient | null;
   readonly messagingClient: MessagingAppClient | null;
   readonly agentsBackendClient: AgentsBackendClient | null;
   readonly modelsBackendClient: ModelsBackendClient | null;
@@ -38,6 +43,7 @@ export interface EnterpriseAdminAuthClients {
   readonly promptsBackendClient: PromptsBackendClient | null;
   readonly appstoreBackendClient: AppstoreBackendClient | null;
   readonly logBackendClient: LogBackendClient | null;
+  readonly cloudRouterBackendClient: CloudRouterBackendClient | null;
 }
 
 export interface EnterpriseAdminAuthComposition {

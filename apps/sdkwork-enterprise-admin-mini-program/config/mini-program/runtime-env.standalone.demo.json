@@ -11,6 +11,8 @@
   "SDKWORK_ENTERPRISE_ADMIN_RUNTIME_TARGET": "mini-program",
   "SDKWORK_ENVIRONMENT": "demo",
   "SDKWORK_OEM": "sdkwork",
+  "SDKWORK_PRIMARY_DOMAIN": "sdkwork.com",
   "SDKWORK_PROFILE_ID": "standalone.demo",
-  "SDKWORK_RUNTIME_TARGET": "mini-program"
+  "SDKWORK_RUNTIME_TARGET": "mini-program",
+  "SDKWORK_VENDOR_NAME": "SDKWork"
 }

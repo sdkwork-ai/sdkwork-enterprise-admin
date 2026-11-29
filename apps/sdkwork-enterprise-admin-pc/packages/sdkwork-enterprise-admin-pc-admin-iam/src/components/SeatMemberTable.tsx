@@ -29,6 +29,7 @@ interface SeatMemberTableProps {
   readonly onRelease: (seat: IamEnterpriseSeat) => void;
   readonly onBlacklist: (seat: IamEnterpriseSeat) => void;
   readonly onAssign: () => void;
+  readonly onConsumption?: (seat: IamEnterpriseSeat) => void;
 }
 
 export function SeatMemberTable(props: SeatMemberTableProps) {
@@ -59,7 +60,7 @@ export function SeatMemberTable(props: SeatMemberTableProps) {
             <td>{allocationMethodLabel(seat, messages)}{seat.policyId ? <small className="ea-seat-muted">{policyNames.get(seat.policyId) ?? seat.departmentName ?? seat.policyId}</small> : null}</td>
             <td><span className={`ea-status-badge is-${seat.seatStatus === 'active' ? 'active' : 'inactive'}`}><i />{seat.seatStatus === 'active' ? messages.active : messages.released}</span></td>
             <td>{formatSeatDateTime(seat.assignedAt, locale)}{seat.releasedAt ? <small className="ea-seat-release-time">{formatSeatDateTime(seat.releasedAt, locale)}</small> : null}</td>
-            <td className="ea-action-cell ea-seat-row-actions">{seat.seatStatus === 'active' && canManage ? <>{canReleaseSeat(seat) ? <button type="button" className="is-danger" onClick={() => props.onRelease(seat)}>{messages.release}</button> : null}{!seat.blacklisted ? <button type="button" onClick={() => props.onBlacklist(seat)}>{messages.blacklist}</button> : null}</> : '—'}</td>
+            <td className="ea-action-cell ea-seat-row-actions">{props.onConsumption === undefined ? null : <button type="button" aria-label={`${messages.consumption}: ${seat.displayName}`} onClick={() => props.onConsumption?.(seat)}>{messages.consumption}</button>}{seat.seatStatus === 'active' && canManage ? <>{canReleaseSeat(seat) ? <button type="button" className="is-danger" onClick={() => props.onRelease(seat)}>{messages.release}</button> : null}{!seat.blacklisted ? <button type="button" onClick={() => props.onBlacklist(seat)}>{messages.blacklist}</button> : null}</> : (!props.onConsumption ? '—' : null)}</td>
           </tr>
         )) : <SeatStateRow columns={canManage ? 7 : 6} title={keyword ? messages.noResults : messages.noSeats} {...(keyword ? {} : { description: messages.noSeatsHint })} action={keyword ? <button className="ea-button" type="button" onClick={() => { props.onKeyword(''); props.onFilter('all'); }}>{messages.resetFilters}</button> : <button className="ea-button" type="button" disabled={!canManage} onClick={props.onAssign}>{messages.assign}</button>} />}
       </tbody></table></div>

@@ -1,4 +1,10 @@
+import type { RoleErrorContext } from '../iamErrors.ts';
 import type { IamPermission } from '../services/enterpriseAdminIamService.ts';
+import type { RoleNotice } from '../i18n.ts';
+
+export type RolePanelError =
+  | { readonly kind: 'service'; readonly reason: unknown; readonly context: RoleErrorContext }
+  | { readonly kind: 'message'; readonly notice: RoleNotice };
 
 export const ROLE_WORKSPACE_TABS = ['members', 'resources', 'permissions'] as const;
 

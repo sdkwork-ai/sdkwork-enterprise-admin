@@ -878,8 +878,14 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-role-member-source i { width: 6px; height: 6px; border-radius: 50%; background: var(--ea-accent); }
 .ea-role-member-source.is-inherited i { background: var(--ea-muted); }
 .ea-role-binding-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.ea-role-binding-fixed-member { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--ea-line); border-radius: 8px; background: var(--ea-surface-subtle); }
+.ea-role-binding-fixed-member .ea-member-identity { min-width: 0; }
+.ea-role-binding-fixed-member p { margin: 0 0 0 auto; max-width: 360px; color: var(--ea-muted); font-size: 10px; line-height: 1.65; }
 .ea-role-binding-scope { grid-column: 1 / -1; }
 .ea-role-binding-hint { margin: 8px 0 0; color: var(--ea-muted); font-size: 10px; line-height: 1.65; }
+.ea-role-principal-kinds { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 12px; }
+.ea-role-principal-kinds label { display: inline-flex; align-items: center; gap: 6px; color: var(--ea-text-secondary); font-size: 11px; cursor: pointer; }
+.ea-role-principal-kinds input { width: 14px; height: 14px; margin: 0; accent-color: var(--ea-accent); }
 .ea-role-member-picker { max-height: 280px; padding: 6px; overflow-y: auto; border: 1px solid var(--ea-line); border-radius: 9px; scrollbar-gutter: stable; }
 .ea-role-member-picker-row { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: 6px; cursor: pointer; }
 .ea-role-member-picker-row:hover { background: var(--ea-surface-hover); }
@@ -898,6 +904,12 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-confirm-dialog h2 { margin: 0; font-size: 19px; letter-spacing: -0.02em; }
 .ea-confirm-dialog p { margin: 12px 0 0; color: var(--ea-text-secondary); font-size: 11px; line-height: 1.7; }
 .ea-confirm-dialog .ea-drawer-footer { margin: 20px -24px -24px; }
+.ea-notice-dialog-header { display: flex; align-items: center; gap: 12px; }
+.ea-notice-mark { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 50%; background: var(--ea-surface-soft); font-size: 18px; font-weight: 750; }
+.ea-notice-dialog.is-success { border-color: color-mix(in srgb, var(--ea-success) 32%, var(--ea-line)); }
+.ea-notice-dialog.is-success .ea-notice-mark { background: var(--ea-success-soft); color: var(--ea-success); }
+.ea-notice-dialog.is-error { border-color: color-mix(in srgb, var(--ea-error) 32%, var(--ea-line)); }
+.ea-notice-dialog.is-error .ea-notice-mark { background: var(--ea-error-soft); color: var(--ea-error); }
 .ea-detail-list dt { color: var(--ea-muted); font-size: 10px; }
 .ea-detail-list dd { margin: 0; color: var(--ea-text); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .ea-role-permission-drawer { width: min(1080px, 100%); }
@@ -966,6 +978,8 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
   .ea-resource-footer > div { width: 100%; }
   .ea-resource-footer .ea-button { flex: 1; }
   .ea-role-binding-form { grid-template-columns: 1fr; }
+  .ea-role-binding-fixed-member { align-items: flex-start; flex-direction: column; }
+  .ea-role-binding-fixed-member p { max-width: none; margin-left: 0; }
   .ea-org-tree-panel { max-height: 380px; }
   .ea-org-tree-actions { opacity: 1; }
   .ea-org-members-header { align-items: flex-start; flex-direction: column; gap: 12px; padding: 14px; }
@@ -1030,6 +1044,21 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-seat-table .ea-seat-muted { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .ea-seat-row-actions { white-space: nowrap; }
 .ea-seat-row-actions button + button { margin-left: 10px; }
+.ea-seat-consumption-slot { margin-top: 16px; }
+.ea-seat-consumption-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 18px; border-bottom: 1px solid var(--ea-line); }
+.ea-seat-consumption-heading h3 { margin: 0; font-size: 17px; letter-spacing: -0.02em; }
+.ea-seat-consumption-heading p { margin: 6px 0 0; color: var(--ea-text-secondary); font-size: 11px; }
+.ea-seat-consumption-heading small { display: block; max-width: 720px; margin-top: 7px; color: var(--ea-muted); font-size: 10px; line-height: 1.6; }
+.ea-seat-consumption-heading .ea-button { flex: 0 0 auto; }
+.ea-seat-consumption-body { padding: 18px; }
+.ea-seat-consumption-metrics { display: grid; margin: 0 0 18px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.ea-seat-consumption-metrics dt { color: var(--ea-muted); font-size: 10px; }
+.ea-seat-consumption-metrics dd { margin: 6px 0 0; overflow-wrap: anywhere; font-size: 16px; font-weight: 680; letter-spacing: -0.02em; }
+.ea-seat-consumption-warning { margin: 0 0 18px; padding: 10px 12px; border: 1px solid var(--ea-warning); border-radius: 8px; color: var(--ea-warning); font-size: 11px; line-height: 1.55; }
+.ea-seat-consumption h4 { margin: 0 0 10px; font-size: 11px; }
+.ea-seat-consumption-costs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ea-seat-consumption-costs li { display: flex; align-items: center; gap: 12px; padding: 8px 11px; border: 1px solid var(--ea-line); border-radius: 8px; background: var(--ea-surface-soft); font-size: 11px; }
+.ea-seat-consumption-costs span { color: var(--ea-muted); }
 .ea-seat-panel-header, .ea-org-members-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border-bottom: 1px solid var(--ea-line); }
 .ea-seat-panel-header h3, .ea-org-members-header h3 { margin: 0; font-size: 13px; }
 .ea-seat-panel-header p, .ea-org-members-header p { margin: 5px 0 0; color: var(--ea-muted); font-size: 10px; line-height: 1.55; }
@@ -1084,6 +1113,8 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 
 @media (max-width: 720px) {
   .ea-seat-overview-main, .ea-seat-overview-facts { padding: 18px; }
+  .ea-seat-consumption-heading { align-items: stretch; flex-direction: column; }
+  .ea-seat-consumption-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .ea-seat-overview-facts { grid-template-columns: 1fr 1fr; gap: 14px; }
   .ea-seat-picker-columns { grid-template-columns: 1fr; overflow-y: auto; }
   .ea-seat-department-tree { min-height: 150px; max-height: 190px; }

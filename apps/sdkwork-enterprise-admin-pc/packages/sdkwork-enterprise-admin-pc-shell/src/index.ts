@@ -1,5 +1,6 @@
 export * from './account.js';
 export * from './appearance.js';
+export * from './brand.js';
 export * from './EnterpriseAdminApp.js';
 export * from './EnterpriseAdminShell.js';
 export * from './components/ConsoleLocaleContext.js';

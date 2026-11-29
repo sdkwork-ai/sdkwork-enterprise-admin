@@ -7,13 +7,17 @@ import {
   type EnterpriseAdminConsoleComposition,
 } from './composition/enterpriseAdminRuntime';
 import { createEnterpriseAdminConsoleClients } from './composition/enterpriseAdminConsoleClients';
+import { readAppBrandIdentity } from './appbase/runtime';
 import type { EnterpriseAdminAuthComposition } from './composition/enterpriseAdminAuth';
 import { AuthStatus } from './auth/EnterpriseAdminAuthRoot';
+import { SeatConsumptionPanel } from '@sdkwork/enterprise-admin-pc-admin-cloudrouter';
+import type { IamEnterpriseSeat } from '@sdkwork/enterprise-admin-pc-admin-iam';
 import { authEnUs } from './i18n/en-US/enterprise/app/auth';
 import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
 
 // Admin pages and their owning-module SDK graphs are code-split per route so the
 // console shell does not statically pull every module SDK into the first load.
+const CommercePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-commerce').then((module) => ({ default: module.CommercePage })));
 const AgentsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/agents').then((module) => ({ default: module.AgentsPage })));
 const AgentEditorPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/editor').then((module) => ({ default: module.AgentEditorPage })));
 const ConversationLogsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/conversation-logs').then((module) => ({ default: module.ConversationLogsPage })));
@@ -98,6 +102,8 @@ export default function EnterpriseAdminConsole({
   const usageService = composition.usageService;
   const expertsService = composition.expertsService;
   const iamCommerceService = composition.iamCommerceService;
+  const commerceService = composition.commerceService;
+  const brand = readAppBrandIdentity();
 
   return (
     <EnterpriseAdminApp
@@ -105,6 +111,7 @@ export default function EnterpriseAdminConsole({
       uploadPort={uploadPort}
       sessionAuthenticated={sessionAuthenticated}
       account={account}
+      {...(brand === undefined ? {} : { brand })}
       consolePort={composition.consolePort}
       organizationPort={composition.organizationPort}
       pageRenderers={{
@@ -116,6 +123,15 @@ export default function EnterpriseAdminConsole({
             service={composition.iamService}
             organizationPort={composition.organizationPort}
             locale={pageLocale}
+            {...(composition.seatConsumptionService === null ? {} : {
+              renderSeatConsumption: (seat: IamEnterpriseSeat) => composition.seatConsumptionService === null ? null : (
+                <SeatConsumptionPanel
+                  service={composition.seatConsumptionService}
+                  target={{ seatId: seat.id, enterpriseOrderId: seat.orderId, userId: seat.userId, displayName: seat.displayName }}
+                  locale={pageLocale}
+                />
+              ),
+            })}
           />
         ),
         agents: ({ locale: pageLocale, route, onOpenAgent, onNavigate }) => (
@@ -165,6 +181,9 @@ export default function EnterpriseAdminConsole({
           orders: ({ locale: pageLocale }) => <OrdersPage service={iamCommerceService} locale={pageLocale} />,
           subscription: ({ locale: pageLocale }) => <SubscriptionPage service={iamCommerceService} locale={pageLocale} />,
           'open-platform': ({ locale: pageLocale }) => <OpenPlatformPage service={iamCommerceService} locale={pageLocale} />,
+        }),
+        ...(commerceService === null ? {} : {
+          commerce: ({ locale: pageLocale }) => <CommercePage service={commerceService} locale={pageLocale} />,
         }),
         'admin-logs': ({ locale: pageLocale }) => (
           <AuditLogsPage service={composition.iamService} locale={pageLocale} />

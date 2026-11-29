@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { loadEnv, resolveConfig } from 'vite';
-import { describeRuntime, readAppRuntimeEnvironment, toIamEnvironment } from '../src/appbase/runtime.ts';
+import { describeRuntime, readAppBrandIdentity, readAppRuntimeEnvironment, toIamEnvironment } from '../src/appbase/runtime.ts';
 
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -143,4 +143,25 @@ test('client environment materialization requires the backend API key', () => {
   assert.equal(pcSurface.bindings.VITE_SDKWORK_BACKEND_API_BASE_URL.required, true);
   assert.ok(pcSurface.requiredOutputKeys.includes('VITE_SDKWORK_BACKEND_API_BASE_URL'));
   assert.ok(pcSurface.requiredOutputKeys.includes('VITE_SDKWORK_API_BASE_URL'));
+});
+
+test('OEM brand identity resolves base and per-locale names from materialized env', () => {
+  const brand = readAppBrandIdentity({
+    VITE_SDKWORK_BRAND_NAME: ' BirdCoder ',
+    VITE_SDKWORK_OEM_LOCALES: ' zh-CN ; en-US ',
+    VITE_SDKWORK_BRAND_NAME_ZH_CN: '鸟码',
+    VITE_SDKWORK_BRAND_NAME_EN_US: 'BirdCoder',
+  });
+  assert.equal(brand.brandName, 'BirdCoder');
+  assert.deepEqual(brand.brandNames, { 'zh-CN': '鸟码', 'en-US': 'BirdCoder' });
+
+  const localizedOnly = readAppBrandIdentity({
+    VITE_SDKWORK_OEM_LOCALES: 'zh-CN',
+    VITE_SDKWORK_BRAND_NAME_ZH_CN: '爱大学生',
+  });
+  assert.equal(localizedOnly.brandName, '爱大学生');
+  assert.deepEqual(localizedOnly.brandNames, { 'zh-CN': '爱大学生' });
+
+  assert.equal(readAppBrandIdentity({}), undefined);
+  assert.equal(readAppBrandIdentity({ VITE_SDKWORK_OEM_LOCALES: '' }), undefined);
 });

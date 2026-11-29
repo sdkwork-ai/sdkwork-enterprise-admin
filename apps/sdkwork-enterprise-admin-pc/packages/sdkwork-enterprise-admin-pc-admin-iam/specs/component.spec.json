@@ -113,7 +113,7 @@
   },
   "integration": {
     "authority": "Root SDKWork specs and the IAM backend implementation remain authoritative.",
-    "dependencyPolicy": "Inject the IAM backend SDK at the composition boundary; this package owns console projection, typed IAM commands, organization membership projection, and the organization port adapter. Role membership CRUD uses iam_role_binding through the backend SDK; resource configuration uses iam_role_permission and the permission catalog.",
+    "dependencyPolicy": "Inject the IAM backend SDK at the composition boundary; this package owns console projection, typed IAM commands, organization membership projection, and the organization port adapter. Role membership CRUD uses iam_role_binding through the backend SDK and resolves organization memberships, users, groups, and service accounts through their generated IAM namespaces; resource configuration uses iam_role_permission and the permission catalog.",
     "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Role member lists must send the backend roleId filter and retain server-side pagination."
   },
   "verification": {

@@ -158,9 +158,9 @@ afterEach(() => {
 });
 
 describe('console page registry route coverage', () => {
-  it('derives all 42 ConsolePageId routes from the navigation authority', () => {
-    expect(CONSOLE_PAGE_IDS).toHaveLength(42);
-    expect(new Set(CONSOLE_PAGE_IDS).size).toBe(42);
+  it('derives all 43 ConsolePageId routes from the navigation authority', () => {
+    expect(CONSOLE_PAGE_IDS).toHaveLength(43);
+    expect(new Set(CONSOLE_PAGE_IDS).size).toBe(43);
   });
 
   it('registers a lazy page component for every route id', () => {

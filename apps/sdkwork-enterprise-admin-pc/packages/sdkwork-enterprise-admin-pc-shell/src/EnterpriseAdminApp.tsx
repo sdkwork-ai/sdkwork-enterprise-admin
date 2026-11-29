@@ -12,6 +12,7 @@ import {
   type ConsoleLocale,
 } from '@sdkwork/enterprise-admin-pc-core';
 import type { EnterpriseAdminAccount } from './account.js';
+import type { ConsoleBrandIdentity } from './brand.js';
 import { EnterpriseAdminShell } from './EnterpriseAdminShell.js';
 import { ConsoleThemeProvider } from './components/ConsoleThemeContext.js';
 import { ConsoleLocaleProvider, useConsoleLocale } from './components/ConsoleLocaleContext.js';
@@ -33,6 +34,7 @@ export interface EnterpriseAdminAppProps {
   readonly uploadPort: DriveUploadPort | null;
   readonly sessionAuthenticated: boolean;
   readonly account: EnterpriseAdminAccount;
+  readonly brand?: ConsoleBrandIdentity;
   readonly consolePort: ConsolePort;
   readonly organizationPort: OrganizationPort;
   /**
@@ -57,7 +59,7 @@ export function EnterpriseAdminApp(props: EnterpriseAdminAppProps) {
   );
 }
 
-function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, consolePort, organizationPort, pageRenderers }: EnterpriseAdminAppProps) {
+function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, brand, consolePort, organizationPort, pageRenderers }: EnterpriseAdminAppProps) {
   const { locale } = useConsoleLocale();
   const [route, setRoute] = useState<ConsoleRoute>(() => parseConsoleRoute(getCurrentConsolePath()));
   const activePage = route.pageId;
@@ -95,6 +97,7 @@ function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, con
       backendApiConfigured={backendApiConfigured}
       sessionAuthenticated={sessionAuthenticated}
       account={account}
+      {...(brand === undefined ? {} : { brand })}
     >
       <Suspense fallback={<PageLoading />}>
         {pageContent}

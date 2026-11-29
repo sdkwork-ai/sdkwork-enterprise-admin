@@ -14,6 +14,7 @@ import { shellZhCn } from './i18n/zh-CN/enterprise/shell/shell.js';
 import { shellEnUs } from './i18n/en-US/enterprise/shell/shell.js';
 import { localizeConsoleModule, localizeConsoleNavigation, localizeResolvedConsoleNavigation } from './navigation.js';
 import type { EnterpriseAdminAccount } from './account.js';
+import { resolveConsoleBrandName, type ConsoleBrandIdentity } from './brand.js';
 
 interface EnterpriseAdminShellProps {
   readonly activePage: ConsolePageId;
@@ -21,6 +22,7 @@ interface EnterpriseAdminShellProps {
   readonly backendApiConfigured: boolean;
   readonly sessionAuthenticated: boolean;
   readonly account: EnterpriseAdminAccount;
+  readonly brand?: ConsoleBrandIdentity;
   readonly children: ReactNode;
 }
 
@@ -30,10 +32,12 @@ export function EnterpriseAdminShell({
   backendApiConfigured,
   sessionAuthenticated,
   account,
+  brand,
   children,
 }: EnterpriseAdminShellProps) {
   const theme = useConsoleThemeContext();
   const { locale, setLocale } = useConsoleLocale();
+  const consoleBrandName = resolveConsoleBrandName(brand, locale);
   const common = locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs;
   const messages = locale === 'zh-CN' ? shellZhCn : shellEnUs;
   const activeModule = useMemo(() => localizeConsoleModule(activePage, locale), [activePage, locale]);
@@ -107,7 +111,7 @@ export function EnterpriseAdminShell({
         </button>
         <div className="ea-header-brand ea-brand">
           <span className="ea-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="26" height="26"><path fill="currentColor" d="M6 7h7v7H6zm13 0h7v7h-7zM6 20h7v6H6zm13 0h7v6h-7z" /></svg></span>
-          <span className="ea-brand-copy"><strong>SDKWork</strong><small>{common.appName}</small></span>
+          <span className="ea-brand-copy"><strong>{consoleBrandName}</strong><small>{common.appName}</small></span>
           <button className="ea-icon-button ea-collapse-button" type="button" aria-label={mobileOpen ? messages.closeNavigation : collapsed ? messages.expandSidebar : messages.collapseSidebar} onClick={toggleSidebar}>
             {mobileOpen ? (
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>

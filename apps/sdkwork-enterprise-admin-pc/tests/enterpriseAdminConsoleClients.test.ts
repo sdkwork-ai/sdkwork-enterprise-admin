@@ -20,7 +20,7 @@ const apiEnvironment = {
   backendApiBaseUrl: null,
 };
 
-const BACKEND_CLIENT_COUNT = 9;
+const BACKEND_CLIENT_COUNT = 12;
 
 describe('enterprise admin real SDK client construction', () => {
   it('constructs and attaches only the Drive client for an app-API-only runtime', async () => {
@@ -39,6 +39,9 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.promptsBackendClient).toBeNull();
     expect(clients.appstoreBackendClient).toBeNull();
     expect(clients.logBackendClient).toBeNull();
+    expect(clients.cloudRouterBackendClient).toBeNull();
+    expect(clients.orderBackendClient).toBeNull();
+    expect(clients.paymentBackendClient).toBeNull();
     expect(runtime.attachSdkClient).toHaveBeenCalledTimes(1);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.driveClient);
   });
@@ -62,6 +65,9 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.promptsBackendClient).not.toBeNull();
     expect(clients.appstoreBackendClient).not.toBeNull();
     expect(clients.logBackendClient).not.toBeNull();
+    expect(clients.cloudRouterBackendClient).not.toBeNull();
+    expect(clients.orderBackendClient).not.toBeNull();
+    expect(clients.paymentBackendClient).not.toBeNull();
     expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.iamBackendClient);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.modelsBackendClient);
@@ -102,6 +108,9 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.promptsBackendClient).toBeNull();
     expect(clients.appstoreBackendClient).toBeNull();
     expect(clients.logBackendClient).toBeNull();
+    expect(clients.cloudRouterBackendClient).toBeNull();
+    expect(clients.orderBackendClient).toBeNull();
+    expect(clients.paymentBackendClient).toBeNull();
     expect(runtime.attachSdkClient).not.toHaveBeenCalled();
   });
 });

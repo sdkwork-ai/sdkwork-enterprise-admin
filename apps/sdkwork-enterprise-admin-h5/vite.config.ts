@@ -80,10 +80,21 @@ export default defineConfig(({ mode, command }) => {
   const env = { ...loadEnv(mode, ENV_DIR, ['SDKWORK_', 'VITE_']), ...process.env };
   const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, env);
   const deploymentApplicationId = (env.VITE_SDKWORK_DEPLOY_APPLICATION_ID ?? env.SDKWORK_DEPLOY_APPLICATION_ID)?.trim();
-  const runtimeApiBaseUrl = readBrowserRuntimeSource(profileId, deploymentProfile, environment);
+  const selectedOemKey = (env.SDKWORK_OEM ?? '').trim();
+  const materializedOemKey = (env.VITE_SDKWORK_OEM ?? '').trim();
+  if (command === 'build' && selectedOemKey && materializedOemKey !== selectedOemKey) {
+    throw new Error(
+      `The app env is materialized for OEM ${materializedOemKey || '<none>'}, but the build selected `
+      + `${selectedOemKey}; re-materialize the client env for the selected OEM.`,
+    );
+  }
+  const sourceApiBaseUrl = readBrowserRuntimeSource(profileId, deploymentProfile, environment);
+  // The generated `.env.<profile>` carries the selected OEM's API origin; the
+  // shared config/browser source is the default-brand fallback only.
+  const materializedApiBaseUrl = (env.VITE_SDKWORK_API_BASE_URL ?? '').trim();
   const apiBaseUrl = command === 'serve'
-    ? env.SDKWORK_DEV_API_BASE_URL_OVERRIDE ?? runtimeApiBaseUrl
-    : runtimeApiBaseUrl;
+    ? env.SDKWORK_DEV_API_BASE_URL_OVERRIDE ?? (materializedApiBaseUrl || sourceApiBaseUrl)
+    : (materializedApiBaseUrl || sourceApiBaseUrl);
   const port = Number(env.SDKWORK_DEV_PORT ?? '4174');
 
   return {
