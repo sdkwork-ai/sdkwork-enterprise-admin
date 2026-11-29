@@ -29,10 +29,15 @@ ownership is ambiguous. The authoritative page map is
 - **Multi-surface.** H5 and mini program overviews project the canonical IAM session; H5 and mini
   program files list real Drive nodes with cursor pagination while keeping the upload flow; Flutter
   overview projects the authenticated session with honest placeholders for fields IAM does not report.
+- **Repository surface cleanup.** With human approval, the application-owned `apis/` authority and the
+  application-owned `sdks/` generated backend SDK tree were removed (no application backend SDK generation
+  remains). The `API_ASSEMBLY_SPEC.md`-mandated inert `crates/sdkwork-api-enterprise-admin-assembly` is
+  retained with `apiMode: none` and zero route crates as the required no-API declaration; it contains no
+  business backend implementation.
 - **Standards and guardrails.** `AGENTS.md` (root and PC) codifies the Page and Feature SDK Integration
   Standard. The repository contract test enforces matrix coverage and scans production source for
   mocks, local business persistence, raw HTTP, and manual auth headers. Route-coverage, renderer
-  injection, i18n parity, and production-boundary tests were added.
+  injection, i18n parity, production-boundary, and settings-page tests were added.
 
 ## 3. Evidence
 
@@ -46,6 +51,7 @@ ownership is ambiguous. The authoritative page map is
 | Composition/import boundaries | `node ../sdkwork-specs/tools/verify-repo.mjs --root .` | pass |
 | Frontend composition | `node ../sdkwork-specs/tools/check-frontend-composition.mjs --root .` | pass |
 | Documentation standard | `node ../sdkwork-specs/tools/check-repository-docs-standard.mjs --root .` | pass |
+| Empty API assembly | `pnpm api:assembly:validate` | pass (`apiMode: none`, 0 route crates) |
 | Flutter | `flutter analyze`, `flutter test` | no issues; 101 tests pass |
 
 ## 4. Decisions Recorded
