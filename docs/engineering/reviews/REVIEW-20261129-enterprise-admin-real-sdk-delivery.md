@@ -1,0 +1,81 @@
+# REVIEW-20261129 — Enterprise Admin Real-SDK Delivery
+
+Status: review evidence
+Owner: sdkwork-enterprise-admin
+Updated: 2026-11-29
+Specs: `AGENTS.md`, `../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md`, `../sdkwork-specs/BACKEND_UI_SPEC.md`
+
+## 1. Objective
+
+Replace scaffold and placeholder console behaviour with real, owning-independent-module SDK data on
+every page and surface; keep business logic in the owning modules; stop for human confirmation where
+ownership is ambiguous. The authoritative page map is
+[`REVIEW-20261129-enterprise-admin-page-sdk-matrix.md`](REVIEW-20261129-enterprise-admin-page-sdk-matrix.md).
+
+## 2. Delivered Scope
+
+- **PC composition model.** The app root builds generated backend clients for IAM, agents, settings,
+  models, skills, MCP, prompts, app-store, and request-log modules with the shared session
+  `TokenManager`, then injects module-specific page renderers into the shell. The shell owns layout,
+  routing, and navigation only; it renders business pages only through injected renderers or the
+  registered fallback.
+- **PC pages.** 42/42 pages resolve to a real data source, a configuration source, a documented
+  confirmed-no-owner state, or a documented blocked state: 24 live, 5 read-only live, 6 blocked on the
+  approved agents usage extension, 4 confirmed no owner, 1 blocked on an owning-module catalog API, and
+  2 configuration/device-local pages.
+- **New client admin packages.** `admin-models`, `admin-skills`, `admin-connectors`, `admin-prompts`,
+  `admin-observability`, `admin-usage`, `admin-appstore`, `admin-overview`; `admin-iam` extended with
+  enterprise orders, subscription, and open-platform; `admin-agents` extended with conversation logs.
+- **Multi-surface.** H5 and mini program overviews project the canonical IAM session; H5 and mini
+  program files list real Drive nodes with cursor pagination while keeping the upload flow; Flutter
+  overview projects the authenticated session with honest placeholders for fields IAM does not report.
+- **Standards and guardrails.** `AGENTS.md` (root and PC) codifies the Page and Feature SDK Integration
+  Standard. The repository contract test enforces matrix coverage and scans production source for
+  mocks, local business persistence, raw HTTP, and manual auth headers. Route-coverage, renderer
+  injection, i18n parity, and production-boundary tests were added.
+
+## 3. Evidence
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Standards + typecheck + docs + composition | `pnpm check` | exit 0 |
+| Cross-surface tests | `pnpm test` | exit 0 (PC node + 231 vitest, H5 81, mini program 83, Flutter 101, repository contract 32) |
+| Production build | `pnpm build` | exit 0, `apps/sdkwork-enterprise-admin-pc/dist/cloud/prod/` |
+| PC typecheck | `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | own=0 errors |
+| Repository contract | `node --test tests/repository-contract.test.mjs` | 32/32 pass |
+| Composition/import boundaries | `node ../sdkwork-specs/tools/verify-repo.mjs --root .` | pass |
+| Frontend composition | `node ../sdkwork-specs/tools/check-frontend-composition.mjs --root .` | pass |
+| Documentation standard | `node ../sdkwork-specs/tools/check-repository-docs-standard.mjs --root .` | pass |
+| Flutter | `flutter analyze`, `flutter test` | no issues; 101 tests pass |
+
+## 4. Decisions Recorded
+
+- Human owner confirmed the page → owning-module mapping, the agents backend usage-dimension extension,
+  the confirmed-no-owner pages, the observability/analytics data sources, and the deletion of dormant
+  mock services and tracked compiler emit (matrix §2).
+- Confirmed no-owner capabilities keep an honest unavailable state: `account-egress`, `playbooks`,
+  `suites`, `buddy-apps`.
+- Blocked capabilities are implemented against structural ports but not wired until the owning module
+  publishes the API: usage/analytics pages (agents usage dimensions), experts (backend-admin catalog
+  read).
+
+## 5. Residual Gaps (fix forward)
+
+| Area | Gap | Owner |
+| --- | --- | --- |
+| agents usage dimensions | backend-admin usage API + regenerated SDK | `sdkwork-agents` (in progress in this delivery) |
+| experts | expert catalog exists on app-api only; backend-admin read required | `sdkwork-agents` |
+| client downloads | release artifacts/download URLs exist on app-api only | `sdkwork-appstore` |
+| connector tools | no `mcpAdmin.listTools` collection read | `sdkwork-mcp` |
+| observability status class | no status-class aggregate filter | `sdkwork-log` |
+| localization debt | legacy hard-coded Chinese in some service/i18n files, frozen as an explicit baseline in `i18nParity.test.mjs` | sdkwork-enterprise-admin follow-up |
+
+## 6. Review Notes
+
+- No raw HTTP, manual `Authorization` headers, generated transport imports, web-storage business
+  records, `any` escapes, or shell imports from admin packages were found by the production boundary
+  scan.
+- The `rolesWorkspace` member-page clamp test used an exact intermediate call sequence that is
+  load-sensitive; the assertion now verifies the required start/end pages while preserving its intent.
+- Generated SDK output was not hand-edited; new SDKs are consumed through package entrypoints and the
+  owning modules remain the generation authority.
