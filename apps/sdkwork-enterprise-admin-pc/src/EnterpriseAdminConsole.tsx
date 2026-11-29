@@ -1,27 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { lazy, useEffect, useState, useSyncExternalStore } from 'react';
 import { EnterpriseAdminApp, useConsoleLocale, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
-import { AgentsPage } from '@sdkwork/enterprise-admin-pc-admin-agents/agents';
-import { AgentEditorPage } from '@sdkwork/enterprise-admin-pc-admin-agents/editor';
-import { ConversationLogsPage } from '@sdkwork/enterprise-admin-pc-admin-agents/conversation-logs';
-import { AdminClientDownloadsPage } from '@sdkwork/enterprise-admin-pc-admin-appstore/page';
-import { AdminConnectorsPage } from '@sdkwork/enterprise-admin-pc-admin-connectors/page';
-import { AdminExpertsPage } from '@sdkwork/enterprise-admin-pc-admin-experts/page';
-import { OpenPlatformPage } from '@sdkwork/enterprise-admin-pc-admin-iam/open-platform';
-import { OrdersPage } from '@sdkwork/enterprise-admin-pc-admin-iam/orders';
-import { SubscriptionPage } from '@sdkwork/enterprise-admin-pc-admin-iam/subscription';
-import { RolesPage } from '@sdkwork/enterprise-admin-pc-admin-iam/roles';
-import { SeatsPage } from '@sdkwork/enterprise-admin-pc-admin-iam/seats';
-import { AdminModelsPage } from '@sdkwork/enterprise-admin-pc-admin-models/page';
-import { AdminObservabilityPage } from '@sdkwork/enterprise-admin-pc-admin-observability/page';
-import { AdminOverviewPage } from '@sdkwork/enterprise-admin-pc-admin-overview/page';
-import { AdminInstructionsPage } from '@sdkwork/enterprise-admin-pc-admin-prompts/page';
-import { AdminSkillsPage } from '@sdkwork/enterprise-admin-pc-admin-skills/page';
-import { AdminAnalyticsPage } from '@sdkwork/enterprise-admin-pc-admin-usage/analytics';
-import { AdminAnalyticsDetailsPage } from '@sdkwork/enterprise-admin-pc-admin-usage/analytics-details';
-import { AdminApplicationUsagePage } from '@sdkwork/enterprise-admin-pc-admin-usage/application';
-import { AdminOrganizationUsagePage } from '@sdkwork/enterprise-admin-pc-admin-usage/organization';
-import { AdminUsagePage } from '@sdkwork/enterprise-admin-pc-admin-usage/page';
-import { AdminUsageDetailsPage } from '@sdkwork/enterprise-admin-pc-admin-usage/usage-details';
 import { getSessionSnapshot, subscribeSession } from '@sdkwork/enterprise-admin-pc-core/session';
 import {
   createEnterpriseAdminConsoleComposition,
@@ -33,6 +11,31 @@ import type { EnterpriseAdminAuthComposition } from './composition/enterpriseAdm
 import { AuthStatus } from './auth/EnterpriseAdminAuthRoot';
 import { authEnUs } from './i18n/en-US/enterprise/app/auth';
 import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
+
+// Admin pages and their owning-module SDK graphs are code-split per route so the
+// console shell does not statically pull every module SDK into the first load.
+const AgentsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/agents').then((module) => ({ default: module.AgentsPage })));
+const AgentEditorPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/editor').then((module) => ({ default: module.AgentEditorPage })));
+const ConversationLogsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/conversation-logs').then((module) => ({ default: module.ConversationLogsPage })));
+const AdminClientDownloadsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-appstore/page').then((module) => ({ default: module.AdminClientDownloadsPage })));
+const AdminConnectorsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-connectors/page').then((module) => ({ default: module.AdminConnectorsPage })));
+const AdminExpertsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-experts/page').then((module) => ({ default: module.AdminExpertsPage })));
+const OpenPlatformPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/open-platform').then((module) => ({ default: module.OpenPlatformPage })));
+const OrdersPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/orders').then((module) => ({ default: module.OrdersPage })));
+const SubscriptionPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/subscription').then((module) => ({ default: module.SubscriptionPage })));
+const RolesPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/roles').then((module) => ({ default: module.RolesPage })));
+const SeatsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/seats').then((module) => ({ default: module.SeatsPage })));
+const AdminModelsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-models/page').then((module) => ({ default: module.AdminModelsPage })));
+const AdminObservabilityPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-observability/page').then((module) => ({ default: module.AdminObservabilityPage })));
+const AdminOverviewPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-overview/page').then((module) => ({ default: module.AdminOverviewPage })));
+const AdminInstructionsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-prompts/page').then((module) => ({ default: module.AdminInstructionsPage })));
+const AdminSkillsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-skills/page').then((module) => ({ default: module.AdminSkillsPage })));
+const AdminAnalyticsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/analytics').then((module) => ({ default: module.AdminAnalyticsPage })));
+const AdminAnalyticsDetailsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/analytics-details').then((module) => ({ default: module.AdminAnalyticsDetailsPage })));
+const AdminApplicationUsagePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/application').then((module) => ({ default: module.AdminApplicationUsagePage })));
+const AdminOrganizationUsagePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/organization').then((module) => ({ default: module.AdminOrganizationUsagePage })));
+const AdminUsagePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/page').then((module) => ({ default: module.AdminUsagePage })));
+const AdminUsageDetailsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/usage-details').then((module) => ({ default: module.AdminUsageDetailsPage })));
 
 export default function EnterpriseAdminConsole({
   account,

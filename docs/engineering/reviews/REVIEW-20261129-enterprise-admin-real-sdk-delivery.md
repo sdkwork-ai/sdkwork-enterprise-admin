@@ -76,6 +76,10 @@ ownership is ambiguous. The authoritative page map is
   directory; unmatched rows stay in one honest `unattributed` bucket.
 - Hard-coded Chinese diagnostics were removed from non-i18n production sources: the strict i18n gate
   now reports zero offenders with an empty allowlist.
+- Admin page renderers are lazy-loaded per route, so the console shell no longer statically pulls every
+  owning-module SDK graph into the first load (main console chunk dropped from ~561 kB to ~168 kB with no
+  >500 kB build warning). The repository ships the same AGPL-3.0-or-later LICENSE as the sibling SDKWork
+  modules.
 
 ## 5. Residual Gaps (fix forward)
 
@@ -84,6 +88,8 @@ ownership is ambiguous. The authoritative page map is
 | Multi-department usage attribution | a member assigned to several departments is counted in each department by design; exclusive totals need an explicit product attribution rule | product decision / sdkwork-enterprise-admin |
 | Live integration run | no live backend/database end-to-end run in this environment; verification is generated-contract + typed SDK + fake-client tests plus owning-module Rust suites | platform CI |
 | Duration p95 cost | the server-side p95 aggregate sorts the filtered duration set (no duration index) and may be heavier on very large request-log tables | sdkwork-log tuning |
+| Release declaration | `agent.app.config.json` still carries scaffold `metadata.status`/`DRAFT` publish state and a scaffold-generated icon; version, publish status, and brand media are product/release decisions | product + release review |
+| CI workflows | no `.github/workflows` or `agent.workflow.json` in this repository; adding them needs the org reusable-workflow ref, dependency refs, and secrets | platform CI owner |
 
 
 ## 6. Review Notes
