@@ -249,17 +249,40 @@ boundary.
 
 What still blocks a commercial release claim:
 
-1. **Database-gated suites have not run.** Payment, IAM and Order PostgreSQL tests compile but skip
-   without `SDKWORK_DATABASE_TEST_POSTGRES_URL` / `SDKWORK_DATABASE_URL`. They must run against a
-   disposable database, including the new reconciliation, lifecycle-event and double-capture tests.
-2. **Money is still major-unit decimal.** `NUMERIC(18,2)` columns with heuristic read conversion
+1. **Money is still major-unit decimal.** `NUMERIC(18,2)` columns with heuristic read conversion
    remain; the standard expects integer minor units with integrality and non-negativity checks.
-3. **Order still reads foreign tables directly** (membership plans, merchandise SKU/SPU, payment
+2. **Order still reads foreign tables directly** (membership plans, merchandise SKU/SPU, payment
    intent/attempt/refund) and subscription/seat refunds still cannot execute through the order
    refund workflow.
-4. **Console has no catalog-admin pages** for recharge packages, points packages, redemption codes,
+3. **Console has no catalog-admin pages** for recharge packages, points packages, redemption codes,
    subscription plans or coupons; those are owning-module capabilities, not wiring gaps.
-5. **CloudRouter request-log contract** still omits `attribution`/`requestId`/`pointsPerUnit` from
+4. **CloudRouter request-log contract** still omits `attribution`/`requestId`/`pointsPerUnit` from
    the OpenAPI/TypeScript schema that the server already returns.
 
-Items 1 and 2 are hard release gates; 3–5 are recorded, owned follow-ups.
+Item 1 is a hard release gate; 2–4 are recorded, owned follow-ups. The database-gated suites that
+were previously compile-only now run green against an isolated PostgreSQL (see §8).
+
+## 8. Live PostgreSQL regression
+
+An isolated PostgreSQL 19 cluster was initialised per repository and the previously skipped suites
+were executed. They exposed six production defects that static tests could not see, all fixed:
+
+| Area | Defect | Commit |
+| --- | --- | --- |
+| payment | `FOR UPDATE` on the nullable side of the refund `LEFT JOIN` made every refund submission transition raise a storage error | `d32418b` |
+| payment | The reconciliation claim referenced a fifth bind parameter that does not exist, so every execute failed | `d32418b` |
+| order | `jsonb_populate_record` writes NULL for absent keys, overriding defaults, so membership and app-template order creation violated `fulfillment_credit_attempt NOT NULL` and failed for every order | `fc82d81` |
+| order | Membership replay read persisted minor units through the catalog-price helper, returning amounts 100× too large | `fc82d81` |
+| order | Owner order list/detail projected `discount_amount` (NUMERIC) without a TEXT cast, so sqlx decoded it as `""` and every real order read failed | `5ff5650` |
+| order | Sandbox refund compensation emitted no currency, so every synthetic refund event was dead-lettered and the refund stayed `processing` | `0f9df5f` |
+
+Final live-database results:
+
+| Command | Result |
+| --- | --- |
+| `sdkwork-order`: `cargo test --workspace` with `SDKWORK_DATABASE_TEST_POSTGRES_URL` | pass (exit 0) |
+| `sdkwork-payment`: `cargo test -p sdkwork-payment-repository-sqlx` with the URL | pass — 119 unit + all gated suites |
+| `sdkwork-iam`: four seat suites with `SDKWORK_DATABASE_URL` and `--ignored` | pass — 13 tests |
+
+The suites must still be re-run in CI against a disposable database; the local run proves the code
+paths, not the CI wiring.
