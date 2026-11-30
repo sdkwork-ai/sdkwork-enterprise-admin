@@ -64,14 +64,16 @@ Service-enforced invariants:
 | `d86c40b9` | `activeSeatCount` only populated by the enterprise list | Shared `ORDER_COLUMNS` computes it for publisher list/retrieve and enterprise retrieve |
 | `b2a876f8` | `enterpriseSeats.create` 201 typed as an order in OpenAPI/SDK | New `IamEnterpriseOrderSeatResponse`; TypeScript SDK regenerated |
 | `b2a876f8` | `enterpriseSeats.list` declared `q` twice | Single documented parameter |
+| `78b27abd` | Hand-releasing a `department_login` seat succeeded but reconciliation re-granted it on the next sign-in; a policy department rename was not persisted; a page past the last seat reported zero total; the legacy permission seed omitted `iam.enterprise_seats.export` | Policy seats now refuse manual release (route to policy or blocklist), rename persists, total is exact, seed is complete |
+| `776bb873` | The expiry sweep processed at most 100 orders per request and never reaped unconfirmed publisher terminations | Sweep drains in bounded batches; `pending_termination` older than 30 days terminates as `termination_timeout` with seats released and a system event |
+| `cd9df88f` | The design doc still described only 0054 and a nine-value event vocabulary | Doc now matches 0054/0055/0056/0058, allocation methods, policies, blocklist, resize, export and the seventeen event types |
 
 ### 2.2 Seat defects still open (owner: sdkwork-iam)
 
 | Severity | Gap | Why it matters |
 | --- | --- | --- |
-| high | No periodic expiry worker; `expire_due_enterprise_orders` runs only on three list paths and token issuance, each capped at 100 rows | Under low traffic an expired order keeps its live-order slot, ledger state and seats until someone visits a page |
-| high | `pending_termination` denies access before the grantee confirms, is never reaped, and permanently occupies the unique live-order index | A publisher-initiated termination can strand the enterprise |
-| medium | Releasing a `department_login` seat succeeds but the seat returns on next sign-in | Operator action is not durable; route through the blocklist or a sticky release |
+| high | No deployment scheduler invokes the lifecycle sweep; it now drains fully but still only runs when the enterprise has traffic | Low-traffic enterprises can see ledger delay; a scheduler should call `sweep_enterprise_orders` periodically |
+| medium | `pending_termination` denies access before the grantee confirms (documented product decision) | The 30-day reaper now prevents a stranded live-order slot, but the cut-off-before-confirmation semantic should be confirmed by the product owner |
 | medium | Capacity increase does not reconcile policies | Auto/login seats wait for the next directory event |
 | medium | No concurrency test for quota exhaustion, blacklist-vs-assign or terminate-vs-assign | The cap depends on row locking that is only reasoned about |
 | medium | 13 PostgreSQL seat tests are `#[ignore]` and self-skip without `SDKWORK_DATABASE_URL`, reporting green | False confidence in CI |
@@ -187,20 +189,23 @@ Known console-boundary gaps (not defects):
 | sdkwork-payment `e6bb9ac` | Refund status mapping tried providers in a fixed order instead of using the notifying provider | mapping is now selected by `provider_code` |
 | sdkwork-payment `4940e92` | The legacy `alipay` product was declared by the adapter but unreachable from the admin test surface (red test on main) | added; backend-api suite now 47/47 |
 
-### 5.3 Commercial blockers still open
+### 5.3 Commercial blockers and residual gaps
 
-| Severity | Owner | Gap |
-| --- | --- | --- |
-| blocker | payment + order | Buyer-initiated refunds (`POST /app/v3/api/refunds`) have no permission or approval gate and submit a real PSP refund up to the captured amount |
-| blocker | payment | Reconciliation is a write-only stub: runs are created `queued` with zero counters, no executor compares against a PSP or settlement file, and no mismatch is recorded |
-| blocker | payment | Payment state transitions are not auditable: only refund events exist; intent/attempt transitions and admin refund/reconciliation commands write no audit row |
-| high | payment | No per-order double-capture guard: two attempts on one order can both reach `succeeded` and both notify the order side |
+| Severity | Owner | Gap | State |
+| --- | --- | --- | --- |
+| blocker | payment + order | Buyer-initiated refunds (`POST /app/v3/api/refunds`) had no permission or approval gate and submitted a real PSP refund up to the captured amount | **closed** `60420fc` — the operation and route are removed; buyers use the order refund-request flow and owner-scoped refund reads remain |
+| blocker | payment | Reconciliation was a write-only stub: runs were created `queued` with zero counters and nothing compared provider state | **closed** `932ab7e`/`92f8ded`/`b77a4f7` — bounded executor, mismatch store, execute command, run detail and same-transaction audit |
+| blocker | payment | Payment state transitions are not auditable: only refund events exist; intent/attempt transitions and admin refund commands write no audit row | **closed** `b2c4d86`/`d0dfc6b`/`6f059ab`/`911fa15` — append-only `commerce_payment_event`, same-transaction writes at every intent/attempt/refund transition, admin refund create/retry audit, `intents.events.list` |
+| high | payment | No per-order double-capture guard: two attempts on one order can both reach `succeeded` and both notify the order side | **closed** `d0dfc6b` — a second succeeded attempt with a different `out_trade_no` is rejected, the webhook is marked dead, a bounded `attempt_failed` event records the rejection, and the order is not notified twice |
+| medium | payment | Local cancel/close commands changed status without a lifecycle event | **closed** `f6fc1e2` — cancel/close paths write `attempt_canceled` inside the transition transaction and write nothing on a no-op replay |
+| medium | payment | Migration 0014 was not folded into the baseline although fresh installs build from it | **closed** `65496a4` — reconciliation mismatch table and run lifecycle columns are folded; the contract materializer reports them |
 | high | payment | Money is `NUMERIC(18,2)` major-unit decimals with no integrality/non-negative CHECK and a heuristic read conversion; the standard expects integer minor units |
 | high | order | Order repository reads five other modules' tables directly (membership plan/package, merchandise SKU/SPU, payment intent/attempt, refund), coupling pricing and settlement to foreign schemas |
 | high | order | Subscription/seat refunds cannot be executed through the order refund workflow; only a PSP webhook can compensate membership |
-| medium | order | Manual payment confirmation injects a no-op promotion port, so a reconciled payment never settles its coupon reservation |
-| medium | order | Recharge/account-value creation replays on the idempotency key alone with no request fingerprint, so a reused key with a different amount returns the old order |
-| medium | order | Order audit trail records lifecycle events but not paid/fulfilled/refunded/coupon-settled transitions |
+| medium | order | Manual payment confirmation injected a no-op promotion port, so a reconciled payment never settled its coupon reservation | **closed** `115a0c5` |
+| medium | order | Recharge/account-value creation replays on the idempotency key alone with no request fingerprint, so a reused key with a different amount returns the old order | **closed** `97cc8d6` — business-field fingerprints persisted on the order and compared on replay; legacy NULL rows still replay |
+| medium | order | Order audit trail records lifecycle events but not paid/fulfilled/refunded/coupon-settled transitions | **closed** `97cc8d6`/`e2e0f0a` — `paid`, `payment_succeeded`, `fulfilled`, `refund_succeeded`, `coupon_settled` written inside the settling transaction |
+| medium | order | Concurrent duplicate after-sales requests could create duplicate cases (non-unique idempotency index) | **closed** `2f4a2e2` — unique partial index folded into the baseline; a unique violation returns the existing row |
 | medium | order | Order header has no amount/currency invariant; totals live only in a breakdown table with no unique `(order, allocation_type)` |
 
 ## 6. Verification evidence
@@ -211,15 +216,21 @@ Known console-boundary gaps (not defects):
 | `sdkwork-iam`: `cargo test -p sdkwork-iam-web-adapter --lib` | pass — 375 passed, 4 ignored |
 | `sdkwork-iam`: `cargo test -p sdkwork-routes-iam-backend-api --test iam_backend_route_standard` | pass — 18 passed |
 | `sdkwork-iam`: `node sdks/sdkwork-iam-backend-sdk/bin/generate-sdk.mjs` + `publish-core ... --action check` | pass |
-| `sdkwork-payment`: `cargo test -p sdkwork-payment-repository-sqlx --lib` | pass — 110 passed |
+| `sdkwork-payment`: `cargo test -p sdkwork-payment-repository-sqlx --lib` | pass — 119 passed |
 | `sdkwork-payment`: `cargo test -p sdkwork-payment-providers --lib` | pass — 110 passed |
-| `sdkwork-payment`: `cargo test -p sdkwork-routes-payment-backend-api --lib` | pass — 47 passed |
-| `sdkwork-payment`: `node tools/payment_sdk_generate.mjs --check` | pass — 64 operations |
+| `sdkwork-payment`: `cargo test -p sdkwork-payment-service --lib` | pass — 12 passed |
+| `sdkwork-payment`: `cargo test -p sdkwork-routes-payment-backend-api --lib` | pass — 48 passed |
+| `sdkwork-payment`: `cargo test -p sdkwork-routes-payment-app-api --lib` | pass — 25 passed (buyer creation removed) |
+| `sdkwork-payment`: `node tools/payment_sdk_generate.mjs --check` | pass — 67 operations |
+| `sdkwork-payment`: `node tools/payment_app_sdk_generate.mjs --check` | pass — 17 operations |
+| `sdkwork-payment`: `check-api-operation-patterns`, `check-api-response-envelope`, `check-database-framework-standard` | pass |
 | `sdkwork-enterprise-admin`: `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | pass — own=0 |
 | `sdkwork-enterprise-admin`: targeted vitest (`admin-cloudrouter`, `admin-commerce`, `seatsPage.ui`) | pass — 20 tests |
 | `sdkwork-enterprise-admin`: `node --test tests/repository-contract.test.mjs` | pass — 38 tests |
 | `sdkwork-cloudrouter`: `cargo test -p sdkwork-cloudrouter-router-service --lib openai_usage` | pass — 15 passed (includes the new snapshot test) |
 | `sdkwork-order`: `cargo test -p sdkwork-routes-order-backend-api` | pass — 15 lib + 4 openapi + 3 confirmation |
+| `sdkwork-order`: `cargo test -p sdkwork-order-repository-sqlx --lib -- --skip membership_order_postgres_tests` | pass — 82 passed (2 DB-gated tests excluded) |
+| `sdkwork-order`: `cargo test -p sdkwork-order-service --lib` | pass — 101 passed |
 | `sdkwork-order`: `node tests/static/openapi-contract.test.mjs` | pass — 9 tests, including the baseline required-table gate |
 
 Database-gated suites in Payment and IAM were compile-verified but not executed because
@@ -229,8 +240,26 @@ They MUST be executed against a disposable database before a commercial release 
 ## 7. Remaining commercial readiness statement
 
 The seat model, its admin surface and the CloudRouter attribution chain are structurally complete
-and now pass their owning repositories' static gates. The commerce chain is functionally complete
-for recharge, points and seat-based subscription purchase, but is **not yet commercially
-deliverable** because of the three blockers in §5.3: ungated buyer refunds, a reconciliation
-subsystem that does not reconcile, and missing payment-transition audit. Those are money-safety
-controls, not cosmetic gaps, and they must be closed before launch.
+and pass their owning repositories' static gates. The three money-safety blockers identified in
+the first round are closed: buyer-initiated refunds are removed, reconciliation is a bounded
+executor with a mismatch store and operator-visible detail, and every payment transition writes an
+auditable event. Recharge, points and seat-based subscription purchase now also carry request
+fingerprints and settlement audit events, and after-sales requests have a unique idempotency
+boundary.
+
+What still blocks a commercial release claim:
+
+1. **Database-gated suites have not run.** Payment, IAM and Order PostgreSQL tests compile but skip
+   without `SDKWORK_DATABASE_TEST_POSTGRES_URL` / `SDKWORK_DATABASE_URL`. They must run against a
+   disposable database, including the new reconciliation, lifecycle-event and double-capture tests.
+2. **Money is still major-unit decimal.** `NUMERIC(18,2)` columns with heuristic read conversion
+   remain; the standard expects integer minor units with integrality and non-negativity checks.
+3. **Order still reads foreign tables directly** (membership plans, merchandise SKU/SPU, payment
+   intent/attempt/refund) and subscription/seat refunds still cannot execute through the order
+   refund workflow.
+4. **Console has no catalog-admin pages** for recharge packages, points packages, redemption codes,
+   subscription plans or coupons; those are owning-module capabilities, not wiring gaps.
+5. **CloudRouter request-log contract** still omits `attribution`/`requestId`/`pointsPerUnit` from
+   the OpenAPI/TypeScript schema that the server already returns.
+
+Items 1 and 2 are hard release gates; 3–5 are recorded, owned follow-ups.
