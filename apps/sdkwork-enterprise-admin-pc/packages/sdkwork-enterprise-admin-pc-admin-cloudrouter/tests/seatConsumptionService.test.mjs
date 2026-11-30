@@ -24,17 +24,17 @@ const summary = {
 
 test('seat summary calls the owning SDK with exact filters and preserves decimals', async () => {
   const calls = [];
-  const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: async (params) => {
+  const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: { retrieve: async (params) => {
     calls.push(params);
     return summary;
-  } } });
+  } } } });
   assert.deepEqual(await service.fetchSeatSummary({ seatId: 'seat-1', enterpriseOrderId: 'order-1', user: 'ada@example.com' }), summary);
   assert.deepEqual(calls, [{ seatId: 'seat-1', enterpriseOrderId: 'order-1', user: 'ada@example.com' }]);
 });
 
 test('seat summary rejects invalid identifiers before accessing the SDK', async () => {
   let called = false;
-  const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: async () => { called = true; return summary; } } });
+  const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: { retrieve: async () => { called = true; return summary; } } } });
   await assert.rejects(service.fetchSeatSummary({ seatId: 'bad seat' }), (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'VALIDATION_FAILED');
   await assert.rejects(service.fetchSeatSummary({ seatId: '' }), EnterpriseAdminSeatConsumptionError);
   assert.equal(called, false);
@@ -51,6 +51,6 @@ test('seat summary rejects inconsistent totals and malformed costs', () => {
 });
 
 test('seat summary maps SDK transport failures without exposing them as valid data', async () => {
-  const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: async () => { throw new Error('network'); } } });
+  const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: { retrieve: async () => { throw new Error('network'); } } } });
   await assert.rejects(service.fetchSeatSummary({ seatId: 'seat-1' }), (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'REQUEST_FAILED');
 });

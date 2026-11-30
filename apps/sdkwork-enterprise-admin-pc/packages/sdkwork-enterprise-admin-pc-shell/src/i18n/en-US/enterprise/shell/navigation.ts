@@ -51,6 +51,7 @@ export const shellNavigationEnUs = {
       'client-security': ['Client security', 'Manage endpoints, watermarks and data protection', 'watermark endpoint DLP'],
     } },
     settings: { label: 'Enterprise settings', items: {
+      workspace: ['Personal workspace', 'Personalize favorites, recent pages and display density', 'personal favorite recent workspace'],
       'company-info': ['Company information', 'Maintain company profile and identity information', 'company authentication'],
       appearance: ['Theme & appearance', 'Configure color mode, theme color and page background', 'theme color background'],
       proxy: ['Proxy settings', 'Configure proxies for external service access', 'proxy Proxy'],

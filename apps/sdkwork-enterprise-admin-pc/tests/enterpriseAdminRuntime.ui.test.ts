@@ -13,6 +13,7 @@ describe('enterprise admin runtime availability', () => {
     const composition = createEnterpriseAdminConsoleComposition({
       driveClient: null,
       settingsClient: null,
+      settingsAppClient: null,
       iamBackendClient: null,
       messagingClient: null,
       agentsBackendClient: null,

@@ -56,10 +56,11 @@ describe('ownerless pages', () => {
         <ConsoleThemeProvider>
           <EnterpriseAdminShell
             activePage="overview"
+            density="comfortable"
             onNavigate={vi.fn()}
             backendApiConfigured={false}
             sessionAuthenticated={false}
-            account={{ status: 'ready', error: false, isSigningOut: false, organization: null, user: null, retry: vi.fn(), signOut: vi.fn().mockResolvedValue(undefined) }}
+            account={{ status: 'ready', error: false, isSigningOut: false, authorization: { revision: 'test', permissionScopes: ['*'] }, organization: null, user: null, retry: vi.fn(), signOut: vi.fn().mockResolvedValue(undefined) }}
           >
             <div>Console content</div>
           </EnterpriseAdminShell>

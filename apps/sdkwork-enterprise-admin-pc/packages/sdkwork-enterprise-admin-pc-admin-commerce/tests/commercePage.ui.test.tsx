@@ -12,16 +12,16 @@ const summary: OrderSummary = {
   totalAmount: '1000', currencyCode: 'USD', quantity: '1', scene: 'recharge', createdAt: '2026-11-30T00:00:00Z', tags: [],
 };
 const detail: OrderDetail = {
-  ...summary, items: [{ id: 'item-1', productName: 'Points', quantity: '1', unitPrice: '1000', totalAmount: '1000' }],
+  ...summary, refundStatus: 'refunded', items: [{ id: 'item-1', productName: 'Points', quantity: '1', unitPrice: '1000', totalAmount: '1000' }],
 };
 const event: OrderEvent = {
   id: 'event-1', eventType: 'paid', toStatus: 'paid', actorType: 'system', createdAt: '2026-11-30T00:00:00Z',
 };
 
-function service(): EnterpriseAdminCommerceService {
+function service(orderDetail: OrderDetail = detail): EnterpriseAdminCommerceService {
   return {
     listOrders: vi.fn(async (): Promise<CommercePageData<OrderSummary>> => ({ items: [summary], total: 1, page: 1, pageSize: 20 })),
-    retrieveOrder: vi.fn(async (): Promise<OrderDetail> => detail),
+    retrieveOrder: vi.fn(async (): Promise<OrderDetail> => orderDetail),
     listOrderEvents: vi.fn(async (): Promise<CommercePageData<OrderEvent>> => ({ items: [event], total: 1, page: 1, pageSize: 50 })),
     listPaymentAttempts: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
     listRefunds: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
@@ -35,6 +35,20 @@ describe('CommercePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Order detail' }));
     expect(await screen.findByText('Points × 1 — USD 10.00')).toBeTruthy();
     expect(await screen.findByText(/paid · — → paid/)).toBeTruthy();
+  });
+
+  it('separates completed refunds from order-side reconciliation gaps', async () => {
+    const completed = render(<CommercePage service={service()} locale="en-US" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Order detail' }));
+    expect(await screen.findByText('Refunded')).toBeTruthy();
+    expect(screen.queryByText(/does not mean the order refund succeeded/u)).toBeNull();
+    completed.unmount();
+
+    render(<CommercePage service={service({ ...detail, refundStatus: 'reconciliation_required' })} locale="zh-CN" />);
+    fireEvent.click(await screen.findByRole('button', { name: '订单详情' }));
+    const region = await screen.findByRole('region', { name: '订单详情' });
+    expect(within(region).getByText('需要对账')).toBeTruthy();
+    expect(within(region).getByRole('alert').textContent).toContain('此状态不能视为订单退款成功');
   });
 
   it('renders loading, empty and error/retry states', async () => {

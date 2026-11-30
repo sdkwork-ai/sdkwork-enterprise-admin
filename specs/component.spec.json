@@ -92,6 +92,14 @@
     "sdkClients": [],
     "sdkDependencies": [
       {
+        "workspace": "sdkwork-settings-app-sdk",
+        "permissionModuleId": "enterprise-settings",
+        "surface": "app-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/settings-app-sdk",
+        "architecture": "pc"
+      },
+      {
         "workspace": "sdkwork-settings-backend-sdk",
         "permissionModuleId": "enterprise-settings",
         "surface": "backend-api",
@@ -241,6 +249,25 @@
     },
     "dependencyApiExports": [],
     "dependencyApiSurfaces": [
+      {
+        "dependencyWorkspace": "sdkwork-settings-app-sdk",
+        "sdkFamily": "sdkwork-settings-app-sdk",
+        "apiAuthority": "sdkwork-settings-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/settings-app-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts",
+          "apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminRuntime.ts",
+          "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-console-personalization/src/services/enterpriseAdminPersonalizationService.ts"
+        ]
+      },
       {
         "dependencyWorkspace": "sdkwork-settings-backend-sdk",
         "sdkFamily": "sdkwork-settings-backend-sdk",

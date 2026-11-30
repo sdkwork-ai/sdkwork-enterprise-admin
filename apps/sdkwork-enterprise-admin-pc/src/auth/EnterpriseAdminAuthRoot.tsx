@@ -267,7 +267,12 @@ function AuthenticatedConsole({
     void controller.signOut().catch(() => undefined);
   }, [controller]);
   const avatarUrl = state.user ? resolveAvatarUrl(state.user.avatar) : undefined;
+  const permissionScopes = [...new Set(sessionContext?.permissionScope ?? [])].sort();
   const account: EnterpriseAdminAccount = {
+    authorization: {
+      revision: `${sessionId ?? ''}:${expiresAt ?? ''}:${organizationId ?? ''}:${permissionScopes.join(',')}`,
+      permissionScopes,
+    },
     error: profileStatus === 'error',
     isSigningOut: state.isBusy,
     retry,

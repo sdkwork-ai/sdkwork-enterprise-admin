@@ -1,26 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  type ConsoleNavigationGroup,
   type ConsolePageId,
 } from '@sdkwork/enterprise-admin-pc-core';
 import { ConsoleIcon } from './ConsoleIcon.js';
 import { shellCommonZhCn } from '../i18n/zh-CN/enterprise/shell/common.js';
 import { shellCommonEnUs } from '../i18n/en-US/enterprise/shell/common.js';
 import { useConsoleLocale } from './ConsoleLocaleContext.js';
-import { localizeConsoleNavigation } from '../navigation.js';
 
 interface CommandPaletteProps {
+  readonly groups: readonly ConsoleNavigationGroup[];
   readonly onClose: () => void;
   readonly onNavigate: (pageId: ConsolePageId) => void;
 }
 
-export function CommandPalette({ onClose, onNavigate }: CommandPaletteProps) {
+export function CommandPalette({ groups, onClose, onNavigate }: CommandPaletteProps) {
   const [keyword, setKeyword] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const { locale } = useConsoleLocale();
   const messages = locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs;
-  const navigation = useMemo(() => localizeConsoleNavigation(locale), [locale]);
+  const navigation = groups;
   const results = useMemo(() => {
     const query = keyword.trim().toLocaleLowerCase();
     return navigation.flatMap((group) => group.children

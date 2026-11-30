@@ -6,6 +6,7 @@ import {
   type ConsolePort,
   type EnterpriseAdminRuntimeStatus,
   type OrganizationPort,
+  type WorkspacePreferenceController,
 } from '@sdkwork/enterprise-admin-pc-core';
 import type { EnterpriseAdminAccount } from '../src/account';
 import { EnterpriseAdminApp } from '../src/EnterpriseAdminApp';
@@ -27,7 +28,7 @@ import { consolePageRegistry } from '../src/pageRegistry';
  * fail instead of silently shipping untested.
  */
 
-/** All 42 routes, derived from the core navigation authority. */
+/** All 44 routes, derived from the core navigation authority. */
 const CONSOLE_PAGE_IDS = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
 
 /** Ownerless capabilities confirmed in the page/SDK matrix (REVIEW-20261129 §4). */
@@ -49,9 +50,20 @@ const RUNTIME: EnterpriseAdminRuntimeStatus = {
   components: [],
 };
 
+const PREFERENCES: WorkspacePreferenceController = {
+  status: 'ready',
+  errorCode: null,
+  preferences: { favoritePages: [], recentPages: [], density: 'comfortable' },
+  saving: false,
+  retry: () => undefined,
+  update: async () => true,
+  recordVisit: () => undefined,
+};
+
 const ACCOUNT: EnterpriseAdminAccount = {
   status: 'ready',
   error: false,
+  authorization: { revision: 'test', permissionScopes: ['*'] },
   isSigningOut: false,
   organization: { id: 'org-qa', name: 'QA Organization' },
   user: { displayName: 'QA Operator', email: 'qa@sdkwork.test', initials: 'QA' },
@@ -107,6 +119,7 @@ function renderConsole(): void {
       uploadPort={null}
       sessionAuthenticated={false}
       account={ACCOUNT}
+      preferences={PREFERENCES}
       consolePort={createConsolePort()}
       organizationPort={createOrganizationPort()}
       pageRenderers={{}}
@@ -120,7 +133,7 @@ async function renderRoute(pageId: string): Promise<void> {
   // Waiting for an h2 proves the lazy `consolePageRegistry` module resolved and
   // the Suspense fallback was replaced by the real route component. The timeout
   // is deliberately close to the 15s Vitest `testTimeout`: the whole suite
-  // renders 42 full shell instances, and a cold lazy-chunk transform under
+  // renders 44 full shell instances, and a cold lazy-chunk transform under
   // parallel project load has been observed to exceed 5s (a healthy page then
   // took 5.1s and failed). This guards the wait, not the assertion itself.
   const headings = await screen.findAllByRole('heading', { level: 2 }, { timeout: 12000 });
@@ -158,9 +171,9 @@ afterEach(() => {
 });
 
 describe('console page registry route coverage', () => {
-  it('derives all 43 ConsolePageId routes from the navigation authority', () => {
-    expect(CONSOLE_PAGE_IDS).toHaveLength(43);
-    expect(new Set(CONSOLE_PAGE_IDS).size).toBe(43);
+  it('derives all 44 ConsolePageId routes from the navigation authority', () => {
+    expect(CONSOLE_PAGE_IDS).toHaveLength(44);
+    expect(new Set(CONSOLE_PAGE_IDS).size).toBe(44);
   });
 
   it('registers a lazy page component for every route id', () => {

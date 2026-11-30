@@ -1,3 +1,4 @@
+import { permissionMatches } from '@sdkwork/enterprise-admin-pc-core';
 import type { RoleErrorContext } from '../iamErrors.ts';
 import type { IamPermission } from '../services/enterpriseAdminIamService.ts';
 import type { RoleNotice } from '../i18n.ts';
@@ -13,6 +14,29 @@ export type RoleWorkspaceTab = typeof ROLE_WORKSPACE_TABS[number];
 export interface RolePermissionChanges {
   readonly additions: readonly IamPermission[];
   readonly removals: readonly IamPermission[];
+}
+
+export interface RoleActionPermissions {
+  readonly canCreateRole: boolean;
+  readonly canUpdateRole: boolean;
+  readonly canDeleteRole: boolean;
+  readonly canCreateBinding: boolean;
+  readonly canDeleteBinding: boolean;
+  readonly canGrantPermission: boolean;
+  readonly canRevokePermission: boolean;
+}
+
+export function resolveRoleActionPermissions(permissionScopes: readonly string[]): RoleActionPermissions {
+  const can = (required: string): boolean => permissionScopes.some((scope) => permissionMatches(scope, required));
+  return {
+    canCreateRole: can('iam.roles.create'),
+    canUpdateRole: can('iam.roles.update'),
+    canDeleteRole: can('iam.roles.delete'),
+    canCreateBinding: can('iam.role_bindings.create'),
+    canDeleteBinding: can('iam.role_bindings.delete'),
+    canGrantPermission: can('iam.role_permissions.create'),
+    canRevokePermission: can('iam.role_permissions.delete'),
+  };
 }
 
 export function nextRoleWorkspaceTab(activeTab: RoleWorkspaceTab, key: string): RoleWorkspaceTab | null {

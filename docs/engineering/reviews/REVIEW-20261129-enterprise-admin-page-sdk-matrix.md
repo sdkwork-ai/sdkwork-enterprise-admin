@@ -27,7 +27,7 @@ A page MUST NOT be added or re-pointed without updating this matrix, the reposit
 | 2026-11-29 | Keep ownerless pages visible with an honest "confirmed no owner" state; do not invent data. | Human owner confirmation in session |
 | 2026-11-29 | `observability` consumes `sdkwork-log` request logs; `analytics` aggregates `sdkwork-agents` usage records client-side. | Human owner confirmation in session |
 
-## 3. PC Page Matrix (43 pages)
+## 3. PC Page Matrix (44 pages)
 
 Legend — Source: `SDK` live generated SDK through a port; `CFG` app/component configuration (static product
 metadata, not business data); `DEVICE` device-local presentation preference; `VOID` confirmed no owner (honest
@@ -40,7 +40,7 @@ unavailable state).
 | 3 | `account-visibility` | Directory visibility policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.retrieve`, `preferences.update` |
 | 4 | `account-egress` | Server egress IP allowlist | VOID | none identified | — | — |
 | 5 | `roles` | Roles, permissions, bindings | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `roles.list/retrieve/create/update/delete`, `roles.permissions.list/create/delete`, `permissions.list`, `permissions.resources.list`, `roleBindings.list/create/update/delete`, `organizationMemberships.list`, `users.list`, `groups.list`, `serviceAccounts.list` |
-| 6 | `seats` | Enterprise seats, policies, blacklist, seat consumption | SDK | `sdkwork-iam`, `sdkwork-cloudrouter` | `@sdkwork/iam-backend-sdk`, `@sdkwork/cloudrouter-backend-sdk` | IAM `enterpriseSeats.list/create/delete/bulkRelease/export`, `enterpriseSeatPolicies.list/create/update/delete`, `enterpriseSeatBlacklist.list/create/delete`; CloudRouter `records.summary` |
+| 6 | `seats` | Enterprise seats, policies, blacklist, seat consumption | SDK | `sdkwork-iam`, `sdkwork-cloudrouter` | `@sdkwork/iam-backend-sdk`, `@sdkwork/cloudrouter-backend-sdk` | IAM `enterpriseSeats.list/create/delete/bulkRelease/export`, `enterpriseSeatPolicies.list/create/update/delete`, `enterpriseSeatBlacklist.list/create/delete`; CloudRouter `records.summary.retrieve` |
 | 7 | `models` | Enterprise AI model catalog | SDK | `sdkwork-models` | `@sdkwork/models-backend-sdk` | `models.list/create/update/delete` (7 canonical create types incl. `rerank`/`moderation`), `modelVendors.list` |
 | 8 | `playbooks` | Reusable workflow templates | VOID | none identified | — | — |
 | 9 | `skills` | Enterprise skill packages | SDK | `sdkwork-skills` | `@sdkwork/skills-backend-sdk` | `skillPackages.list/retrieve/update/delete`, `skillPackages.artifacts.list`, `skillCategories.list` |
@@ -77,7 +77,8 @@ unavailable state).
 | 40 | `metering` | Metering & budget policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 41 | `open-platform` | Self-built apps, credentials, API permissions | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `iam.oauth.clients.list/create/update/delete`, `apiKeys.list/create/revoke/rotate`, `installations.list` |
 | 42 | `orders` | Enterprise orders | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `publisherEnterpriseOrders.list/retrieve` (tenant-wide, optional application/status filters), `enterpriseOrders.update/cancel (optional reason)/terminate`, `enterpriseOrders.events.list` |
-| 43 | `commerce` | Commercial orders, payment attempts and refunds | SDK | `sdkwork-order` + `sdkwork-payment` | `@sdkwork/order-backend-sdk`, `@sdkwork/payment-backend-sdk` | Order `orders.admin.list/retrieve`, `orders.admin.events.list`; Payment `payments.attempts.list`, `payments.refunds.list` |
+| 43 | `commerce` | Commercial orders, payment attempts, refunds and order-side refund settlement | SDK | `sdkwork-order` + `sdkwork-payment` | `@sdkwork/order-backend-sdk`, `@sdkwork/payment-backend-sdk` | Order `orders.admin.list/retrieve`, `orders.admin.events.list`; Payment `payments.attempts.list`, `payments.refunds.list`. `orders.admin.retrieve` supplies the order-side `refundStatus`, which must not be conflated with the Payment refund status. |
+| 44 | `workspace` | Personal favorites, recent pages and display density | SDK | `sdkwork-settings` | `@sdkwork/settings-app-sdk` | `settings.preferences.entries.list`, `settings.preferences.entries.update` (`iam:self`; tenant/user selected by authenticated principal) |
 
 ## 4. Confirmed No-Owner Capabilities
 
@@ -146,7 +147,7 @@ integration-unavailable state.
 | `account-visibility` | LIVE | Settings preferences through the console port |
 | `account-egress` | NO-OWNER | confirmed no owner; honest unavailable state |
 | `roles` | LIVE | `RolesPage` over IAM roles/permissions/bindings |
-| `seats` | LIVE | `SeatsPage` over IAM enterprise seats, policies, blacklist; injected CloudRouter `records.summary` panel reports exact seat request/token/point/currency totals and unresolved attribution |
+| `seats` | LIVE | `SeatsPage` over IAM enterprise seats, policies, blacklist; injected CloudRouter `records.summary.retrieve` panel reports exact seat request/token/point/currency totals and unresolved attribution |
 | `models` | LIVE | `AdminModelsPage` over `@sdkwork/models-backend-sdk` (list/create/update/delete + vendors); all seven canonical model types are creatable |
 | `playbooks` | NO-OWNER | zero `playbook` operations in any workspace API authority |
 | `skills` | LIVE | `AdminSkillsPage` over `@sdkwork/skills-backend-sdk` (list/search/status/delete/artifacts) |
@@ -183,6 +184,7 @@ integration-unavailable state.
 | `metering` | LIVE | Settings preferences |
 | `open-platform` | LIVE | `OpenPlatformPage` over IAM OAuth clients, API keys, installations |
 | `orders` | LIVE | `OrdersPage` over tenant-wide IAM publisher enterprise orders (optional application/status filters) with events, cancel (optional reason), terminate |
+| `workspace` | LIVE | `AdminWorkspacePage` over Settings App user preferences; authorization-projected favorites/recent pages and shell-wide density |
 
 ### 8.1 Non-PC surfaces
 

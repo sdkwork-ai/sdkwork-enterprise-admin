@@ -94,6 +94,12 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 *::-webkit-scrollbar-corner { background: transparent; }
 
 .ea-app { display: grid; grid-template-columns: var(--ea-sidebar-width) minmax(0, 1fr); grid-template-rows: var(--ea-header-height) minmax(calc(100vh - var(--ea-header-height)), auto); min-height: 100vh; }
+.ea-app.is-compact .ea-content { --ea-page-gap: 12px; }
+.ea-app.is-compact .ea-page-stack { gap: 12px; }
+.ea-app.is-compact .ea-panel { padding: 14px 16px; }
+.ea-app.is-compact .ea-page-intro { margin-bottom: 4px; }
+.ea-app.is-compact .ea-nav-item { min-height: 36px; padding-block: 6px; }
+.ea-app.is-compact input, .ea-app.is-compact select, .ea-app.is-compact textarea { min-height: 32px; }
 .ea-skip-link { position: fixed; top: 10px; left: 10px; z-index: 200; padding: 10px 14px; border-radius: 8px; background: var(--ea-accent); color: var(--ea-accent-contrast); text-decoration: none; transform: translateY(-160%); }
 .ea-skip-link:focus { transform: translateY(0); }
 .ea-sidebar { --ea-sidebar-gutter: 12px; position: sticky; top: var(--ea-header-height); z-index: 30; display: flex; grid-column: 1; grid-row: 2; height: calc(100vh - var(--ea-header-height)); flex-direction: column; padding-block: 16px 12px; border-right: 1px solid var(--ea-line); background: var(--ea-sidebar); }

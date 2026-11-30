@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { rolesZhCn } from '../src/i18n/zh-CN/enterprise/admin-iam/roles/roles-page.ts';
 import { rolesEnUs } from '../src/i18n/en-US/enterprise/admin-iam/roles/roles-page.ts';
-import { isWildcardPermission, nextRoleWorkspaceTab, ROLE_WORKSPACE_TABS, rolePermissionChanges } from '../src/pages/roleWorkspaceModel.ts';
+import { isWildcardPermission, nextRoleWorkspaceTab, resolveRoleActionPermissions, ROLE_WORKSPACE_TABS, rolePermissionChanges } from '../src/pages/roleWorkspaceModel.ts';
 
 const permissions = [
   { id: 'read', code: 'iam.roles.read', name: 'Read roles', resource: 'iam.roles', action: 'read' },
@@ -38,6 +38,21 @@ test('resource changes contain only additions and removals against persisted gra
 test('wildcard grants are identified without treating manage as an implicit wildcard', () => {
   assert.equal(isWildcardPermission(permissions[2]), true);
   assert.equal(isWildcardPermission({ ...permissions[1], code: 'iam.roles.manage' }), false);
+});
+
+test('role actions resolve independently from page read access', () => {
+  const readOnly = resolveRoleActionPermissions(['iam.roles.read']);
+  assert.deepEqual(readOnly, {
+    canCreateRole: false, canUpdateRole: false, canDeleteRole: false,
+    canCreateBinding: false, canDeleteBinding: false,
+    canGrantPermission: false, canRevokePermission: false,
+  });
+  const bindingManager = resolveRoleActionPermissions(['iam.role_bindings.create']);
+  assert.equal(bindingManager.canCreateBinding, true);
+  assert.equal(bindingManager.canDeleteBinding, false);
+  assert.equal(bindingManager.canCreateRole, false);
+  assert.equal(resolveRoleActionPermissions(['*.delete']).canDeleteBinding, true);
+  assert.equal(resolveRoleActionPermissions(['iam.*.delete']).canDeleteBinding, false);
 });
 
 test('three tabs share one role selector and mount only the active workspace panel', () => {
@@ -83,7 +98,8 @@ test('resource and permission tabs share an authorization revision', () => {
   const resources = source('RoleResourcesPanel.tsx');
   const permissions = source('RolePermissionsPanel.tsx');
   assert.match(workspace, /authorizationRevision=\{authorizationRevision\}/);
-  assert.match(workspace, /onAuthorizationChange=\{\(\) => setAuthorizationRevision\(\(value\) => value \+ 1\)\}/);
+  assert.match(workspace, /const refreshAuthorization = \(\): void => \{\s*setAuthorizationRevision\(\(value\) => value \+ 1\);\s*onAuthorizationChange\?\.\(\);\s*\};/);
+  assert.equal(workspace.match(/onAuthorizationChange=\{refreshAuthorization\}/g)?.length, 3);
   for (const panel of [resources, permissions]) {
     assert.match(panel, /authorizationRevision = 0/);
     assert.match(panel, /observedAuthorizationRevision/);

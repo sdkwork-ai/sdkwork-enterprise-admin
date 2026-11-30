@@ -46,7 +46,7 @@
   },
   "integration": {
     "authority": "Order owns commercial order facts; Payment owns attempts and refunds; IAM enterprise authorization orders remain separate.",
-    "dependencyPolicy": "Inject generated SDK list/retrieve ports; server pagination only; no cross-domain amount aggregation or local business persistence.",
+    "dependencyPolicy": "Inject generated SDK list/retrieve ports; server pagination only; keep Payment refund status distinct from Order refundStatus; no cross-domain amount aggregation or local business persistence.",
     "sdkPolicy": "Read-only. No raw HTTP, credentials, mocks, fabricated transactions, or local fallback."
   },
   "verification": { "commands": ["pnpm --filter @sdkwork/enterprise-admin-pc-admin-commerce typecheck", "pnpm --filter @sdkwork/enterprise-admin-pc-admin-commerce test"] },

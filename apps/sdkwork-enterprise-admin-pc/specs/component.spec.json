@@ -109,6 +109,11 @@
         "provider": "@sdkwork/enterprise-admin-pc-admin-iam"
       },
       {
+        "name": "enterprise-admin-pc-console-personalization",
+        "export": "@sdkwork/enterprise-admin-pc-console-personalization",
+        "provider": "@sdkwork/enterprise-admin-pc-console-personalization"
+      },
+      {
         "name": "sdkwork-iam-auth-ui",
         "export": "@sdkwork/auth-pc-react",
         "provider": "@sdkwork/auth-pc-react"
@@ -122,6 +127,11 @@
         "name": "sdkwork-messaging-app-sdk",
         "export": "@sdkwork/messaging-app-sdk",
         "provider": "@sdkwork/messaging-app-sdk"
+      },
+      {
+        "name": "sdkwork-settings-app-sdk",
+        "export": "@sdkwork/settings-app-sdk",
+        "provider": "@sdkwork/settings-app-sdk"
       },
       {
         "name": "sdkwork-i18n-provider",
@@ -158,6 +168,14 @@
         "surface": "app-api",
         "credentialMode": "authenticated-app-api",
         "packageName": "@sdkwork/messaging-app-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-settings-app-sdk",
+        "permissionModuleId": "enterprise-settings",
+        "surface": "app-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/settings-app-sdk",
         "architecture": "pc"
       },
       {
@@ -374,6 +392,25 @@
         "coverageEvidence": [
           "src/composition/enterpriseAdminConsoleClients.ts",
           "src/composition/enterpriseAdminAuth.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-settings-app-sdk",
+        "sdkFamily": "sdkwork-settings-app-sdk",
+        "apiAuthority": "sdkwork-settings-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/settings-app-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "src/composition/enterpriseAdminRuntime.ts",
+          "packages/sdkwork-enterprise-admin-pc-console-personalization/src/services/enterpriseAdminPersonalizationService.ts"
         ]
       },
       {

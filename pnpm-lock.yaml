@@ -682,6 +682,15 @@ importers:
         specifier: ^8.3.4
         version: 8.4.0(@types/node@25.9.12)(esbuild@0.28.1)(jiti@2.7.0)
 
+  ../sdkwork-settings/sdks/sdkwork-settings-app-sdk/sdkwork-settings-app-sdk-typescript:
+    dependencies:
+      '@sdkwork/sdk-common':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
+      '@sdkwork/utils':
+        specifier: ^0.11.0
+        version: 0.11.0
+
   ../sdkwork-settings/sdks/sdkwork-settings-backend-sdk/sdkwork-settings-backend-sdk-typescript:
     dependencies:
       '@sdkwork/sdk-common':
@@ -1201,6 +1210,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-admin-usage':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-usage
+      '@sdkwork/enterprise-admin-pc-console-personalization':
+        specifier: workspace:*
+        version: link:packages/sdkwork-enterprise-admin-pc-console-personalization
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-core
@@ -1243,6 +1255,9 @@ importers:
       '@sdkwork/sdk-common':
         specifier: workspace:*
         version: link:../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
+      '@sdkwork/settings-app-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-settings/sdks/sdkwork-settings-app-sdk/sdkwork-settings-app-sdk-typescript
       '@sdkwork/settings-backend-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-settings/sdks/sdkwork-settings-backend-sdk/sdkwork-settings-backend-sdk-typescript
@@ -1762,6 +1777,43 @@ importers:
       '@types/react':
         specifier: ^19.2.0
         version: 19.3.3
+      jsdom:
+        specifier: 29.0.1
+        version: 29.0.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.2
+        version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
+
+  apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-console-personalization:
+    dependencies:
+      '@sdkwork/enterprise-admin-pc-core':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/settings-app-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-settings/sdks/sdkwork-settings-app-sdk/sdkwork-settings-app-sdk-typescript
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
       jsdom:
         specifier: 29.0.1
         version: 29.0.1

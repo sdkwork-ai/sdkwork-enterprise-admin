@@ -15,19 +15,21 @@ import { rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages }
 import { rolesErrorMessage } from '../iamErrors.ts';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 import { formatRoleNumber } from './RolePanelPrimitives.tsx';
-import type { RolePanelError } from './roleWorkspaceModel.ts';
+import type { RoleActionPermissions, RolePanelError } from './roleWorkspaceModel.ts';
 
 export interface RoleMembersPanelProps {
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
+  readonly permissions: RoleActionPermissions;
+  readonly onAuthorizationChange?: () => void;
   readonly onNotice: (notice: RoleNotice) => void;
   readonly onError: (error: RolePanelError) => void;
 }
 
 const PAGE_SIZES = [8, 16, 32, 64] as const;
 
-export function RoleMembersPanel({ role, service, locale, onNotice, onError }: RoleMembersPanelProps) {
+export function RoleMembersPanel({ role, service, locale, permissions, onAuthorizationChange, onNotice, onError }: RoleMembersPanelProps) {
   const messages = rolesMessagesFor(locale);
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
@@ -84,6 +86,7 @@ export function RoleMembersPanel({ role, service, locale, onNotice, onError }: R
   useEffect(() => { void load(); }, [load, revision]);
 
   const save = async (command: IamRoleBindingCreateCommand): Promise<void> => {
+    if (!permissions.canCreateBinding) return;
     const saveRoleId = role.id;
     setSaving(true);
     try {
@@ -101,11 +104,12 @@ export function RoleMembersPanel({ role, service, locale, onNotice, onError }: R
       }
     } finally {
       if (mountedRef.current && activeRoleRef.current === saveRoleId) setSaving(false);
+      onAuthorizationChange?.();
     }
   };
 
   const remove = async (): Promise<void> => {
-    if (removing === null) return;
+    if (removing === null || !permissions.canDeleteBinding) return;
     const removeRoleId = role.id;
     setSaving(true);
     try {
@@ -122,6 +126,7 @@ export function RoleMembersPanel({ role, service, locale, onNotice, onError }: R
       }
     } finally {
       if (mountedRef.current && activeRoleRef.current === removeRoleId) setSaving(false);
+      onAuthorizationChange?.();
     }
   };
 
@@ -133,7 +138,7 @@ export function RoleMembersPanel({ role, service, locale, onNotice, onError }: R
           <p>{format(messages.totalMembers, { count: formatRoleNumber(locale, result?.total ?? 0) })}</p>
         </div>
         <div className="ea-page-actions">
-          <button className="ea-button is-primary" type="button" disabled={saving || role.status === 'disabled'} aria-describedby={role.status === 'disabled' ? disabledRoleHintId : undefined} onClick={() => setDrawer('create')}>+ {messages.addMember}</button>
+          <button className="ea-button is-primary" type="button" disabled={saving || role.status === 'disabled' || !permissions.canCreateBinding} aria-describedby={role.status === 'disabled' ? disabledRoleHintId : undefined} onClick={() => setDrawer('create')}>+ {messages.addMember}</button>
         </div>
       </header>
       {role.status === 'disabled' ? <p id={disabledRoleHintId} className="ea-role-panel-hint">{messages.disabledRoleAssignmentHint}</p> : null}
@@ -159,7 +164,7 @@ export function RoleMembersPanel({ role, service, locale, onNotice, onError }: R
                     <td><span className={`ea-status-badge is-${binding.effect === 'allow' ? 'active' : 'inactive'}`}><i />{binding.effect === 'allow' ? messages.allow : messages.deny}</span></td>
                     <td>{dataScopeLabel(binding.dataScopeKind, messages)}</td>
                     <td><EffectiveWindow binding={binding} locale={locale} /></td>
-                    <td className="ea-action-cell"><button type="button" aria-label={format(messages.editMemberAction, { member: `${binding.principalDisplayName ?? binding.principalId} (${binding.principalId})` })} disabled={saving} onClick={() => setDrawer(binding)}>{messages.edit}</button><button type="button" className="is-danger" aria-label={format(messages.removeMemberAction, { member: `${binding.principalDisplayName ?? binding.principalId} (${binding.principalId})` })} disabled={saving} onClick={() => setRemoving(binding)}>{messages.removeMember}</button></td>
+                    <td className="ea-action-cell"><button type="button" aria-label={format(messages.editMemberAction, { member: `${binding.principalDisplayName ?? binding.principalId} (${binding.principalId})` })} disabled={saving || !permissions.canCreateBinding} onClick={() => setDrawer(binding)}>{messages.edit}</button><button type="button" className="is-danger" aria-label={format(messages.removeMemberAction, { member: `${binding.principalDisplayName ?? binding.principalId} (${binding.principalId})` })} disabled={saving || !permissions.canDeleteBinding} onClick={() => setRemoving(binding)}>{messages.removeMember}</button></td>
                   </tr>;
                 }) : <tr><td colSpan={7}><TableState title={debouncedKeyword ? messages.noMemberResults : messages.noMembers} description={debouncedKeyword ? messages.noMemberResultsHint : messages.noPrincipalsHint} action={debouncedKeyword ? <button className="ea-button" type="button" onClick={() => setKeyword('')}>{messages.resetFilters}</button> : undefined} /></td></tr>}
           </tbody>
@@ -173,7 +178,7 @@ export function RoleMembersPanel({ role, service, locale, onNotice, onError }: R
           <p id={removeDescriptionId}>{removing.principalId} · {messages.removeMemberHint}</p>
           <div className="ea-drawer-footer">
             <button ref={cancelRemoveRef} className="ea-button" type="button" disabled={saving} onClick={() => setRemoving(null)}>{messages.cancel}</button>
-            <button className="ea-button is-danger" type="button" disabled={saving} onClick={() => void remove()}>{saving ? messages.removing : messages.confirmRemove}</button>
+            <button className="ea-button is-danger" type="button" disabled={saving || !permissions.canDeleteBinding} onClick={() => void remove()}>{saving ? messages.removing : messages.confirmRemove}</button>
           </div>
         </AccessibleDialog>
       ) : null}

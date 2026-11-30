@@ -115,6 +115,7 @@ function isOrderSummary(value: unknown): value is OrderSummary {
 
 function isOrderDetail(value: unknown): value is OrderDetail {
   return isOrderSummary(value) && isRecord(value) && Array.isArray(value.items) && value.items.every(isOrderItem)
+    && (value.refundStatus === undefined || requiredStatus(value, 'refundStatus', ['refunding', 'refunded', 'refund_failed', 'reconciliation_required']))
     && (value.outTradeNo === undefined || typeof value.outTradeNo === 'string')
     && (value.transactionId === undefined || typeof value.transactionId === 'string');
 }

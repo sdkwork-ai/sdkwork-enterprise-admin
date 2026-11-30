@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamRole } from '../services/enterpriseAdminIamService.ts';
 import type { IamLocale, RolesMessages } from '../i18n.ts';
+import type { RoleActionPermissions } from './roleWorkspaceModel.ts';
 import { formatRoleMessage, formatRoleNumber, Pagination, RoleIdentity, TableState } from './RolePanelPrimitives.tsx';
 
 export interface RoleListPanelProps {
   readonly service: EnterpriseAdminIamService;
   readonly messages: RolesMessages;
   readonly locale: IamLocale;
+  readonly permissions: RoleActionPermissions;
   readonly selectedRoleId: string | null;
   readonly onSelectRole: (role: IamRole) => void;
   readonly onSelectionChange: (role: IamRole | null) => void;
@@ -17,7 +19,7 @@ export interface RoleListPanelProps {
   readonly revision?: number;
 }
 
-export function RoleListPanel({ service, messages, locale, selectedRoleId, onSelectRole, onSelectionChange, onPermissions, onDetails, onEdit, onDelete, revision = 0 }: RoleListPanelProps) {
+export function RoleListPanel({ service, messages, locale, permissions, selectedRoleId, onSelectRole, onSelectionChange, onPermissions, onDetails, onEdit, onDelete, revision = 0 }: RoleListPanelProps) {
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
@@ -81,7 +83,7 @@ export function RoleListPanel({ service, messages, locale, selectedRoleId, onSel
                 <div className="ea-role-list-actions">
                   <button type="button" aria-label={`${messages.details} ${role.name}`} title={messages.details} onClick={() => onDetails(role)}>ⓘ</button>
                   <button type="button" aria-label={`${messages.permissions} ${role.name}`} title={messages.permissions} onClick={() => openPermissions(role)}>◇</button>
-                  {!isStandardIamRole(role) ? <><button type="button" aria-label={`${messages.edit} ${role.name}`} title={messages.edit} onClick={() => onEdit(role)}>✎</button><button type="button" className="is-danger" aria-label={`${messages.delete} ${role.name}`} title={messages.delete} onClick={() => onDelete(role)}>×</button></> : null}
+                  {!isStandardIamRole(role) ? <><button type="button" aria-label={`${messages.edit} ${role.name}`} title={messages.edit} disabled={!permissions.canUpdateRole} onClick={() => onEdit(role)}>✎</button><button type="button" className="is-danger" aria-label={`${messages.delete} ${role.name}`} title={messages.delete} disabled={!permissions.canDeleteRole} onClick={() => onDelete(role)}>×</button></> : null}
                 </div>
               </div>
             )) : <TableState title={debouncedKeyword.length > 0 ? messages.noResults : messages.noRoles} description={debouncedKeyword.length > 0 ? messages.noResultsHint : messages.noRolesHint} action={debouncedKeyword.length > 0 ? <button className="ea-button" type="button" onClick={() => setKeyword('')}>{messages.resetFilters}</button> : undefined} />}

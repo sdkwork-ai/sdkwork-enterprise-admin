@@ -10,6 +10,18 @@ function page() {
 }
 const order = { orderId: 'order-1', orderSn: 'SO-1', status: 'paid', statusName: 'Paid', subject: 'Points', totalAmount: '1000', currencyCode: 'USD', quantity: '1', scene: 'recharge', createdAt: '2026-11-30T00:00:00Z', tags: [], items: [] };
 
+function orderApis(retrieve) {
+  return {
+    orders: {
+      list: async () => page(),
+      retrieve,
+      events: { list: async () => page() },
+    },
+    attempts: { list: async () => page() },
+    refunds: { list: async () => page() },
+  };
+}
+
 test('commerce uses Order string pagination and Payment numeric pagination', async () => {
   const calls = [];
   const service = createEnterpriseAdminCommerceService({
@@ -48,6 +60,15 @@ test('commerce rejects invalid filters and unsupported statuses before SDK acces
   await assert.rejects(service.listPaymentAttempts({ page: 1, pageSize: 20, status: 'paid' }), EnterpriseAdminCommerceError);
   await assert.rejects(service.listRefunds({ page: 1, pageSize: 20, status: 'succeeded', orderId: '' }), EnterpriseAdminCommerceError);
   assert.equal(called, false);
+});
+
+test('commerce preserves valid order-side refund states and rejects unknown values', async () => {
+  for (const refundStatus of ['refunding', 'refunded', 'refund_failed', 'reconciliation_required']) {
+    const service = createEnterpriseAdminCommerceService(orderApis(async (id) => ({ ...order, orderId: id, refundStatus })));
+    assert.equal((await service.retrieveOrder('order-1')).refundStatus, refundStatus);
+  }
+  const invalid = createEnterpriseAdminCommerceService(orderApis(async () => ({ ...order, refundStatus: 'succeeded' })));
+  await assert.rejects(invalid.retrieveOrder('order-1'), (reason) => reason instanceof EnterpriseAdminCommerceError && reason.code === 'INVALID_RESPONSE');
 });
 
 test('commerce rejects malformed SDK metadata and maps transport errors', async () => {

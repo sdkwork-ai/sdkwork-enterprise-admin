@@ -12,4 +12,6 @@ export const shellCommonZhCn = {
   runtimeReady: '已就绪',
   runtimeUnconfigured: '未配置',
   runtimeUnavailable: '不可用',
+  noAccess: '暂无授权页面',
+  noAccessHint: '当前账号在本组织中没有可访问页面，请联系管理员。',
 } as const;

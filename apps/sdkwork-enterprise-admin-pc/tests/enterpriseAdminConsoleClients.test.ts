@@ -31,6 +31,7 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.driveClient).not.toBeNull();
     expect(clients.driveClient?.http).toBeDefined();
     expect(clients.settingsClient).toBeNull();
+    expect(clients.settingsAppClient).not.toBeNull();
     expect(clients.iamBackendClient).toBeNull();
     expect(clients.agentsBackendClient).toBeNull();
     expect(clients.modelsBackendClient).toBeNull();
@@ -42,8 +43,9 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.cloudRouterBackendClient).toBeNull();
     expect(clients.orderBackendClient).toBeNull();
     expect(clients.paymentBackendClient).toBeNull();
-    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(1);
+    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(2);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.driveClient);
+    expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.settingsAppClient);
   });
 
   it('constructs and attaches every owning-module backend client for a backend-API-only runtime', async () => {
@@ -87,7 +89,8 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.iamBackendClient).not.toBeNull();
     expect(clients.agentsBackendClient).not.toBeNull();
     expect(clients.modelsBackendClient).not.toBeNull();
-    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT + 1);
+    expect(clients.settingsAppClient).not.toBeNull();
+    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT + 2);
   });
 
   it('constructs no SDK clients when neither API surface is configured', async () => {
@@ -100,6 +103,7 @@ describe('enterprise admin real SDK client construction', () => {
 
     expect(clients.driveClient).toBeNull();
     expect(clients.settingsClient).toBeNull();
+    expect(clients.settingsAppClient).toBeNull();
     expect(clients.iamBackendClient).toBeNull();
     expect(clients.agentsBackendClient).toBeNull();
     expect(clients.modelsBackendClient).toBeNull();

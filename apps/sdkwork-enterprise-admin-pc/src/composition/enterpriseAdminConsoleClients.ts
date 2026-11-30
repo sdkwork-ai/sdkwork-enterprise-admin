@@ -2,6 +2,7 @@ import type {
   SdkworkAppbasePcAuthRuntimeComposition,
   SdkworkSdkClientWithHttp,
 } from '@sdkwork/auth-runtime-pc-react';
+import type { SdkworkAppClient as SettingsAppClient } from '@sdkwork/settings-app-sdk';
 import type { SdkworkAppClient as MessagingAppClient } from '@sdkwork/messaging-app-sdk';
 import { getConsoleLocale, normalizeOptionalText } from '@sdkwork/enterprise-admin-pc-core';
 import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
@@ -20,8 +21,9 @@ export async function createEnterpriseAdminConsoleClients(
   const environment = readAppRuntimeEnvironment();
   const apiBaseUrl = normalizeOptionalText(environment.apiBaseUrl);
   const backendApiBaseUrl = normalizeOptionalText(environment.backendApiBaseUrl);
-  const [driveSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk] = await Promise.all([
+  const [driveSdk, settingsAppSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk] = await Promise.all([
     apiBaseUrl === null ? null : import('@sdkwork/drive-app-sdk'),
+    apiBaseUrl === null ? null : import('@sdkwork/settings-app-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/settings-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/iam-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/agents-backend-sdk'),
@@ -40,6 +42,13 @@ export async function createEnterpriseAdminConsoleClients(
     ? null
     : attachClient(authRuntime, driveSdk.createDriveAppClient({
         baseUrl: apiBaseUrl,
+        tokenManager: sessionTokenManager,
+      }));
+  const settingsAppClient: SettingsAppClient | null = apiBaseUrl === null || settingsAppSdk === null
+    ? null
+    : attachClient(authRuntime, settingsAppSdk.createClient({
+        baseUrl: apiBaseUrl,
+        authMode: 'dual-token',
         tokenManager: sessionTokenManager,
       }));
   const settingsClient = backendApiBaseUrl === null || settingsSdk === null
@@ -83,6 +92,7 @@ export async function createEnterpriseAdminConsoleClients(
   return {
     driveClient,
     settingsClient,
+    settingsAppClient,
     iamBackendClient,
     orderBackendClient,
     paymentBackendClient,

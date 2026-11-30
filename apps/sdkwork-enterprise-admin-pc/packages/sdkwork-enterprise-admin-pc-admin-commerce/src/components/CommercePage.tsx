@@ -131,7 +131,8 @@ export function CommercePage({ service, locale }: CommercePageProps) {
         {detailState?.status === 'loading' ? <p role="status">{messages.loading}</p> : null}
         {detailState?.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{messages.error}</strong><button className="ea-button" type="button" onClick={() => setSelected({ ...selected })}>{messages.retry}</button></div> : null}
         {detail !== null ? <>
-          <dl className="ea-seat-consumption-metrics"><div><dt>{messages.amount}</dt><dd>{formatMoney(detail.totalAmount, detail.currencyCode, locale, messages.minorUnits)}</dd></div><div><dt>{messages.paid}</dt><dd>{formatMoney(detail.paidAmount, detail.currencyCode, locale, messages.minorUnits)}</dd></div><div><dt>{messages.status}</dt><dd>{detail.statusName}</dd></div><div><dt>{messages.outTradeNo}</dt><dd>{detail.outTradeNo ?? '—'}</dd></div><div><dt>{messages.transactionId}</dt><dd>{detail.transactionId ?? '—'}</dd></div></dl>
+          <dl className="ea-seat-consumption-metrics"><div><dt>{messages.amount}</dt><dd>{formatMoney(detail.totalAmount, detail.currencyCode, locale, messages.minorUnits)}</dd></div><div><dt>{messages.paid}</dt><dd>{formatMoney(detail.paidAmount, detail.currencyCode, locale, messages.minorUnits)}</dd></div><div><dt>{messages.status}</dt><dd>{detail.statusName}</dd></div><div><dt>{messages.refundStatus}</dt><dd>{formatRefundStatus(detail.refundStatus, messages)}</dd></div><div><dt>{messages.outTradeNo}</dt><dd>{detail.outTradeNo ?? '—'}</dd></div><div><dt>{messages.transactionId}</dt><dd>{detail.transactionId ?? '—'}</dd></div></dl>
+          {detail.refundStatus === 'reconciliation_required' ? <div className="ea-message is-warning" role="alert"><p>{messages.refundReconciliationNotice}</p></div> : null}
           <h4>{messages.items}</h4><ul>{detail.items.map((item) => <li key={item.id}>{item.productName} × {item.quantity} — {formatMoney(item.totalAmount, detail.currencyCode, locale, messages.minorUnits)}</li>)}</ul>
           <h4>{messages.events}</h4>
           {eventsState?.status === 'loading' ? <p role="status">{messages.loading}</p> : null}
@@ -145,6 +146,10 @@ export function CommercePage({ service, locale }: CommercePageProps) {
 }
 
 type Messages = ReturnType<typeof commerceMessages>;
+
+function formatRefundStatus(status: OrderDetail['refundStatus'], messages: Messages): string {
+  return status === undefined ? '—' : messages[status];
+}
 
 function formatMoney(amount: string | undefined, currency: string | undefined, locale: ConsoleLocale, minorUnits: string): string {
   if (amount === undefined) return '—';

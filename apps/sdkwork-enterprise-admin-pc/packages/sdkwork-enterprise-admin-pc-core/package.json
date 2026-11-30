@@ -10,6 +10,21 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./authorization": {
+      "types": "./src/authorization.ts",
+      "import": "./src/authorization.ts",
+      "default": "./src/authorization.ts"
+    },
+    "./navigation": {
+      "types": "./src/navigation.ts",
+      "import": "./src/navigation.ts",
+      "default": "./src/navigation.ts"
+    },
+    "./workspacePreferences": {
+      "types": "./src/workspacePreferences.ts",
+      "import": "./src/workspacePreferences.ts",
+      "default": "./src/workspacePreferences.ts"
+    },
     "./sdk": {
       "types": "./src/sdk/index.ts",
       "import": "./src/sdk/index.ts",

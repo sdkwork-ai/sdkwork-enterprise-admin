@@ -2,6 +2,7 @@ import {
   createSdkworkAppbasePcAuthRuntime,
   type SdkworkAppbasePcAuthRuntimeComposition,
 } from '@sdkwork/auth-runtime-pc-react';
+import type { SdkworkAppClient as SettingsAppClient } from '@sdkwork/settings-app-sdk';
 import type { SdkworkBackendClient as SettingsBackendClient } from '@sdkwork/settings-backend-sdk';
 import type { SdkworkBackendClient as AgentsBackendClient } from '@sdkwork/agents-backend-sdk';
 import type { SdkworkBackendClient as ModelsBackendClient } from '@sdkwork/models-backend-sdk';
@@ -32,6 +33,7 @@ import { createEnterpriseAdminAuthSessionStore, ENTERPRISE_ADMIN_REQUIRED_LOGIN_
 export interface EnterpriseAdminAuthClients {
   readonly driveClient: SdkworkDriveAppClient | null;
   readonly settingsClient: SettingsBackendClient | null;
+  readonly settingsAppClient: SettingsAppClient | null;
   readonly iamBackendClient: IamBackendClient | null;
   readonly orderBackendClient: OrderBackendClient | null;
   readonly paymentBackendClient: PaymentBackendClient | null;

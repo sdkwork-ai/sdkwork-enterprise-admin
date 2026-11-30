@@ -56,6 +56,7 @@ const ARCHITECTURES = [
 const TYPESCRIPT_PACKAGES = [
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-core', '@sdkwork/enterprise-admin-pc-core', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell', '@sdkwork/enterprise-admin-pc-shell', 'pc-react'],
+  ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-console-personalization', '@sdkwork/enterprise-admin-pc-console-personalization', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-agents', '@sdkwork/enterprise-admin-pc-admin-agents', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-appstore', '@sdkwork/enterprise-admin-pc-admin-appstore', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-iam', '@sdkwork/enterprise-admin-pc-admin-iam', 'pc-react'],
@@ -782,9 +783,9 @@ function pageSdkMatrixRows() {
 
 test('every console page declares its owning module and data source in the integration matrix', () => {
   const pageIds = consolePageIdsFromNavigation();
-  assert.equal(pageIds.length, 43, 'navigation.ts must declare 43 console pages');
+  assert.equal(pageIds.length, 44, 'navigation.ts must declare 44 console pages');
   const rows = pageSdkMatrixRows();
-  assert.equal(rows.length, 43, `${PAGE_SDK_MATRIX} must document 43 pages`);
+  assert.equal(rows.length, 44, `${PAGE_SDK_MATRIX} must document 44 pages`);
   assert.equal(new Set(rows.map((row) => row.pageId)).size, rows.length, 'matrix page ids must be unique');
   assert.deepEqual([...rows.map((row) => row.pageId)].sort(), [...pageIds].sort(), 'matrix must cover every console page id');
 
@@ -795,7 +796,8 @@ test('every console page declares its owning module and data source in the integ
       assert.ok(sdkPackage, `${row.pageId}: SDK page must name a generated SDK package`);
       const moduleCode = /^@sdkwork\/([a-z0-9]+)-(?:backend|app)?-?sdk$/u.exec(sdkPackage)?.[1];
       assert.ok(moduleCode, `${row.pageId}: cannot derive owning module from ${sdkPackage}`);
-      assertExists(`../sdkwork-${moduleCode}/sdks/sdkwork-${moduleCode}-backend-sdk/sdk-manifest.json`);
+      const sdkKind = sdkPackage.endsWith('-app-sdk') ? 'app' : 'backend';
+      assertExists(`../sdkwork-${moduleCode}/sdks/sdkwork-${moduleCode}-${sdkKind}-sdk/sdk-manifest.json`);
     }
     if (row.source === 'VOID') {
       assert.ok(OWNERLESS_PAGES.includes(row.pageId), `${row.pageId}: unexpected no-owner page; update the reviewed decision`);

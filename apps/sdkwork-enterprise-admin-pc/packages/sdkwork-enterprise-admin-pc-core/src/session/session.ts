@@ -47,19 +47,3 @@ export function parseSessionTenantId(accessToken: string | undefined): string | 
 export function getSessionTenantId(): string | null {
   return parseSessionTenantId(sessionTokenManager.getAccessToken());
 }
-
-export function getSessionPermissionScopes(): readonly string[] | null {
-  const accessToken = sessionTokenManager.getAccessToken();
-  const payload = accessToken?.split('.')[1];
-  if (payload === undefined) return null;
-  try {
-    const base64 = payload.replaceAll('-', '+').replaceAll('_', '/');
-    const bytes = Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')), (character) => character.charCodeAt(0));
-    const decoded: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    if (typeof decoded !== 'object' || decoded === null || !('permission_scope' in decoded)) return null;
-    const scopes: unknown = Reflect.get(decoded, 'permission_scope');
-    return Array.isArray(scopes) && scopes.every((scope) => typeof scope === 'string') ? scopes : null;
-  } catch {
-    return null;
-  }
-}

@@ -144,7 +144,7 @@ export function createEnterpriseAdminSeatConsumptionService(
       const enterpriseOrderId = filter(query.enterpriseOrderId, 'enterpriseOrderId', MAX_ID_LENGTH);
       const user = filter(query.user, 'user', MAX_USER_LENGTH);
       try {
-        const result = await apis.records.summary(
+        const result = await apis.records.summary.retrieve(
           { seatId, ...(enterpriseOrderId === undefined ? {} : { enterpriseOrderId }), ...(user === undefined ? {} : { user }) },
           query.signal === undefined ? undefined : { signal: query.signal },
         );

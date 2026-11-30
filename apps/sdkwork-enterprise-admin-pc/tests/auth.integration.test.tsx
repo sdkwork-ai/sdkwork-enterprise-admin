@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -100,6 +100,8 @@ function AccountProbe({ account }: { readonly account: EnterpriseAdminAccount })
       <output data-testid="account-email">{account.user?.email}</output>
       <output data-testid="account-organization">{account.organization?.name ?? account.organization?.id}</output>
       <output data-testid="account-status">{account.status}</output>
+      <output data-testid="authorization-revision">{account.authorization.revision}</output>
+      <output data-testid="permission-scopes">{account.authorization.permissionScopes.join(',')}</output>
       {account.error ? <button type="button" onClick={account.retry}>Retry profile</button> : null}
       <button type="button" onClick={() => { void account.signOut(); }}>Sign out</button>
     </main>
@@ -137,6 +139,35 @@ describe('enterprise admin authentication boundary', () => {
     expect(screen.getByTestId('account-organization').textContent).toBe('Analytical Engines Ltd');
     expect(screen.getByTestId('account-status').textContent).toBe('ready');
     expect(getCurrentUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates the account authorization revision when the canonical session scopes change', async () => {
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: authenticatedSession },
+      service: {
+        getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession),
+        getCurrentUser: vi.fn().mockResolvedValue(createUser()),
+        ...createOrganizationService(),
+      },
+    });
+
+    renderAuthRoot({ controller });
+    await screen.findByText('Ada Lovelace');
+    const initialRevision = screen.getByTestId('authorization-revision').textContent;
+
+    act(() => {
+      controller.applySession({
+        ...authenticatedSession,
+        context: {
+          ...authenticatedSession.context,
+          permissionScope: ['iam.roles.read', 'iam:self'],
+        },
+      });
+    });
+
+    await waitFor(() => expect(screen.getByTestId('permission-scopes').textContent).toBe('iam.roles.read,iam:self'));
+    expect(screen.getByTestId('authorization-revision').textContent).not.toBe(initialRevision);
+    expect(screen.getByTestId('authorization-revision').textContent).toContain('iam.roles.read,iam:self');
   });
 
   it('rejects an authenticated personal session before loading account or organization data', async () => {

@@ -12,6 +12,10 @@ export interface EnterpriseAdminAccountOrganization {
 }
 
 export interface EnterpriseAdminAccount {
+  readonly authorization: {
+    readonly revision: string;
+    readonly permissionScopes: readonly string[];
+  };
   readonly error: boolean;
   readonly isSigningOut: boolean;
   readonly organization: EnterpriseAdminAccountOrganization | null;

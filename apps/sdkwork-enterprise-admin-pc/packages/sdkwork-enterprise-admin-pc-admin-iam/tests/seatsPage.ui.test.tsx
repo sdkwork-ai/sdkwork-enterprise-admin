@@ -61,17 +61,17 @@ describe('seat management workspace', () => {
   it('opens consumption only for the selected seat through the injected renderer', async () => {
     const service = createService();
     const renderSeatConsumption = vi.fn((selected: IamEnterpriseSeat) => <div>Consumption for {selected.id}</div>);
-    const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" renderSeatConsumption={renderSeatConsumption} />);
+    const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} renderSeatConsumption={renderSeatConsumption} />);
     fireEvent.click(await screen.findByRole('button', { name: 'View consumption: Alice' }));
     expect(await screen.findByText('Consumption for seat-1')).toBeTruthy();
     expect(renderSeatConsumption).toHaveBeenCalledWith(seat);
-    view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     expect(screen.queryByRole('button', { name: 'View consumption: Alice' })).toBeNull();
   });
 
   it('supports keyboard tabs and confirms bulk release through the service', async () => {
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByLabelText('Select all seats on this page: Alice'));
     fireEvent.click(screen.getByRole('button', { name: 'Bulk release (1)' }));
     fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
@@ -84,7 +84,7 @@ describe('seat management workspace', () => {
   it('keeps partial assignment feedback and processes every selected member', async () => {
     const service = createService();
     service.assignSeat.mockRejectedValueOnce(new Error('seat already assigned'));
-    const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('button', { name: '+ Assign seat' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /Bob/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Carol/ }));
@@ -93,7 +93,7 @@ describe('seat management workspace', () => {
     expect(service.assignSeat).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(service.listSeatBlacklist).toHaveBeenCalledTimes(2));
     const loads = service.listSeats.mock.calls.length;
-    view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="zh-CN" />);
+    view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="zh-CN" permissionScopes={["*"]} />);
     expect(await screen.findByText(/已成功处理 1 人，1 人失败：Bob: 操作失败/)).toBeTruthy();
     expect(screen.queryByText(/1 members processed; 1 failed/)).toBeNull();
     expect(service.listSeats).toHaveBeenCalledTimes(loads);
@@ -102,7 +102,7 @@ describe('seat management workspace', () => {
   it('surfaces department loading failures instead of hiding them', async () => {
     listDepartments.mockRejectedValueOnce(new Error('department unavailable'));
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('Operation failed'));
   });
 
@@ -111,7 +111,7 @@ describe('seat management workspace', () => {
       { id: 'orphan', name: 'Unlinked department', parentId: 'missing-parent', sortOrder: 0, memberCount: 1, updatedAt: '' },
     ]);
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
     fireEvent.click((await screen.findAllByRole('button', { name: '+ Add policy' }))[0]!);
     expect(await screen.findByRole('option', { name: 'Unlinked department' })).toBeTruthy();
@@ -125,7 +125,7 @@ describe('seat management workspace', () => {
   it('keeps the confirmed batch selection when a release fails', async () => {
     const service = createService();
     service.bulkReleaseSeats.mockRejectedValueOnce(new Error('temporary failure'));
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByLabelText('Select all seats on this page: Alice'));
     fireEvent.click(screen.getByRole('button', { name: 'Bulk release (1)' }));
     fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
@@ -160,7 +160,7 @@ describe('seat management workspace', () => {
       const start = (query.page - 1) * query.pageSize;
       return { items: policyCatalog.slice(start, start + query.pageSize), total: policyCatalog.length, page: query.page, pageSize: query.pageSize };
     });
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     await waitFor(() => expect(service.listSeatPolicies).toHaveBeenCalledWith('tenant-1', 'order-1', { page: 2, pageSize: 100 }));
     expect(await screen.findByText('Policy 101')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Department policies' }));
@@ -173,7 +173,7 @@ describe('seat management workspace', () => {
   it('fails closed when the complete policy catalog cannot be loaded', async () => {
     const service = createService();
     service.listSeatPolicies.mockRejectedValue(new Error('catalog unavailable'));
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
     expect(await screen.findByText(/Operation failed/)).toBeTruthy();
     for (const button of screen.getAllByRole('button', { name: '+ Add policy' })) {
@@ -183,7 +183,7 @@ describe('seat management workspace', () => {
 
   it('creates a department policy through the injected IAM service', async () => {
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
     fireEvent.click((await screen.findAllByRole('button', { name: '+ Add policy' }))[0]!);
     fireEvent.change(screen.getByRole('combobox', { name: 'Department' }), { target: { value: 'dept-1' } });

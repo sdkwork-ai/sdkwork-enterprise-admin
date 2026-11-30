@@ -15,6 +15,7 @@ function renderAccountMenu(account: EnterpriseAdminAccount) {
           activePage="overview"
           account={account}
           backendApiConfigured
+          density="comfortable"
           onNavigate={vi.fn()}
           sessionAuthenticated
         >
@@ -29,6 +30,7 @@ function createAccount(overrides: Partial<EnterpriseAdminAccount> = {}): Enterpr
   return {
     error: false,
     isSigningOut: false,
+    authorization: { revision: 'test', permissionScopes: ['*'] },
     organization: { id: 'org-1', name: 'Analytical Engines Ltd' },
     retry: vi.fn(),
     signOut: vi.fn().mockResolvedValue(undefined),
@@ -94,6 +96,7 @@ describe('enterprise admin account menu', () => {
             activePage="overview"
             account={{ ...account, isSigningOut: true }}
             backendApiConfigured
+            density="comfortable"
             onNavigate={vi.fn()}
             sessionAuthenticated
           >

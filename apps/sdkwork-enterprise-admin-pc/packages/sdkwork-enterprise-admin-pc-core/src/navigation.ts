@@ -1,5 +1,6 @@
 export type ConsolePageId =
   | 'overview'
+  | 'workspace'
   | 'accounts'
   | 'account-visibility'
   | 'account-egress'
@@ -232,6 +233,7 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
     label: 'Enterprise settings',
     icon: 'settings',
     children: [
+      item('workspace', 'Personal workspace', 'Personalize favorites, recent pages and display density', 'personal', 'favorite', 'recent', 'workspace'),
       item('company-info', 'Company information', 'Maintain company profile and identity information', 'company', 'authentication'),
       item('appearance', 'Theme & appearance', 'Configure color mode, theme color and page background', 'theme', 'color', 'background'),
       item('proxy', 'Proxy settings', 'Configure proxies for external service access', 'proxy', 'Proxy'),

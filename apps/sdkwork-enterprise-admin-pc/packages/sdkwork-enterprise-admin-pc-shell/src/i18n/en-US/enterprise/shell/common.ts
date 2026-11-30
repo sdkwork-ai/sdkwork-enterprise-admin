@@ -12,4 +12,6 @@ export const shellCommonEnUs = {
   runtimeReady: 'Ready',
   runtimeUnconfigured: 'Not configured',
   runtimeUnavailable: 'Unavailable',
+  noAccess: 'No authorized pages',
+  noAccessHint: 'Your account has no pages available in this organization. Contact an administrator.',
 } as const;

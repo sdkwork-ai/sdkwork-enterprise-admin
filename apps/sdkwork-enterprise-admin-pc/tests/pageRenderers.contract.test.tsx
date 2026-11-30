@@ -12,6 +12,7 @@ import {
   type ConsolePageId,
   type EnterpriseAdminRuntimeStatus,
   type OrganizationPort,
+  type WorkspacePreferenceController,
 } from '@sdkwork/enterprise-admin-pc-core';
 
 /**
@@ -31,9 +32,20 @@ const RUNTIME: EnterpriseAdminRuntimeStatus = {
   components: [],
 };
 
+const PREFERENCES: WorkspacePreferenceController = {
+  status: 'ready',
+  errorCode: null,
+  preferences: { favoritePages: [], recentPages: [], density: 'comfortable' },
+  saving: false,
+  retry: () => undefined,
+  update: async () => true,
+  recordVisit: () => undefined,
+};
+
 const ACCOUNT: EnterpriseAdminAccount = {
   status: 'ready',
   error: false,
+  authorization: { revision: 'test', permissionScopes: ['*'] },
   isSigningOut: false,
   organization: { id: 'org-qa', name: 'QA Organization' },
   user: { displayName: 'QA Operator', email: 'qa@sdkwork.test', initials: 'QA' },
@@ -91,6 +103,7 @@ function renderApp(pageRenderers: PageRenderers): void {
       uploadPort={null}
       sessionAuthenticated={false}
       account={ACCOUNT}
+      preferences={PREFERENCES}
       consolePort={createConsolePort()}
       organizationPort={createOrganizationPort()}
       pageRenderers={pageRenderers}

@@ -3,7 +3,7 @@ import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, 
 import { rolesMessagesFor, type IamLocale, type RoleNotice } from '../i18n.ts';
 import { rolesErrorMessage } from '../iamErrors.ts';
 import { formatRoleMessage, formatRoleNumber, Pagination, TableState } from './RolePanelPrimitives.tsx';
-import { isWildcardPermission, rolePermissionChanges, type RolePanelError } from './roleWorkspaceModel.ts';
+import { isWildcardPermission, rolePermissionChanges, type RoleActionPermissions, type RolePanelError } from './roleWorkspaceModel.ts';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 
 const PAGE_SIZE = 8;
@@ -12,6 +12,7 @@ interface RoleResourcesPanelProps {
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
+  readonly permissions: RoleActionPermissions;
   readonly authorizationRevision?: number;
   readonly onAuthorizationChange?: () => void;
   readonly onNotice: (notice: RoleNotice) => void;
@@ -30,7 +31,7 @@ interface ResourcePermissionState extends ResourceSelection {
   readonly selectedIds: ReadonlySet<string>;
 }
 
-export function RoleResourcesPanel({ role, service, locale, authorizationRevision = 0, onAuthorizationChange, onNotice, onError }: RoleResourcesPanelProps) {
+export function RoleResourcesPanel({ role, service, locale, permissions, authorizationRevision = 0, onAuthorizationChange, onNotice, onError }: RoleResourcesPanelProps) {
   const messages = rolesMessagesFor(locale);
   const standard = isStandardIamRole(role);
   const readOnly = standard || role.status === 'disabled';
@@ -184,7 +185,8 @@ export function RoleResourcesPanel({ role, service, locale, authorizationRevisio
   };
 
   const togglePermission = (permission: IamPermission): void => {
-    if (!permissionsReady || savingRef.current || readOnly) return;
+    const granted = assignedIds.has(permission.id);
+    if (!permissionsReady || savingRef.current || readOnly || (granted ? !permissions.canRevokePermission : !permissions.canGrantPermission)) return;
     setPermissionData((current) => {
       if (current === null) return null;
       const next = new Set(current.selectedIds);
@@ -195,18 +197,20 @@ export function RoleResourcesPanel({ role, service, locale, authorizationRevisio
     setConfirming(false);
   };
 
-  const permissions = catalog?.items ?? [];
-  const assignedCount = permissions.filter((permission) => assignedIds.has(permission.id)).length;
-  const { additions, removals } = rolePermissionChanges(permissions, assignedIds, selectedIds);
+  const catalogPermissions = catalog?.items ?? [];
+  const assignedCount = catalogPermissions.filter((permission) => assignedIds.has(permission.id)).length;
+  const { additions, removals } = rolePermissionChanges(catalogPermissions, assignedIds, selectedIds);
   const changeCount = additions.length + removals.length;
   const resourcePageCount = Math.max(1, Math.ceil((resources?.total ?? 0) / (resources?.pageSize ?? PAGE_SIZE)));
   const permissionPageCount = Math.max(1, Math.ceil((catalog?.total ?? 0) / (catalog?.pageSize ?? PAGE_SIZE)));
   const busy = saving || refreshing || loadingPermissions;
   const interactionDisabled = saving || refreshing;
-  const hasWildcard = permissions.some(isWildcardPermission);
+  const hasWildcard = catalogPermissions.some(isWildcardPermission);
+  const canSave = (additions.length === 0 || permissions.canGrantPermission)
+    && (removals.length === 0 || permissions.canRevokePermission);
 
   const save = async (): Promise<void> => {
-    if (!permissionsReady || savingRef.current || refreshing || readOnly || selectedResource.length === 0 || changeCount === 0) return;
+    if (!permissionsReady || savingRef.current || refreshing || readOnly || !canSave || selectedResource.length === 0 || changeCount === 0) return;
     const saveRoleId = role.id;
     savingRef.current = true;
     resourceRequestId.current += 1;
@@ -229,11 +233,17 @@ export function RoleResourcesPanel({ role, service, locale, authorizationRevisio
     } catch {
       mutationFailed = true;
     }
-    if (!mountedRef.current || activeRoleRef.current !== saveRoleId) return;
+    if (!mountedRef.current || activeRoleRef.current !== saveRoleId) {
+      onAuthorizationChange?.();
+      return;
+    }
     setConfirming(false);
     setRefreshing(true);
     const refreshed = await loadPermissions(true);
-    if (!mountedRef.current || activeRoleRef.current !== saveRoleId) return;
+    if (!mountedRef.current || activeRoleRef.current !== saveRoleId) {
+      onAuthorizationChange?.();
+      return;
+    }
     setRefreshing(false);
     savingRef.current = false;
     setSaving(false);
@@ -278,10 +288,10 @@ export function RoleResourcesPanel({ role, service, locale, authorizationRevisio
               : <table className="ea-table ea-resource-permission-table"><thead><tr><th>{messages.select}</th><th>{messages.permission}</th><th>{messages.action}</th><th>{messages.status}</th></tr></thead><tbody>
                 {loadingPermissions ? <tr><td colSpan={4}><TableState title={messages.loadingPermissions} loading /></td></tr>
                   : permissionsFailed ? <tr><td colSpan={4}><TableState title={messages.permissionsLoadFailed} {...(permissionsErrorMessage !== null ? { description: permissionsErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
-                    : permissions.length > 0 ? permissions.map((permission) => {
+                    : catalogPermissions.length > 0 ? catalogPermissions.map((permission) => {
                       const granted = assignedIds.has(permission.id);
                       const wildcard = isWildcardPermission(permission);
-                      return <tr key={permission.id}><td><input type="checkbox" aria-label={`${messages.configure} ${permission.code}`} aria-describedby={wildcard && !granted ? wildcardHintId : undefined} checked={selectedIds.has(permission.id)} disabled={readOnly || saving || (wildcard && !granted)} title={wildcard && !granted ? messages.wildcardDenied : undefined} onChange={() => togglePermission(permission)} /></td><td><div className="ea-role-description"><strong>{permission.name}</strong><small>{permission.code}</small></div></td><td>{permission.action}</td><td>{granted ? messages.granted : messages.notGranted}</td></tr>;
+                      return <tr key={permission.id}><td><input type="checkbox" aria-label={`${messages.configure} ${permission.code}`} aria-describedby={wildcard && !granted ? wildcardHintId : undefined} checked={selectedIds.has(permission.id)} disabled={readOnly || saving || (granted ? !permissions.canRevokePermission : wildcard || !permissions.canGrantPermission)} title={wildcard && !granted ? messages.wildcardDenied : undefined} onChange={() => togglePermission(permission)} /></td><td><div className="ea-role-description"><strong>{permission.name}</strong><small>{permission.code}</small></div></td><td>{permission.action}</td><td>{granted ? messages.granted : messages.notGranted}</td></tr>;
                     })
                       : <tr><td colSpan={4}><TableState title={messages.noPermissions} /></td></tr>}
               </tbody></table>}
@@ -290,7 +300,7 @@ export function RoleResourcesPanel({ role, service, locale, authorizationRevisio
           <Pagination page={Math.min(permissionPage, permissionPageCount)} pageSize={PAGE_SIZE} total={catalog?.total ?? 0} totalLabel={formatRoleMessage(messages.totalPermissions, { count: formatRoleNumber(locale, catalog?.total ?? 0) })} loading={loadingPermissions} interactionDisabled={interactionDisabled} messages={messages} locale={locale} onPage={(nextPage) => { if (savingRef.current) return; setSelection((current) => ({ ...current, page: nextPage })); setPermissionData(null); setPermissionsFailed(false); setConfirming(false); }} compact />
           <footer className="ea-resource-footer">
             <span>{changeCount > 0 ? formatRoleMessage(messages.resourcePendingChanges, { count: formatRoleNumber(locale, changeCount) }) : messages.resourceNoChanges}</span>
-            <div><button className="ea-button" type="button" disabled={!permissionsReady || busy || changeCount === 0} onClick={() => setPermissionData((current) => current === null ? null : { ...current, selectedIds: current.assignedIds })}>{messages.reset}</button><button className="ea-button is-primary" type="button" disabled={readOnly || !permissionsReady || busy || changeCount === 0} onClick={() => setConfirming(true)}>{messages.save}</button></div>
+            <div><button className="ea-button" type="button" disabled={!permissionsReady || busy || changeCount === 0} onClick={() => setPermissionData((current) => current === null ? null : { ...current, selectedIds: current.assignedIds })}>{messages.reset}</button><button className="ea-button is-primary" type="button" disabled={!canSave || readOnly || !permissionsReady || busy || changeCount === 0} onClick={() => setConfirming(true)}>{messages.save}</button></div>
           </footer>
         </section>
       </div>
@@ -301,7 +311,7 @@ export function RoleResourcesPanel({ role, service, locale, authorizationRevisio
           <p>{messages.resourcesModelHint}</p>
           <div className="ea-drawer-footer">
             <button ref={cancelSaveRef} className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setConfirming(false)}>{messages.cancel}</button>
-            <button className="ea-button is-primary" type="button" disabled={interactionDisabled} onClick={() => void save()}>{saving ? messages.saving : messages.confirmSave}</button>
+            <button className="ea-button is-primary" type="button" disabled={interactionDisabled || !canSave} onClick={() => void save()}>{saving ? messages.saving : messages.confirmSave}</button>
           </div>
         </AccessibleDialog>
       ) : null}

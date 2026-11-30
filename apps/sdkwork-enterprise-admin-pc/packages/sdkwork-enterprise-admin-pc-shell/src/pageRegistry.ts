@@ -21,6 +21,7 @@ type ConsolePageComponent = LazyExoticComponent<ComponentType<ConsolePageProps>>
 
 export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComponent>> = {
   overview: OverviewPage,
+  workspace: ConsolePage,
   accounts: OrganizationMembersPage,
   'account-visibility': ConsolePage,
   'account-egress': AccountEgressPage,

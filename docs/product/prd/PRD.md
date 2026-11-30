@@ -31,7 +31,7 @@ SDKWork modules already own those capabilities as independent services with gene
 
 Goals:
 
-- Deliver a 42-page PC management console whose every page renders live data from the owning independent module's generated SDK through an injected port, or an explicit honest unavailable state.
+- Deliver a 44-page PC management console whose every page renders live data from the owning independent module's generated SDK through an injected port, or an explicit honest unavailable state.
 - Deliver consistent shells for the PC, H5, mini-program, and Flutter architecture roots.
 - Keep settings-backed enterprise configuration in the owning `sdkwork-settings` module and expose it through the console's settings pages.
 - Cover IAM/RBAC, seats, subscription and orders, open-platform credentials, agents, conversation logs, request-log observability, models, skills, MCP connectors, and custom instructions in delivered scope.
@@ -70,7 +70,7 @@ The console integrates ten independent modules through their generated SDKs: `sd
 
 ### 4.3 Multi-Surface Shells
 
-All four architecture roots exist. The PC root is the reference 42-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
+All four architecture roots exist. The PC root is the reference 44-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
 
 ### 4.4 Honest Unavailable States
 

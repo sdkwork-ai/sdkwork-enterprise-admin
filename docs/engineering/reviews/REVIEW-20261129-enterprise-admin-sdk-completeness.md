@@ -44,7 +44,7 @@ records, mocks, or seeded data. `tests/repository-contract.test.mjs` enforces th
 | D9 | A catalog *list* 404 was reported as "the expert does not exist or has been removed", which is wrong for a list endpoint: the owning list handlers answer an empty catalog with `200` and an empty `items` list, so a 404 means the backend-admin route is not published by the deployment. | The production gateway answers `404/40401 "route is not registered in the gateway route manifest"` for the expert backend routes (see §7). | Added `CATALOG_UNAVAILABLE` to the experts service error contract: list/collection reads map 404 to an actionable deployment message, while `retrieveExpert` keeps `NOT_FOUND` for a genuinely missing expert. Covered by service and page tests. |
 | D10 | Role CRUD rendered global success/error banners inside `.ea-page-stack`, consuming vertical space and covering the working area instead of presenting transient feedback as a dialog. | `RolesPage.tsx` rendered `.ea-message.is-success` / `.ea-message.is-error` in the page flow; the UI test asserted only message text. | Global feedback now uses the shared portal-based `AccessibleDialog`: success is a labelled `dialog`, failure is a labelled `alertdialog`, the two states are mutually exclusive, focus starts on Close, Escape/backdrop close restores the background, and locale changes re-resolve the active message. Form/panel-local errors remain inline to preserve operation context. |
 
-## 3. PC page ledger (43 pages)
+## 3. PC page ledger (44 pages)
 
 All service tests use a fake that mirrors the generated SDK operation shapes; all page tests inject a
 fake service. `settings-preference` rows share `enterpriseAdminSettingsService.test.mjs` and
@@ -57,7 +57,7 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 3 | `account-visibility` | LIVE | Settings `enterpriseAdmin.preferences.retrieve/update` | loading, load failure + reload, save failure, live sections |
 | 4 | `account-egress` | NO-OWNER | — | honest no-owner copy |
 | 5 | `roles` | LIVE | IAM `roles.list/retrieve/create/update/delete`, `roles.permissions.list/create/delete`, `permissions.list`, `permissions.resources.list`, `roleBindings.list/create/update/delete`, `organizationMemberships.list`, `users.list`, `groups.list`, `serviceAccounts.list` | loading, error + retry, permission denied, tab keyboard, create/edit/delete, four principal kinds, hidden-selection reset, scope validation, partial save, cross-tab authorization refresh, role-switch isolation, localized success/error dialogs, focus/inert/Escape, no global inline banner |
-| 6 | `seats` | LIVE | IAM `enterpriseSeats.list/create/delete/bulkRelease/export`, `enterpriseSeatPolicies.list/create/retrieve/update/delete`, `enterpriseSeatBlacklist.list/create/delete`; CloudRouter `records.summary` | loading, error + retry, permission denied, individual + bulk release, policy precedence, exact seat totals, empty usage, invalid aggregate, transport failure, unresolved-attribution warning |
+| 6 | `seats` | LIVE | IAM `enterpriseSeats.list/create/delete/bulkRelease/export`, `enterpriseSeatPolicies.list/create/retrieve/update/delete`, `enterpriseSeatBlacklist.list/create/delete`; CloudRouter `records.summary.retrieve` | loading, error + retry, permission denied, individual + bulk release, policy precedence, exact seat totals, empty usage, invalid aggregate, transport failure, unresolved-attribution warning |
 | 7 | `models` | LIVE | Models `ai.models.list/create/update/delete`, `ai.modelVendors.list` | loading, empty catalog, create validation, error + retry, create/edit/delete, all seven create types |
 | 8 | `playbooks` | NO-OWNER | — | honest no-owner copy |
 | 9 | `skills` | LIVE | Skills `skillPackages.list/retrieve/update/delete`, `artifacts.list`, `skillCategories.list` | loading, empty, error + retry, status update, delete |
@@ -94,7 +94,8 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 40 | `metering` | LIVE | Settings `preferences.retrieve/update` | shared settings states |
 | 41 | `open-platform` | LIVE | IAM `iam.oauth.clients.list/create/update/delete`, `apiKeys.list/create/revoke/rotate`, `installations.list` | loading, empty, error + retry, permission denied, create/revoke/rotate |
 | 42 | `orders` | LIVE | IAM `publisherEnterpriseOrders.list/retrieve`, `enterpriseOrders.update/cancel/terminate`, `events.list` | loading, empty, error + retry, cancel with/without reason, terminate, event timeline |
-| 43 | `commerce` | READ-ONLY | Order `orders.admin.list/retrieve`, `orders.admin.events.list`; Payment `payments.attempts.list`, `payments.refunds.list` | loading, empty, error + retry, detail/items/events, events error + retry, payment/refund tabs |
+| 43 | `commerce` | READ-ONLY | Order `orders.admin.list/retrieve`, `orders.admin.events.list`; Payment `payments.attempts.list`, `payments.refunds.list` | loading, empty, error + retry, detail/items/events, order-side `refundStatus`, explicit `reconciliation_required` warning in en-US/zh-CN, events error + retry, payment/refund tabs |
+| 44 | `workspace` | LIVE | Settings App `settings.preferences.entries.retrieve/update` through `enterpriseAdminPersonalizationService` | loading, empty, error + retry, permission denied, validation, favorite add/remove/reorder/open, recent navigation, density save, authorization-filtered projection, hidden-preference preservation, serialized mutations, rollback, request abort and stale-response isolation |
 
 ## 4. Non-PC surface ledger
 
@@ -212,6 +213,65 @@ cargo test -p sdkwork-routes-iam-backend-api \
   → integration test target compiles (exit 0)
 ```
 
+Final authorization and drawer regression (2026-11-30):
+
+```
+cargo test -p sdkwork-iam-web-adapter --lib
+  → 369 passed; 0 failed; 4 ignored
+
+cargo test -p sdkwork-routes-iam-backend-api --lib
+  → 79 passed; 0 failed
+
+cargo test -p sdkwork-iam-bootstrap --lib
+  → 37 passed; 0 failed
+
+cargo test -p sdkwork-routes-iam-open-api --lib
+  → 6 passed; 0 failed
+
+cargo check -p sdkwork-routes-iam-app-api --tests
+cargo check -p sdkwork-routes-iam-open-api --tests
+cargo check -p sdkwork-routes-iam-backend-api --test iam_backend_postgres_integration
+  → exit 0
+
+node --test tests/contract/iam-database-contract-alignment.test.mjs \
+  tests/static/governance/iam-database-init-standard.test.mjs
+  → 24 passed; 0 failed
+
+cargo test -p sdkwork-routes-iam-backend-api --test iam_backend_postgres_integration \
+  backend_postgres_target_data_scope_is_tenant_and_organization_isolated -- --test-threads=1
+  → 0 passed; 1 failed at connection setup: PoolTimedOut
+
+pnpm --dir apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-iam test
+  → Node 80/80; Vitest 4 files, 71/71 (roles workspace 43/43)
+
+pnpm typecheck                                      (enterprise-admin)
+  → own=0; Flutter analysis clean; PC tsc --noEmit exit 0
+
+pnpm build:pc:prod:cloud                            (enterprise-admin)
+  → 2367 modules transformed; dist/cloud/prod/ exit 0
+
+node --test tests/repository-contract.test.mjs      (enterprise-admin)
+  → 38/38 pass
+
+node ../sdkwork-specs/tools/audit-repository-baseline.mjs --root . --only branch-main
+node ../sdkwork-specs/tools/sync-agent-main-branch-standard.mjs --root . --check
+pnpm api:assembly:validate                           (enterprise-admin)
+  → all exit 0
+```
+
+The OAuth bearer-scope and introspection tests now prove that scopes come only from an active,
+unexpired grant. The PostgreSQL data-scope test compiles but could not execute its assertions because
+the database connection timed out. The role drawer regression covers the initialization debounce race
+that previously reset a user-selected page. Migration 0059 and its folded baseline now revoke department
+subtrees with literal path-prefix matching, so `%` and `_` cannot widen revocation.
+
+The full IAM governance command is not green in the current shared baseline: `pnpm test:governance-node`
+reported 141 passed, 15 failed, 1 skipped. The failures are in unchanged credential-entry, gateway assembly,
+permission-surface, consumer-independence, branding, and package-script governance files, not in the role
+changes. `pnpm test:workspace-vitest` reported 1032 passed and 191 failed across 20 files, dominated by
+invalid-hook-call/React-renderer duplication errors in the shared workspace run. These broad-suite results
+are recorded as unresolved baseline failures rather than misreported as passing.
+
 Runtime verification remains explicitly blocked rather than being reported as passed:
 `pnpm db:status` and the PostgreSQL integration run timed out while waiting for a database
 connection, so migration 0059 was not applied and its live integration test was not executed.
@@ -315,7 +375,8 @@ inert, restores focus on close, and supports Escape/backdrop dismissal. Success 
 localized `messages.success` heading; failure uses `role="alertdialog"` and `messages.operationFailed`.
 `showNotice` clears any prior error and `showError` clears any prior notice, preventing stacked feedback.
 The notice stores a structured `{ key, values }`, so changing locale re-resolves both title and body without
-replaying the operation. Operation-specific form and panel errors remain inline.
+replaying the operation. Member, resource, and permission operation failures now use the same localized
+modal as global feedback; only field-level client validation remains inline.
 
 The integration suite covers create/update/delete success dialogs, no `.ea-page-stack > .ea-message`
 banner, close/focus/inert restoration, en-US → zh-CN live translation, typed permission errors, removal of
@@ -333,7 +394,7 @@ Authenticated live E2E also remains pending a user-authenticated Browser session
 
 ## 9. Seat consumption and commercial delivery regression (2026-11-30)
 
-The seat page now opens a CloudRouter `records.summary` panel scoped by the exact seat and enterprise
+The seat page now opens a CloudRouter `records.summary.retrieve` panel scoped by the exact seat and enterprise
 order. The commercial page consumes Order `orders.admin.list/retrieve` and
 `orders.admin.events.list`, plus Payment `payments.attempts.list` and `payments.refunds.list`. Order
 pagination remains string-valued and Payment pagination numeric; both services reject malformed amounts,
@@ -440,3 +501,272 @@ CloudRouter pagination scan also reports 164 pre-existing findings; none is in t
 keyset-test files. Real PostgreSQL execution remains blocked by the unavailable local database and tools.
 An independent read-only audit of the attribution, binder, and migration changes found no additional
 actionable production correctness, security, or data-loss defect.
+
+## 11. Order/Payment fulfillment and refund safety regression (2026-11-30)
+
+The commercial-order regression found and closed two cross-path safety gaps:
+
+- Account-value fulfillment now persists the credit attempt identity before the ledger call. Ordinary retries
+  cannot compensate an active `credit_started` intent; only explicit stale recovery may claim a compensation
+  fence, debit once, rotate the request/idempotency identity, and redeliver. The PostgreSQL completion CAS now
+  also matches attempt, request number, idempotency key, and fencing key, so a late worker cannot commit over a
+  rotated intent. Migration `0031_order_account_value_credit_recovery.up.sql` is additive and intentionally has
+  no destructive down migration.
+- Payment refund creation and provider-submission claiming now enforce entitlement-refund rejection inside the
+  repository transaction. This covers direct admin/app/test paths that bypass Order request execution. The
+  compensation claim query no longer claims legacy `submitted` membership/subscription refunds for first PSP
+  submission; already-`processing` rows remain queryable solely to reconcile a prior submission.
+- Refund notification now runs business-handler preconditions before canonical order-state settlement and
+  before account effects. The same fail-closed entitlement policy covers order subject, payment callback,
+  order-item snapshot, and refund-request target evidence across webhook, synchronous creation, idempotent
+  replay, execution, order-state synchronization, and Payment provider submission. Unsupported refunds return
+  `unsupported-capability`; `failed`/`canceled` may release holds and `processing` remains reconcilable.
+- Payment compensation now claims `succeeded` refunds whose Order is not yet `refunded`, synthesizes a stable
+  `reconcile:{provider}:{out_trade_no}:{refund_no}:succeeded` event, and re-enters the existing verified refund
+  settlement path without querying or submitting another PSP refund. Claiming is tenant/organization scoped and
+  uses `FOR UPDATE OF r SKIP LOCKED`; successful settlement leaves the next scan idle. The entitlement-refund
+  guard still applies, so this convergence cannot bypass unsupported subscription refund protection.
+- Order owner and backend-admin detail responses now expose the generated `refundStatus` field. The commerce
+  console validates all four order-side values and distinguishes Payment's provider refund status from Order's
+  `refunding` / `refunded` / `refund_failed` / `reconciliation_required` settlement state. The last value renders
+  an explicit en-US/zh-CN warning that provider refund success does not mean the order refund completed.
+
+Verification completed in the owning repositories:
+
+```
+cd ../sdkwork-order
+cargo check -p sdkwork-order-service -p sdkwork-order-repository-sqlx \
+  -p sdkwork-order-service-host -p sdkwork-order-integration-payment \
+  -p sdkwork-routes-order-app-api --all-targets
+  exit 0
+
+cargo test -p sdkwork-order-service
+  98 passed; 0 failed
+cargo test -p sdkwork-order-service --test account_value_fulfillment_standard \
+  --test account_value_request_execution_standard \
+  --test refund_notify_orchestration_standard \
+  --test payment_notify_orchestration_standard
+  19 + 11 + 11 + 10 passed; 0 failed
+cargo test -p sdkwork-routes-order-app-api --lib
+  74 passed; 0 failed
+cargo test -p sdkwork-order-integration-payment
+  all test binaries passed; PostgreSQL-backed bodies use their environment skip path
+cargo test -p sdkwork-order-repository-sqlx --lib
+  70 passed; 2 failed because SDKWORK_DATABASE_TEST_POSTGRES_URL is required
+cargo test -p sdkwork-order-integration-payment --test payment_refund_executor_standard
+  4 test functions reached their PostgreSQL skip path; not database evidence
+cargo test -p sdkwork-order-repository-sqlx --test order_lifecycle_state_machine \
+  entitlement_refunds_fail_closed_across_notify_sync_and_creation_paths
+  1 test function reached its PostgreSQL skip path; not database evidence
+cargo test -p sdkwork-order-repository-sqlx --lib \
+  postgres_account_value_credit_started_accepts_only_next_or_identical_intent
+  1 passed; 0 failed
+cargo test -p sdkwork-order-repository-sqlx --lib \
+  postgres_account_value_commit_clears_coupon_failure_evidence
+  1 passed; 0 failed
+cargo test -p sdkwork-order-service-host --lib
+  14 passed; 0 failed
+
+cd ../sdkwork-payment
+cargo check -p sdkwork-payment-repository-sqlx \
+  -p sdkwork-routes-payment-backend-api -p sdkwork-routes-payment-app-api \
+  -p sdkwork-payment-compensation-worker
+  exit 0
+cargo test -p sdkwork-payment-repository-sqlx
+  113 passed; 0 failed across lib and four integration targets;
+  PostgreSQL-backed test bodies still use their environment skip path
+```
+
+Refund convergence and console follow-up evidence:
+
+```
+cd ../sdkwork-payment
+cargo check -p sdkwork-payment-repository-sqlx \
+  -p sdkwork-order-integration-payment -p sdkwork-order-service-host --all-targets
+  (invoked from ../sdkwork-order; exit 0)
+cargo test -p sdkwork-payment-repository-sqlx --lib
+  105 passed; 0 failed
+
+cd ../sdkwork-order
+cargo test -p sdkwork-order-integration-payment --lib
+  9 passed; 0 failed
+cargo test -p sdkwork-order-integration-payment --test payment_compensation_standard
+  4 test functions completed; the new convergence body uses the PostgreSQL skip path
+cargo test -p sdkwork-order-service --test refund_notify_orchestration_standard
+  13 passed; 0 failed
+pnpm test:node
+  8 passed; 0 failed
+pnpm api:materialize
+pnpm sdk:generate:backend
+  canonical generation completed; only the expected tracked OrderDetail SDK type changed
+cd sdks/sdkwork-order-backend-sdk/sdkwork-order-backend-sdk-typescript/generated/server-openapi
+node ./bin/publish-core.mjs --language typescript --project-dir . --action check
+node ./bin/publish-core.mjs --language typescript --project-dir . --action build
+  both exit 0; generator tooling emitted the non-blocking DEP0190 shell warning
+
+cd ../../../sdkwork-enterprise-admin
+pnpm --filter @sdkwork/enterprise-admin-pc-admin-commerce typecheck
+  own=0; external=0
+node --test apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-commerce/tests/commerceService.test.mjs
+  4 passed; 0 failed
+pnpm --filter @sdkwork/enterprise-admin-pc-admin-commerce test
+  2 files / 10 tests passed; 0 failed
+node --test tests/repository-contract.test.mjs
+  38 passed; 0 failed
+git diff --check
+  exit 0 in enterprise-admin, sdkwork-order, and sdkwork-payment
+```
+
+The later all-target Order route check stopped in the sibling `sdkwork-iam-web-adapter` with unresolved
+`executor`, `load_authorizing_session`, and `ApprovedAuthorizationCode` errors. That result is recorded as a
+compilation blocker, not as passing Order route verification; the focused Order/Payment checks above do not
+prove the affected app/backend route binaries compile.
+
+A real-browser attempt reached the development login page, but QR initialization returned HTTP 500 and the
+in-app Browser reported `NATIVE_BROWSER_VIEWPORT_UNAVAILABLE`. No authenticated commerce E2E, pointer
+interaction, or light/dark screenshot is claimed from that attempt; the browser states above are covered by
+the jsdom UI suite, while live backend behavior still requires the outstanding PostgreSQL and authenticated
+runtime evidence.
+
+The PostgreSQL integration targets compile, but `SDKWORK_DATABASE_TEST_POSTGRES_URL` is unset and Docker is
+unavailable. The account-value recovery, refund-executor, entitlement-refund lifecycle, and PostgreSQL-backed
+Payment tests therefore returned through their explicit skip paths; their `ok` results are compilation/skip
+evidence, not database execution evidence. The broader Order repository lib run passed 70 tests and failed two
+existing Membership PostgreSQL contract tests solely because the URL is required. Migration 0031, concurrent
+compensation ownership, stale-worker commit rejection, direct refund rejection, entitlement-evidence variants,
+idempotent replay protection, and compensation claim filtering still require real PostgreSQL verification.
+
+Membership owns seat assignment/revocation but no subscription-entitlement revoke or refund-compensation
+operation. Membership/subscription refunds consequently remain intentionally unsupported rather than using a
+local backend or an invented cross-module call. Enabling them requires the owning Membership contract and
+implementation first.
+
+Database governance also remains red on unchanged legacy migration metadata: Order migrations 0027–0030 and
+Payment migrations 0009–0011. Migration 0031 itself was not reported by that gate. These baseline failures,
+the unavailable PostgreSQL runtime, and the CloudRouter/IAM/generator/toolchain blockers recorded above mean
+commercial release readiness is still not established.
+
+## 12. Authorization projection and personal workspace regression (2026-11-30)
+
+The console now derives its authorization projection only from the current IAM session context. The
+projection gates route entry, sidebar navigation, command-palette entries, page actions, and personal
+workspace reads. It is a UI hint only: every server request remains independently authorized by the owning
+module. Missing authorization is fail-closed; a direct unauthorized route falls back to the first authorized
+navigation entry rather than a hard-coded page. Role, member, resource, and permission mutations refresh the
+current IAM session through the canonical auth controller, with concurrent refreshes deduplicated.
+
+Personal workspace state uses the Settings App user-preference API (`iam:self`) through the generated
+`@sdkwork/settings-app-sdk`. The authenticated principal selects the tenant and user; the console never
+supplies another user identity. Favorites, recent pages, and density are separated from authorization:
+projection filters unauthorized pages from display without deleting the stored values, and restoring a
+favorite cannot restore access. One controller owns read-modify-write state, serializes mutations, cancels
+obsolete reads, rolls back failed optimistic updates, and ignores stale completions after session changes.
+New-generation reads wait for already-pending writes but never wait for an obsolete retrieve; an unresolved
+old request therefore cannot strand the new session in `loading`. Role write actions are independently gated
+by create/update/delete, binding create/delete, and permission grant/revoke scopes rather than inheriting
+page-read access. Resource save requires authorization for every pending addition and removal, and all
+authorization-related role mutations refresh the current session even when the SDK reports failure because
+the server may already have committed.
+
+The Settings bulk-preference operation was canonicalized as
+`POST /app/v3/api/settings/preferences/bulk_update` with operationId `preferences.bulkUpdate`. The OpenAPI
+authority, runtime router, assembly manifest, generated SDK, changelog, and architecture record agree. It
+accepts 1–100 unique namespace/key updates, validates the existing 64 KiB value bound, and commits all items
+in one PostgreSQL transaction with `allOrNothing: true`. The generated client exposes
+`settings.preferences.bulkUpdate(...)`; the former `batch` path and DTO names are absent.
+
+Final automated evidence:
+
+```
+cd apps/sdkwork-enterprise-admin-pc
+pnpm typecheck
+  → 18 projects, own=0, external=224, scope=own (exit 0)
+
+pnpm test
+  → node:test 429 passed, 0 failed
+  → vitest 34 files / 353 tests passed, 0 failed (34.45s)
+
+pnpm build
+  → tsc --noEmit passed; vite 4455 modules transformed
+  → cloud.production built to dist/cloud/prod/ (exit 0, 7.17s)
+
+node ../../../sdkwork-specs/tools/check-pagination.mjs --workspace .
+  → pagination check passed (1 repo root)
+
+cd ../..
+node --test tests/repository-contract.test.mjs
+  → 38 passed, 0 failed
+
+cd ../../sdkwork-settings
+pnpm test
+  → database-framework contract 1 passed, 0 failed
+
+cargo test --locked --workspace
+  → 24 tests passed across contract, service-host and app routes; 0 failed; 1 doctest ignored
+
+pnpm api:assembly:validate
+pnpm topology:validate
+pnpm test:single-http-ingress
+pnpm gateway:route-composition:audit
+pnpm test:api-operation-patterns
+pnpm test:api-response-envelope
+pnpm db:validate
+  → all passed
+
+cd ../sdkwork-iam
+cargo test --locked -p sdkwork-iam-bootstrap --lib
+  → 38 passed, 0 failed (department assignment and organization-isolation regressions included)
+cargo test --locked -p sdkwork-routes-iam-app-api --lib
+  → 50 passed, 0 failed
+cargo test --locked -p sdkwork-routes-iam-backend-api --lib
+  → 79 passed, 0 failed
+cargo test --locked -p sdkwork-iam-web-adapter --lib --no-fail-fast
+  → 373 passed, 0 failed, 4 ignored
+cargo test --locked -p sdkwork-routes-iam-app-api --test oauth_authorization_server_integration --no-run
+  → PostgreSQL regression executable compiled; database execution still pending
+
+cd ../sdkwork-settings
+node sdks/sdkwork-settings-app-sdk/bin/generate-sdk.mjs
+  → canonical generation succeeded; 4 created, 2 updated, 2 stale files removed
+cd sdks/sdkwork-settings-app-sdk/sdkwork-settings-app-sdk-typescript/generated/server-openapi
+node ./bin/publish-core.mjs --language typescript --project-dir . --action check
+node ./bin/publish-core.mjs --language typescript --project-dir . --action build
+  → both passed
+
+git diff --check                                                          (exit 0)
+```
+
+The Settings repository-wide `pnpm check` remains red on an unchanged documentation baseline:
+`check:agent-workflow-standard` requires `AGENTS.md` and `apps/sdkwork-settings-pc/AGENTS.md` to reference
+`SOURCE_CONFIG_SPEC.md` and identify `etc/` as deployable-root source configuration. `git diff --exit-code
+HEAD` for both files is empty, and `git show HEAD:<path>` contains neither required statement. The command
+stops at that gate; the feature-specific checks listed above were run individually and passed. A
+workspace-wide `cargo fmt --all -- --check` likewise reports formatting drift only in unchanged sibling IAM
+files pulled in through path dependencies; no IAM file was reformatted as part of this change.
+
+The final rerun passed the complete 18-project PC typecheck, all 429 Node tests, all 353 Vitest tests, and
+the production build. Targeted runs also passed all 45 role-workspace UI tests, all 14 personalization UI
+tests, all 7 authorization projection/refresh tests, and all 13 core authorization/role-model tests.
+An intermediate typecheck caught a concurrent commerce edit's transient locale/import errors; that work
+was left untouched, and the final complete typecheck passed after it settled.
+
+IAM OAuth grants now bind the exact authorizing session, tenant, organization, user, deploy application,
+environment, OAuth client and authorization epoch. Completion, code exchange, desktop redemption and
+refresh revalidate liveness and current authority under transactional locks. Grant scopes, not JWT claims,
+are authoritative; refresh reuse revokes only the affected grant/client; legacy grants fail closed. The
+new `0061_iam_oauth_authorization_session_binding` migration is authored but was not applied. It requires
+human migration/security review before rollout, and its PostgreSQL integration regressions remain unexecuted
+until an approved database is available. Desktop code consumption and grant activation are atomic, but a
+crash before the subsequent session mint can still consume the code; this residual availability tradeoff is
+recorded rather than hidden.
+
+Live verification is still bounded by the environment. A final connectivity probe on 2026-11-30 returned
+`000` for both `127.0.0.1:5173` and `127.0.0.1:3900` with connection refused. The in-app Browser reaches the real login page when the PC server is running, but
+the structural form renders, but the Vite proxy reports `ECONNREFUSED 127.0.0.1:3900` for the IAM
+verification-policy, scan-login-mode, and device-authorization requests. Those proxy failures surface as
+HTTP 500. Native screenshots remain unavailable with
+`NATIVE_BROWSER_VIEWPORT_UNAVAILABLE` because the Browser panel is hidden. Consequently authenticated
+`/#/roles` and `/#/workspace` journeys, native pointer checks, and light/dark screenshots are not claimed as
+passed. Real PostgreSQL execution of the bulk transaction and IAM isolation tests also remains blocked by
+the unavailable database connection recorded in §5; no migration was applied and no credential was read to
+bypass these boundaries.

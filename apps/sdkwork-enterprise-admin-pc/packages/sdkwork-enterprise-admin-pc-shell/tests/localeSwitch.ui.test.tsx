@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
+import { consoleNavigation, setConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   OrganizationDepartment,
   OrganizationListResult,
@@ -224,12 +224,12 @@ describe('settings and collection locale switching', () => {
 
   it('does not steal command palette focus when the close callback changes', () => {
     setConsoleLocale('en-US');
-    const view = render(<ConsoleLocaleProvider><CommandPalette onClose={vi.fn()} onNavigate={vi.fn()} /></ConsoleLocaleProvider>);
+    const view = render(<ConsoleLocaleProvider><CommandPalette groups={consoleNavigation} onClose={vi.fn()} onNavigate={vi.fn()} /></ConsoleLocaleProvider>);
     const input = screen.getByRole('textbox');
     input.focus();
     fireEvent.change(input, { target: { value: 'agent' } });
 
-    view.rerender(<ConsoleLocaleProvider><CommandPalette onClose={vi.fn()} onNavigate={vi.fn()} /></ConsoleLocaleProvider>);
+    view.rerender(<ConsoleLocaleProvider><CommandPalette groups={consoleNavigation} onClose={vi.fn()} onNavigate={vi.fn()} /></ConsoleLocaleProvider>);
 
     expect(screen.getByRole('textbox')).toBe(input);
     expect(document.activeElement).toBe(input);

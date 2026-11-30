@@ -11,7 +11,8 @@ import type {
 import { seatsMessagesFor, type IamLocale } from '../i18n.ts';
 import { seatsErrorMessage } from '../iamErrors.ts';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
-import { useSessionTenant, useSessionPermissionScopes } from '../hooks/useSessionTenant.ts';
+import { useSessionTenant } from '../hooks/useSessionTenant.ts';
+import { permissionMatches } from '@sdkwork/enterprise-admin-pc-core';
 import { resolveIamBackendOperationPermission } from '@sdkwork/iam-contracts';
 import { downloadSeatCsv, canBulkReleaseSeat, formatSeatMessage, orderStatusLabel } from '../seatView.ts';
 import { SeatOverview } from '../components/SeatOverview.tsx';
@@ -26,6 +27,7 @@ export interface SeatsPageProps {
   readonly service: EnterpriseAdminIamService;
   readonly organizationPort: OrganizationPort;
   readonly locale: IamLocale;
+  readonly permissionScopes: readonly string[];
   readonly renderSeatConsumption?: (seat: IamEnterpriseSeat) => ReactNode;
 }
 
@@ -51,10 +53,9 @@ const ORDER_PAGE_SIZE = 20;
 const POLICY_PAGE_SIZE = 8;
 const BLACKLIST_PAGE_SIZE = 8;
 
-export function SeatsPage({ service, organizationPort, locale, renderSeatConsumption }: SeatsPageProps) {
+export function SeatsPage({ service, organizationPort, locale, permissionScopes, renderSeatConsumption }: SeatsPageProps) {
   const messages = seatsMessagesFor(locale);
   const { signedIn, tenantId } = useSessionTenant();
-  const permissionScopes = useSessionPermissionScopes();
   const [orderKeyword, setOrderKeyword] = useState('');
   const debouncedOrderKeyword = useDebouncedValue(orderKeyword.trim());
   const [orderPage, setOrderPage] = useState(1);
@@ -100,8 +101,8 @@ export function SeatsPage({ service, organizationPort, locale, renderSeatConsump
   const blacklistRequest = useRef(0);
 
   const selectedOrder = orders?.items.find((order) => order.id === orderId) ?? null;
-  const canManage = selectedOrder !== null && selectedOrder.managementScope !== 'self' && (permissionScopes === null || permissionScopes.includes(resolveIamBackendOperationPermission('iam.enterpriseOrders.update') ?? 'iam.enterprise_orders.manage'));
-  const canExport = signedIn && selectedOrder !== null && (permissionScopes === null || permissionScopes.includes(resolveIamBackendOperationPermission('iam.enterpriseSeats.export') ?? 'iam.enterprise_seats.export'));
+  const canManage = selectedOrder !== null && selectedOrder.managementScope !== 'self' && permissionScopes.some((scope) => permissionMatches(scope, resolveIamBackendOperationPermission('iam.enterpriseOrders.update') ?? 'iam.enterprise_orders.manage'));
+  const canExport = signedIn && selectedOrder !== null && permissionScopes.some((scope) => permissionMatches(scope, resolveIamBackendOperationPermission('iam.enterpriseSeats.export') ?? 'iam.enterprise_seats.export'));
   const canAssign = selectedOrder !== null
     && selectedOrder.authorizationMode === 'seat'
     && selectedOrder.orderStatus === 'active'

@@ -1,5 +1,7 @@
-import { lazy, useEffect, useState, useSyncExternalStore } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { EnterpriseAdminApp, useConsoleLocale, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
+import { useWorkspacePreferences } from '@sdkwork/enterprise-admin-pc-console-personalization';
+import { isConsolePageAuthorized } from '@sdkwork/enterprise-admin-pc-core';
 import { getSessionSnapshot, subscribeSession } from '@sdkwork/enterprise-admin-pc-core/session';
 import {
   createEnterpriseAdminConsoleComposition,
@@ -17,6 +19,7 @@ import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
 
 // Admin pages and their owning-module SDK graphs are code-split per route so the
 // console shell does not statically pull every module SDK into the first load.
+const AdminWorkspacePage = lazy(() => import('@sdkwork/enterprise-admin-pc-console-personalization/page').then((module) => ({ default: module.AdminWorkspacePage })));
 const CommercePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-commerce').then((module) => ({ default: module.CommercePage })));
 const AgentsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/agents').then((module) => ({ default: module.AgentsPage })));
 const AgentEditorPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/editor').then((module) => ({ default: module.AgentEditorPage })));
@@ -56,6 +59,30 @@ export default function EnterpriseAdminConsole({
   const [composition, setComposition] = useState<EnterpriseAdminConsoleComposition | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const authorizationRefresh = useRef<Promise<unknown> | null>(null);
+  const authorizationRefreshQueued = useRef(false);
+  const refreshAuthorization = useCallback((): void => {
+    const controller = auth.authController;
+    if (controller === null) return;
+    if (authorizationRefresh.current !== null) {
+      authorizationRefreshQueued.current = true;
+      return;
+    }
+    const request = (async () => {
+      do {
+        authorizationRefreshQueued.current = false;
+        try {
+          await controller.bootstrap();
+        } catch {
+          // A later mutation retries canonical session re-reading.
+        }
+      } while (authorizationRefreshQueued.current);
+    })().finally(() => {
+      authorizationRefresh.current = null;
+    });
+    authorizationRefresh.current = request;
+  }, [auth.authController]);
+  const preferences = useWorkspacePreferences(composition?.personalizationService ?? null, account.authorization.revision, isConsolePageAuthorized(account.authorization, 'workspace'));
 
   useEffect(() => {
     let active = true;
@@ -111,18 +138,29 @@ export default function EnterpriseAdminConsole({
       uploadPort={uploadPort}
       sessionAuthenticated={sessionAuthenticated}
       account={account}
+      preferences={preferences}
       {...(brand === undefined ? {} : { brand })}
       consolePort={composition.consolePort}
       organizationPort={composition.organizationPort}
       pageRenderers={{
+        workspace: ({ locale: pageLocale, availablePages, onNavigate, preferences: workspacePreferences }) => (
+          <AdminWorkspacePage
+            controller={workspacePreferences}
+            authorization={account.authorization}
+            availablePages={availablePages}
+            locale={pageLocale}
+            onNavigate={onNavigate}
+          />
+        ),
         roles: ({ locale: pageLocale }) => (
-          <RolesPage service={composition.iamService} locale={pageLocale} />
+          <RolesPage service={composition.iamService} locale={pageLocale} permissionScopes={account.authorization.permissionScopes} onAuthorizationChange={refreshAuthorization} />
         ),
         seats: ({ locale: pageLocale }) => (
           <SeatsPage
             service={composition.iamService}
             organizationPort={composition.organizationPort}
             locale={pageLocale}
+            permissionScopes={account.authorization.permissionScopes}
             {...(composition.seatConsumptionService === null ? {} : {
               renderSeatConsumption: (seat: IamEnterpriseSeat) => composition.seatConsumptionService === null ? null : (
                 <SeatConsumptionPanel

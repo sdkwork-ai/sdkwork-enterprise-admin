@@ -81,7 +81,7 @@ The composition root constructs generated clients only through supported package
 
 ## App SDK Consumer Imports
 
-The PC surface consumes `@sdkwork/iam-app-sdk`, `@sdkwork/drive-app-sdk`, `@sdkwork/messaging-app-sdk`, `@sdkwork/settings-backend-sdk`, `@sdkwork/iam-backend-sdk`, `@sdkwork/agents-backend-sdk`, `@sdkwork/models-backend-sdk`, `@sdkwork/skills-backend-sdk`, `@sdkwork/mcp-backend-sdk`, `@sdkwork/prompts-backend-sdk`, `@sdkwork/appstore-backend-sdk`, and `@sdkwork/log-backend-sdk` through package entrypoints. IAM session behavior is composed with the canonical IAM runtime; Drive uploads delegate to `client.uploader.*`; authenticated backend clients share the session TokenManager. Every page's owning module and SDK operation is recorded in `../../../docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md`.
+The PC surface consumes `@sdkwork/iam-app-sdk`, `@sdkwork/drive-app-sdk`, `@sdkwork/messaging-app-sdk`, `@sdkwork/settings-app-sdk`, `@sdkwork/settings-backend-sdk`, `@sdkwork/iam-backend-sdk`, `@sdkwork/agents-backend-sdk`, `@sdkwork/models-backend-sdk`, `@sdkwork/skills-backend-sdk`, `@sdkwork/mcp-backend-sdk`, `@sdkwork/prompts-backend-sdk`, `@sdkwork/appstore-backend-sdk`, and `@sdkwork/log-backend-sdk` through package entrypoints. IAM session behavior is composed with the canonical IAM runtime; Drive uploads delegate to `client.uploader.*`; authenticated backend clients share the session TokenManager. Every page's owning module and SDK operation is recorded in `../../../docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md`.
 
 ## HTTP API Response Envelope
 

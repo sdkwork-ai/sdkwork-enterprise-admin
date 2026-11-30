@@ -7,13 +7,15 @@ import {
 import { localizedText, rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
 import { RoleListPanel } from './RoleListPanel.tsx';
 import { RoleWorkspace, type RoleWorkspaceTab } from './RoleWorkspace.tsx';
-import type { RolePanelError } from './roleWorkspaceModel.ts';
+import { resolveRoleActionPermissions, type RolePanelError } from './roleWorkspaceModel.ts';
 import { formatRoleMessage, toErrorMessage } from './RolePanelPrimitives.tsx';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 
 export interface RolesPageProps {
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
+  readonly permissionScopes: readonly string[];
+  readonly onAuthorizationChange?: () => void;
 }
 
 type DrawerState =
@@ -22,8 +24,9 @@ type DrawerState =
   | { readonly type: 'details'; readonly role: IamRole }
   | null;
 
-export function RolesPage({ service, locale }: RolesPageProps) {
+export function RolesPage({ service, locale, permissionScopes, onAuthorizationChange }: RolesPageProps) {
   const messages = rolesMessagesFor(locale);
+  const permissions = resolveRoleActionPermissions(permissionScopes);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
   const [selectedRole, setSelectedRole] = useState<IamRole | null>(null);
   const [activeTab, setActiveTab] = useState<RoleWorkspaceTab>('members');
@@ -75,7 +78,7 @@ export function RolesPage({ service, locale }: RolesPageProps) {
   }, [selectRole]);
 
   const confirmDelete = async (): Promise<void> => {
-    if (deleteRole === null) return;
+    if (deleteRole === null || !permissions.canDeleteRole) return;
     setDeleting(true);
     setError(null);
     try {
@@ -90,6 +93,7 @@ export function RolesPage({ service, locale }: RolesPageProps) {
       showError(reason);
     } finally {
       setDeleting(false);
+      onAuthorizationChange?.();
     }
   };
 
@@ -97,18 +101,19 @@ export function RolesPage({ service, locale }: RolesPageProps) {
     <div className="ea-page-stack ea-org-page ea-roles-page">
       <section className="ea-page-intro ea-page-intro-row">
         <div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.title}</h2><p>{messages.description}</p></div>
-        <div className="ea-page-actions"><button className="ea-button is-primary" type="button" onClick={() => openDrawer({ type: 'create' })}>+ {messages.create}</button></div>
+        <div className="ea-page-actions"><button className="ea-button is-primary" type="button" disabled={!permissions.canCreateRole} onClick={() => openDrawer({ type: 'create' })}>+ {messages.create}</button></div>
       </section>
       {error !== null ? <RoleFeedbackDialog kind="error" title={messages.operationFailed} description={error.kind === 'service' ? toErrorMessage(error.reason, messages, error.context) : formatNotice(error.notice)} messages={messages} onClose={() => setError(null)} />
         : notice !== null && noticeMessage !== null ? <RoleFeedbackDialog kind="success" title={messages.success} description={noticeMessage} messages={messages} onClose={() => setNotice(null)} /> : null}
 
       <div className="ea-roles-layout">
-        <RoleListPanel service={service} messages={messages} locale={locale} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} revision={revision} />
-        {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} activeTab={activeTab} onTabChange={setActiveTab} onNotice={showNotice} onError={showPanelError} />
+        <RoleListPanel service={service} messages={messages} locale={locale} permissions={permissions} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} revision={revision} />
+        {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} permissions={permissions} activeTab={activeTab} onTabChange={setActiveTab} {...(onAuthorizationChange !== undefined ? { onAuthorizationChange } : {})} onNotice={showNotice} onError={showPanelError} />
           : <section className="ea-panel ea-role-members-panel" aria-label={messages.roleConfiguration}><div className="ea-table-state ea-role-list-state"><strong>{messages.noSelectedRole}</strong><p>{messages.noSelectedRoleHint}</p></div></section>}
       </div>
 
       {drawer?.type === 'create' || drawer?.type === 'edit' ? <RoleFormDrawer role={drawer.type === 'edit' ? drawer.role : null} messages={messages} error={drawerError} onClose={() => setDrawer(null)} onSave={async (command) => {
+        if (drawer.type === 'edit' ? !permissions.canUpdateRole : !permissions.canCreateRole) return;
         setDrawerError(null);
         try {
           if (drawer.type === 'edit') await service.updateRole(drawer.role.id, command);
@@ -119,10 +124,12 @@ export function RolesPage({ service, locale }: RolesPageProps) {
           setRevision((value) => value + 1);
         } catch (reason) {
           setDrawerError(reason);
+        } finally {
+          onAuthorizationChange?.();
         }
       }} /> : null}
 
-      {drawer?.type === 'details' ? <RoleDetailsDrawer role={drawer.role} locale={locale} messages={messages} onClose={() => setDrawer(null)} onEdit={() => openDrawer({ type: 'edit', role: drawer.role })} onPermissions={() => openPermissions(drawer.role)} /> : null}
+      {drawer?.type === 'details' ? <RoleDetailsDrawer role={drawer.role} locale={locale} messages={messages} canEdit={permissions.canUpdateRole} onClose={() => setDrawer(null)} onEdit={() => openDrawer({ type: 'edit', role: drawer.role })} onPermissions={() => openPermissions(drawer.role)} /> : null}
 
       {deleteRole !== null ? (
         <AccessibleDialog role="alertdialog" labelledBy={deleteTitleId} describedBy={deleteDescriptionId} busy={deleting} initialFocusRef={cancelDeleteRef} onClose={() => setDeleteRole(null)}>
@@ -198,10 +205,11 @@ function RoleFormDrawer({ role, messages, error, onClose, onSave }: {
   );
 }
 
-function RoleDetailsDrawer({ role, locale, messages, onClose, onEdit, onPermissions }: {
+function RoleDetailsDrawer({ role, locale, messages, canEdit, onClose, onEdit, onPermissions }: {
   readonly role: IamRole;
   readonly locale: IamLocale;
   readonly messages: RolesMessages;
+  readonly canEdit: boolean;
   readonly onClose: () => void;
   readonly onEdit: () => void;
   readonly onPermissions: () => void;
@@ -217,7 +225,7 @@ function RoleDetailsDrawer({ role, locale, messages, onClose, onEdit, onPermissi
           <div><dt>{messages.roleName}</dt><dd>{role.name}</dd></div><div><dt>{messages.roleCode}</dt><dd>{role.code}</dd></div><div><dt>{messages.status}</dt><dd>{role.status === 'disabled' ? messages.disabled : messages.active}</dd></div><div><dt>{messages.type}</dt><dd>{standard ? messages.standard : role.roleClass || messages.custom}</dd></div><div><dt>{messages.labels}</dt><dd>{localizedText(role.labels, locale) || '—'}</dd></div><div><dt>{messages.descriptionLabel}</dt><dd>{localizedText(role.descriptions, locale) || messages.noDescription}</dd></div>
         </dl>
       </div>
-      <footer className="ea-drawer-footer"><button className="ea-button" type="button" onClick={onPermissions}>{messages.permissions}</button>{!standard ? <button className="ea-button is-primary" type="button" onClick={onEdit}>{messages.edit}</button> : null}</footer>
+      <footer className="ea-drawer-footer"><button className="ea-button" type="button" onClick={onPermissions}>{messages.permissions}</button>{!standard ? <button className="ea-button is-primary" type="button" disabled={!canEdit} onClick={onEdit}>{messages.edit}</button> : null}</footer>
     </AccessibleDialog>
   );
 }

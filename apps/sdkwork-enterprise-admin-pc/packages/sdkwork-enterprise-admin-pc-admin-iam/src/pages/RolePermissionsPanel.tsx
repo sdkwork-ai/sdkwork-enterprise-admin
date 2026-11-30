@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamPermission, type IamRole } from '../services/enterpriseAdminIamService.ts';
 import { rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
 import { formatRoleMessage, formatRoleNumber, Pagination, TableState, toErrorMessage } from './RolePanelPrimitives.tsx';
-import { isWildcardPermission, type RolePanelError } from './roleWorkspaceModel.ts';
+import { isWildcardPermission, type RoleActionPermissions, type RolePanelError } from './roleWorkspaceModel.ts';
 
 const PAGE_SIZE = 8;
 
@@ -10,6 +10,7 @@ interface RolePermissionsPanelProps {
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
+  readonly permissions: RoleActionPermissions;
   readonly authorizationRevision?: number;
   readonly onAuthorizationChange?: () => void;
   readonly onNotice: (notice: RoleNotice) => void;
@@ -23,7 +24,7 @@ interface PermissionQuery {
   readonly catalogPage: number;
 }
 
-export function RolePermissionsPanel({ role, service, locale, authorizationRevision = 0, onAuthorizationChange, onNotice, onError }: RolePermissionsPanelProps) {
+export function RolePermissionsPanel({ role, service, locale, permissions, authorizationRevision = 0, onAuthorizationChange, onNotice, onError }: RolePermissionsPanelProps) {
   const messages = rolesMessagesFor(locale);
   const standard = isStandardIamRole(role);
   const readOnly = standard || role.status === 'disabled';
@@ -136,7 +137,7 @@ export function RolePermissionsPanel({ role, service, locale, authorizationRevis
   };
 
   const mutate = async (action: 'grant' | 'revoke', permission: IamPermission): Promise<void> => {
-    if (readOnly || mutationRef.current) return;
+    if (readOnly || mutationRef.current || (action === 'grant' ? !permissions.canGrantPermission : !permissions.canRevokePermission)) return;
     const mutationRoleId = role.id;
     mutationRef.current = true;
     requestId.current += 1;
@@ -160,8 +161,8 @@ export function RolePermissionsPanel({ role, service, locale, authorizationRevis
       if (mountedRef.current && activeRoleRef.current === mutationRoleId) {
         mutationRef.current = false;
         setBusy('');
-        onAuthorizationChange?.();
       }
+      onAuthorizationChange?.();
     }
   };
 
@@ -170,10 +171,10 @@ export function RolePermissionsPanel({ role, service, locale, authorizationRevis
       {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
       {!standard && role.status === 'disabled' ? <div className="ea-message is-warning">{messages.disabledRolePermissionHint}</div> : null}
       <div className="ea-permission-columns">
-        <PermissionTable title={messages.assignedPermissions} keyword={assignedKeyword} onKeyword={updateAssignedKeyword} searchLabel={messages.searchAssigned} page={assignedPage} total={assigned?.total ?? 0} loading={loading} failed={failed} loadErrorMessage={loadErrorMessage ?? undefined} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateAssignedPage} emptyTitle={messages.noPermissions} emptyHint={messages.noPermissionsHint} permissions={assigned?.items ?? []} action={(permission) => <button type="button" aria-label={formatRoleMessage(messages.revokePermissionAction, { permission: permission.code })} disabled={readOnly || mutating} onClick={() => void mutate('revoke', permission)}>{busy === `revoke:${permission.id}` ? messages.saving : messages.revoke}</button>} />
+        <PermissionTable title={messages.assignedPermissions} keyword={assignedKeyword} onKeyword={updateAssignedKeyword} searchLabel={messages.searchAssigned} page={assignedPage} total={assigned?.total ?? 0} loading={loading} failed={failed} loadErrorMessage={loadErrorMessage ?? undefined} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateAssignedPage} emptyTitle={messages.noPermissions} emptyHint={messages.noPermissionsHint} permissions={assigned?.items ?? []} action={(permission) => <button type="button" aria-label={formatRoleMessage(messages.revokePermissionAction, { permission: permission.code })} disabled={readOnly || mutating || !permissions.canRevokePermission} onClick={() => void mutate('revoke', permission)}>{busy === `revoke:${permission.id}` ? messages.saving : messages.revoke}</button>} />
         <PermissionTable title={messages.permissionCatalog} keyword={catalogKeyword} onKeyword={updateCatalogKeyword} searchLabel={messages.searchCatalog} page={catalogPage} total={catalog?.total ?? 0} loading={loading} failed={failed} loadErrorMessage={loadErrorMessage ?? undefined} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateCatalogPage} emptyTitle={messages.noCatalog} permissions={catalog?.items ?? []} action={(permission, wildcardHintId) => {
           const wildcard = isWildcardPermission(permission);
-          return <button type="button" aria-label={formatRoleMessage(messages.grantPermissionAction, { permission: permission.code })} aria-describedby={wildcard ? wildcardHintId : undefined} disabled={readOnly || wildcard || mutating} title={wildcard ? messages.wildcardDenied : undefined} onClick={() => void mutate('grant', permission)}>{busy === `grant:${permission.id}` ? messages.saving : messages.grant}</button>;
+          return <button type="button" aria-label={formatRoleMessage(messages.grantPermissionAction, { permission: permission.code })} aria-describedby={wildcard ? wildcardHintId : undefined} disabled={readOnly || wildcard || mutating || !permissions.canGrantPermission} title={wildcard ? messages.wildcardDenied : undefined} onClick={() => void mutate('grant', permission)}>{busy === `grant:${permission.id}` ? messages.saving : messages.grant}</button>;
         }} />
       </div>
     </section>

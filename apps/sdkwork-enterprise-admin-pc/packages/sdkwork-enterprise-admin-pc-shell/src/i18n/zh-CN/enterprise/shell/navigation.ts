@@ -51,6 +51,7 @@ export const shellNavigationZhCn = {
       'client-security': ['客户端安全', '管理终端、水印与数据防护', '水印 终端 DLP'],
     } },
     settings: { label: '企业设置', items: {
+      workspace: ['个人工作台', '个性化配置收藏页面、最近访问和显示密度', '个人 收藏 最近 工作台'],
       'company-info': ['企业信息', '维护企业资料与身份认证信息', '企业 认证'],
       appearance: ['主题与外观', '配置明暗模式、主题色与页面背景', '主题 颜色 背景'],
       proxy: ['系统代理设置', '配置服务访问外部网络的代理', '代理 Proxy'],

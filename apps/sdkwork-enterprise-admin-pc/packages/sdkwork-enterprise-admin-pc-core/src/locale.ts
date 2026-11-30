@@ -10,6 +10,7 @@ export function normalizeConsoleLocale(value: string | null | undefined): Consol
 }
 
 function readInitialLocale(): ConsoleLocale {
+  if (typeof window === 'undefined') return 'en-US';
   try {
     const stored = window.localStorage.getItem(CONSOLE_LOCALE_STORAGE_KEY);
     if (stored !== null) return normalizeConsoleLocale(stored);

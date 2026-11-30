@@ -33,6 +33,7 @@
     "@sdkwork/auth-pc-react": "workspace:*",
     "@sdkwork/core-pc-react": "workspace:*",
     "@sdkwork/settings-backend-sdk": "workspace:*",
+    "@sdkwork/settings-app-sdk": "workspace:*",
     "@sdkwork/iam-backend-sdk": "workspace:*",
     "@sdkwork/auth-runtime-pc-react": "workspace:*",
     "@sdkwork/drive-app-sdk": "workspace:*",
@@ -75,6 +76,7 @@
     "@sdkwork/enterprise-admin-pc-admin-commerce": "workspace:*",
     "@sdkwork/order-backend-sdk": "workspace:*",
     "@sdkwork/payment-backend-sdk": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-console-personalization": "workspace:*",
     "@sdkwork/enterprise-admin-pc-shell": "workspace:*"
   },
   "devDependencies": {

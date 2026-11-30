@@ -1,4 +1,8 @@
 import {
+  createEnterpriseAdminPersonalizationService,
+  type EnterpriseAdminPersonalizationService,
+} from '@sdkwork/enterprise-admin-pc-console-personalization';
+import {
   createEnterpriseAdminAgentsService,
   createEnterpriseAdminAgentsSessionService,
   EnterpriseAdminAgentsValidationError,
@@ -93,11 +97,13 @@ export interface EnterpriseAdminConsoleComposition {
   readonly clientDownloadsService: EnterpriseAdminClientDownloadsService | null;
   readonly usageService: EnterpriseAdminUsageService | null;
   readonly expertsService: EnterpriseAdminExpertsService | null;
+  readonly personalizationService: EnterpriseAdminPersonalizationService | null;
 }
 
 export function createEnterpriseAdminConsoleComposition({
   driveClient,
   settingsClient,
+  settingsAppClient,
   iamBackendClient,
   orderBackendClient,
   paymentBackendClient,
@@ -262,6 +268,9 @@ export function createEnterpriseAdminConsoleComposition({
     clientDownloadsService,
     usageService,
     expertsService,
+    personalizationService: settingsAppClient === null
+      ? null
+      : createEnterpriseAdminPersonalizationService(settingsAppClient.settings.preferences.entries),
   };
 }
 

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   CONSOLE_LOCALES,
+  filterAuthorizedConsoleNavigation,
+  isConsolePageAuthorized,
   type ConsoleNavigationGroup,
   type ConsolePageId,
+  type WorkspaceDensity,
 } from '@sdkwork/enterprise-admin-pc-core';
 import { CommandPalette } from './components/CommandPalette.js';
 import { ConsoleIcon } from './components/ConsoleIcon.js';
@@ -22,6 +25,7 @@ interface EnterpriseAdminShellProps {
   readonly backendApiConfigured: boolean;
   readonly sessionAuthenticated: boolean;
   readonly account: EnterpriseAdminAccount;
+  readonly density: WorkspaceDensity;
   readonly brand?: ConsoleBrandIdentity;
   readonly children: ReactNode;
 }
@@ -32,6 +36,7 @@ export function EnterpriseAdminShell({
   backendApiConfigured,
   sessionAuthenticated,
   account,
+  density,
   brand,
   children,
 }: EnterpriseAdminShellProps) {
@@ -42,7 +47,7 @@ export function EnterpriseAdminShell({
   const messages = locale === 'zh-CN' ? shellZhCn : shellEnUs;
   const activeModule = useMemo(() => localizeConsoleModule(activePage, locale), [activePage, locale]);
   const localizedNavigation = useMemo(() => localizeResolvedConsoleNavigation(activePage, locale), [activePage, locale]);
-  const groups = useMemo(() => localizeConsoleNavigation(locale), [locale]);
+  const groups = useMemo(() => filterAuthorizedConsoleNavigation(localizeConsoleNavigation(locale), account.authorization), [account.authorization, locale]);
   const navigation = localizedNavigation;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -72,6 +77,7 @@ export function EnterpriseAdminShell({
   }, []);
 
   const navigate = (pageId: ConsolePageId): void => {
+    if (!isConsolePageAuthorized(account.authorization, pageId)) return;
     onNavigate(pageId);
     setCommandOpen(false);
   };
@@ -99,7 +105,7 @@ export function EnterpriseAdminShell({
   };
 
   return (
-    <div className={`ea-app${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}>
+    <div className={`ea-app${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}${density === 'compact' ? ' is-compact' : ''}`}>
       {mobileOpen ? <button className="ea-sidebar-backdrop" type="button" aria-label={messages.closeNavigation} onClick={() => setMobileOpen(false)} /> : null}
       <header className="ea-topbar">
         <button className="ea-icon-button ea-mobile-menu" type="button" aria-label={mobileOpen ? messages.closeNavigation : messages.openNavigation} onClick={() => setMobileOpen((value) => !value)}>
@@ -232,7 +238,7 @@ export function EnterpriseAdminShell({
       <div className="ea-workspace">
         <main id="main-content" className="ea-content" tabIndex={-1}>{children}</main>
       </div>
-      {commandOpen ? <CommandPalette onClose={() => setCommandOpen(false)} onNavigate={navigate} /> : null}
+      {commandOpen ? <CommandPalette groups={groups} onClose={() => setCommandOpen(false)} onNavigate={navigate} /> : null}
     </div>
   );
 }
