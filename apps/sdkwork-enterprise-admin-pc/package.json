@@ -8,6 +8,7 @@
     "dev": "pnpm --dir ../.. dev",
     "dev:standalone": "pnpm --dir ../.. dev:standalone",
     "dev:cloud": "pnpm --dir ../.. dev:cloud",
+    "dev:birdcoder": "pnpm --dir ../.. dev:birdcoder",
     "prod": "pnpm --dir ../.. prod",
     "stop": "pnpm --dir ../.. stop",
     "build": "pnpm build:prod:cloud",

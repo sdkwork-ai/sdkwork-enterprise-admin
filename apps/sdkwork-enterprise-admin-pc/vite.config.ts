@@ -46,17 +46,80 @@ function readBrowserBackendRuntimeSource(profileId: string): string {
   return value.VITE_SDKWORK_BACKEND_API_BASE_URL;
 }
 
+/**
+ * `cloud.oem-dev` is a developer-only provider-selection profile: a local dev
+ * session whose API origin is another brand's remote gateway. It is a dev
+ * profile only, so a build refuses it and keeps the five-lifecycle vocabulary
+ * of `ENVIRONMENT_SPEC.md` §5.1.1. It is the one carrier an OEM selection may
+ * repoint, which keeps every shipped profile byte unchanged.
+ */
+const OEM_DEV_PROFILE_ID = 'cloud.oem-dev';
+
+function resolvePcRuntimeProfile(
+  mode: string,
+  env: Record<string, string | undefined>,
+): { deploymentProfile: string; environment: string; profileId: string } {
+  const requestedMode = String(env.SDKWORK_PROFILE_ID ?? '').trim() || String(mode ?? '').trim();
+  if (requestedMode === OEM_DEV_PROFILE_ID) {
+    return { deploymentProfile: 'cloud', environment: 'development', profileId: OEM_DEV_PROFILE_ID };
+  }
+  if (requestedMode.endsWith('.oem-dev')) {
+    throw new Error(`Unsupported OEM dev profile: ${requestedMode}; expected ${OEM_DEV_PROFILE_ID}.`);
+  }
+  return resolveViteRuntimeProfile(mode, env);
+}
+
 export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), ['SDKWORK_', 'VITE_']), ...process.env };
-  const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, env);
+  const { deploymentProfile, environment, profileId } = resolvePcRuntimeProfile(mode, env);
   const deploymentApplicationId = (env.VITE_SDKWORK_DEPLOY_APPLICATION_ID ?? env.SDKWORK_DEPLOY_APPLICATION_ID)?.trim();
   const productionDev = command === 'serve'
     && deploymentProfile === 'cloud'
     && environment === 'production';
-  const developmentDev = command === 'serve' && environment === 'development';
-  const sameOriginDev = productionDev || developmentDev;
+  // A `cloud` dev session against a *remote* API must call that API directly.
+  // Only a same-origin fallback (a `standalone` dev session, or a `cloud`
+  // development session with no remote gateway configured) may use `'/'`.
+  // Previously every `development` serve forced same-origin, so a `cloud`
+  // session silently called its own origin instead of the OEM's API.
+  const remoteCloudDev = command === 'serve'
+    && deploymentProfile === 'cloud'
+    && (
+      (env.VITE_SDKWORK_API_BASE_URL ?? '').trim().length > 0
+      || (env.VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL ?? '').trim().length > 0
+      || (env.SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL ?? '').trim().length > 0
+    );
+  const sameOriginDev = !remoteCloudDev && (
+    productionDev
+    || (command === 'serve' && deploymentProfile === 'standalone')
+    || (command === 'serve' && environment === 'development')
+  );
+  // Authority for the OEM origin in a remote `cloud` dev session:
+  //   1. an explicit OEM API override (the provider-selection switch),
+  //   2. `etc/oem/<key>/oem.json` environments.<env>.apiBaseUrl,
+  //   3. the materialized `.env.<profile>` / topology gateway origin.
+  // The provider selection only moves cloud origins; it never changes profile
+  // identity, file names, or a standalone same-origin surface.
+  const oemApiBaseUrlOverride = (env.SDKWORK_OEM_API_BASE_URL ?? '').trim();
+  // Every profile whose carrier is still the default brand is either a
+  // shipped reference profile or a shared cloud.production override that
+  // points at another brand's Deploy/IAM host; neither may be edited just to
+  // run one OEM locally.
+  const OEM_PROVIDER_PRESERVED_PROFILES = new Set(['cloud.production', 'standalone.production']);
+  if (oemApiBaseUrlOverride && OEM_PROVIDER_PRESERVED_PROFILES.has(profileId) && command === 'serve') {
+    throw new Error(
+      `${profileId} is a shipped reference profile and cannot be repointed at `
+      + `${oemApiBaseUrlOverride} without editing a committed carrier that represents another brand. `
+      + 'Run the OEM dev profile (pnpm dev:birdcoder) instead.',
+    );
+  }
   const selectedOemKey = (env.SDKWORK_OEM ?? '').trim();
   const materializedOemKey = (env.VITE_SDKWORK_OEM ?? '').trim();
+  if (command === 'build' && profileId === OEM_DEV_PROFILE_ID) {
+    throw new Error(
+      `${OEM_DEV_PROFILE_ID} is a local dev provider-selection profile and cannot be built; `
+      + 'build the selected OEM through build-browser-client.mjs --oem <key>.',
+    );
+  }
   if (command === 'build' && selectedOemKey && materializedOemKey !== selectedOemKey) {
     throw new Error(
       `The app env is materialized for OEM ${materializedOemKey || '<none>'}, but the build selected `
@@ -65,18 +128,44 @@ export default defineConfig(({ command, mode }) => {
   }
   // The generated `.env.<profile>` carries the selected OEM's API origin; the
   // shared config/browser source is the default-brand fallback only.
-  const apiBaseUrl = sameOriginDev
-    ? '/'
-    : (env.VITE_SDKWORK_API_BASE_URL ?? '').trim() || readBrowserRuntimeSource(profileId);
-  const backendApiBaseUrl = sameOriginDev
-    ? '/'
-    : (env.VITE_SDKWORK_BACKEND_API_BASE_URL ?? '').trim() || readBrowserBackendRuntimeSource(profileId);
+  const devOemOrigin = command === 'serve' && deploymentProfile === 'cloud'
+    ? (oemApiBaseUrlOverride || readBrowserRuntimeSource(profileId))
+    : '';
+  const apiBaseUrl = oemApiBaseUrlOverride
+    ? oemApiBaseUrlOverride
+    : sameOriginDev
+      ? '/'
+      : (env.VITE_SDKWORK_API_BASE_URL ?? '').trim() || readBrowserRuntimeSource(profileId);
+  const backendApiBaseUrl = oemApiBaseUrlOverride
+    ? oemApiBaseUrlOverride
+    : sameOriginDev
+      ? '/'
+      : (env.VITE_SDKWORK_BACKEND_API_BASE_URL ?? '').trim() || readBrowserBackendRuntimeSource(profileId);
   const port = Number(process.env.SDKWORK_DEV_PORT ?? '4173');
-  const proxyTarget = productionDev
-    ? env.SDKWORK_DEV_API_PROXY_TARGET
-    : deploymentProfile === 'standalone'
-      ? env.SDKWORK_DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8080'
-      : env.SDKWORK_LOCAL_PLATFORM_API_GATEWAY_HTTP_URL ?? 'http://127.0.0.1:3900';
+  const proxyTarget = oemApiBaseUrlOverride
+    ? oemApiBaseUrlOverride
+    : productionDev
+      ? env.SDKWORK_DEV_API_PROXY_TARGET
+      : deploymentProfile === 'standalone'
+        ? env.SDKWORK_DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8080'
+        : env.SDKWORK_LOCAL_PLATFORM_API_GATEWAY_HTTP_URL ?? 'http://127.0.0.1:3900';
+  // A committed carrier that records another brand cannot be overridden from
+  // the process environment: the shipped reference profiles and the shared
+  // cloud.production override belong to the default brand. The dedicated OEM
+  // dev profile is the only carrier a provider selection may repoint.
+  const carrierOemKey = (env.VITE_SDKWORK_OEM ?? '').trim();
+  if (
+    oemApiBaseUrlOverride
+    && command === 'serve'
+    && carrierOemKey
+    && selectedOemKey
+    && carrierOemKey !== selectedOemKey
+  ) {
+    throw new Error(
+      `The ${profileId} carrier records OEM ${carrierOemKey}, but ${selectedOemKey} was selected; `
+      + 'a shipped carrier is never repointed, and the OEM dev profile exists for that test.',
+    );
+  }
   if (productionDev && !proxyTarget) {
     throw new Error('SDKWORK_DEV_API_PROXY_TARGET is required for the cloud.production development surface.');
   }

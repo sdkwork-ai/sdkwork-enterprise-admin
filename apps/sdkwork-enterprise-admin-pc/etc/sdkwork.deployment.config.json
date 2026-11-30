@@ -22,6 +22,7 @@
     "cloud.test": { "source": "../config/browser/runtime-env.cloud.test.json" },
     "cloud.staging": { "source": "../config/browser/runtime-env.cloud.staging.json" },
     "cloud.demo": { "source": "../config/browser/runtime-env.cloud.demo.json" },
-    "cloud.production": { "source": "../config/browser/runtime-env.cloud.production.json" }
+    "cloud.production": { "source": "../config/browser/runtime-env.cloud.production.json" },
+    "cloud.oem-dev": { "source": "../config/browser/runtime-env.cloud.oem-dev.json" }
   }
 }

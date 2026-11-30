@@ -13,6 +13,7 @@ import {
 } from '@sdkwork/iam-credential-entry/node-bootstrap';
 import {
   assertApplicationAccessToken,
+  createApplicationAccessToken,
   decodeApplicationAccessToken,
   isApplicationAccessTokenPendingAppId,
 } from '../../sdkwork-specs/tools/app-access-token.mjs';
@@ -151,7 +152,18 @@ function runtimeEnvironment(flags, defaultEnvironment) {
     throw new Error('deployment-profile must be standalone or cloud');
   }
   const environment = normalizeEnvironment(flags.environment, defaultEnvironment);
-  const profileId = `${deploymentProfile}.${environment}`;
+  // `--profile cloud.oem-dev` selects the local OEM provider-selection profile
+  // instead of the canonical `<deployment-profile>.<environment>` id. It is a
+  // dev-only carrier: nothing is written, and a build never resolves it.
+  const requestedProfile = String(flags.profile ?? '').trim();
+  if (requestedProfile && requestedProfile !== OEM_DEV_PROFILE_ID) {
+    throw new Error(`--profile accepts only ${OEM_DEV_PROFILE_ID}`);
+  }
+  const profileId = requestedProfile || `${deploymentProfile}.${environment}`;
+  const oem = String(flags.oem ?? process.env.SDKWORK_OEM ?? '').trim();
+  if (requestedProfile && !oem) {
+    throw new Error(`--profile ${OEM_DEV_PROFILE_ID} requires --oem <key>.`);
+  }
   return {
     SDKWORK_DEPLOYMENT_PROFILE: deploymentProfile,
     SDKWORK_ENVIRONMENT: environment,
@@ -159,6 +171,7 @@ function runtimeEnvironment(flags, defaultEnvironment) {
     SDKWORK_ENTERPRISE_ADMIN_DEPLOYMENT_PROFILE: deploymentProfile,
     SDKWORK_ENTERPRISE_ADMIN_ENVIRONMENT: environment,
     SDKWORK_ENTERPRISE_ADMIN_PROFILE_ID: profileId,
+    ...(oem ? { SDKWORK_OEM: oem } : {}),
   };
 }
 
@@ -598,6 +611,48 @@ async function productionDevConfiguration(app) {
   };
 }
 
+/**
+ * OEM dev profile: a local dev session whose API origin is the selected OEM's
+ * remote gateway. The origin is read from the committed binding, so a staged
+ * binding can be exercised locally without registering deploy applications or
+ * fabricating an anchor. Nothing is written: the selected origin reaches Vite
+ * through the environment only, and the shipped profile carriers stay bytes
+ * for byte the default brand's.
+ */
+const OEM_DEV_PROFILE_ID = 'cloud.oem-dev';
+/**
+ * Lifecycle whose binding origins a `cloud.oem-dev` session targets. The OEM
+ * dev profile carries a remote origin, so it defaults to the brand's
+ * `production` gateway (`https://api.<base>`); `--oem-environment` selects
+ * another lifecycle explicitly.
+ */
+const DEFAULT_OEM_DEV_ENVIRONMENT = 'production';
+const OEM_DEV_API_URL_PATTERN = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+\/?$/u;
+
+function resolveBindingApiBaseUrl(oemKey, environment) {
+  const catalog = readJson(path.join(ROOT, 'etc', 'oem', 'oem.catalog.json'));
+  const bindingEntry = catalog?.oems?.[oemKey];
+  if (!bindingEntry?.binding) {
+    return fail(`OEM binding "${oemKey}" is not declared in etc/oem/oem.catalog.json.`);
+  }
+  const bindingPath = path.join(ROOT, 'etc', 'oem', path.normalize(String(bindingEntry.binding)));
+  if (!fs.existsSync(bindingPath)) {
+    return fail(`OEM binding file is missing: ${path.relative(ROOT, bindingPath)}.`);
+  }
+  const binding = readJson(bindingPath);
+  const apiBaseUrl = String(binding?.environments?.[environment]?.apiBaseUrl ?? '').trim();
+  if (!apiBaseUrl) {
+    return fail(`OEM binding "${oemKey}" declares no environments.${environment}.apiBaseUrl.`);
+  }
+  if (!OEM_DEV_API_URL_PATTERN.test(apiBaseUrl)) {
+    return fail(
+      `OEM binding "${oemKey}" environments.${environment}.apiBaseUrl must be a remote `
+      + `domain-only HTTPS origin, got ${apiBaseUrl}.`,
+    );
+  }
+  return apiBaseUrl;
+}
+
 async function dev(flags) {
   const env = runtimeEnvironment(flags, 'development');
   const production = env.SDKWORK_PROFILE_ID === 'cloud.production';
@@ -657,8 +712,35 @@ async function dev(flags) {
 
   const productionConfig = production ? await productionDevConfiguration(app) : null;
   const devPort = productionConfig?.port ?? app.devPort;
-  const proxyTarget = productionConfig?.env.SDKWORK_DEV_API_PROXY_TARGET
-    ?? (env.SDKWORK_DEPLOYMENT_PROFILE === 'standalone'
+  const oemDev = env.SDKWORK_PROFILE_ID === OEM_DEV_PROFILE_ID;
+  const oemDevEnvironment = oemDev
+    ? normalizeEnvironment(flags['oem-environment'], DEFAULT_OEM_DEV_ENVIRONMENT)
+    : '';
+  const oemApiBaseUrl = oemDev
+    ? resolveBindingApiBaseUrl(env.SDKWORK_OEM, oemDevEnvironment)
+    : '';
+  if (oemApiBaseUrl === 1) {
+    return 1;
+  }
+  // The OEM dev profile has no committed per-scope env file, so it carries the
+  // documented pending-anchor public application token: a real `token_class:
+  // application` token whose `app_id` is the committed placeholder that IAM
+  // cannot resolve. It lets the console boot and every request fail closed with
+  // the gateway's own error instead of silently using another brand's anchor.
+  const oemAccessToken = oemDev
+    ? createApplicationAccessToken({
+      appId: `__SDKWORK_DEPLOY_APPLICATION_ID_${env.SDKWORK_OEM.toUpperCase()}_SDKWORK_ENTERPRISE_ADMIN_PC__`,
+      tenantId: '100001',
+      organizationId: '0',
+      environment: env.SDKWORK_ENVIRONMENT,
+      deploymentProfile: env.SDKWORK_DEPLOYMENT_PROFILE,
+      runtimeTarget: 'browser',
+      ownershipScope: 'TENANT',
+    })
+    : '';
+  const proxyTarget = oemApiBaseUrl
+    || productionConfig?.env.SDKWORK_DEV_API_PROXY_TARGET
+    || (env.SDKWORK_DEPLOYMENT_PROFILE === 'standalone'
       ? process.env.SDKWORK_DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8080'
       : process.env.SDKWORK_LOCAL_PLATFORM_API_GATEWAY_HTTP_URL ?? 'http://127.0.0.1:3900');
   const devEnv = {
@@ -669,9 +751,19 @@ async function dev(flags) {
     VITE_SDKWORK_ENVIRONMENT: env.SDKWORK_ENVIRONMENT,
     VITE_SDKWORK_PROFILE_ID: env.SDKWORK_PROFILE_ID,
     VITE_SDKWORK_RUNTIME_TARGET: 'browser',
-    SDKWORK_DEV_API_BASE_URL_OVERRIDE: '/',
-    SDKWORK_DEV_BACKEND_API_BASE_URL_OVERRIDE: '/',
-    SDKWORK_DEV_API_PROXY_TARGET: proxyTarget,
+    ...(oemDev
+      ? {
+        SDKWORK_ACCESS_TOKEN: oemAccessToken,
+        SDKWORK_OEM_API_BASE_URL: oemApiBaseUrl,
+        VITE_SDKWORK_API_BASE_URL: oemApiBaseUrl,
+        VITE_SDKWORK_BACKEND_API_BASE_URL: oemApiBaseUrl,
+        SDKWORK_DEV_API_PROXY_TARGET: proxyTarget,
+      }
+      : {
+        SDKWORK_DEV_API_BASE_URL_OVERRIDE: '/',
+        SDKWORK_DEV_BACKEND_API_BASE_URL_OVERRIDE: '/',
+        SDKWORK_DEV_API_PROXY_TARGET: proxyTarget,
+      }),
   };
   const invocation = pnpmInvocation([
     'exec', 'vite', '--host', '127.0.0.1', '--port', String(devPort), '--strictPort',
@@ -689,6 +781,9 @@ async function dev(flags) {
   writeSession({ startedAt: new Date().toISOString(), children });
   child.on('error', (error) => console.error(`[${app.name}] failed to start: ${error.message}`));
   console.log(`development surface: ${app.surface}:${devPort} (${env.SDKWORK_PROFILE_ID})`);
+  if (oemDev) {
+    console.log(`OEM ${env.SDKWORK_OEM} API origin: ${oemApiBaseUrl} (binding ${oemDevEnvironment}, direct cross-origin)`);
+  }
   if (productionConfig) {
     console.log(`production API fan-out: ${proxyTarget} (same-origin browser runtime)`);
   }
