@@ -219,9 +219,11 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
   const dataScopes = DATA_SCOPES_BY_SCOPE[scopeKind];
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { setDebouncedKeyword(memberKeyword.trim()); setMemberPage(1); }, 220);
+    const nextKeyword = memberKeyword.trim();
+    if (nextKeyword === debouncedKeyword) return;
+    const timer = window.setTimeout(() => { setDebouncedKeyword(nextKeyword); setMemberPage(1); }, 220);
     return () => window.clearTimeout(timer);
-  }, [memberKeyword]);
+  }, [debouncedKeyword, memberKeyword]);
 
   useEffect(() => {
     if (binding !== null) return;
