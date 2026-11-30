@@ -1,0 +1,236 @@
+# Review — Enterprise Seat, Usage Attribution and Commerce Alignment
+
+Status: normative integration record
+Owner: sdkwork-enterprise-admin (integration) with owning modules `sdkwork-iam`, `sdkwork-cloudrouter`, `sdkwork-order`, `sdkwork-payment`
+Date: 2026-11-30
+Specs: `../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md`, `BACKEND_UI_SPEC.md`, `DATABASE_SPEC.md`,
+`MIGRATION_SPEC.md`, `API_SPEC.md`, and the owning modules' local specs.
+
+## 1. Purpose and scope
+
+This review records the end-to-end alignment of the WorkBuddy-style enterprise seat model with
+the admin console's seat, usage and commercial surfaces. It covers four questions:
+
+1. Does the seat model's database design match the WorkBuddy "enterprise order + seats" feature,
+   and does every write path enforce its invariants?
+2. Do CloudRouter Usage facts and Request Log rows carry user, organization, seat and commerce
+   attribution with enough redundancy to answer "who consumed what, under which seat and order"?
+3. Are the admin console's seat consumption, usage and order surfaces reading live owning-module
+   data through generated SDKs?
+4. Do recharge, redemption, points purchase, subscription purchase (including seat quantity) and
+   coupon flows survive a full regression through Order and Payment?
+
+The console owns no business data. Every gap below is assigned to its owning module; the console
+only renders and projects.
+
+## 2. Seat model (WorkBuddy alignment)
+
+Authorities: `sdkwork-iam/docs/architecture/tech/TECH-application-enterprise-authorization.md`,
+migrations `0054`, `0056`, `0058`.
+
+| WorkBuddy concept | Owning table | Notes |
+| --- | --- | --- |
+| Publisher-issued enterprise order | `iam_application_enterprise_order` | Dual tenant plane: `tenant_id` = publisher, `enterprise_tenant_id` = grantee |
+| Confirmation link | `iam_application_enterprise_order_link` | Hash-only token; one active link per kind |
+| Seat | `iam_application_enterprise_seat` | One active seat per `(order, user)`; `allocation_method ∈ manual/department_auto/department_login` |
+| Department policy | `iam_application_enterprise_seat_policy` | Auto or first-sign-in; one policy per department per order |
+| Blocklist | `iam_application_enterprise_seat_blacklist` | Blocked members consume no seat and cannot be assigned |
+| Audit ledger | `iam_application_enterprise_order_event` | Append-only, 17 event types incl. resize, policy, blacklist, bulk release and export |
+
+Database-enforced invariants (verified in DDL, not only in service code):
+
+- lifecycle/status/timestamp coherence (`ck_..._lifecycle`), expiry and termination constraints;
+- `seat` orders require `seat_count > 0`; `all_members` orders forbid it;
+- one live order per `(application, enterprise)`; one active seat per `(order, user)`;
+- allocation method and policy id must agree (manual ⇒ no policy, policy ⇒ method).
+
+Service-enforced invariants:
+
+- quota is counted under `SELECT ... FOR UPDATE` on the order row before assignment;
+- the assignee must be an active tenant member and must not be blocklisted;
+- termination, expiry and blocklisting release seats in the same transaction that writes the event;
+- capacity reduction cannot go below the assigned count; capacity change writes `order_resized`;
+- bulk release is all-or-nothing and bounded to 200 seats; export requires
+  `iam.enterprise_seats.export` and escapes CSV formula prefixes.
+
+### 2.1 Defects closed in this round (sdkwork-iam)
+
+| Commit | Defect | Effect |
+| --- | --- | --- |
+| `8d2ffd5f` | Repository tenant-scope gate was red on this feature (unclassified seat/persona/OAuth tables and two statements without `tenant_id`) | `check-sql-tenant-scope` and its contract test now pass: 1012 scoped statements, 96 approved exceptions |
+| `8d2ffd5f` | Bulk-release seat visibility selected by `id` only | Now binds `s.tenant_id` and `s.organization_id` |
+| `d86c40b9` | `applicationId` required by serde but optional in the contract | `#[serde(default)]`; path is authoritative |
+| `d86c40b9` | Any tenant could create a licensing order for any deploy application id | `create_enterprise_order` now requires an installation owned by the publisher tenant (`tenant_id` + `deploy_application_id`) |
+| `d86c40b9` | `activeSeatCount` only populated by the enterprise list | Shared `ORDER_COLUMNS` computes it for publisher list/retrieve and enterprise retrieve |
+| `b2a876f8` | `enterpriseSeats.create` 201 typed as an order in OpenAPI/SDK | New `IamEnterpriseOrderSeatResponse`; TypeScript SDK regenerated |
+| `b2a876f8` | `enterpriseSeats.list` declared `q` twice | Single documented parameter |
+
+### 2.2 Seat defects still open (owner: sdkwork-iam)
+
+| Severity | Gap | Why it matters |
+| --- | --- | --- |
+| high | No periodic expiry worker; `expire_due_enterprise_orders` runs only on three list paths and token issuance, each capped at 100 rows | Under low traffic an expired order keeps its live-order slot, ledger state and seats until someone visits a page |
+| high | `pending_termination` denies access before the grantee confirms, is never reaped, and permanently occupies the unique live-order index | A publisher-initiated termination can strand the enterprise |
+| medium | Releasing a `department_login` seat succeeds but the seat returns on next sign-in | Operator action is not durable; route through the blocklist or a sticky release |
+| medium | Capacity increase does not reconcile policies | Auto/login seats wait for the next directory event |
+| medium | No concurrency test for quota exhaustion, blacklist-vs-assign or terminate-vs-assign | The cap depends on row locking that is only reasoned about |
+| medium | 13 PostgreSQL seat tests are `#[ignore]` and self-skip without `SDKWORK_DATABASE_URL`, reporting green | False confidence in CI |
+| low | 0054/0056/0058 `.down.sql` drop licence and audit data | Violates the data-preserving reversal standard |
+
+## 3. Usage and Request Log attribution (sdkwork-cloudrouter)
+
+Authority: `ADR-20261130-usage-seat-attribution.md`, migrations `0057`–`0060`, baseline DDL.
+
+Both `ai_metering_usage` and `ai_metering_request_trace` persist 23 attribution columns:
+
+- scope: `authorization_organization_id`, `billing_organization_id`;
+- seat lineage: `application_id`, `enterprise_order_id`, `enterprise_order_no`, `seat_id`,
+  `seat_name_snapshot`, `seat_assigned_at_epoch_millis`, `seat_allocation_method`, `seat_policy_id`;
+- readable redundancy: `user_name_snapshot`, `authorization_organization_name_snapshot`,
+  `billing_organization_name_snapshot`;
+- status: `usage_attribution_status`, `seat_attribution_status`, `attribution_reason_code`,
+  `attribution_resolved_at_epoch_millis`, `usage_attribution_schema_version`;
+- commerce references: `commerce_order_id`, `commerce_subscription_id`, `commerce_payment_id`,
+  `billing_wallet_id`;
+- bounded `usage_attribution_snapshot` (JSONB) that must agree with the scalar columns.
+
+Integrity properties verified in code and DDL:
+
+- `resolved` usage requires both organization ids and a resolution timestamp;
+- `resolved` seat attribution requires application, order, seat, assignment time and method;
+- a non-`resolved` seat attribution forbids `seat_id`, so a seat cannot be invented;
+- the snapshot must equal `schemaVersion`/`status`/`seatStatus` in the columns;
+- the usage idempotency key is guarded by a payload hash that covers attribution, so a replay with
+  different attribution is rejected rather than silently applied;
+- seat identity comes from the verified IAM session and the IAM-published
+  `ActiveEnterpriseSeatResolver` (read-only trait + PostgreSQL adapter); no client header can
+  select a seat.
+
+Read surfaces:
+
+- `records.summary.retrieve` (`GET /backend/v3/api/system/records/summary`) returns exact
+  string-typed totals for a seat: request count, input/cache-read/output/total tokens, points,
+  per-currency costs, first/last request, resolved and unresolved counts;
+- `records.list` projects `attribution` (seat, order, application, organizations, status) per
+  request, so the Request Log answers "which seat and order did this request belong to".
+
+### 3.1 Defect closed in this round (sdkwork-cloudrouter)
+
+| Defect | Fix |
+| --- | --- |
+| sdkwork-cloudrouter `e207bc40` | Session/seat attribution never carried the billing organization name snapshot, so every seat-attributed row had a NULL human-readable organization even though the billing subject resolved it | The OpenAI usage attribution builder now fills `billing_organization_name_snapshot` from the resolved billing subject on the session path, with a unit test asserting it survives into the validated attribution |
+
+### 3.2 Attribution defects still open (owner: sdkwork-cloudrouter)
+
+| Severity | Gap | Why it matters |
+| --- | --- | --- |
+| high | `records.list` OpenAPI/TypeScript schema omits `attribution`, `requestId` and `pointsPerUnit` that the server returns and eight sibling SDK families already model | API consumers cannot type the Request Log attribution until the authority is regenerated |
+| medium | OpenAPI declares `maxLength: 128` for `seat_id`/`enterprise_order_id` but the handler and columns cap at 64 | Valid-looking 65–128 char requests are rejected |
+| medium | `unresolvedSeatRequestCount` is always 0 for a seat-scoped summary because the query filters by `seat_id` while the constraint forbids a seat id outside `resolved` | The console warning can never fire; the metric is misleading |
+| low | Trace upsert is first-write-wins with no payload hash, unlike usage facts | A later trace write with different attribution keeps stale columns |
+| low | `legacy_unresolved` rows store NULL organization ids while the snapshot embeds 0 | Snapshot and scalar columns disagree for historical rows |
+| low | Contract metadata cites non-existent relations (`ai_request_trace`, `ai_usage`) | Misleading operator documentation |
+
+## 4. Admin console surfaces
+
+| Surface | Status | Evidence |
+| --- | --- | --- |
+| `seats` | LIVE | IAM enterprise seats/policies/blacklist/capacity through `@sdkwork/iam-backend-sdk`; CloudRouter `records.summary.retrieve` panel |
+| `orders` | LIVE | IAM `publisherEnterpriseOrders.list/retrieve`, `enterpriseOrders.cancel/terminate`, `enterpriseOrders.events.list` |
+| `commerce` | LIVE | Order `orders.admin.list/retrieve/events.list`; Payment `payments.attempts.list`, `payments.refunds.list` |
+| `subscription` | READ-ONLY | IAM `enterpriseGrants.list` |
+| `overview` | LIVE | IAM organization/seats/orders + Agents metrics |
+
+Defects closed in this round (commit `b32f12f`):
+
+- a malformed seat-summary identifier is now an `INVALID_RESPONSE`, not a request `VALIDATION_FAILED`
+  (the panel previously told operators their seat id was invalid when the server response was bad);
+- offset commerce pages may omit the optional `page`/`pageSize`; the service falls back to the
+  requested page instead of rejecting a valid response;
+- the seat consumption panel now has a working close action wired through the seats page;
+- the page→SDK matrix and the delivery ledger now name the operations the pages actually invoke
+  (seat order selection, capacity update, grants) and no longer claim unused ones.
+
+Known console-boundary gaps (not defects):
+
+- there is no console page for recharge packages, points packages, redemption codes, subscription
+  plans or coupons. Those capabilities are owned by `sdkwork-order` (account-value packages, Token
+  Bank plans), `sdkwork-promotion` (coupon stocks, user coupons, codes, redemption attempts) and
+  `sdkwork-membership` (plans, packages, team subscriptions). The commerce page covers the resulting
+  orders, payments and refunds. Adding catalog-admin pages is a product decision, not a wiring gap.
+
+## 5. Commerce regression (sdkwork-order, sdkwork-payment)
+
+### 5.1 Verified flows
+
+| Flow | Verdict | Key evidence |
+| --- | --- | --- |
+| Seat-based team subscription purchase | COMPLETE | Server-priced `unit_price × seats`; seats snapshotted on the item; settlement carries `seats`; `add_seats` cannot collide with `renew` |
+| Recharge (paid top-up) | COMPLETE | Deterministic ids, server-side pricing, webhook→settle→account credit with fencing and compensation |
+| Points purchase | COMPLETE | Reserve→credit→commit→compensate saga with stable per-order identity |
+| Redemption code | PARTIAL | Preview+redeem through the promotion port with an order-scoped idempotency key; issuance/expiry/revocation are promotion-owned and not in the order schema |
+| Coupon / discount | PARTIAL | Apply/repice/release are atomic; release happened only in the expiry sweeper; no restore/revoke on refund |
+| Subscription | PARTIAL | Purchase/renew/upgrade/add_seats settle end to end; entitlement cancellation and projection are membership-owned; order-side subscription refunds fail closed |
+| Refund | PARTIAL | Account-value/points refunds are bounded and serialized; entitlement refunds and coupon grants lack a path |
+
+### 5.2 Blockers closed or assigned
+
+| Commit / owner | Defect | Status |
+| --- | --- | --- |
+| sdkwork-order `d71c614` | Fresh installs never created `commerce_order_asset_refund_reversal` or `commerce_order_promotion_settlement_retry` because the baseline omitted migrations 0027–0030 while the lifecycle marked them applied | baseline fold + contract regeneration (31 baseline tables = 31 contract tables); static required-table gate added |
+| sdkwork-order `d71c614` | Four backend admin operations (facets, tags, classification, refund request creation) existed in router and OpenAPI but were absent from the route manifest, so they answered `404 route-not-in-manifest` | added; router ⊆ manifest ⊆ OpenAPI now compared by exact method+path (a `{param}` wildcard previously hid `/orders/facets` behind `/orders/{orderId}`) |
+| sdkwork-order `d71c614` | Membership idempotency fingerprint omitted seat quantity, so replaying an Idempotency-Key with a different seat count returned the old order | quantity is in the fingerprint for every seat-priced action; tests assert 1 vs 5 seats differ and identical replay still matches |
+| sdkwork-order `d71c614` | Explicit cancel/close did not release a coupon reservation | release is called idempotently after cancellation on owner and admin paths; expiry sweeper remains the backstop |
+| sdkwork-payment `0b5ede7` | Attempt "idempotency" index was `(tenant, owner, intent, id)` with `id` the primary key — it constrained nothing | replaced with `UNIQUE (tenant, payment_intent_id, idempotency_key)` |
+| sdkwork-payment `0b5ede7` | No database guard on captured money | BEFORE UPDATE triggers reject changes to amount/currency/order/out_trade_no on intent and attempt |
+| sdkwork-payment `e9a309f` | Refund `failed → processing` retry skipped the capacity re-check, allowing total refunds above the captured amount | re-checks captured − reserved under the order lock; test covers the over-refund sequence |
+| sdkwork-payment `e6bb9ac` | Refund status mapping tried providers in a fixed order instead of using the notifying provider | mapping is now selected by `provider_code` |
+| sdkwork-payment `4940e92` | The legacy `alipay` product was declared by the adapter but unreachable from the admin test surface (red test on main) | added; backend-api suite now 47/47 |
+
+### 5.3 Commercial blockers still open
+
+| Severity | Owner | Gap |
+| --- | --- | --- |
+| blocker | payment + order | Buyer-initiated refunds (`POST /app/v3/api/refunds`) have no permission or approval gate and submit a real PSP refund up to the captured amount |
+| blocker | payment | Reconciliation is a write-only stub: runs are created `queued` with zero counters, no executor compares against a PSP or settlement file, and no mismatch is recorded |
+| blocker | payment | Payment state transitions are not auditable: only refund events exist; intent/attempt transitions and admin refund/reconciliation commands write no audit row |
+| high | payment | No per-order double-capture guard: two attempts on one order can both reach `succeeded` and both notify the order side |
+| high | payment | Money is `NUMERIC(18,2)` major-unit decimals with no integrality/non-negative CHECK and a heuristic read conversion; the standard expects integer minor units |
+| high | order | Order repository reads five other modules' tables directly (membership plan/package, merchandise SKU/SPU, payment intent/attempt, refund), coupling pricing and settlement to foreign schemas |
+| high | order | Subscription/seat refunds cannot be executed through the order refund workflow; only a PSP webhook can compensate membership |
+| medium | order | Manual payment confirmation injects a no-op promotion port, so a reconciled payment never settles its coupon reservation |
+| medium | order | Recharge/account-value creation replays on the idempotency key alone with no request fingerprint, so a reused key with a different amount returns the old order |
+| medium | order | Order audit trail records lifecycle events but not paid/fulfilled/refunded/coupon-settled transitions |
+| medium | order | Order header has no amount/currency invariant; totals live only in a breakdown table with no unique `(order, allocation_type)` |
+
+## 6. Verification evidence
+
+| Command | Result |
+| --- | --- |
+| `sdkwork-iam`: `node scripts/check-sql-tenant-scope.mjs --root .` | pass — 1012 scoped statements, 96 exceptions |
+| `sdkwork-iam`: `cargo test -p sdkwork-iam-web-adapter --lib` | pass — 375 passed, 4 ignored |
+| `sdkwork-iam`: `cargo test -p sdkwork-routes-iam-backend-api --test iam_backend_route_standard` | pass — 18 passed |
+| `sdkwork-iam`: `node sdks/sdkwork-iam-backend-sdk/bin/generate-sdk.mjs` + `publish-core ... --action check` | pass |
+| `sdkwork-payment`: `cargo test -p sdkwork-payment-repository-sqlx --lib` | pass — 110 passed |
+| `sdkwork-payment`: `cargo test -p sdkwork-payment-providers --lib` | pass — 110 passed |
+| `sdkwork-payment`: `cargo test -p sdkwork-routes-payment-backend-api --lib` | pass — 47 passed |
+| `sdkwork-payment`: `node tools/payment_sdk_generate.mjs --check` | pass — 64 operations |
+| `sdkwork-enterprise-admin`: `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | pass — own=0 |
+| `sdkwork-enterprise-admin`: targeted vitest (`admin-cloudrouter`, `admin-commerce`, `seatsPage.ui`) | pass — 20 tests |
+| `sdkwork-enterprise-admin`: `node --test tests/repository-contract.test.mjs` | pass — 38 tests |
+| `sdkwork-cloudrouter`: `cargo test -p sdkwork-cloudrouter-router-service --lib openai_usage` | pass — 15 passed (includes the new snapshot test) |
+| `sdkwork-order`: `cargo test -p sdkwork-routes-order-backend-api` | pass — 15 lib + 4 openapi + 3 confirmation |
+| `sdkwork-order`: `node tests/static/openapi-contract.test.mjs` | pass — 9 tests, including the baseline required-table gate |
+
+Database-gated suites in Payment and IAM were compile-verified but not executed because
+`SDKWORK_DATABASE_TEST_POSTGRES_URL` / `SDKWORK_DATABASE_URL` were not configured in this session.
+They MUST be executed against a disposable database before a commercial release claim.
+
+## 7. Remaining commercial readiness statement
+
+The seat model, its admin surface and the CloudRouter attribution chain are structurally complete
+and now pass their owning repositories' static gates. The commerce chain is functionally complete
+for recharge, points and seat-based subscription purchase, but is **not yet commercially
+deliverable** because of the three blockers in §5.3: ungated buyer refunds, a reconciliation
+subsystem that does not reconcile, and missing payment-transition audit. Those are money-safety
+controls, not cosmetic gaps, and they must be closed before launch.
