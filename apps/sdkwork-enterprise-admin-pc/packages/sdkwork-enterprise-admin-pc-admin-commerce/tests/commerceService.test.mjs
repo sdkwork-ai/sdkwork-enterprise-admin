@@ -22,6 +22,16 @@ function orderApis(retrieve) {
   };
 }
 
+test('commerce accepts an offset page that omits the optional page and pageSize fields', async () => {
+  const apis = orderApis(async (id) => ({ ...order, orderId: id }));
+  apis.orders.list = async () => ({ items: [], pageInfo: { mode: 'offset', totalItems: '3' } });
+  const service = createEnterpriseAdminCommerceService(apis);
+  const result = await service.listOrders({ page: 3, pageSize: 50 });
+  assert.equal(result.page, 3);
+  assert.equal(result.pageSize, 50);
+  assert.equal(result.total, 3);
+});
+
 test('commerce uses Order string pagination and Payment numeric pagination', async () => {
   const calls = [];
   const service = createEnterpriseAdminCommerceService({

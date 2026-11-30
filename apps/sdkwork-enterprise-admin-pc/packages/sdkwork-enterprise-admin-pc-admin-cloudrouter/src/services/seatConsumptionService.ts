@@ -74,6 +74,13 @@ function uint64(value: unknown, field: string): string {
   return value;
 }
 
+function responseText(value: unknown, field: string, maxLength: number): string {
+  if (typeof value !== 'string' || value.trim() !== value || value.length === 0 || value.length > maxLength || !VISIBLE_ASCII.test(value)) {
+    throw new EnterpriseAdminSeatConsumptionError('INVALID_RESPONSE', `${field} is not a valid identifier`);
+  }
+  return value;
+}
+
 function decimal(value: unknown, field: string): string {
   if (typeof value !== 'string' || !DECIMAL.test(value)) {
     throw new EnterpriseAdminSeatConsumptionError('INVALID_RESPONSE', `${field} is not a decimal string`);
@@ -119,7 +126,7 @@ export function parseSeatConsumptionSummary(value: unknown): SeatConsumptionSumm
   const firstRequestAt = optionalText(value.firstRequestAt, 'firstRequestAt');
   const lastRequestAt = optionalText(value.lastRequestAt, 'lastRequestAt');
   return {
-    seatId: filter(optionalText(value.seatId, 'seatId'), 'seatId', MAX_ID_LENGTH, true) as string,
+    seatId: responseText(value.seatId, 'seatId', MAX_ID_LENGTH),
     ...(enterpriseOrderId === undefined ? {} : { enterpriseOrderId }),
     requestCount,
     inputTokens: input,

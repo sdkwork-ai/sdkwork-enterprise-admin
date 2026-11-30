@@ -64,7 +64,7 @@ describe('seat management workspace', () => {
     const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} renderSeatConsumption={renderSeatConsumption} />);
     fireEvent.click(await screen.findByRole('button', { name: 'View consumption: Alice' }));
     expect(await screen.findByText('Consumption for seat-1')).toBeTruthy();
-    expect(renderSeatConsumption).toHaveBeenCalledWith(seat);
+    expect(renderSeatConsumption).toHaveBeenCalledWith(seat, expect.any(Function));
     view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     expect(screen.queryByRole('button', { name: 'View consumption: Alice' })).toBeNull();
   });

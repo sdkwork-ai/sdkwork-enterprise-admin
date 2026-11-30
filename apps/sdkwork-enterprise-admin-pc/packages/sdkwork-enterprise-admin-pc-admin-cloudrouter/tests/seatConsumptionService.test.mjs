@@ -54,3 +54,11 @@ test('seat summary maps SDK transport failures without exposing them as valid da
   const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: { retrieve: async () => { throw new Error('network'); } } } });
   await assert.rejects(service.fetchSeatSummary({ seatId: 'seat-1' }), (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'REQUEST_FAILED');
 });
+
+test('seat summary reports a malformed response identifier as invalid data, not as request validation', async () => {
+  const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: { retrieve: async () => ({ ...summary, seatId: 'bad seat' }) } } });
+  await assert.rejects(
+    service.fetchSeatSummary({ seatId: 'seat-1' }),
+    (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'INVALID_RESPONSE',
+  );
+});

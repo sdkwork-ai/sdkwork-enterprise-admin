@@ -162,11 +162,12 @@ export default function EnterpriseAdminConsole({
             locale={pageLocale}
             permissionScopes={account.authorization.permissionScopes}
             {...(composition.seatConsumptionService === null ? {} : {
-              renderSeatConsumption: (seat: IamEnterpriseSeat) => composition.seatConsumptionService === null ? null : (
+              renderSeatConsumption: (seat: IamEnterpriseSeat, onClose: () => void) => composition.seatConsumptionService === null ? null : (
                 <SeatConsumptionPanel
                   service={composition.seatConsumptionService}
                   target={{ seatId: seat.id, enterpriseOrderId: seat.orderId, userId: seat.userId, displayName: seat.displayName }}
                   locale={pageLocale}
+                  onClose={onClose}
                 />
               ),
             })}

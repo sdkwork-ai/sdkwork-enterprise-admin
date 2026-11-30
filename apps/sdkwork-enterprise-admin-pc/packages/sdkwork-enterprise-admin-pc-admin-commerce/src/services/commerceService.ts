@@ -150,16 +150,31 @@ function isRefund(value: unknown): value is Refund {
     && (value.requestedBy === undefined || typeof value.requestedBy === 'string');
 }
 
-function readPage<T>(value: unknown, isItem: (item: unknown) => item is T): CommercePage<T> {
+function pageNumber(value: unknown, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+    throw new EnterpriseAdminCommerceError('INVALID_RESPONSE', 'Commerce page metadata is malformed');
+  }
+  return value;
+}
+
+function readPage<T>(
+  value: unknown,
+  isItem: (item: unknown) => item is T,
+  requested: { readonly page: number; readonly pageSize: number },
+): CommercePage<T> {
   if (!isRecord(value) || !Array.isArray(value.items) || !isRecord(value.pageInfo)) {
     throw new EnterpriseAdminCommerceError('INVALID_RESPONSE', 'Commerce page is malformed');
   }
   const info = value.pageInfo;
   const totalItems = info.totalItems;
+  // The generated PageInfo marks page/pageSize optional. Offset responses may
+  // legitimately omit them, so fall back to the page the caller requested and
+  // only validate a value the server actually returned.
+  const page = pageNumber(info.page, requested.page);
+  const pageSize = pageNumber(info.pageSize, requested.pageSize);
   if (info.mode !== 'offset' || typeof totalItems !== 'string' || !/^(0|[1-9]\d*)$/u.test(totalItems)
-    || BigInt(totalItems) > BigInt(Number.MAX_SAFE_INTEGER) || typeof info.page !== 'number' || typeof info.pageSize !== 'number'
-    || !Number.isSafeInteger(info.page) || info.page < 1
-    || !Number.isSafeInteger(info.pageSize) || info.pageSize < 1) {
+    || BigInt(totalItems) > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new EnterpriseAdminCommerceError('INVALID_RESPONSE', 'Commerce page metadata is malformed');
   }
   const items: T[] = [];
@@ -168,7 +183,7 @@ function readPage<T>(value: unknown, isItem: (item: unknown) => item is T): Comm
     items.push(item);
   }
   const total = Number(totalItems);
-  return { items, total, page: info.page, pageSize: info.pageSize };
+  return { items, total, page, pageSize };
 }
 
 function readItem<T>(value: unknown, isItem: (item: unknown) => item is T): T {
@@ -232,7 +247,7 @@ export function createEnterpriseAdminCommerceService(apis: EnterpriseAdminCommer
   };
   return {
     async listOrders(input) {
-      return run(async () => readPage(await apis.orders.list(query(input), requestOptions(input.signal)), isOrderSummary));
+      return run(async () => readPage(await apis.orders.list(query(input), requestOptions(input.signal)), isOrderSummary, input));
     },
     async retrieveOrder(orderId, signal) {
       const id = filter(orderId, 'orderId', 128);
@@ -242,13 +257,13 @@ export function createEnterpriseAdminCommerceService(apis: EnterpriseAdminCommer
     async listOrderEvents(orderId, input) {
       const id = filter(orderId, 'orderId', 128);
       if (id === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'orderId is required');
-      return run(async () => readPage(await apis.orders.events.list(id, query(input), requestOptions(input.signal)), isOrderEvent));
+      return run(async () => readPage(await apis.orders.events.list(id, query(input), requestOptions(input.signal)), isOrderEvent, input));
     },
     async listPaymentAttempts(input) {
-      return run(async () => readPage(await apis.attempts.list(attemptQuery(input), requestOptions(input.signal)), isPaymentAttempt));
+      return run(async () => readPage(await apis.attempts.list(attemptQuery(input), requestOptions(input.signal)), isPaymentAttempt, input));
     },
     async listRefunds(input) {
-      return run(async () => readPage(await apis.refunds.list(refundQuery(input), requestOptions(input.signal)), isRefund));
+      return run(async () => readPage(await apis.refunds.list(refundQuery(input), requestOptions(input.signal)), isRefund, input));
     },
   };
 }

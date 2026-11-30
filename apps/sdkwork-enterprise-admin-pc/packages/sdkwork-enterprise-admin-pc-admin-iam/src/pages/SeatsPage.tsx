@@ -28,7 +28,7 @@ export interface SeatsPageProps {
   readonly organizationPort: OrganizationPort;
   readonly locale: IamLocale;
   readonly permissionScopes: readonly string[];
-  readonly renderSeatConsumption?: (seat: IamEnterpriseSeat) => ReactNode;
+  readonly renderSeatConsumption?: (seat: IamEnterpriseSeat, onClose: () => void) => ReactNode;
 }
 
 type SeatView = 'members' | 'policies' | 'blacklist';
@@ -411,7 +411,7 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
           {...(renderSeatConsumption === undefined ? {} : { onConsumption: (seat: IamEnterpriseSeat) => setConsumptionSeat(seat) })}
         /></div> : null}
         {view === 'members' && consumptionSeat !== null && renderSeatConsumption !== null && renderSeatConsumption !== undefined
-          ? <div className="ea-seat-consumption-slot">{renderSeatConsumption(consumptionSeat)}</div>
+          ? <div className="ea-seat-consumption-slot">{renderSeatConsumption(consumptionSeat, () => setConsumptionSeat(null))}</div>
           : null}
         {view === 'policies' ? <div id="ea-seat-panel-policies" role="tabpanel" aria-labelledby="ea-seat-tab-policies"><SeatPolicyPanel result={policies} loading={policiesLoading} error={policiesErrorText || policyCatalogErrorText} messages={messages} locale={locale} canManage={canManage} addDisabled={policyCatalogLoading || policyCatalogError !== null} onRetry={refresh} onPage={setPolicyPage} onAdd={() => openDialog({ kind: 'policy', policy: null })} onEdit={(policy) => openDialog({ kind: 'policy', policy })} onDelete={(policy) => openDialog({ kind: 'deletePolicy', policy })} /></div> : null}
         {view === 'blacklist' ? <div id="ea-seat-panel-blacklist" role="tabpanel" aria-labelledby="ea-seat-tab-blacklist"><SeatBlacklistPanel result={blacklist} loading={blacklistLoading} error={blacklistErrorText} messages={messages} locale={locale} canManage={canManage} onRetry={refresh} onPage={setBlacklistPage} onAdd={() => openDialog({ kind: 'blacklist', member: null })} onRemove={(entry) => void removeBlacklist(entry)} /></div> : null}
