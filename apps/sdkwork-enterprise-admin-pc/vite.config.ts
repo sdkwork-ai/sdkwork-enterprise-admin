@@ -126,11 +126,6 @@ export default defineConfig(({ command, mode }) => {
       + `${selectedOemKey}; re-materialize the client env for the selected OEM.`,
     );
   }
-  // The generated `.env.<profile>` carries the selected OEM's API origin; the
-  // shared config/browser source is the default-brand fallback only.
-  const devOemOrigin = command === 'serve' && deploymentProfile === 'cloud'
-    ? (oemApiBaseUrlOverride || readBrowserRuntimeSource(profileId))
-    : '';
   const apiBaseUrl = oemApiBaseUrlOverride
     ? oemApiBaseUrlOverride
     : sameOriginDev

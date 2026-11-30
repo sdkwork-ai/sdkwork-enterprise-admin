@@ -286,3 +286,70 @@ Final live-database results:
 
 The suites must still be re-run in CI against a disposable database; the local run proves the code
 paths, not the CI wiring.
+
+## 9. Greenfield hardening (no-backward-compatibility round)
+
+The owner confirmed the platform is not live and authorized breaking changes without compatibility
+layers. The remaining release gates were closed by changing the design, not by preserving legacy
+shapes.
+
+### 9.1 Money is integer minor units end to end
+
+- Payment migrated every money column it owns to `BIGINT` minor units: intent, attempt, refund,
+  payment event, reconciliation run difference, reconciliation mismatch local/provider amount, and
+  route-rule bounds. The baseline declares the end state and migration `0016` performs the
+  conversion; the decimal helpers (`normalize_stored_money_amount` and friends) are deleted.
+- Provider adapters convert major → minor exactly once at the inbound boundary and format back only
+  when a provider protocol requires major units.
+- Payment API and SDKs now publish integer minor-unit strings; the payment console formats minor
+  units for display instead of treating the value as yuan.
+- CloudRouter keeps its published decimal-major payment API (cashier clients depend on it) and
+  converts exactly at the payment-owned database boundary with a currency-aware helper
+  (JPY/KRW zero-digit, KWD/BHD three-digit, `9.999` rejected). It no longer writes
+  `captured_amount`/`refunded_amount` NUMERIC columns on the payment table; a static guard rejects
+  decimal money on any payment-owned table.
+
+### 9.2 Request-log attribution contract
+
+- `AdminRecordLogItem` publishes `gatewayRequestId` (the standards-correct name; `requestId` is
+  forbidden on the wire), `pointsPerUnit`, and `attribution` (`UsageAttributionView`, 24 fields).
+- Seat/order filters cap at 64 characters everywhere.
+- The seat summary's unresolved counter now counts same-user, same-order, in-window requests whose
+  seat attribution is not resolved, so `resolved + unresolved == requestCount` is truthful instead
+  of structurally zero.
+- All nine declared SDK families were regenerated from the family snapshot.
+
+### 9.3 Entitlement refunds complete
+
+- Paid membership and `add_seats` refunds execute through the order refund workflow, compensating
+  membership only after the provider refund succeeds, with the same idempotency identity as the
+  webhook path.
+- Coupon-granted subscriptions now refund end to end: promotion reverses the coupon redemption
+  (ledger, wallet coupon state, stock counters, audit) and membership revokes the subscription and
+  exactly its grants, then the order marks the refund and writes both audit events. Partial failure
+  leaves a resumable progress event and retries with the same identities.
+- The backend admin refund request now exposes `targetAsset` (required) so operators can create a
+  subscription-target refund; subscription refunds may be zero when the order captured nothing.
+
+### 9.4 Architecture decisions recorded
+
+- Order's direct reads of payment/membership/merchandise/inventory tables are now an explicit,
+  gated read contract (`specs/commerce-read-contracts.json`). A static test fails when order SQL
+  touches an undeclared foreign table or when a declaration goes stale.
+- Console catalog-admin pages (recharge packages, points packages, redemption codes, plans,
+  coupons) are a product expansion, not a launch blocker: orders, payments, refunds and seat
+  consumption are fully operable from the console, and catalog data is maintained by the owning
+  modules.
+
+### 9.5 Verification
+
+| Command | Result |
+| --- | --- |
+| `sdkwork-payment`: repository + service + providers + both route crates with a live DB | pass — 138/12/113/49/25 |
+| `sdkwork-order`: `cargo test --workspace` with a live DB | pass |
+| `sdkwork-order`: `pnpm test:node` | pass — 11 tests including the foreign-read contract |
+| `sdkwork-iam`: adapter lib + four gated seat suites | pass — 375 + 13 |
+| `sdkwork-membership`: repository crate with a live DB | pass |
+| `sdkwork-promotion`: repository + service | pass — 104 + 4 |
+| `sdkwork-cloudrouter`: payment money guard, operation patterns, response envelope, DB framework | pass |
+| All SDK family checks (`payment`, `payment app`, `order`, `cloudrouter`) | pass |
