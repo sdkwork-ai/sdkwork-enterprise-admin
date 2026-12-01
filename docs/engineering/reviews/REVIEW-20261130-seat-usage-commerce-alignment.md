@@ -353,3 +353,106 @@ shapes.
 | `sdkwork-promotion`: repository + service | pass — 104 + 4 |
 | `sdkwork-cloudrouter`: payment money guard, operation patterns, response envelope, DB framework | pass |
 | All SDK family checks (`payment`, `payment app`, `order`, `cloudrouter`) | pass |
+
+## 10. Fresh-install and replay round (2026-12-01)
+
+A verification round replayed the release claim against a real, newly created
+PostgreSQL cluster instead of against databases that had accumulated
+incremental migrations. It found that the automated tests were passing on
+schemas no fresh install can produce, and that a paid-usage replay was rejected
+after settlement.
+
+### 10.1 Fresh installs were missing five tables (blocker)
+
+`sdkwork-database-cli init --app-root .` materializes only the module rooted at
+`database/`. The sibling module baselines under `database/modules/` describe
+table ownership but are not applied by that command, so any table that exists
+only there never reaches a new deployment — while the migration ledger records
+the module as applied.
+
+Measured on an empty cluster before the fix: 99 tables, and every one of the
+following absent.
+
+| Table | Owning module | Effect when absent |
+| --- | --- | --- |
+| `commerce_payment_statement` | `payment-reconciliation` | settlement-import reads fail |
+| `commerce_payment_statement_item` | `payment-reconciliation` | settlement-import writes fail |
+| `commerce_payment_reconciliation_item` | `payment-reconciliation` | reconciliation results cannot be stored |
+| `commerce_payment_reconciliation_run` | `payment-control-plane` | reconciliation worker cannot claim a run |
+| `ai_metering_usage_ledger_link` | `cloudrouter` | **every** usage settlement fails while linking the fact to its ledger entry |
+
+All five are folded into `database/ddl/baseline/postgres/0001_cloudrouter_baseline.sql`;
+`ai_metering_usage_ledger_link` was additionally registered in
+`database/contract/table-registry.json` and `database.manifest.json`
+(`materializedTableCount` 59 → 60). After the fix a fresh install produces 104
+tables, all five present, and the 14 usage-settlement and 3 reconciliation
+suites pass against that untouched database.
+
+`check-database-ownership` had been declared in `package.json` but was never
+invoked by any aggregate command, which is why this regressed silently. It and
+`db:validate` are now part of `_sdkwork:check`.
+
+### 10.2 A settled usage fact rejected its own verbatim replay
+
+`usage_payload_hash` folded `ended_at_epoch_millis` into the replay
+fingerprint. That value is the record clock: `record_gateway_usage` builds the
+context with `current_epoch_millis()`, and `GatewayUsageRecordCommand` carries no
+end time, so it changes on every call. The request trace also re-projects
+`ended_at = excluded.ended_at` on conflict, so the value is not frozen. Every
+verbatim retry of a settled fact was therefore rejected as
+"payload changed during replay"; only the first post-settlement write survived.
+
+The fingerprint now covers the caller-supplied payload plus the persisted trace
+attribution (gateway instance and node), and excludes the record clock. A
+genuinely different payload is still rejected. Covered by
+`usage_payload_hash_is_stable_and_covers_financial_attribution` and by
+`postgres_gateway_usage_recorder_preserves_non_pending_usage_fact_on_duplicate_request_id`
+on a live database.
+
+### 10.3 Concurrent hold capture failed on a null replay snapshot
+
+`sdkwork-account` `try_replay_hold_mutation` read `response_snapshot` with
+`string_cell`, which turns SQL NULL into `""` and then fails JSON parsing. A
+concurrent caller can observe a `COMPLETED` row from a snapshot taken before the
+completing transaction writes that column. Such a row now reports the same
+retryable `locked` signal as an in-flight request instead of a storage error.
+
+### 10.4 Test fixtures that hid the above
+
+| Fixture | Defect |
+| --- | --- |
+| `postgres_usage_settlement_store_e2e` | inserted usage facts without the attribution triple that `0059` made mandatory |
+| `payment_refund_executor_standard` | schema omitted `commerce_payment_event`, which the payment repository writes on every refund transition |
+| `postgres_payment_refund_cap_e2e`, `postgres_transaction_integration` | split baselines on `;`, breaking `DO $$` bodies, and applied them through a pool so statements raced on table locks — the transaction suite hung instead of failing |
+
+The fixtures now apply each script on one connection through `raw_sql`, and
+assert money by decimal value rather than by textual scale (`NUMERIC(38,12)`
+renders `4.290000000000` for a bound `4.290000`).
+
+### 10.5 Verification
+
+Recorded on an isolated PostgreSQL 19 cluster created for this round.
+
+| Command | Result |
+| --- | --- |
+| `sdkwork-cloudrouter`: `init` on an empty database | pass — 0 migrations, 104 tables, 5/5 previously missing tables present, 14/14 attribution columns |
+| `sdkwork-cloudrouter`: settlement + reconciliation suites on that fresh database | pass — 14 + 3 |
+| `sdkwork-cloudrouter`: `cargo test -p sdkwork-cloudrouter-router-service --lib` | pass — 870 |
+| `sdkwork-cloudrouter`: transaction / refund-cap / settlement / reconciliation live suites | pass — 4 + 3 + 14 + 3 |
+| `sdkwork-cloudrouter`: `check:database-ownership`, `db:validate`, `check:payment-money-units` | pass |
+| `sdkwork-account`: `cargo test -p sdkwork-account-repository-sqlx --lib` | pass — 17 |
+| `sdkwork-order`: `cargo test --workspace` with a live database | pass (exit 0) |
+| `sdkwork-payment`: `cargo test --workspace` with a live database | pass (exit 0) |
+| `sdkwork-enterprise-admin`: `node --test tests/repository-contract.test.mjs` | pass — 38 |
+| `sdkwork-enterprise-admin`: seat UI/service suites | pass — 14 |
+
+### 10.6 Remaining before a commercial claim
+
+The seat model, usage attribution, and the recharge / points / subscription /
+coupon / refund chains now pass end to end on freshly installed schemas. Still
+open and unchanged by this round: the payment money representation is now
+integer minor units in Payment while CloudRouter keeps a decimal-major public
+cashier contract; console catalog-admin pages for recharge packages, points
+packages, redemption codes, plans and coupons remain a product decision; and
+these suites must also run in CI against a disposable database, since this round
+proved the code paths on a local cluster only.
