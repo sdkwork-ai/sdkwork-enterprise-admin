@@ -56,6 +56,31 @@ describe('enterprise admin IAM session store', () => {
     });
   });
 
+  it('persists the token-only intermediate commit the IAM runtime performs before AppContext', () => {
+    const storage = createStorage();
+    const store = createEnterpriseAdminAuthSessionStore({ storage });
+
+    store.commitSession({
+      accessToken: 'intermediate-access',
+      authToken: 'intermediate-auth',
+      expiresAt: 2_000_000_000_000,
+      refreshToken: 'intermediate-refresh',
+    });
+
+    const intermediate = JSON.parse(
+      storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY) ?? '{}',
+    ) as { accessToken?: string; context?: unknown; retentionExpiresAt?: number };
+    expect(intermediate.accessToken).toBe('intermediate-access');
+    expect(intermediate.context).toBeUndefined();
+    expect(intermediate.retentionExpiresAt).toBeTypeOf('number');
+
+    store.commitSession(session);
+    const completed = JSON.parse(
+      storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY) ?? '{}',
+    ) as { context?: { organizationId?: string } };
+    expect(completed.context?.organizationId).toBe('org-1');
+  });
+
   it('clears malformed persisted credentials without exposing them', () => {
     const storage = createStorage();
     storage.setItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY, '{invalid-json');

@@ -44,6 +44,11 @@ function normalizeRecord(value: unknown): Record<string, unknown> | undefined {
   return Object.fromEntries(Object.entries(value));
 }
 
+// TODO(iam-contracts): the platform organization sentinel ("0") rule is owned by
+// `@sdkwork/iam-contracts` (IAM_LOGIN_INTEGRATION_SPEC §5.1). The fork cannot be
+// removed yet: that package transitively imports `@sdkwork/utils` TypeScript that
+// Node's strip-only module loader rejects, so `pnpm test` here cannot load it.
+// See REVIEW-20261202-enterprise-admin-iam-login-integration §6.
 export function isLoginEligibleOrganizationId(value: string): boolean {
   const organizationId = value.trim();
   return Boolean(organizationId) && organizationId !== '0';

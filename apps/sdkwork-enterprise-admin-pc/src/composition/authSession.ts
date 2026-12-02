@@ -79,11 +79,20 @@ export function createEnterpriseAdminAuthSessionStore(options: EnterpriseAdminAu
         clear();
         throw new Error('The IAM session has expired.');
       }
-      try {
-        assertIamSessionLoginScope(current.context, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE);
-      } catch (reason) {
-        clear();
-        throw reason;
+      // The canonical IAM runtime persists tokens before AppContext
+      // (`createIamRuntime` calls `tokenStore.set` with the token-only session,
+      // then writes the context store). A token-only commit therefore cannot
+      // carry a login scope. The organization policy is enforced once, by the
+      // `iam-service` `requiredLoginScope` gate, before any commit happens; this
+      // store only re-checks a *complete* session so a stray TENANT commit can
+      // never be persisted.
+      if (current.context !== undefined) {
+        try {
+          assertIamSessionLoginScope(current.context, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE);
+        } catch (reason) {
+          clear();
+          throw reason;
+        }
       }
 
       const previous = readStoredSession(storage);
@@ -124,11 +133,16 @@ export function createEnterpriseAdminAuthSessionStore(options: EnterpriseAdminAu
         clear();
         return null;
       }
-      try {
-        assertIamSessionLoginScope(session.context, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE);
-      } catch {
-        clear();
-        return null;
+      // A session persisted between the token-only and AppContext commits has
+      // no login scope yet; it is not a policy violation. Complete sessions are
+      // still checked so a stray TENANT session never becomes authenticated.
+      if (session.context !== undefined) {
+        try {
+          assertIamSessionLoginScope(session.context, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE);
+        } catch {
+          clear();
+          return null;
+        }
       }
 
       sessionTokenManager.setTokens({
