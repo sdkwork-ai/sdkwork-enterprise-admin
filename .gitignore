@@ -83,3 +83,12 @@ Thumbs.db
 
 # Local scratch output and browser profiles (never commit)
 .tmp/
+
+# ---- auto-audited: local artifacts that must never be committed ----
+tmp/
+temp/
+*.tmp
+*.temp
+.cache/
+.turbo/
+.next/
