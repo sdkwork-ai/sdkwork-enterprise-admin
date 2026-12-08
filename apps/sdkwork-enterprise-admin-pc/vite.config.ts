@@ -88,11 +88,20 @@ export default defineConfig(({ command, mode }) => {
       || (env.VITE_SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL ?? '').trim().length > 0
       || (env.SDKWORK_ENTERPRISE_ADMIN_PLATFORM_API_GATEWAY_HTTP_URL ?? '').trim().length > 0
     );
-  const sameOriginDev = !remoteCloudDev && (
-    productionDev
-    || (command === 'serve' && deploymentProfile === 'standalone')
-    || (command === 'serve' && environment === 'development')
+  // `productionDev` is the documented `pnpm prod` fan-out and always stays
+  // same-origin: the committed `cloud.production` carrier records another
+  // brand's Deploy/IAM host and its topology override names the remote gateway,
+  // so Vite must forward `/app/v3/api` and `/backend/v3/api` from the loopback
+  // renderer. A materialized `VITE_SDKWORK_API_BASE_URL` is the *build*
+  // identity; letting it flip this entry into a direct cross-origin session
+  // makes every browser request CORS-blocked against production. Other remote
+  // cloud dev sessions (including `cloud.oem-dev`) still call their gateway
+  // directly.
+  const developmentDev = !remoteCloudDev && command === 'serve' && (
+    deploymentProfile === 'standalone'
+    || environment === 'development'
   );
+  const sameOriginDev = productionDev || developmentDev;
   // Authority for the OEM origin in a remote `cloud` dev session:
   //   1. an explicit OEM API override (the provider-selection switch),
   //   2. `etc/oem/<key>/oem.json` environments.<env>.apiBaseUrl,
