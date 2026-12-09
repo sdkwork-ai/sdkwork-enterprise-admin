@@ -584,14 +584,45 @@ export async function assertProductionApiReachable(target, fetchImpl = fetch) {
   }
 }
 
-async function productionDevConfiguration(app) {
+/**
+ * Asserts the `--api-origin` selector names the edge the profile already
+ * declares.
+ *
+ * `prod` is the one governed dev surface against a deployed environment and its
+ * fan-out target is a topology value (`APP_RUNTIME_ENV_SPEC`, `PNPM_SCRIPT_SPEC`
+ * §3.1). The selector exists so an operator can state the API domain on the
+ * command line — it never introduces a second authority, so a mismatch fails
+ * closed instead of silently repointing the edge.
+ */
+export function assertProductionApiOrigin(requested, declared) {
+  const requestedOrigin = resolveProductionProxyTarget(requested);
+  const declaredOrigin = resolveProductionProxyTarget(declared);
+  if (requestedOrigin !== declaredOrigin) {
+    throw new Error(
+      `--api-origin ${requestedOrigin} does not match the cloud.production fan-out target `
+      + `${declaredOrigin} declared in etc/topology/overrides/cloud.production.env; `
+      + 'the production dev surface never repoints the topology profile.',
+    );
+  }
+  return declaredOrigin;
+}
+
+async function productionDevConfiguration(app, flags = {}) {
   if (app.architecture !== 'pc') {
     throw new Error('prod supports only the PC browser surface.');
   }
   const specPath = path.join(ROOT, 'specs', 'topology.spec.json');
   const topology = createTopologyRuntime(loadTopologySpec(specPath), ROOT, specPath);
   const profile = topology.loadProfile('cloud.production');
-  const target = resolveProductionProxyTarget(profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET);
+  const declaredTarget = resolveProductionProxyTarget(profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET);
+  const requestedApiOrigin = String(flags['api-origin'] ?? '').trim();
+  const target = requestedApiOrigin
+    ? assertProductionApiOrigin(requestedApiOrigin, declaredTarget)
+    : declaredTarget;
+  const requestedBrowserApiOrigin = String(flags['browser-api-origin'] ?? '').trim();
+  const browserApiOrigin = requestedBrowserApiOrigin
+    ? assertProductionApiOrigin(requestedBrowserApiOrigin, declaredTarget)
+    : '';
   const port = Number(profile.SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT must be an integer between 1 and 65535.');
@@ -603,10 +634,18 @@ async function productionDevConfiguration(app) {
   await assertProductionApiReachable(target);
   return {
     port,
+    browserApiOrigin,
     env: {
       SDKWORK_ACCESS_TOKEN: credential.accessToken,
       SDKWORK_DEPLOY_APPLICATION_ID: credential.applicationId,
       SDKWORK_DEV_API_PROXY_TARGET: target,
+      ...(browserApiOrigin === ''
+        ? {}
+        : {
+          SDKWORK_BROWSER_API_ORIGIN: browserApiOrigin,
+          VITE_SDKWORK_API_BASE_URL: browserApiOrigin,
+          VITE_SDKWORK_BACKEND_API_BASE_URL: browserApiOrigin,
+        }),
     },
   };
 }
@@ -710,7 +749,21 @@ async function dev(flags) {
     if (stale !== null) fs.unlinkSync(stale);
   }
 
-  const productionConfig = production ? await productionDevConfiguration(app) : null;
+  const requestedApiOrigin = String(flags['api-origin'] ?? '').trim();
+  if (requestedApiOrigin && !production) {
+    return fail(
+      '--api-origin is only valid for the production dev surface (pnpm prod), '
+      + 'which runs deployment profile cloud against environment production.',
+    );
+  }
+  const requestedBrowserApiOrigin = String(flags['browser-api-origin'] ?? '').trim();
+  if (requestedBrowserApiOrigin && !production) {
+    return fail(
+      '--browser-api-origin is only valid for the production dev surface (pnpm prod), '
+      + 'which runs deployment profile cloud against environment production.',
+    );
+  }
+  const productionConfig = production ? await productionDevConfiguration(app, flags) : null;
   const devPort = productionConfig?.port ?? app.devPort;
   const oemDev = env.SDKWORK_PROFILE_ID === OEM_DEV_PROFILE_ID;
   const oemDevEnvironment = oemDev
@@ -785,7 +838,18 @@ async function dev(flags) {
     console.log(`OEM ${env.SDKWORK_OEM} API origin: ${oemApiBaseUrl} (binding ${oemDevEnvironment}, direct cross-origin)`);
   }
   if (productionConfig) {
-    console.log(`production API fan-out: ${proxyTarget} (same-origin browser runtime)`);
+    console.log(productionConfig.browserApiOrigin
+      ? `production API origin: ${productionConfig.browserApiOrigin} (${env.SDKWORK_PROFILE_ID}, `
+        + 'cloud mode, direct cross-origin browser base)'
+      : `production API origin: ${proxyTarget} (${env.SDKWORK_PROFILE_ID}, cloud mode, `
+        + 'server-side fan-out; the browser document stays same-origin `/`)');
+  }
+  if (productionConfig?.browserApiOrigin) {
+    console.warn(
+      `warning: cross-origin browser API mode is on (${productionConfig.browserApiOrigin}). `
+      + 'This is an explicit exception to PNPM_SCRIPT_SPEC section 3.1: the deployed gateway must '
+      + `list http://127.0.0.1:${devPort} in its CORS allow-list, otherwise every API call fails preflight.`,
+    );
   }
 
   let stopping = false;

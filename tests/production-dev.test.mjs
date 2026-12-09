@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { writeCredentialBundle } from '@sdkwork/iam-credential-entry/node-bootstrap';
 import { createApplicationAccessToken } from '../../sdkwork-specs/tools/app-access-token.mjs';
 import {
+  assertProductionApiOrigin,
   assertProductionApiReachable,
   resolveProductionCredential,
   resolveProductionProxyTarget,
@@ -66,6 +67,21 @@ test('production proxy accepts only a domain-only HTTPS origin', () => {
   ]) {
     assert.throws(() => resolveProductionProxyTarget(value), /HTTPS origin/iu, value);
   }
+});
+
+test('an explicit production api origin must match the declared fan-out target', () => {
+  assert.equal(
+    assertProductionApiOrigin('https://api.birdcoder.com/', 'https://api.birdcoder.com'),
+    'https://api.birdcoder.com',
+  );
+  assert.throws(
+    () => assertProductionApiOrigin('https://api.sdkwork.com', 'https://api.birdcoder.com'),
+    /does not match the cloud\.production fan-out target/u,
+  );
+  assert.throws(
+    () => assertProductionApiOrigin('http://api.birdcoder.com', 'https://api.birdcoder.com'),
+    /HTTPS origin/iu,
+  );
 });
 
 test('production credential fails closed when private material is absent', async (t) => {
@@ -193,6 +209,7 @@ test('production startup contract keeps one client and a same-origin fan-out', (
   const topology = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/topology.spec.json'), 'utf8'));
   const override = fs.readFileSync(path.join(ROOT, 'etc/topology/overrides/cloud.production.env'), 'utf8');
   const viteConfig = fs.readFileSync(path.join(ROOT, 'apps/sdkwork-enterprise-admin-pc/vite.config.ts'), 'utf8');
+  const command = fs.readFileSync(path.join(ROOT, 'scripts/sdkwork-command.mjs'), 'utf8');
   const profile = topology.orchestration.profiles['cloud.production'];
 
   assert.match(rootPackage.scripts.prod, /--deployment-profile cloud --environment production/u);
@@ -208,10 +225,15 @@ test('production startup contract keeps one client and a same-origin fan-out', (
   assert.match(override, /^SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_INGRESS_BIND=127\.0\.0\.1:4173$/mu);
   assert.match(override, /^SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT=4173$/mu);
   assert.match(viteConfig, /command === 'serve'/u);
-  assert.match(viteConfig, /const sameOriginDev = productionDev \|\| developmentDev/u);
+  // Same-origin fan-out stays the default; the cross-origin browser base is an
+  // explicit opt-in that only the cloud.production dev surface accepts.
+  assert.match(viteConfig, /const sameOriginDev = !crossOriginDev && \(productionDev \|\| developmentDev\);/u);
+  assert.match(viteConfig, /SDKWORK_BROWSER_API_ORIGIN/u);
   assert.match(viteConfig, /'\/app\/v3\/api': proxyOptions/u);
   assert.match(viteConfig, /'\/backend\/v3\/api': proxyOptions/u);
   assert.match(viteConfig, /changeOrigin: deploymentProfile === 'cloud'/u);
   assert.match(viteConfig, /secure: true/u);
   assert.match(viteConfig, /ws: false/u);
+  assert.match(command, /browser-api-origin/u);
+  assert.match(command, /assertProductionApiOrigin/u);
 });

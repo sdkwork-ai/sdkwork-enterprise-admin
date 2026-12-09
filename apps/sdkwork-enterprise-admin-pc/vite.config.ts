@@ -101,7 +101,28 @@ export default defineConfig(({ command, mode }) => {
     deploymentProfile === 'standalone'
     || environment === 'development'
   );
-  const sameOriginDev = productionDev || developmentDev;
+  // Explicit cross-origin production dev exception.
+  //
+  // `pnpm prod` keeps the browser document same-origin by default
+  // (`PNPM_SCRIPT_SPEC.md` section 3.1: the deployed edge is reached by local
+  // ingress fan-out, never by a cross-origin browser base). This switch exists
+  // only so an operator can deliberately exercise the browser's direct call to
+  // the deployed edge domain. It is opt-in, valid only for the
+  // `cloud.production` dev surface, and requires the gateway CORS allow-list to
+  // include the loopback page origin; nothing else changes profile identity.
+  const browserApiOrigin = (env.SDKWORK_BROWSER_API_ORIGIN ?? '').trim();
+  if (browserApiOrigin && !productionDev) {
+    throw new Error(
+      'SDKWORK_BROWSER_API_ORIGIN is only valid for the cloud.production dev surface '
+      + '(pnpm prod -- --browser-api-origin <origin>); every other dev profile keeps its own '
+      + 'origin contract.',
+    );
+  }
+  if (browserApiOrigin && (env.SDKWORK_OEM_API_BASE_URL ?? '').trim().length > 0) {
+    throw new Error('SDKWORK_BROWSER_API_ORIGIN and SDKWORK_OEM_API_BASE_URL are mutually exclusive.');
+  }
+  const crossOriginDev = productionDev && browserApiOrigin.length > 0;
+  const sameOriginDev = !crossOriginDev && (productionDev || developmentDev);
   // Authority for the OEM origin in a remote `cloud` dev session:
   //   1. an explicit OEM API override (the provider-selection switch),
   //   2. `etc/oem/<key>/oem.json` environments.<env>.apiBaseUrl,
@@ -135,16 +156,20 @@ export default defineConfig(({ command, mode }) => {
       + `${selectedOemKey}; re-materialize the client env for the selected OEM.`,
     );
   }
-  const apiBaseUrl = oemApiBaseUrlOverride
-    ? oemApiBaseUrlOverride
-    : sameOriginDev
-      ? '/'
-      : (env.VITE_SDKWORK_API_BASE_URL ?? '').trim() || readBrowserRuntimeSource(profileId);
-  const backendApiBaseUrl = oemApiBaseUrlOverride
-    ? oemApiBaseUrlOverride
-    : sameOriginDev
-      ? '/'
-      : (env.VITE_SDKWORK_BACKEND_API_BASE_URL ?? '').trim() || readBrowserBackendRuntimeSource(profileId);
+  const apiBaseUrl = browserApiOrigin
+    ? browserApiOrigin
+    : oemApiBaseUrlOverride
+      ? oemApiBaseUrlOverride
+      : sameOriginDev
+        ? '/'
+        : (env.VITE_SDKWORK_API_BASE_URL ?? '').trim() || readBrowserRuntimeSource(profileId);
+  const backendApiBaseUrl = browserApiOrigin
+    ? browserApiOrigin
+    : oemApiBaseUrlOverride
+      ? oemApiBaseUrlOverride
+      : sameOriginDev
+        ? '/'
+        : (env.VITE_SDKWORK_BACKEND_API_BASE_URL ?? '').trim() || readBrowserBackendRuntimeSource(profileId);
   const port = Number(process.env.SDKWORK_DEV_PORT ?? '4173');
   const proxyTarget = oemApiBaseUrlOverride
     ? oemApiBaseUrlOverride

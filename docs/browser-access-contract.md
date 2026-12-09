@@ -27,6 +27,26 @@
 
 浏览器运行时始终使用同源相对 `/`。Vite 在服务端把 `/app/v3/api` 与 `/backend/v3/api` 原路径转发到 `https://api.birdcoder.com`，不把生产域名写入浏览器可见 API base，也不依赖生产 CORS 放行本机 origin。已部署页面和正式构建仍使用各自拓扑档案中的部署域名；本地 fan-out 目标只用于 `pnpm prod`。
 
+如需在命令中显式写明 API 域名（cloud 模式、生产环境），使用 `--api-origin`：
+
+```bash
+pnpm prod -- --api-origin https://api.birdcoder.com
+```
+
+该参数只做声明与校验，不引入第二权威：取值必须是仅含域名的 HTTPS origin，且必须与 `etc/topology/overrides/cloud.production.env` 的 `SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET` 完全一致，否则启动失败。它只影响服务端转发目标，浏览器可见 base 仍是同源 `/`（`APP_RUNTIME_ENV_SPEC.md`、`PNPM_SCRIPT_SPEC.md` §3.1：dev surface 不得以跨域浏览器 base 访问已部署环境）。
+
+### 显式跨域浏览器访问（例外模式）
+
+默认形态仍是同源转发。若确实需要浏览器直接请求部署域名（例如排查线上网关的 CORS/预检行为），使用显式例外开关：
+
+```bash
+pnpm prod -- --browser-api-origin https://api.birdcoder.com
+```
+
+- 该模式把浏览器 SDK base 设为绝对域名，**关闭 Vite 转发**，请求形如 `https://api.birdcoder.com/app/v3/api/...`。它是对 `PNPM_SCRIPT_SPEC.md` §3.1 的显式例外，启动时打印告警，且只对 `cloud.production` 的 dev surface 生效；其他档案传该参数会直接失败。
+- 取值与 `--api-origin` 相同：必须是仅含域名的 HTTPS origin，且等于 `cloud.production` 拓扑声明的 `SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET`。
+- 前提是线上网关的 CORS 允许列表包含本机页面 origin（`http://127.0.0.1:4173` 与 `http://localhost:4173`），对应网关仓库的 `GATEWAY_CORS_LOCAL_DEBUG_ORIGINS`；未放行时所有 API 预检都会失败。
+
 ## 停止与验证
 
 - `pnpm stop` 只停止本仓库开发会话登记的进程，不操作线上服务。
