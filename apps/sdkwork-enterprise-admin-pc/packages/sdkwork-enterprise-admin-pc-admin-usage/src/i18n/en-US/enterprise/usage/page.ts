@@ -75,6 +75,10 @@ export const usageEnUs: UsageMessages = {
   noMoreRecords: 'No more records',
   loadMore: 'Load more',
   loadingMore: 'Loading more...',
+  exportRecords: 'Export CSV',
+  exportingRecords: 'Exporting...',
+  exportTruncated: 'Export truncated at the server row cap; narrow the filters for a complete file.',
+  exportReady: 'Export ready: {count} records.',
 
   dailySeries: 'Daily usage series',
   dailySeriesHint: 'Daily buckets are derived from the fetched usage records in UTC.',

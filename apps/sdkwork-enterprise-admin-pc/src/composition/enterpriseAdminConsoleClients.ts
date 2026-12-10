@@ -21,7 +21,7 @@ export async function createEnterpriseAdminConsoleClients(
   const environment = readAppRuntimeEnvironment();
   const apiBaseUrl = normalizeOptionalText(environment.apiBaseUrl);
   const backendApiBaseUrl = normalizeOptionalText(environment.backendApiBaseUrl);
-  const [driveSdk, settingsAppSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk] = await Promise.all([
+  const [driveSdk, settingsAppSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk, membershipSdk, promotionSdk, knowledgebaseSdk, memorySdk] = await Promise.all([
     apiBaseUrl === null ? null : import('@sdkwork/drive-app-sdk'),
     apiBaseUrl === null ? null : import('@sdkwork/settings-app-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/settings-backend-sdk'),
@@ -36,6 +36,10 @@ export async function createEnterpriseAdminConsoleClients(
     backendApiBaseUrl === null ? null : import('@sdkwork/cloudrouter-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/order-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/payment-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/membership-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/promotion-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/knowledgebase-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/memory-backend-sdk'),
   ]);
 
   const driveClient = apiBaseUrl === null || driveSdk === null
@@ -88,6 +92,18 @@ export async function createEnterpriseAdminConsoleClients(
   const paymentBackendClient = backendApiBaseUrl === null || paymentSdk === null
     ? null
     : attachClient(authRuntime, paymentSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const membershipBackendClient = backendApiBaseUrl === null || membershipSdk === null
+    ? null
+    : attachBackendClient(authRuntime, membershipSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const promotionBackendClient = backendApiBaseUrl === null || promotionSdk === null
+    ? null
+    : attachBackendClient(authRuntime, promotionSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const knowledgebaseBackendClient = backendApiBaseUrl === null || knowledgebaseSdk === null
+    ? null
+    : attachBackendClient(authRuntime, knowledgebaseSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const memoryBackendClient = backendApiBaseUrl === null || memorySdk === null
+    ? null
+    : attachBackendClient(authRuntime, memorySdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
 
   return {
     driveClient,
@@ -96,6 +112,10 @@ export async function createEnterpriseAdminConsoleClients(
     iamBackendClient,
     orderBackendClient,
     paymentBackendClient,
+    membershipBackendClient,
+    promotionBackendClient,
+    knowledgebaseBackendClient,
+    memoryBackendClient,
     messagingClient,
     agentsBackendClient,
     modelsBackendClient,

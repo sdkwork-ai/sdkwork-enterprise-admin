@@ -124,6 +124,7 @@ function createService(overrides: Partial<EnterpriseAdminUsageService> = {}): En
   return {
     retrieveSummary: overrides.retrieveSummary ?? (async () => summary),
     listRecords: overrides.listRecords ?? (async () => firstRecordPage),
+    exportUsageRecords: overrides.exportUsageRecords ?? (async () => ({ csv: 'turn_id\nturn-1\n', rowCount: 1, truncated: false })),
     listUsageByDimension: overrides.listUsageByDimension ?? (async (dimension) => dimensionResult(dimension)),
     buildAnalytics: overrides.buildAnalytics ?? (async () => analytics),
   };
@@ -310,6 +311,34 @@ describe('usage analytics pages', () => {
     expect(listUsageByDimension.mock.calls[1]?.[0]).toBe('department');
     const table = await screen.findByRole('table', { name: 'Analytics details' });
     expect(within(table).getByText('Product')).toBeTruthy();
+  });
+});
+
+describe('usage details export', () => {
+  it('downloads the audited CSV export for the applied filters', async () => {
+    const exportUsageRecords = vi.fn(async () => ({ csv: 'turn_id\nturn-1\n', rowCount: 1, truncated: false }));
+    const createObjectURL = vi.fn(() => 'blob:usage-export');
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<AdminUsageDetailsPage service={createService({ exportUsageRecords })} locale={LOCALE} />);
+    await screen.findByText('Alice');
+    fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+    expect(await screen.findByText(/Export ready: 1 records/)).toBeTruthy();
+    expect(exportUsageRecords).toHaveBeenCalledTimes(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(anchorClick).toHaveBeenCalled();
+    anchorClick.mockRestore();
+  });
+
+  it('surfaces explicit truncation when the server cap cuts the export', async () => {
+    const exportUsageRecords = vi.fn(async () => ({ csv: 'turn_id\n', rowCount: 10000, truncated: true }));
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:usage-export'), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<AdminUsageDetailsPage service={createService({ exportUsageRecords })} locale={LOCALE} />);
+    await screen.findByText('Alice');
+    fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+    expect(await screen.findByText(/Export truncated at the server row cap/)).toBeTruthy();
   });
 });
 

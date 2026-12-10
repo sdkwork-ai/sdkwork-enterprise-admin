@@ -30,6 +30,8 @@ export type {
   UsageGroupedRow,
   UsageLeaderboardEntry,
   UsageQuery,
+  UsageExportBody,
+  UsageExportResult,
   UsageRecord,
   UsageRecordQuery,
   UsageRecordResult,

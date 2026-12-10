@@ -5,9 +5,16 @@
   "type": "module",
   "description": "Read-only commerce orders, payment attempts and refunds through owning generated SDKs.",
   "exports": {
-    ".": { "types": "./src/index.ts", "import": "./src/index.ts", "default": "./src/index.ts" }
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
   },
-  "files": ["src", "specs"],
+  "files": [
+    "src",
+    "specs"
+  ],
   "scripts": {
     "typecheck": "node ../../../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
     "test": "vitest run"
@@ -15,9 +22,13 @@
   "dependencies": {
     "@sdkwork/order-backend-sdk": "workspace:*",
     "@sdkwork/payment-backend-sdk": "workspace:*",
-    "@sdkwork/enterprise-admin-pc-core": "workspace:*"
+    "@sdkwork/enterprise-admin-pc-core": "workspace:*",
+    "@sdkwork/membership-backend-sdk": "workspace:*",
+    "@sdkwork/promotion-backend-sdk": "workspace:*"
   },
-  "peerDependencies": { "react": "^19.2.0" },
+  "peerDependencies": {
+    "react": "^19.2.0"
+  },
   "devDependencies": {
     "@testing-library/react": "16.3.2",
     "@types/node": "^24.0.0",

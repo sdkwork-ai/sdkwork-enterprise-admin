@@ -5,14 +5,22 @@ import {
 import {
   createEnterpriseAdminAgentsService,
   createEnterpriseAdminAgentsSessionService,
+  createEnterpriseAdminAutomationsService,
   EnterpriseAdminAgentsValidationError,
   type EnterpriseAdminAgentsService,
   type EnterpriseAdminAgentsSessionService,
+  type EnterpriseAdminAutomationsService,
 } from '@sdkwork/enterprise-admin-pc-admin-agents';
 import {
   createEnterpriseAdminClientDownloadsService,
   type EnterpriseAdminClientDownloadsService,
 } from '@sdkwork/enterprise-admin-pc-admin-appstore';
+import {
+  createEnterpriseAdminKnowledgeService,
+  createEnterpriseAdminMemoryService,
+  type EnterpriseAdminKnowledgeService,
+  type EnterpriseAdminMemoryService,
+} from '@sdkwork/enterprise-admin-pc-admin-knowledge';
 import {
   createEnterpriseAdminCommerceService,
   type EnterpriseAdminCommerceService,
@@ -86,6 +94,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly iamCommerceService: EnterpriseAdminIamCommerceService | null;
   readonly commerceService: EnterpriseAdminCommerceService | null;
   readonly agentsService: EnterpriseAdminAgentsService;
+  readonly automationsService: EnterpriseAdminAutomationsService;
   readonly agentsSessionService: EnterpriseAdminAgentsSessionService | null;
   readonly connectorsService: EnterpriseAdminConnectorsService | null;
   readonly modelsService: EnterpriseAdminModelsService | null;
@@ -97,6 +106,8 @@ export interface EnterpriseAdminConsoleComposition {
   readonly clientDownloadsService: EnterpriseAdminClientDownloadsService | null;
   readonly usageService: EnterpriseAdminUsageService | null;
   readonly expertsService: EnterpriseAdminExpertsService | null;
+  readonly knowledgeService: EnterpriseAdminKnowledgeService | null;
+  readonly memoryService: EnterpriseAdminMemoryService | null;
   readonly personalizationService: EnterpriseAdminPersonalizationService | null;
 }
 
@@ -107,6 +118,10 @@ export function createEnterpriseAdminConsoleComposition({
   iamBackendClient,
   orderBackendClient,
   paymentBackendClient,
+  membershipBackendClient,
+  promotionBackendClient,
+  knowledgebaseBackendClient,
+  memoryBackendClient,
   agentsBackendClient,
   modelsBackendClient,
   skillsBackendClient,
@@ -125,6 +140,13 @@ export function createEnterpriseAdminConsoleComposition({
         tools: agentsBackendClient.ai.agents.tools,
         auditEvents: agentsBackendClient.ai.agents.auditEvents,
       }, uploadPort ?? undefined);
+  const automationsService = agentsBackendClient === null
+    ? createUnavailableAutomationsService()
+    : createEnterpriseAdminAutomationsService({
+        agents: agentsBackendClient.ai.agents,
+        tasks: agentsBackendClient.ai.agents.tasks,
+        taskRuns: agentsBackendClient.ai.agents.taskRuns,
+      });
   const agentsSessionService = agentsBackendClient === null
     ? null
     : createEnterpriseAdminAgentsSessionService({
@@ -142,6 +164,18 @@ export function createEnterpriseAdminConsoleComposition({
         orderRefundRequests: orderBackendClient.backend.refundRequests,
         attempts: paymentBackendClient.payments.attempts,
         refunds: paymentBackendClient.payments.refunds,
+        ...(membershipBackendClient === null ? {} : {
+          memberships: {
+            teamSubscriptions: membershipBackendClient.memberships.teamSubscriptions,
+            plans: membershipBackendClient.memberships.plans,
+          },
+        }),
+        ...(promotionBackendClient === null ? {} : {
+          promotions: {
+            campaigns: promotionBackendClient.promotions.campaigns,
+            offers: promotionBackendClient.promotions.offers,
+          },
+        }),
       });
   const iamCommerceService = iamBackendClient === null
     ? null
@@ -203,6 +237,18 @@ export function createEnterpriseAdminConsoleComposition({
         expertPersonas: agentsBackendClient.ai.agents.expertPersonas,
         expertCollections: agentsBackendClient.ai.agents.expertCollections,
       });
+  const knowledgeService = knowledgebaseBackendClient === null
+    ? null
+    : createEnterpriseAdminKnowledgeService({
+        spaces: knowledgebaseBackendClient.knowledge.spaces,
+        sources: knowledgebaseBackendClient.knowledge.sources,
+      });
+  const memoryService = memoryBackendClient === null
+    ? null
+    : createEnterpriseAdminMemoryService({
+        spaces: memoryBackendClient.memory.spaces,
+        memories: memoryBackendClient.memory,
+      });
   const unavailableConsolePort = createUnavailableConsolePort();
   const iamService = iamBackendClient === null
     ? createUnavailableIamService()
@@ -258,6 +304,7 @@ export function createEnterpriseAdminConsoleComposition({
     iamCommerceService,
     commerceService,
     agentsService,
+    automationsService,
     agentsSessionService,
     connectorsService,
     modelsService,
@@ -269,6 +316,8 @@ export function createEnterpriseAdminConsoleComposition({
     clientDownloadsService,
     usageService,
     expertsService,
+    knowledgeService,
+    memoryService,
     personalizationService: settingsAppClient === null
       ? null
       : createEnterpriseAdminPersonalizationService(settingsAppClient.settings.preferences.entries),
@@ -312,6 +361,7 @@ function createAgentsUsageService(
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
         ...(query.pageSize === undefined ? {} : { pageSize: query.pageSize }),
       }),
+      exports: (query) => client.ai.agents.usage.exports.create(filters(query)),
     },
     ...(iamClient === null ? {} : {
       directory: {
@@ -407,6 +457,25 @@ function createUnavailableAgentsService(): EnterpriseAdminAgentsService {
     listMediaTools: unavailable,
     updateMediaTool: unavailable,
     listAuditEvents: unavailable,
+  };
+}
+
+function createUnavailableAutomationsService(): EnterpriseAdminAutomationsService {
+  const unavailable = async (): Promise<never> => {
+    throw new EnterpriseAdminAgentsValidationError(getRuntimeMessages().agentsUnavailable);
+  };
+  return {
+    listAgentOptions: unavailable,
+    listSessionOptions: unavailable,
+    listTasks: unavailable,
+    createTask: unavailable,
+    pauseTask: unavailable,
+    resumeTask: unavailable,
+    cancelTask: unavailable,
+    executeTask: unavailable,
+    listRuns: unavailable,
+    retryRun: unavailable,
+    cancelRun: unavailable,
   };
 }
 

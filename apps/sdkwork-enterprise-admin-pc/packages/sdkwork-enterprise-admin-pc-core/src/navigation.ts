@@ -13,6 +13,8 @@ export type ConsolePageId =
   | 'experts'
   | 'instructions'
   | 'connectors'
+  | 'knowledge-bases'
+  | 'memories'
   | 'buddy-apps'
   | 'agents'
   | 'observability'
@@ -145,12 +147,14 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
     icon: 'ai-resources',
     children: [
       item('models', 'Model management', 'Connect, test and distribute enterprise models', 'model', 'provider', 'API'),
-      item('playbooks', 'Playbooks', 'Use reusable workflow templates', 'template', 'workflow'),
+      item('playbooks', 'Automations', 'Scheduled agent tasks and run history', 'automation', 'schedule', 'task', 'workflow'),
       item('skills', 'Skill management', 'Upload, categorize and distribute enterprise skills', 'skill', 'category'),
       item('suites', 'Suite management', 'Combine and distribute capability suites', 'suite', 'plugin'),
       item('experts', 'Expert management', 'Manage enterprise experts and the built-in marketplace', 'expert', 'team'),
       item('instructions', 'Custom instructions', 'Configure reusable team prompt instructions', 'instruction', 'prompt'),
       item('connectors', 'Connector management', 'Securely connect external services and MCP', 'connector', 'MCP', 'OAuth'),
+      item('knowledge-bases', 'Knowledge bases', 'Govern enterprise knowledge spaces, sources and members', 'knowledge', 'space', 'source', 'OKF'),
+      item('memories', 'Memories', 'Review enterprise memory spaces and records', 'memory', 'record', 'space'),
       item('buddy-apps', 'Buddy apps', 'Manage partner application visibility', 'application', 'Buddy'),
     ],
   },
@@ -198,7 +202,7 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
       item('member-usage', 'Member usage', 'View member Credit and feature usage', 'member', 'Credit'),
       item('organization-usage', 'Organization usage', 'Analyze resource consumption by organization', 'organization', 'department'),
       item('application-usage', 'Application usage', 'View resource usage rankings by application', 'application', 'ranking'),
-      item('usage-details', 'Usage details', 'Query usage records with server-side filters and pagination; full export is not yet available', 'detail'),
+      item('usage-details', 'Usage details', 'Query usage records with server-side filters and pagination; audited CSV export available', 'detail', 'export'),
     ],
   },
   {

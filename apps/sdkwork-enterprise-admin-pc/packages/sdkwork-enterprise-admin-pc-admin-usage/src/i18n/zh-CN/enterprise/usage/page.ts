@@ -75,6 +75,10 @@ export const usageZhCn: UsageMessages = {
   noMoreRecords: '没有更多记录',
   loadMore: '加载更多',
   loadingMore: '正在加载…',
+  exportRecords: '导出 CSV',
+  exportingRecords: '正在导出…',
+  exportTruncated: '导出已达服务端行数上限被截断；请缩小筛选范围以获得完整文件。',
+  exportReady: '导出已就绪：共 {count} 条记录。',
 
   dailySeries: '每日用量趋势',
   dailySeriesHint: '每日数据按 UTC 时区基于已获取的用量记录聚合。',

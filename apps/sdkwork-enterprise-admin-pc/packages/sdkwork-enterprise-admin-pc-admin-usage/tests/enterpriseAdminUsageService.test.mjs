@@ -66,6 +66,12 @@ function createUsageApis(handlers = {}) {
           ? handlers.records(params)
           : createPage([], { mode: 'offset', page: 1, pageSize: params.pageSize, totalItems: '0' });
       },
+      async exports(params) {
+        calls.push(['usage.exports', params]);
+        return handlers.exports
+          ? handlers.exports(params)
+          : { csv: 'turn_id\nturn-1\n', rowCount: '1', truncated: false };
+      },
     },
   };
   return { apis: api, calls };
@@ -684,4 +690,29 @@ test('all usage copy is localized under the locale catalogs', async () => {
   assert.match(en, /export const usageEnUs/u);
   assert.match(zh, hanPattern);
   assert.doesNotMatch(en, hanPattern);
+});
+
+test('exports usage records through the audited export port with summary filters only', async () => {
+  const { apis, calls } = createUsageApis();
+  const service = createEnterpriseAdminUsageService(apis);
+  const result = await service.exportUsageRecords({ agentId: 'agent-1', userId: ' 42 ', groupBy: 'user', pageSize: 5 });
+  assert.deepEqual(result, { csv: 'turn_id\nturn-1\n', rowCount: 1, truncated: false });
+  assert.deepEqual(calls[0], ['usage.exports', { agentId: 'agent-1', userId: '42' }]);
+});
+
+test('export rejects malformed responses and reports unavailability without the export port', async () => {
+  const malformed = createUsageApis({
+    exports: async () => ({ csv: 'x\n', rowCount: 'not-a-number', truncated: false }),
+  });
+  await assert.rejects(
+    createEnterpriseAdminUsageService(malformed.apis).exportUsageRecords({}),
+    (reason) => reason instanceof EnterpriseAdminUsageValidationError,
+  );
+
+  const withoutExports = createUsageApis();
+  delete withoutExports.apis.usage.exports;
+  await assert.rejects(
+    createEnterpriseAdminUsageService(withoutExports.apis).exportUsageRecords({}),
+    (reason) => reason instanceof EnterpriseAdminUsageServiceError && reason.code === 'SERVER_FAILED',
+  );
 });

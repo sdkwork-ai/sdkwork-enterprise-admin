@@ -24,6 +24,27 @@ function page<T>(items: T[] = []) {
   return { items, pageInfo: { mode: 'offset' as const, totalItems: String(items.length), page: 1, pageSize: 20 } };
 }
 
+function fullPage<T>(items: T[] = []) {
+  return {
+    items,
+    pageInfo: {
+      mode: 'offset' as const, totalItems: String(items.length), totalPages: 1,
+      hasMore: false, page: 1, pageSize: 20,
+    },
+  };
+}
+
+// The promotion generated PageInfo serializes page metadata as decimal strings.
+function promoPage<T>(items: T[] = []) {
+  return {
+    items,
+    pageInfo: {
+      mode: 'offset' as const, totalItems: String(items.length), totalPages: '1',
+      hasMore: false, page: '1', pageSize: '20',
+    },
+  };
+}
+
 function apis(): EnterpriseAdminCommerceApis {
   return {
     orders: {
@@ -119,5 +140,98 @@ describe('commerce service', () => {
     const client = apis();
     vi.mocked(client.orderRefundRequests.retry).mockRejectedValue(new Error('network'));
     await expect(createEnterpriseAdminCommerceService(client).reviewOrderRefundRequest('request-1', 'retry', { idempotencyKey: 'idem-1' })).rejects.toMatchObject({ code: 'REQUEST_FAILED' });
+  });
+
+  it('reports memberships/promotions unavailable when their ports are not composed', async () => {
+    const service = createEnterpriseAdminCommerceService(apis());
+    expect(service.membershipsAvailable).toBe(false);
+    expect(service.promotionsAvailable).toBe(false);
+    await expect(service.listTeamSubscriptions({ page: 1, pageSize: 20 })).rejects.toMatchObject({ code: 'REQUEST_FAILED' });
+    await expect(service.listPromotionCampaigns({ page: 1, pageSize: 20 })).rejects.toMatchObject({ code: 'REQUEST_FAILED' });
+  });
+
+  it('lists tenant-scoped team subscriptions without sending organization identity', async () => {
+    const subscription = {
+      subscriptionId: 'sub-1', organizationId: 'org-1', planId: 'plan-1', planName: 'Team',
+      status: 'active' as const, startsAt: '2026-01-01T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z',
+      seatsPurchased: '10', seatsUsed: '3', seatsAvailable: '7', seatPolicy: 'strict' as const,
+      autoAssignSeat: true, ownerUserId: 'user-1', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const teamSubscriptionsList = vi.fn(async () => fullPage([subscription]));
+    const client: EnterpriseAdminCommerceApis = {
+      ...apis(),
+      memberships: {
+        teamSubscriptions: { list: teamSubscriptionsList },
+        plans: { list: vi.fn(async () => fullPage([])) },
+      },
+    };
+    const result = await createEnterpriseAdminCommerceService(client).listTeamSubscriptions({ page: 1, pageSize: 20, status: 'active' });
+    expect(teamSubscriptionsList).toHaveBeenCalledWith({ page: 1, pageSize: 20, status: 'active' }, undefined);
+    expect(result.items[0]?.seatsAvailable).toBe('7');
+  });
+
+  it('always narrows membership plan reads to the team audience', async () => {
+    const plan = {
+      id: 'plan-1', code: 'team-pro', name: 'Team Pro', rank: '1', benefits: [], qualifications: [],
+      giftQuota: '0', status: 'active' as const, category: 'token' as const, audience: 'team' as const,
+      description: null, packageCount: '2', billingCycles: ['month'],
+    };
+    const plansList = vi.fn(async () => fullPage([plan]));
+    const client: EnterpriseAdminCommerceApis = {
+      ...apis(),
+      memberships: {
+        teamSubscriptions: { list: vi.fn(async () => fullPage([])) },
+        plans: { list: plansList },
+      },
+    };
+    const result = await createEnterpriseAdminCommerceService(client).listMembershipPlans({ page: 1, pageSize: 20 });
+    expect(plansList).toHaveBeenCalledWith({ page: 1, pageSize: 20, audience: 'team' }, undefined);
+    expect(result.items[0]?.code).toBe('team-pro');
+  });
+
+  it('creates, updates, and deletes tenant-scoped promotion campaigns with validation', async () => {
+    const campaign = {
+      id: 'campaign-1', campaignNo: 'C-1', campaignCode: null, displayName: 'Spring',
+      description: null, channelScope: 'web', audienceScope: 'all',
+      startsAt: '2026-03-01T00:00:00.000Z', endsAt: null, status: 'draft' as const,
+      version: '1', updatedAt: '2026-02-01T00:00:00.000Z',
+    };
+    const campaignsCreate = vi.fn(async () => campaign);
+    const campaignsUpdate = vi.fn(async () => ({ ...campaign, version: '2' }));
+    const campaignsDelete = vi.fn(async () => undefined);
+    const client: EnterpriseAdminCommerceApis = {
+      ...apis(),
+      promotions: {
+        campaigns: {
+          list: vi.fn(async () => promoPage([campaign])),
+          create: campaignsCreate,
+          update: campaignsUpdate,
+          delete: campaignsDelete,
+        },
+        offers: { list: vi.fn(async () => promoPage([])) },
+      },
+    };
+    const service = createEnterpriseAdminCommerceService(client);
+    expect(service.promotionsAvailable).toBe(true);
+    const created = await service.createPromotionCampaign({
+      displayName: ' Spring ', channelScope: 'web', audienceScope: 'all',
+      startsAt: '2026-03-01T00:00:00+08:00', status: 'draft',
+    });
+    expect(created.campaignNo).toBe('C-1');
+    expect(campaignsCreate).toHaveBeenCalledWith(expect.objectContaining({
+      displayName: 'Spring', channelScope: 'web', audienceScope: 'all', endsAt: null, status: 'draft',
+    }));
+    await expect(service.createPromotionCampaign({
+      displayName: ' ', channelScope: 'web', audienceScope: 'all', startsAt: '2026-03-01T00:00:00Z', status: 'draft',
+    })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(campaignsCreate).toHaveBeenCalledTimes(1);
+    await service.updatePromotionCampaign('campaign-1', {
+      displayName: 'Spring Sale', channelScope: 'web', audienceScope: 'all',
+      startsAt: '2026-03-01T00:00:00Z', status: 'scheduled', version: '1',
+    });
+    expect(campaignsUpdate).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ version: '1', status: 'scheduled' }));
+    await service.deletePromotionCampaign('campaign-1');
+    expect(campaignsDelete).toHaveBeenCalledWith('campaign-1');
+    await expect(service.listPromotionCampaigns({ page: 1, pageSize: 20, status: 'paused' })).resolves.toMatchObject({ total: 1 });
   });
 });

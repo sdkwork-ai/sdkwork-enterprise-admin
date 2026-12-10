@@ -31,7 +31,7 @@ SDKWork modules already own those capabilities as independent services with gene
 
 Goals:
 
-- Deliver a 44-page PC management console whose every page renders live data from the owning independent module's generated SDK through an injected port, or an explicit honest unavailable state.
+- Deliver a 46-page PC management console whose every page renders live data from the owning independent module's generated SDK through an injected port, or an explicit honest unavailable state.
 - Deliver consistent shells for the PC, H5, mini-program, and Flutter architecture roots.
 - Keep settings-backed enterprise configuration in the owning `sdkwork-settings` module and expose it through the console's settings pages.
 - Cover IAM/RBAC, seats, subscription and orders, open-platform credentials, agents, conversation logs, request-log observability, models, skills, MCP connectors, and custom instructions in delivered scope.
@@ -47,7 +47,7 @@ Non-goals:
 
 ## 4. Scope
 
-### 4.1 Delivered PC Console (42 Pages)
+### 4.1 Delivered PC Console (46 Pages)
 
 The PC console delivers the pages declared by `ConsolePageId` in `@sdkwork/enterprise-admin-pc-core` and recorded page-by-page in the review matrix. Section 8 of the matrix is the current status record: 24 `LIVE`, 5 `READ-ONLY`, 6 `BLOCKED`, 4 `NO-OWNER`, 1 `PLACEHOLDER`, 1 `CFG`, and 1 `DEVICE`.
 
@@ -70,7 +70,7 @@ The console integrates ten independent modules through their generated SDKs: `sd
 
 ### 4.3 Multi-Surface Shells
 
-All four architecture roots exist. The PC root is the reference 44-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
+All four architecture roots exist. The PC root is the reference 46-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
 
 ### 4.4 Honest Unavailable States
 
@@ -88,7 +88,7 @@ Four capabilities are reviewed as confirmed no-owner (`account-egress`, `playboo
 
 ## 6. Success Metrics
 
-- 42 of 42 `ConsolePageId` values are present in, and match, the page SDK matrix; `tests/repository-contract.test.mjs` fails if coverage or a declared SDK package drifts.
+- 46 of 46 `ConsolePageId` values are present in, and match, the page SDK matrix; `tests/repository-contract.test.mjs` fails if coverage or a declared SDK package drifts.
 - 0 production modules contain mock services, seed business data, raw HTTP, manual auth headers, or browser-stored business records; the contract test enforces the scan.
 - 0 pages present non-SDK business data as live data; unavailable capabilities render the explicit no-owner, blocked, or integration-unavailable state.
 - 10 owning modules are wired through generated SDKs with the shared session TokenManager and typed service ports.

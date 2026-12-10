@@ -17,6 +17,10 @@ import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
 import type { SdkworkBackendClient as IamBackendClient } from '@sdkwork/iam-backend-sdk';
 import type { SdkworkBackendClient as OrderBackendClient } from '@sdkwork/order-backend-sdk';
 import type { SdkworkBackendClient as PaymentBackendClient } from '@sdkwork/payment-backend-sdk';
+import type { SdkworkBackendClient as MembershipBackendClient } from '@sdkwork/membership-backend-sdk';
+import type { SdkworkBackendClient as PromotionBackendClient } from '@sdkwork/promotion-backend-sdk';
+import type { SdkworkKnowledgebaseBackendClient as KnowledgebaseBackendClient } from '@sdkwork/knowledgebase-backend-sdk';
+import type { SdkworkBackendClient as MemoryBackendClient } from '@sdkwork/memory-backend-sdk';
 import { createClient as createMessagingClient, type SdkworkAppClient as MessagingAppClient } from '@sdkwork/messaging-app-sdk';
 import {
   createRuntimeComponentStatus,
@@ -37,6 +41,10 @@ export interface EnterpriseAdminAuthClients {
   readonly iamBackendClient: IamBackendClient | null;
   readonly orderBackendClient: OrderBackendClient | null;
   readonly paymentBackendClient: PaymentBackendClient | null;
+  readonly membershipBackendClient: MembershipBackendClient | null;
+  readonly promotionBackendClient: PromotionBackendClient | null;
+  readonly knowledgebaseBackendClient: KnowledgebaseBackendClient | null;
+  readonly memoryBackendClient: MemoryBackendClient | null;
   readonly messagingClient: MessagingAppClient | null;
   readonly agentsBackendClient: AgentsBackendClient | null;
   readonly modelsBackendClient: ModelsBackendClient | null;

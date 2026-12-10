@@ -20,7 +20,7 @@ const apiEnvironment = {
   backendApiBaseUrl: null,
 };
 
-const BACKEND_CLIENT_COUNT = 12;
+const BACKEND_CLIENT_COUNT = 16;
 
 describe('enterprise admin real SDK client construction', () => {
   it('constructs and attaches only the Drive client for an app-API-only runtime', async () => {
@@ -43,6 +43,10 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.cloudRouterBackendClient).toBeNull();
     expect(clients.orderBackendClient).toBeNull();
     expect(clients.paymentBackendClient).toBeNull();
+    expect(clients.membershipBackendClient).toBeNull();
+    expect(clients.promotionBackendClient).toBeNull();
+    expect(clients.knowledgebaseBackendClient).toBeNull();
+    expect(clients.memoryBackendClient).toBeNull();
     expect(runtime.attachSdkClient).toHaveBeenCalledTimes(2);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.driveClient);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.settingsAppClient);
@@ -70,6 +74,10 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.cloudRouterBackendClient).not.toBeNull();
     expect(clients.orderBackendClient).not.toBeNull();
     expect(clients.paymentBackendClient).not.toBeNull();
+    expect(clients.membershipBackendClient).not.toBeNull();
+    expect(clients.promotionBackendClient).not.toBeNull();
+    expect(clients.knowledgebaseBackendClient).not.toBeNull();
+    expect(clients.memoryBackendClient).not.toBeNull();
     expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.iamBackendClient);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.modelsBackendClient);
@@ -115,6 +123,10 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.cloudRouterBackendClient).toBeNull();
     expect(clients.orderBackendClient).toBeNull();
     expect(clients.paymentBackendClient).toBeNull();
+    expect(clients.membershipBackendClient).toBeNull();
+    expect(clients.promotionBackendClient).toBeNull();
+    expect(clients.knowledgebaseBackendClient).toBeNull();
+    expect(clients.memoryBackendClient).toBeNull();
     expect(runtime.attachSdkClient).not.toHaveBeenCalled();
   });
 });

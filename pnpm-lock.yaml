@@ -567,6 +567,15 @@ importers:
         specifier: ^0.11.0
         version: 0.11.0
 
+  ../sdkwork-knowledgebase/sdks/sdkwork-knowledgebase-backend-sdk/sdkwork-knowledgebase-backend-sdk-typescript:
+    dependencies:
+      '@sdkwork/sdk-common':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
+      '@sdkwork/utils':
+        specifier: ^0.11.0
+        version: 0.11.0
+
   ../sdkwork-log/sdks/sdkwork-log-backend-sdk/sdkwork-log-backend-sdk-typescript:
     dependencies:
       '@sdkwork/sdk-common':
@@ -587,6 +596,24 @@ importers:
         version: 5.8.3
 
   ../sdkwork-mcp/sdks/sdkwork-mcp-backend-sdk/sdkwork-mcp-backend-sdk-typescript:
+    dependencies:
+      '@sdkwork/sdk-common':
+        specifier: ^1.0.8
+        version: 1.0.9
+      '@sdkwork/utils':
+        specifier: ^0.11.0
+        version: 0.11.0
+
+  ../sdkwork-membership/sdks/sdkwork-membership-backend-sdk/sdkwork-membership-backend-sdk-typescript:
+    dependencies:
+      '@sdkwork/sdk-common':
+        specifier: ^1.0.8
+        version: 1.0.9
+      '@sdkwork/utils':
+        specifier: ^0.11.0
+        version: 0.11.0
+
+  ../sdkwork-memory/sdks/sdkwork-memory-backend-sdk/sdkwork-memory-backend-sdk-typescript:
     dependencies:
       '@sdkwork/sdk-common':
         specifier: ^1.0.8
@@ -633,6 +660,15 @@ importers:
         version: 0.11.0
 
   ../sdkwork-payment/sdks/sdkwork-payment-backend-sdk/sdkwork-payment-backend-sdk-typescript:
+    dependencies:
+      '@sdkwork/sdk-common':
+        specifier: ^1.0.8
+        version: 1.0.9
+      '@sdkwork/utils':
+        specifier: ^0.11.0
+        version: 0.11.0
+
+  ../sdkwork-promotion/sdks/sdkwork-promotion-backend-sdk/sdkwork-promotion-backend-sdk-typescript:
     dependencies:
       '@sdkwork/sdk-common':
         specifier: ^1.0.8
@@ -1189,6 +1225,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-admin-iam':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-iam
+      '@sdkwork/enterprise-admin-pc-admin-knowledge':
+        specifier: workspace:*
+        version: link:packages/sdkwork-enterprise-admin-pc-admin-knowledge
       '@sdkwork/enterprise-admin-pc-admin-models':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-models
@@ -1231,12 +1270,21 @@ importers:
       '@sdkwork/iam-credential-entry':
         specifier: workspace:*
         version: link:../../../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-credential-entry
+      '@sdkwork/knowledgebase-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-knowledgebase/sdks/sdkwork-knowledgebase-backend-sdk/sdkwork-knowledgebase-backend-sdk-typescript
       '@sdkwork/log-backend-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-log/sdks/sdkwork-log-backend-sdk/sdkwork-log-backend-sdk-typescript
       '@sdkwork/mcp-backend-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-mcp/sdks/sdkwork-mcp-backend-sdk/sdkwork-mcp-backend-sdk-typescript
+      '@sdkwork/membership-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-membership/sdks/sdkwork-membership-backend-sdk/sdkwork-membership-backend-sdk-typescript
+      '@sdkwork/memory-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-memory/sdks/sdkwork-memory-backend-sdk/sdkwork-memory-backend-sdk-typescript
       '@sdkwork/messaging-app-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-messaging/sdks/sdkwork-messaging-app-sdk/sdkwork-messaging-app-sdk-typescript
@@ -1249,6 +1297,9 @@ importers:
       '@sdkwork/payment-backend-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-payment/sdks/sdkwork-payment-backend-sdk/sdkwork-payment-backend-sdk-typescript
+      '@sdkwork/promotion-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-promotion/sdks/sdkwork-promotion-backend-sdk/sdkwork-promotion-backend-sdk-typescript
       '@sdkwork/prompts-backend-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-prompts/sdks/sdkwork-prompts-backend-sdk/sdkwork-prompts-backend-sdk-typescript
@@ -1418,12 +1469,18 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/membership-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-membership/sdks/sdkwork-membership-backend-sdk/sdkwork-membership-backend-sdk-typescript
       '@sdkwork/order-backend-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-order/sdks/sdkwork-order-backend-sdk/sdkwork-order-backend-sdk-typescript
       '@sdkwork/payment-backend-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-payment/sdks/sdkwork-payment-backend-sdk/sdkwork-payment-backend-sdk-typescript
+      '@sdkwork/promotion-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-promotion/sdks/sdkwork-promotion-backend-sdk/sdkwork-promotion-backend-sdk-typescript
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -1532,6 +1589,43 @@ importers:
       '@sdkwork/iam-contracts':
         specifier: workspace:*
         version: link:../../../../../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-contracts
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      jsdom:
+        specifier: 29.0.1
+        version: 29.0.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.2
+        version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
+
+  apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-knowledge:
+    dependencies:
+      '@sdkwork/enterprise-admin-pc-core':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/knowledgebase-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-knowledgebase/sdks/sdkwork-knowledgebase-backend-sdk/sdkwork-knowledgebase-backend-sdk-typescript
+      '@sdkwork/memory-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-memory/sdks/sdkwork-memory-backend-sdk/sdkwork-memory-backend-sdk-typescript
       react:
         specifier: ^19.2.0
         version: 19.3.1

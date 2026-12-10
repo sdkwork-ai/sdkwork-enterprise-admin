@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Application theme authority shared by every shell route.
 abstract final class EnterpriseAdminTheme {

@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-knowledge",
+    "displayName": "SDKWork Enterprise Admin PC admin knowledge and memory governance",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-knowledge",
+    "domain": "enterprise",
+    "capability": "admin-knowledge",
+    "surface": "backend-admin",
+    "languages": ["typescript"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    { "file": "COMPONENT_SPEC.md", "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md", "purpose": "Component contract and local spec inventory." },
+    { "file": "MODULE_SPEC.md", "path": "../../../../../sdkwork-specs/MODULE_SPEC.md", "purpose": "Module ownership and dependency boundaries." },
+    { "file": "BACKEND_UI_SPEC.md", "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md", "purpose": "Backend-admin package and generated SDK integration rules." },
+    { "file": "APP_PC_ARCHITECTURE_SPEC.md", "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md", "purpose": "PC package placement and composition rules." },
+    { "file": "CODE_STYLE_SPEC.md", "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md", "purpose": "Authored source structure." },
+    { "file": "NAMING_SPEC.md", "path": "../../../../../sdkwork-specs/NAMING_SPEC.md", "purpose": "Naming." },
+    { "file": "TYPESCRIPT_CODE_SPEC.md", "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md", "purpose": "Strict TypeScript package rules." },
+    { "file": "SDK_SPEC.md", "path": "../../../../../sdkwork-specs/SDK_SPEC.md", "purpose": "Generated SDK consumption rules." },
+    { "file": "API_SPEC.md", "path": "../../../../../sdkwork-specs/API_SPEC.md", "purpose": "Backend API contract rules." },
+    { "file": "TEST_SPEC.md", "path": "../../../../../sdkwork-specs/TEST_SPEC.md", "purpose": "Package verification rules." }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./knowledge-bases", "./memories"],
+    "providedPorts": [
+      { "name": "enterprise-admin-knowledge-service", "export": "." },
+      { "name": "enterprise-admin-memory-service", "export": "." },
+      { "name": "enterprise-admin-knowledge-bases-page", "export": "./knowledge-bases" },
+      { "name": "enterprise-admin-memories-page", "export": "./memories" }
+    ],
+    "requiredPorts": [
+      { "name": "knowledgebase-backend-sdk", "export": "@sdkwork/knowledgebase-backend-sdk", "provider": "@sdkwork/knowledgebase-backend-sdk" },
+      { "name": "memory-backend-sdk", "export": "@sdkwork/memory-backend-sdk", "provider": "@sdkwork/memory-backend-sdk" },
+      { "name": "enterprise-admin-pc-core", "export": "@sdkwork/enterprise-admin-pc-core", "provider": "@sdkwork/enterprise-admin-pc-core" }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      { "workspace": "sdkwork-knowledgebase-backend-sdk", "permissionModuleId": "knowledgebase", "surface": "backend-api", "credentialMode": "dual-token", "packageName": "@sdkwork/knowledgebase-backend-sdk", "architecture": "pc" },
+      { "workspace": "sdkwork-memory-backend-sdk", "permissionModuleId": "memory", "surface": "backend-api", "credentialMode": "dual-token", "packageName": "@sdkwork/memory-backend-sdk", "architecture": "pc" }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "The sdkwork-knowledgebase and sdkwork-memory backend APIs and their generated SDKs remain authoritative; both resolve tenant scope from the verified credential.",
+    "dependencyPolicy": "Inject the generated knowledgebase and memory backend SDKs at the composition boundary; this package owns typed read-only projection of knowledge spaces/sources/members and memory spaces/records plus the two governance pages. The console never sends tenant or organization identity.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Both pages are read-only: no space/source/memory mutation or export is exposed to tenant administrators, and memory record text renders as escaped text only."
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-knowledge typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-knowledge test"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-12-10" }
+}

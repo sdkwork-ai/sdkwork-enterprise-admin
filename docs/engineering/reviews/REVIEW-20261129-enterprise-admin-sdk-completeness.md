@@ -44,7 +44,7 @@ records, mocks, or seeded data. `tests/repository-contract.test.mjs` enforces th
 | D9 | A catalog *list* 404 was reported as "the expert does not exist or has been removed", which is wrong for a list endpoint: the owning list handlers answer an empty catalog with `200` and an empty `items` list, so a 404 means the backend-admin route is not published by the deployment. | The production gateway answers `404/40401 "route is not registered in the gateway route manifest"` for the expert backend routes (see §7). | Added `CATALOG_UNAVAILABLE` to the experts service error contract: list/collection reads map 404 to an actionable deployment message, while `retrieveExpert` keeps `NOT_FOUND` for a genuinely missing expert. Covered by service and page tests. |
 | D10 | Role CRUD rendered global success/error banners inside `.ea-page-stack`, consuming vertical space and covering the working area instead of presenting transient feedback as a dialog. | `RolesPage.tsx` rendered `.ea-message.is-success` / `.ea-message.is-error` in the page flow; the UI test asserted only message text. | Global feedback now uses the shared portal-based `AccessibleDialog`: success is a labelled `dialog`, failure is a labelled `alertdialog`, the two states are mutually exclusive, focus starts on Close, Escape/backdrop close restores the background, and locale changes re-resolve the active message. Form/panel-local errors remain inline to preserve operation context. |
 
-## 3. PC page ledger (44 pages)
+## 3. PC page ledger (46 pages)
 
 All service tests use a fake that mirrors the generated SDK operation shapes; all page tests inject a
 fake service. `settings-preference` rows share `enterpriseAdminSettingsService.test.mjs` and
@@ -59,7 +59,7 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 5 | `roles` | LIVE | IAM `roles.list/retrieve/create/update/delete`, `roles.permissions.list/create/delete`, `permissions.list`, `permissions.resources.list`, `roleBindings.list/create/update/delete`, `organizationMemberships.list`, `users.list`, `groups.list`, `serviceAccounts.list` | loading, error + retry, permission denied, tab keyboard, create/edit/delete, four principal kinds, hidden-selection reset, scope validation, partial save, cross-tab authorization refresh, role-switch isolation, localized success/error dialogs, focus/inert/Escape, no global inline banner |
 | 6 | `seats` | LIVE | IAM `publisherEnterpriseOrders.list` (active seat-based order selection), `enterpriseSeats.list/create/delete/bulkRelease/export`, `enterpriseSeatPolicies.list/create/update/delete`, `enterpriseSeatBlacklist.list/create/delete`, `enterpriseOrders.update` (seat capacity); CloudRouter `records.summary.retrieve` | loading, error + retry, permission denied, individual + bulk release, policy precedence, exact seat totals, empty usage, invalid aggregate, transport failure, unresolved-attribution warning |
 | 7 | `models` | LIVE | Models `ai.models.list/create/update/delete`, `ai.modelVendors.list` | loading, empty catalog, create validation, error + retry, create/edit/delete, all seven create types |
-| 8 | `playbooks` | NO-OWNER | — | honest no-owner copy |
+| 8 | `playbooks` | LIVE | Agents `agents.tasks.list/create/pause/resume/cancel/execute`, `agents.taskRuns.list/retry/cancel`, `agents.list`, `agents.sessions.list` | loading, empty tasks, error + retry, create validation (title/prompt/session/cron/schedule), pause/resume, runs loading/empty/retry (see `playbooksAutomations.ui.test.tsx`) |
 | 9 | `skills` | LIVE | Skills `skillPackages.list/retrieve/update/delete`, `artifacts.list`, `skillCategories.list` | loading, empty, error + retry, status update, delete |
 | 10 | `suites` | NO-OWNER | — | honest no-owner copy |
 | 11 | `experts` | READ-ONLY | Agents `experts.list/retrieve`, `experts.divisions.list`, `expertTeams.list`, `expertPersonas.list`, `expertCollections.list` | loading, empty, error + retry, persona loading/empty/error+retry, collections and empty collection |
@@ -80,7 +80,7 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 26 | `member-usage` | READ-ONLY | Agents `usage.summary.retrieve` (user dimension), `usage.records.list` | loading, empty, error + retry, grouped rows |
 | 27 | `organization-usage` | READ-ONLY | Agents `usage.records.list` + IAM `organizationMemberships.roster.list`, `departments.list` (console composition; honest `unattributed`) | loading, empty, error + retry, composed department rows |
 | 28 | `application-usage` | READ-ONLY | Agents `usage.summary.retrieve` (application dimension), `usage.records.list` | loading, empty, error + retry |
-| 29 | `usage-details` | READ-ONLY | Agents `usage.records.list` (cursor pagination) | loading, empty, error + retry, next cursor |
+| 29 | `usage-details` | READ-ONLY + export | Agents `usage.records.list` (cursor pagination), `usage.exports.create` (audited bounded CSV) | loading, empty, error + retry, next cursor, export download + truncated notice |
 | 30 | `analytics` | READ-ONLY | Agents `usage.summary.retrieve`, `usage.records.list` (bounded client aggregation) | loading, empty, error + retry, summary/metrics |
 | 31 | `analytics-details` | READ-ONLY | Agents `usage.records.list` (bounded client aggregation) | loading, empty, error + retry, dimension rows |
 | 32 | `admin-logs` | READ-ONLY | IAM `auditEvents.list`, `auditEvents.retrieve` | loading, empty, error + retry, server pagination, retrieve detail payload |
@@ -94,8 +94,10 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 40 | `metering` | LIVE | Settings `preferences.retrieve/update` | shared settings states |
 | 41 | `open-platform` | LIVE | IAM `iam.oauth.clients.list/create/update/delete`, `apiKeys.list/create/revoke/rotate`, `installations.list` | loading, empty, error + retry, permission denied, create/revoke/rotate |
 | 42 | `orders` | LIVE | IAM `publisherEnterpriseOrders.list/retrieve`, `enterpriseOrders.update/cancel/terminate`, `events.list` | loading, empty, error + retry, cancel with/without reason, terminate, event timeline |
-| 43 | `commerce` | READ-ONLY | Order `orders.admin.list/retrieve`, `orders.admin.events.list`; Payment `payments.attempts.list`, `payments.refunds.list` | loading, empty, error + retry, detail/items/events, order-side `refundStatus`, explicit `reconciliation_required` warning in en-US/zh-CN, events error + retry, payment/refund tabs |
+| 43 | `commerce` | LIVE | Order `orders.admin.list/retrieve`, `orders.admin.events.list`; Payment `payments.attempts.list`, `payments.refunds.list`; Membership `teamSubscriptions.list`, `plans.list` (audience=`team`); Promotion `campaigns.list/create/update/delete`, `offers.list` | loading, empty, error + retry, detail/items/events, order-side `refundStatus`, explicit `reconciliation_required` warning in en-US/zh-CN, events error + retry, payment/refund tabs, memberships tab (subscriptions + team plans), promotions tab (campaign create validation/edit/delete), tenant-scope (no organization id sent) |
 | 44 | `workspace` | LIVE | Settings App `settings.preferences.entries.retrieve/update` through `enterpriseAdminPersonalizationService` | loading, empty, error + retry, permission denied, validation, favorite add/remove/reorder/open, recent navigation, density save, authorization-filtered projection, hidden-preference preservation, serialized mutations, rollback, request abort and stale-response isolation |
+| 45 | `knowledge-bases` | READ-ONLY | Knowledgebase `knowledge.spaces.list`, `knowledge.spaces.members.list`, `knowledge.sources.list` | loading, empty, error + retry, member/source panels, permission-denied mapping (`knowledge.platform.manage`); service test drives a generated-SDK-shaped fake |
+| 46 | `memories` | READ-ONLY | Memory `memory.spaces.list/retrieve`, `memory.list/retrieve` | loading, empty records, error + retry, space-scoped list with search, record detail as escaped text; service test proves no tenant identity is sent |
 
 ## 4. Non-PC surface ledger
 
@@ -366,6 +368,13 @@ Follow `docs/runbooks/experts-backend-alignment.md`: rebuild/redeploy the cloud 
 agents assembly, re-probe `/backend/v3/api/ai/experts` until it answers `401` unauthenticated, then run the
 authenticated probes and confirm the `200` `data.items` / `data.item` envelopes. The static contract gate
 and the package tests stay green throughout.
+
+**2026-12-10 re-probe (this round).** Unauthenticated probes against `https://api.sdkwork.com` now answer
+`401` for `/backend/v3/api/ai/experts`, `/backend/v3/api/ai/expert_collections`, and
+`/backend/v3/api/settings/enterprise_admin/preferences` (previously `404 route-not-in-manifest`),
+as they do for the newly wired knowledge, memory, membership, and promotion backend routes. The route-layer
+deployment gap is closed; authenticated `200` envelope verification with a real tenant credential remains
+outstanding release evidence.
 
 ## 8. Roles workspace feedback and browser regression (2026-11-30)
 
@@ -770,3 +779,23 @@ HTTP 500. Native screenshots remain unavailable with
 passed. Real PostgreSQL execution of the bulk transaction and IAM isolation tests also remains blocked by
 the unavailable database connection recorded in §5; no migration was applied and no credential was read to
 bypass these boundaries.
+
+## 13. Full regression and WorkBuddy alignment round (2026-12-10)
+
+`REVIEW-20261210-workbuddy-alignment-regression.md` is the record for this round. Two
+forward fixes landed: D11 migrates the Flutter surface to `material_ui`/`cupertino_ui`
+(Flutter 3.50.2 deprecated `package:flutter/material.dart` et al., 38 infos reddening
+`flutter analyze` and therefore `pnpm check`), and D12 fixes the sibling `sdkwork-iam`
+`AuthPage.tsx:797` `noUncheckedIndexedAccess` defect that reddened the PC production
+build's full typecheck. After both: `pnpm check` exit 0, `pnpm test` exit 0
+(root node:test 434/434; PC vitest 35 files / 367 tests), `pnpm build:pc:prod:cloud`
+exit 0, repository contract 38/38.
+
+The WorkBuddy official-docs alignment (§4 of the new review) confirms the console's
+experts/skills/connectors/models/usage/billing governance, and records the outstanding
+gaps that are owning-module or human-decision items, not frontend defects: automation
+governance, IM-platform (Slack/Telegram/Discord) integration governance, invoice surface,
+sharing/policy enforcement, usage export, department attribution, join approval/IdP
+lifecycle, and the four confirmed no-owner pages. Sibling membership/promotion/
+knowledgebase/memory backend surfaces are inventoried with their permission families;
+tenant-admin fit must be human-confirmed before any console wiring.

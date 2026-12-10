@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Full-bleed content card whose children own their internal inset.
 class AppContentCard extends StatelessWidget {

@@ -12,5 +12,7 @@ export type {
   EnterpriseAdminCommerceService,
   OrderRefundRequest,
   OrderRefundReviewAction,
+  PromotionCampaignInput,
+  PromotionCampaignStatus,
   ReviewOrderRefundRequestInput,
 } from './services/commerceService.ts';

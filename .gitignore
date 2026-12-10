@@ -83,6 +83,8 @@ Thumbs.db
 
 # Local scratch output and browser profiles (never commit)
 .tmp/
+# 本地临时脚本（如 .tmp-count-check.mjs）不应入库
+.tmp-*
 
 # ---- auto-audited: local artifacts that must never be committed ----
 tmp/

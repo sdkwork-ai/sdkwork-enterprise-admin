@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Presentation states supported by every screen.
 enum AppStateKind { loading, empty, error, permission, offline, unknown }

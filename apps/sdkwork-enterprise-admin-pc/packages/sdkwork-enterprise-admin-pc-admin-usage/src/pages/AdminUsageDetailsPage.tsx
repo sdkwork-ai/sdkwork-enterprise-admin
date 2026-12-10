@@ -41,6 +41,8 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const requestRevision = useRef(0);
 
@@ -94,6 +96,31 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
     }
   };
 
+  const exportCsv = async (): Promise<void> => {
+    setExporting(true);
+    setExportNotice(null);
+    setError(null);
+    try {
+      const result = await service.exportUsageRecords(usageFiltersToQuery(filters));
+      const blob = new Blob([result.csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'usage-records.csv';
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setExportNotice(
+        result.truncated
+          ? messages.exportTruncated
+          : formatUsageMessage(messages.exportReady, { count: formatUsageNumber(locale, result.rowCount) }),
+      );
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const errorMessage = error === null ? '' : usageErrorMessage(error, messages);
   const more = hasMoreRecords(pageResult, items.length);
   const total = pageResult?.total ?? null;
@@ -106,7 +133,18 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
           <h2>{messages.usageDetailsTitle}</h2>
           <p>{messages.usageDetailsDescription}</p>
         </div>
+        <div className="ea-page-actions">
+          <button className="ea-button" type="button" disabled={exporting} onClick={() => void exportCsv()}>
+            {exporting ? messages.exportingRecords : messages.exportRecords}
+          </button>
+        </div>
       </section>
+      {exportNotice !== null ? (
+        <div className="ea-message is-success" role="status">
+          {exportNotice}
+          <button className="ea-text-button" type="button" onClick={() => setExportNotice(null)}>{messages.close}</button>
+        </div>
+      ) : null}
       {error !== null && items.length > 0 ? (
         <div className="ea-message is-error" role="alert">
           <strong>{messages.loadFailed}</strong>

@@ -124,10 +124,26 @@ export interface EnterpriseAdminUsageDirectoryApis {
  * it is absent (or no organization context is supplied), the service keeps the honest backend
  * `unattributed` grouping instead of fabricating attribution.
  */
+/** Filters for the audited usage export: the summary filters without grouping or pagination. */
+export type UsageExportBody = Omit<UsageQuery, 'groupBy' | 'cursor' | 'page' | 'pageSize'>;
+
+/** Parsed audited usage export: CSV document plus its coverage facts. */
+export interface UsageExportResult {
+  readonly csv: string;
+  readonly rowCount: number;
+  readonly truncated: boolean;
+}
+
 export interface EnterpriseAdminUsageApis {
   readonly usage: {
     readonly summary: (params: UsageQuery) => Promise<AgentUsageSummary>;
     readonly records: (params: UsageRecordQuery) => Promise<AgentUsageRecordPage>;
+    /**
+     * Audited bounded CSV export (`agents.usage.exports.create`). Optional so
+     * older compositions keep working; when absent the service reports the
+     * export as unavailable instead of fabricating a file client-side.
+     */
+    readonly exports?: (params: UsageExportBody) => Promise<unknown>;
   };
   readonly directory?: EnterpriseAdminUsageDirectoryApis;
 }
@@ -265,6 +281,7 @@ export interface UsageAnalyticsSnapshot {
 export interface EnterpriseAdminUsageService {
   retrieveSummary(query: UsageQuery): Promise<UsageSummary>;
   listRecords(query: UsageRecordQuery): Promise<UsageRecordResult>;
+  exportUsageRecords(query: UsageQuery): Promise<UsageExportResult>;
   listUsageByDimension(dimension: UsageDimension, query: UsageQuery): Promise<UsageDimensionResult>;
   buildAnalytics(query: UsageQuery): Promise<UsageAnalyticsSnapshot>;
 }
@@ -512,6 +529,29 @@ function toRecordsParams(query: UsageRecordQuery): UsageRecordQuery {
 
 function tokensOf(input: number, output: number, cached: number | null, total: number): UsageTokenCounts {
   return { input, output, cached, total };
+}
+
+/**
+ * Parses the audited export response strictly: the CSV must be a string
+ * (header-only is legitimate), `rowCount` an int64 string within safe integer
+ * range, and `truncated` a boolean. Anything else is a contract violation,
+ * never a partially fabricated file.
+ */
+function parseUsageExport(value: unknown): UsageExportResult {
+  if (!isRecord(value)) {
+    throw new EnterpriseAdminUsageValidationError('The usage export response is not an object.');
+  }
+  if (typeof value.csv !== 'string') {
+    throw new EnterpriseAdminUsageValidationError('The usage export response is missing its CSV document.');
+  }
+  if (typeof value.truncated !== 'boolean') {
+    throw new EnterpriseAdminUsageValidationError('The usage export response is missing its truncation flag.');
+  }
+  return {
+    csv: value.csv,
+    rowCount: parseCount(value.rowCount, 'rowCount'),
+    truncated: value.truncated,
+  };
 }
 
 function parseUsageSummary(value: unknown): UsageSummary {
@@ -1038,6 +1078,21 @@ export function createEnterpriseAdminUsageService(
       return requestUsage(async () => {
         const params = toRecordsParams(query);
         return toRecordResult(await apis.usage.records(params), query);
+      });
+    },
+
+    async exportUsageRecords(query) {
+      return requestUsage(async () => {
+        const exportsApi = apis.usage.exports;
+        if (exportsApi === undefined) {
+          throw new EnterpriseAdminUsageServiceError(
+            'SERVER_FAILED',
+            'The audited usage export operation is not available in this deployment.',
+            undefined,
+          );
+        }
+        const { groupBy: _groupBy, cursor: _cursor, page: _page, pageSize: _pageSize, ...filters } = toSummaryParams(query);
+        return parseUsageExport(await exportsApi(filters));
       });
     },
 

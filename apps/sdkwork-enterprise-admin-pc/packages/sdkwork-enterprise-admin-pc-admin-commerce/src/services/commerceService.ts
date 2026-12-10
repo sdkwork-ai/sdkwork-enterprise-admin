@@ -1,5 +1,7 @@
 import type { AccountValueRequestResponse, SdkworkBackendClient as OrderClient, OrderDetail, OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
 import type { SdkworkBackendClient as PaymentClient, PaymentAttempt, Refund } from '@sdkwork/payment-backend-sdk';
+import type { AdminMembershipPlanItem, AdminTeamSubscriptionItem, SdkworkBackendClient as MembershipClient } from '@sdkwork/membership-backend-sdk';
+import type { PromotionCampaign, PromotionCampaignRequest, PromotionOffer, SdkworkBackendClient as PromotionClient } from '@sdkwork/promotion-backend-sdk';
 
 export interface CommerceQuery {
   readonly page: number;
@@ -10,6 +12,7 @@ export interface CommerceQuery {
   readonly providerCode?: string;
   readonly orderId?: string;
   readonly currencyCode?: string;
+  readonly planId?: string;
   readonly signal?: AbortSignal;
 }
 
@@ -37,6 +40,21 @@ export interface ReviewOrderRefundRequestInput {
   readonly idempotencyKey: string;
 }
 
+export type PromotionCampaignStatus =
+  | 'draft' | 'scheduled' | 'active' | 'paused' | 'ended' | 'cancelled' | 'archived';
+
+export interface PromotionCampaignInput {
+  readonly displayName: string;
+  readonly channelScope: string;
+  readonly audienceScope: string;
+  readonly startsAt: string;
+  readonly endsAt?: string | null;
+  readonly description?: string | null;
+  readonly campaignCode?: string | null;
+  readonly status: PromotionCampaignStatus;
+  readonly version?: string;
+}
+
 export interface EnterpriseAdminCommerceApis {
   readonly orders: Pick<OrderClient['orders']['admin'], 'list' | 'retrieve'> & {
     readonly events: Pick<OrderClient['orders']['admin']['events'], 'list'>;
@@ -44,6 +62,21 @@ export interface EnterpriseAdminCommerceApis {
   readonly orderRefundRequests: Pick<OrderClient['backend']['refundRequests'], 'list' | 'approve' | 'reject' | 'retry'>;
   readonly attempts: Pick<PaymentClient['payments']['attempts'], 'list'>;
   readonly refunds: Pick<PaymentClient['payments']['refunds'], 'list'>;
+  /**
+   * Membership reads are tenant-scoped by the backend principal (team
+   * subscriptions) or catalog reads narrowed to the `team` audience (plans).
+   * The global plan catalog mutations are platform operations and are
+   * deliberately not offered to the tenant console.
+   */
+  readonly memberships?: {
+    readonly teamSubscriptions: Pick<MembershipClient['memberships']['teamSubscriptions'], 'list'>;
+    readonly plans: Pick<MembershipClient['memberships']['plans'], 'list'>;
+  };
+  /** Promotion campaigns/offers are tenant-scoped by the backend principal. */
+  readonly promotions?: {
+    readonly campaigns: Pick<PromotionClient['promotions']['campaigns'], 'list' | 'create' | 'update' | 'delete'>;
+    readonly offers: Pick<PromotionClient['promotions']['offers'], 'list'>;
+  };
 }
 
 export interface EnterpriseAdminCommerceService {
@@ -58,6 +91,15 @@ export interface EnterpriseAdminCommerceService {
   ): Promise<void>;
   listPaymentAttempts(query: CommerceQuery): Promise<CommercePage<PaymentAttempt>>;
   listRefunds(query: CommerceQuery): Promise<CommercePage<Refund>>;
+  readonly membershipsAvailable: boolean;
+  readonly promotionsAvailable: boolean;
+  listTeamSubscriptions(query: CommerceQuery): Promise<CommercePage<AdminTeamSubscriptionItem>>;
+  listMembershipPlans(query: CommerceQuery): Promise<CommercePage<AdminMembershipPlanItem>>;
+  listPromotionCampaigns(query: CommerceQuery): Promise<CommercePage<PromotionCampaign>>;
+  createPromotionCampaign(input: PromotionCampaignInput): Promise<PromotionCampaign>;
+  updatePromotionCampaign(id: string, input: PromotionCampaignInput): Promise<PromotionCampaign>;
+  deletePromotionCampaign(id: string): Promise<void>;
+  listPromotionOffers(query: CommerceQuery): Promise<CommercePage<PromotionOffer>>;
 }
 
 export type CommerceErrorCode = 'VALIDATION_FAILED' | 'REQUEST_FAILED' | 'INVALID_RESPONSE';
@@ -194,10 +236,13 @@ function isOrderRefundRequest(value: unknown): value is OrderRefundRequest {
 
 function pageNumber(value: unknown, fallback: number): number {
   if (value === undefined) return fallback;
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+  // Some generated PageInfo contracts serialize page/pageSize as decimal
+  // strings (promotion SDK); normalize only well-formed positive integers.
+  const numeric = typeof value === 'string' && /^(0|[1-9]\d*)$/u.test(value) ? Number(value) : value;
+  if (typeof numeric !== 'number' || !Number.isSafeInteger(numeric) || numeric < 1) {
     throw new EnterpriseAdminCommerceError('INVALID_RESPONSE', 'Commerce page metadata is malformed');
   }
-  return value;
+  return numeric;
 }
 
 function readPage<T>(
@@ -248,6 +293,95 @@ function optionalReviewText(value: string | undefined, field: string, maxLength:
     throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', `${field} must be ${maxLength} characters or fewer with supported characters`);
   }
   return normalized;
+}
+
+function isTeamSubscription(value: unknown): value is AdminTeamSubscriptionItem {
+  return isRecord(value)
+    && typeof value.subscriptionId === 'string' && typeof value.organizationId === 'string'
+    && typeof value.planId === 'string'
+    && requiredStatus(value, 'status', ['pending_activation', 'active', 'grace_period', 'expired', 'cancelled'])
+    && typeof value.startsAt === 'string' && typeof value.expiresAt === 'string'
+    && requiredAmount(value, 'seatsPurchased') && requiredAmount(value, 'seatsUsed') && requiredAmount(value, 'seatsAvailable')
+    && requiredStatus(value, 'seatPolicy', ['strict', 'flex_overflow'])
+    && typeof value.autoAssignSeat === 'boolean' && typeof value.ownerUserId === 'string'
+    && (value.planName === undefined || value.planName === null || typeof value.planName === 'string');
+}
+
+function isMembershipPlan(value: unknown): value is AdminMembershipPlanItem {
+  // Category/audience vocabularies are extensible by migration; require only
+  // non-empty strings here and let the tenant-audience filter happen server-side.
+  return isRecord(value)
+    && typeof value.id === 'string' && typeof value.code === 'string' && typeof value.name === 'string'
+    && typeof value.rank === 'string'
+    && Array.isArray(value.benefits) && value.benefits.every((entry) => isRecord(entry))
+    && Array.isArray(value.qualifications) && value.qualifications.every((entry) => isRecord(entry))
+    && requiredAmount(value, 'giftQuota')
+    && requiredStatus(value, 'status', ['active', 'inactive', 'disabled'])
+    && typeof value.category === 'string' && value.category.length > 0
+    && typeof value.audience === 'string' && value.audience.length > 0
+    && requiredAmount(value, 'packageCount')
+    && Array.isArray(value.billingCycles) && value.billingCycles.every((entry) => typeof entry === 'string');
+}
+
+const CAMPAIGN_STATUSES: readonly PromotionCampaignStatus[] = [
+  'draft', 'scheduled', 'active', 'paused', 'ended', 'cancelled', 'archived',
+];
+
+function isPromotionCampaign(value: unknown): value is PromotionCampaign {
+  return isRecord(value)
+    && typeof value.id === 'string' && typeof value.campaignNo === 'string'
+    && typeof value.displayName === 'string'
+    && typeof value.channelScope === 'string' && typeof value.audienceScope === 'string'
+    && typeof value.startsAt === 'string'
+    && requiredStatus(value, 'status', CAMPAIGN_STATUSES)
+    && typeof value.version === 'string' && typeof value.updatedAt === 'string'
+    && (value.campaignCode === undefined || value.campaignCode === null || typeof value.campaignCode === 'string')
+    && (value.description === undefined || value.description === null || typeof value.description === 'string')
+    && (value.endsAt === undefined || value.endsAt === null || typeof value.endsAt === 'string');
+}
+
+function isPromotionOffer(value: unknown): value is PromotionOffer {
+  return isRecord(value)
+    && typeof value.id === 'string' && typeof value.offerNo === 'string'
+    && typeof value.offerType === 'string' && typeof value.displayName === 'string'
+    && typeof value.audienceScope === 'string' && typeof value.combinability === 'string'
+    && typeof value.goodsScope === 'string'
+    && typeof value.priority === 'number' && Number.isFinite(value.priority)
+    && typeof value.startsAt === 'string' && typeof value.updatedAt === 'string'
+    && requiredStatus(value, 'status', ['active', 'disabled'])
+    && typeof value.version === 'string';
+}
+
+function campaignBody(input: PromotionCampaignInput): PromotionCampaignRequest {
+  const displayName = input.displayName.trim();
+  if (displayName.length === 0 || displayName.length > 128) {
+    throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'displayName is required and must be 128 characters or fewer');
+  }
+  const channelScope = filter(input.channelScope.trim(), 'channelScope', 64);
+  const audienceScope = filter(input.audienceScope.trim(), 'audienceScope', 64);
+  if (channelScope === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'channelScope is required');
+  if (audienceScope === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'audienceScope is required');
+  if (Number.isNaN(Date.parse(input.startsAt))) {
+    throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'startsAt must be a valid date time');
+  }
+  if (input.endsAt !== undefined && input.endsAt !== null && Number.isNaN(Date.parse(input.endsAt))) {
+    throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'endsAt must be a valid date time');
+  }
+  if (!CAMPAIGN_STATUSES.includes(input.status)) {
+    throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'Unsupported campaign status');
+  }
+  const description = input.description?.trim() ?? null;
+  return {
+    displayName,
+    channelScope,
+    audienceScope,
+    startsAt: new Date(input.startsAt).toISOString(),
+    endsAt: input.endsAt ? new Date(input.endsAt).toISOString() : null,
+    description: description === '' ? null : description,
+    campaignCode: input.campaignCode?.trim() ? input.campaignCode.trim() : null,
+    status: input.status,
+    ...(input.version === undefined ? {} : { version: input.version }),
+  };
 }
 
 export function createEnterpriseAdminCommerceService(apis: EnterpriseAdminCommerceApis): EnterpriseAdminCommerceService {
@@ -357,6 +491,125 @@ export function createEnterpriseAdminCommerceService(apis: EnterpriseAdminCommer
     },
     async listRefunds(input) {
       return run(async () => readPage(await apis.refunds.list(refundQuery(input), requestOptions(input.signal)), isRefund, input));
+    },
+    membershipsAvailable: apis.memberships !== undefined,
+    promotionsAvailable: apis.promotions !== undefined,
+    async listTeamSubscriptions(input) {
+      const memberships = apis.memberships;
+      if (memberships === undefined) {
+        throw new EnterpriseAdminCommerceError('REQUEST_FAILED', 'Membership service is not configured');
+      }
+      if (!Number.isSafeInteger(input.page) || input.page < 1 || !Number.isSafeInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 200) {
+        throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'page and pageSize must be within 1..200');
+      }
+      // Tenant scope is resolved by the server from the verified credential;
+      // the console deliberately never sends organizationId (tenant-identity standard).
+      const q = filter(input.q, 'q', 128);
+      const status = filter(input.status, 'status', 64);
+      const planId = filter(input.planId, 'planId', 128);
+      const validatedStatus = status === undefined ? undefined
+        : isStatus(status, ['pending_activation', 'active', 'grace_period', 'expired', 'cancelled']) ? status : undefined;
+      if (status !== undefined && validatedStatus === undefined) {
+        throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'Unsupported team subscription status');
+      }
+      return run(async () => readPage(await memberships.teamSubscriptions.list({
+        page: input.page,
+        pageSize: input.pageSize,
+        ...(q === undefined ? {} : { q }),
+        ...(validatedStatus === undefined ? {} : { status: validatedStatus }),
+        ...(planId === undefined ? {} : { planId }),
+      }, requestOptions(input.signal)), isTeamSubscription, input));
+    },
+    async listMembershipPlans(input) {
+      const memberships = apis.memberships;
+      if (memberships === undefined) {
+        throw new EnterpriseAdminCommerceError('REQUEST_FAILED', 'Membership service is not configured');
+      }
+      if (!Number.isSafeInteger(input.page) || input.page < 1 || !Number.isSafeInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 200) {
+        throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'page and pageSize must be within 1..200');
+      }
+      // Only the team catalog is enterprise-console scope. Other audiences
+      // (personal/angel/board) are platform catalogs and are never requested.
+      const category = filter(input.q, 'category', 64);
+      const status = filter(input.status, 'status', 64);
+      return run(async () => readPage(await memberships.plans.list({
+        page: input.page,
+        pageSize: input.pageSize,
+        audience: 'team',
+        ...(category === undefined ? {} : { category: category as AdminMembershipPlanItem['category'] }),
+        ...(status === undefined ? {} : { status }),
+      }, requestOptions(input.signal)), isMembershipPlan, input));
+    },
+    async listPromotionCampaigns(input) {
+      const promotions = apis.promotions;
+      if (promotions === undefined) {
+        throw new EnterpriseAdminCommerceError('REQUEST_FAILED', 'Promotion service is not configured');
+      }
+      if (!Number.isSafeInteger(input.page) || input.page < 1 || !Number.isSafeInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 200) {
+        throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'page and pageSize must be within 1..200');
+      }
+      const q = filter(input.q, 'q', 128);
+      const status = filter(input.status, 'status', 64);
+      const validatedStatus = status === undefined ? undefined
+        : isStatus(status, CAMPAIGN_STATUSES) ? status : undefined;
+      if (status !== undefined && validatedStatus === undefined) {
+        throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'Unsupported campaign status');
+      }
+      return run(async () => readPage(await promotions.campaigns.list({
+        page: input.page,
+        pageSize: input.pageSize,
+        ...(q === undefined ? {} : { q }),
+        ...(validatedStatus === undefined ? {} : { status: validatedStatus }),
+      }, requestOptions(input.signal)), isPromotionCampaign, input));
+    },
+    async createPromotionCampaign(input) {
+      const promotions = apis.promotions;
+      if (promotions === undefined) {
+        throw new EnterpriseAdminCommerceError('REQUEST_FAILED', 'Promotion service is not configured');
+      }
+      const body = campaignBody(input);
+      return run(async () => readItem(await promotions.campaigns.create(body), isPromotionCampaign));
+    },
+    async updatePromotionCampaign(id, input) {
+      const promotions = apis.promotions;
+      if (promotions === undefined) {
+        throw new EnterpriseAdminCommerceError('REQUEST_FAILED', 'Promotion service is not configured');
+      }
+      const campaignId = filter(id.trim(), 'campaignId', 128);
+      if (campaignId === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'campaignId is required');
+      const body = campaignBody(input);
+      return run(async () => readItem(await promotions.campaigns.update(campaignId, body), isPromotionCampaign));
+    },
+    async deletePromotionCampaign(id) {
+      const promotions = apis.promotions;
+      if (promotions === undefined) {
+        throw new EnterpriseAdminCommerceError('REQUEST_FAILED', 'Promotion service is not configured');
+      }
+      const campaignId = filter(id.trim(), 'campaignId', 128);
+      if (campaignId === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'campaignId is required');
+      await run(async () => { await promotions.campaigns.delete(campaignId); });
+    },
+    async listPromotionOffers(input) {
+      const promotions = apis.promotions;
+      if (promotions === undefined) {
+        throw new EnterpriseAdminCommerceError('REQUEST_FAILED', 'Promotion service is not configured');
+      }
+      if (!Number.isSafeInteger(input.page) || input.page < 1 || !Number.isSafeInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 200) {
+        throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'page and pageSize must be within 1..200');
+      }
+      const q = filter(input.q, 'q', 128);
+      const status = filter(input.status, 'status', 64);
+      const validatedStatus = status === undefined ? undefined
+        : isStatus(status, ['active', 'disabled']) ? status : undefined;
+      if (status !== undefined && validatedStatus === undefined) {
+        throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'Unsupported offer status');
+      }
+      return run(async () => readPage(await promotions.offers.list({
+        page: input.page,
+        pageSize: input.pageSize,
+        ...(q === undefined ? {} : { q }),
+        ...(validatedStatus === undefined ? {} : { status: validatedStatus }),
+      }, requestOptions(input.signal)), isPromotionOffer, input));
     },
   };
 }

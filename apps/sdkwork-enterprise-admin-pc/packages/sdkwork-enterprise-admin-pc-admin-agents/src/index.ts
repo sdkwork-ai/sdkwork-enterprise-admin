@@ -54,3 +54,25 @@ export type {
 } from './services/enterpriseAdminAgentsSessionService.ts';
 export { ConversationLogsPage } from './pages/ConversationLogsPage.tsx';
 export type { ConversationLogsPageProps } from './pages/ConversationLogsPage.tsx';
+export {
+  createEnterpriseAdminAutomationsService,
+} from './services/enterpriseAdminAutomationsService.ts';
+export type {
+  EnterpriseAdminAutomationsApis,
+  EnterpriseAdminAutomationsService,
+  EnterpriseAutomationAgentOption,
+  EnterpriseAutomationCreateCommand,
+  EnterpriseAutomationRun,
+  EnterpriseAutomationRunListQuery,
+  EnterpriseAutomationRunPage,
+  EnterpriseAutomationRunStatus,
+  EnterpriseAutomationScheduleKind,
+  EnterpriseAutomationSessionOption,
+  EnterpriseAutomationTask,
+  EnterpriseAutomationTaskListQuery,
+  EnterpriseAutomationTaskPage,
+  EnterpriseAutomationTaskStatus,
+  EnterpriseAutomationTriggerKind,
+} from './services/enterpriseAdminAutomationsService.ts';
+export { PlaybooksPage } from './pages/PlaybooksPage.tsx';
+export type { PlaybooksPageProps } from './pages/PlaybooksPage.tsx';

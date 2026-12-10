@@ -28,11 +28,11 @@ import { consolePageRegistry } from '../src/pageRegistry';
  * fail instead of silently shipping untested.
  */
 
-/** All 44 routes, derived from the core navigation authority. */
+/** All 46 routes, derived from the core navigation authority. */
 const CONSOLE_PAGE_IDS = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
 
 /** Ownerless capabilities confirmed in the page/SDK matrix (REVIEW-20261129 §4). */
-const CONFIRMED_NO_OWNER_PAGE_IDS = ['account-egress', 'playbooks', 'suites', 'buddy-apps'] as const;
+const CONFIRMED_NO_OWNER_PAGE_IDS = ['account-egress', 'suites', 'buddy-apps'] as const;
 
 /**
  * Copy asserted from the shell catalogs
@@ -133,7 +133,7 @@ async function renderRoute(pageId: string): Promise<void> {
   // Waiting for an h2 proves the lazy `consolePageRegistry` module resolved and
   // the Suspense fallback was replaced by the real route component. The timeout
   // is deliberately close to the 15s Vitest `testTimeout`: the whole suite
-  // renders 44 full shell instances, and a cold lazy-chunk transform under
+  // renders 46 full shell instances, and a cold lazy-chunk transform under
   // parallel project load has been observed to exceed 5s (a healthy page then
   // took 5.1s and failed). This guards the wait, not the assertion itself.
   const headings = await screen.findAllByRole('heading', { level: 2 }, { timeout: 12000 });
@@ -171,9 +171,9 @@ afterEach(() => {
 });
 
 describe('console page registry route coverage', () => {
-  it('derives all 44 ConsolePageId routes from the navigation authority', () => {
-    expect(CONSOLE_PAGE_IDS).toHaveLength(44);
-    expect(new Set(CONSOLE_PAGE_IDS).size).toBe(44);
+  it('derives all 46 ConsolePageId routes from the navigation authority', () => {
+    expect(CONSOLE_PAGE_IDS).toHaveLength(46);
+    expect(new Set(CONSOLE_PAGE_IDS).size).toBe(46);
   });
 
   it('registers a lazy page component for every route id', () => {
@@ -201,7 +201,6 @@ describe('console page registry route coverage', () => {
   });
 
   it.each([
-    ['playbooks'],
     ['suites'],
     ['buddy-apps'],
   ])('%s renders the confirmed no-owner copy, not the integration copy', async (pageId) => {
@@ -214,6 +213,9 @@ describe('console page registry route coverage', () => {
 
   it.each([
     ['overview'],
+    ['playbooks'],
+    ['knowledge-bases'],
+    ['memories'],
     ['models'],
     ['roles'],
     ['experts'],

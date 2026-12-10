@@ -79,6 +79,10 @@ export interface UsageMessages {
   readonly noMoreRecords: string;
   readonly loadMore: string;
   readonly loadingMore: string;
+  readonly exportRecords: string;
+  readonly exportingRecords: string;
+  readonly exportTruncated: string;
+  readonly exportReady: string;
 
   readonly dailySeries: string;
   readonly dailySeriesHint: string;

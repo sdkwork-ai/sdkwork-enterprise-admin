@@ -24,6 +24,11 @@
       "types": "./src/pages/ConversationLogsPage.tsx",
       "import": "./src/pages/ConversationLogsPage.tsx",
       "default": "./src/pages/ConversationLogsPage.tsx"
+    },
+    "./playbooks": {
+      "types": "./src/pages/PlaybooksPage.tsx",
+      "import": "./src/pages/PlaybooksPage.tsx",
+      "default": "./src/pages/PlaybooksPage.tsx"
     }
   },
   "files": ["src", "specs"],

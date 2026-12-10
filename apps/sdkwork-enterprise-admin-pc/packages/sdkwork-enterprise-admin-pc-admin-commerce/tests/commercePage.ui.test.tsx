@@ -29,7 +29,10 @@ const refundRequest: OrderRefundRequest = {
   providerReferenceId: 'provider-refund-1', createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z',
 };
 
-function service(orderDetail: OrderDetail = detail): EnterpriseAdminCommerceService {
+function service(
+  orderDetail: OrderDetail = detail,
+  available: { readonly memberships?: boolean; readonly promotions?: boolean } = {},
+): EnterpriseAdminCommerceService {
   return {
     listOrders: vi.fn(async (): Promise<CommercePageData<OrderSummary>> => ({ items: [summary], total: 1, page: 1, pageSize: 20 })),
     retrieveOrder: vi.fn(async (): Promise<OrderDetail> => orderDetail),
@@ -38,6 +41,15 @@ function service(orderDetail: OrderDetail = detail): EnterpriseAdminCommerceServ
     reviewOrderRefundRequest: vi.fn(async () => undefined),
     listPaymentAttempts: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
     listRefunds: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
+    membershipsAvailable: available.memberships ?? false,
+    promotionsAvailable: available.promotions ?? false,
+    listTeamSubscriptions: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
+    listMembershipPlans: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
+    listPromotionCampaigns: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
+    createPromotionCampaign: vi.fn(async () => { throw new Error('not configured'); }),
+    updatePromotionCampaign: vi.fn(async () => { throw new Error('not configured'); }),
+    deletePromotionCampaign: vi.fn(async () => undefined),
+    listPromotionOffers: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
   };
 }
 
@@ -233,5 +245,61 @@ describe('CommercePage', () => {
     await screen.findByText('Page 1 of 3');
     expect(port.listOrderRefundRequests).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, status: 'provider_refund_failed' });
     view.unmount();
+  });
+
+  it('shows memberships and promotions tabs only when their services are available', async () => {
+    const port = service(detail, { memberships: true, promotions: true });
+    port.listTeamSubscriptions = vi.fn(async () => ({
+      items: [{
+        subscriptionId: 'sub-1', organizationId: 'org-1', planId: 'plan-1', planName: 'Team Pro',
+        status: 'active' as const, startsAt: '2026-01-01T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z',
+        seatsPurchased: '10', seatsUsed: '3', seatsAvailable: '7', seatPolicy: 'strict' as const,
+        autoAssignSeat: true, ownerUserId: 'user-1',
+        createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+      total: 1, page: 1, pageSize: 20,
+    }));
+    port.listMembershipPlans = vi.fn(async () => ({
+      items: [{
+        id: 'plan-1', code: 'team-pro', name: 'Team Pro', rank: '1', benefits: [], qualifications: [],
+        giftQuota: '0', status: 'active' as const, category: 'token' as const, audience: 'team' as const,
+        description: null, packageCount: '2', billingCycles: ['month'],
+      }],
+      total: 1, page: 1, pageSize: 20,
+    }));
+    port.listPromotionCampaigns = vi.fn(async () => ({
+      items: [{
+        id: 'campaign-1', campaignNo: 'C-1', campaignCode: null, displayName: 'Spring',
+        description: null, channelScope: 'web', audienceScope: 'all',
+        startsAt: '2026-03-01T00:00:00.000Z', endsAt: null, status: 'draft' as const,
+        version: '1', updatedAt: '2026-02-01T00:00:00.000Z',
+      }],
+      total: 1, page: 1, pageSize: 20,
+    }));
+
+    render(<CommercePage service={port} locale="en-US" />);
+    await screen.findByText('SO-1');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Memberships' }));
+    expect((await screen.findAllByText('Team Pro')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('team-pro')).length).toBeGreaterThan(0);
+    expect(port.listMembershipPlans).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Promotions' }));
+    expect(await screen.findByText('Spring')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ New campaign' })).toBeTruthy();
+  });
+
+  it('validates the campaign create dialog before dispatch', async () => {
+    const port = service(detail, { promotions: true });
+    render(<CommercePage service={port} locale="en-US" />);
+    await screen.findByText('SO-1');
+    fireEvent.click(screen.getByRole('tab', { name: 'Promotions' }));
+    // campaigns (and offers) lists resolve empty in the default fake
+    expect((await screen.findAllByText('No records')).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: '+ New campaign' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New campaign' }));
+    expect(await screen.findByText(/Name, channel scope, audience scope/)).toBeTruthy();
+    expect(port.createPromotionCampaign).not.toHaveBeenCalled();
   });
 });

@@ -77,7 +77,12 @@
     "@sdkwork/order-backend-sdk": "workspace:*",
     "@sdkwork/payment-backend-sdk": "workspace:*",
     "@sdkwork/enterprise-admin-pc-console-personalization": "workspace:*",
-    "@sdkwork/enterprise-admin-pc-shell": "workspace:*"
+    "@sdkwork/enterprise-admin-pc-shell": "workspace:*",
+    "@sdkwork/membership-backend-sdk": "workspace:*",
+    "@sdkwork/promotion-backend-sdk": "workspace:*",
+    "@sdkwork/knowledgebase-backend-sdk": "workspace:*",
+    "@sdkwork/memory-backend-sdk": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-admin-knowledge": "workspace:*"
   },
   "devDependencies": {
     "@testing-library/dom": "catalog:",

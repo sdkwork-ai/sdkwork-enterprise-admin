@@ -22,6 +22,9 @@ import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
 const AdminWorkspacePage = lazy(() => import('@sdkwork/enterprise-admin-pc-console-personalization/page').then((module) => ({ default: module.AdminWorkspacePage })));
 const CommercePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-commerce').then((module) => ({ default: module.CommercePage })));
 const AgentsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/agents').then((module) => ({ default: module.AgentsPage })));
+const PlaybooksPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/playbooks').then((module) => ({ default: module.PlaybooksPage })));
+const KnowledgeBasesPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-knowledge/knowledge-bases').then((module) => ({ default: module.KnowledgeBasesPage })));
+const MemoriesPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-knowledge/memories').then((module) => ({ default: module.MemoriesPage })));
 const AgentEditorPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/editor').then((module) => ({ default: module.AgentEditorPage })));
 const ConversationLogsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/conversation-logs').then((module) => ({ default: module.ConversationLogsPage })));
 const AdminClientDownloadsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-appstore/page').then((module) => ({ default: module.AdminClientDownloadsPage })));
@@ -128,6 +131,8 @@ export default function EnterpriseAdminConsole({
   const clientDownloadsService = composition.clientDownloadsService;
   const usageService = composition.usageService;
   const expertsService = composition.expertsService;
+  const knowledgeService = composition.knowledgeService;
+  const memoryService = composition.memoryService;
   const iamCommerceService = composition.iamCommerceService;
   const commerceService = composition.commerceService;
   const brand = readAppBrandIdentity();
@@ -173,6 +178,15 @@ export default function EnterpriseAdminConsole({
             })}
           />
         ),
+        playbooks: ({ locale: pageLocale }) => (
+          <PlaybooksPage service={composition.automationsService} locale={pageLocale} />
+        ),
+        ...(knowledgeService === null ? {} : {
+          'knowledge-bases': ({ locale: pageLocale }) => <KnowledgeBasesPage service={knowledgeService} locale={pageLocale} />,
+        }),
+        ...(memoryService === null ? {} : {
+          memories: ({ locale: pageLocale }) => <MemoriesPage service={memoryService} locale={pageLocale} />,
+        }),
         agents: ({ locale: pageLocale, route, onOpenAgent, onNavigate }) => (
           route.agentId === undefined
             ? <AgentsPage

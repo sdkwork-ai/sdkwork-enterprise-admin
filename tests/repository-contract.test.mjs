@@ -743,7 +743,7 @@ test('Canon documentation exists', () => {
 });
 
 const PAGE_SDK_MATRIX = 'docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md';
-const OWNERLESS_PAGES = ['account-egress', 'playbooks', 'suites', 'buddy-apps'];
+const OWNERLESS_PAGES = ['account-egress', 'suites', 'buddy-apps'];
 const SOURCE_KINDS = ['SDK', 'CFG', 'DEVICE', 'VOID'];
 
 function walkAuthoredSource(relativeDirectory, suffixes) {
@@ -783,9 +783,9 @@ function pageSdkMatrixRows() {
 
 test('every console page declares its owning module and data source in the integration matrix', () => {
   const pageIds = consolePageIdsFromNavigation();
-  assert.equal(pageIds.length, 44, 'navigation.ts must declare 44 console pages');
+  assert.equal(pageIds.length, 46, 'navigation.ts must declare 46 console pages');
   const rows = pageSdkMatrixRows();
-  assert.equal(rows.length, 44, `${PAGE_SDK_MATRIX} must document 44 pages`);
+  assert.equal(rows.length, 46, `${PAGE_SDK_MATRIX} must document 46 pages`);
   assert.equal(new Set(rows.map((row) => row.pageId)).size, rows.length, 'matrix page ids must be unique');
   assert.deepEqual([...rows.map((row) => row.pageId)].sort(), [...pageIds].sort(), 'matrix must cover every console page id');
 

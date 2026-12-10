@@ -34,6 +34,8 @@ export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComp
   experts: ConsolePage,
   instructions: ConsolePage,
   connectors: ConsolePage,
+  'knowledge-bases': ConsolePage,
+  memories: ConsolePage,
   'buddy-apps': ConsolePage,
   agents: ConsolePage,
   observability: ObservabilityPage,
