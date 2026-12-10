@@ -7,6 +7,7 @@ export const authEnUs = {
   profileFailedHint: 'Try loading the profile again. If the problem persists, sign in again.',
   organizationLoginRequired: 'An active, verified organization session is required.',
   returnToSignIn: 'Return to sign in',
+  signOut: 'Sign out',
   retryProfile: 'Retry profile',
   retry: 'Reconnect',
   switchToDark: 'Switch to dark mode',

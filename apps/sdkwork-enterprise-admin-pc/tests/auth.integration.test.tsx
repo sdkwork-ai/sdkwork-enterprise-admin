@@ -218,6 +218,42 @@ describe('enterprise admin authentication boundary', () => {
     expect(getCurrentUser).toHaveBeenCalledTimes(2);
   });
 
+  it('enters the console when the organization profile lookup is unavailable', async () => {
+    const getOrganization = vi.fn().mockRejectedValue(new Error('iam.organizations.retrieve is unavailable'));
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: authenticatedSession },
+      service: {
+        getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession),
+        getCurrentUser: vi.fn().mockResolvedValue(createUser()),
+        ...createOrganizationService(),
+      },
+    });
+
+    renderAuthRoot({ controller, getOrganization });
+
+    await waitFor(() => expect(screen.getByTestId('account-status').textContent).toBe('ready'));
+    expect(screen.getByTestId('account-organization').textContent).toBe('org-1');
+    expect(screen.queryByRole('button', { name: 'Retry profile' })).toBeNull();
+  });
+
+  it('offers sign out from the profile error screen so the person can sign in again', async () => {
+    const signOut = vi.fn().mockResolvedValue(undefined);
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: authenticatedSession },
+      service: {
+        getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession),
+        getCurrentUser: vi.fn().mockRejectedValue(new Error('unavailable')),
+        signOut,
+      },
+    });
+
+    renderAuthRoot({ controller });
+
+    expect(await screen.findByRole('button', { name: 'Retry profile' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+  });
+
   it('does not treat the OAuth callback as a protected console route', async () => {
     const controller = createSdkworkAuthController({
       service: { getCurrentSession: vi.fn().mockResolvedValue(null) },

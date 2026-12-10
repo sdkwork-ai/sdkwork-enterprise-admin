@@ -16,6 +16,7 @@ import {
 import { SdkworkI18nProvider } from '@sdkwork/i18n-pc-react';
 import { resolveSessionLoginScope, resolveSessionOrganizationId } from '@sdkwork/auth-runtime-pc-react';
 import { ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE } from '../composition/authSession';
+import type { OrganizationReader } from '../composition/authOrganization';
 import {
   useConsoleLocale,
   useConsoleThemeContext,
@@ -86,8 +87,6 @@ const ORGANIZATION_SESSION_SIGN_OUTS = new WeakSet<SdkworkAuthController>();
 interface AuthRuntimeHydrator {
   runtime: { hydrateTokenManager(): Promise<unknown> };
 }
-
-type OrganizationReader = (organizationId: string) => Promise<unknown>;
 
 export function EnterpriseAdminAuthRoot({
   authRuntime,
@@ -181,17 +180,31 @@ export function AuthStatus({
   hint,
   message,
   onRetry,
+  onSecondaryAction,
+  secondaryActionLabel,
 }: {
   readonly actionLabel?: string;
   readonly hint?: string;
   readonly message: string;
   readonly onRetry?: () => void;
+  readonly onSecondaryAction?: () => void;
+  readonly secondaryActionLabel?: string;
 }) {
+  const hasActions = Boolean((actionLabel && onRetry) || (secondaryActionLabel && onSecondaryAction));
   return (
-    <main className="ea-auth-status" role={onRetry ? 'alert' : 'status'}>
+    <main className="ea-auth-status" role={hasActions ? 'alert' : 'status'}>
       <strong>{message}</strong>
       {hint ? <p>{hint}</p> : null}
-      {actionLabel && onRetry ? <button type="button" onClick={onRetry}>{actionLabel}</button> : null}
+      {hasActions ? (
+        <div className="ea-auth-status-actions">
+          {actionLabel && onRetry ? <button type="button" onClick={onRetry}>{actionLabel}</button> : null}
+          {secondaryActionLabel && onSecondaryAction ? (
+            <button className="ea-auth-status-secondary" type="button" onClick={onSecondaryAction}>
+              {secondaryActionLabel}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </main>
   );
 }
@@ -241,7 +254,10 @@ function AuthenticatedConsole({
       ? cachedRequest.promise
       : Promise.all([
           controller.service.getCurrentUser(),
-          getOrganization(organizationId),
+          // The organization name is presentation data: the session already
+          // verified the organization scope server-side. A missing name must
+          // degrade to the organization id instead of blocking the console.
+          getOrganization(organizationId).catch(() => undefined),
         ]);
     if (cachedRequest?.key !== requestKey) {
       AUTH_PROFILE_REQUESTS.set(controller, { key: requestKey, promise: request });
@@ -309,6 +325,8 @@ function AuthenticatedConsole({
         hint={messages.profileFailedHint}
         message={messages.profileFailed}
         onRetry={retry}
+        onSecondaryAction={returnToSignIn}
+        secondaryActionLabel={messages.signOut}
       />
     );
   }
@@ -370,4 +388,3 @@ function AuthThemeToggle({ className, locale }: { readonly className?: string; r
     </button>
   );
 }
-

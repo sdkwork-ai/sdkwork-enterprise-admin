@@ -32,6 +32,7 @@ import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 import { readAppRuntimeEnvironment, toIamEnvironment } from '../appbase/runtime';
 import { appRuntimeZhCn } from '../i18n/zh-CN/enterprise/app/runtime.js';
 import { appRuntimeEnUs } from '../i18n/en-US/enterprise/app/runtime.js';
+import { createEnterpriseAdminOrganizationReader } from './authOrganization';
 import { createEnterpriseAdminAuthSessionStore, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE } from './authSession';
 
 export interface EnterpriseAdminAuthClients {
@@ -61,6 +62,7 @@ export interface EnterpriseAdminAuthComposition {
   readonly runtime: EnterpriseAdminRuntimeStatus;
   readonly authRuntime: SdkworkAppbasePcAuthRuntimeComposition | null;
   readonly authController: SdkworkAuthController | null;
+  readonly organizationReader: (organizationId: string) => Promise<unknown>;
 }
 
 export function createEnterpriseAdminAuthComposition(): EnterpriseAdminAuthComposition {
@@ -75,6 +77,7 @@ export function createEnterpriseAdminAuthComposition(): EnterpriseAdminAuthCompo
   const authController = authRuntime === null
     ? null
     : createSdkworkIamRuntimeAuthController({ getRuntime: () => authRuntime.runtime });
+  const organizationReader = createEnterpriseAdminOrganizationReader(authController);
 
   return {
     runtime: {
@@ -178,6 +181,7 @@ export function createEnterpriseAdminAuthComposition(): EnterpriseAdminAuthCompo
     messagingClient,
     authRuntime,
     authController,
+    organizationReader,
   };
 }
 

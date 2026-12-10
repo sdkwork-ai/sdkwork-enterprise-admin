@@ -124,8 +124,25 @@ body,
   border-radius: 8px;
   color: var(--ea-accent-contrast);
   cursor: pointer;
-  margin-top: 8px;
   padding: 9px 16px;
+}
+
+.ea-auth-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.ea-auth-status button.ea-auth-status-secondary {
+  background: transparent;
+  border: 1px solid var(--ea-line-strong);
+  color: var(--ea-text);
+}
+
+.ea-auth-status button.ea-auth-status-secondary:hover {
+  background: var(--ea-surface-hover);
 }
 
 .ea-auth-status button:focus-visible,
