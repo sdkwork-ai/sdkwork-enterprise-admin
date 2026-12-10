@@ -4,6 +4,17 @@ import type {
   EnterpriseAdminPreferencesUpdate,
 } from '@sdkwork/settings-backend-sdk';
 
+const listPreferenceKeys = new Set([
+  'visibleDepartments',
+  'visibilityExceptions',
+  'hiddenDepartments',
+  'featureDepartments',
+  'allowedNetworks',
+]);
+
+const emailPreferenceKeys = new Set(['contactEmail', 'securityEmail']);
+const urlPreferenceKeys = new Set(['companyWebsite', 'privateEndpoint']);
+
 const preferenceKeys = new Set([
   'allowViewAll', 'restrictExternalDepartment', 'visibilityPriority', 'visibleDepartments',
   'visibilityExceptions', 'hideDepartments', 'hiddenDepartments', 'clientName', 'brandColor',
@@ -156,7 +167,12 @@ function toSdkPreferenceValues(
           : `Unsupported enterprise setting: ${key}`,
       );
     }
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    if (typeof value === 'string') {
+      const normalized = normalizeStringPreference(key, value);
+      safeValues[key as keyof EnterpriseAdminPreferenceValues] = normalized;
+      continue;
+    }
+    if (typeof value === 'number' || typeof value === 'boolean') {
       safeValues[key as keyof EnterpriseAdminPreferenceValues] = value;
       continue;
     }
@@ -166,4 +182,70 @@ function toSdkPreferenceValues(
     safeValues[key as keyof EnterpriseAdminPreferenceValues] = [...value];
   }
   return safeValues;
+}
+
+function normalizeStringPreference(key: string, value: string): string | string[] {
+  const trimmed = value.trim();
+  if (listPreferenceKeys.has(key)) {
+    if (!trimmed) return [];
+    const entries = trimmed.split(/[,，\n]/u).map((entry) => entry.trim()).filter(Boolean);
+    if (entries.length > 100 || entries.some((entry) => entry.length > 512)) {
+      throw new EnterpriseAdminSettingsValidationError(`Enterprise setting ${key} exceeds the list size or item length limit.`);
+    }
+    if (key === 'allowedNetworks') {
+      for (const entry of entries) {
+        if (!isValidCidr(entry)) {
+          throw new EnterpriseAdminSettingsValidationError(`Invalid CIDR in enterprise setting ${key}: ${entry}`);
+        }
+      }
+    }
+    return entries;
+  }
+  if (emailPreferenceKeys.has(key) && trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(trimmed)) {
+    throw new EnterpriseAdminSettingsValidationError(`Invalid email in enterprise setting ${key}.`);
+  }
+  if (urlPreferenceKeys.has(key) && trimmed && !isHttpUrl(trimmed)) {
+    throw new EnterpriseAdminSettingsValidationError(`Invalid HTTP(S) URL in enterprise setting ${key}.`);
+  }
+  if (key === 'proxyPort' && trimmed && (!/^\d{1,5}$/u.test(trimmed) || Number(trimmed) < 1 || Number(trimmed) > 65535)) {
+    throw new EnterpriseAdminSettingsValidationError('Proxy port must be between 1 and 65535.');
+  }
+  if ((key === 'monthlyBudget' || key === 'budgetThreshold') && trimmed) {
+    const isPercentage = key === 'budgetThreshold' && trimmed.endsWith('%');
+    const numeric = Number(isPercentage ? trimmed.slice(0, -1).trim() : trimmed);
+    if (!Number.isFinite(numeric) || numeric < 0 || (isPercentage && numeric > 100)) {
+      throw new EnterpriseAdminSettingsValidationError(`Invalid numeric value in enterprise setting ${key}.`);
+    }
+  }
+  if (trimmed.length > 4096) {
+    throw new EnterpriseAdminSettingsValidationError(`Enterprise setting ${key} exceeds the maximum text length.`);
+  }
+  return trimmed;
+}
+
+export function formatPreferenceForConsole(
+  key: string,
+  value: string | number | boolean | readonly string[],
+): string | number | boolean | string[] {
+  if (listPreferenceKeys.has(key) && Array.isArray(value)) return value.join(', ');
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return [...value];
+  return value;
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function isValidCidr(value: string): boolean {
+  const [address, prefix, extra] = value.split('/');
+  if (!address || prefix === undefined || extra !== undefined || !/^\d{1,3}$/u.test(prefix)) return false;
+  const octets = address.split('.');
+  if (octets.length !== 4 || octets.some((octet) => !/^\d{1,3}$/u.test(octet) || Number(octet) > 255)) return false;
+  const prefixLength = Number(prefix);
+  return prefixLength >= 0 && prefixLength <= 32;
 }

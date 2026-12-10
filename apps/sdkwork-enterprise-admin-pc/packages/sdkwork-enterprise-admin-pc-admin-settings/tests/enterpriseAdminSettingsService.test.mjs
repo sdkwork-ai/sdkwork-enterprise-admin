@@ -45,6 +45,60 @@ test('settings service retrieves the version before the first save', async () =>
   assert.equal(api.updates[0].expectedVersion, '3');
 });
 
+test('settings service converts department and CIDR text to bounded backend arrays', async () => {
+  const api = createPreferencesApi();
+  const service = createEnterpriseAdminSettingsService(api);
+  await service.save({
+    visibleDepartments: '研发, 市场\n客户成功',
+    allowedNetworks: '203.0.113.0/24，198.51.100.0/24',
+  });
+  assert.deepEqual(api.updates[0].values, {
+    visibleDepartments: ['研发', '市场', '客户成功'],
+    allowedNetworks: ['203.0.113.0/24', '198.51.100.0/24'],
+  });
+  await service.save({ allowedNetworks: '' });
+  assert.deepEqual(api.updates[1].values, { allowedNetworks: [] });
+});
+
+test('settings console port expands backend arrays into editable text and normalizes them on save', async () => {
+  const api = createPreferencesApi();
+  api.current.values.allowedNetworks = ['203.0.113.0/24', '198.51.100.0/24'];
+  api.current.values.visibleDepartments = ['研发', '市场'];
+  const port = createEnterpriseAdminSettingsConsolePort({
+    async list() { throw new Error('not used'); },
+    async create() { throw new Error('not used'); },
+    async update() { throw new Error('not used'); },
+    async remove() { throw new Error('not used'); },
+  }, api);
+  const settings = await port.readSettings();
+  assert.equal(settings.values.allowedNetworks, '203.0.113.0/24, 198.51.100.0/24');
+  assert.equal(settings.values.visibleDepartments, '研发, 市场');
+  await port.saveSettings({
+    ...settings.values,
+    allowedNetworks: '203.0.113.10/32',
+  });
+  assert.deepEqual(api.updates[0].values.allowedNetworks, ['203.0.113.10/32']);
+});
+
+test('settings service validates network, contact, endpoint, port and budget fields before dispatch', async () => {
+  const api = createPreferencesApi();
+  const service = createEnterpriseAdminSettingsService(api);
+  const invalid = [
+    { allowedNetworks: 'not-a-cidr' },
+    { allowedNetworks: '203.0.113.999/24' },
+    { allowedNetworks: '203.0.113.0/33' },
+    { securityEmail: 'not-an-email' },
+    { companyWebsite: 'javascript:alert(1)' },
+    { proxyPort: '70000' },
+    { monthlyBudget: '-1' },
+    { budgetThreshold: '101%' },
+  ];
+  for (const values of invalid) {
+    await assert.rejects(service.save(values), EnterpriseAdminSettingsValidationError, JSON.stringify(values));
+  }
+  assert.equal(api.updates.length, 0);
+});
+
 test('settings service rejects proxy credentials and unknown keys', async () => {
   const service = createEnterpriseAdminSettingsService(createPreferencesApi());
   await assert.rejects(service.save({ proxyPassword: 'must-not-persist' }), EnterpriseAdminSettingsValidationError);

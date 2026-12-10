@@ -9,12 +9,12 @@ import { shellSettingsEnUs } from '../i18n/en-US/enterprise/shell/settings.js';
  * (`defaults`), so this module never embeds localized copy (`I18N_SPEC.md` §1).
  */
 
-const text = (id: string, label: string, defaultValue: ConsoleSettingValue = '', description?: string): ConsoleField => ({ id, label, type: 'text', defaultValue, ...(description === undefined ? {} : { description }) });
-const email = (id: string, label: string, defaultValue = ''): ConsoleField => ({ id, label, type: 'email', defaultValue });
-const url = (id: string, label: string, defaultValue = ''): ConsoleField => ({ id, label, type: 'url', defaultValue });
-const toggle = (id: string, label: string, defaultValue: boolean, description?: string): ConsoleField => ({ id, label, type: 'switch', defaultValue, ...(description === undefined ? {} : { description }) });
+const text = (id: string, label: string, defaultValue: ConsoleSettingValue = '', description?: string): ConsoleField => ({ id, label, type: 'text', defaultValue, runtimeEffect: 'unverified', ...(description === undefined ? {} : { description }) });
+const email = (id: string, label: string, defaultValue = ''): ConsoleField => ({ id, label, type: 'email', defaultValue, runtimeEffect: 'unverified' });
+const url = (id: string, label: string, defaultValue = ''): ConsoleField => ({ id, label, type: 'url', defaultValue, runtimeEffect: 'unverified' });
+const toggle = (id: string, label: string, defaultValue: boolean, description?: string): ConsoleField => ({ id, label, type: 'switch', defaultValue, runtimeEffect: 'unverified', ...(description === undefined ? {} : { description }) });
 const select = (id: string, label: string, defaultValue: string, options: readonly string[], description?: string): ConsoleField => ({
-  id, label, type: 'select', defaultValue: settingOptionCode(defaultValue), ...(description === undefined ? {} : { description }),
+  id, label, type: 'select', defaultValue: settingOptionCode(defaultValue), runtimeEffect: 'unverified', ...(description === undefined ? {} : { description }),
   options: options.map((value) => ({ value: settingOptionCode(value), label: `option.${value}` })),
 });
 const section = (id: string, title: string, description: string, fields: readonly ConsoleField[]): ConsoleSettingsSection => ({ id, title, description, fields });
@@ -23,6 +23,11 @@ const description = (id: string): string => `field.${id}.description`;
 
 /** Canonical select-option codes owned by the settings catalogs. */
 const canonicalOptionCodes: ReadonlySet<string> = new Set(Object.keys(shellSettingsEnUs.options));
+
+const profileSettingIds: ReadonlySet<string> = new Set([
+  'companyName', 'companyDomain', 'companyIndustry', 'companyContact',
+  'contactEmail', 'companyAddress', 'companyWebsite', 'companyTaxId',
+]);
 
 /**
  * Resolves a select value to its canonical stable code. Canonical codes pass
@@ -50,12 +55,12 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
       toggle('allowViewAll', label('allowViewAll'), true, description('allowViewAll')),
       toggle('restrictExternalDepartment', label('restrictExternalDepartment'), false),
       select('visibilityPriority', label('visibilityPriority'), 'allow-first', ['allow-first', 'deny-first']),
-      text('visibleDepartments', label('visibleDepartments'), 'Product & Technology, Marketing', description('visibleDepartments')),
+      text('visibleDepartments', label('visibleDepartments'), '', description('visibleDepartments')),
     ]),
     section('exceptions', 'section.exceptions.title', 'section.exceptions.description', [
-      text('visibilityExceptions', label('visibilityExceptions'), 'Customer Success', description('visibilityExceptions')),
+      text('visibilityExceptions', label('visibilityExceptions'), '', description('visibilityExceptions')),
       toggle('hideDepartments', label('hideDepartments'), false),
-      text('hiddenDepartments', label('hiddenDepartments'), 'Executive Management, Human Resources'),
+      text('hiddenDepartments', label('hiddenDepartments'), ''),
     ]),
   ],
   'client-customization': [
@@ -106,7 +111,7 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
     ]),
     section('audit', 'section.audit.title', 'section.audit.description', [
       toggle('securityNotification', label('securityNotification'), true), toggle('adminLoginAlert', label('adminLoginAlert'), true),
-      toggle('permissionChangeAlert', label('permissionChangeAlert'), true), email('securityEmail', label('securityEmail'), 'security@acme.cn'),
+      toggle('permissionChangeAlert', label('permissionChangeAlert'), true), email('securityEmail', label('securityEmail')),
     ]),
   ],
   'client-security': [
@@ -122,12 +127,12 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
   ],
   'company-info': [
     section('profile', 'section.profile.title', 'section.profile.description', [
-      text('companyName', label('companyName'), 'Xinghai Technology Co., Ltd.'), text('companyDomain', label('companyDomain'), 'acme.cn'),
-      text('companyIndustry', label('companyIndustry'), 'Software and information technology services'), text('companyContact', label('companyContact'), 'Lin Zhiyuan'),
-      email('contactEmail', label('contactEmail'), 'admin@acme.cn'), text('companyAddress', label('companyAddress'), 'Pudong New Area, Shanghai'),
+      text('companyName', label('companyName')), text('companyDomain', label('companyDomain')),
+      text('companyIndustry', label('companyIndustry')), text('companyContact', label('companyContact')),
+      email('contactEmail', label('contactEmail')), text('companyAddress', label('companyAddress')),
     ]),
     section('identity', 'section.identity.title', 'section.identity.description', [
-      url('companyWebsite', label('companyWebsite'), 'https://www.acme.cn'), text('companyTaxId', label('companyTaxId'), '91310000MA1FLXXXXX'),
+      url('companyWebsite', label('companyWebsite')), text('companyTaxId', label('companyTaxId')),
       toggle('showCompanyLogo', label('showCompanyLogo'), true),
     ]),
   ],
@@ -138,12 +143,12 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
   ])],
   network: [section('network', 'section.network.title', 'section.network.description', [
     select('networkMode', label('networkMode'), 'public', ['public', 'intranet', 'private-line']),
-    text('allowedNetworks', label('allowedNetworks'), '203.0.113.0/24, 198.51.100.0/24', description('allowedNetworks')),
-    toggle('blockUnknownIp', label('blockUnknownIp'), true), text('privateEndpoint', label('privateEndpoint'), 'https://admin.acme.internal'),
+    text('allowedNetworks', label('allowedNetworks'), '', description('allowedNetworks')),
+    toggle('blockUnknownIp', label('blockUnknownIp'), false), text('privateEndpoint', label('privateEndpoint')),
   ])],
   metering: [section('metering', 'section.metering.title', 'section.metering.description', [
     select('meteringMode', label('meteringMode'), 'credit', ['credit', 'token', 'seat']),
-    text('monthlyBudget', label('monthlyBudget'), '1000000'), toggle('budgetAlert', label('budgetAlert'), true),
+    text('monthlyBudget', label('monthlyBudget')), toggle('budgetAlert', label('budgetAlert'), false),
     text('budgetThreshold', label('budgetThreshold'), '80%'), toggle('allowOverage', label('allowOverage'), false),
     toggle('emailNotification', label('emailNotification'), true), toggle('usageNotification', label('usageNotification'), false),
   ])],
@@ -184,6 +189,7 @@ export function localizeConsoleSettingsSections(pageId: ConsolePageId, locale: C
       ...field,
       label: messages[field.label] ?? field.label,
       defaultValue: localizeSettingDefault(field.defaultValue, locale),
+      runtimeEffect: profileSettingIds.has(field.id) ? 'profile' : field.runtimeEffect ?? 'unverified',
       ...(field.description === undefined ? {} : { description: messages[field.description] ?? field.description }),
       ...(field.options === undefined ? {} : {
         options: field.options.map((option) => ({ ...option, label: options[option.value] ?? option.value })),

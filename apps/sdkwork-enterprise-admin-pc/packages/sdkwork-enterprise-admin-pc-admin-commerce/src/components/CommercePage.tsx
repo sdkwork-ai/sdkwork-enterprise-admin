@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 import type { OrderDetail, OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
 import type { PaymentAttempt, Refund } from '@sdkwork/payment-backend-sdk';
@@ -9,6 +9,8 @@ import {
   type CommercePage,
   type CommerceQuery,
   type EnterpriseAdminCommerceService,
+  type OrderRefundRequest,
+  type OrderRefundReviewAction,
 } from '../services/commerceService.ts';
 
 export interface CommercePageProps {
@@ -16,7 +18,7 @@ export interface CommercePageProps {
   readonly locale: ConsoleLocale;
 }
 
-type Tab = 'orders' | 'attempts' | 'refunds';
+type Tab = 'orders' | 'attempts' | 'refunds' | 'refundRequests';
 type LoadState = { readonly status: 'loading' } | { readonly status: 'ready' } | { readonly status: 'error'; readonly reason: unknown };
 const PAGE_SIZE = 20;
 const EVENT_PAGE_SIZE = 50;
@@ -24,6 +26,27 @@ const STATUSES: Readonly<Record<Tab, readonly string[]>> = {
   orders: ['pending_payment', 'paid', 'cancelled', 'closed', 'refunded'],
   attempts: ['created', 'pending', 'processing', 'succeeded', 'failed', 'canceled', 'closed'],
   refunds: ['submitted', 'processing', 'succeeded', 'failed', 'closed'],
+  // Actual Order lifecycle values; unknown values remain visible in rows even
+  // though the server status filter cannot enumerate a future state here.
+  refundRequests: ['requested', 'account_reversal_held', 'provider_refund_processing', 'provider_refund_failed', 'refunded', 'rejected'],
+};
+const REFUND_STATUS_KEYS = [
+  'requested', 'account_reversal_held', 'provider_refund_processing', 'provider_refund_failed',
+  'refunded', 'rejected',
+] as const;
+const REVIEWABLE_REQUEST_STATUSES: Readonly<Record<string, readonly OrderRefundReviewAction[]>> = {
+  // service/account_value_request_execution.rs: requested starts the explicit
+  // approve/reject path; rejection is allowed before money movement completes.
+  requested: ['approve', 'reject'],
+  // A deterministic/failed provider outcome has already released the account
+  // hold. Retry creates a fresh hold; reject is permitted by the backend for
+  // every non-refunded/non-paid-out request and records the audit reason.
+  provider_refund_failed: ['reject', 'retry'],
+  // Deliberately read-only: provider_refund_processing and
+  // account_reversal_held can describe an in-flight PSP/ledger call after a
+  // crash. Coupon/membership compensation failures remain in
+  // provider_refund_processing and are only audit-event stages, not statuses.
+  // This surface has no retrieve operation to prove completion.
 };
 
 export function CommercePage({ service, locale }: CommercePageProps) {
@@ -38,6 +61,9 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const [orders, setOrders] = useState<CommercePage<OrderSummary> | null>(null);
   const [attempts, setAttempts] = useState<CommercePage<PaymentAttempt> | null>(null);
   const [refunds, setRefunds] = useState<CommercePage<Refund> | null>(null);
+  const [refundRequests, setRefundRequests] = useState<CommercePage<OrderRefundRequest> | null>(null);
+  const [review, setReview] = useState<{ readonly request: OrderRefundRequest; readonly action: OrderRefundReviewAction } | null>(null);
+  const [reviewNotice, setReviewNotice] = useState(false);
   const [selected, setSelected] = useState<OrderSummary | null>(null);
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [events, setEvents] = useState<CommercePage<OrderEvent> | null>(null);
@@ -55,16 +81,21 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     setState({ status: 'loading' });
     const query: CommerceQuery = {
       page, pageSize: PAGE_SIZE,
-      ...(keyword.trim() ? { q: keyword.trim() } : {}),
+      // Order refund list has no q parameter; the service ignores keyword only
+      // for this tab rather than sending an undeclared query key.
+      ...(tab !== 'refundRequests' && keyword.trim() ? { q: keyword.trim() } : {}),
       ...(status ? { status } : {}),
     };
     const operation = tab === 'orders' ? service.listOrders(query)
-      : tab === 'attempts' ? service.listPaymentAttempts(query) : service.listRefunds(query);
+      : tab === 'attempts' ? service.listPaymentAttempts(query)
+        : tab === 'refunds' ? service.listRefunds(query)
+          : service.listOrderRefundRequests(query);
     void operation.then((result) => {
       if (current !== request.current) return;
       if (tab === 'orders') setOrders(result as CommercePage<OrderSummary>);
       else if (tab === 'attempts') setAttempts(result as CommercePage<PaymentAttempt>);
-      else setRefunds(result as CommercePage<Refund>);
+      else if (tab === 'refunds') setRefunds(result as CommercePage<Refund>);
+      else setRefundRequests(result as CommercePage<OrderRefundRequest>);
       setState({ status: 'ready' });
     }).catch((reason: unknown) => {
       if (current === request.current) setState({ status: 'error', reason });
@@ -97,8 +128,10 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     });
   }, [eventsPage, eventsRevision, selected, service]);
 
-  const changeTab = (next: Tab): void => { setTab(next); setPage(1); setStatus(''); setSelected(null); };
-  const currentPage = tab === 'orders' ? orders : tab === 'attempts' ? attempts : refunds;
+  const changeTab = (next: Tab): void => { setTab(next); setPage(1); setStatus(''); setSelected(null); setReview(null); setReviewNotice(false); };
+  const currentPage = tab === 'orders' ? orders
+    : tab === 'attempts' ? attempts
+      : tab === 'refunds' ? refunds : refundRequests;
   const totalPages = Math.max(1, Math.ceil((currentPage?.total ?? 0) / PAGE_SIZE));
   const eventTotalPages = Math.max(1, Math.ceil((events?.total ?? 0) / EVENT_PAGE_SIZE));
   const failure = state.status === 'error' ? state.reason : null;
@@ -108,12 +141,15 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     <div className="ea-page-stack ea-commerce-page">
       <section className="ea-page-intro"><p className="ea-eyebrow">{messages.eyebrow}</p><h2 id={titleId}>{messages.title}</h2><p>{messages.description}</p></section>
       <div className="ea-tabs" role="tablist" aria-label={messages.title}>
-        {(['orders', 'attempts', 'refunds'] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => changeTab(value)}>{messages[value]}</button>)}
+        {(['orders', 'attempts', 'refunds', 'refundRequests'] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => changeTab(value)}>{messages[value]}</button>)}
       </div>
+      {reviewNotice ? <div className="ea-message is-success" role="status"><strong>{messages.reviewSuccess}</strong><button className="ea-text-button" type="button" onClick={() => setReviewNotice(false)}>{messages.close}</button></div> : null}
       <section className="ea-panel ea-table-panel" aria-labelledby={titleId}>
         <div className="ea-table-toolbar">
-          <label className="ea-search-field"><input value={keyword} aria-label={messages.search} placeholder={messages.search} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} /></label>
-          <label className="ea-select-field">{messages.status}<select aria-label={messages.status} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="">{messages.allStatuses}</option>{STATUSES[tab].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          {tab === 'refundRequests'
+            ? <span className="ea-muted">{messages.assetQuantity}</span>
+            : <label className="ea-search-field"><input value={keyword} aria-label={messages.search} placeholder={messages.search} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} /></label>}
+          <label className="ea-select-field">{messages.status}<select aria-label={messages.status} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="">{messages.allStatuses}</option>{STATUSES[tab].map((value) => <option key={value} value={value}>{tab === 'refundRequests' ? formatOrderRefundStatus(value, messages) : value}</option>)}</select></label>
           <span className="ea-toolbar-spacer" /><span className="ea-muted">{formatCommerceText(messages.total, { total: currentPage?.total ?? 0 })}</span>
         </div>
         {state.status === 'loading' ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div> : null}
@@ -123,6 +159,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
           {tab === 'orders' ? <OrderTable rows={orders?.items ?? []} messages={messages} locale={locale} onSelect={setSelected} /> : null}
           {tab === 'attempts' ? <AttemptTable rows={attempts?.items ?? []} messages={messages} locale={locale} /> : null}
           {tab === 'refunds' ? <RefundTable rows={refunds?.items ?? []} messages={messages} locale={locale} /> : null}
+          {tab === 'refundRequests' ? <OrderRefundRequestTable rows={refundRequests?.items ?? []} messages={messages} onReview={(request, action) => { setReviewNotice(false); setReview({ request, action }); }} /> : null}
         </div> : null}
         <div className="ea-pagination"><button className="ea-button" type="button" disabled={page <= 1 || state.status === 'loading'} onClick={() => setPage((value) => value - 1)}>{messages.previous}</button><span>{formatCommerceText(messages.page, { page, totalPages })}</span><button className="ea-button" type="button" disabled={page >= totalPages || state.status === 'loading'} onClick={() => setPage((value) => value + 1)}>{messages.next}</button></div>
       </section>
@@ -141,6 +178,15 @@ export function CommercePage({ service, locale }: CommercePageProps) {
           {events !== null && events.total > EVENT_PAGE_SIZE ? <div className="ea-pagination"><button className="ea-button" type="button" disabled={eventsPage <= 1 || eventsState?.status === 'loading'} onClick={() => setEventsPage((value) => value - 1)}>{messages.previous}</button><span>{formatCommerceText(messages.page, { page: eventsPage, totalPages: eventTotalPages })}</span><button className="ea-button" type="button" disabled={eventsPage >= eventTotalPages || eventsState?.status === 'loading'} onClick={() => setEventsPage((value) => value + 1)}>{messages.next}</button></div> : null}
         </> : null}
       </section> : null}
+      {review !== null ? <RefundReviewDialog
+        key={`${review.request.accountValueRequestId}:${review.action}`}
+        request={review.request}
+        action={review.action}
+        messages={messages}
+        service={service}
+        onClose={() => setReview(null)}
+        onSuccess={() => { setReview(null); setReviewNotice(true); refresh(); }}
+      /> : null}
     </div>
   );
 }
@@ -177,6 +223,110 @@ function AttemptTable({ rows, messages, locale }: { readonly rows: readonly Paym
 
 function RefundTable({ rows, messages, locale }: { readonly rows: readonly Refund[]; readonly messages: Messages; readonly locale: ConsoleLocale }) {
   return <table className="ea-table" aria-label={messages.refunds}><thead><tr>{[messages.refundNo, messages.orderNo, messages.refundAmount, messages.currency, messages.status, messages.provider, messages.reason, messages.requestedBy, messages.createdAt].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.refundNo}</td><td>{row.orderId}</td><td>{formatMoney(row.amount, row.currencyCode, locale, messages.minorUnits)}</td><td>{row.currencyCode}</td><td>{row.status}</td><td>{row.providerCode}</td><td>{row.reasonCode ?? '—'}</td><td>{row.requestedByType}{row.requestedBy ? ` (${row.requestedBy})` : ''}</td><td>{row.createdAt}</td></tr>)}</tbody></table>;
+}
+
+function formatOrderRefundStatus(status: string, messages: Messages): string {
+  const known = REFUND_STATUS_KEYS.find((candidate) => candidate === status);
+  return known === undefined ? status : messages[`status_${known}`];
+}
+
+function OrderRefundRequestTable({ rows, messages, onReview }: {
+  readonly rows: readonly OrderRefundRequest[];
+  readonly messages: Messages;
+  readonly onReview: (request: OrderRefundRequest, action: OrderRefundReviewAction) => void;
+}) {
+  const headers = [messages.requestNo, messages.originalOrderId, messages.ownerUserId, messages.targetAsset, messages.assetQuantity, messages.status, messages.providerReference, messages.createdAt, messages.actions];
+  return <table className="ea-table" aria-label={messages.refundRequests}>
+    <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+    <tbody>{rows.map((row) => {
+      const actions = REVIEWABLE_REQUEST_STATUSES[row.status] ?? [];
+      return <tr key={row.accountValueRequestId}>
+        <td>{row.requestNo}</td><td>{row.originalOrderId ?? '—'}</td><td>{row.ownerUserId}</td>
+        <td>{row.targetAsset}</td>
+        {/* Do not pass this quantity to formatMoney: it is an account asset amount. */}
+        <td>{row.amount}{row.currencyCode ? ` ${row.currencyCode}` : ''}</td>
+        <td>{formatOrderRefundStatus(row.status, messages)}</td><td>{row.providerReferenceId ?? '—'}</td><td>{row.createdAt ?? '—'}</td>
+        <td><div className="ea-table-actions">
+          {actions.includes('approve') ? <button className="ea-text-button" type="button" onClick={() => onReview(row, 'approve')}>{messages.approve}</button> : null}
+          {actions.includes('reject') ? <button className="ea-text-button" type="button" onClick={() => onReview(row, 'reject')}>{messages.reject}</button> : null}
+          {actions.includes('retry') ? <button className="ea-text-button" type="button" onClick={() => onReview(row, 'retry')}>{messages.reviewRetry}</button> : null}
+          {actions.length === 0 ? <span className="ea-muted" title={row.status}>{messages.noActions}</span> : null}
+        </div></td>
+      </tr>;
+    })}</tbody>
+  </table>;
+}
+
+function RefundReviewDialog({ request, action, messages, service, onClose, onSuccess }: {
+  readonly request: OrderRefundRequest;
+  readonly action: OrderRefundReviewAction;
+  readonly messages: Messages;
+  readonly service: EnterpriseAdminCommerceService;
+  readonly onClose: () => void;
+  readonly onSuccess: () => void;
+}) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const [reasonCode, setReasonCode] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const [validationFailed, setValidationFailed] = useState(false);
+  const [actionFailed, setActionFailed] = useState(false);
+  // Stable for the lifetime of this dialog. A failed explicit retry must replay
+  // the same operation identity; opening a new intent mounts a new dialog/key.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const title = action === 'approve' ? messages.reviewTitleApprove : action === 'reject' ? messages.reviewTitleReject : messages.reviewTitleRetry;
+  const confirmationLabel = action === 'approve' ? messages.approve : action === 'reject' ? messages.reject : messages.reviewRetry;
+
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (submitting.current) return;
+    const normalizedReason = reasonCode.trim();
+    const normalizedComment = reviewComment.trim();
+    if (action === 'reject' && normalizedReason.length === 0 && normalizedComment.length === 0) {
+      setValidationFailed(true);
+      return;
+    }
+    submitting.current = true;
+    setBusy(true);
+    setValidationFailed(false);
+    setActionFailed(false);
+    void service.reviewOrderRefundRequest(request.accountValueRequestId, action, {
+      ...(normalizedReason ? { reasonCode: normalizedReason } : {}),
+      ...(normalizedComment ? { reviewComment: normalizedComment } : {}),
+      idempotencyKey,
+    }).then(() => onSuccess()).catch((reason: unknown) => {
+      submitting.current = false;
+      setBusy(false);
+      if (reason instanceof EnterpriseAdminCommerceError && reason.code === 'VALIDATION_FAILED') setValidationFailed(true);
+      else setActionFailed(true);
+    });
+  };
+
+  return <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <section className="ea-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}>
+      <form onSubmit={submit}>
+      <h2 id={titleId}>{title}</h2>
+      <p id={descriptionId}>{messages.reviewImpact}</p>
+      <dl className="ea-seat-consumption-metrics">
+        <div><dt>{messages.reviewRequest}</dt><dd>{request.requestNo}</dd></div>
+        <div><dt>{messages.originalOrderId}</dt><dd>{request.originalOrderId ?? '—'}</dd></div>
+        <div><dt>{messages.ownerUserId}</dt><dd>{request.ownerUserId}</dd></div>
+        <div><dt>{messages.assetQuantity}</dt><dd>{request.amount} {request.targetAsset}</dd></div>
+      </dl>
+      <label className="ea-form-field"><span>{messages.reasonCode}</span><input value={reasonCode} maxLength={64} disabled={busy} placeholder={messages.reasonCodePlaceholder} onChange={(event) => { setReasonCode(event.target.value); setValidationFailed(false); }} /></label>
+      <label className="ea-form-field"><span>{messages.reviewComment}</span><textarea value={reviewComment} rows={3} maxLength={1000} disabled={busy} aria-invalid={validationFailed} placeholder={messages.reviewCommentPlaceholder} onChange={(event) => { setReviewComment(event.target.value); setValidationFailed(false); }} /></label>
+      {validationFailed ? <div className="ea-message is-error" role="alert">{messages.reviewValidation}</div> : null}
+      {actionFailed ? <div className="ea-message is-error" role="alert">{messages.reviewActionError}</div> : null}
+      {busy ? <p role="status">{messages.reviewSubmitting}</p> : null}
+      <div className="ea-drawer-footer">
+        <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.close}</button>
+        <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.reviewSubmitting : confirmationLabel}</button>
+      </div>
+      </form>
+    </section>
+  </div>;
 }
 
 export { createEnterpriseAdminCommerceService };

@@ -96,6 +96,46 @@ describe('every settings-backed console page renders from the settings port', ()
     await waitFor(() => expect(port.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ [budgetField!.id]: '42' })));
   });
 
+  it('shows empty organization identity fields and distinguishes profile data from enforcement', async () => {
+    setConsoleLocale('en-US');
+    const pageId: ConsolePageId = 'company-info';
+    const sections = getConsoleSettingsSections(pageId, 'en-US');
+    const port = createSettingsPort(defaultsFor(pageId, 'en-US'));
+    const navigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
+    render(
+      <ConsoleLocaleProvider>
+        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+    const companyNameField = sections.flatMap((section) => section.fields).find((field) => field.id === 'companyName');
+    const companyName = await screen.findByLabelText(new RegExp(escapeRegExp(companyNameField!.label)));
+    expect((companyName as HTMLInputElement).value).toBe('');
+    expect(companyName.getAttribute('placeholder')).toBe('Not configured');
+    expect(screen.getAllByText(/Organization profile\/display data, not an access or security enforcement policy/).length).toBeGreaterThan(0);
+    expect(screen.queryByDisplayValue(/Xinghai|Lin Zhiyuan|admin@acme/i)).toBeNull();
+  });
+
+  it('surfaces validation failure while preserving the edited value', async () => {
+    setConsoleLocale('en-US');
+    const pageId: ConsolePageId = 'network';
+    const sections = getConsoleSettingsSections(pageId, 'en-US');
+    const port = createSettingsPort(defaultsFor(pageId, 'en-US'));
+    port.saveSettings.mockRejectedValueOnce({ code: 'ENTERPRISE_ADMIN_SETTINGS_VALIDATION_ERROR' });
+    const navigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
+    render(
+      <ConsoleLocaleProvider>
+        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+      </ConsoleLocaleProvider>,
+    );
+    const networkField = sections.flatMap((section) => section.fields).find((field) => field.id === 'allowedNetworks');
+    expect(networkField).toBeDefined();
+    const input = await screen.findByLabelText(new RegExp(escapeRegExp(networkField!.label)));
+    fireEvent.change(input, { target: { value: 'not-a-cidr' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    expect(await screen.findByText('Check the entered values and try again.')).toBeTruthy();
+    expect((input as HTMLInputElement).value).toBe('not-a-cidr');
+  });
+
   it('renders the loading state until the settings port responds', async () => {
     setConsoleLocale('en-US');
     const pageId: ConsolePageId = 'company-info';

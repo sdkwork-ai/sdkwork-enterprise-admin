@@ -35,6 +35,7 @@ Application roots:
 pnpm install
 pnpm dev        # start selected browser/tablet development servers
 pnpm dev:cloud  # use the local platform gateway for cloud.development
+pnpm dev:cloud -- --profile cloud.oem-dev --oem birdcoder  # local BirdCoder provider profile
 pnpm prod       # run the PC dev surface against https://api.birdcoder.com
 pnpm check      # typecheck and SDKWork standards checks
 pnpm test       # local contract tests

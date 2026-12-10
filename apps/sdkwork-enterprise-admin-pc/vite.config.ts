@@ -139,7 +139,7 @@ export default defineConfig(({ command, mode }) => {
     throw new Error(
       `${profileId} is a shipped reference profile and cannot be repointed at `
       + `${oemApiBaseUrlOverride} without editing a committed carrier that represents another brand. `
-      + 'Run the OEM dev profile (pnpm dev:birdcoder) instead.',
+      + 'Run pnpm dev:cloud -- --profile cloud.oem-dev --oem birdcoder instead.',
     );
   }
   const selectedOemKey = (env.SDKWORK_OEM ?? '').trim();

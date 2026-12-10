@@ -1,4 +1,4 @@
-import type { SdkworkBackendClient as OrderClient, OrderDetail, OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
+import type { AccountValueRequestResponse, SdkworkBackendClient as OrderClient, OrderDetail, OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
 import type { SdkworkBackendClient as PaymentClient, PaymentAttempt, Refund } from '@sdkwork/payment-backend-sdk';
 
 export interface CommerceQuery {
@@ -20,10 +20,28 @@ export interface CommercePage<T> {
   readonly pageSize: number;
 }
 
+export type OrderRefundRequest = AccountValueRequestResponse & {
+  readonly accountValueRequestId: string;
+  readonly requestNo: string;
+  readonly ownerUserId: string;
+  readonly targetAsset: string;
+  readonly amount: string;
+  readonly status: string;
+};
+
+export type OrderRefundReviewAction = 'approve' | 'reject' | 'retry';
+
+export interface ReviewOrderRefundRequestInput {
+  readonly reasonCode?: string;
+  readonly reviewComment?: string;
+  readonly idempotencyKey: string;
+}
+
 export interface EnterpriseAdminCommerceApis {
   readonly orders: Pick<OrderClient['orders']['admin'], 'list' | 'retrieve'> & {
     readonly events: Pick<OrderClient['orders']['admin']['events'], 'list'>;
   };
+  readonly orderRefundRequests: Pick<OrderClient['backend']['refundRequests'], 'list' | 'approve' | 'reject' | 'retry'>;
   readonly attempts: Pick<PaymentClient['payments']['attempts'], 'list'>;
   readonly refunds: Pick<PaymentClient['payments']['refunds'], 'list'>;
 }
@@ -32,6 +50,12 @@ export interface EnterpriseAdminCommerceService {
   listOrders(query: CommerceQuery): Promise<CommercePage<OrderSummary>>;
   retrieveOrder(orderId: string, signal?: AbortSignal): Promise<OrderDetail>;
   listOrderEvents(orderId: string, query: CommerceQuery): Promise<CommercePage<OrderEvent>>;
+  listOrderRefundRequests(query: CommerceQuery): Promise<CommercePage<OrderRefundRequest>>;
+  reviewOrderRefundRequest(
+    id: string,
+    action: OrderRefundReviewAction,
+    input: ReviewOrderRefundRequestInput,
+  ): Promise<void>;
   listPaymentAttempts(query: CommerceQuery): Promise<CommercePage<PaymentAttempt>>;
   listRefunds(query: CommerceQuery): Promise<CommercePage<Refund>>;
 }
@@ -150,6 +174,24 @@ function isRefund(value: unknown): value is Refund {
     && (value.requestedBy === undefined || typeof value.requestedBy === 'string');
 }
 
+function isOrderRefundRequest(value: unknown): value is OrderRefundRequest {
+  // `amount` is an account asset quantity (points/token units), not a money
+  // minor-unit amount. Unknown lifecycle states remain displayable as raw text.
+  return isRecord(value)
+    && typeof value.accountValueRequestId === 'string' && value.accountValueRequestId.length > 0
+    && typeof value.requestNo === 'string' && value.requestNo.length > 0
+    && typeof value.ownerUserId === 'string' && value.ownerUserId.length > 0
+    && typeof value.targetAsset === 'string' && value.targetAsset.length > 0
+    && requiredAmount(value, 'amount')
+    && typeof value.status === 'string' && value.status.length > 0
+    && (value.originalOrderId === undefined || typeof value.originalOrderId === 'string')
+    && (value.subject === undefined || typeof value.subject === 'string')
+    && (value.currencyCode === undefined || typeof value.currencyCode === 'string')
+    && (value.providerReferenceId === undefined || typeof value.providerReferenceId === 'string')
+    && (value.createdAt === undefined || typeof value.createdAt === 'string')
+    && (value.updatedAt === undefined || typeof value.updatedAt === 'string');
+}
+
 function pageNumber(value: unknown, fallback: number): number {
   if (value === undefined) return fallback;
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
@@ -193,6 +235,19 @@ function readItem<T>(value: unknown, isItem: (item: unknown) => item is T): T {
 
 function requestOptions(signal: AbortSignal | undefined): { signal: AbortSignal } | undefined {
   return signal === undefined ? undefined : { signal };
+}
+
+function optionalReviewText(value: string | undefined, field: string, maxLength: number, multiline: boolean): string | undefined {
+  if (value === undefined) return undefined;
+  const normalized = value.trim();
+  if (normalized.length === 0) return undefined;
+  const supported = multiline
+    ? !/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u.test(normalized)
+    : /^[\x21-\x7E]+$/u.test(normalized);
+  if (normalized.length > maxLength || !supported) {
+    throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', `${field} must be ${maxLength} characters or fewer with supported characters`);
+  }
+  return normalized;
 }
 
 export function createEnterpriseAdminCommerceService(apis: EnterpriseAdminCommerceApis): EnterpriseAdminCommerceService {
@@ -245,6 +300,15 @@ export function createEnterpriseAdminCommerceService(apis: EnterpriseAdminCommer
     }
     return { ...params, page: input.page, pageSize: input.pageSize, ...(validatedStatus === undefined ? {} : { status: validatedStatus }) };
   };
+  const orderRefundQuery = (input: CommerceQuery) => {
+    if (!Number.isSafeInteger(input.page) || input.page < 1 || !Number.isSafeInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 200) {
+      throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'page and pageSize must be within 1..200');
+    }
+    // This generated list supports only status/page/page_size. Do not send
+    // order/payment search parameters that the backend does not declare.
+    const status = input.status === undefined ? undefined : filter(input.status, 'status', 64);
+    return { page: input.page, pageSize: input.pageSize, ...(status === undefined ? {} : { status }) };
+  };
   return {
     async listOrders(input) {
       return run(async () => readPage(await apis.orders.list(query(input), requestOptions(input.signal)), isOrderSummary, input));
@@ -258,6 +322,35 @@ export function createEnterpriseAdminCommerceService(apis: EnterpriseAdminCommer
       const id = filter(orderId, 'orderId', 128);
       if (id === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'orderId is required');
       return run(async () => readPage(await apis.orders.events.list(id, query(input), requestOptions(input.signal)), isOrderEvent, input));
+    },
+    async listOrderRefundRequests(input) {
+      return run(async () => readPage(await apis.orderRefundRequests.list(orderRefundQuery(input), requestOptions(input.signal)), isOrderRefundRequest, input));
+    },
+    async reviewOrderRefundRequest(id, action, input) {
+      const requestId = filter(id.trim(), 'refundRequestId', 128);
+      const idempotencyKey = filter(input.idempotencyKey.trim(), 'idempotencyKey', 128);
+      if (requestId === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'refundRequestId is required');
+      if (idempotencyKey === undefined) throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'idempotencyKey is required');
+      if (!['approve', 'reject', 'retry'].includes(action)) {
+        throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'Unsupported refund review action');
+      }
+      const reasonCode = optionalReviewText(input.reasonCode, 'reasonCode', 64, true);
+      const reviewComment = optionalReviewText(input.reviewComment, 'reviewComment', 1000, true);
+      if (action === 'reject' && reasonCode === undefined && reviewComment === undefined) {
+        // The backend accepts either field, but a visible rejection reason is
+        // required by this console for an auditable operator decision.
+        throw new EnterpriseAdminCommerceError('VALIDATION_FAILED', 'A rejection reason or review comment is required');
+      }
+      const body = {
+        ...(reasonCode === undefined ? {} : { reasonCode }),
+        ...(reviewComment === undefined ? {} : { reviewComment }),
+      };
+      await run(async () => {
+        const params = { idempotencyKey };
+        if (action === 'approve') await apis.orderRefundRequests.approve(requestId, params, body);
+        else if (action === 'reject') await apis.orderRefundRequests.reject(requestId, params, body);
+        else await apis.orderRefundRequests.retry(requestId, params, body);
+      });
     },
     async listPaymentAttempts(input) {
       return run(async () => readPage(await apis.attempts.list(attemptQuery(input), requestOptions(input.signal)), isPaymentAttempt, input));

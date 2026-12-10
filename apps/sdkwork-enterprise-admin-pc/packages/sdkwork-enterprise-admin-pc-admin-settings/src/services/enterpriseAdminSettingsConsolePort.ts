@@ -1,6 +1,6 @@
-import type { ConsolePort, ConsoleSettingValue } from '@sdkwork/enterprise-admin-pc-core';
+import type { ConsolePort } from '@sdkwork/enterprise-admin-pc-core';
 import type { EnterpriseAdminPreferencesApi } from './enterpriseAdminSettingsService.ts';
-import { createEnterpriseAdminSettingsService } from './enterpriseAdminSettingsService.ts';
+import { createEnterpriseAdminSettingsService, formatPreferenceForConsole } from './enterpriseAdminSettingsService.ts';
 
 export function createEnterpriseAdminSettingsConsolePort(
   delegate: ConsolePort,
@@ -16,7 +16,7 @@ export function createEnterpriseAdminSettingsConsolePort(
       const preferences = await settings.retrieve();
       return {
         values: Object.fromEntries(
-          Object.entries(preferences.values).map(([key, value]) => [key, toConsoleSettingValue(value)]),
+          Object.entries(preferences.values).map(([key, value]) => [key, formatPreferenceForConsole(key, value)]),
         ),
       };
     },
@@ -24,14 +24,10 @@ export function createEnterpriseAdminSettingsConsolePort(
       const preferences = await settings.save(values);
       return {
         values: Object.fromEntries(
-          Object.entries(preferences.values).map(([key, value]) => [key, toConsoleSettingValue(value)]),
+          Object.entries(preferences.values).map(([key, value]) => [key, formatPreferenceForConsole(key, value)]),
         ),
       };
     },
     describeCollection: (collectionId) => delegate.describeCollection?.(collectionId),
   };
-}
-
-function toConsoleSettingValue(value: string | number | boolean | string[]): ConsoleSettingValue {
-  return Array.isArray(value) ? [...value] : value;
 }

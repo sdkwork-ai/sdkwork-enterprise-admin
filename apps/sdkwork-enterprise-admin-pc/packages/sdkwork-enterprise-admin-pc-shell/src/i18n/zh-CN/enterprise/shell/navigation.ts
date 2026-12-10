@@ -36,7 +36,7 @@ export const shellNavigationZhCn = {
       'member-usage': ['成员用量', '查看成员 Credit 与功能使用情况', '成员 Credit'],
       'organization-usage': ['组织用量', '按组织维度分析资源消耗', '组织 部门'],
       'application-usage': ['应用用量', '查看各应用的资源使用排行', '应用 排行'],
-      'usage-details': ['用量明细', '查询和导出逐条用量记录', '明细 导出'],
+      'usage-details': ['用量明细', '按服务端筛选和分页查询逐条用量记录；完整导出尚未开放', '明细'],
     } },
     analytics: { label: '数据统计', items: {
       analytics: ['研效看板', '洞察企业 AI 使用趋势与效能', '看板 趋势 效能'],

@@ -77,13 +77,17 @@ export const shellCommonUiZhCn = {
   settingsRevert: '撤销更改',
   settingsSaving: '保存中…',
   settingsSave: '保存设置',
-  settingsSaved: '设置已保存，并将在下一次客户端同步时生效。',
+  settingsSaved: '偏好设置已保存。实际生效范围取决于对应服务或客户端的消费状态，请查看各字段的执行状态。',
   settingsLoadError: '设置加载失败',
   settingsSaveError: '保存失败，请稍后重试。',
   settingsLoading: '正在加载企业设置',
   settingsLoadingHint: '正在读取当前配置…',
   settingsSections: '设置分区',
   settingsAuditNote: '配置变更会记录在管理员日志中。',
+  settingsEffectVerified: '执行方与集成测试已验证',
+  settingsEffectUnverified: '偏好可保存；运行时执行方尚未验证',
+  settingsEffectProfile: '企业资料/展示信息，不是访问或安全执行策略',
+  settingsEmptyProfile: '未配置',
 } as const;
 
 export type ShellCommonUiMessageKey = keyof typeof shellCommonUiZhCn;

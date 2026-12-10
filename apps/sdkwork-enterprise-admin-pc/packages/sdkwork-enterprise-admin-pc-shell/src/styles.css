@@ -445,6 +445,9 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-setting-row > label { display: flex; flex-direction: column; gap: 5px; }
 .ea-setting-row strong { font-size: 11px; font-weight: 600; }
 .ea-setting-row small { color: var(--ea-muted); font-size: 9px; line-height: 1.6; }
+.ea-setting-row small.ea-setting-effect { color: var(--ea-text-secondary); }
+.ea-setting-row small.ea-setting-effect.is-unverified { color: var(--ea-warning, #9a6700); }
+.ea-setting-row small.ea-setting-effect.is-verified { color: var(--ea-success, #1a7f37); }
 .ea-setting-row.is-toggle-row { grid-template-columns: 1fr auto; }
 .ea-switch { position: relative; display: inline-flex; width: 36px; height: 20px; flex: 0 0 36px; }
 .ea-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }

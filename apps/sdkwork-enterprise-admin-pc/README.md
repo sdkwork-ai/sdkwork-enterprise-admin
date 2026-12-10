@@ -59,6 +59,7 @@ pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck
 pnpm --dir apps/sdkwork-enterprise-admin-pc build
 pnpm dev        # from the repository root
 pnpm dev:cloud  # cloud.development through the local platform gateway
+pnpm dev:cloud -- --profile cloud.oem-dev --oem birdcoder  # local BirdCoder provider profile
 pnpm prod       # cloud.production through same-origin fan-out to api.birdcoder.com
 pnpm check
 pnpm test

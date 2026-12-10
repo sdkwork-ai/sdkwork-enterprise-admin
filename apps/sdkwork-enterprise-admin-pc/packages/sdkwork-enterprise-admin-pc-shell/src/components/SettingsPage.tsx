@@ -97,6 +97,8 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
                       value={displayValues[field.id] ?? values[field.id] ?? field.defaultValue}
                       storedValue={values[field.id] ?? field.defaultValue}
                       onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))}
+                      effectLabel={messages[`settingsEffect${field.runtimeEffect === 'verified' ? 'Verified' : field.runtimeEffect === 'profile' ? 'Profile' : 'Unverified'}`]}
+                      emptyProfileLabel={messages.settingsEmptyProfile}
                     />
                   ))}
                 </div>
@@ -109,18 +111,32 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
   );
 }
 
-function SettingField({ field, value, storedValue, onChange }: { readonly field: ConsoleField; readonly value: ConsoleSettingValue; readonly storedValue: ConsoleSettingValue; readonly onChange: (value: ConsoleSettingValue) => void }) {
+function SettingField({ field, value, storedValue, onChange, effectLabel, emptyProfileLabel }: {
+  readonly field: ConsoleField;
+  readonly value: ConsoleSettingValue;
+  readonly storedValue: ConsoleSettingValue;
+  readonly onChange: (value: ConsoleSettingValue) => void;
+  readonly effectLabel: string;
+  readonly emptyProfileLabel: string;
+}) {
   const id = `ea-setting-${field.id}`;
+  const isEmptyProfile = field.runtimeEffect === 'profile' && typeof value === 'string' && value.trim() === '';
   return (
     <div className={`ea-setting-row${field.type === 'switch' ? ' is-toggle-row' : ''}`}>
-      <label htmlFor={id}><strong>{field.label}</strong>{field.description ? <small>{field.description}</small> : null}</label>
+      <label htmlFor={id} className="ea-setting-label">
+        <strong>{field.label}</strong>
+        {field.description ? <small>{field.description}</small> : null}
+        <small className={`ea-setting-effect is-${field.runtimeEffect ?? 'unverified'}`}>
+          {effectLabel}{isEmptyProfile ? ` · ${emptyProfileLabel}` : ''}
+        </small>
+      </label>
       <div className="ea-setting-control">
         {field.type === 'switch' ? (
-          <label className="ea-switch"><input id={id} type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} /><span /></label>
+          <label className="ea-switch"><input id={id} type="checkbox" aria-label={field.label} checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} /><span /></label>
         ) : field.type === 'select' ? (
-          <select id={id} value={String(storedValue)} onChange={(event) => onChange(event.target.value)}>{field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+          <select id={id} aria-label={field.label} value={String(storedValue)} onChange={(event) => onChange(event.target.value)}>{field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
         ) : (
-          <input id={id} type={field.type} value={String(value)} onChange={(event) => onChange(event.target.value)} />
+          <input id={id} type={field.type} aria-label={field.label} value={String(value)} placeholder={isEmptyProfile ? emptyProfileLabel : field.placeholder} onChange={(event) => onChange(event.target.value)} />
         )}
       </div>
     </div>

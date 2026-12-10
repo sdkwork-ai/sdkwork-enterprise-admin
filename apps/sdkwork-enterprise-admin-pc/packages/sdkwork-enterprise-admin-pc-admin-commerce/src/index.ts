@@ -10,4 +10,7 @@ export type {
   CommerceQuery,
   EnterpriseAdminCommerceApis,
   EnterpriseAdminCommerceService,
+  OrderRefundRequest,
+  OrderRefundReviewAction,
+  ReviewOrderRefundRequestInput,
 } from './services/commerceService.ts';

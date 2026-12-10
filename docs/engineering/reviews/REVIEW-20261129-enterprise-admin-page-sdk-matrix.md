@@ -135,10 +135,12 @@ local backend. Revisit only when a new owning module publishes the contract.
 ## 8. Implementation Status (2026-11-29)
 
 Status legend — `LIVE`: page renders real owning-module SDK data through an injected port; `READ-ONLY`:
-live list/detail without mutations; `CFG`: configuration-derived page; `DEVICE`: device-local presentation;
+live list/detail without mutations; `PREF`: real owning-module preference persistence, but no verified
+runtime enforcement consumer (must not be described as an enabled security/network/budget control);
+`CFG`: configuration-derived page; `DEVICE`: device-local presentation;
 `BLOCKED`: implemented against a structural port but waiting on an owning-module API extension;
 `NO-OWNER`: confirmed no owner (honest unavailable state); `PLACEHOLDER`: still shows the honest
-integration-unavailable state.
+integration-unavailable state. `RELEASE-BLOCKED` is a delivery annotation, not a data-source kind.
 
 | Page | Status | Evidence / note |
 | --- | --- | --- |
@@ -170,21 +172,22 @@ integration-unavailable state.
 | `member-usage` | READ-ONLY | `AdminUsagePage` over the regenerated agents backend `agents.usage.summary` with the durable member (`userId`) dimension |
 | `organization-usage` | READ-ONLY | `AdminOrganizationUsagePage`; department grouping is composed in the console from agents usage records plus the IAM roster/departments directory; unmatched records go to a single honest `unattributed` bucket |
 | `application-usage` | READ-ONLY | `AdminApplicationUsagePage`; application dimension is the Agents-owned agent definition id |
-| `usage-details` | READ-ONLY | `AdminUsageDetailsPage` over `agents.usage.records` cursor pagination |
+| `usage-details` | READ-ONLY / RELEASE-BLOCKED export | `AdminUsageDetailsPage` over `agents.usage.records` cursor/offset pagination and filters. The navigation no longer claims an available export: no owning-module usage-export operation was found in the current local authority, so a complete audited export remains a release gap; exporting only the current page would be misleading. |
 | `analytics` | READ-ONLY | `AdminAnalyticsPage`; server grouped totals when available and bounded client-side aggregation over the record window otherwise |
 | `analytics-details` | READ-ONLY | `AdminAnalyticsDetailsPage` over the same usage dimensions |
 | `admin-logs` | READ-ONLY | `AuditLogsPage` over IAM `auditEvents.list` with server pagination, plus an `auditEvents.retrieve` detail drawer that shows the owned columns and the raw event payload as escaped text |
 | `conversation-logs` | READ-ONLY | `ConversationLogsPage` over agents sessions/session items/turns (agent-scoped by the owning API) |
-| `security` | LIVE | Settings preferences |
-| `client-security` | LIVE | Settings preferences |
-| `company-info` | LIVE | Settings preferences |
+| `security` | PREF / RELEASE-BLOCKED enforcement | Real Settings preference reads/writes with optimistic version. The 2026-12-10 workspace trace did not find consumers for MFA/session/device/watermark/DLP keys; UI labels the runtime effect unverified. This is not evidence that no external client consumes them, but it is insufficient to claim enforcement. |
+| `client-security` | PREF / RELEASE-BLOCKED enforcement | Same as `security`; file/command/network/sensitive-data controls require a verified runtime consumer and integration test before being called active. |
+| `company-info` | PREF | Settings organization profile/display data, not enforcement. Seeded acme identity defaults removed from both PC blueprint and `sdkwork-settings`; blank values show `Not configured`. Existing saved values are not erased. |
 | `appearance` | DEVICE | device-local theme/locale preference; no business data by design |
-| `proxy` | LIVE | Settings preferences (secrets stay in deployment key management) |
-| `network` | LIVE | Settings preferences |
-| `metering` | LIVE | Settings preferences |
-| `open-platform` | LIVE | `OpenPlatformPage` over IAM OAuth clients, API keys, installations |
+| `proxy` | PREF / RELEASE-BLOCKED enforcement | Settings preferences; proxy password remains write-only/secret-field compatible. Host/port/protocol execution and secret loading require consumer evidence. |
+| `network` | PREF / RELEASE-BLOCKED enforcement | Settings preferences. `allowedNetworks` is converted between editable comma/newline text and the backend string array, with CIDR and size validation. Example networks and `blockUnknownIp=true` defaults removed. Actual IP/private-endpoint enforcement is not verified. |
+| `metering` | PREF / RELEASE-BLOCKED quota | Settings preferences with numeric/percentage validation; no budget/quota execution consumer was found. Saving a budget does not enforce a limit. |
+| `open-platform` | LIVE | `OpenPlatformPage` over IAM OAuth clients, API keys, installations; current page includes create/update/delete OAuth client and create/rotate/revoke API-key actions with dialogs, not merely the historical read/create conclusion. |
 | `orders` | LIVE | `OrdersPage` over tenant-wide IAM publisher enterprise orders (optional application/status filters) with events, cancel (optional reason), terminate |
 | `workspace` | LIVE | `AdminWorkspacePage` over Settings App user preferences; authorization-projected favorites/recent pages and shell-wide density |
+| `commerce` | LIVE + review slice | `CommercePage` over Order admin orders/events and Payment attempts/refunds; the 2026-12-10 regression adds a separate Order refund-request approval/reject/retry workflow. Payment refund records and Order entitlement/account-value review requests are distinct and must not share a status label. |
 
 ### 8.1 Non-PC surfaces
 
@@ -200,5 +203,9 @@ integration-unavailable state.
 
 | Module | Gap | Console impact |
 | --- | --- | --- |
-| `sdkwork-agents` (deployment) | The backend-admin expert operations are published by the module (OpenAPI + handlers + generated SDK) and the static FE/BE contract gate is green, but the deployed cloud gateway route manifest at `api.sdkwork.com` does not register `/backend/v3/api/ai/experts*`: `GET /backend/v3/api/ai/agents` answers `401` while the expert paths answer `404` `route-not-in-manifest`. The same staleness affects the settings backend preferences route. | Until the gateway is rebuilt from the current agents assembly, `experts` renders the actionable `CATALOG_UNAVAILABLE` state instead of fabricated data. Remediation and probes: `docs/runbooks/experts-backend-alignment.md`. |
-| — | No other known owning-module capability gaps remain in this matrix. Human-decision residuals (brand media/launch, exclusive multi-department attribution, live end-to-end execution, p95 cost) are tracked in the delivery review §5. | — |
+| `sdkwork-agents` (deployment) | The backend-admin expert operations are published by the module (OpenAPI + handlers + generated SDK) and the static FE/BE contract gate is green, but the deployed cloud gateway route manifest at `api.sdkwork.com` does not register `/backend/v3/api/ai/experts*`: `GET /backend/v3/api/ai/agents` answers `401` while the expert paths answer `404` `route-not-in-manifest`. The same staleness affects the settings backend preferences route. | Until the gateway is rebuilt from the current agents assembly, `experts` renders the actionable `CATALOG_UNAVAILABLE` state instead of fabricated data. This is historical evidence, not a 2026-12-10 live probe; deployment must be rechecked before release. Remediation and probes: `docs/runbooks/experts-backend-alignment.md`. |
+| `sdkwork-agents` + IAM (usage attribution/export) | Current Agents usage API supports `user_id`, `department_id`, `application_id` and `group_by`; department grouping still resolves to an `unattributed` bucket because turn records do not carry authoritative department membership. No complete audited usage-export operation was found in the current local authority. Agents `application.rs` / `persistence.rs` had pre-existing uncommitted work during the 2026-12-10 audit, so no overlapping backend edit was made. | Organization analytics remains a bounded client-side roster composition with explicit partial-window/unattributed disclosure. A scalable release requires server-side attribution/filtering and an authorized/audited export contract; the navigation no longer advertises export as available. |
+| IAM (join approval / SSO data sources) | No member join-approval operation was identified in the current IAM authority; SSO/OAuth client administration exists, but that is not the same as enterprise identity-provider/data-source lifecycle. | Do not present these WorkBuddy-standard capabilities as delivered. Product must decide whether they are release scope; if so, extend IAM API/state machine/audit/tests and regenerate the SDK. |
+| Settings + actual IAM/gateway/device owners (policy enforcement) | Enterprise preference persistence exists for 79 keys, but current workspace evidence does not establish consumers for MFA/session/device/watermark/DLP/network/proxy/budget controls. `blockUnknownIp` is not enforcement merely because it is saved. | Each key requires an owning runtime, read/consume path and integration test. Until then UI marks runtime effect unverified and release review must not count these controls as active. |
+| Order / Payment / Membership / Promotion (commercial operations) | Order account-value packages, TokenBank plans and refund review; Membership catalog/team subscriptions; Promotion coupons/codes/campaigns are present in current source/SDK. The enterprise console only began exposing refund review in this round and has not integrated the catalog/promotion operations. Partial-seat subscription refund semantics, lifecycle scheduling and the historical database invariants still require current test evidence. | Catalog/promotion integration and financial/database verification remain release work. Do not infer deployed route availability or payment-provider certification from local SDK presence. |
+| — | The historical statement “No other known owning-module capability gaps remain” is superseded by the 2026-12-10 regression evidence above. Human-decision residuals (brand media/launch, exclusive multi-department attribution, live end-to-end execution, p95 cost) remain in the delivery review. | — |

@@ -198,7 +198,7 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
       item('member-usage', 'Member usage', 'View member Credit and feature usage', 'member', 'Credit'),
       item('organization-usage', 'Organization usage', 'Analyze resource consumption by organization', 'organization', 'department'),
       item('application-usage', 'Application usage', 'View resource usage rankings by application', 'application', 'ranking'),
-      item('usage-details', 'Usage details', 'Query and export individual usage records', 'detail', 'export'),
+      item('usage-details', 'Usage details', 'Query usage records with server-side filters and pagination; full export is not yet available', 'detail'),
     ],
   },
   {

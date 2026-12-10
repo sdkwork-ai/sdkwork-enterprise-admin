@@ -36,7 +36,7 @@ export const shellNavigationEnUs = {
       'member-usage': ['Member usage', 'View member Credit and feature usage', 'member Credit'],
       'organization-usage': ['Organization usage', 'Analyze resource consumption by organization', 'organization department'],
       'application-usage': ['Application usage', 'View resource usage rankings by application', 'application ranking'],
-      'usage-details': ['Usage details', 'Query and export individual usage records', 'detail export'],
+      'usage-details': ['Usage details', 'Query individual usage records with server-side filters and pagination; full export is not yet available', 'detail'],
     } },
     analytics: { label: 'Analytics', items: {
       analytics: ['Productivity dashboard', 'Understand enterprise AI adoption and productivity', 'dashboard trend productivity'],

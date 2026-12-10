@@ -92,3 +92,6 @@ temp/
 .cache/
 .turbo/
 .next/
+
+# Local agent/IDE workspace metadata (never committed)
+.trae/

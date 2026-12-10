@@ -17,7 +17,6 @@
     "dev": "pnpm dev:standalone",
     "dev:standalone": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --deployment-profile standalone --environment development",
     "dev:cloud": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --deployment-profile cloud --environment development",
-    "dev:birdcoder": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --deployment-profile cloud --environment development --profile cloud.oem-dev --oem birdcoder",
     "prod": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --deployment-profile cloud --environment production",
     "dev:browser": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --database postgres --deployment-profile standalone --environment development",
     "dev:browser:cloud": "node scripts/sdkwork-command.mjs dev --architecture pc --runtime-target browser --deployment-profile cloud --environment development",

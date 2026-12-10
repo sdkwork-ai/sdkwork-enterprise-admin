@@ -45,9 +45,9 @@
     "configKeys": ["package.json#sdkwork"]
   },
   "integration": {
-    "authority": "Order owns commercial order facts; Payment owns attempts and refunds; IAM enterprise authorization orders remain separate.",
-    "dependencyPolicy": "Inject generated SDK list/retrieve ports; server pagination only; keep Payment refund status distinct from Order refundStatus; no cross-domain amount aggregation or local business persistence.",
-    "sdkPolicy": "Read-only. No raw HTTP, credentials, mocks, fabricated transactions, or local fallback."
+    "authority": "Order owns commercial order facts and account-value refund requests; Payment owns payment attempts and provider refunds; IAM enterprise authorization orders remain separate.",
+    "dependencyPolicy": "Inject generated SDK order list/retrieve/event ports, Order refund-request list/approve/reject/retry ports, and Payment attempt/refund list ports. Use server pagination and only parameters declared by each generated operation. Keep Payment refund status, Order refundStatus, and Order refund-request lifecycle distinct. Refund-request amount is an account asset quantity and must not be formatted as fiat money. There is no generated refund-request retrieve operation, so the list row is the review source; no detail endpoint may be fabricated. No cross-domain amount aggregation or local business persistence.",
+    "sdkPolicy": "Order refund-request access is least-privilege list plus explicit approve/reject/retry writes guarded by ACCOUNT_VALUE_REVIEW on the owning service. The console exposes approve/reject only for requested and reject/retry for provider_refund_failed; provider_refund_processing, account_reversal_held, unknown and terminal states are read-only because this surface has no detail operation to prove an in-flight PSP/ledger call or entitlement compensation completed. Coupon/membership compensation failure stages are audit event metadata, not request statuses, and are not fabricated as status filters. Every review sends the required Idempotency-Key and reuses it across explicit retries of the same dialog intent. Rejection requires a visible reasonCode or reviewComment. No raw HTTP, credentials, mocks, fabricated transactions, or local fallback."
   },
   "verification": { "commands": ["pnpm --filter @sdkwork/enterprise-admin-pc-admin-commerce typecheck", "pnpm --filter @sdkwork/enterprise-admin-pc-admin-commerce test"] },
   "metadata": { "standardVersion": "2026-11-30" }

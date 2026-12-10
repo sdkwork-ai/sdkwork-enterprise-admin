@@ -139,6 +139,7 @@ export function createEnterpriseAdminConsoleComposition({
     ? null
     : createEnterpriseAdminCommerceService({
         orders: orderBackendClient.orders.admin,
+        orderRefundRequests: orderBackendClient.backend.refundRequests,
         attempts: paymentBackendClient.payments.attempts,
         refunds: paymentBackendClient.payments.refunds,
       });

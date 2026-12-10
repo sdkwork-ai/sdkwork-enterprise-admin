@@ -81,6 +81,12 @@ export interface ConsoleField {
   readonly required?: boolean;
   readonly options?: readonly { readonly value: string; readonly label: string }[];
   readonly defaultValue: ConsoleSettingValue;
+  /**
+   * Evidence for what saving changes. `verified` requires a runtime consumer
+   * and integration coverage; `profile` is display/reference data. Absent
+   * means no enforcement consumer has been verified in this delivery.
+   */
+  readonly runtimeEffect?: 'verified' | 'unverified' | 'profile';
 }
 
 export interface ConsoleSettingsSection {

@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderDetail, OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
 import { CommercePage } from '../src/components/CommercePage.tsx';
-import type { CommercePage as CommercePageData, EnterpriseAdminCommerceService } from '../src/services/commerceService.ts';
+import type { CommercePage as CommercePageData, EnterpriseAdminCommerceService, OrderRefundRequest } from '../src/services/commerceService.ts';
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001');
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const summary: OrderSummary = {
   orderId: 'order-1', orderSn: 'SO-1', status: 'paid', statusName: 'Paid', subject: 'Points',
@@ -17,15 +23,29 @@ const detail: OrderDetail = {
 const event: OrderEvent = {
   id: 'event-1', eventType: 'paid', toStatus: 'paid', actorType: 'system', createdAt: '2026-11-30T00:00:00Z',
 };
+const refundRequest: OrderRefundRequest = {
+  accountValueRequestId: 'request-1', requestNo: 'RR-1', originalOrderId: 'order-1', ownerUserId: 'user-1',
+  targetAsset: 'POINT', amount: '1200', currencyCode: 'POINT', status: 'requested',
+  providerReferenceId: 'provider-refund-1', createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z',
+};
 
 function service(orderDetail: OrderDetail = detail): EnterpriseAdminCommerceService {
   return {
     listOrders: vi.fn(async (): Promise<CommercePageData<OrderSummary>> => ({ items: [summary], total: 1, page: 1, pageSize: 20 })),
     retrieveOrder: vi.fn(async (): Promise<OrderDetail> => orderDetail),
     listOrderEvents: vi.fn(async (): Promise<CommercePageData<OrderEvent>> => ({ items: [event], total: 1, page: 1, pageSize: 50 })),
+    listOrderRefundRequests: vi.fn(async () => ({ items: [refundRequest], total: 1, page: 1, pageSize: 20 })),
+    reviewOrderRefundRequest: vi.fn(async () => undefined),
     listPaymentAttempts: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
     listRefunds: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 })),
   };
+}
+
+async function openRefundRequests(port: EnterpriseAdminCommerceService): Promise<void> {
+  render(<CommercePage service={port} locale="en-US" />);
+  await screen.findByText('SO-1');
+  fireEvent.click(screen.getByRole('tab', { name: 'Refund requests' }));
+  expect(await screen.findByText('RR-1')).toBeTruthy();
 }
 
 describe('CommercePage', () => {
@@ -110,5 +130,108 @@ describe('CommercePage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Refunds' }));
     await screen.findByText('No records');
     expect(port.listRefunds).toHaveBeenCalled();
+  });
+
+  it('shows refund request asset quantities, provider references and raw unknown states without fiat formatting', async () => {
+    const port = service();
+    port.listOrderRefundRequests = vi.fn(async () => ({
+      items: [
+        refundRequest,
+        { ...refundRequest, accountValueRequestId: 'request-2', requestNo: 'RR-2', status: 'future_state', amount: '9007199254740993' },
+      ], total: 2, page: 1, pageSize: 20,
+    }));
+    await openRefundRequests(port);
+    expect(screen.getByText('1200 POINT')).toBeTruthy();
+    expect(screen.getByText('9007199254740993 POINT')).toBeTruthy();
+    expect(screen.queryByText(/POINT 12\.00/u)).toBeNull();
+    expect(screen.getAllByText('provider-refund-1')).toHaveLength(2);
+    expect(screen.getByText('future_state')).toBeTruthy();
+    const unknownRow = screen.getByText('RR-2').closest('tr');
+    expect(unknownRow).not.toBeNull();
+    expect(within(unknownRow as HTMLTableRowElement).queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(within(unknownRow as HTMLTableRowElement).getByText('Read-only in this state')).toBeTruthy();
+  });
+
+  it('approves after explicit confirmation, blocks duplicate submission and refreshes', async () => {
+    const port = service();
+    let resolveReview: (() => void) | undefined;
+    port.reviewOrderRefundRequest = vi.fn(() => new Promise<void>((resolve) => { resolveReview = resolve; }));
+    await openRefundRequests(port);
+    const row = screen.getByText('RR-1').closest('tr') as HTMLTableRowElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Approve' }));
+    const dialog = screen.getByRole('dialog', { name: 'Confirm refund approval' });
+    expect(within(dialog).getByText('1200 POINT')).toBeTruthy();
+    const confirm = within(dialog).getByRole('button', { name: 'Approve' });
+    fireEvent.click(confirm);
+    expect(await screen.findByRole('status')).toBeTruthy();
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(confirm);
+    expect(port.reviewOrderRefundRequest).toHaveBeenCalledTimes(1);
+    await act(async () => { resolveReview?.(); await Promise.resolve(); });
+    expect(await screen.findByText('The refund action was submitted and the list was refreshed.')).toBeTruthy();
+    expect(port.reviewOrderRefundRequest).toHaveBeenCalledWith('request-1', 'approve', { idempotencyKey: '00000000-0000-4000-8000-000000000001' });
+    expect(port.listOrderRefundRequests).toHaveBeenCalledTimes(2);
+  });
+
+  it('validates rejection evidence then rejects with a trimmed comment', async () => {
+    const port = service();
+    await openRefundRequests(port);
+    const row = screen.getByText('RR-1').closest('tr') as HTMLTableRowElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Reject' }));
+    const dialog = screen.getByRole('dialog', { name: 'Reject refund request' });
+    const confirm = within(dialog).getByRole('button', { name: 'Reject' });
+    fireEvent.click(confirm);
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(port.reviewOrderRefundRequest).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByPlaceholderText('Enter an auditable review comment; required for rejection'), { target: { value: '  duplicate request  ' } });
+    fireEvent.click(confirm);
+    expect(await screen.findByText('The refund action was submitted and the list was refreshed.')).toBeTruthy();
+    expect(port.reviewOrderRefundRequest).toHaveBeenCalledWith('request-1', 'reject', { reviewComment: 'duplicate request', idempotencyKey: '00000000-0000-4000-8000-000000000001' });
+  });
+
+  it('retries a failed provider request and reuses the idempotency key after an action error', async () => {
+    const port = service();
+    let attempts = 0;
+    port.listOrderRefundRequests = vi.fn(async () => ({ items: [{ ...refundRequest, status: 'provider_refund_failed' }], total: 1, page: 1, pageSize: 20 }));
+    port.reviewOrderRefundRequest = vi.fn(async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('network');
+    });
+    await openRefundRequests(port);
+    const row = screen.getByText('RR-1').closest('tr') as HTMLTableRowElement;
+    expect(within(row).queryByRole('button', { name: 'Approve' })).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: 'Retry refund' }));
+    let dialog = screen.getByRole('dialog', { name: 'Confirm refund retry' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry refund' }));
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    const retry = within(dialog).getByRole('button', { name: 'Retry refund' });
+    fireEvent.click(retry);
+    expect(await screen.findByText('The refund action was submitted and the list was refreshed.')).toBeTruthy();
+    expect(port.reviewOrderRefundRequest).toHaveBeenNthCalledWith(1, 'request-1', 'retry', { idempotencyKey: '00000000-0000-4000-8000-000000000001' });
+    expect(port.reviewOrderRefundRequest).toHaveBeenNthCalledWith(2, 'request-1', 'retry', { idempotencyKey: '00000000-0000-4000-8000-000000000001' });
+  });
+
+  it('covers empty/error/retry and server pagination for refund requests', async () => {
+    const port = service();
+    let reject = true;
+    port.listOrderRefundRequests = vi.fn(async (_query: { page: number }) => {
+      if (reject) throw new Error('offline');
+      return { items: [], total: 41, page: _query.page, pageSize: 20 };
+    });
+    const view = render(<CommercePage service={port} locale="en-US" />);
+    await screen.findByText('SO-1');
+    fireEvent.click(screen.getByRole('tab', { name: 'Refund requests' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    reject = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No records')).toBeTruthy();
+    expect(screen.getByText('Page 1 of 3')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Page 2 of 3')).toBeTruthy();
+    expect(port.listOrderRefundRequests).toHaveBeenLastCalledWith({ page: 2, pageSize: 20 });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'provider_refund_failed' } });
+    await screen.findByText('Page 1 of 3');
+    expect(port.listOrderRefundRequests).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, status: 'provider_refund_failed' });
+    view.unmount();
   });
 });
