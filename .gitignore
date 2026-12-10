@@ -67,6 +67,7 @@ DerivedData/
 Thumbs.db
 .vscode/
 .idea/
+.workbuddy/
 *.log
 
 # Scaffold-managed local state
