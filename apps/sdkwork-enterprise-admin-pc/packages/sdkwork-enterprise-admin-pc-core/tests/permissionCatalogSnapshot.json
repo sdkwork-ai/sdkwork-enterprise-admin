@@ -1,0 +1,31 @@
+{
+  "reviewedAt": "2026-12-11",
+  "authority": "Federated IAM permission catalog (sdkwork-iam iam/modules/*/iam.module.manifest.json) and owning-module backend contracts where federation is pending. Codes are exact permission strings; `iam:self` is the bootstrap session scope and is intentionally absent.",
+  "permissions": [
+    { "code": "agent.business.list", "source": "federated:iam/modules/agents" },
+    { "code": "agent.business.session.list", "source": "federated:iam/modules/agents" },
+    { "code": "agent.business.task.list", "source": "federated:iam/modules/agents" },
+    { "code": "ai.agents.read", "source": "federated:iam/modules/ai" },
+    { "code": "appstore.listings.admin.read", "source": "federated:iam/modules/appstore" },
+    { "code": "commerce.accountValue.read", "source": "federated:iam/modules/commerce" },
+    { "code": "commerce.marketing.read", "source": "federated:iam/modules/commerce" },
+    { "code": "commerce.memberships.read", "source": "federated:iam/modules/commerce" },
+    { "code": "commerce.orders.read", "source": "federated:iam/modules/commerce" },
+    { "code": "commerce.payments.attempts.read", "source": "federated:iam/modules/payment" },
+    { "code": "enterprise.settings.read", "source": "federated:sdkwork-settings/specs/iam.module.manifest.json" },
+    { "code": "iam.api_keys.read", "source": "federated:iam/modules/iam-kernel" },
+    { "code": "iam.audit_events.read", "source": "federated:iam/modules/iam-kernel" },
+    { "code": "iam.enterprise_orders.read", "source": "federated:iam/modules/iam-kernel" },
+    { "code": "iam.oauth.read", "source": "federated:iam/modules/iam-kernel" },
+    { "code": "iam.organizations.read", "source": "federated:iam/modules/iam-kernel" },
+    { "code": "iam.roles.read", "source": "federated:iam/modules/iam-kernel" },
+    { "code": "intelligence.models.read", "source": "federated:iam/modules/intelligence-catalog" },
+    { "code": "knowledge.platform.manage", "source": "federated:iam/modules/knowledge" },
+    { "code": "log.tenant.read", "source": "owning-contract:sdkwork-log routes.manifest.json (pending IAM federation)" },
+    { "code": "mcp.admin.marketplace.read", "source": "federated:iam/modules/mcp" },
+    { "code": "memory.backend.records.read", "source": "federated:iam/modules/memory" },
+    { "code": "memory.backend.spaces.read", "source": "federated:iam/modules/memory" },
+    { "code": "prompts.admin.templates.read", "source": "owning-contract:sdkwork-prompts backend openapi x-sdkwork-permission (pending IAM federation)" },
+    { "code": "skills.marketplace.read", "source": "federated:iam/modules/skills" }
+  ]
+}

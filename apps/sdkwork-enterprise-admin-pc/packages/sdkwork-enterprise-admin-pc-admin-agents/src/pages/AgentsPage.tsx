@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID,
+  ENTERPRISE_LOCAL_AGENT_ENGINES,
   EnterpriseAdminAgentsServiceError,
   type EnterpriseAdminAgentsService,
   type EnterpriseAdminMediaTool,
@@ -8,9 +10,11 @@ import {
   type EnterpriseAgentCategory,
   type EnterpriseAgentKind,
   type EnterpriseAgentListQuery,
+  type EnterpriseAgentLocalPackage,
   type EnterpriseAgentPage,
   type EnterpriseAgentStatus,
 } from '../services/enterpriseAdminAgentsService.ts';
+import { AgentPackageUpload } from './AgentPackageUpload.tsx';
 import { messagesFor, type AgentsLocale, type AgentsMessages } from '../i18n/manifest.ts';
 import '../styles.css';
 
@@ -25,7 +29,7 @@ export interface AgentsPageProps {
 }
 
 type ArchiveAction = 'archive' | 'restore';
-type AgentsNotice = 'enabledSuccess' | 'disabledSuccess' | 'archivedSuccess' | 'restoredSuccess';
+type AgentsNotice = 'enabledSuccess' | 'disabledSuccess' | 'archivedSuccess' | 'restoredSuccess' | 'createdDraftSuccess';
 export type AgentsMessageIssue = { readonly key: keyof AgentsMessages } | { readonly reason: unknown };
 export type AgentsView = 'agents' | 'mediaTools';
 const AGENTS_VIEWS: readonly AgentsView[] = ['agents', 'mediaTools'];
@@ -115,6 +119,10 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [categoryCode, setCategoryCode] = useState('');
+  const [statusFilter, setStatusFilter] = useState<EnterpriseAgentStatus | ''>('');
+  const [bulkPending, setBulkPending] = useState<'active' | 'disabled' | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [result, setResult] = useState<EnterpriseAgentPage | null>(null);
@@ -184,6 +192,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
       signal: controller.signal,
       ...(debouncedKeyword ? { keyword: debouncedKeyword } : {}),
       ...(categoryCode ? { categoryCode } : {}),
+      ...(statusFilter ? { status: statusFilter } : {}),
     };
     void service.list(query).then((next) => {
       if (request !== requestRevision.current || controller.signal.aborted) return;
@@ -198,7 +207,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
     return () => {
       controller.abort();
     };
-  }, [categoryCode, debouncedKeyword, page, pageSize, revision, service]);
+  }, [categoryCode, debouncedKeyword, page, pageSize, revision, service, statusFilter]);
 
   useEffect(() => {
     if (view !== 'mediaTools') return;
@@ -254,6 +263,32 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
       setPendingAction(null);
     } finally {
       setActionBusy(false);
+    }
+  };
+
+  const runBulkStatus = async (): Promise<void> => {
+    if (bulkPending === null || bulkBusy) return;
+    const targetStatus = bulkPending;
+    setBulkBusy(true);
+    setError(null);
+    setNotice(null);
+    setBulkNotice('');
+    try {
+      const outcome = await service.bulkSetStatus({
+        targetStatus,
+        ...(categoryCode ? { categoryCode } : {}),
+      });
+      setBulkNotice(formatMessage(targetStatus === 'active' ? messages.bulkDoneEnable : messages.bulkDoneDisable, {
+        succeeded: formatNumber(outcome.succeeded),
+        failed: formatNumber(outcome.failed),
+      }));
+      setBulkPending(null);
+      refresh();
+    } catch (reason) {
+      setError({ reason });
+      setBulkPending(null);
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -316,10 +351,15 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
     <div className="ea-page-stack ea-agents-page">
       <section className="ea-page-intro ea-page-intro-row">
         <div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.title}</h2><p>{messages.description}</p></div>
-        <div className="ea-page-actions"><button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button></div>
+        <div className="ea-page-actions">
+          <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('active')}>{messages.bulkEnableAll}</button>
+          <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('disabled')}>{messages.bulkDisableAll}</button>
+          <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button>
+        </div>
       </section>
       {errorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{errorMessage}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
       {noticeMessage ? <div className="ea-message is-success" role="status">{noticeMessage}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
+      {bulkNotice ? <div className="ea-message is-success" role="status">{bulkNotice}<button className="ea-text-button" type="button" onClick={() => setBulkNotice('')}>{messages.close}</button></div> : null}
       <div className="ea-tabs" role="tablist" aria-label={messages.views}>
         {AGENTS_VIEWS.map((id, index) => <button ref={(node) => { viewTabRefs.current[index] = node; }} key={id} id={`ea-agents-tab-${id}`} className={`ea-tab${view === id ? ' is-active' : ''}`} type="button" role="tab" tabIndex={view === id ? 0 : -1} aria-selected={view === id} aria-controls={`ea-agents-panel-${id}`} onClick={() => changeView(id, index)} onKeyDown={(event) => handleViewKey(event, index)}>{id === 'agents' ? messages.agentsTab : messages.mediaToolsTab}</button>)}
       </div>
@@ -331,19 +371,22 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
           <div className="ea-table-toolbar ea-agents-toolbar">
             <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}</label>
             <label className="ea-select-field"><span>{messages.category}</span><select value={categoryCode} onChange={(event) => { setCategoryCode(event.target.value); setPage(1); }}><option value="">{messages.allCategories}</option>{activeCategories.map((category) => <option key={category.id} value={category.code}>{category.parentId === null ? category.name : `— ${category.name}`}</option>)}</select></label>
+            <label className="ea-select-field"><span>{messages.status}</span><select value={statusFilter} onChange={(event) => { const value = event.target.value; setStatusFilter(value === 'draft' || value === 'active' || value === 'disabled' || value === 'archived' || value === 'deleted' ? value : ''); setPage(1); }}><option value="">{messages.allStatuses}</option>{(['draft', 'active', 'disabled', 'archived'] as const).map((status) => <option key={status} value={status}>{statusLabel(status, messages)}</option>)}</select></label>
             <span className="ea-toolbar-spacer" />
             {categoriesErrorMessage ? <button className="ea-button" type="button" onClick={() => setCategoryRevision((value) => value + 1)}>{messages.retry}</button> : null}
             <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
           </div>
           <div className="ea-table-scroll">
             <table className="ea-table ea-agents-table">
-              <thead><tr><th>{messages.name}</th><th>{messages.kind}</th><th>{messages.category}</th><th>{messages.status}</th><th>{messages.updatedAt}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
+              <thead><tr><th>{messages.name}</th><th>{messages.code}</th><th>{messages.kind}</th><th>{messages.category}</th><th>{messages.visibility}</th><th>{messages.status}</th><th>{messages.updatedAt}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={6}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={6}><TableState title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
+                {loading ? <tr><td colSpan={8}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={8}><TableState title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
                   <tr key={agent.agentId}>
-                    <td><button className="ea-agents-name-button" type="button" onClick={() => onOpenEditor(agent.agentId)}><strong>{agent.name}</strong><small>{agent.agentId}</small></button></td>
+                    <td><div className="ea-agents-name-cell"><AgentThumbnail agent={agent} {...(uploadPort === undefined ? {} : { uploadPort })} /><button className="ea-agents-name-button" type="button" onClick={() => onOpenEditor(agent.agentId)}><strong>{agent.name}</strong><small>{agent.agentId}{agent.config.screenshots.length > 0 ? ` · ${formatMessage(messages.screenshotsCount, { count: agent.config.screenshots.length })}` : ''}</small></button></div></td>
+                    <td><code className="ea-agents-code">{agent.code}</code></td>
                     <td>{kindLabel(agent.kind, messages)}</td>
                     <td>{categoryName(agent.config.categoryCode)}</td>
+                    <td>{messages[agent.visibility]}</td>
                     <td><span className={`ea-status-badge is-${agent.status === 'active' ? 'active' : 'inactive'}`}><i />{statusLabel(agent.status, messages)}</span><small className="ea-agents-version">{messages.version} {agent.version}</small></td>
                     <td><time dateTime={agent.updatedAt}>{formatDate(agent.updatedAt, messages.locale)}</time></td>
                     <td className="ea-action-cell"><div className="ea-agents-row-actions">
@@ -354,7 +397,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
                       </> : null}
                     </div></td>
                   </tr>
-                )) : <tr><td colSpan={6}><TableState title={debouncedKeyword || categoryCode ? messages.noResults : messages.empty} {...(debouncedKeyword || categoryCode ? {} : { description: messages.emptyHint })} action={<button className="ea-button" type="button" onClick={() => { setKeyword(''); setCategoryCode(''); setPage(1); }}>{messages.resetFilters}</button>} /></td></tr>}
+                )) : <tr><td colSpan={8}><TableState title={debouncedKeyword || categoryCode || statusFilter ? messages.noResults : messages.empty} {...(debouncedKeyword || categoryCode || statusFilter ? {} : { description: messages.emptyHint })} action={<button className="ea-button" type="button" onClick={() => { setKeyword(''); setCategoryCode(''); setStatusFilter(''); setPage(1); }}>{messages.resetFilters}</button>} /></td></tr>}
               </tbody>
             </table>
           </div>
@@ -394,8 +437,9 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
           </table>
         </div>
       </section>
-      {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} /> : null}
+      {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} onCompletedAsDraft={() => { setCreateOpen(false); setNotice('createdDraftSuccess'); refresh(); }} /> : null}
       {pendingAction ? <ArchiveDialog agent={pendingAction.agent} action={pendingAction.action} busy={actionBusy} messages={messages} onClose={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void runArchiveAction()} /> : null}
+      {bulkPending !== null ? <BulkStatusDialog targetStatus={bulkPending} scopeLabel={categoryCode ? formatMessage(messages.bulkScopeCategory, { name: categoryName(categoryCode) }) : messages.bulkScopeAll} busy={bulkBusy} messages={messages} onClose={() => { if (!bulkBusy) setBulkPending(null); }} onConfirm={() => void runBulkStatus()} /> : null}
     </div>
   );
 }
@@ -422,7 +466,17 @@ function Pagination({ page, pageSize, total, totalPages, loading, messages, loca
   </div></div>;
 }
 
-function CreateAgentDialog({ service, uploadPort, categories, loading, error, messages, onClose, onCreated }: { readonly service: EnterpriseAdminAgentsService; readonly uploadPort?: DriveUploadPort; readonly categories: readonly EnterpriseAgentCategory[]; readonly loading: boolean; readonly error: string; readonly messages: AgentsMessages; readonly onClose: () => void; readonly onCreated: (agent: EnterpriseAgent) => void }) {
+const ENGINE_DESCRIPTION_KEYS: Readonly<Record<string, keyof AgentsMessages>> = {
+  openclaw: 'engineDescOpenclaw',
+  workbuddy: 'engineDescWorkbuddy',
+  codex: 'engineDescCodex',
+  'claude-code': 'engineDescClaudeCode',
+  'gemini-cli': 'engineDescGeminiCli',
+  opencode: 'engineDescOpencode',
+  hermes: 'engineDescHermes',
+};
+
+function CreateAgentDialog({ service, uploadPort, categories, loading, error, messages, onClose, onCreated, onCompletedAsDraft }: { readonly service: EnterpriseAdminAgentsService; readonly uploadPort?: DriveUploadPort; readonly categories: readonly EnterpriseAgentCategory[]; readonly loading: boolean; readonly error: string; readonly messages: AgentsMessages; readonly onClose: () => void; readonly onCreated: (agent: EnterpriseAgent) => void; readonly onCompletedAsDraft: () => void }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -439,10 +493,25 @@ function CreateAgentDialog({ service, uploadPort, categories, loading, error, me
   const [createdAgent, setCreatedAgent] = useState<EnterpriseAgent | null>(null);
   const [busy, setBusy] = useState<'create' | 'avatar' | null>(null);
   const [formError, setFormError] = useState<AgentsMessageIssue | null>(null);
+  const [step, setStep] = useState<'basics' | 'package'>('basics');
+  const [runtimeEngine, setRuntimeEngine] = useState(ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID);
   const parents = categories.filter((category) => category.parentId === null);
   const children = categories.filter((category) => category.parentId === parentId);
   const parent = parents.find((category) => category.id === parentId);
-  useDialogFocus(true, () => { if (busy === null) onClose(); }, dialogRef, nameRef);
+  const isLocal = kind === 'local-execution';
+  const effectiveCategoryCode = isLocal
+    ? 'local-execution'
+    : childCode || (parent !== undefined && children.length === 0 ? parent.code : '');
+  const categoryReady = isLocal || effectiveCategoryCode.length > 0;
+  const handleClose = (): void => {
+    if (busy !== null) return;
+    if (step === 'package') {
+      onCompletedAsDraft();
+      return;
+    }
+    onClose();
+  };
+  useDialogFocus(true, handleClose, dialogRef, nameRef);
   useEffect(() => () => { if (avatarPreview) URL.revokeObjectURL(avatarPreview); }, [avatarPreview]);
 
   const selectAvatar = (file: File | undefined): void => {
@@ -490,6 +559,10 @@ function CreateAgentDialog({ service, uploadPort, categories, loading, error, me
       nameRef.current?.focus();
       return;
     }
+    if (created === null && !isLocal && effectiveCategoryCode.length === 0) {
+      setFormError({ key: 'categoryRequired' });
+      return;
+    }
     if (created === null && avatarFile !== null && uploadPort === undefined) {
       setFormError({ key: 'avatarUnavailable' });
       return;
@@ -502,7 +575,8 @@ function CreateAgentDialog({ service, uploadPort, categories, loading, error, me
           name: name.trim(),
           description: description.trim(),
           kind,
-          categoryCode: childCode || parent?.code || '',
+          categoryCode: effectiveCategoryCode,
+          ...(isLocal ? { runtimeEngine } : {}),
         });
         setCreatedAgent(created);
       }
@@ -510,7 +584,13 @@ function CreateAgentDialog({ service, uploadPort, categories, loading, error, me
         setBusy('avatar');
         const saved = await persistAvatar(created, avatarFile);
         setCreatedAgent(saved);
-        onCreated(saved);
+        if (isLocal) {
+          setStep('package');
+        } else {
+          onCreated(saved);
+        }
+      } else if (isLocal) {
+        setStep('package');
       } else {
         onCreated(created);
       }
@@ -521,30 +601,88 @@ function CreateAgentDialog({ service, uploadPort, categories, loading, error, me
     }
   };
 
-  return <div className="ea-overlay ea-agents-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && busy === null) onClose(); }}>
+  const resolveDownloadUrl = uploadPort?.resolveDownloadUrl === undefined
+    ? undefined
+    : (uri: string): Promise<string> => uploadPort?.resolveDownloadUrl?.(uri) ?? Promise.reject(new Error('Drive preview resolution is unavailable'));
+
+  return <div className="ea-overlay ea-agents-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) handleClose(); }}>
     <section ref={dialogRef} className="ea-confirm-dialog ea-agents-create-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <header className="ea-agents-dialog-header"><div><h2 id={titleId}>{messages.createTitle}</h2><p>{messages.createDescription}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy !== null} onClick={onClose}>×</button></header>
+      <header className="ea-agents-dialog-header"><div><h2 id={titleId}>{step === 'package' ? messages.packageStepTitle : messages.createTitle}</h2><p>{step === 'package' ? messages.packageStepHint : messages.createDescription}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy !== null} onClick={handleClose}>×</button></header>
       <form onSubmit={(event) => void submit(event)}>
         <div className="ea-agents-dialog-body">
           {formError ? <div className="ea-message is-error" role="alert">{agentIssueMessage(formError, messages)}</div> : null}
+          <ol className="ea-agents-steps" aria-label={messages.createTitle}>
+            <li className={step === 'basics' ? 'is-current' : 'is-done'} aria-current={step === 'basics' ? 'step' : undefined}><span>1</span>{messages.stepBasics}</li>
+            <li className={step === 'package' ? 'is-current' : ''} aria-current={step === 'package' ? 'step' : undefined}><span>2</span>{messages.stepPackage}</li>
+          </ol>
+          {step === 'basics' ? <>
           <div className="ea-agents-avatar-field"><Avatar preview={avatarPreview} name={name} label={messages.avatar} /><div><button className="ea-button" type="button" disabled={busy !== null || uploadPort === undefined} onClick={() => fileRef.current?.click()}>{busy === 'avatar' ? messages.avatarUploading : messages.uploadAvatar}</button><input ref={fileRef} className="ea-agents-visually-hidden" type="file" accept="image/*" tabIndex={-1} onChange={(event) => { selectAvatar(event.target.files?.[0]); event.target.value = ''; }} />{avatarPreview ? <button className="ea-text-button" type="button" disabled={busy !== null} onClick={() => { URL.revokeObjectURL(avatarPreview); setAvatarPreview(''); setAvatarName(''); setAvatarFile(null); setUploadedAvatarUri(''); }}>{messages.removeAvatar}</button> : null}<small>{messages.avatarCreateHint}</small>{uploadPort === undefined ? <small>{messages.avatarUnavailable}</small> : null}{avatarName ? <small>{avatarName}</small> : null}</div></div>
           <label className="ea-form-field"><span>{messages.name} <em>*</em></span><input ref={nameRef} value={name} maxLength={120} required disabled={createdAgent !== null} placeholder={messages.namePlaceholder} onChange={(event) => setName(event.target.value)} /></label>
           <fieldset className="ea-agents-kind-fieldset" disabled={busy !== null || createdAgent !== null}><legend>{messages.kind}</legend><div className="ea-agents-kind-grid">
             <label className={`ea-agents-kind-card${kind === 'conversation' ? ' is-selected' : ''}`}><input type="radio" name="agent-kind" value="conversation" checked={kind === 'conversation'} onChange={() => setKind('conversation')} /><strong>{messages.conversation}</strong><small>{messages.promptHint}</small></label>
             <label className={`ea-agents-kind-card${kind === 'local-execution' ? ' is-selected' : ''}`}><input type="radio" name="agent-kind" value="local-execution" checked={kind === 'local-execution'} onChange={() => setKind('local-execution')} /><strong>{messages.localExecution}</strong><small>{messages.packageHint}</small></label>
           </div></fieldset>
-          <div className="ea-agents-form-grid">
-            <label className="ea-form-field"><span>{messages.parentCategory}</span><select value={parentId} disabled={createdAgent !== null || loading || parents.length === 0} onChange={(event) => { setParentId(event.target.value); setChildCode(''); }}><option value="">{loading ? messages.loading : parents.length === 0 ? messages.uncategorized : messages.selectParent}</option>{parents.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-            <label className="ea-form-field"><span>{messages.childCategory}</span><select value={childCode} disabled={createdAgent !== null || parentId.length === 0} onChange={(event) => setChildCode(event.target.value)}><option value="">{messages.selectChild}</option>{children.map((category) => <option key={category.id} value={category.code}>{category.name}</option>)}</select></label>
-          </div>
-          {categories.length === 0 && !loading && !error ? <small className="ea-agents-field-hint">{messages.noCategories}</small> : null}
-          {error ? <small className="ea-agents-field-error">{error}</small> : null}
+          {isLocal ? <>
+            <label className="ea-form-field"><span>{messages.engineLabel}</span><select value={runtimeEngine} disabled={createdAgent !== null} onChange={(event) => setRuntimeEngine(event.target.value)}>{ENTERPRISE_LOCAL_AGENT_ENGINES.map((engine) => { const key = ENGINE_DESCRIPTION_KEYS[engine.id]; return <option key={engine.id} value={engine.id}>{engine.label}{key === undefined ? '' : ` — ${messages[key]}`}</option>; })}</select></label>
+            <small className="ea-agents-field-hint">{messages.engineHint}</small>
+            <small className="ea-agents-field-hint">{messages.localCategoryHint}</small>
+          </> : <>
+            <div className="ea-agents-form-grid">
+              <label className="ea-form-field"><span>{messages.parentCategory} <em>*</em></span><select value={parentId} disabled={createdAgent !== null || loading || parents.length === 0} onChange={(event) => { setParentId(event.target.value); setChildCode(''); }}><option value="">{loading ? messages.loading : parents.length === 0 ? messages.uncategorized : messages.selectParent}</option>{parents.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+              <label className="ea-form-field"><span>{messages.childCategory}</span><select value={childCode} disabled={createdAgent !== null || parentId.length === 0} onChange={(event) => setChildCode(event.target.value)}><option value="">{messages.selectChild}</option>{children.map((category) => <option key={category.id} value={category.code}>{category.name}</option>)}</select></label>
+            </div>
+            <small className="ea-agents-field-hint">{messages.categoryHint}</small>
+            {categories.length === 0 && !loading && !error ? <small className="ea-agents-field-hint">{messages.noCategories}</small> : null}
+            {error ? <small className="ea-agents-field-error">{error}</small> : null}
+          </>}
           <label className="ea-form-field"><span>{messages.agentDescription}</span><textarea value={description} maxLength={2000} rows={3} disabled={createdAgent !== null} placeholder={messages.descriptionPlaceholder} onChange={(event) => setDescription(event.target.value)} /></label>
+          </> : <>
+          <h3 className="ea-agents-package-title">{messages.packageStepTitle}</h3>
+          <p className="ea-agents-package-intro">{messages.packageDraftHint}</p>
+          <AgentPackageUpload
+            messages={messages}
+            currentPackage={createdAgent?.localPackage ?? null}
+            {...(resolveDownloadUrl === undefined ? {} : { resolveDownloadUrl })}
+            submitLabel={messages.packageUploadFinish}
+            onUploadFile={async (file, onProgress) => service.uploadLocalPackage(createdAgent?.agentId ?? '', file, undefined, onProgress)}
+            onRegister={async (uploaded: EnterpriseAgentLocalPackage) => {
+              if (createdAgent === null) throw new Error('Created agent is required');
+              await service.update(createdAgent.agentId, { config: createdAgent.config, expectedVersion: createdAgent.version, localPackage: uploaded });
+            }}
+            onUploaded={() => onCompletedAsDraft()}
+          />
+          </>}
         </div>
-        <footer className="ea-drawer-footer"><button className="ea-button" type="button" disabled={busy !== null} onClick={onClose}>{messages.cancel}</button>{createdAgent !== null ? <button className="ea-button" type="button" disabled={busy !== null} onClick={() => onCreated(createdAgent)}>{messages.next}</button> : null}<button className="ea-button is-primary" type="submit" disabled={busy !== null || (createdAgent === null && name.trim().length === 0)}>{busy === 'avatar' ? messages.avatarUploading : busy === 'create' ? messages.creating : createdAgent !== null ? messages.retry : messages.next}</button></footer>
+        {step === 'package' ? <footer className="ea-drawer-footer"><span className="ea-toolbar-spacer" /><button className="ea-button" type="button" onClick={onCompletedAsDraft}>{messages.packageLater}</button></footer> : <footer className="ea-drawer-footer"><button className="ea-button" type="button" disabled={busy !== null} onClick={handleClose}>{messages.cancel}</button>{createdAgent !== null && !isLocal ? <button className="ea-button" type="button" disabled={busy !== null} onClick={() => onCreated(createdAgent)}>{messages.next}</button> : null}<button className="ea-button is-primary" type="submit" disabled={busy !== null || (createdAgent === null && (name.trim().length === 0 || !categoryReady))}>{busy === 'avatar' ? messages.avatarUploading : busy === 'create' ? messages.creating : createdAgent !== null ? messages.retry : messages.next}</button></footer>}
       </form>
     </section>
   </div>;
+}
+
+function BulkStatusDialog({ targetStatus, scopeLabel, busy, messages, onClose, onConfirm }: { readonly targetStatus: 'active' | 'disabled'; readonly scopeLabel: string; readonly busy: boolean; readonly messages: AgentsMessages; readonly onClose: () => void; readonly onConfirm: () => void }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, () => { if (!busy) onClose(); }, dialogRef, cancelRef);
+  return <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}><section ref={dialogRef} className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}><h2 id={titleId}>{messages.bulkConfirmTitle}</h2><p><strong>{scopeLabel}</strong></p><p>{targetStatus === 'active' ? messages.bulkEnableHint : messages.bulkDisableHint}</p><div className="ea-drawer-footer"><button ref={cancelRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="button" disabled={busy} onClick={onConfirm}>{busy ? messages.loading : targetStatus === 'active' ? messages.bulkEnableAll : messages.bulkDisableAll}</button></div></section></div>;
+}
+
+function AgentThumbnail({ agent, uploadPort }: { readonly agent: EnterpriseAgent; readonly uploadPort?: DriveUploadPort }) {
+  const uri = agent.config.coverImage || agent.config.screenshots[0] || agent.config.avatar;
+  const [resolved, setResolved] = useState('');
+  useEffect(() => {
+    setResolved('');
+    if (!uri.startsWith('drive://') || uploadPort?.resolveDownloadUrl === undefined) return;
+    let cancelled = false;
+    void uploadPort.resolveDownloadUrl(uri).then((url) => {
+      if (!cancelled) setResolved(url);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [uploadPort, uri]);
+  const src = /^https?:\/\//u.test(uri) ? uri : resolved;
+  return <span className="ea-agents-thumbnail">{src ? <img src={src} alt="" /> : <span>{agent.name.trim().slice(0, 1).toUpperCase() || '?'}</span>}</span>;
 }
 
 function ArchiveDialog({ agent, action, busy, messages, onClose, onConfirm }: { readonly agent: EnterpriseAgent; readonly action: ArchiveAction; readonly busy: boolean; readonly messages: AgentsMessages; readonly onClose: () => void; readonly onConfirm: () => void }) {

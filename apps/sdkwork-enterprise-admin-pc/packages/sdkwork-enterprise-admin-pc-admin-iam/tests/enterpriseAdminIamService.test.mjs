@@ -128,6 +128,22 @@ function createApis(overrides = {}) {
       async delete(roleId) {
         calls.push(['roles.delete', roleId]);
       },
+      menuPolicy: {
+        async retrieve(roleId) {
+          calls.push(['roles.menuPolicy.retrieve', roleId]);
+          return {
+            roleId,
+            entries: [
+              { targetKind: 'default', targetId: '*', visibility: 'locked' },
+              { targetKind: 'page', targetId: 'roles', visibility: 'hidden' },
+            ],
+          };
+        },
+        async update(roleId, body) {
+          calls.push(['roles.menuPolicy.update', roleId, body]);
+          return { roleId, entries: body.entries };
+        },
+      },
       permissions: {
         async list(roleId, params) {
           calls.push(['roles.permissions.list', roleId, params]);
@@ -407,6 +423,32 @@ test('retrieves roles and paginates the permission catalog and role permissions 
   assert.deepEqual(calls[3], ['roles.permissions.list', 'iamr-1', { page: 4, pageSize: 8, q: 'read' }]);
   assert.deepEqual(calls[5], ['roles.permissions.create', 'iamr-1', { permissionId: 'iamp-1' }]);
   assert.deepEqual(calls[7], ['roles.permissions.delete', 'iamr-1', 'iamp-1']);
+});
+
+test('retrieves and replaces role menu policies through IAM with parsed entries', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const policy = await service.retrieveRoleMenuPolicy('iamr-1');
+  assert.deepEqual(policy, {
+    roleId: 'iamr-1',
+    entries: [
+      { targetKind: 'default', targetId: '*', visibility: 'locked' },
+      { targetKind: 'page', targetId: 'roles', visibility: 'hidden' },
+    ],
+  });
+  const replaced = await service.replaceRoleMenuPolicy('iamr-1', [
+    { targetKind: 'group', targetId: 'settings', visibility: 'hidden' },
+  ]);
+  assert.deepEqual(replaced.entries, [{ targetKind: 'group', targetId: 'settings', visibility: 'hidden' }]);
+  assert.deepEqual(calls.map(([name]) => name), ['roles.menuPolicy.retrieve', 'roles.retrieve', 'roles.menuPolicy.update']);
+  assert.deepEqual(calls[2], ['roles.menuPolicy.update', 'iamr-1', {
+    entries: [{ targetKind: 'group', targetId: 'settings', visibility: 'hidden' }],
+  }]);
+  // Standard preset roles reject replacement before dispatch.
+  await assert.rejects(
+    service.replaceRoleMenuPolicy(standardRole.id, []),
+    /Menu policies of system preset roles cannot be modified/,
+  );
 });
 
 test('loads role members by backend role filter with server pagination and performs CRUD', async () => {

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ConsolePageId } from '@sdkwork/enterprise-admin-pc-core';
+import type { ConsoleMenuVisibilityController, ConsoleMenuVisibilityPolicy, ConsolePageId } from '@sdkwork/enterprise-admin-pc-core';
 import { AdminWorkspacePage } from '../src/pages/AdminWorkspacePage.tsx';
-import { useWorkspacePreferences } from '../src/hooks/useWorkspacePreferences.ts';
+import { useWorkspacePreferences, type WorkspacePreferenceController } from '../src/hooks/useWorkspacePreferences.ts';
 import { personalizationEnUs } from '../src/i18n/en-US/enterprise/personalization/page.ts';
 import { EnterpriseAdminPersonalizationError, defaultWorkspacePreferences, type EnterpriseAdminPersonalizationService, type WorkspacePreferences } from '../src/services/enterpriseAdminPersonalizationService.ts';
 
@@ -128,6 +129,62 @@ describe('AdminWorkspacePage', () => {
     fireEvent.click(screen.getByRole('button', { name: messages.remove.replace('{page}', 'Roles') }));
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save.mock.calls[0]?.[0].favoritePages).toEqual(['seats']);
+  });
+
+  it('edits menu visibility at default, group, and page level through the injected controller', async () => {
+    const saved: ConsoleMenuVisibilityPolicy[] = [];
+    const policyController = (policy: ConsoleMenuVisibilityPolicy, setPolicy: (policy: ConsoleMenuVisibilityPolicy) => void): ConsoleMenuVisibilityController => ({
+      status: 'ready',
+      errorCode: null,
+      policy,
+      saving: false,
+      retry: vi.fn(),
+      update: vi.fn(async (next) => {
+        saved.push(next);
+        setPolicy(next);
+        return true;
+      }),
+    });
+    function MenuHarness() {
+      const [policy, setPolicyState] = useState<ConsoleMenuVisibilityPolicy>({ defaultVisibility: 'locked' });
+      const controller: WorkspacePreferenceController = {
+        status: 'ready',
+        errorCode: null,
+        preferences: defaultWorkspacePreferences,
+        saving: false,
+        retry: vi.fn(),
+        update: vi.fn(async () => true),
+        recordVisit: vi.fn(),
+      };
+      return (
+        <AdminWorkspacePage
+          controller={controller}
+          authorization={{ revision: '1', permissionScopes: ['*'] }}
+          availablePages={pages}
+          navigationPages={[
+            { id: 'roles', label: 'Roles', groupId: 'roles', groupLabel: 'Role management' },
+            { id: 'agents', label: 'Agents', groupId: 'agents', groupLabel: 'Agents' },
+          ]}
+          menuVisibility={policyController(policy, setPolicyState)}
+          locale="en-US"
+          onNavigate={vi.fn()}
+        />
+      );
+    }
+    render(<MenuHarness />);
+
+    expect(await screen.findByRole('heading', { name: messages.menuTitle })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(messages.menuPageVisibility.replace('{page}', 'Roles')), { target: { value: 'hidden' } });
+    await waitFor(() => expect(saved[0]?.pages?.roles).toBe('hidden'));
+
+    fireEvent.change(screen.getByLabelText(messages.menuGroupVisibility.replace('{group}', 'Agents')), { target: { value: 'hidden' } });
+    await waitFor(() => expect(saved[1]?.groups?.agents).toBe('hidden'));
+    expect(saved[1]?.pages?.roles).toBe('hidden');
+
+    fireEvent.change(screen.getByLabelText(messages.menuDefault), { target: { value: 'hidden' } });
+    await waitFor(() => expect(saved[2]?.defaultVisibility).toBe('hidden'));
+    expect(saved[2]?.pages?.roles).toBe('hidden');
+    expect(saved[2]?.groups?.agents).toBe('hidden');
   });
 
   it('renders Chinese copy without changing preference behavior', async () => {

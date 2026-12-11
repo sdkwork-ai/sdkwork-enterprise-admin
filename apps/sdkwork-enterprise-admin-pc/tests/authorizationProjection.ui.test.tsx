@@ -65,6 +65,7 @@ function renderApp(
   permissionScopes: readonly string[],
   pageRenderers: Partial<Record<ConsolePageId, (context: ConsolePageRenderContext) => React.ReactNode>>,
   preferenceController = preferences(),
+  menuVisibilityPolicy?: { readonly defaultVisibility: 'locked' | 'hidden'; readonly pages?: Partial<Record<ConsolePageId, 'locked' | 'hidden'>> },
 ) {
   return render(<EnterpriseAdminApp
     runtime={runtime}
@@ -75,6 +76,7 @@ function renderApp(
     consolePort={consolePort}
     organizationPort={organizationPort}
     pageRenderers={pageRenderers}
+    {...(menuVisibilityPolicy === undefined ? {} : { menuVisibilityPolicy })}
   />);
 }
 
@@ -90,19 +92,24 @@ afterEach(() => {
 });
 
 describe('authorization projection', () => {
-  it('redirects an unauthorized direct route to the first authorized page without instantiating it', async () => {
+  it('renders access denied in place for an unauthorized direct route without instantiating it', async () => {
     window.history.pushState({}, '', '/roles');
     const roles = vi.fn(() => <p>ROLES</p>);
     const firstAuthorized = vi.fn(() => <p>FIRST AUTHORIZED</p>);
     renderApp(['iam:self'], { roles, 'account-egress': firstAuthorized });
 
-    expect(await screen.findByText('FIRST AUTHORIZED')).toBeTruthy();
-    expect(window.location.pathname).toBe('/account-egress');
+    expect(await screen.findByText('Access denied')).toBeTruthy();
+    expect(window.location.pathname).toBe('/roles');
     expect(roles).not.toHaveBeenCalled();
-    expect(firstAuthorized).toHaveBeenCalledWith(expect.objectContaining({ route: { pageId: 'account-egress' } }));
+    expect(firstAuthorized).not.toHaveBeenCalled();
+
+    const sidebar = screen.getByRole('complementary', { name: 'Enterprise console navigation' });
+    const rolesEntry = within(sidebar).getByRole('button', { name: /Role management/ });
+    expect(rolesEntry.getAttribute('aria-disabled')).toBe('true');
+    expect(rolesEntry.className).toContain('is-locked');
   });
 
-  it('unmounts a revoked current page and falls back when the session projection changes', async () => {
+  it('unmounts a revoked current page and shows access denied when the session projection changes', async () => {
     window.history.pushState({}, '', '/roles');
     const roles = vi.fn(() => <p>ROLES</p>);
     const fallback = vi.fn(() => <p>AUTHORIZED FALLBACK</p>);
@@ -121,37 +128,113 @@ describe('authorization projection', () => {
 
     view.rerender(app(['iam:self'], 'two'));
 
-    expect(await screen.findByText('AUTHORIZED FALLBACK')).toBeTruthy();
+    expect(await screen.findByText('Access denied')).toBeTruthy();
     expect(screen.queryByText('ROLES')).toBeNull();
-    expect(window.location.pathname).toBe('/account-egress');
-    expect(fallback).toHaveBeenCalledWith(expect.objectContaining({ route: { pageId: 'account-egress' } }));
+    expect(screen.queryByText('AUTHORIZED FALLBACK')).toBeNull();
+    expect(window.location.pathname).toBe('/roles');
+    expect(fallback).not.toHaveBeenCalled();
   });
 
-  it('blocks renderer navigation to an unauthorized page', async () => {
+  it('navigates to an unauthorized page and renders access denied without instantiating it', async () => {
     window.history.pushState({}, '', '/workspace');
+    const roles = vi.fn(() => <p>ROLES</p>);
     renderApp(['iam:self'], {
       workspace: ({ onNavigate }) => <button type="button" onClick={() => onNavigate('roles')}>Open roles</button>,
+      roles,
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Open roles' }));
-    expect(window.location.pathname).toBe('/workspace');
+    expect(window.location.pathname).toBe('/roles');
+    expect(await screen.findByText('Access denied')).toBeTruthy();
     expect(screen.queryByText('ROLES')).toBeNull();
+    expect(roles).not.toHaveBeenCalled();
   });
 
-  it('uses the same authorized navigation for the sidebar and command palette', async () => {
+  it('shows the full sidebar with locked unauthorized entries, mirrored in the command palette', async () => {
     window.history.pushState({}, '', '/workspace');
-    renderApp(['iam:self'], { workspace: () => <p>WORKSPACE</p> });
+    const roles = vi.fn(() => <p>ROLES</p>);
+    renderApp(['iam:self'], { workspace: () => <p>WORKSPACE</p>, roles });
     await screen.findByText('WORKSPACE');
 
     const sidebar = screen.getByRole('complementary', { name: 'Enterprise console navigation' });
-    expect(within(sidebar).queryByRole('button', { name: 'Role management' })).toBeNull();
+    const rolesEntry = within(sidebar).getByRole('button', { name: /Role management/ });
+    expect(rolesEntry.getAttribute('aria-disabled')).toBe('true');
     expect(within(sidebar).getByRole('button', { name: 'Enterprise settings' }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(sidebar).getByRole('button', { name: 'Personal workspace' })).toBeTruthy();
+
+    // Clicking a locked sidebar entry lands on the access-denied state.
+    fireEvent.click(rolesEntry);
+    expect(window.location.pathname).toBe('/roles');
+    expect(await screen.findByText('Access denied')).toBeTruthy();
+    expect(roles).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search console' }));
+    const palette = screen.getByRole('dialog', { name: 'Search console' });
+    fireEvent.change(within(palette).getByRole('textbox'), { target: { value: 'role' } });
+    const paletteRoles = await within(palette).findByRole('button', { name: /Role management/ });
+    expect(paletteRoles.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(paletteRoles);
+    expect(window.location.pathname).toBe('/roles');
+    expect(await screen.findByText('Access denied')).toBeTruthy();
+    expect(roles).not.toHaveBeenCalled();
+  });
+
+  it('keeps the full sidebar visible when the account has no authorized pages', async () => {
+    window.history.pushState({}, '', '/');
+    const overview = vi.fn(() => <p>OVERVIEW</p>);
+    renderApp([], { overview });
+
+    expect(await screen.findByText('Access denied')).toBeTruthy();
+    expect(overview).not.toHaveBeenCalled();
+
+    const sidebar = screen.getByRole('complementary', { name: 'Enterprise console navigation' });
+    const overviewEntry = within(sidebar).getByRole('button', { name: /Organization overview/ });
+    expect(overviewEntry.getAttribute('aria-disabled')).toBe('true');
+    expect(within(sidebar).getByRole('button', { name: /Role management/ })).toBeTruthy();
+
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Enterprise settings' }));
+    const workspaceEntry = within(sidebar).getByRole('button', { name: /Personal workspace/ });
+    expect(workspaceEntry.getAttribute('aria-disabled')).toBe('true');
+
+    fireEvent.click(workspaceEntry);
+    expect(window.location.pathname).toBe('/workspace');
+    expect(await screen.findByText('Access denied')).toBeTruthy();
+  });
+
+  it('hides policy-hidden pages from the sidebar and command palette', async () => {
+    window.history.pushState({}, '', '/workspace');
+    renderApp(
+      ['iam:self'],
+      { workspace: () => <p>WORKSPACE</p> },
+      preferences(),
+      { defaultVisibility: 'locked', pages: { roles: 'hidden' } },
+    );
+    await screen.findByText('WORKSPACE');
+
+    const sidebar = screen.getByRole('complementary', { name: 'Enterprise console navigation' });
+    expect(within(sidebar).queryByRole('button', { name: /Role management/ })).toBeNull();
     expect(within(sidebar).getByRole('button', { name: 'Personal workspace' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Search console' }));
     const palette = screen.getByRole('dialog', { name: 'Search console' });
-    expect(within(palette).queryByText('Role management')).toBeNull();
     fireEvent.change(within(palette).getByRole('textbox'), { target: { value: 'role' } });
-    expect(within(palette).getByText('No matching features. Try another keyword.')).toBeTruthy();
+    expect(within(palette).queryByText('Role management')).toBeNull();
+  });
+
+  it('renders access denied for a direct route to a policy-hidden page even with permission', async () => {
+    window.history.pushState({}, '', '/roles');
+    const roles = vi.fn(() => <p>ROLES</p>);
+    renderApp(
+      ['*'],
+      { roles },
+      preferences(),
+      { defaultVisibility: 'locked', pages: { roles: 'hidden' } },
+    );
+
+    expect(await screen.findByText('Access denied')).toBeTruthy();
+    expect(window.location.pathname).toBe('/roles');
+    expect(roles).not.toHaveBeenCalled();
+    const sidebar = screen.getByRole('complementary', { name: 'Enterprise console navigation' });
+    expect(within(sidebar).queryByRole('button', { name: /Role management/ })).toBeNull();
   });
 
   it('records the authorized route once and applies server-backed density at the shell boundary', async () => {

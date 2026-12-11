@@ -208,8 +208,11 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
   const [memberResult, setMemberResult] = useState<IamPageResult<IamRolePrincipalCandidate> | null>(null);
   const [membersLoading, setMembersLoading] = useState(binding === null);
   const [membersFailed, setMembersFailed] = useState(false);
+  // Organization-scoped roles can only be bound inside their own
+  // organization (enforced server-side); pin the form to that scope.
+  const organizationScoped = role.organizationId !== '0';
   const [scopeKind, setScopeKind] = useState<IamRoleBindingScopeKind>(binding?.scopeKind ?? 'organization');
-  const [scopeId, setScopeId] = useState(binding?.scopeId ?? '');
+  const [scopeId, setScopeId] = useState(binding?.scopeId ?? (organizationScoped ? role.organizationId : ''));
   const [effect, setEffect] = useState<IamRoleBindingEffect>(binding?.effect ?? 'allow');
   const [dataScopeKind, setDataScopeKind] = useState<IamRoleBindingDataScope>(binding?.dataScopeKind ?? 'scope');
   const [effectiveFrom, setEffectiveFrom] = useState(toDateTimeLocal(binding?.effectiveFrom));
@@ -255,7 +258,10 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
   const selectMember = (member: IamRolePrincipalCandidate): void => {
     setMemberId(member.id);
     if (binding === null) {
-      if (member.kind === 'organization_membership' && member.organizationId !== null) {
+      if (organizationScoped) {
+        setScopeKind('organization');
+        setScopeId(role.organizationId);
+      } else if (member.kind === 'organization_membership' && member.organizationId !== null) {
         setScopeKind('organization');
         setScopeId(member.organizationId);
       } else {
@@ -273,13 +279,19 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
     setDebouncedKeyword('');
     setMemberPage(1);
     setMemberResult(null);
-    setScopeKind(kind === 'organization_membership' ? 'organization' : 'tenant');
-    setScopeId(kind === 'organization_membership' ? '' : '0');
+    if (organizationScoped) {
+      setScopeKind('organization');
+      setScopeId(role.organizationId);
+    } else {
+      setScopeKind(kind === 'organization_membership' ? 'organization' : 'tenant');
+      setScopeId(kind === 'organization_membership' ? '' : '0');
+    }
     setDataScopeKind('scope');
     setValidation(null);
   };
 
   const changeScopeKind = (kind: IamRoleBindingScopeKind): void => {
+    if (organizationScoped && kind === 'tenant') return;
     setScopeKind(kind);
     setScopeId(kind === 'tenant' ? '0' : scopeId.trim() === '0' ? '' : scopeId);
     if (!DATA_SCOPES_BY_SCOPE[kind].includes(dataScopeKind)) setDataScopeKind('scope');
@@ -321,8 +333,8 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
               <MemberPagination page={memberPage} total={memberResult?.total ?? 0} loading={membersLoading} messages={messages} locale={locale} onPage={setMemberPage} />
             </fieldset> : <div className="ea-role-binding-fixed-member"><MemberIdentity name={binding.principalDisplayName ?? binding.principalId} subtitle={`${principalLabel(binding.principalKind, messages)} · ${binding.principalId}`} /><p>{messages.memberFixedHint}</p></div>}
             <div className="ea-role-binding-form">
-              <label className="ea-form-field"><span>{messages.scopeKind}</span><select value={scopeKind} onChange={(event) => changeScopeKind(event.target.value as IamRoleBindingScopeKind)}><option value="tenant">{messages.tenantScope}</option><option value="organization">{messages.organizationScope}</option><option value="department">{messages.departmentScope}</option></select></label>
-              <label className="ea-form-field"><span>{messages.scopeId}</span><input id={scopeIdInputId} value={scopeId} disabled={scopeKind === 'tenant'} aria-invalid={validation === 'requiredScope'} aria-describedby={validation === 'requiredScope' ? validationId : undefined} onChange={(event) => setScopeId(event.target.value)} /></label>
+              <label className="ea-form-field"><span>{messages.scopeKind}</span><select value={scopeKind} onChange={(event) => changeScopeKind(event.target.value as IamRoleBindingScopeKind)}><option value="tenant" disabled={organizationScoped}>{messages.tenantScope}</option><option value="organization">{messages.organizationScope}</option><option value="department">{messages.departmentScope}</option></select></label>
+              <label className="ea-form-field"><span>{messages.scopeId}</span><input id={scopeIdInputId} value={scopeId} disabled={scopeKind === 'tenant' || organizationScoped} aria-invalid={validation === 'requiredScope'} aria-describedby={validation === 'requiredScope' ? validationId : undefined} onChange={(event) => setScopeId(event.target.value)} /></label>
               <label className="ea-form-field"><span>{messages.effect}</span><select value={effect} onChange={(event) => setEffect(event.target.value === 'deny' ? 'deny' : 'allow')}><option value="allow">{messages.allow}</option><option value="deny">{messages.deny}</option></select></label>
               <label className="ea-form-field"><span>{messages.dataScope}</span><select value={dataScopeKind} onChange={(event) => setDataScopeKind(event.target.value as IamRoleBindingDataScope)}>{dataScopes.map((value) => <option key={value} value={value}>{dataScopeLabel(value, messages)}</option>)}</select></label>
               <label className="ea-form-field"><span>{messages.effectiveFrom}</span><input type="datetime-local" step={1} value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} /></label>

@@ -15,7 +15,7 @@ import { resolveRoleActionPermissions } from '../src/pages/roleWorkspaceModel.ts
 const fullRolePermissions = resolveRoleActionPermissions(['*']);
 
 const role: IamRole = {
-  id: 'role-custom', code: 'custom_role', name: 'Custom role', status: 'active', roleClass: 'custom',
+  id: 'role-custom', code: 'custom_role', name: 'Custom role', status: 'active', organizationId: '0', roleClass: 'custom',
   standard: false, labels: {}, descriptions: {},
 };
 const permissions: readonly IamPermission[] = [
@@ -52,6 +52,8 @@ function resourceService(assigned: readonly IamPermission[] = [permissions[0]!],
     listRolePermissions: vi.fn<EnterpriseAdminIamService['listRolePermissions']>((_roleId, query) => permissionPage(filteredPermissions(assigned, query), query)),
     grantRolePermission: vi.fn<EnterpriseAdminIamService['grantRolePermission']>(async () => undefined),
     revokeRolePermission: vi.fn<EnterpriseAdminIamService['revokeRolePermission']>(async () => undefined),
+    retrieveRoleMenuPolicy: vi.fn<EnterpriseAdminIamService['retrieveRoleMenuPolicy']>(async (roleId) => ({ roleId, entries: [] })),
+    replaceRoleMenuPolicy: vi.fn<EnterpriseAdminIamService['replaceRoleMenuPolicy']>(async (roleId, entries) => ({ roleId, entries: [...entries] })),
   };
 }
 

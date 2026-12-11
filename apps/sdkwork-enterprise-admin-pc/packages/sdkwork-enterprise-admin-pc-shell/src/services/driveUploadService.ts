@@ -5,6 +5,7 @@ import type {
   DriveUploadPort,
   DriveUploadResult,
 } from '@sdkwork/enterprise-admin-pc-core';
+import { parseDriveUri } from '@sdkwork/enterprise-admin-pc-core';
 
 export function createDriveUploadPort(client: SdkworkDriveAppClient): DriveUploadPort {
   return {
@@ -27,6 +28,14 @@ export function createDriveUploadPort(client: SdkworkDriveAppClient): DriveUploa
         nodeId: result.uploadItem.nodeId ?? null,
         spaceId: result.uploadItem.spaceId,
       };
+    },
+    async resolveDownloadUrl(uri, options) {
+      const parsed = parseDriveUri(uri);
+      if (parsed === null) throw new Error(`Unsupported Drive locator: ${uri}`);
+      const result = await client.drive.nodes.downloadUrls.retrieve(parsed.nodeId, undefined, {
+        ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+      });
+      return result.downloadUrl;
     },
   };
 }

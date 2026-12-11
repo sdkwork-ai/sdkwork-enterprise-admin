@@ -34,14 +34,23 @@ const agent: EnterpriseAgent = {
     description: 'Enterprise knowledge assistant',
     categoryCode: '',
     avatar: '',
+    coverImage: '',
+    screenshots: [],
     model: 'enterprise-default',
     systemPrompt: 'Answer enterprise questions.',
     temperature: 0.7,
     knowledgeBaseIds: [],
+    knowledgeTopK: null,
+    knowledgeMinScore: null,
     toolIds: [],
     skillIds: [],
+    mcpServerKeys: [],
+    voiceIds: [],
+    memorySpaceId: '',
     welcomeMessage: '',
     suggestedPrompts: [],
+    tags: [],
+    allowedRoleCodes: [],
     visibility: 'private',
     executionRoute: 'in_process',
     memoryEnabled: true,
@@ -97,6 +106,7 @@ function createService(handlers: ServiceHandlers = {}) {
   const archive = vi.fn();
   const restore = vi.fn();
   const setStatus = vi.fn();
+  const bulkSetStatus = vi.fn(async () => ({ total: 0, succeeded: 0, failed: 0 }));
   const listCategories = vi.fn(async () => []);
   const uploadLocalPackage = vi.fn();
   const preview = vi.fn();
@@ -117,6 +127,7 @@ function createService(handlers: ServiceHandlers = {}) {
     archive,
     restore,
     setStatus,
+    bulkSetStatus,
     listCategories,
     listMediaTools,
     updateMediaTool,

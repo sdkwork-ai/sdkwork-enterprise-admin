@@ -7,7 +7,7 @@ import {
 import { localizedText, rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
 import { RoleListPanel } from './RoleListPanel.tsx';
 import { RoleWorkspace, type RoleWorkspaceTab } from './RoleWorkspace.tsx';
-import { resolveRoleActionPermissions, type RolePanelError } from './roleWorkspaceModel.ts';
+import { resolveRoleActionPermissions, type RoleNavigationLabels, type RolePanelError } from './roleWorkspaceModel.ts';
 import { formatRoleMessage, toErrorMessage } from './RolePanelPrimitives.tsx';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 
@@ -15,8 +15,12 @@ export interface RolesPageProps {
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
   readonly permissionScopes: readonly string[];
+  /** Localized navigation labels for the menu access preview. */
+  readonly navigationLabels?: RoleNavigationLabels;
   readonly onAuthorizationChange?: () => void;
 }
+
+export type { RoleNavigationLabels } from './roleWorkspaceModel.ts';
 
 type DrawerState =
   | { readonly type: 'create' }
@@ -24,7 +28,7 @@ type DrawerState =
   | { readonly type: 'details'; readonly role: IamRole }
   | null;
 
-export function RolesPage({ service, locale, permissionScopes, onAuthorizationChange }: RolesPageProps) {
+export function RolesPage({ service, locale, permissionScopes, navigationLabels, onAuthorizationChange }: RolesPageProps) {
   const messages = rolesMessagesFor(locale);
   const permissions = resolveRoleActionPermissions(permissionScopes);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
@@ -108,7 +112,7 @@ export function RolesPage({ service, locale, permissionScopes, onAuthorizationCh
 
       <div className="ea-roles-layout">
         <RoleListPanel service={service} messages={messages} locale={locale} permissions={permissions} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} revision={revision} />
-        {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} permissions={permissions} activeTab={activeTab} onTabChange={setActiveTab} {...(onAuthorizationChange !== undefined ? { onAuthorizationChange } : {})} onNotice={showNotice} onError={showPanelError} />
+        {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} permissions={permissions} activeTab={activeTab} onTabChange={setActiveTab} {...(onAuthorizationChange !== undefined ? { onAuthorizationChange } : {})} {...(navigationLabels === undefined ? {} : { navigationLabels })} onNotice={showNotice} onError={showPanelError} />
           : <section className="ea-panel ea-role-members-panel" aria-label={messages.roleConfiguration}><div className="ea-table-state ea-role-list-state"><strong>{messages.noSelectedRole}</strong><p>{messages.noSelectedRoleHint}</p></div></section>}
       </div>
 

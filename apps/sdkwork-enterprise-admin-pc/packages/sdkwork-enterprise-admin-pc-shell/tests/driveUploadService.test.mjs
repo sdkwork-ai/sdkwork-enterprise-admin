@@ -42,3 +42,27 @@ test('Drive upload port delegates to the SDK uploader with stable resource conte
     spaceId: 'space-1',
   });
 });
+
+test('Drive upload port resolves drive:// locators through the node download URL operation', async () => {
+  const calls = [];
+  const client = {
+    uploader: { uploadAttachment: async () => { throw new Error('unused'); } },
+    drive: {
+      nodes: {
+        downloadUrls: {
+          retrieve: async (nodeId, params, options) => {
+            calls.push([nodeId, params, options]);
+            return { downloadUrl: 'https://cdn.example/node-9', signedSourceUrl: '', expiresAtEpochMs: '1', method: 'GET' };
+          },
+        },
+      },
+    },
+  };
+
+  const port = createDriveUploadPort(client);
+  const url = await port.resolveDownloadUrl('drive://spaces/space-9/nodes/node-9');
+
+  assert.equal(url, 'https://cdn.example/node-9');
+  assert.deepEqual(calls, [['node-9', undefined, {}]]);
+  await assert.rejects(port.resolveDownloadUrl('https://example.test/file.png'));
+});

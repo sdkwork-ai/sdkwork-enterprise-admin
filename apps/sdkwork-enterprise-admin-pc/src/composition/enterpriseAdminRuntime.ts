@@ -1,5 +1,7 @@
 import {
+  createEnterpriseAdminMenuVisibilityService,
   createEnterpriseAdminPersonalizationService,
+  type EnterpriseAdminMenuVisibilityService,
   type EnterpriseAdminPersonalizationService,
 } from '@sdkwork/enterprise-admin-pc-console-personalization';
 import {
@@ -10,6 +12,7 @@ import {
   type EnterpriseAdminAgentsService,
   type EnterpriseAdminAgentsSessionService,
   type EnterpriseAdminAutomationsService,
+  type EnterpriseAgentEditorCatalogs,
 } from '@sdkwork/enterprise-admin-pc-admin-agents';
 import {
   createEnterpriseAdminClientDownloadsService,
@@ -108,7 +111,9 @@ export interface EnterpriseAdminConsoleComposition {
   readonly expertsService: EnterpriseAdminExpertsService | null;
   readonly knowledgeService: EnterpriseAdminKnowledgeService | null;
   readonly memoryService: EnterpriseAdminMemoryService | null;
+  readonly agentEditorCatalogs: EnterpriseAgentEditorCatalogs;
   readonly personalizationService: EnterpriseAdminPersonalizationService | null;
+  readonly menuVisibilityService: EnterpriseAdminMenuVisibilityService | null;
 }
 
 export function createEnterpriseAdminConsoleComposition({
@@ -139,6 +144,7 @@ export function createEnterpriseAdminConsoleComposition({
         categories: agentsBackendClient.ai.agentCategories,
         tools: agentsBackendClient.ai.agents.tools,
         auditEvents: agentsBackendClient.ai.agents.auditEvents,
+        compositionSlots: agentsBackendClient.ai.agents.compositionSlots,
       }, uploadPort ?? undefined);
   const automationsService = agentsBackendClient === null
     ? createUnavailableAutomationsService()
@@ -249,6 +255,83 @@ export function createEnterpriseAdminConsoleComposition({
         spaces: memoryBackendClient.memory.spaces,
         memories: memoryBackendClient.memory,
       });
+  const agentEditorCatalogs: EnterpriseAgentEditorCatalogs = {
+    ...(modelsService === null ? {} : {
+      listModels: async (signal?: AbortSignal) => {
+        const options: { id: string; label: string; description?: string }[] = [];
+        for (let page = 1; page <= 50; page += 1) {
+          const result = await modelsService.listModels({ page, pageSize: 100, ...(signal ? { signal } : {}) });
+          options.push(...result.items.map((model) => ({
+            id: model.model,
+            label: model.displayName || model.model,
+            ...(model.description ? { description: model.description } : {}),
+          })));
+          if (result.items.length === 0 || options.length >= result.total) break;
+        }
+        return options;
+      },
+    }),
+    ...(skillsService === null ? {} : {
+      listSkills: async (signal?: AbortSignal) => {
+        const options: { id: string; label: string; description?: string }[] = [];
+        for (let page = 1; page <= 50; page += 1) {
+          const result = await skillsService.listPackages({ page, pageSize: 100, ...(signal ? { signal } : {}) });
+          options.push(...result.items.map((pkg) => ({
+            id: pkg.skillKey || pkg.id,
+            label: pkg.name,
+            ...((pkg.summary || pkg.description) ? { description: pkg.summary || pkg.description } : {}),
+          })));
+          if (result.items.length === 0 || options.length >= result.total) break;
+        }
+        return options;
+      },
+    }),
+    ...(connectorsService === null ? {} : {
+      listMcpServers: async () => {
+        const options: { id: string; label: string; description?: string }[] = [];
+        for (let page = 1; page <= 50; page += 1) {
+          const result = await connectorsService.listServers({ page, pageSize: 100 });
+          options.push(...result.items.map((server) => ({
+            id: server.serverKey,
+            label: server.name,
+            ...(server.description ? { description: server.description } : {}),
+          })));
+          if (result.items.length === 0 || options.length >= result.total) break;
+        }
+        return options;
+      },
+    }),
+    ...(knowledgeService === null ? {} : {
+      listKnowledgeBases: async (signal?: AbortSignal) => {
+        const options: { id: string; label: string; description?: string }[] = [];
+        let cursor: string | undefined;
+        for (let page = 0; page < 50; page += 1) {
+          const result = await knowledgeService.listSpaces({ pageSize: 100, ...(cursor ? { cursor } : {}), ...(signal ? { signal } : {}) });
+          options.push(...result.items.map((space) => ({
+            id: space.id,
+            label: space.name,
+            ...(space.description ? { description: space.description } : {}),
+          })));
+          if (!result.hasMore || result.nextCursor === null) break;
+          cursor = result.nextCursor;
+        }
+        return options;
+      },
+    }),
+    ...(memoryService === null ? {} : {
+      listMemorySpaces: async (signal?: AbortSignal) => {
+        const options: { id: string; label: string; description?: string }[] = [];
+        let cursor: string | undefined;
+        for (let page = 0; page < 50; page += 1) {
+          const result = await memoryService.listSpaces({ pageSize: 100, ...(cursor ? { cursor } : {}), ...(signal ? { signal } : {}) });
+          options.push(...result.items.map((space) => ({ id: space.spaceId, label: space.displayName })));
+          if (!result.hasMore || result.nextCursor === null) break;
+          cursor = result.nextCursor;
+        }
+        return options;
+      },
+    }),
+  };
   const unavailableConsolePort = createUnavailableConsolePort();
   const iamService = iamBackendClient === null
     ? createUnavailableIamService()
@@ -318,9 +401,13 @@ export function createEnterpriseAdminConsoleComposition({
     expertsService,
     knowledgeService,
     memoryService,
+    agentEditorCatalogs,
     personalizationService: settingsAppClient === null
       ? null
       : createEnterpriseAdminPersonalizationService(settingsAppClient.settings.preferences.entries),
+    menuVisibilityService: settingsAppClient === null
+      ? null
+      : createEnterpriseAdminMenuVisibilityService(settingsAppClient.settings.preferences.entries),
   };
 }
 
@@ -451,6 +538,7 @@ function createUnavailableAgentsService(): EnterpriseAdminAgentsService {
     archive: unavailable,
     restore: unavailable,
     setStatus: unavailable,
+    bulkSetStatus: unavailable,
     listCategories: unavailable,
     uploadLocalPackage: unavailable,
     preview: unavailable,
@@ -498,6 +586,8 @@ function createUnavailableIamService(): EnterpriseAdminIamService {
     listRolePermissions: unavailable,
     grantRolePermission: unavailable,
     revokeRolePermission: unavailable,
+    retrieveRoleMenuPolicy: unavailable,
+    replaceRoleMenuPolicy: unavailable,
     listRoleBindings: unavailable,
     createRoleBinding: unavailable,
     updateRoleBinding: unavailable,

@@ -589,10 +589,18 @@ function commandVisibility(value: string | undefined): McpVisibility | undefined
   return match;
 }
 
-function commandLifecycleStatus(value: string | undefined): McpLifecycleStatus | undefined {
+/** Lifecycle values a command may write; `deleted` is read-only state. */
+export type McpWritableLifecycleStatus = Exclude<McpLifecycleStatus, 'deleted'>;
+
+function commandLifecycleStatus(value: string | undefined): McpWritableLifecycleStatus | undefined {
   const trimmed = optionalCommandText(value);
   if (trimmed === undefined) return undefined;
-  const match = MCP_LIFECYCLE_STATUSES.find((candidate) => candidate === trimmed);
+  if (trimmed === 'deleted') {
+    throw new EnterpriseAdminConnectorsValidationError('lifecycle_status "deleted" is a read-only state and cannot be written by a command.');
+  }
+  const match = MCP_LIFECYCLE_STATUSES.find(
+    (candidate): candidate is McpWritableLifecycleStatus => candidate === trimmed && candidate !== 'deleted',
+  );
   if (match === undefined) throw new EnterpriseAdminConnectorsValidationError('lifecycle_status has an unsupported value.');
   return match;
 }

@@ -14,4 +14,7 @@ export const shellCommonEnUs = {
   runtimeUnavailable: 'Unavailable',
   noAccess: 'No authorized pages',
   noAccessHint: 'Your account has no pages available in this organization. Contact an administrator.',
+  noPermission: 'No access',
+  accessDenied: 'Access denied',
+  accessDeniedHint: 'Your account does not have permission to access this page. Contact an administrator to request access.',
 } as const;

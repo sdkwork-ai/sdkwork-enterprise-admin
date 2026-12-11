@@ -60,7 +60,7 @@
   },
   "integration": {
     "authority": "sdkwork-agents backend API and generated SDK remain authoritative.",
-    "dependencyPolicy": "Inject the Agents backend SDK at the composition boundary; this package owns typed managed-agent and conversation-log projection plus administration UI.",
+    "dependencyPolicy": "Inject the Agents backend SDK at the composition boundary; this package owns typed managed-agent and conversation-log projection plus administration UI. Editor catalogs (models, knowledge bases, skills, MCP servers, memory spaces) arrive through the structural EnterpriseAgentEditorCatalogs port adapted by the composition root from sibling-module services; this package does not import sibling SDKs.",
     "sdkPolicy": "No fetch, raw HTTP client, credential headers, generated transport imports, or app-surface SDK imports are allowed."
   },
   "verification": {

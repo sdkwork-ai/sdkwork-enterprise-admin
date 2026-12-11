@@ -30,6 +30,8 @@ export interface IamRole {
   readonly code: string;
   readonly name: string;
   readonly status: string;
+  /** Owning organization id; `'0'` denotes a tenant-level role. */
+  readonly organizationId: string;
   readonly roleClass: string | null;
   readonly standard: boolean;
   readonly labels: Readonly<Record<string, string>>;
@@ -43,6 +45,20 @@ export interface IamPermission {
   readonly resource: string;
   readonly action: string;
   readonly assigned?: boolean;
+}
+
+export type IamRoleMenuPolicyTargetKind = 'default' | 'group' | 'page';
+export type IamRoleMenuPolicyVisibility = 'locked' | 'hidden';
+
+export interface IamRoleMenuPolicyEntry {
+  readonly targetKind: IamRoleMenuPolicyTargetKind;
+  readonly targetId: string;
+  readonly visibility: IamRoleMenuPolicyVisibility;
+}
+
+export interface IamRoleMenuPolicy {
+  readonly roleId: string;
+  readonly entries: readonly IamRoleMenuPolicyEntry[];
 }
 
 export interface IamPermissionResource {
@@ -309,6 +325,8 @@ export interface EnterpriseAdminIamService {
   listRolePermissions(roleId: string, query: IamListQuery): Promise<IamPageResult<IamPermission>>;
   grantRolePermission(roleId: string, permissionId: string): Promise<void>;
   revokeRolePermission(roleId: string, permissionId: string): Promise<void>;
+  retrieveRoleMenuPolicy(roleId: string): Promise<IamRoleMenuPolicy>;
+  replaceRoleMenuPolicy(roleId: string, entries: readonly IamRoleMenuPolicyEntry[]): Promise<IamRoleMenuPolicy>;
   listRoleBindings(roleId: string, query: IamListQuery): Promise<IamPageResult<IamRoleBinding>>;
   createRoleBinding(roleId: string, command: IamRoleBindingCreateCommand): Promise<IamRoleBinding>;
   updateRoleBinding(roleBindingId: string, command: IamRoleBindingUpdateCommand): Promise<IamRoleBinding>;
@@ -347,6 +365,7 @@ export interface EnterpriseAdminIamApis {
   readonly users: Pick<SdkworkBackendClient['iam']['users'], 'list' | 'create' | 'update' | 'delete'>;
   readonly roles: Pick<SdkworkBackendClient['iam']['roles'], 'list' | 'retrieve' | 'create' | 'update' | 'delete'> & {
     readonly permissions: Pick<SdkworkBackendClient['iam']['roles']['permissions'], 'list' | 'create' | 'delete'>;
+    readonly menuPolicy: Pick<SdkworkBackendClient['iam']['roles']['menuPolicy'], 'retrieve' | 'update'>;
   };
   readonly permissions: Pick<SdkworkBackendClient['iam']['permissions'], 'list'> & {
     readonly resources: Pick<SdkworkBackendClient['iam']['permissions']['resources'], 'list'>;
@@ -530,6 +549,7 @@ export function parseIamRole(value: unknown): IamRole {
     code,
     name: requiredText(value.name, 'name'),
     status: requiredText(value.status, 'status'),
+    organizationId: optionalText(value.organizationId ?? value.organization_id) ?? '0',
     roleClass: optionalText(value.roleClass),
     standard: optionalBoolean(value.standard) || STANDARD_IAM_ROLE_CODES.has(code),
     labels: localeMap(value.labels),
@@ -549,6 +569,36 @@ export function parseIamPermission(value: unknown): IamPermission {
     resource: requiredText(value.resource, 'resource'),
     action: requiredText(value.action, 'action'),
     ...(value.assigned !== undefined ? { assigned: value.assigned } : {}),
+  };
+}
+
+export function parseIamRoleMenuPolicy(value: unknown): IamRoleMenuPolicy {
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM role menu policy response is not a valid object.');
+  const item = isObject(value.item) ? value.item : undefined;
+  const entryValues = value.entries ?? item?.entries;
+  if (!Array.isArray(entryValues)) {
+    throw new EnterpriseAdminIamValidationError('The IAM role menu policy entries are invalid.');
+  }
+  return {
+    roleId: requiredText(value.roleId ?? item?.roleId, 'roleId'),
+    entries: entryValues.map(parseIamRoleMenuPolicyEntry),
+  };
+}
+
+function parseIamRoleMenuPolicyEntry(value: unknown): IamRoleMenuPolicyEntry {
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM role menu policy entry is not a valid object.');
+  const targetKind = requiredText(value.targetKind ?? value.target_kind, 'targetKind');
+  if (targetKind !== 'default' && targetKind !== 'group' && targetKind !== 'page') {
+    throw new EnterpriseAdminIamValidationError('The IAM role menu policy target kind is invalid.');
+  }
+  const visibility = requiredText(value.visibility, 'visibility');
+  if (visibility !== 'locked' && visibility !== 'hidden') {
+    throw new EnterpriseAdminIamValidationError('The IAM role menu policy visibility is invalid.');
+  }
+  return {
+    targetKind,
+    targetId: targetKind === 'default' ? '*' : requiredText(value.targetId ?? value.target_id, 'targetId'),
+    visibility,
   };
 }
 
@@ -1123,6 +1173,24 @@ export function createEnterpriseAdminIamService(
           throw new EnterpriseAdminIamValidationError('Permissions of system preset roles cannot be modified.');
         }
         await apis.roles.permissions.create(roleId, { permissionId: id });
+      });
+    },
+    async retrieveRoleMenuPolicy(roleId) {
+      return requestIam(async () => parseIamRoleMenuPolicy(await apis.roles.menuPolicy.retrieve(roleId)));
+    },
+    async replaceRoleMenuPolicy(roleId, entries) {
+      return requestIam(async () => {
+        const current = parseIamRole(await apis.roles.retrieve(roleId));
+        if (isStandardIamRole(current)) {
+          throw new EnterpriseAdminIamValidationError('Menu policies of system preset roles cannot be modified.');
+        }
+        return parseIamRoleMenuPolicy(await apis.roles.menuPolicy.update(roleId, {
+          entries: entries.map((entry) => ({
+            targetKind: entry.targetKind,
+            targetId: entry.targetId,
+            visibility: entry.visibility,
+          })),
+        }));
       });
     },
     async revokeRolePermission(roleId, permissionId) {

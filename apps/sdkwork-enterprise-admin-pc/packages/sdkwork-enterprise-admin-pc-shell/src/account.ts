@@ -11,10 +11,14 @@ export interface EnterpriseAdminAccountOrganization {
   readonly name?: string;
 }
 
+import type { ConsoleMenuVisibilityPolicy } from '@sdkwork/enterprise-admin-pc-core';
+
 export interface EnterpriseAdminAccount {
   readonly authorization: {
     readonly revision: string;
     readonly permissionScopes: readonly string[];
+    /** Effective role menu-visibility policy from the IAM session, when present. */
+    readonly menuVisibility?: ConsoleMenuVisibilityPolicy;
   };
   readonly error: boolean;
   readonly isSigningOut: boolean;

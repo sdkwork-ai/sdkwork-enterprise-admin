@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { rolesZhCn } from '../src/i18n/zh-CN/enterprise/admin-iam/roles/roles-page.ts';
 import { rolesEnUs } from '../src/i18n/en-US/enterprise/admin-iam/roles/roles-page.ts';
-import { isWildcardPermission, nextRoleWorkspaceTab, resolveRoleActionPermissions, ROLE_WORKSPACE_TABS, rolePermissionChanges } from '../src/pages/roleWorkspaceModel.ts';
+import { isWildcardPermission, nextRoleWorkspaceTab, resolveRoleActionPermissions, ROLE_WORKSPACE_TABS, roleMenuEntriesToPolicy, roleMenuPolicyToEntries, rolePermissionChanges, summarizeRoleMenuAccess } from '../src/pages/roleWorkspaceModel.ts';
 
 const permissions = [
   { id: 'read', code: 'iam.roles.read', name: 'Read roles', resource: 'iam.roles', action: 'read' },
@@ -35,6 +35,45 @@ test('resource changes contain only additions and removals against persisted gra
   assert.deepEqual(rolePermissionChanges([], new Set(), new Set()), { additions: [], removals: [] });
 });
 
+test('menu access preview derives allowed and locked pages from granted codes', () => {
+  const summary = summarizeRoleMenuAccess(['iam.roles.read', 'iam:self']);
+  assert.equal(summary.total, 46);
+  assert.equal(summary.allowed + summary.locked, 46);
+  const rolesGroup = summary.groups.find((group) => group.groupId === 'roles');
+  assert.deepEqual(rolesGroup.allowedPageIds, ['roles']);
+  assert.equal(rolesGroup.lockedCount, 0);
+  const settingsGroup = summary.groups.find((group) => group.groupId === 'settings');
+  assert.deepEqual(settingsGroup.allowedPageIds, ['workspace', 'appearance']);
+  assert.equal(summary.groups.some((group) => group.allowedPageIds.includes('models')), false);
+
+  const none = summarizeRoleMenuAccess([]);
+  assert.equal(none.allowed, 0);
+  assert.equal(none.locked, 46);
+
+  const all = summarizeRoleMenuAccess(['*']);
+  assert.equal(all.allowed, 46);
+  assert.equal(all.locked, 0);
+});
+
+test('role menu policy entries round-trip through the console policy shape', () => {
+  const entries = [
+    { targetKind: 'default', targetId: '*', visibility: 'locked' },
+    { targetKind: 'group', targetId: 'settings', visibility: 'hidden' },
+    { targetKind: 'page', targetId: 'roles', visibility: 'hidden' },
+  ];
+  const policy = roleMenuEntriesToPolicy(entries);
+  assert.deepEqual(policy, {
+    defaultVisibility: 'locked',
+    pages: { roles: 'hidden' },
+    groups: { settings: 'hidden' },
+  });
+  assert.deepEqual(roleMenuPolicyToEntries(policy), entries);
+  // Preview honors the saved policy: hidden pages leave the visible menu.
+  const summary = summarizeRoleMenuAccess(['*'], policy);
+  assert.equal(summary.groups.some((group) => group.groupId === 'settings'), false);
+  assert.equal(summary.groups.some((group) => group.groupId === 'roles'), false);
+});
+
 test('wildcard grants are identified without treating manage as an implicit wildcard', () => {
   assert.equal(isWildcardPermission(permissions[2]), true);
   assert.equal(isWildcardPermission({ ...permissions[1], code: 'iam.roles.manage' }), false);
@@ -46,7 +85,11 @@ test('role actions resolve independently from page read access', () => {
     canCreateRole: false, canUpdateRole: false, canDeleteRole: false,
     canCreateBinding: false, canDeleteBinding: false,
     canGrantPermission: false, canRevokePermission: false,
+    canReadMenuPolicy: false, canWriteMenuPolicy: false,
   });
+  assert.equal(resolveRoleActionPermissions(['iam.role_menu_policies.read']).canReadMenuPolicy, true);
+  assert.equal(resolveRoleActionPermissions(['iam.role_menu_policies.update']).canWriteMenuPolicy, true);
+  assert.equal(resolveRoleActionPermissions(['iam.*']).canWriteMenuPolicy, true);
   const bindingManager = resolveRoleActionPermissions(['iam.role_bindings.create']);
   assert.equal(bindingManager.canCreateBinding, true);
   assert.equal(bindingManager.canDeleteBinding, false);

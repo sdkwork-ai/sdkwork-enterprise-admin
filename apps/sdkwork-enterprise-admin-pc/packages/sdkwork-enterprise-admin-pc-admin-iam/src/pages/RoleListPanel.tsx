@@ -78,7 +78,7 @@ export function RoleListPanel({ service, messages, locale, permissions, selected
               <div className={`ea-role-list-row${selectedRoleId === role.id ? ' is-selected' : ''}`} key={role.id}>
                 <button className="ea-role-list-select" type="button" aria-pressed={selectedRoleId === role.id} onClick={() => onSelectRole(role)}>
                   <RoleIdentity role={role} />
-                  <span className="ea-role-list-meta"><span className={`ea-status-badge is-${role.status === 'disabled' ? 'inactive' : 'active'}`}><i />{role.status === 'disabled' ? messages.disabled : messages.active}</span></span>
+                  <span className="ea-role-list-meta"><span className={`ea-status-badge is-${role.status === 'disabled' ? 'inactive' : 'active'}`}><i />{role.status === 'disabled' ? messages.disabled : messages.active}</span>{role.organizationId !== '0' ? <span className="ea-status-badge">{messages.organizationRole}</span> : null}</span>
                 </button>
                 <div className="ea-role-list-actions">
                   <button type="button" aria-label={`${messages.details} ${role.name}`} title={messages.details} onClick={() => onDetails(role)}>ⓘ</button>

@@ -137,6 +137,10 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-nav-child { position: relative; width: 100%; min-height: 34px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ea-muted); font-size: 11px; line-height: 1.5; text-align: left; transition: background 140ms ease, color 140ms ease; }
 .ea-nav-child:hover { background: var(--ea-surface-hover); color: var(--ea-text); }
 .ea-nav-child.is-active { background: var(--ea-accent-soft); color: var(--ea-accent-strong); font-weight: 650; }
+.ea-nav-item.is-locked, .ea-nav-child.is-locked { color: var(--ea-muted); }
+.ea-nav-item.is-locked .ea-nav-item-copy strong { font-weight: 450; }
+.ea-nav-child.is-locked { display: flex; align-items: center; gap: 6px; }
+.ea-nav-lock { flex: 0 0 auto; margin-left: auto; color: var(--ea-muted); }
 .ea-sidebar-footer { display: flex; align-items: center; gap: 9px; margin: 12px var(--ea-sidebar-gutter) 0; padding: 11px 10px 2px; border-top: 1px solid var(--ea-line); }
 .ea-footer-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #25b76f; box-shadow: 0 0 0 4px color-mix(in srgb, #25b76f 12%, transparent); }
 .ea-sidebar-footer > span:last-child { display: flex; flex-direction: column; gap: 2px; }
@@ -393,6 +397,7 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-command-label { margin: 4px 8px 8px; color: var(--ea-muted); font-size: 9px; font-weight: 650; letter-spacing: 0.06em; }
 .ea-command-results > button { display: flex; width: 100%; align-items: center; gap: 11px; padding: 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ea-text); text-align: left; }
 .ea-command-results > button:hover { background: var(--ea-surface-hover); }
+.ea-command-results > button.is-locked { color: var(--ea-muted); }
 .ea-command-icon { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border-radius: 8px; background: var(--ea-accent-soft); color: var(--ea-accent); }
 .ea-command-results > button > span:nth-child(2) { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
 .ea-command-results strong { font-size: 11px; }
@@ -935,6 +940,21 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-permission-table .ea-action-cell { width: 64px; }
 .ea-permission-column .ea-pagination { flex: 0 0 auto; flex-wrap: wrap; border-top: 1px solid var(--ea-line); }
 .ea-permission-column .ea-pagination-pages { display: none; }
+.ea-role-menu-preview { flex: 0 0 auto; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--ea-line); }
+.ea-role-menu-preview h3 { margin: 0 0 6px; font-size: 13px; }
+.ea-role-menu-preview > p { margin: 0 0 8px; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
+.ea-role-menu-preview-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 18px; }
+.ea-role-menu-policy { flex: 0 0 auto; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--ea-line); overflow-y: auto; }
+.ea-role-menu-policy h3 { margin: 0 0 6px; font-size: 13px; }
+.ea-role-menu-policy > p { margin: 0 0 8px; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
+.ea-role-menu-policy label { display: flex; flex-direction: column; gap: 4px; color: var(--ea-text-secondary); font-size: 11px; }
+.ea-role-menu-policy select { height: 32px; padding: 0 8px; border: 1px solid var(--ea-line); border-radius: 7px; background: var(--ea-surface); color: var(--ea-text); font-size: 11px; }
+.ea-role-menu-policy-groups { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; }
+.ea-role-menu-policy-group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ea-role-menu-policy-group-head h4 { margin: 0; font-size: 12px; }
+.ea-role-menu-policy-pages { display: flex; flex-direction: column; }
+.ea-role-menu-policy-page { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.ea-role-menu-policy-page select { min-width: 118px; }
 
 @media (max-width: 920px) {
   .ea-permission-columns, .ea-resource-columns { grid-template-columns: 1fr; }

@@ -28,4 +28,13 @@ export const personalizationZhCn: PersonalizationMessages = {
   add: '收藏{page}',
   open: '打开{page}',
   authorizationHint: '服务端授权始终优先于个人偏好。',
+  menuTitle: '菜单显示',
+  menuHint: '选择无权限页面在菜单中的呈现方式：锁定显示时仍可见，点击进入无权限提示；隐藏时从菜单移除。此设置不会授予任何访问权限。',
+  menuDefault: '未单独设置的页面',
+  menuLocked: '锁定显示',
+  menuHidden: '隐藏',
+  menuAuto: '跟随默认',
+  menuGroupVisibility: '{group}的菜单显示',
+  menuPageVisibility: '{page}的菜单显示',
+  menuUnavailable: '菜单显示设置暂不可用。',
 };

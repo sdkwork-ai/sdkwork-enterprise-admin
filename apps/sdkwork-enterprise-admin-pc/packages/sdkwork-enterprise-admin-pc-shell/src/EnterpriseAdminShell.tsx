@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   CONSOLE_LOCALES,
-  filterAuthorizedConsoleNavigation,
-  isConsolePageAuthorized,
-  type ConsoleNavigationGroup,
+  resolveConsoleNavigationVisibility,
+  type ConsoleMenuVisibilityPolicy,
   type ConsolePageId,
+  type ResolvedConsoleNavigationGroup,
   type WorkspaceDensity,
 } from '@sdkwork/enterprise-admin-pc-core';
 import { CommandPalette } from './components/CommandPalette.js';
@@ -27,6 +27,8 @@ interface EnterpriseAdminShellProps {
   readonly account: EnterpriseAdminAccount;
   readonly density: WorkspaceDensity;
   readonly brand?: ConsoleBrandIdentity;
+  /** Effective menu-visibility policy; defaults to locked-visible. */
+  readonly menuVisibilityPolicy?: ConsoleMenuVisibilityPolicy;
   readonly children: ReactNode;
 }
 
@@ -38,6 +40,7 @@ export function EnterpriseAdminShell({
   account,
   density,
   brand,
+  menuVisibilityPolicy,
   children,
 }: EnterpriseAdminShellProps) {
   const theme = useConsoleThemeContext();
@@ -47,7 +50,14 @@ export function EnterpriseAdminShell({
   const messages = locale === 'zh-CN' ? shellZhCn : shellEnUs;
   const activeModule = useMemo(() => localizeConsoleModule(activePage, locale), [activePage, locale]);
   const localizedNavigation = useMemo(() => localizeResolvedConsoleNavigation(activePage, locale), [activePage, locale]);
-  const groups = useMemo(() => filterAuthorizedConsoleNavigation(localizeConsoleNavigation(locale), account.authorization), [account.authorization, locale]);
+  // Menu presentation is the three-state visibility resolution: allowed
+  // entries open normally, locked entries stay discoverable and navigate to
+  // the access-denied state, hidden entries (policy) are not rendered.
+  const groups = useMemo(() => resolveConsoleNavigationVisibility(
+    localizeConsoleNavigation(locale),
+    account.authorization,
+    ...(menuVisibilityPolicy === undefined ? [] : [menuVisibilityPolicy] as const),
+  ), [account.authorization, locale, menuVisibilityPolicy]);
   const navigation = localizedNavigation;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -77,7 +87,6 @@ export function EnterpriseAdminShell({
   }, []);
 
   const navigate = (pageId: ConsolePageId): void => {
-    if (!isConsolePageAuthorized(account.authorization, pageId)) return;
     onNavigate(pageId);
     setCommandOpen(false);
   };
@@ -216,14 +225,15 @@ export function EnterpriseAdminShell({
       <aside className="ea-sidebar" aria-label={messages.navigation}>
         <nav className="ea-nav">
           <p className="ea-nav-label">{messages.workspace}</p>
-          {groups.map((group) => (
+          {groups.map((resolvedGroup) => (
             <NavigationGroup
-              key={group.id}
-              group={group}
+              key={resolvedGroup.group.id}
+              resolvedGroup={resolvedGroup}
               activePage={activePage}
-              expanded={expandedGroups.has(group.id)}
+              noPermissionLabel={common.noPermission}
+              expanded={expandedGroups.has(resolvedGroup.group.id)}
               collapsed={collapsed}
-              onToggle={() => toggleGroup(group.id)}
+              onToggle={() => toggleGroup(resolvedGroup.group.id)}
               onNavigate={navigate}
             />
           ))}
@@ -258,23 +268,34 @@ function AccountAvatar({ account }: { readonly account: EnterpriseAdminAccount }
 }
 
 interface NavigationGroupProps {
-  readonly group: ConsoleNavigationGroup;
+  readonly resolvedGroup: ResolvedConsoleNavigationGroup;
   readonly activePage: ConsolePageId;
+  readonly noPermissionLabel: string;
   readonly expanded: boolean;
   readonly collapsed: boolean;
   readonly onToggle: () => void;
   readonly onNavigate: (pageId: ConsolePageId) => void;
 }
 
-function NavigationGroup({ group, activePage, expanded, collapsed, onToggle, onNavigate }: NavigationGroupProps) {
-  const containsActive = group.children.some((entry) => entry.id === activePage);
-  const singlePage = group.pageId !== undefined && group.children.length === 1;
+function NavLockIcon() {
+  return (
+    <svg className="ea-nav-lock" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M7 10V7a5 5 0 0 1 10 0v3" /></svg>
+  );
+}
+
+function NavigationGroup({ resolvedGroup, activePage, noPermissionLabel, expanded, collapsed, onToggle, onNavigate }: NavigationGroupProps) {
+  const { group, entries } = resolvedGroup;
+  const containsActive = entries.some(({ entry }) => entry.id === activePage);
+  const singlePage = group.pageId !== undefined && entries.length === 1;
   const icon = <ConsoleIcon id={group.icon} filled={containsActive} />;
 
   if (singlePage) {
+    const pageId = group.pageId ?? activePage;
+    const locked = entries[0]?.access === 'locked';
+    const label = locked ? `${group.label} (${noPermissionLabel})` : group.label;
     return (
-      <button className={`ea-nav-item${containsActive ? ' is-active' : ''}`} type="button" aria-current={containsActive ? 'page' : undefined} title={collapsed ? group.label : undefined} onClick={() => onNavigate(group.pageId ?? activePage)}>
-        <span className="ea-nav-icon">{icon}</span><span className="ea-nav-item-copy"><strong>{group.label}</strong></span>
+      <button className={`ea-nav-item${containsActive ? ' is-active' : ''}${locked ? ' is-locked' : ''}`} type="button" aria-current={containsActive ? 'page' : undefined} aria-disabled={locked || undefined} aria-label={locked ? label : undefined} title={(collapsed || locked) ? label : undefined} onClick={() => onNavigate(pageId)}>
+        <span className="ea-nav-icon">{icon}</span><span className="ea-nav-item-copy"><strong>{group.label}</strong></span>{locked ? <NavLockIcon /> : null}
       </button>
     );
   }
@@ -287,11 +308,14 @@ function NavigationGroup({ group, activePage, expanded, collapsed, onToggle, onN
       </button>
       {expanded ? (
         <div className="ea-nav-children">
-          {group.children.map((entry) => (
-            <button key={entry.id} className={`ea-nav-child${entry.id === activePage ? ' is-active' : ''}`} type="button" aria-current={entry.id === activePage ? 'page' : undefined} onClick={() => onNavigate(entry.id)}>
-              <span>{entry.label}</span>
-            </button>
-          ))}
+          {entries.map(({ entry, access }) => {
+            const locked = access === 'locked';
+            return (
+              <button key={entry.id} className={`ea-nav-child${entry.id === activePage ? ' is-active' : ''}${locked ? ' is-locked' : ''}`} type="button" aria-current={entry.id === activePage ? 'page' : undefined} aria-disabled={locked || undefined} aria-label={locked ? `${entry.label} (${noPermissionLabel})` : undefined} title={locked ? `${entry.label} (${noPermissionLabel})` : undefined} onClick={() => onNavigate(entry.id)}>
+                <span>{entry.label}</span>{locked ? <NavLockIcon /> : null}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>

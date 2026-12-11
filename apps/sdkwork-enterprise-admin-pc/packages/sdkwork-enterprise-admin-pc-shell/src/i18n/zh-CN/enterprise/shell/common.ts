@@ -14,4 +14,7 @@ export const shellCommonZhCn = {
   runtimeUnavailable: '不可用',
   noAccess: '暂无授权页面',
   noAccessHint: '当前账号在本组织中没有可访问页面，请联系管理员。',
+  noPermission: '无权限',
+  accessDenied: '无权限访问',
+  accessDeniedHint: '当前账号没有访问此页面的权限，请联系管理员申请授权。',
 } as const;

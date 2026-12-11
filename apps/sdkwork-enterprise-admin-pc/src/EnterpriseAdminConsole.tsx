@@ -1,7 +1,8 @@
 import { lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { EnterpriseAdminApp, useConsoleLocale, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
-import { useWorkspacePreferences } from '@sdkwork/enterprise-admin-pc-console-personalization';
-import { isConsolePageAuthorized } from '@sdkwork/enterprise-admin-pc-core';
+import { EnterpriseAdminApp, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
+import { ConsoleLocaleProvider, useConsoleLocale } from '@sdkwork/enterprise-admin-pc-shell/providers';
+import { useConsoleMenuVisibilityPolicy, useWorkspacePreferences } from '@sdkwork/enterprise-admin-pc-console-personalization';
+import { isConsolePageAuthorized, mergeConsoleMenuVisibilityPolicies } from '@sdkwork/enterprise-admin-pc-core';
 import { getSessionSnapshot, subscribeSession } from '@sdkwork/enterprise-admin-pc-core/session';
 import {
   createEnterpriseAdminConsoleComposition,
@@ -48,7 +49,7 @@ const AdminOrganizationUsagePage = lazy(() => import('@sdkwork/enterprise-admin-
 const AdminUsagePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/page').then((module) => ({ default: module.AdminUsagePage })));
 const AdminUsageDetailsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/usage-details').then((module) => ({ default: module.AdminUsageDetailsPage })));
 
-export default function EnterpriseAdminConsole({
+function EnterpriseAdminConsoleContent({
   account,
   auth,
 }: {
@@ -86,6 +87,10 @@ export default function EnterpriseAdminConsole({
     authorizationRefresh.current = request;
   }, [auth.authController]);
   const preferences = useWorkspacePreferences(composition?.personalizationService ?? null, account.authorization.revision, isConsolePageAuthorized(account.authorization, 'workspace'));
+  const menuVisibility = useConsoleMenuVisibilityPolicy(composition?.menuVisibilityService ?? null, account.authorization.revision, isConsolePageAuthorized(account.authorization, 'workspace'));
+  // Role policy (IAM session, organizational intent) merges under the
+  // caller's personal presentation preference; role-hidden targets stay hard.
+  const effectiveMenuVisibilityPolicy = mergeConsoleMenuVisibilityPolicies(account.authorization.menuVisibility, menuVisibility.policy);
 
   useEffect(() => {
     let active = true;
@@ -147,18 +152,31 @@ export default function EnterpriseAdminConsole({
       {...(brand === undefined ? {} : { brand })}
       consolePort={composition.consolePort}
       organizationPort={composition.organizationPort}
+      menuVisibilityPolicy={effectiveMenuVisibilityPolicy}
+      menuVisibilityController={menuVisibility}
       pageRenderers={{
-        workspace: ({ locale: pageLocale, availablePages, onNavigate, preferences: workspacePreferences }) => (
+        workspace: ({ locale: pageLocale, availablePages, navigationPages, menuVisibility: menuVisibilityController, onNavigate, preferences: workspacePreferences }) => (
           <AdminWorkspacePage
             controller={workspacePreferences}
             authorization={account.authorization}
             availablePages={availablePages}
+            navigationPages={navigationPages}
+            {...(menuVisibilityController === undefined ? {} : { menuVisibility: menuVisibilityController })}
             locale={pageLocale}
             onNavigate={onNavigate}
           />
         ),
-        roles: ({ locale: pageLocale }) => (
-          <RolesPage service={composition.iamService} locale={pageLocale} permissionScopes={account.authorization.permissionScopes} onAuthorizationChange={refreshAuthorization} />
+        roles: ({ locale: pageLocale, navigationPages }) => (
+          <RolesPage
+            service={composition.iamService}
+            locale={pageLocale}
+            permissionScopes={account.authorization.permissionScopes}
+            navigationLabels={{
+              pages: Object.fromEntries(navigationPages.map((page) => [page.id, page.label])),
+              groups: Object.fromEntries(navigationPages.map((page) => [page.groupId, page.groupLabel])),
+            }}
+            onAuthorizationChange={refreshAuthorization}
+          />
         ),
         seats: ({ locale: pageLocale }) => (
           <SeatsPage
@@ -199,6 +217,7 @@ export default function EnterpriseAdminConsole({
                 service={composition.agentsService}
                 agentId={route.agentId}
                 locale={pageLocale}
+                catalogs={composition.agentEditorCatalogs}
                 {...(uploadPort === null ? {} : { uploadPort })}
                 onBack={() => onNavigate('agents')}
               />
@@ -254,5 +273,25 @@ export default function EnterpriseAdminConsole({
         }),
       }}
     />
+  );
+}
+
+/**
+ * Locale boundary for the console composition. The hook and the provider are
+ * imported from the same `/providers` entry the app entry uses, and the
+ * provider is stateless over the core locale store, so this local boundary is
+ * harmless when the entry already provides one — and it guarantees the hook
+ * above never observes a foreign context instance (dev pre-bundling can split
+ * barrel vs subpath module graphs, which previously surfaced as
+ * "useConsoleLocale must be used within ConsoleLocaleProvider").
+ */
+export default function EnterpriseAdminConsole(props: {
+  readonly account: EnterpriseAdminAccount;
+  readonly auth: EnterpriseAdminAuthComposition;
+}) {
+  return (
+    <ConsoleLocaleProvider>
+      <EnterpriseAdminConsoleContent {...props} />
+    </ConsoleLocaleProvider>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  type ConsoleNavigationGroup,
   type ConsolePageId,
+  type ResolvedConsoleNavigationGroup,
 } from '@sdkwork/enterprise-admin-pc-core';
 import { ConsoleIcon } from './ConsoleIcon.js';
 import { shellCommonZhCn } from '../i18n/zh-CN/enterprise/shell/common.js';
@@ -9,7 +9,8 @@ import { shellCommonEnUs } from '../i18n/en-US/enterprise/shell/common.js';
 import { useConsoleLocale } from './ConsoleLocaleContext.js';
 
 interface CommandPaletteProps {
-  readonly groups: readonly ConsoleNavigationGroup[];
+  /** Visibility-resolved navigation (hidden entries already removed). */
+  readonly groups: readonly ResolvedConsoleNavigationGroup[];
   readonly onClose: () => void;
   readonly onNavigate: (pageId: ConsolePageId) => void;
 }
@@ -24,10 +25,10 @@ export function CommandPalette({ groups, onClose, onNavigate }: CommandPalettePr
   const navigation = groups;
   const results = useMemo(() => {
     const query = keyword.trim().toLocaleLowerCase();
-    return navigation.flatMap((group) => group.children
-      .filter((entry) => query.length === 0 || [entry.label, entry.description, group.label, ...entry.keywords]
+    return navigation.flatMap(({ group, entries }) => entries
+      .filter(({ entry }) => query.length === 0 || [entry.label, entry.description, group.label, ...entry.keywords]
         .join(' ').toLocaleLowerCase().includes(query))
-      .map((entry) => ({ group, entry }))).slice(0, 10);
+      .map(({ entry, access }) => ({ group, entry, access }))).slice(0, 10);
   }, [keyword, navigation]);
 
   useEffect(() => {
@@ -57,13 +58,16 @@ export function CommandPalette({ groups, onClose, onNavigate }: CommandPalettePr
           <p className="ea-command-label">{keyword.trim().length === 0 ? messages.quickNavigate : messages.searchResults}</p>
           {results.length === 0 ? (
             <div className="ea-command-empty">{messages.noSearchResults}</div>
-          ) : results.map(({ group, entry }) => (
-            <button key={entry.id} type="button" onClick={() => onNavigate(entry.id)}>
-              <span className="ea-command-icon"><ConsoleIcon id={group.icon} /></span>
-              <span><strong>{entry.label}</strong><small>{group.label} · {entry.description}</small></span>
-              <span className="ea-command-enter">↵</span>
-            </button>
-          ))}
+          ) : results.map(({ group, entry, access }) => {
+            const locked = access === 'locked';
+            return (
+              <button key={entry.id} className={locked ? 'is-locked' : undefined} type="button" aria-disabled={locked || undefined} aria-label={locked ? `${entry.label} (${messages.noPermission})` : undefined} onClick={() => onNavigate(entry.id)}>
+                <span className="ea-command-icon"><ConsoleIcon id={group.icon} /></span>
+                <span><strong>{entry.label}</strong><small>{group.label} · {entry.description}{locked ? ` · ${messages.noPermission}` : ''}</small></span>
+                <span className="ea-command-enter">↵</span>
+              </button>
+            );
+          })}
         </div>
       </section>
     </div>

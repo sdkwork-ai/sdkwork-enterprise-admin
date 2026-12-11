@@ -276,6 +276,13 @@ test('updateServer sends the generated update DTO and rejects an empty patch', a
     allowed_role_codes: ['auditor'],
   }]);
   await assert.rejects(service.updateServer('mcp.alpha', {}), EnterpriseAdminConnectorsValidationError);
+  // `deleted` is a read-only lifecycle state: commands must reject it
+  // before dispatch (the generated DTO enum excludes it).
+  await assert.rejects(
+    service.updateServer('mcp.alpha', { lifecycleStatus: 'deleted' }),
+    EnterpriseAdminConnectorsValidationError,
+  );
+  assert.equal(calls.length, 1);
 });
 
 test('server commands validate contract keys, transports, and role codes before dispatch', async () => {

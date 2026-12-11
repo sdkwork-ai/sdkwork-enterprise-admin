@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { isConsolePageAuthorized, type ConsoleAuthorizationProjection, type ConsolePageId } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  isConsolePageAuthorized,
+  type ConsoleAuthorizationProjection,
+  type ConsoleMenuVisibility,
+  type ConsoleMenuVisibilityController,
+  type ConsoleMenuVisibilityPolicy,
+  type ConsolePageId,
+} from '@sdkwork/enterprise-admin-pc-core';
 import { formatPersonalizationMessage, personalizationMessagesFor, type PersonalizationLocale } from '../i18n.ts';
 import { projectWorkspacePreferences, type WorkspaceDensity } from '../services/enterpriseAdminPersonalizationService.ts';
 import type { WorkspacePreferenceController } from '../hooks/useWorkspacePreferences.ts';
@@ -11,17 +18,26 @@ export interface WorkspacePageLink {
   readonly label: string;
 }
 
+export interface WorkspaceNavigationPageLink extends WorkspacePageLink {
+  readonly groupId: string;
+  readonly groupLabel: string;
+}
+
 export interface AdminWorkspacePageProps {
   readonly controller: WorkspacePreferenceController;
   readonly authorization: ConsoleAuthorizationProjection;
   readonly availablePages: readonly WorkspacePageLink[];
+  /** Full localized navigation for the menu-display editor; optional for tests/embeds. */
+  readonly navigationPages?: readonly WorkspaceNavigationPageLink[];
+  /** Menu-visibility controller; the editor panel renders only when provided. */
+  readonly menuVisibility?: ConsoleMenuVisibilityController;
   readonly locale: PersonalizationLocale;
   readonly onNavigate: (pageId: ConsolePageId) => void;
 }
 
 type Notice = 'saved' | 'saveFailed' | null;
 
-export function AdminWorkspacePage({ controller, authorization, availablePages, locale, onNavigate }: AdminWorkspacePageProps) {
+export function AdminWorkspacePage({ controller, authorization, availablePages, navigationPages, menuVisibility, locale, onNavigate }: AdminWorkspacePageProps) {
   const messages = personalizationMessagesFor(locale);
   const [notice, setNotice] = useState<Notice>(null);
   const labels = new Map(availablePages.map((page) => [page.id, page.label]));
@@ -99,9 +115,89 @@ export function AdminWorkspacePage({ controller, authorization, availablePages, 
           {candidates.length === 0 ? <p className="ea-empty">{messages.favoritesEmpty}</p> : <div className="ea-workspace-candidates">{candidates.map((page) => <button key={page.id} type="button" className="ea-button" disabled={controller.saving || controller.preferences.favoritePages.length >= 12} aria-label={formatPersonalizationMessage(messages.add, { page: page.label })} onClick={() => addFavorite(page.id)}>+ {page.label}</button>)}</div>}
         </article>
       </div>
+      {menuVisibility !== undefined && navigationPages !== undefined && navigationPages.length > 0 ? (
+        <MenuVisibilityPanel controller={menuVisibility} navigationPages={navigationPages} messages={messages} />
+      ) : null}
       <p className="ea-workspace-authorization">{messages.authorizationHint}</p>
       {notice === null ? null : <PreferenceNotice kind={notice} messages={messages} onClose={() => setNotice(null)} />}
     </section>
+  );
+}
+
+type MenuVisibilityChoice = ConsoleMenuVisibility | 'auto';
+
+function MenuVisibilityPanel({ controller, navigationPages, messages }: {
+  readonly controller: ConsoleMenuVisibilityController;
+  readonly navigationPages: readonly WorkspaceNavigationPageLink[];
+  readonly messages: ReturnType<typeof personalizationMessagesFor>;
+}) {
+  const [notice, setNotice] = useState<'saved' | 'saveFailed' | null>(null);
+  const groups: { readonly groupId: string; readonly groupLabel: string; readonly pages: readonly WorkspaceNavigationPageLink[] }[] = [];
+  for (const page of navigationPages) {
+    const existing = groups.find((group) => group.groupId === page.groupId);
+    if (existing === undefined) groups.push({ groupId: page.groupId, groupLabel: page.groupLabel, pages: [page] });
+    else groups.splice(groups.indexOf(existing), 1, { ...existing, pages: [...existing.pages, page] });
+  }
+
+  const commit = async (next: ConsoleMenuVisibilityPolicy): Promise<void> => {
+    setNotice(null);
+    const saved = await controller.update(next);
+    setNotice(saved ? 'saved' : 'saveFailed');
+  };
+  const withGroup = (groupId: string, choice: MenuVisibilityChoice): ConsoleMenuVisibilityPolicy => {
+    const groupsOverride = { ...controller.policy.groups };
+    if (choice === 'auto') delete groupsOverride[groupId];
+    else groupsOverride[groupId] = choice;
+    return { ...controller.policy, groups: groupsOverride };
+  };
+  const withPage = (pageId: ConsolePageId, choice: MenuVisibilityChoice): ConsoleMenuVisibilityPolicy => {
+    const pagesOverride = { ...controller.policy.pages };
+    if (choice === 'auto') delete pagesOverride[pageId];
+    else pagesOverride[pageId] = choice;
+    return { ...controller.policy, pages: pagesOverride };
+  };
+  const choiceOf = (value: ConsoleMenuVisibility | undefined): MenuVisibilityChoice => value ?? 'auto';
+  const disabled = controller.saving || controller.status !== 'ready';
+
+  return (
+    <article className="ea-panel ea-menu-visibility-panel">
+      <h2>{messages.menuTitle}</h2><p>{messages.menuHint}</p>
+      {controller.status === 'error' ? (
+        <p role="alert">{messages.menuUnavailable} <button type="button" className="ea-button" onClick={controller.retry}>{messages.retry}</button></p>
+      ) : controller.status === 'loading' ? (
+        <p role="status">{messages.loading}</p>
+      ) : (
+        <>
+          <label>{messages.menuDefault}<select aria-label={messages.menuDefault} value={controller.policy.defaultVisibility} disabled={disabled} onChange={(event) => { void commit({ ...controller.policy, defaultVisibility: event.target.value === 'hidden' ? 'hidden' : 'locked' }); }}><option value="locked">{messages.menuLocked}</option><option value="hidden">{messages.menuHidden}</option></select></label>
+          <div className="ea-menu-visibility-groups">
+            {groups.map((group) => (
+              <section key={group.groupId} className="ea-menu-visibility-group" aria-label={group.groupLabel}>
+                <div className="ea-menu-visibility-group-head">
+                  <h3>{group.groupLabel}</h3>
+                  <select aria-label={formatPersonalizationMessage(messages.menuGroupVisibility, { group: group.groupLabel })} value={choiceOf(controller.policy.groups?.[group.groupId])} disabled={disabled} onChange={(event) => { void commit(withGroup(group.groupId, event.target.value as MenuVisibilityChoice)); }}>
+                    <option value="auto">{messages.menuAuto}</option>
+                    <option value="locked">{messages.menuLocked}</option>
+                    <option value="hidden">{messages.menuHidden}</option>
+                  </select>
+                </div>
+                <div className="ea-menu-visibility-pages">
+                  {group.pages.map((page) => (
+                    <div key={page.id} className="ea-menu-visibility-page">
+                      <label>{page.label}<select aria-label={formatPersonalizationMessage(messages.menuPageVisibility, { page: page.label })} value={choiceOf(controller.policy.pages?.[page.id])} disabled={disabled} onChange={(event) => { void commit(withPage(page.id, event.target.value as MenuVisibilityChoice)); }}>
+                        <option value="auto">{messages.menuAuto}</option>
+                        <option value="locked">{messages.menuLocked}</option>
+                        <option value="hidden">{messages.menuHidden}</option>
+                      </select></label>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+          {notice === null ? null : <p role={notice === 'saveFailed' ? 'alert' : 'status'}>{notice === 'saveFailed' ? messages.saveFailed : messages.saved}</p>}
+        </>
+      )}
+    </article>
   );
 }
 

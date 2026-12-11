@@ -4,7 +4,7 @@ import type { IamLocale, RoleNotice, RolesMessages } from '../i18n.ts';
 import { RoleMembersPanel } from './RoleMembersPanel.tsx';
 import { RolePermissionsPanel } from './RolePermissionsPanel.tsx';
 import { RoleResourcesPanel } from './RoleResourcesPanel.tsx';
-import { nextRoleWorkspaceTab, ROLE_WORKSPACE_TABS, type RoleActionPermissions, type RolePanelError, type RoleWorkspaceTab } from './roleWorkspaceModel.ts';
+import { nextRoleWorkspaceTab, ROLE_WORKSPACE_TABS, type RoleActionPermissions, type RoleNavigationLabels, type RolePanelError, type RoleWorkspaceTab } from './roleWorkspaceModel.ts';
 
 export type { RoleWorkspaceTab } from './roleWorkspaceModel.ts';
 
@@ -16,12 +16,13 @@ interface RoleWorkspaceProps {
   readonly permissions: RoleActionPermissions;
   readonly activeTab: RoleWorkspaceTab;
   readonly onTabChange: (tab: RoleWorkspaceTab) => void;
+  readonly navigationLabels?: RoleNavigationLabels;
   readonly onAuthorizationChange?: () => void;
   readonly onNotice: (notice: RoleNotice) => void;
   readonly onError: (error: RolePanelError) => void;
 }
 
-export function RoleWorkspace({ role, service, messages, locale, permissions, activeTab, onTabChange, onAuthorizationChange, onNotice, onError }: RoleWorkspaceProps) {
+export function RoleWorkspace({ role, service, messages, locale, permissions, activeTab, onTabChange, navigationLabels, onAuthorizationChange, onNotice, onError }: RoleWorkspaceProps) {
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<RoleWorkspaceTab>>(() => new Set([activeTab]));
@@ -60,7 +61,7 @@ export function RoleWorkspace({ role, service, messages, locale, permissions, ac
         {tabsConfig.map((tab) => <div key={tab.value} id={`${id}-${tab.value}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}-tab`} hidden={activeTab !== tab.value} className="ea-role-tabpanel">
           {visitedTabs.has(tab.value) && (tab.value === 'members' ? <RoleMembersPanel role={role} service={service} locale={locale} permissions={permissions} onAuthorizationChange={refreshAuthorization} onNotice={onNotice} onError={onError} />
             : tab.value === 'resources' ? <RoleResourcesPanel role={role} service={service} locale={locale} permissions={permissions} authorizationRevision={authorizationRevision} onAuthorizationChange={refreshAuthorization} onNotice={onNotice} onError={onError} />
-              : <RolePermissionsPanel role={role} service={service} locale={locale} permissions={permissions} authorizationRevision={authorizationRevision} onAuthorizationChange={refreshAuthorization} onNotice={onNotice} onError={onError} />)}
+              : <RolePermissionsPanel role={role} service={service} locale={locale} permissions={permissions} authorizationRevision={authorizationRevision} {...(navigationLabels === undefined ? {} : { navigationLabels })} onAuthorizationChange={refreshAuthorization} onNotice={onNotice} onError={onError} />)}
         </div>)}
       </div>
     </section>

@@ -1,15 +1,21 @@
 import type {
   AgentAuditEvent,
+  AgentCompositionSlotKind,
+  AgentCompositionSlotRecord,
+  AgentCompositionTargetModule,
   AgentImplementationKind,
   AgentImplementationType,
   AgentStatus,
   AgentVisibility,
   AuditAction,
+  BulkAgentStatusRequest,
+  CreateAgentCompositionSlotRequest,
   CreateAgentRequest,
   MediaToolConfigurationBody,
   MediaToolDirectoryEntry,
   SdkWorkPageData,
   SdkworkBackendClient,
+  UpdateAgentCompositionSlotRequest,
   UpdateAgentRequest,
 } from '@sdkwork/agents-backend-sdk';
 import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
@@ -40,14 +46,32 @@ export interface EnterpriseAgentConfig {
   readonly description: string;
   readonly categoryCode: string;
   readonly avatar: string;
+  /** Catalog cover image reference (`drive://…` or an external URL); empty when unset. */
+  readonly coverImage: string;
+  /** Ordered catalog screenshots (at most 8), each a Drive locator or external URL. */
+  readonly screenshots: readonly string[];
   readonly model: string;
   readonly systemPrompt: string;
   readonly temperature: number;
   readonly knowledgeBaseIds: readonly string[];
+  /** Knowledge retrieval depth projected from the knowledge composition slot policy. */
+  readonly knowledgeTopK: number | null;
+  /** Minimum retrieval score projected from the knowledge composition slot policy. */
+  readonly knowledgeMinScore: number | null;
   readonly toolIds: readonly string[];
   readonly skillIds: readonly string[];
+  /** MCP server keys attached through `mcp` composition slots. */
+  readonly mcpServerKeys: readonly string[];
+  /** Voice ids preserved verbatim; no voice catalog is served on this surface. */
+  readonly voiceIds: readonly string[];
+  /** Memory space attached through the fixed memory composition slot; empty when none. */
+  readonly memorySpaceId: string;
   readonly welcomeMessage: string;
   readonly suggestedPrompts: readonly string[];
+  /** User tags excluding the managed category tag, which is derived from `categoryCode`. */
+  readonly tags: readonly string[];
+  /** Role codes restricting reachability; governance edits ride the update payload. */
+  readonly allowedRoleCodes: readonly string[];
   readonly visibility: EnterpriseAgentVisibility;
   readonly executionRoute: 'in_process' | 'cloud' | 'host';
   readonly memoryEnabled: boolean;
@@ -82,6 +106,7 @@ export interface EnterpriseAgent {
 export interface EnterpriseAgentLocalPackage {
   readonly kind: 'archive';
   readonly format: 'zip';
+  readonly archiveRef?: string;
   readonly driveUri: string;
   readonly fileName: string;
   readonly sizeBytes: string;
@@ -96,6 +121,7 @@ export interface EnterpriseAgentListQuery {
   readonly pageSize: number;
   readonly keyword?: string;
   readonly categoryCode?: string;
+  readonly status?: EnterpriseAgentStatus;
   readonly signal?: AbortSignal;
 }
 
@@ -111,7 +137,22 @@ export interface EnterpriseAgentCreateCommand {
   readonly description?: string;
   readonly categoryCode?: string;
   readonly kind?: EnterpriseAgentKind;
+  /** Harness engine for local-execution agents; ignored for conversation agents. */
+  readonly runtimeEngine?: string;
   readonly visibility?: EnterpriseAgentVisibility;
+}
+
+/** Tenant-wide (optionally category-scoped) status flip over `agents.bulkStatus.update`. */
+export interface EnterpriseAgentBulkStatusCommand {
+  readonly targetStatus: EnterpriseAgentStatus;
+  readonly categoryCode?: string;
+}
+
+/** Outcome counts of one bulk status command; per-agent failures stay server-side. */
+export interface EnterpriseAgentBulkStatusResult {
+  readonly total: number;
+  readonly succeeded: number;
+  readonly failed: number;
 }
 
 export interface EnterpriseAgentUpdateCommand {
@@ -185,12 +226,19 @@ export interface EnterpriseAdminAgentAuditQuery {
 export interface EnterpriseAdminAgentsApis {
   readonly agents: Pick<SdkworkBackendClient['ai']['agents'], 'list' | 'create' | 'retrieve' | 'update' | 'restore'> & {
     readonly status: Pick<SdkworkBackendClient['ai']['agents']['status'], 'create'>;
+    readonly bulkStatus: Pick<SdkworkBackendClient['ai']['agents']['bulkStatus'], 'update'>;
     readonly sessions: Pick<SdkworkBackendClient['ai']['agents']['sessions'], 'create'>;
     readonly turns: Pick<SdkworkBackendClient['ai']['agents']['turns'], 'stream'>;
   };
   readonly categories: Pick<SdkworkBackendClient['ai']['agentCategories'], 'list'>;
   readonly tools: Pick<SdkworkBackendClient['ai']['agents']['tools'], 'list' | 'update'>;
   readonly auditEvents: Pick<SdkworkBackendClient['ai']['agents']['auditEvents'], 'list'>;
+  /**
+   * Composition slots carrying memory attachment, MCP servers, and the knowledge
+   * retrieval policy. Optional so older compositions keep working: without it
+   * those projections stay empty and no slot sync runs on save.
+   */
+  readonly compositionSlots?: Pick<SdkworkBackendClient['ai']['agents']['compositionSlots'], 'list' | 'create' | 'update' | 'delete'>;
 }
 
 export interface EnterpriseAdminAgentsService {
@@ -201,6 +249,8 @@ export interface EnterpriseAdminAgentsService {
   archive(agentId: string, expectedVersion: string): Promise<EnterpriseAgent>;
   restore(agentId: string, expectedVersion: string): Promise<EnterpriseAgent>;
   setStatus(agentId: string, status: 'active' | 'disabled', expectedVersion: string): Promise<EnterpriseAgent>;
+  /** Flips every agent in scope (all tenant agents, or one category) in one backend command. */
+  bulkSetStatus(command: EnterpriseAgentBulkStatusCommand): Promise<EnterpriseAgentBulkStatusResult>;
   listCategories(signal?: AbortSignal): Promise<readonly EnterpriseAgentCategory[]>;
   /** Lists the global admin media-tool directory with the current tenant configuration applied. */
   listMediaTools(signal?: AbortSignal): Promise<readonly EnterpriseAdminMediaTool[]>;
@@ -208,7 +258,7 @@ export interface EnterpriseAdminAgentsService {
   updateMediaTool(toolId: string, command: EnterpriseAdminMediaToolUpdateCommand): Promise<EnterpriseAdminMediaTool>;
   /** Lists one cursor page of audit events recorded for one managed agent, newest first. */
   listAuditEvents(agentId: string, query: EnterpriseAdminAgentAuditQuery): Promise<EnterpriseAdminAgentAuditPage>;
-  uploadLocalPackage(agentId: string, file: File, signal?: AbortSignal): Promise<EnterpriseAgentLocalPackage>;
+  uploadLocalPackage(agentId: string, file: File, signal?: AbortSignal, onProgress?: (ratio: number) => void): Promise<EnterpriseAgentLocalPackage>;
   preview(agentId: string, content: string, sessionId?: string, signal?: AbortSignal): Promise<EnterpriseAgentPreviewResult>;
 }
 
@@ -378,14 +428,23 @@ function configFromRecord(value: unknown, manifest: Readonly<Record<string, unkn
     description: optionalText(profile.description),
     categoryCode: optionalText(profile.categoryId),
     avatar: optionalText(profile.avatar),
+    coverImage: optionalText(profile.coverImage),
+    screenshots: stringList(profile.screenshots).slice(0, 8),
     model: optionalText(profile.model),
     systemPrompt: optionalText(profile.systemPrompt),
     temperature: optionalNumber(profile.temperature, 0.7),
     knowledgeBaseIds: stringList(profile.knowledgeBaseIds),
+    knowledgeTopK: null,
+    knowledgeMinScore: null,
     toolIds: stringList(profile.toolIds),
     skillIds: stringList(profile.skillIds),
+    mcpServerKeys: [],
+    voiceIds: stringList(profile.voiceIds),
+    memorySpaceId: '',
     welcomeMessage: optionalText(profile.welcomeMessage),
     suggestedPrompts: stringList(profile.suggestedPrompts),
+    tags: [],
+    allowedRoleCodes: [],
     visibility: 'private',
     executionRoute: executionRoute === 'cloud' || executionRoute === 'host' ? executionRoute : 'in_process',
     memoryEnabled: optionalBoolean(profile.memoryEnabled, true),
@@ -408,6 +467,7 @@ function localPackageFromManifest(manifest: Readonly<Record<string, unknown>>): 
   return {
     kind: 'archive',
     format: 'zip',
+    ...(typeof distribution.archiveRef === 'string' ? { archiveRef: distribution.archiveRef } : {}),
     driveUri: distribution.driveUri,
     fileName: optionalText(distribution.fileName),
     sizeBytes: optionalText(distribution.sizeBytes),
@@ -448,7 +508,12 @@ export function parseEnterpriseAgent(value: unknown): EnterpriseAgent {
     tags: stringList(value.tags),
     manifest,
     managementProfile: profile,
-    config: { ...config, visibility: visibilityValue(value.visibility) },
+    config: {
+      ...config,
+      visibility: visibilityValue(value.visibility),
+      tags: stringList(value.tags).filter((tag) => tag !== config.categoryCode),
+      allowedRoleCodes: stringList(value.allowedRoleCodes),
+    },
     updatedAt: requiredText(value.updatedAt, 'updatedAt'),
     createdAt: requiredText(value.createdAt, 'createdAt'),
     localPackage: localPackageFromManifest(manifest),
@@ -576,47 +641,91 @@ function conversationRuntime(): Readonly<Record<string, unknown>> {
   };
 }
 
-function localRuntime(engine: string): Readonly<Record<string, unknown>> {
+/** One local Harness engine a local-execution agent archive can install under. */
+export interface EnterpriseLocalAgentEngine {
+  readonly id: string;
+  /** Product label; rendered as-is in every locale. */
+  readonly label: string;
+  readonly implementationKind: 'process-adapter' | 'protocol-adapter';
+  readonly archiveRef: string;
+  readonly entrypoint: string;
+}
+
+/**
+ * Local harness engines, mirroring the owning sdkwork-agents runtime catalog.
+ * The manifest runtime and archive descriptor are derived from the chosen
+ * engine, so the catalog lives beside the service that writes them.
+ */
+export const ENTERPRISE_LOCAL_AGENT_ENGINES: readonly EnterpriseLocalAgentEngine[] = [
+  { id: 'openclaw', label: 'OpenClaw', implementationKind: 'process-adapter', archiveRef: 'archive.sdkwork.openclaw', entrypoint: 'openclaw/manifest.json' },
+  { id: 'workbuddy', label: 'WorkBuddy', implementationKind: 'process-adapter', archiveRef: 'archive.sdkwork.workbuddy', entrypoint: 'workbuddy/manifest.json' },
+  { id: 'codex', label: 'Codex CLI', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.codex-cli', entrypoint: 'codex/manifest.json' },
+  { id: 'claude-code', label: 'Claude Code', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.claude-code', entrypoint: 'claude-code/manifest.json' },
+  { id: 'gemini-cli', label: 'Gemini CLI', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.gemini-cli', entrypoint: 'gemini-cli/manifest.json' },
+  { id: 'opencode', label: 'OpenCode', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.opencode', entrypoint: 'opencode/manifest.json' },
+  { id: 'hermes', label: 'Hermes', implementationKind: 'process-adapter', archiveRef: 'archive.sdkwork.hermes-agent', entrypoint: 'hermes-agent/manifest.json' },
+];
+
+export const ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID = 'openclaw';
+
+export function findEnterpriseLocalAgentEngine(engineId: string | undefined): EnterpriseLocalAgentEngine {
+  return ENTERPRISE_LOCAL_AGENT_ENGINES.find((engine) => engine.id === engineId)
+    ?? ENTERPRISE_LOCAL_AGENT_ENGINES[0] as EnterpriseLocalAgentEngine;
+}
+
+function localRuntime(engineId: string): Readonly<Record<string, unknown>> {
+  const engine = findEnterpriseLocalAgentEngine(engineId);
   return {
     family: 'harness',
-    engine,
+    engine: engine.id,
     protocol: 'harness.agent.runtime.v1',
-    implementation_kind: 'process-adapter',
+    implementation_kind: engine.implementationKind,
     implementation_type: 'custom',
     provider_id: 'provider.harness.local',
     capabilities: ['tool.invoke', 'shell.exec', 'file.read', 'file.write', 'process.manage', 'session.resume'],
   };
 }
 
-function localArchiveDistribution(engine: string): Readonly<Record<string, unknown>> {
-  const entrypoints: Readonly<Record<string, string>> = {
-    openclaw: 'openclaw/manifest.json',
-    workbuddy: 'workbuddy/manifest.json',
-    codex: 'codex/manifest.json',
-    'claude-code': 'claude-code/manifest.json',
-    'gemini-cli': 'gemini-cli/manifest.json',
-    opencode: 'opencode/manifest.json',
-    hermes: 'hermes-agent/manifest.json',
-  };
-  const archiveRefs: Readonly<Record<string, string>> = {
-    openclaw: 'archive.sdkwork.openclaw',
-    workbuddy: 'archive.sdkwork.workbuddy',
-    codex: 'archive.sdkwork.codex-cli',
-    'claude-code': 'archive.sdkwork.claude-code',
-    'gemini-cli': 'archive.sdkwork.gemini-cli',
-    opencode: 'archive.sdkwork.opencode',
-    hermes: 'archive.sdkwork.hermes-agent',
-  };
+function localArchiveDistribution(engineId: string): Readonly<Record<string, unknown>> {
+  const engine = findEnterpriseLocalAgentEngine(engineId);
   return {
     kind: 'archive',
     format: 'zip',
-    ...(archiveRefs[engine] ? { archiveRef: archiveRefs[engine] } : {}),
+    archiveRef: engine.archiveRef,
     version: '1.0.0',
-    ...(entrypoints[engine] ? { entrypoint: entrypoints[engine] } : {}),
+    entrypoint: engine.entrypoint,
     installMode: 'extract',
     checksum: null,
   };
 }
+
+/** Largest local-execution archive the platform accepts (512 MiB). */
+export const ENTERPRISE_AGENT_ARCHIVE_MAX_BYTES = 512 * 1024 * 1024;
+
+/** `accept` attribute for the archive file input. */
+export const ENTERPRISE_AGENT_ARCHIVE_ACCEPT = '.zip,application/zip,application/x-zip-compressed';
+
+/** True when the file is a non-empty zip within the size limit. */
+export function isEnterpriseAgentArchiveFile(file: Pick<File, 'name' | 'size'>): boolean {
+  return /\.zip$/iu.test(file.name) && file.size > 0 && file.size <= ENTERPRISE_AGENT_ARCHIVE_MAX_BYTES;
+}
+
+/** Human-readable archive size, or `null` when no size is recorded. */
+export function formatEnterpriseAgentArchiveSize(sizeBytes: string | number | undefined): string | null {
+  if (sizeBytes === undefined || sizeBytes === '') return null;
+  const bytes = typeof sizeBytes === 'number' ? sizeBytes : Number(sizeBytes);
+  if (!Number.isFinite(bytes) || bytes <= 0) return null;
+  const mebibyte = 1024 * 1024;
+  return bytes >= mebibyte
+    ? `${(bytes / mebibyte).toFixed(1)} MiB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KiB`;
+}
+
+/**
+ * Fixed slot id of the one memory attachment an agent may carry. A per-space id
+ * would let two attachments coexist; the owning console declares the same id.
+ */
+export const ENTERPRISE_AGENT_MEMORY_SLOT_ID = 'slot.agent.memory';
 
 function businessId(name: string): string {
   const token = name.trim().toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 48) || 'managed';
@@ -633,6 +742,229 @@ async function sha256(value: string | Blob): Promise<string> {
   return [...new Uint8Array(digest)].map((entry) => entry.toString(16).padStart(2, '0')).join('');
 }
 
+type SlotMemoryDirective =
+  | { readonly kind: 'clear' }
+  | { readonly kind: 'set'; readonly spaceId: string }
+  | { readonly kind: 'preserve' };
+
+interface DesiredCompositionSlot {
+  readonly slotId: string;
+  readonly slotKind: AgentCompositionSlotKind;
+  readonly targetModule: AgentCompositionTargetModule;
+  readonly targetRef: string;
+  readonly policyJson: string;
+}
+
+const SLOT_MANAGED_KINDS: readonly AgentCompositionSlotKind[] = ['memory', 'knowledge', 'skill', 'tool', 'mcp'];
+
+function slotIdForRef(targetRef: string): string {
+  const normalized = targetRef.replace(/[^a-zA-Z0-9._-]+/gu, '-').replace(/^-+|-+$/gu, '');
+  return `slot.${normalized || 'resource'}`;
+}
+
+function slotMemoryDirective(config: EnterpriseAgentConfig): SlotMemoryDirective {
+  if (!config.memoryEnabled) return { kind: 'clear' };
+  const spaceId = config.memorySpaceId.trim();
+  return spaceId.length > 0 ? { kind: 'set', spaceId } : { kind: 'preserve' };
+}
+
+/**
+ * The knowledge slot policy the turn runtime reads: `topK` (1–32) and
+ * `minScore` (0–1), clamped so stale form state cannot produce a policy the
+ * backend rejects. Absent values mean the platform defaults apply.
+ */
+function knowledgePolicyJson(config: EnterpriseAgentConfig): string {
+  const policy: Record<string, number> = {};
+  if (config.knowledgeTopK !== null && Number.isFinite(config.knowledgeTopK)) {
+    policy.topK = Math.min(32, Math.max(1, Math.round(config.knowledgeTopK)));
+  }
+  if (config.knowledgeMinScore !== null && Number.isFinite(config.knowledgeMinScore)) {
+    policy.minScore = Math.min(1, Math.max(0, config.knowledgeMinScore));
+  }
+  return Object.keys(policy).length > 0 ? JSON.stringify(policy) : '{}';
+}
+
+function buildDesiredCompositionSlots(config: EnterpriseAgentConfig, memory: SlotMemoryDirective): DesiredCompositionSlot[] {
+  const slots: DesiredCompositionSlot[] = [];
+  if (memory.kind === 'set') {
+    slots.push({
+      slotId: ENTERPRISE_AGENT_MEMORY_SLOT_ID,
+      slotKind: 'memory',
+      targetModule: 'memory',
+      targetRef: memory.spaceId,
+      policyJson: '{}',
+    });
+  }
+  const knowledgePolicy = knowledgePolicyJson(config);
+  for (const knowledgeId of config.knowledgeBaseIds) {
+    const targetRef = knowledgeId.startsWith('kb.') ? knowledgeId : `kb.space.${knowledgeId}`;
+    slots.push({
+      slotId: slotIdForRef(targetRef),
+      slotKind: 'knowledge',
+      targetModule: 'knowledgebase',
+      targetRef,
+      policyJson: knowledgePolicy,
+    });
+  }
+  for (const skillId of config.skillIds) {
+    const targetRef = skillId.startsWith('skill.') ? skillId : `skill.${skillId}`;
+    slots.push({
+      slotId: slotIdForRef(targetRef),
+      slotKind: 'skill',
+      targetModule: 'skills',
+      targetRef,
+      policyJson: '{}',
+    });
+  }
+  for (const toolId of config.toolIds) {
+    const targetRef = toolId.includes('.') ? toolId : `tool.${toolId}`;
+    slots.push({
+      slotId: slotIdForRef(targetRef),
+      slotKind: 'tool',
+      targetModule: 'tools',
+      targetRef,
+      policyJson: '{}',
+    });
+  }
+  for (const serverKey of config.mcpServerKeys) {
+    slots.push({
+      slotId: slotIdForRef(`mcp.${serverKey}`),
+      slotKind: 'mcp',
+      targetModule: 'mcp',
+      targetRef: serverKey,
+      policyJson: '{}',
+    });
+  }
+  return slots;
+}
+
+/** Reads the retrieval settings back out of one knowledge slot policy document. */
+function parseKnowledgeSlotPolicy(policyJson: string): { readonly topK: number | null; readonly minScore: number | null } {
+  try {
+    const parsed: unknown = JSON.parse(policyJson);
+    if (!isObject(parsed)) return { topK: null, minScore: null };
+    const topK = optionalNumber(parsed.topK, Number.NaN);
+    const minScore = optionalNumber(parsed.minScore, Number.NaN);
+    return {
+      topK: Number.isFinite(topK) ? Math.min(32, Math.max(1, Math.round(topK))) : null,
+      minScore: Number.isFinite(minScore) ? Math.min(1, Math.max(0, minScore)) : null,
+    };
+  } catch {
+    return { topK: null, minScore: null };
+  }
+}
+
+interface CompositionSlotProjection {
+  readonly memorySpaceId: string;
+  readonly mcpServerKeys: readonly string[];
+  readonly knowledgeTopK: number | null;
+  readonly knowledgeMinScore: number | null;
+}
+
+function projectCompositionSlots(slots: readonly AgentCompositionSlotRecord[]): CompositionSlotProjection {
+  const memory = slots.find((slot) => slot.enabled && slot.slotId === ENTERPRISE_AGENT_MEMORY_SLOT_ID)
+    ?? slots.find((slot) => slot.enabled && slot.slotKind === 'memory');
+  const knowledge = slots.find((slot) => slot.enabled && slot.slotKind === 'knowledge');
+  const policy = knowledge === undefined
+    ? { topK: null, minScore: null }
+    : parseKnowledgeSlotPolicy(knowledge.policyJson);
+  return {
+    memorySpaceId: memory?.targetRef ?? '',
+    mcpServerKeys: slots.filter((slot) => slot.enabled && slot.slotKind === 'mcp').map((slot) => slot.targetRef),
+    knowledgeTopK: policy.topK,
+    knowledgeMinScore: policy.minScore,
+  };
+}
+
+type CompositionSlotApis = NonNullable<EnterpriseAdminAgentsApis['compositionSlots']>;
+
+/**
+ * Batch-diff sync of the slots this console manages (memory, knowledge, skill,
+ * tool, mcp) after an agent update — the same reconciliation the owning
+ * console runs on save. Prompt/drive/document slots are never touched, and a
+ * truncated slot listing suppresses deletions so an unseen page cannot be
+ * wiped by a partial view. A listing failure only fails the save when the
+ * operator actually requested attachments, so agents without any keep saving
+ * on deployments whose composition route is unavailable.
+ */
+async function syncCompositionSlots(
+  apis: CompositionSlotApis,
+  agentId: string,
+  config: EnterpriseAgentConfig,
+): Promise<string> {
+  const memory = slotMemoryDirective(config);
+  const desired = buildDesiredCompositionSlots(config, memory);
+  let existing: readonly AgentCompositionSlotRecord[];
+  let truncated = false;
+  try {
+    const page = await apis.list(agentId);
+    existing = page.items;
+    const total = Number(page.pageInfo.totalItems ?? existing.length);
+    truncated = Number.isSafeInteger(total) && total > existing.length;
+  } catch (reason) {
+    if (desired.length > 0) throw reason;
+    return '';
+  }
+  const desiredIds = new Set(desired.map((slot) => slot.slotId));
+  if (!truncated) {
+    for (const item of existing) {
+      if (desiredIds.has(item.slotId) || !SLOT_MANAGED_KINDS.includes(item.slotKind)) continue;
+      // A caller that did not edit the memory must not silently detach one.
+      if (item.slotId === ENTERPRISE_AGENT_MEMORY_SLOT_ID && memory.kind === 'preserve') continue;
+      await apis.delete(agentId, item.slotId);
+    }
+  }
+  const existingById = new Map(existing.map((item) => [item.slotId, item]));
+  for (const [index, slot] of desired.entries()) {
+    const current = existingById.get(slot.slotId);
+    if (current !== undefined) {
+      const knowledgePolicyChanged = slot.slotKind === 'knowledge' && current.policyJson !== slot.policyJson;
+      if (current.targetRef !== slot.targetRef || !current.enabled || knowledgePolicyChanged) {
+        const body: UpdateAgentCompositionSlotRequest = {
+          slotKind: slot.slotKind,
+          targetModule: slot.targetModule,
+          targetRef: slot.targetRef,
+          priority: index + 1,
+          enabled: true,
+          ...(slot.slotKind === 'knowledge' ? { policyJson: slot.policyJson } : {}),
+          requestedAt: nowIso(),
+        };
+        await apis.update(agentId, slot.slotId, body);
+      }
+      continue;
+    }
+    const body: CreateAgentCompositionSlotRequest = {
+      slotId: slot.slotId,
+      slotKind: slot.slotKind,
+      targetModule: slot.targetModule,
+      targetRef: slot.targetRef,
+      priority: index + 1,
+      enabled: true,
+      policyJson: slot.policyJson,
+      requestedAt: nowIso(),
+    };
+    await apis.create(agentId, body);
+  }
+  if (memory.kind === 'set') return memory.spaceId;
+  if (memory.kind === 'clear') return '';
+  return existing.find((slot) => slot.enabled && slot.slotId === ENTERPRISE_AGENT_MEMORY_SLOT_ID)?.targetRef ?? '';
+}
+
+/** Best-effort slot projection for reads: a slot failure never hides the agent. */
+async function projectSlotsForAgent(
+  apis: CompositionSlotApis | undefined,
+  agentId: string,
+): Promise<CompositionSlotProjection> {
+  const empty: CompositionSlotProjection = { memorySpaceId: '', mcpServerKeys: [], knowledgeTopK: null, knowledgeMinScore: null };
+  if (apis === undefined) return empty;
+  try {
+    const page = await apis.list(agentId);
+    return projectCompositionSlots(page.items);
+  } catch {
+    return empty;
+  }
+}
+
 export function createEnterpriseAdminAgentsService(
   apis: EnterpriseAdminAgentsApis,
   uploadPort?: DriveUploadPort,
@@ -646,6 +978,7 @@ export function createEnterpriseAdminAgentsService(
           includeDeleted: false,
           ...(query.keyword?.trim() ? { q: query.keyword.trim() } : {}),
           ...(query.categoryCode ? { categoryCode: query.categoryCode } : {}),
+          ...(query.status ? { status: query.status } : {}),
         }, { ...(query.signal ? { signal: query.signal } : {}) });
         const page = toPage(result, parseEnterpriseAgent, query);
         return { items: page.items, total: page.total, page: page.page, pageSize: page.pageSize };
@@ -653,7 +986,12 @@ export function createEnterpriseAdminAgentsService(
     },
 
     async retrieve(agentId, signal) {
-      return requestAgents(async () => parseEnterpriseAgent(await apis.agents.retrieve(requiredText(agentId, 'agentId'), signal ? { signal } : undefined)));
+      return requestAgents(async () => {
+        const id = requiredText(agentId, 'agentId');
+        const agent = parseEnterpriseAgent(await apis.agents.retrieve(id, signal ? { signal } : undefined));
+        const projection = await projectSlotsForAgent(apis.compositionSlots, id);
+        return { ...agent, config: { ...agent.config, ...projection } };
+      });
     },
 
     async create(command) {
@@ -662,6 +1000,7 @@ export function createEnterpriseAdminAgentsService(
         const agentId = businessId(name);
         const kind = command.kind ?? 'conversation';
         const categoryCode = command.categoryCode?.trim() ?? '';
+        const engine = findEnterpriseLocalAgentEngine(command.runtimeEngine);
         const body: CreateAgentRequest = {
           agentId,
           code: agentId,
@@ -673,8 +1012,8 @@ export function createEnterpriseAdminAgentsService(
             display_name: name,
             description: command.description?.trim() ?? '',
             agent_kind: kind,
-            runtime: kind === 'local-execution' ? localRuntime('openclaw') : conversationRuntime(),
-            ...(kind === 'local-execution' ? { distribution: localArchiveDistribution('openclaw') } : {}),
+            runtime: kind === 'local-execution' ? localRuntime(engine.id) : conversationRuntime(),
+            ...(kind === 'local-execution' ? { distribution: localArchiveDistribution(engine.id) } : {}),
             ...(categoryCode ? { category_code: categoryCode } : {}),
             enterprise_admin: {},
           },
@@ -686,7 +1025,7 @@ export function createEnterpriseAdminAgentsService(
             ...(kind === 'local-execution' ? { executionRoute: 'host' } : {}),
           },
           implementationType: kind === 'local-execution' ? 'custom' : 'rig-rust',
-          implementationKind: kind === 'local-execution' ? 'process-adapter' : 'typed-local-provider',
+          implementationKind: kind === 'local-execution' ? engine.implementationKind : 'typed-local-provider',
           implementationProviderId: kind === 'local-execution' ? 'provider.harness.local' : 'provider.rig.rust',
           visibility: command.visibility ?? 'private',
           tags: categoryCode ? [categoryCode] : [],
@@ -704,7 +1043,9 @@ export function createEnterpriseAdminAgentsService(
         const config = command.config;
         const categoryCode = config.categoryCode.trim();
         const manifest = Object.fromEntries(Object.entries(current.manifest).filter(([key]) => key !== 'category_code'));
-        const managementProfile = Object.fromEntries(Object.entries(current.managementProfile).filter(([key]) => key !== 'categoryId' && key !== 'avatar'));
+        const managementProfile = Object.fromEntries(Object.entries(current.managementProfile).filter(
+          ([key]) => key !== 'categoryId' && key !== 'avatar' && key !== 'coverImage' && key !== 'screenshots' && key !== 'voiceIds',
+        ));
         const runtimeEngine = config.runtimeEngine.trim() || 'openclaw';
         const runtime = current.kind === 'local-execution' ? localRuntime(runtimeEngine) : conversationRuntime();
         const runtimeChanged = current.kind === 'local-execution' && runtimeEngine !== current.config.runtimeEngine;
@@ -736,6 +1077,9 @@ export function createEnterpriseAdminAgentsService(
           managementProfile: {
             ...managementProfile,
             ...(config.avatar ? { avatar: config.avatar } : {}),
+            ...(config.coverImage.trim() ? { coverImage: config.coverImage.trim() } : {}),
+            ...(config.screenshots.length > 0 ? { screenshots: [...config.screenshots] } : {}),
+            ...(config.voiceIds.length > 0 ? { voiceIds: [...config.voiceIds] } : {}),
             ...(categoryCode ? { categoryId: categoryCode } : {}),
             model: config.model.trim(),
             systemPrompt: config.systemPrompt,
@@ -751,19 +1095,35 @@ export function createEnterpriseAdminAgentsService(
             jsonMode: config.jsonMode,
           },
           visibility: config.visibility,
+          allowedRoleCodes: [...config.allowedRoleCodes],
           ...(runtimeChanged ? {
             implementationType: 'custom',
-            implementationKind: 'process-adapter',
+            implementationKind: findEnterpriseLocalAgentEngine(runtimeEngine).implementationKind,
             implementationProviderId: 'provider.harness.local',
           } : {}),
           tags: [...new Set([
-            ...current.tags.filter((tag) => tag !== current.config.categoryCode),
+            ...config.tags.filter((tag) => tag !== categoryCode),
             ...(categoryCode ? [categoryCode] : []),
           ])],
           expectedVersion: requiredText(command.expectedVersion, 'expectedVersion'),
           requestedAt: nowIso(),
         };
-        return parseEnterpriseAgent(await apis.agents.update(id, body));
+        const updated = parseEnterpriseAgent(await apis.agents.update(id, body));
+        const slotMemorySpaceId = apis.compositionSlots === undefined
+          ? config.memorySpaceId
+          : await syncCompositionSlots(apis.compositionSlots, id, config);
+        return {
+          ...updated,
+          config: {
+            ...updated.config,
+            mcpServerKeys: [...config.mcpServerKeys],
+            knowledgeTopK: config.knowledgeTopK,
+            knowledgeMinScore: config.knowledgeMinScore,
+            memorySpaceId: slotMemorySpaceId,
+            tags: [...config.tags],
+            allowedRoleCodes: [...config.allowedRoleCodes],
+          },
+        };
       });
     },
 
@@ -783,6 +1143,25 @@ export function createEnterpriseAdminAgentsService(
       return requestAgents(async () => parseEnterpriseAgent(await apis.agents.status.create(requiredText(agentId, 'agentId'), {
         targetStatus: status, expectedVersion: requiredText(expectedVersion, 'expectedVersion'), requestedAt: nowIso(),
       })));
+    },
+
+    async bulkSetStatus(command) {
+      return requestAgents(async () => {
+        const body: BulkAgentStatusRequest = {
+          targetStatus: command.targetStatus,
+          ...(command.categoryCode?.trim() ? { categoryCode: command.categoryCode.trim() } : {}),
+          requestedAt: nowIso(),
+        };
+        const result = await apis.agents.bulkStatus.update(body);
+        const total = Number(result.total);
+        const succeeded = Number(result.succeeded);
+        const failed = Number(result.failed);
+        if (!Number.isSafeInteger(total) || !Number.isSafeInteger(succeeded) || !Number.isSafeInteger(failed)
+          || total < 0 || succeeded < 0 || failed < 0) {
+          throw new EnterpriseAdminAgentsValidationError('The bulk agent status response is invalid.');
+        }
+        return { total, succeeded, failed };
+      });
     },
 
     async listCategories(signal) {
@@ -849,9 +1228,9 @@ export function createEnterpriseAdminAgentsService(
       });
     },
 
-    async uploadLocalPackage(agentId, file, signal) {
+    async uploadLocalPackage(agentId, file, signal, onProgress) {
       if (!uploadPort) throw new EnterpriseAdminAgentsValidationError('The Drive upload service is not configured.');
-      if (!file.name.toLowerCase().endsWith('.zip')) throw new EnterpriseAdminAgentsValidationError('Local-execution agents only accept ZIP packages.');
+      if (!isEnterpriseAgentArchiveFile(file)) throw new EnterpriseAdminAgentsValidationError('Local-execution agents only accept non-empty ZIP packages up to 512 MiB.');
       const id = requiredText(agentId, 'agentId');
       const result = await requestAgents(() => uploadPort.uploadAttachment({
         file,
@@ -861,7 +1240,15 @@ export function createEnterpriseAdminAgentsService(
         appResourceId: id,
         scene: 'agent-package',
         source: 'enterprise-admin',
-      }, signal ? { signal } : undefined));
+      }, {
+        ...(signal ? { signal } : {}),
+        ...(onProgress === undefined ? {} : {
+          onProgress: (progress) => {
+            const total = progress.totalBytes || file.size || 1;
+            onProgress(Math.min(1, Math.max(0, progress.uploadedBytes / total)));
+          },
+        }),
+      }));
       if (!result.nodeId || !result.spaceId) throw new EnterpriseAdminAgentsValidationError('The Drive upload did not return complete resource identifiers.');
       return {
         kind: 'archive',

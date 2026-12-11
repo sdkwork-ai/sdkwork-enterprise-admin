@@ -26,4 +26,13 @@ export interface PersonalizationMessages {
   readonly add: string;
   readonly open: string;
   readonly authorizationHint: string;
+  readonly menuTitle: string;
+  readonly menuHint: string;
+  readonly menuDefault: string;
+  readonly menuLocked: string;
+  readonly menuHidden: string;
+  readonly menuAuto: string;
+  readonly menuGroupVisibility: string;
+  readonly menuPageVisibility: string;
+  readonly menuUnavailable: string;
 }

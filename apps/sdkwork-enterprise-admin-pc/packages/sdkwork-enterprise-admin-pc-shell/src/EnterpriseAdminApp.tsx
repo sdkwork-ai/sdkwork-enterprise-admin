@@ -1,9 +1,7 @@
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  consoleNavigation,
   createAgentEditorPath,
   createConsolePath,
-  isConsolePageAuthorized,
   parseConsoleRoute,
   type ConsolePageId,
   type ConsolePort,
@@ -12,7 +10,13 @@ import {
   type DriveUploadPort,
   type EnterpriseAdminRuntimeStatus,
   type ConsoleLocale,
+  type ConsoleMenuVisibilityController,
+  type ConsoleMenuVisibilityPolicy,
   type WorkspacePreferenceController,
+} from '@sdkwork/enterprise-admin-pc-core';
+import {
+  resolveConsoleNavigationVisibility,
+  resolveConsolePageAccess,
 } from '@sdkwork/enterprise-admin-pc-core';
 import type { EnterpriseAdminAccount } from './account.js';
 import type { ConsoleBrandIdentity } from './brand.js';
@@ -31,8 +35,18 @@ export interface ConsolePageRenderContext {
   readonly route: ConsoleRoute;
   readonly onNavigate: (pageId: ConsolePageId) => void;
   readonly onOpenAgent: (agentId: string) => void;
+  /** Pages the current account may open (`allowed` access only). */
   readonly availablePages: readonly { readonly id: ConsolePageId; readonly label: string }[];
+  /** Every localized navigation page with its group, for configuration UIs. */
+  readonly navigationPages: readonly {
+    readonly id: ConsolePageId;
+    readonly label: string;
+    readonly groupId: string;
+    readonly groupLabel: string;
+  }[];
   readonly preferences: WorkspacePreferenceController;
+  /** Menu-visibility controller when the composition root provides one. */
+  readonly menuVisibility?: ConsoleMenuVisibilityController;
 }
 
 export type ConsolePageRenderer = (context: ConsolePageRenderContext) => ReactNode;
@@ -47,6 +61,10 @@ export interface EnterpriseAdminAppProps {
   readonly consolePort: ConsolePort;
   readonly organizationPort: OrganizationPort;
   readonly pageRenderers?: Partial<Record<ConsolePageId, ConsolePageRenderer>>;
+  /** Effective menu-visibility policy; defaults to locked-visible. */
+  readonly menuVisibilityPolicy?: ConsoleMenuVisibilityPolicy;
+  /** Menu-visibility controller handed to configuration pages. */
+  readonly menuVisibilityController?: ConsoleMenuVisibilityController;
 }
 
 function getCurrentConsolePath(): string {
@@ -64,14 +82,18 @@ export function EnterpriseAdminApp(props: EnterpriseAdminAppProps) {
   );
 }
 
-function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, preferences, brand, consolePort, organizationPort, pageRenderers }: EnterpriseAdminAppProps) {
+function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, preferences, brand, consolePort, organizationPort, pageRenderers, menuVisibilityPolicy, menuVisibilityController }: EnterpriseAdminAppProps) {
   const { locale } = useConsoleLocale();
   const common = locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs;
   const [route, setRoute] = useState<ConsoleRoute>(() => parseConsoleRoute(getCurrentConsolePath()));
   const authorization = account.authorization;
-  const authorized = isConsolePageAuthorized(authorization, route.pageId);
-  const fallbackPage = consoleNavigation.flatMap((group) => group.children).find((entry) => isConsolePageAuthorized(authorization, entry.id))?.id;
-  const activePage = authorized ? route.pageId : fallbackPage;
+  const pageAccess = resolveConsolePageAccess(
+    authorization,
+    route.pageId,
+    ...(menuVisibilityPolicy === undefined ? [] : [menuVisibilityPolicy] as const),
+  );
+  const authorized = pageAccess === 'allowed';
+  const activePage = route.pageId;
   const backendApiConfigured = runtime.components.some(
     (component) => component.id === 'iam-backend' && component.availability === 'ready',
   );
@@ -83,14 +105,8 @@ function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, pre
   }, []);
 
   useEffect(() => {
-    if (authorized || activePage === undefined) return;
-    window.history.replaceState(null, '', createConsolePath(activePage));
-    setRoute(parseConsoleRoute(getCurrentConsolePath()));
-  }, [activePage, authorized]);
-
-  useEffect(() => {
-    if (activePage !== undefined && activePage !== 'workspace') preferences.recordVisit(activePage);
-  }, [activePage, preferences.recordVisit, preferences.status]);
+    if (authorized && activePage !== 'workspace') preferences.recordVisit(activePage);
+  }, [activePage, authorized, preferences.recordVisit, preferences.status]);
 
   const navigate = (path: string): void => {
     if (getCurrentConsolePath() === path) {
@@ -101,36 +117,65 @@ function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, pre
     setRoute(parseConsoleRoute(path));
   };
 
+  // Navigation stays available for every page: the sidebar always lists the
+  // full menu, and an unauthorized target renders the access-denied state in
+  // the content pane instead of being hidden or silently redirected away.
   const navigateToPage = (pageId: ConsolePageId): void => {
-    if (isConsolePageAuthorized(authorization, pageId)) navigate(createConsolePath(pageId));
+    navigate(createConsolePath(pageId));
   };
   const openAgent = (agentId: string): void => {
-    if (isConsolePageAuthorized(authorization, 'agents')) navigate(createAgentEditorPath(agentId));
+    const agentsAccess = resolveConsolePageAccess(
+      authorization,
+      'agents',
+      ...(menuVisibilityPolicy === undefined ? [] : [menuVisibilityPolicy] as const),
+    );
+    if (agentsAccess === 'allowed') navigate(createAgentEditorPath(agentId));
   };
   const density = preferences.status === 'ready' ? preferences.preferences.density : 'comfortable';
-  const availablePages = useMemo(() => localizeConsoleNavigation(locale).flatMap((group) => group.children)
-    .filter((entry) => isConsolePageAuthorized(authorization, entry.id))
-    .map((entry) => ({ id: entry.id, label: entry.label })), [authorization, locale]);
+  const localizedNavigation = useMemo(() => localizeConsoleNavigation(locale), [locale]);
+  const availablePages = useMemo(() => resolveConsoleNavigationVisibility(
+    localizedNavigation,
+    authorization,
+    ...(menuVisibilityPolicy === undefined ? [] : [menuVisibilityPolicy] as const),
+  ).flatMap((group) => group.entries)
+    .filter((entry) => entry.access === 'allowed')
+    .map((entry) => ({ id: entry.entry.id, label: entry.entry.label })), [authorization, localizedNavigation, menuVisibilityPolicy]);
+  const navigationPages = useMemo(() => localizedNavigation.flatMap((group) => group.children.map((entry) => ({
+    id: entry.id,
+    label: entry.label,
+    groupId: group.id,
+    groupLabel: group.label,
+  }))), [localizedNavigation]);
 
-  const ActivePage = activePage === undefined ? undefined : consolePageRegistry[activePage];
-  const renderer = activePage === undefined ? undefined : pageRenderers?.[activePage];
-  const pageContent = activePage === undefined
-    ? <section className="ea-page-stack" role="alert"><h1>{common.noAccess}</h1><p>{common.noAccessHint}</p></section>
+  const ActivePage = consolePageRegistry[activePage];
+  const renderer = pageRenderers?.[activePage];
+  const pageContent = !authorized
+    ? <section className="ea-page-stack" role="alert"><h1>{common.accessDenied}</h1><p>{common.accessDeniedHint}</p></section>
     : ActivePage === undefined
       ? <section className="ea-page-stack" role="alert"><h1>{common.noAccess}</h1><p>{common.noAccessHint}</p></section>
       : renderer === undefined
         ? <ActivePage pageId={activePage} port={consolePort} organizationPort={organizationPort} runtime={runtime} onNavigate={navigateToPage} />
-        : renderer({ locale, route: authorized ? route : { ...route, pageId: activePage }, onNavigate: navigateToPage, onOpenAgent: openAgent, availablePages, preferences });
+        : renderer({
+          locale,
+          route,
+          onNavigate: navigateToPage,
+          onOpenAgent: openAgent,
+          availablePages,
+          navigationPages,
+          preferences,
+          ...(menuVisibilityController === undefined ? {} : { menuVisibility: menuVisibilityController }),
+        });
 
   return (
     <EnterpriseAdminShell
-      activePage={activePage ?? 'overview'}
+      activePage={activePage}
       onNavigate={navigateToPage}
       backendApiConfigured={backendApiConfigured}
       sessionAuthenticated={sessionAuthenticated}
       account={account}
       density={density}
       {...(brand === undefined ? {} : { brand })}
+      {...(menuVisibilityPolicy === undefined ? {} : { menuVisibilityPolicy })}
     >
       <Suspense fallback={<PageLoading />}>{pageContent}</Suspense>
     </EnterpriseAdminShell>

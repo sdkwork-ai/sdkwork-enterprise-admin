@@ -1,6 +1,14 @@
-import { permissionMatches } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  consoleNavigation,
+  createConsoleAuthorizationProjection,
+  normalizeConsoleMenuVisibilityPolicy,
+  permissionMatches,
+  resolveConsoleNavigationVisibility,
+  type ConsoleMenuVisibilityPolicy,
+  type ConsolePageId,
+} from '@sdkwork/enterprise-admin-pc-core';
 import type { RoleErrorContext } from '../iamErrors.ts';
-import type { IamPermission } from '../services/enterpriseAdminIamService.ts';
+import type { IamPermission, IamRoleMenuPolicyEntry } from '../services/enterpriseAdminIamService.ts';
 import type { RoleNotice } from '../i18n.ts';
 
 export type RolePanelError =
@@ -24,6 +32,8 @@ export interface RoleActionPermissions {
   readonly canDeleteBinding: boolean;
   readonly canGrantPermission: boolean;
   readonly canRevokePermission: boolean;
+  readonly canReadMenuPolicy: boolean;
+  readonly canWriteMenuPolicy: boolean;
 }
 
 export function resolveRoleActionPermissions(permissionScopes: readonly string[]): RoleActionPermissions {
@@ -36,6 +46,8 @@ export function resolveRoleActionPermissions(permissionScopes: readonly string[]
     canDeleteBinding: can('iam.role_bindings.delete'),
     canGrantPermission: can('iam.role_permissions.create'),
     canRevokePermission: can('iam.role_permissions.delete'),
+    canReadMenuPolicy: can('iam.role_menu_policies.read'),
+    canWriteMenuPolicy: can('iam.role_menu_policies.update'),
   };
 }
 
@@ -49,6 +61,77 @@ export function nextRoleWorkspaceTab(activeTab: RoleWorkspaceTab, key: string): 
 
 export function isWildcardPermission(permission: IamPermission): boolean {
   return permission.code.includes('*');
+}
+
+export interface RoleNavigationLabels {
+  readonly pages?: Readonly<Partial<Record<ConsolePageId, string>>>;
+  readonly groups?: Readonly<Partial<Record<string, string>>>;
+}
+
+export interface RoleMenuAccessGroupSummary {
+  readonly groupId: string;
+  readonly allowedPageIds: readonly ConsolePageId[];
+  readonly lockedCount: number;
+  readonly total: number;
+}
+
+export interface RoleMenuAccessSummary {
+  readonly total: number;
+  readonly allowed: number;
+  readonly locked: number;
+  readonly groups: readonly RoleMenuAccessGroupSummary[];
+}
+
+/**
+ * Derives the console menu access a member with exactly these permission
+ * codes would see, using the same default locked-visible policy as the
+ * shell. Pure: the preview recomputes from the role's granted codes.
+ */
+export function summarizeRoleMenuAccess(
+  permissionCodes: readonly string[],
+  policy?: ConsoleMenuVisibilityPolicy,
+): RoleMenuAccessSummary {
+  const projection = createConsoleAuthorizationProjection('role-menu-preview', permissionCodes);
+  const groups = resolveConsoleNavigationVisibility(
+    consoleNavigation,
+    projection,
+    ...(policy === undefined ? [] : [policy] as const),
+  ).map(({ group, entries }) => ({
+    groupId: group.id,
+    allowedPageIds: entries.filter(({ access }) => access === 'allowed').map(({ entry }) => entry.id),
+    lockedCount: entries.filter(({ access }) => access === 'locked').length,
+    total: entries.length,
+  }));
+  const allowed = groups.reduce((sum, group) => sum + group.allowedPageIds.length, 0);
+  const total = groups.reduce((sum, group) => sum + group.total, 0);
+  return { total, allowed, locked: total - allowed, groups };
+}
+
+/** Converts stored IAM role menu-policy entries into the console policy shape. */
+export function roleMenuEntriesToPolicy(entries: readonly IamRoleMenuPolicyEntry[]): ConsoleMenuVisibilityPolicy {
+  const pages: Partial<Record<ConsolePageId, 'locked' | 'hidden'>> = {};
+  const groups: Partial<Record<string, 'locked' | 'hidden'>> = {};
+  let defaultVisibility: 'locked' | 'hidden' = 'locked';
+  for (const entry of entries) {
+    if (entry.targetKind === 'default') defaultVisibility = entry.visibility;
+    else if (entry.targetKind === 'group') groups[entry.targetId] = entry.visibility;
+    else pages[entry.targetId as ConsolePageId] = entry.visibility;
+  }
+  return normalizeConsoleMenuVisibilityPolicy({ defaultVisibility, pages, groups });
+}
+
+/** Converts an editor draft policy into replace-all IAM entries. */
+export function roleMenuPolicyToEntries(policy: ConsoleMenuVisibilityPolicy): IamRoleMenuPolicyEntry[] {
+  const entries: IamRoleMenuPolicyEntry[] = [
+    { targetKind: 'default', targetId: '*', visibility: policy.defaultVisibility },
+  ];
+  for (const [groupId, visibility] of Object.entries(policy.groups ?? {})) {
+    if (visibility !== undefined) entries.push({ targetKind: 'group', targetId: groupId, visibility });
+  }
+  for (const [pageId, visibility] of Object.entries(policy.pages ?? {})) {
+    if (visibility !== undefined) entries.push({ targetKind: 'page', targetId: pageId, visibility });
+  }
+  return entries;
 }
 
 export function rolePermissionChanges(

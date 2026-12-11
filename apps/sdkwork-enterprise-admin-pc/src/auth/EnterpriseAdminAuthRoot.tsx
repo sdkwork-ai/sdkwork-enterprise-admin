@@ -15,6 +15,7 @@ import {
 } from '@sdkwork/auth-pc-react';
 import { SdkworkI18nProvider } from '@sdkwork/i18n-pc-react';
 import { resolveSessionLoginScope, resolveSessionOrganizationId } from '@sdkwork/auth-runtime-pc-react';
+import { normalizeConsoleMenuVisibilityPolicy } from '@sdkwork/enterprise-admin-pc-core';
 import { ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE } from '../composition/authSession';
 import type { OrganizationReader } from '../composition/authOrganization';
 import {
@@ -284,10 +285,14 @@ function AuthenticatedConsole({
   }, [controller]);
   const avatarUrl = state.user ? resolveAvatarUrl(state.user.avatar) : undefined;
   const permissionScopes = [...new Set(sessionContext?.permissionScope ?? [])].sort();
+  const sessionMenuVisibility = sessionContext === undefined
+    ? undefined
+    : normalizeConsoleMenuVisibilityPolicy((sessionContext as Readonly<Record<string, unknown>>).menuVisibility);
   const account: EnterpriseAdminAccount = {
     authorization: {
-      revision: `${sessionId ?? ''}:${expiresAt ?? ''}:${organizationId ?? ''}:${permissionScopes.join(',')}`,
+      revision: `${sessionId ?? ''}:${expiresAt ?? ''}:${organizationId ?? ''}:${permissionScopes.join(',')}:${sessionMenuVisibility === undefined ? '' : JSON.stringify(sessionMenuVisibility)}`,
       permissionScopes,
+      ...(sessionMenuVisibility === undefined ? {} : { menuVisibility: sessionMenuVisibility }),
     },
     error: profileStatus === 'error',
     isSigningOut: state.isBusy,

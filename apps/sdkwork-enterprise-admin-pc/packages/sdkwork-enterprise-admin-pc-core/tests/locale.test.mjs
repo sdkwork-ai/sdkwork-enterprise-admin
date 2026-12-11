@@ -11,8 +11,10 @@ globalThis.window = {
 };
 
 const {
+  detectConsoleLocale,
   getConsoleLocale,
   normalizeConsoleLocale,
+  resolveInitialConsoleLocale,
   setConsoleLocale,
   subscribeConsoleLocale,
 } = await import('../src/locale.ts');
@@ -35,6 +37,30 @@ test('locale changes persist and notify subscribers synchronously', () => {
   unsubscribe();
   setConsoleLocale('zh-CN');
   assert.equal(notifications, 1);
+});
+
+test('browser language detection picks the first supported entry of the preference list', () => {
+  assert.equal(detectConsoleLocale(['zh-CN']), 'zh-CN');
+  assert.equal(detectConsoleLocale(['zh-Hans-CN', 'en-US']), 'zh-CN');
+  assert.equal(detectConsoleLocale(['fr-FR', 'zh-CN']), 'zh-CN');
+  assert.equal(detectConsoleLocale(['fr-FR', 'en-GB']), 'en-US');
+  assert.equal(detectConsoleLocale(['en-US', 'zh-CN']), 'en-US');
+  assert.equal(detectConsoleLocale(['fr-FR', 'de-DE']), 'en-US');
+  assert.equal(detectConsoleLocale([]), 'en-US');
+  assert.equal(detectConsoleLocale(undefined), 'en-US');
+  assert.equal(detectConsoleLocale([null, ' ZH_tw ']), 'zh-CN');
+});
+
+test('a stored user choice always wins over browser detection', () => {
+  assert.equal(resolveInitialConsoleLocale('en-US', ['zh-CN']), 'en-US');
+  assert.equal(resolveInitialConsoleLocale('zh-CN', ['en-US']), 'zh-CN');
+  assert.equal(resolveInitialConsoleLocale('zh_HK', ['en-US']), 'zh-CN');
+  // No stored choice: detect from the browser/OS list.
+  assert.equal(resolveInitialConsoleLocale(null, ['fr-FR', 'zh-CN']), 'zh-CN');
+  assert.equal(resolveInitialConsoleLocale(undefined, ['en-GB']), 'en-US');
+  // Unrecognized stored values fall through to detection instead of forcing en-US.
+  assert.equal(resolveInitialConsoleLocale('fr-FR', ['zh-CN']), 'zh-CN');
+  assert.equal(resolveInitialConsoleLocale('', ['en-US']), 'en-US');
 });
 
 test('locale still updates when storage is unavailable', () => {

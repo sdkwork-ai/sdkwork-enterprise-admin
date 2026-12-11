@@ -136,13 +136,24 @@ test('Drive avatar uploads carry ownership and persist the returned resource URI
 });
 
 test('local ZIP upload is followed immediately by a versioned configuration save', () => {
-  includesAll(editorPage, [
-    'accept=".zip,application/zip"',
-    'await service.uploadLocalPackage(agentId, file, controller.signal)',
-    'const saved = await service.update(agentId, { config, expectedVersion: agent.version, localPackage })',
-    "setNotice('packageUploaded')",
+  const packageUpload = readFileSync(new URL('../src/pages/AgentPackageUpload.tsx', import.meta.url), 'utf8');
+  includesAll(packageUpload, [
+    'onRegister(uploaded)',
+    'isEnterpriseAgentArchiveFile(next)',
+    'ENTERPRISE_AGENT_ARCHIVE_ACCEPT',
   ]);
-  assert.match(editorPage, /await service\.uploadLocalPackage\(agentId, file, controller\.signal\);[\s\S]*?const saved = await service\.update\(agentId, \{ config, expectedVersion: agent\.version, localPackage \}\);/);
+  includesAll(editorPage, [
+    'service.uploadLocalPackage(agent.agentId, file, undefined, onProgress)',
+    'localPackage: uploaded',
+    "setPackageNotice(true)",
+  ]);
+  includesAll(agentsPage, [
+    'service.uploadLocalPackage(createdAgent?.agentId',
+    'expectedVersion: createdAgent.version, localPackage: uploaded',
+    "setStep('package')",
+    'messages.packageUploadFinish',
+    'messages.packageLater',
+  ]);
 });
 
 test('preview uses real service sessions and never fabricates assistant text', () => {
@@ -161,10 +172,45 @@ test('all agent configuration fields and suggested prompt limits are editable', 
     "updateConfig('name'", "updateConfig('description'", "updateConfig('categoryCode'", '{ ...current, avatar }',
     "updateConfig('model'", "updateConfig('systemPrompt'", "updateConfig('temperature'", "updateConfig('knowledgeBaseIds'",
     "updateConfig('toolIds'", "updateConfig('skillIds'", "updateConfig('welcomeMessage'", "updateConfig('suggestedPrompts'",
-    "updateConfig('visibility'", "updateConfig('executionRoute'", "updateConfig('memoryEnabled'", "updateConfig('runtimeEngine'",
+    "updateConfig('visibility'", "updateConfig('executionRoute'", "updateConfig('memoryEnabled'",
     "updateConfig('debugMode'", "updateConfig('jsonMode'", "updateAdvanced('webSearch'", "updateAdvanced('vectorMemory'",
     "updateAdvanced('longTermMemory'", "updateAdvanced('showSuggestedPrompts'", "updateAdvanced('maxTokens'",
+    "updateConfig('coverImage'", "updateConfig('screenshots'", "updateConfig('tags'", "updateConfig('allowedRoleCodes'",
+    "updateConfig('mcpServerKeys'", "updateConfig('knowledgeTopK'", "updateConfig('knowledgeMinScore'", "updateConfig('memorySpaceId'",
     'maxItems={12}', 'config.suggestedPrompts.length <= 12',
+  ]);
+  includesAll(editorPage, [
+    'ENTERPRISE_LOCAL_AGENT_ENGINES.map',
+    'agent.kind === \'local-execution\'',
+    'LocalAgentEditorPage',
+    'service.listCategories(controller.signal)',
+  ]);
+});
+
+test('creation flow mirrors the owning console: engine for local agents, required leaf category, then the package step', () => {
+  includesAll(agentsPage, [
+    'ENTERPRISE_LOCAL_AGENT_ENGINES.map',
+    'messages.engineLabel',
+    "{ key: 'categoryRequired' }",
+    'effectiveCategoryCode',
+    "isLocal\n    ? 'local-execution'",
+    'service.bulkSetStatus({',
+    'messages.allStatuses',
+    'messages.bulkEnableAll',
+  ]);
+});
+
+test('editor pickers, preview seeding, and persist-before-preview are wired to injected catalogs', () => {
+  includesAll(editorPage, [
+    'catalogs?.listModels',
+    'catalogs?.listKnowledgeBases',
+    'catalogs?.listSkills',
+    'catalogs?.listMcpServers',
+    'catalogs?.listMemorySpaces',
+    'CapabilityPickerModal',
+    'seedPreview(config.welcomeMessage)',
+    'sendPreviewContent(prompt)',
+    'applyAgent(saved);',
   ]);
 });
 
@@ -202,8 +248,8 @@ test('agent audit events load a cursor page, escape the raw payload, and load mo
   includesAll(editorPage, [
     'const AUDIT_EVENT_PAGE_SIZE = 20;',
     'service.listAuditEvents(agentId, { pageSize: AUDIT_EVENT_PAGE_SIZE, signal: controller.signal })',
-    'service.listAuditEvents(agentId, { pageSize: AUDIT_EVENT_PAGE_SIZE, cursor: auditNextCursor })',
-    'setAuditNextCursor(page.nextCursor)',
+    'service.listAuditEvents(agentId, { pageSize: AUDIT_EVENT_PAGE_SIZE, cursor: nextCursor })',
+    'setNextCursor(page.nextCursor)',
     'messages.auditEventsLoadMore',
     'messages.auditEventsLoadFailed',
     'messages.auditEventsEmpty',
@@ -252,7 +298,7 @@ test('pages resolve the injected locale without browser or shell dependencies', 
   ]);
   includesAll(editorPage, [
     'readonly locale: AgentsLocale;',
-    'AgentEditorPage({ locale, service, agentId, uploadPort, onBack }: AgentEditorPageProps)',
+    'AgentEditorPage({ locale, service, agentId, uploadPort, catalogs, onBack }: AgentEditorPageProps)',
     'const messages = messagesFor(locale);',
   ]);
   excludesAll(agentsPage + editorPage, ['navigator.language', 'ConsoleLocaleContext', 'enterprise-admin-pc-shell']);

@@ -1,0 +1,272 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AgentsPage } from '../src/pages/AgentsPage.tsx';
+import { AgentEditorPage } from '../src/pages/AgentEditorPage.tsx';
+import type {
+  EnterpriseAdminAgentsService,
+  EnterpriseAgent,
+} from '../src/services/enterpriseAdminAgentsService.ts';
+import type { EnterpriseAgentEditorCatalogs } from '../src/services/enterpriseAdminAgentCatalogs.ts';
+
+const category = {
+  id: 'cat-support',
+  code: 'customer-service',
+  name: 'Customer service',
+  parentId: null,
+  sortOrder: 1,
+  active: true,
+};
+const childCategory = {
+  id: 'cat-support-answers',
+  code: 'customer-answers',
+  name: 'Answers',
+  parentId: 'cat-support',
+  sortOrder: 1,
+  active: true,
+};
+
+function makeAgent(overrides: Partial<EnterpriseAgent> = {}): EnterpriseAgent {
+  return {
+    id: '1',
+    agentId: 'agent-one',
+    code: 'agent-one',
+    name: 'Enterprise assistant',
+    description: 'Answers questions',
+    kind: 'conversation',
+    implementationType: 'rig-rust',
+    implementationKind: 'typed-local-provider',
+    implementationProviderId: null,
+    status: 'draft',
+    visibility: 'private',
+    version: '1',
+    tags: [],
+    manifest: {},
+    managementProfile: {},
+    config: {
+      name: 'Enterprise assistant',
+      description: 'Answers questions',
+      categoryCode: 'customer-answers',
+      avatar: '',
+      coverImage: '',
+      screenshots: [],
+      model: 'gpt-4o-mini',
+      systemPrompt: 'Be helpful.',
+      temperature: 0.7,
+      knowledgeBaseIds: [],
+      knowledgeTopK: null,
+      knowledgeMinScore: null,
+      toolIds: [],
+      skillIds: [],
+      mcpServerKeys: [],
+      voiceIds: [],
+      memorySpaceId: '',
+      welcomeMessage: 'Hello from the agent.',
+      suggestedPrompts: ['What can you do?'],
+      tags: [],
+      allowedRoleCodes: [],
+      visibility: 'private',
+      executionRoute: 'in_process',
+      memoryEnabled: true,
+      runtimeEngine: '',
+      debugMode: false,
+      jsonMode: false,
+      advanced: {
+        webSearch: false,
+        vectorMemory: true,
+        longTermMemory: false,
+        showSuggestedPrompts: true,
+        maxTokens: 2048,
+      },
+    },
+    updatedAt: '2026-11-29T00:00:00.000Z',
+    createdAt: '2026-11-28T00:00:00.000Z',
+    localPackage: null,
+    ...overrides,
+  };
+}
+
+function makeService(overrides: Partial<EnterpriseAdminAgentsService> = {}): EnterpriseAdminAgentsService {
+  const agent = makeAgent();
+  return {
+    list: vi.fn(async () => ({ items: [agent], total: 1, page: 1, pageSize: 20 })),
+    retrieve: vi.fn(async () => agent),
+    create: vi.fn(async () => agent),
+    update: vi.fn(async () => makeAgent({ version: '2' })),
+    archive: vi.fn(async () => agent),
+    restore: vi.fn(async () => agent),
+    setStatus: vi.fn(async () => agent),
+    bulkSetStatus: vi.fn(async () => ({ total: 1, succeeded: 1, failed: 0 })),
+    listCategories: vi.fn(async () => [category, childCategory]),
+    listMediaTools: vi.fn(async () => []),
+    updateMediaTool: vi.fn(),
+    listAuditEvents: vi.fn(async () => ({ items: [], nextCursor: null, total: 0 })),
+    uploadLocalPackage: vi.fn(async () => ({
+      kind: 'archive' as const,
+      format: 'zip' as const,
+      archiveRef: 'archive.sdkwork.openclaw',
+      driveUri: 'drive://spaces/space-1/nodes/node-1',
+      fileName: 'agent.zip',
+      sizeBytes: '4',
+      checksum: 'c'.repeat(64),
+      version: '1.0.0',
+      installMode: 'extract' as const,
+    })),
+    preview: vi.fn(async () => ({ sessionId: 'session-1', text: 'Preview answer' })),
+    ...overrides,
+  } as EnterpriseAdminAgentsService;
+}
+
+beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+});
+
+afterEach(cleanup);
+
+describe('agents management page', () => {
+  it('filters the server list by lifecycle status', async () => {
+    const service = makeService();
+    render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
+
+    expect(await screen.findByText('Enterprise assistant')).toBeTruthy();
+    const statusSelect = screen.getByLabelText(/^Status$/);
+    fireEvent.change(statusSelect, { target: { value: 'draft' } });
+
+    await waitFor(() => {
+      expect(service.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft' }));
+    });
+  });
+
+  it('runs the bulk enable confirmation through the bulk status operation', async () => {
+    const service = makeService();
+    render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
+    expect(await screen.findByText('Enterprise assistant')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enable all' }));
+    const enableButtons = await screen.findAllByRole('button', { name: 'Enable all' });
+    fireEvent.click(enableButtons[enableButtons.length - 1] as HTMLElement);
+
+    await waitFor(() => {
+      expect(service.bulkSetStatus).toHaveBeenCalledWith({ targetStatus: 'active' });
+    });
+    expect(await screen.findByText('1 enabled · 0 failed')).toBeTruthy();
+  });
+});
+
+describe('agent creation flow', () => {
+  it('requires a leaf category for conversation agents, then opens the editor', async () => {
+    const service = makeService();
+    const onOpenEditor = vi.fn();
+    render(<AgentsPage locale="en-US" service={service} onOpenEditor={onOpenEditor} />);
+    expect(await screen.findByText('Enterprise assistant')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Create agent/ }));
+    const dialog = await screen.findByRole('dialog');
+    const nameInput = dialog.querySelector<HTMLInputElement>('input[maxlength="120"]');
+    expect(nameInput).not.toBeNull();
+    fireEvent.change(nameInput as HTMLInputElement, { target: { value: 'Support bot' } });
+
+    const nextButton = () => screen.getByRole('button', { name: 'Continue' });
+    expect((nextButton() as HTMLButtonElement).disabled).toBe(true);
+
+    const selects = dialog.querySelectorAll('select');
+    fireEvent.change(selects[0] as HTMLSelectElement, { target: { value: 'cat-support' } });
+    fireEvent.change(selects[1] as HTMLSelectElement, { target: { value: 'customer-answers' } });
+    expect((nextButton() as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(nextButton());
+    await waitFor(() => {
+      expect(service.create).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'Support bot',
+        kind: 'conversation',
+        categoryCode: 'customer-answers',
+      }));
+    });
+    await waitFor(() => expect(onOpenEditor).toHaveBeenCalledWith('agent-one'));
+  });
+
+  it('local agents pick an engine, then upload the archive in step two', async () => {
+    const localAgent = makeAgent({
+      kind: 'local-execution',
+      localPackage: {
+        kind: 'archive',
+        format: 'zip',
+        archiveRef: 'archive.sdkwork.codex-cli',
+        driveUri: '',
+        fileName: '',
+        sizeBytes: '',
+        checksum: null,
+        version: '1.0.0',
+        entrypoint: 'codex/manifest.json',
+        installMode: 'extract',
+      },
+    });
+    const service = makeService({
+      create: vi.fn(async () => localAgent),
+    });
+    render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
+    expect(await screen.findByText('Enterprise assistant')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Create agent/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(screen.getByLabelText(/Local execution/));
+    const nameInput = dialog.querySelector<HTMLInputElement>('input[maxlength="120"]');
+    fireEvent.change(nameInput as HTMLInputElement, { target: { value: 'Repo bot' } });
+
+    const engineSelect = [...dialog.querySelectorAll('select')].find((select) =>
+      [...select.options].some((option) => option.value === 'codex'));
+    expect(engineSelect).toBeTruthy();
+    fireEvent.change(engineSelect as HTMLSelectElement, { target: { value: 'codex' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => {
+      expect(service.create).toHaveBeenCalledWith(expect.objectContaining({
+        kind: 'local-execution',
+        categoryCode: 'local-execution',
+        runtimeEngine: 'codex',
+      }));
+    });
+
+    expect((await screen.findAllByText('Upload the installation package')).length).toBeGreaterThan(0);
+    const dropzone = dialog.querySelector('.ea-agents-package-dropzone');
+    const file = new File(['zip'], 'agent.zip', { type: 'application/zip' });
+    fireEvent.drop(dropzone as Element, { dataTransfer: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload and finish' }));
+
+    await waitFor(() => {
+      expect(service.uploadLocalPackage).toHaveBeenCalledWith('agent-one', file, undefined, expect.any(Function));
+    });
+    await waitFor(() => {
+      expect(service.update).toHaveBeenCalledWith('agent-one', expect.objectContaining({
+        expectedVersion: '1',
+        localPackage: expect.objectContaining({ driveUri: 'drive://spaces/space-1/nodes/node-1' }),
+      }));
+    });
+    expect(await screen.findByText('Agent created as a draft.')).toBeTruthy();
+  });
+});
+
+describe('agent editor catalogs and preview', () => {
+  it('picks knowledge bases from the injected catalog and seeds the welcome preview', async () => {
+    const catalogs: EnterpriseAgentEditorCatalogs = {
+      listModels: vi.fn(async () => [{ id: 'gpt-4o-mini', label: 'GPT-4o mini' }]),
+      listKnowledgeBases: vi.fn(async () => [{ id: 'kb-1', label: 'Support handbook' }]),
+    };
+    const service = makeService();
+    render(<AgentEditorPage locale="en-US" service={service} agentId="agent-one" catalogs={catalogs} onBack={vi.fn()} />);
+
+    expect((await screen.findAllByText('Hello from the agent.')).length).toBeGreaterThan(1);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Knowledge bases' }));
+
+    const handbook = await screen.findByLabelText(/Support handbook/);
+    fireEvent.click(handbook);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    const saveButton = screen.getByRole('button', { name: 'Save draft' });
+    fireEvent.click(saveButton);
+    await waitFor(() => {
+      expect(service.update).toHaveBeenCalledWith('agent-one', expect.objectContaining({
+        config: expect.objectContaining({ knowledgeBaseIds: ['kb-1'] }),
+      }));
+    });
+  });
+});

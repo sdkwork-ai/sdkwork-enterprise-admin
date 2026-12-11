@@ -27,7 +27,24 @@ export type {
   EnterpriseAgentStatus,
   EnterpriseAgentUpdateCommand,
   EnterpriseAgentVisibility,
+  ENTERPRISE_AGENT_ARCHIVE_ACCEPT,
+  ENTERPRISE_AGENT_ARCHIVE_MAX_BYTES,
+  ENTERPRISE_AGENT_MEMORY_SLOT_ID,
+  ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID,
+  ENTERPRISE_LOCAL_AGENT_ENGINES,
+  findEnterpriseLocalAgentEngine,
+  formatEnterpriseAgentArchiveSize,
+  isEnterpriseAgentArchiveFile,
 } from './services/enterpriseAdminAgentsService.ts';
+export type {
+  EnterpriseAgentBulkStatusCommand,
+  EnterpriseAgentBulkStatusResult,
+  EnterpriseLocalAgentEngine,
+} from './services/enterpriseAdminAgentsService.ts';
+export type {
+  EnterpriseAgentCatalogOption,
+  EnterpriseAgentEditorCatalogs,
+} from './services/enterpriseAdminAgentCatalogs.ts';
 export {
   createEnterpriseAdminAgentsSessionService,
   ENTERPRISE_ADMIN_SESSION_STATUSES,

@@ -28,4 +28,13 @@ export const personalizationEnUs: PersonalizationMessages = {
   add: 'Add {page}',
   open: 'Open {page}',
   authorizationHint: 'Server authorization always takes precedence over personal preferences.',
+  menuTitle: 'Menu display',
+  menuHint: 'Choose how pages outside your permissions appear in the menu. Locked entries stay visible and open the access-denied state; hidden entries are removed from the menu. This never grants access.',
+  menuDefault: 'Pages without a specific setting',
+  menuLocked: 'Show locked',
+  menuHidden: 'Hide',
+  menuAuto: 'Follow default',
+  menuGroupVisibility: 'Menu display for group {group}',
+  menuPageVisibility: 'Menu display for {page}',
+  menuUnavailable: 'Menu display settings are unavailable right now.',
 };

@@ -11,8 +11,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@sdkwork/enterprise-admin-pc-shell', () => ({
   EnterpriseAdminApp: ({ pageRenderers }: {
-    readonly pageRenderers: Record<string, (context: { readonly locale: 'en-US' | 'zh-CN' }) => React.ReactNode>;
-  }) => <main>{pageRenderers.roles?.({ locale: 'en-US' })}</main>,
+    readonly pageRenderers: Record<string, (context: { readonly locale: 'en-US' | 'zh-CN'; readonly navigationPages: readonly never[] }) => React.ReactNode>;
+  }) => <main>{pageRenderers.roles?.({ locale: 'en-US', navigationPages: [] })}</main>,
   useConsoleLocale: () => ({ locale: 'en-US' }),
 }));
 
@@ -25,6 +25,14 @@ vi.mock('@sdkwork/enterprise-admin-pc-console-personalization', () => ({
     retry: () => undefined,
     update: async () => true,
     recordVisit: () => undefined,
+  }),
+  useConsoleMenuVisibilityPolicy: () => ({
+    status: 'ready',
+    errorCode: null,
+    policy: { defaultVisibility: 'locked' },
+    saving: false,
+    retry: () => undefined,
+    update: async () => true,
   }),
 }));
 

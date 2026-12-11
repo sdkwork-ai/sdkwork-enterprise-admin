@@ -1,4 +1,10 @@
-import type { ConsoleNavigationGroup, ConsolePageId } from './navigation.ts';
+import {
+  consoleNavigation,
+  isConsolePageId,
+  type ConsoleNavigationGroup,
+  type ConsoleNavigationItem,
+  type ConsolePageId,
+} from './navigation.ts';
 
 export interface ConsolePageAuthorization {
   readonly requiredPermission?: string;
@@ -9,9 +15,22 @@ export interface ConsolePageAuthorization {
 export interface ConsoleAuthorizationProjection {
   readonly revision: string;
   readonly permissionScopes: readonly string[];
+  /**
+   * Effective role menu-visibility policy resolved by the IAM session
+   * (org/role authoritative). Absent on older sessions; consumers fall back
+   * to the personal preference policy merge result.
+   */
+  readonly menuVisibility?: ConsoleMenuVisibilityPolicy;
 }
 
-const pageAuthorization: Readonly<Record<ConsolePageId, ConsolePageAuthorization>> = {
+/**
+ * Page → required-permission authority for the console. Every dotted code here
+ * (except the `iam:self` bootstrap session scope) MUST exist in the federated
+ * IAM permission catalog or its owning module's backend contract; the core
+ * alignment test (`tests/permissionCatalog.test.mjs`) enforces that against a
+ * reviewed snapshot.
+ */
+export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePageAuthorization>> = {
   overview: { anyOfPermissions: ['iam.organizations.read', 'agent.business.list', 'iam.enterprise_orders.read'] },
   workspace: { requiredPermission: 'iam:self' },
   accounts: { requiredPermission: 'iam.organizations.read' },
@@ -38,7 +57,7 @@ const pageAuthorization: Readonly<Record<ConsolePageId, ConsolePageAuthorization
   'client-sharing': { requiredPermission: 'enterprise.settings.read' },
   'client-packaging': { requiredPermission: 'enterprise.settings.read' },
   'client-features': { requiredPermission: 'enterprise.settings.read' },
-  'client-downloads': { requiredPermission: 'appstore.releases.read' },
+  'client-downloads': { requiredPermission: 'appstore.listings.admin.read' },
   subscription: { requiredPermission: 'iam.enterprise_orders.read' },
   'member-usage': { requiredPermission: 'ai.agents.read' },
   'organization-usage': { requiredPermission: 'ai.agents.read' },
@@ -98,7 +117,151 @@ export function isConsolePageAuthorized(
   projection: ConsoleAuthorizationProjection | null,
   pageId: ConsolePageId,
 ): boolean {
-  return hasConsolePermission(projection, pageAuthorization[pageId]);
+  return hasConsolePermission(projection, consolePageAuthorization[pageId]);
+}
+
+/**
+ * Presentation state of a console page for the current account:
+ * - `allowed`: the account holds the page permission; the page opens normally.
+ * - `locked`: the account lacks the page permission, but the menu entry stays
+ *   visible (locked affordance); activating it renders the access-denied state.
+ * - `hidden`: a visibility policy hides the entry; the page never renders and
+ *   a direct URL still lands on the access-denied state.
+ *
+ * Menu visibility is presentation only — backend authorization in the owning
+ * module remains authoritative for every data operation.
+ */
+export type ConsolePageAccess = 'allowed' | 'locked' | 'hidden';
+
+/** Presentation fallback for pages without an explicit policy override. */
+export type ConsoleMenuVisibility = 'locked' | 'hidden';
+
+export interface ConsoleMenuVisibilityPolicy {
+  /** Visibility applied when no page/group override matches. */
+  readonly defaultVisibility: ConsoleMenuVisibility;
+  /** Page-level overrides; take precedence over group overrides. */
+  readonly pages?: Readonly<Partial<Record<ConsolePageId, ConsoleMenuVisibility>>>;
+  /** Navigation-group-level overrides (group id from `consoleNavigation`). */
+  readonly groups?: Readonly<Partial<Record<string, ConsoleMenuVisibility>>>;
+}
+
+/** Default policy: every unauthorized page stays discoverable but locked. */
+export const DEFAULT_CONSOLE_MENU_VISIBILITY_POLICY: ConsoleMenuVisibilityPolicy = {
+  defaultVisibility: 'locked',
+};
+
+const consolePageGroupIds: ReadonlyMap<ConsolePageId, string> = new Map(
+  consoleNavigation.flatMap((group) => group.children.map((entry) => [entry.id, group.id] as const)),
+);
+
+function resolvePolicyVisibility(
+  pageId: ConsolePageId,
+  policy: ConsoleMenuVisibilityPolicy,
+): ConsoleMenuVisibility {
+  return policy.pages?.[pageId]
+    ?? policy.groups?.[consolePageGroupIds.get(pageId) ?? '']
+    ?? policy.defaultVisibility;
+}
+
+/**
+ * Resolves the three-state menu access for one page. A `hidden` policy entry
+ * always wins (even over a granted permission); otherwise the permission
+ * projection decides between `allowed` and `locked`. Fail-closed: a missing
+ * projection resolves to `locked` (never `allowed`).
+ */
+export function resolveConsolePageAccess(
+  projection: ConsoleAuthorizationProjection | null,
+  pageId: ConsolePageId,
+  policy: ConsoleMenuVisibilityPolicy = DEFAULT_CONSOLE_MENU_VISIBILITY_POLICY,
+): ConsolePageAccess {
+  if (resolvePolicyVisibility(pageId, policy) === 'hidden') return 'hidden';
+  return isConsolePageAuthorized(projection, pageId) ? 'allowed' : 'locked';
+}
+
+export interface ResolvedConsoleNavigationEntry {
+  readonly entry: ConsoleNavigationItem;
+  readonly access: ConsolePageAccess;
+}
+
+export interface ResolvedConsoleNavigationGroup {
+  readonly group: ConsoleNavigationGroup;
+  readonly entries: readonly ResolvedConsoleNavigationEntry[];
+}
+
+/**
+ * Annotates navigation groups with per-entry access, dropping `hidden`
+ * entries and groups left with nothing visible. The single source for
+ * sidebar, command palette, and role menu previews so every surface agrees.
+ */
+export function resolveConsoleNavigationVisibility(
+  groups: readonly ConsoleNavigationGroup[],
+  projection: ConsoleAuthorizationProjection | null,
+  policy: ConsoleMenuVisibilityPolicy = DEFAULT_CONSOLE_MENU_VISIBILITY_POLICY,
+): readonly ResolvedConsoleNavigationGroup[] {
+  return groups.flatMap((group) => {
+    const entries = group.children.flatMap((entry) => {
+      const access = resolveConsolePageAccess(projection, entry.id, policy);
+      return access === 'hidden' ? [] : [{ entry, access }];
+    });
+    return entries.length === 0 ? [] : [{ group, entries }];
+  });
+}
+
+const menuVisibilityValues: ReadonlySet<string> = new Set(['locked', 'hidden']);
+const navigationGroupIds: ReadonlySet<string> = new Set(consoleNavigation.map((group) => group.id));
+
+function normalizeVisibilityOverrides<T extends string>(
+  value: unknown,
+  isValidKey: (key: string) => key is T,
+): Partial<Record<T, ConsoleMenuVisibility>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const normalized: Partial<Record<T, ConsoleMenuVisibility>> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (!isValidKey(key) || typeof entry !== 'string' || !menuVisibilityValues.has(entry)) continue;
+    normalized[key] = entry as ConsoleMenuVisibility;
+  }
+  return normalized;
+}
+
+/**
+ * Sanitizes an untrusted persisted menu-visibility value (e.g. loaded from a
+ * preferences entry) into a typed policy. Unknown pages/groups and unknown
+ * visibility values are dropped; anything unrecognized falls back to the
+ * default policy (`locked`), never to a permission-granting state.
+ */
+export function normalizeConsoleMenuVisibilityPolicy(value: unknown): ConsoleMenuVisibilityPolicy {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return DEFAULT_CONSOLE_MENU_VISIBILITY_POLICY;
+  }
+  const record = value as Readonly<Record<string, unknown>>;
+  const candidate = isRecord(record.menuVisibility) ? record.menuVisibility : record;
+  return {
+    defaultVisibility: candidate.defaultVisibility === 'hidden' ? 'hidden' : 'locked',
+    pages: normalizeVisibilityOverrides<ConsolePageId>(candidate.pages, isConsolePageId),
+    groups: normalizeVisibilityOverrides<string>(candidate.groups, (key): key is string => navigationGroupIds.has(key)),
+  };
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export type ConsoleMenuVisibilityStatus = 'loading' | 'ready' | 'error';
+export type ConsoleMenuVisibilityErrorCode = 'UNAVAILABLE' | 'NETWORK' | 'SERVER' | 'VALIDATION' | 'PERMISSION';
+
+/**
+ * Runtime controller for the effective menu-visibility policy, supplied by the
+ * composition root (backed by the settings preferences service). The editor
+ * surface (personal workspace) mutates through `update`; rendering surfaces
+ * only read `policy`.
+ */
+export interface ConsoleMenuVisibilityController {
+  readonly status: ConsoleMenuVisibilityStatus;
+  readonly errorCode: ConsoleMenuVisibilityErrorCode | null;
+  readonly policy: ConsoleMenuVisibilityPolicy;
+  readonly saving: boolean;
+  readonly retry: () => void;
+  readonly update: (policy: ConsoleMenuVisibilityPolicy) => Promise<boolean>;
 }
 
 export function filterAuthorizedConsoleNavigation(
@@ -115,6 +278,48 @@ export function filterAuthorizedConsoleNavigation(
 export function createConsoleAuthorizationProjection(
   revision: string,
   permissionScopes: readonly string[],
+  menuVisibility?: ConsoleMenuVisibilityPolicy,
 ): ConsoleAuthorizationProjection {
-  return { revision, permissionScopes: [...new Set(permissionScopes)] };
+  return {
+    revision,
+    permissionScopes: [...new Set(permissionScopes)],
+    ...(menuVisibility === undefined ? {} : { menuVisibility }),
+  };
+}
+
+/**
+ * Merges the IAM session's role menu policy (organizational intent) with the
+ * caller's personal presentation preference into the effective policy:
+ * - a role-policy `hidden` entry is hard: the personal preference cannot
+ *   unhide it;
+ * - otherwise the personal entry (page/group) wins, so a member may hide
+ *   locked entries for themselves;
+ * - the default is `hidden` when either layer hides by default, else
+ *   `locked`.
+ * With no role policy the personal policy applies unchanged.
+ */
+export function mergeConsoleMenuVisibilityPolicies(
+  rolePolicy: ConsoleMenuVisibilityPolicy | undefined,
+  personalPolicy: ConsoleMenuVisibilityPolicy,
+): ConsoleMenuVisibilityPolicy {
+  if (rolePolicy === undefined) return personalPolicy;
+  const mergeOverrides = (
+    roleOverrides: Readonly<Partial<Record<string, ConsoleMenuVisibility>>> | undefined,
+    personalOverrides: Readonly<Partial<Record<string, ConsoleMenuVisibility>>> | undefined,
+  ): Partial<Record<string, ConsoleMenuVisibility>> => {
+    const merged: Partial<Record<string, ConsoleMenuVisibility>> = { ...roleOverrides };
+    for (const [key, value] of Object.entries(personalOverrides ?? {})) {
+      if (value === undefined) continue;
+      if (merged[key] === 'hidden') continue;
+      if (value !== undefined) merged[key] = value;
+    }
+    return merged;
+  };
+  return {
+    defaultVisibility: personalPolicy.defaultVisibility === 'hidden' || rolePolicy.defaultVisibility === 'hidden'
+      ? 'hidden'
+      : 'locked',
+    pages: mergeOverrides(rolePolicy.pages, personalPolicy.pages),
+    groups: mergeOverrides(rolePolicy.groups, personalPolicy.groups),
+  };
 }

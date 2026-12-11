@@ -84,14 +84,23 @@ function createAgentConfig(overrides = {}) {
     description: '更新后的说明',
     categoryCode: 'operations',
     avatar: '/avatars/updated.png',
+    coverImage: 'drive://spaces/space-2/nodes/cover-1',
+    screenshots: ['drive://spaces/space-2/nodes/shot-1'],
     model: 'gpt-5',
     systemPrompt: '先检索知识库再回答。',
     temperature: 0.2,
     knowledgeBaseIds: ['kb-2'],
+    knowledgeTopK: 8,
+    knowledgeMinScore: 0.4,
     toolIds: ['tool-2'],
     skillIds: ['skill-2'],
+    mcpServerKeys: [],
+    voiceIds: [],
+    memorySpaceId: '',
     welcomeMessage: '欢迎咨询。',
     suggestedPrompts: ['创建工单', '查询状态'],
+    tags: ['support', 'verified'],
+    allowedRoleCodes: ['ops-role'],
     visibility: 'tenant',
     executionRoute: 'host',
     memoryEnabled: true,
@@ -239,6 +248,14 @@ function createAgentsApis(handlers = {}) {
             : createAgentRecord({ ...record, status: body.targetStatus, version: '4' });
         },
       },
+      bulkStatus: {
+        async update(body) {
+          call('agents.bulkStatus.update', body);
+          return handlers.bulkStatus
+            ? handlers.bulkStatus(body)
+            : { items: [], total: 3, succeeded: 2, failed: 1 };
+        },
+      },
       sessions: {
         async create(agentId, body, options) {
           call('agents.sessions.create', agentId, body, options);
@@ -295,6 +312,28 @@ function createAgentsApis(handlers = {}) {
       },
     },
   };
+
+  if (handlers.withSlots) {
+    apis.compositionSlots = {
+      async list(agentId) {
+        call('compositionSlots.list', agentId);
+        return handlers.listSlots
+          ? handlers.listSlots(agentId)
+          : createPage([], { page: 1, pageSize: 20, totalItems: '0' });
+      },
+      async create(agentId, body) {
+        call('compositionSlots.create', agentId, body);
+        return { ...body, version: '1' };
+      },
+      async update(agentId, slotId, body) {
+        call('compositionSlots.update', agentId, slotId, body);
+        return { slotId, ...body, version: '2' };
+      },
+      async delete(agentId, slotId) {
+        call('compositionSlots.delete', agentId, slotId);
+      },
+    };
+  }
 
   return { apis, calls };
 }
@@ -455,14 +494,23 @@ test('agents retrieve projects the SDK DTO and forwards the abort signal', async
       description: '回答客户问题',
       categoryCode: 'customer-service',
       avatar: '/avatars/support.png',
+      coverImage: '',
+      screenshots: [],
       model: 'gpt-4.1',
       systemPrompt: '始终使用中文回答。',
       temperature: 0.4,
       knowledgeBaseIds: ['kb-1'],
+      knowledgeTopK: null,
+      knowledgeMinScore: null,
       toolIds: ['tool-1'],
       skillIds: ['skill-1'],
+      mcpServerKeys: [],
+      voiceIds: [],
+      memorySpaceId: '',
       welcomeMessage: '请问有什么可以帮您？',
       suggestedPrompts: ['查询订单'],
+      tags: ['support', 'verified'],
+      allowedRoleCodes: [],
       visibility: 'organization',
       executionRoute: 'cloud',
       memoryEnabled: false,
@@ -565,6 +613,9 @@ test('agents update retrieves first and preserves extra fields while applying ex
   assert.equal(body.managementProfile.memoryEnabled, true);
   assert.equal(body.managementProfile.debugMode, true);
   assert.equal(body.managementProfile.jsonMode, true);
+  assert.equal(body.managementProfile.coverImage, config.coverImage);
+  assert.deepEqual(body.managementProfile.screenshots, config.screenshots);
+  assert.deepEqual(body.allowedRoleCodes, ['ops-role']);
   assertIsoTimestamp(body.requestedAt);
   assert.deepEqual(result.localPackage, localPackage);
 
@@ -1035,3 +1086,109 @@ for (const errorCase of serviceErrorCases) {
     });
   });
 }
+
+test('agents bulkSetStatus scopes by category and parses outcome counts', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const result = await service.bulkSetStatus({ targetStatus: 'disabled', categoryCode: 'customer-service' });
+
+  assert.deepEqual(result, { total: 3, succeeded: 2, failed: 1 });
+  assert.equal(calls[0][0], 'agents.bulkStatus.update');
+  assert.equal(calls[0][1].targetStatus, 'disabled');
+  assert.equal(calls[0][1].categoryCode, 'customer-service');
+  assertIsoTimestamp(calls[0][1].requestedAt);
+});
+
+test('agents bulkSetStatus rejects malformed outcome counts', async () => {
+  const { apis } = createAgentsApis({
+    bulkStatus: async () => ({ items: [], total: 'x', succeeded: 1, failed: 0 }),
+  });
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  await assert.rejects(
+    service.bulkSetStatus({ targetStatus: 'active' }),
+    (reason) => reason instanceof EnterpriseAdminAgentsValidationError,
+  );
+});
+
+test('agents create uses the chosen local engine runtime and archive descriptor', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  await service.create({ name: '代码助手', kind: 'local-execution', categoryCode: 'local-execution', runtimeEngine: 'codex' });
+
+  const body = calls[0][1];
+  assert.equal(body.manifest.runtime.engine, 'codex');
+  assert.equal(body.manifest.runtime.implementation_kind, 'protocol-adapter');
+  assert.equal(body.manifest.distribution.archiveRef, 'archive.sdkwork.codex-cli');
+  assert.equal(body.manifest.distribution.entrypoint, 'codex/manifest.json');
+  assert.equal(body.implementationKind, 'protocol-adapter');
+});
+
+test('agents update syncs memory, knowledge policy, and MCP composition slots', async () => {
+  const { apis, calls } = createAgentsApis({ withSlots: true });
+  const service = createEnterpriseAdminAgentsService(apis);
+  const config = createAgentConfig({
+    memorySpaceId: 'space-9',
+    mcpServerKeys: ['mcp.search'],
+    knowledgeTopK: 4,
+    knowledgeMinScore: 0.25,
+  });
+
+  const result = await service.update('agent-1', { config, expectedVersion: '3' });
+
+  const slotCreates = calls.filter(([operation]) => operation === 'compositionSlots.create');
+  const byKind = new Map(slotCreates.map(([, , body]) => [body.slotKind, body]));
+  assert.equal(byKind.get('memory').slotId, 'slot.agent.memory');
+  assert.equal(byKind.get('memory').targetRef, 'space-9');
+  assert.equal(byKind.get('mcp').targetRef, 'mcp.search');
+  assert.deepEqual(JSON.parse(byKind.get('knowledge').policyJson), { topK: 4, minScore: 0.25 });
+  assert.equal(result.config.memorySpaceId, 'space-9');
+  assert.deepEqual(result.config.mcpServerKeys, ['mcp.search']);
+  assert.equal(result.config.knowledgeTopK, 4);
+});
+
+test('agents retrieve projects memory, MCP, and retrieval settings from slots', async () => {
+  const { apis } = createAgentsApis({
+    withSlots: true,
+    listSlots: async () => createPage([
+      { slotId: 'slot.agent.memory', slotKind: 'memory', targetModule: 'memory', targetRef: 'space-7', enabled: true, policyJson: '{}' },
+      { slotId: 'slot.mcp.mcp.search', slotKind: 'mcp', targetModule: 'mcp', targetRef: 'mcp.search', enabled: true, policyJson: '{}' },
+      { slotId: 'slot.kb.space.kb-1', slotKind: 'knowledge', targetModule: 'knowledgebase', targetRef: 'kb.space.kb-1', enabled: true, policyJson: '{"topK":3,"minScore":0.5}' },
+    ], { page: 1, pageSize: 20, totalItems: '3' }),
+  });
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const result = await service.retrieve('agent-1');
+
+  assert.equal(result.config.memorySpaceId, 'space-7');
+  assert.deepEqual(result.config.mcpServerKeys, ['mcp.search']);
+  assert.equal(result.config.knowledgeTopK, 3);
+  assert.equal(result.config.knowledgeMinScore, 0.5);
+});
+
+test('agents uploadLocalPackage validates the shared archive rule and reports progress', async () => {
+  const progressRatios = [];
+  const uploadPort = {
+    async uploadAttachment(input, options) {
+      options.onProgress({ uploadedBytes: 512, totalBytes: 1024, uploadedPartsCount: 1, totalParts: 2, status: 'uploading' });
+      return { uploadItemId: 'up-1', uploadSessionId: 'us-1', nodeId: 'node-1', spaceId: 'space-1' };
+    },
+  };
+  const { apis } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis, uploadPort);
+
+  const packaged = await service.uploadLocalPackage('agent-1', new File(['x'], 'agent.zip', { type: 'application/zip' }), undefined, (ratio) => progressRatios.push(ratio));
+  assert.equal(packaged.driveUri, 'drive://spaces/space-1/nodes/node-1');
+  assert.deepEqual(progressRatios, [0.5]);
+
+  await assert.rejects(
+    service.uploadLocalPackage('agent-1', new File([], 'empty.zip')),
+    (reason) => reason instanceof EnterpriseAdminAgentsValidationError,
+  );
+  await assert.rejects(
+    service.uploadLocalPackage('agent-1', new File(['x'], 'agent.tar')),
+    (reason) => reason instanceof EnterpriseAdminAgentsValidationError,
+  );
+});
