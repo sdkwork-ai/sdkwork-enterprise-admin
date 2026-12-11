@@ -4,6 +4,7 @@ import {
   H5_DEFAULT_BRAND_NAME,
   readH5RuntimeConfig,
   resolveH5BrandName,
+  resolveH5BrandNameForLanguages,
 } from '../src/config.ts';
 
 const baseEnvironment = {
@@ -24,6 +25,15 @@ test('resolveH5BrandName falls back to the language match then the base name', (
   const brand = { brandName: 'BirdCoder', brandNames: { 'en-US': 'BirdCoder EN', 'zh-CN': '鸟码' } };
   assert.equal(resolveH5BrandName(brand, 'zh-TW'), '鸟码');
   assert.equal(resolveH5BrandName(brand, 'fr-FR'), 'BirdCoder');
+});
+
+test('resolveH5BrandNameForLanguages picks the first localized match in the preference list', () => {
+  const brand = { brandName: 'BirdCoder', brandNames: { 'zh-CN': '鸟码', 'en-US': 'BirdCoder' } };
+  assert.equal(resolveH5BrandNameForLanguages(brand, ['fr-FR', 'zh-TW']), '鸟码');
+  assert.equal(resolveH5BrandNameForLanguages(brand, ['fr-FR', 'en-GB']), 'BirdCoder');
+  assert.equal(resolveH5BrandNameForLanguages(brand, ['fr-FR', 'de-DE']), 'BirdCoder');
+  assert.equal(resolveH5BrandNameForLanguages(brand, []), 'BirdCoder');
+  assert.equal(resolveH5BrandNameForLanguages(undefined, ['zh-CN']), H5_DEFAULT_BRAND_NAME);
 });
 
 test('resolveH5BrandName uses the default brand when no identity is provided', () => {

@@ -7,10 +7,24 @@ import { fileURLToPath } from 'node:url';
 import { writeCredentialBundle } from '@sdkwork/iam-credential-entry/node-bootstrap';
 import { createApplicationAccessToken } from '../../sdkwork-specs/tools/app-access-token.mjs';
 import {
+  ONLINE_DEV_SURFACES,
   assertProductionApiOrigin,
   assertProductionApiReachable,
+  buildFlutterDartDefines,
+  buildFlutterRuntimeEnv,
+  buildMiniProgramRuntimeEnv,
+  buildOnlineDevPlan,
+  findWechatDevtoolsCli,
+  flutterDartDefineArgs,
+  flutterRuntimeEnvPath,
+  formatOnlineDevPlan,
+  miniProgramRuntimeEnvPath,
+  parseFlutterDevices,
+  resolveOnlineDevSurfaceIds,
   resolveProductionCredential,
   resolveProductionProxyTarget,
+  resolveProductionProxyTargets,
+  selectFlutterDevice,
 } from '../scripts/sdkwork-command.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -236,4 +250,284 @@ test('production startup contract keeps one client and a same-origin fan-out', (
   assert.match(viteConfig, /ws: false/u);
   assert.match(command, /browser-api-origin/u);
   assert.match(command, /assertProductionApiOrigin/u);
+});
+
+test('online dev registry covers every shipped client surface', () => {
+  assert.deepEqual(
+    ONLINE_DEV_SURFACES.map((surface) => surface.id),
+    ['pc', 'h5', 'mini-program', 'flutter'],
+  );
+  for (const surface of ONLINE_DEV_SURFACES) {
+    const appRoot = path.join(ROOT, surface.applicationRoot);
+    assert.equal(fs.existsSync(appRoot), true, surface.id);
+    const manifest = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8'));
+    assert.equal(manifest.sdkwork.kind, surface.kind, surface.id);
+    assert.equal(typeof surface.runner, 'string', surface.id);
+    assert.equal(typeof surface.edgeInjection, 'string', surface.id);
+    assert.equal(surface.browser, surface.id === 'pc' || surface.id === 'h5');
+  }
+});
+
+test('online dev architecture selection keeps one surface or every runnable surface', () => {
+  assert.deepEqual(resolveOnlineDevSurfaceIds(), ['pc']);
+  assert.deepEqual(resolveOnlineDevSurfaceIds('pc'), ['pc']);
+  assert.deepEqual(resolveOnlineDevSurfaceIds('h5'), ['h5']);
+  assert.deepEqual(resolveOnlineDevSurfaceIds('mini-program'), ['mini-program']);
+  assert.deepEqual(resolveOnlineDevSurfaceIds('flutter'), ['flutter']);
+  assert.deepEqual(resolveOnlineDevSurfaceIds('all'), ['pc', 'h5', 'mini-program', 'flutter']);
+  assert.deepEqual(resolveOnlineDevSurfaceIds('pc,h5'), ['pc', 'h5']);
+  assert.deepEqual(
+    resolveOnlineDevSurfaceIds('browser,mini-program'),
+    ['pc', 'h5', 'mini-program'],
+  );
+  assert.deepEqual(resolveOnlineDevSurfaceIds('h5,pc,h5'), ['h5', 'pc']);
+  assert.throws(
+    () => resolveOnlineDevSurfaceIds('harmony'),
+    /pc, h5, mini-program, flutter, or all/u,
+  );
+  assert.throws(
+    () => resolveOnlineDevSurfaceIds('pc,harmony'),
+    /comma-separated list/u,
+  );
+});
+
+test('the edge allow-list is the only source of acceptable production origins', () => {
+  assert.deepEqual(
+    resolveProductionProxyTargets('https://api.birdcoder.com', 'https://api.birdcoder.com'),
+    ['https://api.birdcoder.com'],
+  );
+  assert.deepEqual(
+    resolveProductionProxyTargets(
+      'https://api.birdcoder.com, https://api.edge.example',
+      'https://api.birdcoder.com',
+    ),
+    ['https://api.birdcoder.com', 'https://api.edge.example'],
+  );
+  assert.equal(
+    assertProductionApiOrigin(
+      'https://api.edge.example',
+      'https://api.birdcoder.com',
+      ['https://api.birdcoder.com', 'https://api.edge.example'],
+    ),
+    'https://api.edge.example',
+  );
+  assert.throws(
+    () => assertProductionApiOrigin(
+      'https://api.undeclared.example',
+      'https://api.birdcoder.com',
+      ['https://api.birdcoder.com'],
+    ),
+    /does not match the cloud\.production fan-out target/u,
+  );
+  assert.throws(
+    () => resolveProductionProxyTargets('https://api.edge.example', 'https://api.birdcoder.com'),
+    /must include the primary/u,
+  );
+});
+
+test('the mini-program overlay pins the selected edge without editing the committed profile', () => {
+  const sourcePath = path.join(
+    ROOT,
+    'apps/sdkwork-enterprise-admin-mini-program/config/mini-program/runtime-env.cloud.production.json',
+  );
+  const before = fs.readFileSync(sourcePath, 'utf8');
+  const base = JSON.parse(before);
+  const overlay = buildMiniProgramRuntimeEnv(base, { edge: 'https://api.birdcoder.com' });
+
+  assert.equal(overlay.SDKWORK_API_BASE_URL, 'https://api.birdcoder.com');
+  assert.equal(overlay.SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL, 'https://api.birdcoder.com');
+  assert.equal(overlay.SDKWORK_DEPLOYMENT_PROFILE, 'cloud');
+  assert.equal(overlay.SDKWORK_ENVIRONMENT, 'production');
+  assert.equal(overlay.SDKWORK_PROFILE_ID, 'cloud.production');
+  assert.equal(overlay.SDKWORK_RUNTIME_TARGET, 'mini-program');
+  assert.equal(overlay.SDKWORK_ACCESS_TOKEN, base.SDKWORK_ACCESS_TOKEN);
+  assert.equal(base.SDKWORK_API_BASE_URL, 'https://api.sdkwork.com');
+  assert.equal(fs.readFileSync(sourcePath, 'utf8'), before);
+
+  const generated = miniProgramRuntimeEnvPath();
+  assert.equal(path.relative(ROOT, generated).replaceAll('\\', '/'), '.sdkwork/tmp/online-dev/mini-program/runtime-env.cloud.production.json');
+});
+
+test('Flutter online dev injects the canonical API selector and profile identities', () => {
+  const defines = buildFlutterDartDefines({ edge: 'https://api.birdcoder.com' });
+  assert.deepEqual(defines, {
+    SDKWORK_API_BASE_URL: 'https://api.birdcoder.com/app/v3/api',
+    SDKWORK_DEPLOYMENT_PROFILE: 'cloud',
+    SDKWORK_ENVIRONMENT: 'production',
+    SDKWORK_PROFILE_ID: 'cloud.production',
+  });
+  assert.deepEqual(flutterDartDefineArgs(defines), [
+    '--dart-define=SDKWORK_API_BASE_URL=https://api.birdcoder.com/app/v3/api',
+    '--dart-define=SDKWORK_DEPLOYMENT_PROFILE=cloud',
+    '--dart-define=SDKWORK_ENVIRONMENT=production',
+    '--dart-define=SDKWORK_PROFILE_ID=cloud.production',
+  ]);
+});
+
+test('the Flutter overlay pins the selected edge without editing the committed profile', () => {
+  const sourcePath = path.join(
+    ROOT,
+    'apps/sdkwork-enterprise-admin-flutter-mobile/env/sdkwork.cloud.production.json',
+  );
+  const before = fs.readFileSync(sourcePath, 'utf8');
+  const base = JSON.parse(before);
+  const overlay = buildFlutterRuntimeEnv(base, { edge: 'https://api.birdcoder.com' });
+
+  assert.equal(overlay.SDKWORK_API_BASE_URL, 'https://api.birdcoder.com/app/v3/api');
+  assert.equal(
+    overlay.SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL,
+    'https://api.birdcoder.com/app/v3/api',
+  );
+  assert.equal(overlay.SDKWORK_DEPLOYMENT_PROFILE, 'cloud');
+  assert.equal(overlay.SDKWORK_ENVIRONMENT, 'production');
+  assert.equal(overlay.SDKWORK_PROFILE_ID, 'cloud.production');
+  assert.equal(overlay.SDKWORK_ACCESS_TOKEN, base.SDKWORK_ACCESS_TOKEN);
+  assert.equal(base.SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL, 'https://api.sdkwork.com');
+  assert.equal(fs.readFileSync(sourcePath, 'utf8'), before);
+  assert.equal(
+    path.relative(ROOT, flutterRuntimeEnvPath()).replaceAll('\\', '/'),
+    '.sdkwork/tmp/online-dev/flutter/sdkwork.cloud.production.json',
+  );
+});
+
+test('Flutter device selection fails closed instead of guessing', () => {
+  const devices = parseFlutterDevices(JSON.stringify([
+    { id: 'emulator-5554', name: 'Android emulator', targetPlatform: 'android-arm64', isSupported: true },
+    { id: 'macos', name: 'macOS', targetPlatform: 'darwin', isSupported: false },
+  ]));
+  assert.deepEqual(devices.map((device) => device.id), ['emulator-5554', 'macos']);
+  assert.equal(selectFlutterDevice(devices, 'emulator-5554').id, 'emulator-5554');
+  assert.throws(() => selectFlutterDevice(devices, 'iphone'), /not available to flutter run/u);
+  assert.throws(() => selectFlutterDevice([], ''), /no available device/u);
+  assert.throws(
+    () => selectFlutterDevice([...devices, { id: 'second', name: 'Second', isSupported: true }], ''),
+    /needs an explicit --device/u,
+  );
+});
+
+test('WeChat DevTools lookup fails closed with guidance', () => {
+  assert.throws(
+    () => findWechatDevtoolsCli({ env: {}, exists: () => false, platform: 'win32' }),
+    /WeChat DevTools CLI is required/u,
+  );
+  assert.equal(
+    findWechatDevtoolsCli({
+      env: { SDKWORK_WECHAT_DEVTOOLS_CLI: 'C:\\tools\\wechat\\cli.bat' },
+      exists: (candidate) => candidate === 'C:\\tools\\wechat\\cli.bat',
+      platform: 'win32',
+    }),
+    'C:\\tools\\wechat\\cli.bat',
+  );
+  assert.throws(
+    () => findWechatDevtoolsCli({
+      env: { SDKWORK_WECHAT_DEVTOOLS_CLI: 'C:\\missing\\cli.bat' },
+      exists: () => false,
+      platform: 'win32',
+    }),
+    /points at a missing path/u,
+  );
+});
+
+test('all selects every runtime target in the dry-run plan', () => {
+  const plan = buildOnlineDevPlan({
+    architecture: 'all',
+    edge: 'https://api.birdcoder.com',
+    allowList: ['https://api.birdcoder.com'],
+    ports: { pc: 4173, h5: 4174 },
+  });
+  assert.deepEqual(plan.surfaces.map((surface) => surface.id), [
+    'pc',
+    'h5',
+    'mini-program',
+    'flutter',
+  ]);
+  const pc = plan.surfaces[0];
+  const h5 = plan.surfaces[1];
+  const mini = plan.surfaces[2];
+  const flutter = plan.surfaces[3];
+  assert.equal(pc.port, 4173);
+  assert.equal(h5.port, 4174);
+  assert.equal(pc.originMode, 'same-origin');
+  assert.equal(h5.originMode, 'same-origin');
+  assert.equal(pc.injection.SDKWORK_DEV_API_PROXY_TARGET, 'https://api.birdcoder.com');
+  assert.equal(pc.injection.SDKWORK_DEV_API_BASE_URL_OVERRIDE, '/');
+  assert.equal(mini.generatedRuntimeEnvPath, '.sdkwork/tmp/online-dev/mini-program/runtime-env.cloud.production.json');
+  assert.equal(mini.injection.SDKWORK_API_BASE_URL, 'https://api.birdcoder.com');
+  assert.equal(flutter.command[0], 'flutter');
+  assert.equal(flutter.command[1], 'run');
+  assert.equal(flutter.command[2], '-d');
+  assert.equal(flutter.command[3], '<device>');
+  assert.ok(flutter.command.includes('--dart-define=SDKWORK_API_BASE_URL=https://api.birdcoder.com/app/v3/api'));
+  assert.equal(flutter.generatedRuntimeEnvPath, '.sdkwork/tmp/online-dev/flutter/sdkwork.cloud.production.json');
+
+  const rendered = formatOnlineDevPlan(plan);
+  assert.match(rendered, /surfaces \(4\)/u);
+  for (const id of ['pc', 'h5', 'mini-program', 'flutter']) {
+    assert.match(rendered, new RegExp(`- ${id}:`, 'u'));
+  }
+  assert.doesNotMatch(rendered, /SDKWORK_ACCESS_TOKEN/u);
+  assert.doesNotMatch(rendered, /eyJhbGciOiJub25l/u);
+});
+
+test('online dev plan fails closed for incompatible flags', () => {
+  assert.throws(
+    () => buildOnlineDevPlan({
+      architecture: 'all',
+      edge: 'https://api.birdcoder.com',
+      ports: { pc: 4173, h5: 4174 },
+      requestedPort: '5000',
+    }),
+    /--port applies to one browser surface/u,
+  );
+  assert.throws(
+    () => buildOnlineDevPlan({
+      architecture: 'mini-program',
+      edge: 'https://api.birdcoder.com',
+      browserApiOrigin: 'https://api.birdcoder.com',
+    }),
+    /applies only to browser surfaces/u,
+  );
+  assert.throws(
+    () => buildOnlineDevPlan({
+      architecture: 'h5',
+      edge: 'https://api.birdcoder.com',
+      browserApiOrigin: 'https://api.undeclared.example',
+    }),
+    /not declared by cloud\.production/u,
+  );
+});
+
+test('online dev contract carriers declare the allow-list, H5 port, and fan-out wiring', () => {
+  const override = fs.readFileSync(
+    path.join(ROOT, 'etc/topology/overrides/cloud.production.env'),
+    'utf8',
+  );
+  const resolved = fs.readFileSync(path.join(ROOT, 'etc/topology/cloud.production.env'), 'utf8');
+  const h5Vite = fs.readFileSync(
+    path.join(ROOT, 'apps/sdkwork-enterprise-admin-h5/vite.config.ts'),
+    'utf8',
+  );
+  const miniBuild = fs.readFileSync(
+    path.join(ROOT, 'apps/sdkwork-enterprise-admin-mini-program/scripts/build-runtime.mjs'),
+    'utf8',
+  );
+  const flutterBootstrap = fs.readFileSync(
+    path.join(ROOT, 'apps/sdkwork-enterprise-admin-flutter-mobile/lib/bootstrap/runtime.dart'),
+    'utf8',
+  );
+  const flutterBuild = fs.readFileSync(
+    path.join(ROOT, 'apps/sdkwork-enterprise-admin-flutter-mobile/scripts/build-runtime.mjs'),
+    'utf8',
+  );
+  assert.match(override, /^SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGETS=https:\/\/api\.birdcoder\.com$/mu);
+  assert.match(override, /^SDKWORK_ENTERPRISE_ADMIN_H5_INTERNAL_DEV_PORT=4174$/mu);
+  assert.match(resolved, /^SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGETS=https:\/\/api\.birdcoder\.com$/mu);
+  assert.match(resolved, /^SDKWORK_ENTERPRISE_ADMIN_H5_INTERNAL_DEV_PORT=4174$/mu);
+  assert.match(h5Vite, /const sameOriginDev = productionDev && browserApiOrigin\.length === 0;/u);
+  assert.match(h5Vite, /'\/app\/v3\/api': proxyOptions/u);
+  assert.match(h5Vite, /'\/backend\/v3\/api': proxyOptions/u);
+  assert.match(miniBuild, /--runtime-config|"runtime-config"/u);
+  assert.match(flutterBuild, /--env-profile|"env-profile"/u);
+  assert.match(flutterBootstrap, /AppEnvConfig\.applicationPublicHttpUrl/u);
+  assert.doesNotMatch(flutterBootstrap, /String\.fromEnvironment/u);
 });

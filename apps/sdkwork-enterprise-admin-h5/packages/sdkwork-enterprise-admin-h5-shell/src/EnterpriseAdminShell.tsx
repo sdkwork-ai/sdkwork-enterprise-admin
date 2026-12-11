@@ -3,7 +3,7 @@ import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
 import {
   ENTERPRISE_ADMIN_H5_ROUTES,
   createH5RouteController,
-  resolveH5BrandName,
+  resolveH5BrandNameForLanguages,
   type DriveFilesPort,
   type DriveUploadPort,
   type H5SessionService,
@@ -36,9 +36,11 @@ export function EnterpriseAdminShell({ config, filesPort, sessionService, upload
     return () => routeController.disconnect();
   }, [routeController]);
 
-  const brandName = resolveH5BrandName(
+  const brandName = resolveH5BrandNameForLanguages(
     config,
-    typeof navigator === 'undefined' ? undefined : navigator.language,
+    typeof navigator === 'undefined'
+      ? undefined
+      : (navigator.languages?.length ? navigator.languages : [navigator.language]),
   );
 
   if (!signedIn) {

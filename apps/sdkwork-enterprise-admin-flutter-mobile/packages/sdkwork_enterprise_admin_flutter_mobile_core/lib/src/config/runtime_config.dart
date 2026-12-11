@@ -103,7 +103,12 @@ class SdkworkRuntimeConfig {
       runtimeTarget: runtimeTarget,
     );
 
-    final String normalizedPath = uri.path.replaceFirst(RegExp(r'/+$'), '');
+    final String declaredPath = uri.path.replaceFirst(RegExp(r'/+$'), '');
+    // `pnpm prod --architecture flutter` injects the canonical API selector
+    // `<edge>/app/v3/api` as a compile-time define. Generated app SDK clients
+    // already append that prefix to the base URL, so the runtime config exposes
+    // the edge origin and avoids a duplicated `/app/v3/api/app/v3/api` path.
+    final String normalizedPath = declaredPath == '/app/v3/api' ? '' : declaredPath;
     return SdkworkRuntimeConfig._(
       apiBaseUrl: uri.replace(path: normalizedPath).toString(),
       bootstrapAccessToken: bootstrapAccessToken,

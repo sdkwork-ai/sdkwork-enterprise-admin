@@ -9,6 +9,17 @@ const deploymentProfile = process.env.SDKWORK_DEPLOYMENT_PROFILE ?? 'standalone'
 const environment = process.env.SDKWORK_ENVIRONMENT ?? 'development';
 const profileId = `${deploymentProfile}.${environment}`;
 const check = process.argv.includes('--check');
+// `--env-profile` points at a generated online-dev overlay (for example
+// `.sdkwork/tmp/online-dev/flutter/sdkwork.cloud.production.json`). The
+// committed `env/sdkwork.<profile>.json` stays the default and is never edited
+// per session.
+const envProfileIndex = process.argv.indexOf('--env-profile');
+const envProfile = envProfileIndex >= 0
+  ? String(process.argv[envProfileIndex + 1] ?? '').trim()
+  : '';
+if (envProfileIndex >= 0 && !envProfile) {
+  throw new Error('--env-profile requires a JSON profile path.');
+}
 const uploadOutput = path.join(
   appRoot,
   'packages/sdkwork_enterprise_admin_flutter_mobile_core/lib/generated/upload_declaration.dart',
@@ -109,6 +120,9 @@ const args = [
   '--format', 'dart',
   '--output', 'lib/generated/env_config.dart',
 ];
+if (envProfile) {
+  args.push('--input', path.resolve(appRoot, envProfile));
+}
 if (check) args.push('--check');
 const result = spawnSync(process.execPath, args, {
   cwd: appRoot,

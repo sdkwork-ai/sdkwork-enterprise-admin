@@ -21,11 +21,12 @@ export interface H5BrandIdentity {
 
 export const H5_DEFAULT_BRAND_NAME = 'SDKWork';
 
-export function resolveH5BrandName(
+function findLocalizedH5BrandName(
   brand: H5BrandIdentity | undefined,
   locale: string | undefined,
-): string {
+): string | null {
   const normalized = locale?.trim().toLowerCase() ?? '';
+  if (normalized.length === 0) return null;
   const entries = Object.entries(brand?.brandNames ?? {});
   const exact = entries.find(([key]) => key.toLowerCase() === normalized);
   if (exact !== undefined && exact[1].trim().length > 0) {
@@ -35,8 +36,29 @@ export function resolveH5BrandName(
   const languageMatch = entries.find(
     ([key, value]) => key.toLowerCase().split('-')[0] === language && value.trim().length > 0,
   );
-  if (languageMatch !== undefined) {
-    return languageMatch[1].trim();
+  return languageMatch !== undefined ? languageMatch[1].trim() : null;
+}
+
+export function resolveH5BrandName(
+  brand: H5BrandIdentity | undefined,
+  locale: string | undefined,
+): string {
+  return findLocalizedH5BrandName(brand, locale)
+    ?? (brand?.brandName?.trim() || H5_DEFAULT_BRAND_NAME);
+}
+
+/**
+ * Resolves the localized brand name from a browser/OS language preference
+ * list (`navigator.languages`): the first entry with a localized brand wins;
+ * otherwise the base brand name (or the default) applies.
+ */
+export function resolveH5BrandNameForLanguages(
+  brand: H5BrandIdentity | undefined,
+  languages: readonly (string | null | undefined)[] | null | undefined,
+): string {
+  for (const locale of languages ?? []) {
+    const resolved = findLocalizedH5BrandName(brand, locale ?? undefined);
+    if (resolved !== null) return resolved;
   }
   return brand?.brandName?.trim() || H5_DEFAULT_BRAND_NAME;
 }

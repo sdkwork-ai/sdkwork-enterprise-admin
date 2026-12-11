@@ -92,10 +92,43 @@ export default defineConfig(({ mode, command }) => {
   // The generated `.env.<profile>` carries the selected OEM's API origin; the
   // shared config/browser source is the default-brand fallback only.
   const materializedApiBaseUrl = (env.VITE_SDKWORK_API_BASE_URL ?? '').trim();
+  // `pnpm prod --architecture h5` is the same governed online-dev surface as
+  // PC: the browser document stays same-origin and Vite forwards canonical API
+  // paths to the selected deployed edge. `--browser-api-origin` is the only
+  // explicit cross-origin exception (`PNPM_SCRIPT_SPEC.md` section 3.1).
+  const productionDev = command === 'serve'
+    && deploymentProfile === 'cloud'
+    && environment === 'production';
+  const browserApiOrigin = (env.SDKWORK_BROWSER_API_ORIGIN ?? '').trim();
+  if (browserApiOrigin && !productionDev) {
+    throw new Error(
+      'SDKWORK_BROWSER_API_ORIGIN is only valid for the cloud.production dev surface '
+      + '(pnpm prod -- --browser-api-origin <origin>).',
+    );
+  }
+  const sameOriginDev = productionDev && browserApiOrigin.length === 0;
+  const proxyTarget = productionDev ? (env.SDKWORK_DEV_API_PROXY_TARGET ?? '').trim() : '';
+  if (sameOriginDev && proxyTarget.length === 0) {
+    throw new Error('SDKWORK_DEV_API_PROXY_TARGET is required for the cloud.production H5 dev surface.');
+  }
   const apiBaseUrl = command === 'serve'
-    ? env.SDKWORK_DEV_API_BASE_URL_OVERRIDE ?? (materializedApiBaseUrl || sourceApiBaseUrl)
+    ? productionDev
+      ? (browserApiOrigin || '/')
+      : env.SDKWORK_DEV_API_BASE_URL_OVERRIDE ?? (materializedApiBaseUrl || sourceApiBaseUrl)
     : (materializedApiBaseUrl || sourceApiBaseUrl);
   const port = Number(env.SDKWORK_DEV_PORT ?? '4174');
+  const proxyOptions = {
+    target: proxyTarget,
+    changeOrigin: deploymentProfile === 'cloud',
+    secure: true,
+    ws: false,
+  };
+  const devProxy = sameOriginDev
+    ? {
+        '/app/v3/api': proxyOptions,
+        '/backend/v3/api': proxyOptions,
+      }
+    : undefined;
 
   return {
     base: '/',
@@ -147,6 +180,7 @@ export default defineConfig(({ mode, command }) => {
         interval: 500,
         ignored: ['**/*.tmpdir/**', '**/coverage/**', '**/dist/**'],
       },
+      ...(devProxy === undefined ? {} : { proxy: devProxy }),
     },
     preview: {
       host: '127.0.0.1',

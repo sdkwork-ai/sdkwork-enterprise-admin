@@ -11,6 +11,7 @@ const { values } = parseArgs({
   options: {
     "deployment-profile": { type: "string", default: "standalone" },
     environment: { type: "string", default: "development" },
+    "runtime-config": { type: "string" },
   },
   strict: true,
 });
@@ -23,7 +24,12 @@ if (!["development", "test", "staging", "demo", "production"].includes(environme
   throw new Error("--environment must be development, test, staging, demo, or production.");
 }
 const profileId = `${deploymentProfile}.${environment}`;
-const runtimeConfigPath = path.join(appRoot, "config", "mini-program", `runtime-env.${profileId}.json`);
+// `--runtime-config` is the online-dev overlay: the launcher generates it under
+// `.sdkwork/tmp/online-dev/` from the committed profile plus the one selected
+// edge. The committed profile itself is never edited per session.
+const runtimeConfigPath = values["runtime-config"]
+  ? path.resolve(appRoot, values["runtime-config"])
+  : path.join(appRoot, "config", "mini-program", `runtime-env.${profileId}.json`);
 if (!existsSync(runtimeConfigPath)) {
   throw new Error(`Missing mini program profile ${runtimeConfigPath}; run client environment materialization first.`);
 }
@@ -113,6 +119,7 @@ writeFileSync(path.join(runtimeDir, "build-manifest.json"), `${JSON.stringify({
   profileId,
   runtimeTarget: "mini-program",
   platform: "MP_WEIXIN",
+  runtimeConfig: path.relative(appRoot, runtimeConfigPath).replaceAll("\\", "/"),
   bundle: "src/runtime/enterprise-admin-app.js",
   pages: nextAppJson.pages,
 }, null, 2)}\n`, "utf8");

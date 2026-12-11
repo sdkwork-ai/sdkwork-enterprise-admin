@@ -10,6 +10,7 @@
     "dev:cloud": "pnpm --dir ../.. exec node scripts/sdkwork-command.mjs dev --architecture h5 --runtime-target browser --deployment-profile cloud --environment development",
     "dev:browser:standalone": "pnpm dev:standalone",
     "dev:browser:cloud": "pnpm dev:cloud",
+    "prod": "pnpm --dir ../.. exec node scripts/sdkwork-command.mjs dev --architecture h5 --deployment-profile cloud --environment production",
     "stop": "pnpm --dir ../.. stop",
     "build": "pnpm build:prod:cloud",
     "build:browser": "pnpm build:prod:cloud",

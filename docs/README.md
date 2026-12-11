@@ -13,6 +13,7 @@ Canon documentation for `sdkwork-enterprise-admin`.
 - [Application access token initialization](runbooks/access-token-initialization.md)
 - [Experts backend alignment](runbooks/experts-backend-alignment.md)
 - [Browser access contract](browser-access-contract.md)
+- [Online dev contract](online-dev-contract.md)
 - [Documentation index](INDEX.yaml)
 
 ## Layout

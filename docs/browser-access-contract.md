@@ -2,6 +2,10 @@
 
 本文说明 `sdkwork-enterprise-admin` 的浏览器开发入口、API 同源转发与生产环境访问边界。规范权威是 [PNPM_SCRIPT_SPEC.md](../sdkwork-specs/PNPM_SCRIPT_SPEC.md) §3.1、[APP_RUNTIME_ENV_SPEC.md](../sdkwork-specs/APP_RUNTIME_ENV_SPEC.md) 和 [SOURCE_CONFIG_SPEC.md](../sdkwork-specs/SOURCE_CONFIG_SPEC.md)；机器契约是 [topology.spec.json](../specs/topology.spec.json)。
 
+`pnpm prod` 现在覆盖 PC、H5、小程序和 Flutter 全部客户端运行端；全端命令、运行端矩阵、
+每个端的 edge 注入与凭据规则见 [Online dev contract](online-dev-contract.md)。本文保留
+浏览器端的同源转发细节。
+
 ## 开发入口
 
 | 命令 | 档案 | 浏览器地址 | API 转发目标 |
@@ -10,7 +14,9 @@
 | `pnpm dev:cloud` | `cloud.development` | `http://127.0.0.1:4173` | 本机平台网关，默认 `http://127.0.0.1:3900` |
 | `pnpm prod` | `cloud.production` | `http://127.0.0.1:4173` | `https://api.birdcoder.com` |
 
-`pnpm prod` 是规范允许的唯一生产开发入口。它只启动 PC Vite 客户端，不启动本地 API、网关、数据库、worker、迁移或 seed 进程，也不构建、打包或部署生产环境。
+`pnpm prod` 是规范允许的唯一生产开发入口，默认启动 PC Vite 客户端；`--architecture h5`
+启动 H5，`--architecture all` 选择全部可本机运行的运行端。它不启动本地 API、网关、数据库、
+worker、迁移或 seed 进程，也不构建、打包或部署生产环境。
 
 ## 生产 API 测试
 
@@ -33,7 +39,12 @@
 pnpm prod -- --api-origin https://api.birdcoder.com
 ```
 
-该参数只做声明与校验，不引入第二权威：取值必须是仅含域名的 HTTPS origin，且必须与 `etc/topology/overrides/cloud.production.env` 的 `SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET` 完全一致，否则启动失败。它只影响服务端转发目标，浏览器可见 base 仍是同源 `/`（`APP_RUNTIME_ENV_SPEC.md`、`PNPM_SCRIPT_SPEC.md` §3.1：dev surface 不得以跨域浏览器 base 访问已部署环境）。
+该参数只做声明与校验，不引入第二权威：取值必须是仅含域名的 HTTPS origin，且必须是
+`etc/topology/overrides/cloud.production.env` 的
+`SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGETS` allow-list 成员（主 edge 为
+`SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET`），否则启动失败。它只影响服务端转发
+目标，浏览器可见 base 仍是同源 `/`（`APP_RUNTIME_ENV_SPEC.md`、`PNPM_SCRIPT_SPEC.md`
+§3.1：dev surface 不得以跨域浏览器 base 访问已部署环境）。
 
 ### 显式跨域浏览器访问（例外模式）
 
@@ -50,5 +61,5 @@ pnpm prod -- --browser-api-origin https://api.birdcoder.com
 ## 停止与验证
 
 - `pnpm stop` 只停止本仓库开发会话登记的进程，不操作线上服务。
-- `node --test tests/production-dev.test.mjs` 验证代理目标、凭据、健康检查、拓扑和 Vite 同源转发契约。
+- `node --test tests/production-dev.test.mjs` 验证运行端注册表、代理目标、凭据、健康检查、拓扑和 Vite 同源转发契约；全端契约见 [Online dev contract](online-dev-contract.md)。
 - `pnpm check:client-env` 与 `pnpm check:topology-profiles` 验证物化配置和档案矩阵。

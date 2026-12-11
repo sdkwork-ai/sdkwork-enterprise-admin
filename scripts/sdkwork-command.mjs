@@ -25,6 +25,58 @@ const SESSION_FILE = path.join(ROOT, '.sdkwork', 'tmp', 'dev-session.json');
 const PNPM = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const PNPM_EXECPATH = process.env.npm_execpath;
 const APP_NAME_PREFIX = 'sdkwork-enterprise-admin-';
+const ONLINE_DEV_PROFILE_ID = 'cloud.production';
+const ONLINE_DEV_STATE_DIR = path.join(ROOT, '.sdkwork', 'tmp', 'online-dev');
+const WECHAT_DEVTOOLS_CLI_ENV = 'SDKWORK_WECHAT_DEVTOOLS_CLI';
+const WECHAT_SKIP_DOMAIN_VERIFICATION =
+  '不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书';
+/**
+ * One entry per client runtime this repository ships. `prod` is the single
+ * governed online-dev entry point (`APP_ONLINE_DEV_SPEC.md` section 6.1), so the
+ * launcher owns the registry instead of each surface inventing a command.
+ */
+export const ONLINE_DEV_SURFACES = Object.freeze([
+  {
+    id: 'pc',
+    applicationRoot: 'apps/sdkwork-enterprise-admin-pc',
+    kind: 'web',
+    runner: 'vite',
+    edgeInjection: 'same-origin-dev-proxy',
+    browser: true,
+    defaultPort: 4173,
+    portEnv: 'SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT',
+    ingressBindEnv: 'SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_INGRESS_BIND',
+  },
+  {
+    id: 'h5',
+    applicationRoot: 'apps/sdkwork-enterprise-admin-h5',
+    kind: 'web',
+    runner: 'vite',
+    edgeInjection: 'same-origin-dev-proxy',
+    browser: true,
+    defaultPort: 4174,
+    portEnv: 'SDKWORK_ENTERPRISE_ADMIN_H5_INTERNAL_DEV_PORT',
+    ingressBindEnv: 'SDKWORK_ENTERPRISE_ADMIN_H5_WEB_DEV_INGRESS_BIND',
+  },
+  {
+    id: 'mini-program',
+    applicationRoot: 'apps/sdkwork-enterprise-admin-mini-program',
+    kind: 'mini-program',
+    runner: 'wechat-devtools-project',
+    edgeInjection: 'generated-runtime-env',
+    browser: false,
+    toolchain: 'WeChat DevTools CLI',
+  },
+  {
+    id: 'flutter',
+    applicationRoot: 'apps/sdkwork-enterprise-admin-flutter-mobile',
+    kind: 'flutter',
+    runner: 'flutter-run',
+    edgeInjection: 'dart-define',
+    browser: false,
+    toolchain: 'flutter',
+  },
+]);
 const ENVIRONMENT_ALIASES = new Map([
   ['dev', 'development'],
   ['development', 'development'],
@@ -65,6 +117,7 @@ function parseArguments(argv) {
   const positional = [];
   for (let index = 0; index < argv.length; index += 1) {
     const item = argv[index];
+    if (item === '--') continue;
     if (!item.startsWith('--')) {
       positional.push(item);
       continue;
@@ -108,6 +161,457 @@ function listApplications() {
     })
     .filter(Boolean)
     .sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function findOnlineDevSurface(id) {
+  return ONLINE_DEV_SURFACES.find((surface) => surface.id === id) ?? null;
+}
+
+/**
+ * Resolves the runtime targets one `prod` invocation selects.
+ *
+ * `all` is every locally runnable surface this repository ships, in registry
+ * order (`APP_ONLINE_DEV_SPEC.md` section 2). `prod` keeps `pc` as its default
+ * so `pnpm prod` still means the PC dev surface.
+ */
+export function resolveOnlineDevSurfaceIds(architecture = 'pc') {
+  const requested = String(architecture ?? '').trim() || 'pc';
+  const tokens = requested
+    .split(',')
+    .map((token) => token.trim().toLowerCase())
+    .filter((token) => token.length > 0);
+  if (tokens.length === 0) {
+    return ['pc'];
+  }
+  const selected = [];
+  const add = (id) => {
+    if (!selected.includes(id)) {
+      selected.push(id);
+    }
+  };
+  for (const token of tokens) {
+    if (token === 'all') {
+      for (const surface of ONLINE_DEV_SURFACES) {
+        add(surface.id);
+      }
+      continue;
+    }
+    if (token === 'browser') {
+      for (const surface of ONLINE_DEV_SURFACES.filter((entry) => entry.browser === true)) {
+        add(surface.id);
+      }
+      continue;
+    }
+    if (findOnlineDevSurface(token) === null) {
+      throw new Error(
+        `--architecture must be one of ${ONLINE_DEV_SURFACES.map((surface) => surface.id).join(', ')}, `
+        + `or all, the browser alias, or a comma-separated list of those; received "${requested}".`,
+      );
+    }
+    add(token);
+  }
+  return selected;
+}
+
+function parseOnlineDevPort(value, label) {
+  if (value === true || value === false || String(value ?? '').trim() === '') {
+    throw new Error(`${label} requires an integer between 1 and 65535.`);
+  }
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`${label} must be an integer between 1 and 65535.`);
+  }
+  return port;
+}
+
+/**
+ * Normalizes the declared edge allow-list. The primary fan-out target is always
+ * a member, so the profile stays the single edge authority even when an
+ * operator enumerates more than one declared domain.
+ */
+export function resolveProductionProxyTargets(value, primary) {
+  const primaryOrigin = resolveProductionProxyTarget(primary);
+  const raw = String(value ?? '').trim();
+  const targets = raw
+    ? [...new Set(raw.split(/[\s,;]+/u).filter(Boolean).map((entry) => resolveProductionProxyTarget(entry)))]
+    : [primaryOrigin];
+  if (!targets.includes(primaryOrigin)) {
+    throw new Error(
+      'SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGETS must include the primary '
+      + 'SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET.',
+    );
+  }
+  return targets;
+}
+
+function onlineDevAllowList(allowList, primary) {
+  if (Array.isArray(allowList) && allowList.length > 0) {
+    const targets = [...new Set(allowList.map((entry) => resolveProductionProxyTarget(entry)))];
+    if (!targets.includes(primary)) {
+      throw new Error(
+        'the cloud.production edge allow-list must include '
+        + 'SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET.',
+      );
+    }
+    return targets;
+  }
+  return resolveProductionProxyTargets(allowList, primary);
+}
+
+function assertOnlineDevOriginAllowed(requested, allowList, label) {
+  const origin = resolveProductionProxyTarget(requested);
+  if (!allowList.includes(origin)) {
+    throw new Error(
+      `${label} ${origin} is not declared by cloud.production; allowed edges: `
+      + `${allowList.join(', ')}. The production dev surface never repoints the topology profile.`,
+    );
+  }
+  return origin;
+}
+
+export function miniProgramRuntimeEnvPath(surface = findOnlineDevSurface('mini-program')) {
+  if (!surface) {
+    throw new Error('the mini-program online dev surface is not registered.');
+  }
+  return path.join(ONLINE_DEV_STATE_DIR, surface.id, `runtime-env.${ONLINE_DEV_PROFILE_ID}.json`);
+}
+
+/**
+ * Builds the generated mini-program runtime env for one online dev session.
+ *
+ * The committed `config/mini-program/runtime-env.cloud.production.json` is an
+ * immutable source profile. This overlay is written under `.sdkwork/tmp/` and
+ * handed to the surface build, so a session never edits a committed profile.
+ * The committed public application token stays the bootstrap credential; no
+ * fixture token is synthesized here.
+ */
+export function buildMiniProgramRuntimeEnv(baseProfile, { edge, profileId = ONLINE_DEV_PROFILE_ID } = {}) {
+  if (baseProfile === null || typeof baseProfile !== 'object' || Array.isArray(baseProfile)) {
+    throw new Error('the mini-program cloud.production runtime profile must be a JSON object.');
+  }
+  if (profileId !== ONLINE_DEV_PROFILE_ID) {
+    throw new Error('the mini-program online dev surface selects only cloud.production.');
+  }
+  const selectedEdge = resolveProductionProxyTarget(edge);
+  if (
+    baseProfile.SDKWORK_DEPLOYMENT_PROFILE !== 'cloud'
+    || baseProfile.SDKWORK_ENVIRONMENT !== 'production'
+    || baseProfile.SDKWORK_PROFILE_ID !== profileId
+    || baseProfile.SDKWORK_RUNTIME_TARGET !== 'mini-program'
+  ) {
+    throw new Error(
+      'the mini-program source profile must declare cloud.production and runtime target mini-program.',
+    );
+  }
+  const accessToken = String(baseProfile.SDKWORK_ACCESS_TOKEN ?? '').trim();
+  if (!accessToken) {
+    throw new Error('the mini-program source profile is missing SDKWORK_ACCESS_TOKEN.');
+  }
+  return {
+    ...baseProfile,
+    SDKWORK_API_BASE_URL: selectedEdge,
+    SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL: selectedEdge,
+    SDKWORK_DEPLOYMENT_PROFILE: 'cloud',
+    SDKWORK_ENVIRONMENT: 'production',
+    SDKWORK_PROFILE_ID: profileId,
+    SDKWORK_RUNTIME_TARGET: 'mini-program',
+  };
+}
+
+/**
+ * Compile-time Flutter defines. The canonical API selector carries the
+ * `/app/v3/api` prefix required by `APP_ONLINE_DEV_SPEC.md`; the Flutter runtime
+ * config normalizes it to the origin the generated SDK clients expect.
+ */
+export function buildFlutterDartDefines({ edge, profileId = ONLINE_DEV_PROFILE_ID } = {}) {
+  const selectedEdge = resolveProductionProxyTarget(edge);
+  if (profileId !== ONLINE_DEV_PROFILE_ID) {
+    throw new Error('the Flutter online dev surface selects only cloud.production.');
+  }
+  return {
+    SDKWORK_API_BASE_URL: `${selectedEdge}/app/v3/api`,
+    SDKWORK_DEPLOYMENT_PROFILE: 'cloud',
+    SDKWORK_ENVIRONMENT: 'production',
+    SDKWORK_PROFILE_ID: profileId,
+  };
+}
+
+export function flutterRuntimeEnvPath(surface = findOnlineDevSurface('flutter')) {
+  if (!surface) {
+    throw new Error('the Flutter online dev surface is not registered.');
+  }
+  return path.join(ONLINE_DEV_STATE_DIR, surface.id, `sdkwork.${ONLINE_DEV_PROFILE_ID}.json`);
+}
+
+/**
+ * Builds the generated Flutter profile for one online dev session.
+ *
+ * The command still carries the normative compile-time defines, while the
+ * generated typed `EnvConfig` is projected from this overlay so runtime code
+ * keeps reading one generated module (`APP_RUNTIME_ENV_SPEC.md` section 3.1).
+ * The committed `env/sdkwork.cloud.production.json` is never edited.
+ */
+export function buildFlutterRuntimeEnv(baseProfile, { edge, profileId = ONLINE_DEV_PROFILE_ID } = {}) {
+  if (baseProfile === null || typeof baseProfile !== 'object' || Array.isArray(baseProfile)) {
+    throw new Error('the Flutter cloud.production runtime profile must be a JSON object.');
+  }
+  if (profileId !== ONLINE_DEV_PROFILE_ID) {
+    throw new Error('the Flutter online dev surface selects only cloud.production.');
+  }
+  const selectedEdge = resolveProductionProxyTarget(edge);
+  if (
+    baseProfile.SDKWORK_DEPLOYMENT_PROFILE !== 'cloud'
+    || baseProfile.SDKWORK_ENVIRONMENT !== 'production'
+    || baseProfile.SDKWORK_PROFILE_ID !== profileId
+  ) {
+    throw new Error('the Flutter source profile must declare cloud.production.');
+  }
+  const accessToken = String(baseProfile.SDKWORK_ACCESS_TOKEN ?? '').trim();
+  if (!accessToken) {
+    throw new Error('the Flutter source profile is missing SDKWORK_ACCESS_TOKEN.');
+  }
+  return {
+    ...baseProfile,
+    SDKWORK_API_BASE_URL: `${selectedEdge}/app/v3/api`,
+    SDKWORK_ENTERPRISE_ADMIN_APPLICATION_PUBLIC_HTTP_URL: `${selectedEdge}/app/v3/api`,
+    SDKWORK_DEPLOYMENT_PROFILE: 'cloud',
+    SDKWORK_ENVIRONMENT: 'production',
+    SDKWORK_PROFILE_ID: profileId,
+  };
+}
+
+export function flutterDartDefineArgs(defines) {
+  return Object.entries(defines).map(([key, value]) => `--dart-define=${key}=${value}`);
+}
+
+export function parseFlutterDevices(stdout) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(stdout ?? ''));
+  } catch {
+    throw new Error('flutter devices --machine did not return JSON.');
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error('flutter devices --machine must return a JSON array.');
+  }
+  return parsed
+    .filter((device) => device !== null && typeof device === 'object' && typeof device.id === 'string')
+    .map((device) => ({
+      id: device.id,
+      name: typeof device.name === 'string' ? device.name : device.id,
+      targetPlatform: typeof device.targetPlatform === 'string' ? device.targetPlatform : '',
+      isSupported: device.isSupported !== false,
+    }));
+}
+
+export function selectFlutterDevice(devices, requested) {
+  const available = Array.isArray(devices) ? devices.filter((device) => device.isSupported !== false) : [];
+  const wanted = String(requested ?? '').trim();
+  if (wanted) {
+    const match = available.find((device) => device.id === wanted || device.name === wanted);
+    if (!match) {
+      throw new Error(
+        `--device ${wanted} is not available to flutter run; available devices: `
+        + `${available.map((device) => `${device.id} (${device.name})`).join(', ') || '<none>'}.`,
+      );
+    }
+    return match;
+  }
+  if (available.length === 0) {
+    throw new Error(
+      'flutter run has no available device; connect a device or start an emulator, '
+      + 'then pass --device <id> (run "flutter devices" to list them).',
+    );
+  }
+  if (available.length > 1) {
+    throw new Error(
+      'flutter run needs an explicit --device when more than one device is available: '
+      + `${available.map((device) => `${device.id} (${device.name})`).join(', ')}.`,
+    );
+  }
+  return available[0];
+}
+
+/**
+ * Builds the plan artifact of `APP_ONLINE_DEV_SPEC.md` section 2. It never
+ * resolves credentials, probes the network, or starts a child process.
+ */
+export function buildOnlineDevPlan({
+  architecture = 'pc',
+  edge,
+  allowList = [],
+  browserApiOrigin = '',
+  device = '',
+  ports = {},
+  requestedPort = 0,
+} = {}) {
+  const selectedEdge = resolveProductionProxyTarget(edge);
+  const declaredEdges = onlineDevAllowList(allowList, selectedEdge);
+  const surfaceIds = resolveOnlineDevSurfaceIds(architecture);
+  const browserSurfaces = surfaceIds
+    .map((id) => findOnlineDevSurface(id))
+    .filter((surface) => surface?.browser === true);
+  const requestedBrowserOrigin = String(browserApiOrigin ?? '').trim();
+  if (requestedBrowserOrigin && browserSurfaces.length === 0) {
+    throw new Error(
+      '--browser-api-origin applies only to browser surfaces (pc, h5).',
+    );
+  }
+  const selectedBrowserOrigin = requestedBrowserOrigin
+    ? assertOnlineDevOriginAllowed(requestedBrowserOrigin, declaredEdges, '--browser-api-origin')
+    : '';
+  const explicitPort = requestedPort === undefined
+    || requestedPort === null
+    || requestedPort === ''
+    || requestedPort === 0
+    ? 0
+    : parseOnlineDevPort(requestedPort, '--port');
+  if (explicitPort > 0 && surfaceIds.length > 1) {
+    throw new Error(
+      '--port applies to one browser surface; selecting it with more than one surface fails closed.',
+    );
+  }
+  if (explicitPort > 0 && browserSurfaces.length === 0) {
+    throw new Error('--port applies only to browser surfaces (pc, h5).');
+  }
+
+  const surfaces = surfaceIds.map((id) => {
+    const surface = findOnlineDevSurface(id);
+    if (surface === null) {
+      throw new Error(`the online dev surface ${id} is not registered.`);
+    }
+    if (surface.browser) {
+      const port = explicitPort
+        || parseOnlineDevPort(ports[id] ?? surface.defaultPort, `${surface.portEnv} or the app dev port`);
+      const injection = selectedBrowserOrigin
+        ? {
+          SDKWORK_DEV_API_PROXY_TARGET: selectedEdge,
+          SDKWORK_BROWSER_API_ORIGIN: selectedBrowserOrigin,
+          VITE_SDKWORK_API_BASE_URL: selectedBrowserOrigin,
+          VITE_SDKWORK_BACKEND_API_BASE_URL: selectedBrowserOrigin,
+        }
+        : {
+          SDKWORK_DEV_API_PROXY_TARGET: selectedEdge,
+          SDKWORK_DEV_API_BASE_URL_OVERRIDE: '/',
+          SDKWORK_DEV_BACKEND_API_BASE_URL_OVERRIDE: '/',
+        };
+      return {
+        id,
+        applicationRoot: surface.applicationRoot,
+        runner: surface.runner,
+        port,
+        originMode: selectedBrowserOrigin ? 'cross-origin' : 'same-origin',
+        url: `http://127.0.0.1:${port}`,
+        injection,
+      };
+    }
+    if (surface.kind === 'mini-program') {
+      const generated = miniProgramRuntimeEnvPath(surface);
+      return {
+        id,
+        applicationRoot: surface.applicationRoot,
+        runner: surface.runner,
+        toolchain: surface.toolchain,
+        generatedRuntimeEnvPath: path.relative(ROOT, generated).replaceAll('\\', '/'),
+        injection: {
+          SDKWORK_API_BASE_URL: selectedEdge,
+          SDKWORK_DEPLOYMENT_PROFILE: 'cloud',
+          SDKWORK_ENVIRONMENT: 'production',
+          SDKWORK_PROFILE_ID: ONLINE_DEV_PROFILE_ID,
+          SDKWORK_RUNTIME_TARGET: 'mini-program',
+        },
+      };
+    }
+    const defines = buildFlutterDartDefines({ edge: selectedEdge });
+    return {
+      id,
+      applicationRoot: surface.applicationRoot,
+      runner: surface.runner,
+      toolchain: surface.toolchain,
+      device: String(device ?? '').trim() || null,
+      generatedRuntimeEnvPath: path.relative(ROOT, flutterRuntimeEnvPath(surface)).replaceAll('\\', '/'),
+      injection: defines,
+      command: ['flutter', 'run', '-d', String(device ?? '').trim() || '<device>', ...flutterDartDefineArgs(defines)],
+    };
+  });
+
+  return {
+    profileId: ONLINE_DEV_PROFILE_ID,
+    edge: selectedEdge,
+    allowedEdges: declaredEdges,
+    browserApiOrigin: selectedBrowserOrigin,
+    surfaces,
+  };
+}
+
+export function formatOnlineDevPlan(plan) {
+  const lines = [
+    'online dev plan (dry run; no process, credential, or network access)',
+    `  profile: ${plan.profileId}`,
+    `  edge: ${plan.edge}`,
+    `  allowed edges: ${plan.allowedEdges.join(', ')}`,
+    `  browser origin: ${plan.browserApiOrigin || 'same-origin / (server-side fan-out)'}`,
+    `  surfaces (${plan.surfaces.length}):`,
+  ];
+  for (const surface of plan.surfaces) {
+    const target = surface.url ? `${surface.url} ` : '';
+    lines.push(`    - ${surface.id}: ${surface.runner} ${target}(${surface.applicationRoot})`);
+    if (surface.device === null) {
+      lines.push('      device: <required at runtime; pass --device <id>>');
+    } else if (surface.device) {
+      lines.push(`      device: ${surface.device}`);
+    }
+    if (surface.generatedRuntimeEnvPath) {
+      lines.push(`      generated runtime env: ${surface.generatedRuntimeEnvPath}`);
+    }
+    if (surface.command) {
+      lines.push(`      command: ${surface.command.join(' ')}`);
+    }
+    for (const [key, value] of Object.entries(surface.injection)) {
+      lines.push(`      ${key}=${value}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Locates the WeChat DevTools CLI. The online dev session is fail-closed when
+ * the declared devtools runner is unavailable, so the launcher never pretends
+ * an interactive project is openable.
+ */
+export function findWechatDevtoolsCli({
+  env = process.env,
+  exists = (candidate) => fs.existsSync(candidate),
+  platform = process.platform,
+} = {}) {
+  const explicit = String(env[WECHAT_DEVTOOLS_CLI_ENV] ?? '').trim();
+  if (explicit) {
+    if (!exists(explicit)) {
+      throw new Error(
+        `${WECHAT_DEVTOOLS_CLI_ENV} points at a missing path: ${explicit}.`,
+      );
+    }
+    return explicit;
+  }
+  const candidates = platform === 'win32'
+    ? [
+      path.join(env.ProgramFiles ?? 'C:\\Program Files', 'Tencent', '微信web开发者工具', 'cli.bat'),
+      path.join(env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Tencent', '微信web开发者工具', 'cli.bat'),
+      path.join(env.LOCALAPPDATA ?? '', 'Programs', '微信web开发者工具', 'cli.bat'),
+      path.join(env.LOCALAPPDATA ?? '', '微信web开发者工具', 'cli.bat'),
+    ]
+    : platform === 'darwin'
+      ? ['/Applications/wechatwebdevtools.app/Contents/MacOS/cli']
+      : ['/usr/local/bin/wechat-devtools-cli', '/usr/bin/wechat-devtools-cli'];
+  const found = candidates.find((candidate) => candidate && exists(candidate));
+  if (!found) {
+    throw new Error(
+      'WeChat DevTools CLI is required for pnpm prod --architecture mini-program; install WeChat '
+      + `DevTools and set ${WECHAT_DEVTOOLS_CLI_ENV} to its cli executable, then reopen the project `
+      + 'from the printed instructions.',
+    );
+  }
+  return found;
 }
 
 function run(command, args, cwd, env = {}, shell = undefined) {
@@ -331,6 +835,7 @@ function standardsCheck() {
     ['check-vite-workspace-aliases.mjs', ['--root', '.']],
     ['check-application-layering.mjs', ['--root', '.']],
     ['check-topology-deployment-profiles.mjs', ['--root', '.']],
+    ['check-online-dev-standard.mjs', ['--root', '.']],
     ['check-destructive-operation-patterns.mjs', ['--workspace', '.']],
     ['verify-repo.mjs', ['--root', '.']],
     ['audit-repository-baseline.mjs', ['--root', '.']],
@@ -594,60 +1099,501 @@ export async function assertProductionApiReachable(target, fetchImpl = fetch) {
  * command line — it never introduces a second authority, so a mismatch fails
  * closed instead of silently repointing the edge.
  */
-export function assertProductionApiOrigin(requested, declared) {
+export function assertProductionApiOrigin(requested, declared, allowList = []) {
   const requestedOrigin = resolveProductionProxyTarget(requested);
   const declaredOrigin = resolveProductionProxyTarget(declared);
-  if (requestedOrigin !== declaredOrigin) {
+  const allowed = Array.isArray(allowList) && allowList.length > 0
+    ? [...new Set(allowList.map((entry) => resolveProductionProxyTarget(entry)))]
+    : [declaredOrigin];
+  if (!allowed.includes(declaredOrigin)) {
     throw new Error(
-      `--api-origin ${requestedOrigin} does not match the cloud.production fan-out target `
-      + `${declaredOrigin} declared in etc/topology/overrides/cloud.production.env; `
-      + 'the production dev surface never repoints the topology profile.',
+      'the cloud.production edge allow-list must include the declared fan-out target '
+      + `${declaredOrigin}.`,
     );
   }
-  return declaredOrigin;
+  if (!allowed.includes(requestedOrigin)) {
+    throw new Error(
+      `--api-origin ${requestedOrigin} does not match the cloud.production fan-out target `
+      + `${declaredOrigin} (allowed edges: ${allowed.join(', ')}); an undeclared edge fails before `
+      + 'any surface starts, and the production dev surface never repoints the topology profile.',
+    );
+  }
+  return requestedOrigin;
 }
 
-async function productionDevConfiguration(app, flags = {}) {
-  if (app.architecture !== 'pc') {
-    throw new Error('prod supports only the PC browser surface.');
+function parseDotenvContents(contents) {
+  const values = {};
+  for (const rawLine of String(contents ?? '').split(/\r?\n/u)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const separator = line.indexOf('=');
+    if (separator <= 0) continue;
+    const key = line.slice(0, separator).trim();
+    const value = line.slice(separator + 1).trim().replace(/^(['"])(.*)\1$/u, '$2');
+    values[key] = value;
   }
+  return values;
+}
+
+function findApplicationByRoot(applicationRoot) {
+  return listApplications().find((app) => app.directory === path.resolve(ROOT, applicationRoot)) ?? null;
+}
+
+function requireApplicationForSurface(surface) {
+  const app = findApplicationByRoot(surface.applicationRoot);
+  if (app === null) {
+    throw new Error(`the ${surface.id} application root is missing: ${surface.applicationRoot}.`);
+  }
+  return app;
+}
+
+function readCommittedProfile(file, label) {
+  if (!fs.existsSync(file)) {
+    throw new Error(`${label} is missing: ${path.relative(ROOT, file)}.`);
+  }
+  return readJson(file);
+}
+
+/**
+ * Resolves the H5 browser bootstrap credential from the materialized
+ * `cloud.production` client env. The committed value is the canonical public
+ * application token for the H5 deploy anchor, never a fixture. A surface-scoped
+ * process variable overrides it for provisioning scenarios.
+ */
+function resolveH5ProductionCredential(app, processEnv = process.env) {
+  const envPath = path.join(app.directory, `.env.${ONLINE_DEV_PROFILE_ID}`);
+  if (!fs.existsSync(envPath)) {
+    throw new Error(
+      `the H5 cloud.production client env is missing: ${path.relative(ROOT, envPath)}; `
+      + 'run pnpm workflow:materialize-client-env.',
+    );
+  }
+  const values = parseDotenvContents(fs.readFileSync(envPath, 'utf8'));
+  const applicationId = String(
+    values.VITE_SDKWORK_DEPLOY_APPLICATION_ID ?? values.SDKWORK_DEPLOY_APPLICATION_ID ?? '',
+  ).trim();
+  if (!applicationId || isApplicationAccessTokenPendingAppId(applicationId)) {
+    throw new Error(
+      'the H5 cloud.production client env must declare a provisioned '
+      + 'VITE_SDKWORK_DEPLOY_APPLICATION_ID.',
+    );
+  }
+  const surfaceOverride = String(
+    processEnv.SDKWORK_ACCESS_TOKEN_SDKWORK_ENTERPRISE_ADMIN_H5
+    ?? processEnv.SDKWORK_ACCESS_TOKEN_H5
+    ?? '',
+  ).trim();
+  const candidates = (surfaceOverride
+    ? [surfaceOverride]
+    : [String(values.SDKWORK_ACCESS_TOKEN ?? '').trim()]).filter(Boolean);
+  if (candidates.length === 0) {
+    throw new Error(
+      'the H5 cloud.production client env is missing SDKWORK_ACCESS_TOKEN; provision it from a '
+      + 'private secret source or re-run pnpm workflow:materialize-client-env.',
+    );
+  }
+  const expected = {
+    appId: applicationId,
+    deploymentProfile: 'cloud',
+    environment: 'production',
+    loginScope: 'TENANT',
+    organizationId: '0',
+    ownershipScope: 'TENANT',
+    runtimeTarget: 'browser',
+    tenantId: '100001',
+  };
+  let lastError;
+  for (const candidate of candidates) {
+    if (!isPublicApplicationAccessToken(candidate)) {
+      lastError = new Error('the H5 credential is not a canonical public application token.');
+      continue;
+    }
+    try {
+      assertApplicationAccessToken(candidate, expected);
+      return { accessToken: candidate, applicationId };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error('the H5 cloud.production credential could not be resolved.');
+}
+
+async function resolveBrowserSurfaceCredential(surface, edge) {
+  const app = requireApplicationForSurface(surface);
+  if (surface.id === 'pc') {
+    return resolveProductionCredential({ backendBaseUrl: edge });
+  }
+  if (surface.id === 'h5') {
+    return resolveH5ProductionCredential(app);
+  }
+  throw new Error(`unsupported browser surface: ${surface.id}`);
+}
+
+function resolveOnlineDevPorts(profile, surfaceIds) {
+  const ports = {};
+  for (const id of surfaceIds) {
+    const surface = findOnlineDevSurface(id);
+    if (surface === null || !surface.browser) continue;
+    const raw = profile[surface.portEnv];
+    const port = parseOnlineDevPort(
+      raw ?? requireApplicationForSurface(surface).devPort,
+      `${ONLINE_DEV_PROFILE_ID} ${surface.portEnv}`,
+    );
+    const bind = String(profile[surface.ingressBindEnv] ?? '').trim();
+    if (bind !== `127.0.0.1:${port}`) {
+      throw new Error(
+        `${ONLINE_DEV_PROFILE_ID} ${surface.ingressBindEnv} must be 127.0.0.1:${port} `
+        + `to match the ${surface.id} loopback renderer port.`,
+      );
+    }
+    ports[id] = port;
+  }
+  return ports;
+}
+
+function browserDevEnvironment(surface, port, edge, browserApiOrigin, runtimeEnv, credential) {
+  return {
+    ...process.env,
+    ...runtimeEnv,
+    SDKWORK_ACCESS_TOKEN: credential.accessToken,
+    SDKWORK_DEPLOY_APPLICATION_ID: credential.applicationId,
+    SDKWORK_DEV_API_PROXY_TARGET: edge,
+    SDKWORK_DEV_PORT: String(port),
+    VITE_SDKWORK_DEPLOYMENT_PROFILE: runtimeEnv.SDKWORK_DEPLOYMENT_PROFILE,
+    VITE_SDKWORK_ENVIRONMENT: runtimeEnv.SDKWORK_ENVIRONMENT,
+    VITE_SDKWORK_PROFILE_ID: runtimeEnv.SDKWORK_PROFILE_ID,
+    VITE_SDKWORK_RUNTIME_TARGET: 'browser',
+    ...(browserApiOrigin
+      ? {
+        SDKWORK_BROWSER_API_ORIGIN: browserApiOrigin,
+        VITE_SDKWORK_API_BASE_URL: browserApiOrigin,
+        VITE_SDKWORK_BACKEND_API_BASE_URL: browserApiOrigin,
+      }
+      : {
+        SDKWORK_DEV_API_BASE_URL_OVERRIDE: '/',
+        SDKWORK_DEV_BACKEND_API_BASE_URL_OVERRIDE: '/',
+      }),
+  };
+}
+
+function startViteSurface(surface, port, edge, browserApiOrigin, runtimeEnv, credential) {
+  const app = requireApplicationForSurface(surface);
+  const invocation = pnpmInvocation([
+    'exec', 'vite', '--host', '127.0.0.1', '--port', String(port), '--strictPort',
+    '--mode', runtimeEnv.SDKWORK_PROFILE_ID,
+  ]);
+  const child = spawn(invocation.command, invocation.args, {
+    cwd: app.directory,
+    stdio: 'inherit',
+    env: browserDevEnvironment(surface, port, edge, browserApiOrigin, runtimeEnv, credential),
+    detached: process.platform !== 'win32',
+    shell: invocation.shell,
+    windowsHide: true,
+  });
+  child.on('error', (error) => console.error(`[${app.name}] failed to start: ${error.message}`));
+  return {
+    child,
+    record: { pid: child.pid, name: app.name, surface: surface.id, port, runner: surface.runner },
+  };
+}
+
+function miniProgramInstructions(surface, overlayPath, edge) {
+  return [
+    `WeChat DevTools project: ${surface.applicationRoot}`,
+    `generated runtime env: ${path.relative(ROOT, overlayPath).replaceAll('\\', '/')} (targets ${edge})`,
+    '  1. Open WeChat DevTools and import/select that project directory.',
+    `  2. Details -> Local settings -> enable "${WECHAT_SKIP_DOMAIN_VERIFICATION}".`,
+    '     This is a workstation setting only: it is not a contract, and the deployed gateway',
+    '     CORS/domain allow-list is never widened by the online dev session.',
+    '  3. Compile in DevTools; the mini program calls the selected edge directly.',
+    '  4. Generated src/runtime/* files are local build output and must not be committed.',
+  ].join('\n');
+}
+
+function ensureContainedStatePath(file) {
+  const resolved = path.resolve(file);
+  const relative = path.relative(ROOT, resolved);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error(`refusing to write online dev state outside the repository: ${file}`);
+  }
+  return resolved;
+}
+
+function runMiniProgramOnlineDev(surface, edge, runtimeEnv) {
+  findWechatDevtoolsCli();
+  const app = requireApplicationForSurface(surface);
+  const sourcePath = path.join(app.directory, 'config', 'mini-program', `runtime-env.${ONLINE_DEV_PROFILE_ID}.json`);
+  const baseProfile = readCommittedProfile(sourcePath, 'the mini-program cloud.production runtime profile');
+  const overlay = buildMiniProgramRuntimeEnv(baseProfile, { edge });
+  const overlayPath = ensureContainedStatePath(miniProgramRuntimeEnvPath(surface));
+  fs.mkdirSync(path.dirname(overlayPath), { recursive: true });
+  fs.writeFileSync(overlayPath, `${JSON.stringify(overlay, null, 2)}\n`, 'utf8');
+  console.log(`mini-program runtime env generated: ${path.relative(ROOT, overlayPath).replaceAll('\\', '/')}`);
+
+  const typecheckStatus = runPnpm(['run', 'typecheck'], app.directory, runtimeEnv);
+  if (typecheckStatus !== 0) return typecheckStatus;
+  const status = run(process.execPath, [
+    'scripts/build-runtime.mjs',
+    '--deployment-profile', 'cloud',
+    '--environment', 'production',
+    '--runtime-config', overlayPath,
+  ], app.directory, runtimeEnv);
+  if (status === 0) {
+    console.log(miniProgramInstructions(surface, overlayPath, edge));
+  }
+  return status;
+}
+
+function runFlutterCapture(args, cwd, env) {
+  return spawnSync('flutter', args, {
+    cwd,
+    env,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+    windowsHide: true,
+  });
+}
+
+function assertFlutterToolchain(app, runtimeEnv) {
+  const result = runFlutterCapture(['--version'], app.directory, runtimeEnv);
+  if (result.error || (result.status ?? 1) !== 0) {
+    throw new Error(
+      'flutter is not available on PATH; install the Flutter SDK and re-run '
+      + 'pnpm prod --architecture flutter, or use --dry-run to inspect the plan. '
+      + `${result.error?.message ?? String(result.stderr ?? '').trim()}`,
+    );
+  }
+}
+
+function readFlutterDevices(app, runtimeEnv) {
+  const result = runFlutterCapture(['devices', '--machine'], app.directory, runtimeEnv);
+  if (result.error || (result.status ?? 1) !== 0) {
+    throw new Error(
+      `flutter devices --machine failed: ${result.error?.message ?? String(result.stderr ?? '').trim()}`,
+    );
+  }
+  return parseFlutterDevices(result.stdout);
+}
+
+function assertFlutterRunner(app, platform) {
+  const runner = path.join(app.directory, platform);
+  if (!fs.existsSync(runner)) {
+    throw new Error(
+      `${app.name} has no ${platform}/ runner; native ${platform} packaging is not delivered by this `
+      + 'source-only scaffold. Add the platform runner before pnpm prod --architecture flutter.',
+    );
+  }
+}
+
+async function runFlutterOnlineDev(surface, edge, device, runtimeEnv) {
+  const app = requireApplicationForSurface(surface);
+  const sourcePath = path.join(app.directory, 'env', `sdkwork.${ONLINE_DEV_PROFILE_ID}.json`);
+  const profile = readCommittedProfile(sourcePath, 'the Flutter cloud.production runtime profile');
+  if (
+    profile.SDKWORK_DEPLOYMENT_PROFILE !== 'cloud'
+    || profile.SDKWORK_ENVIRONMENT !== 'production'
+    || profile.SDKWORK_PROFILE_ID !== ONLINE_DEV_PROFILE_ID
+  ) {
+    throw new Error('the Flutter source profile must declare cloud.production.');
+  }
+
+  const overlay = buildFlutterRuntimeEnv(profile, { edge });
+  const overlayPath = ensureContainedStatePath(flutterRuntimeEnvPath(surface));
+  fs.mkdirSync(path.dirname(overlayPath), { recursive: true });
+  fs.writeFileSync(overlayPath, `${JSON.stringify(overlay, null, 2)}\n`, 'utf8');
+  const envStatus = run(process.execPath, [
+    'scripts/build-runtime.mjs',
+    '--env-profile', overlayPath,
+  ], app.directory, {
+    ...runtimeEnv,
+    SDKWORK_DEPLOYMENT_PROFILE: 'cloud',
+    SDKWORK_ENVIRONMENT: 'production',
+    SDKWORK_PROFILE_ID: ONLINE_DEV_PROFILE_ID,
+  });
+  if (envStatus !== 0) {
+    throw new Error('Flutter env generation failed; the cloud.production profile could not be projected.');
+  }
+
+  const defines = buildFlutterDartDefines({ edge });
+  const child = spawn('flutter', [
+    'run',
+    '-d', device,
+    ...flutterDartDefineArgs(defines),
+  ], {
+    cwd: app.directory,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      ...runtimeEnv,
+      SDKWORK_DEPLOYMENT_PROFILE: 'cloud',
+      SDKWORK_ENVIRONMENT: 'production',
+      SDKWORK_PROFILE_ID: ONLINE_DEV_PROFILE_ID,
+    },
+    detached: process.platform !== 'win32',
+    shell: process.platform === 'win32',
+    windowsHide: true,
+  });
+  child.on('error', (error) => console.error(`[${app.name}] flutter run failed: ${error.message}`));
+  return {
+    child,
+    record: {
+      pid: child.pid,
+      name: app.name,
+      surface: surface.id,
+      device,
+      runner: surface.runner,
+    },
+  };
+}
+
+async function onlineDev(flags, runtimeEnv) {
   const specPath = path.join(ROOT, 'specs', 'topology.spec.json');
   const topology = createTopologyRuntime(loadTopologySpec(specPath), ROOT, specPath);
-  const profile = topology.loadProfile('cloud.production');
-  const declaredTarget = resolveProductionProxyTarget(profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET);
+  const profile = topology.loadProfile(ONLINE_DEV_PROFILE_ID);
+  const declaredTarget = resolveProductionProxyTarget(
+    profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET,
+  );
+  const allowList = resolveProductionProxyTargets(
+    profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGETS,
+    declaredTarget,
+  );
   const requestedApiOrigin = String(flags['api-origin'] ?? '').trim();
-  const target = requestedApiOrigin
-    ? assertProductionApiOrigin(requestedApiOrigin, declaredTarget)
+  const edge = requestedApiOrigin
+    ? assertProductionApiOrigin(requestedApiOrigin, declaredTarget, allowList)
     : declaredTarget;
   const requestedBrowserApiOrigin = String(flags['browser-api-origin'] ?? '').trim();
   const browserApiOrigin = requestedBrowserApiOrigin
-    ? assertProductionApiOrigin(requestedBrowserApiOrigin, declaredTarget)
+    ? assertProductionApiOrigin(requestedBrowserApiOrigin, declaredTarget, allowList)
     : '';
-  const port = Number(profile.SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT must be an integer between 1 and 65535.');
-  }
-  if (profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_INGRESS_BIND !== `127.0.0.1:${port}`) {
-    throw new Error('cloud.production WEB_DEV_INGRESS_BIND must match the PC loopback renderer port.');
-  }
-  const credential = await resolveProductionCredential({ backendBaseUrl: target });
-  await assertProductionApiReachable(target);
-  return {
-    port,
+  const surfaceIds = resolveOnlineDevSurfaceIds(flags.architecture ?? 'pc');
+  const ports = resolveOnlineDevPorts(profile, surfaceIds);
+  const plan = buildOnlineDevPlan({
+    architecture: flags.architecture ?? 'pc',
+    edge,
+    allowList,
     browserApiOrigin,
-    env: {
-      SDKWORK_ACCESS_TOKEN: credential.accessToken,
-      SDKWORK_DEPLOY_APPLICATION_ID: credential.applicationId,
-      SDKWORK_DEV_API_PROXY_TARGET: target,
-      ...(browserApiOrigin === ''
-        ? {}
-        : {
-          SDKWORK_BROWSER_API_ORIGIN: browserApiOrigin,
-          VITE_SDKWORK_API_BASE_URL: browserApiOrigin,
-          VITE_SDKWORK_BACKEND_API_BASE_URL: browserApiOrigin,
-        }),
-    },
+    device: String(flags.device ?? '').trim(),
+    ports,
+    requestedPort: flags.port ?? 0,
+  });
+  if (flags['dry-run'] === true || String(flags['dry-run'] ?? '').toLowerCase() === 'true') {
+    console.log(formatOnlineDevPlan(plan));
+    return 0;
+  }
+
+  const browserSurfaces = plan.surfaces.filter((surface) => findOnlineDevSurface(surface.id)?.browser);
+  const miniSurface = plan.surfaces.find((surface) => surface.id === 'mini-program');
+  const flutterSurface = plan.surfaces.find((surface) => surface.id === 'flutter');
+  const selectedDevice = String(flags.device ?? '').trim();
+
+  // Every lookup that can fail closed runs before the first child process.
+  await assertProductionApiReachable(edge);
+  const credentials = new Map();
+  for (const surface of browserSurfaces) {
+    const registry = findOnlineDevSurface(surface.id);
+    credentials.set(surface.id, await resolveBrowserSurfaceCredential(registry, edge));
+  }
+  if (miniSurface) {
+    findWechatDevtoolsCli();
+  }
+  let flutterDeviceId = '';
+  if (flutterSurface) {
+    flutterDeviceId = await runFlutterOnlineDevPreflight(
+      flutterSurface,
+      edge,
+      selectedDevice,
+      runtimeEnv,
+    );
+  }
+
+  const children = [];
+  const records = [];
+  try {
+    for (const surface of browserSurfaces) {
+      const registry = findOnlineDevSurface(surface.id);
+      const credential = credentials.get(surface.id);
+      const started = startViteSurface(
+        registry,
+        surface.port,
+        edge,
+        browserApiOrigin,
+        runtimeEnv,
+        credential,
+      );
+      children.push(started.child);
+      records.push(started.record);
+    }
+    if (miniSurface) {
+      const status = runMiniProgramOnlineDev(findOnlineDevSurface('mini-program'), edge, runtimeEnv);
+      if (status !== 0) {
+        for (const child of children) terminate(child.pid);
+        return status;
+      }
+    }
+    if (flutterSurface) {
+      const started = await runFlutterOnlineDev(
+        findOnlineDevSurface('flutter'),
+        edge,
+        flutterDeviceId,
+        runtimeEnv,
+      );
+      children.push(started.child);
+      records.push(started.record);
+    }
+  } catch (error) {
+    for (const child of children) terminate(child.pid);
+    throw error;
+  }
+
+  writeSession({
+    startedAt: new Date().toISOString(),
+    profileId: ONLINE_DEV_PROFILE_ID,
+    edge,
+    surfaces: surfaceIds,
+    children: records,
+  });
+  console.log(
+    `online dev session: ${surfaceIds.join(', ')} (${ONLINE_DEV_PROFILE_ID}); edge ${edge}`,
+  );
+  if (browserApiOrigin) {
+    console.warn(
+      `warning: cross-origin browser API mode is on (${browserApiOrigin}). This is an explicit `
+      + 'exception to PNPM_SCRIPT_SPEC section 3.1; the deployed gateway must list each local '
+      + 'renderer origin in its CORS allow-list.',
+    );
+  }
+  if (browserSurfaces.length > 0) {
+    console.log(
+      browserApiOrigin
+        ? `production API origin: ${browserApiOrigin} (direct cross-origin browser base)`
+        : `production API origin: ${edge} (server-side fan-out; the browser document stays same-origin '/')`,
+    );
+  }
+
+  let stopping = false;
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    for (const child of children) terminate(child.pid);
+    const target = containedCleanTarget('.sdkwork/tmp/dev-session.json');
+    if (target !== null) fs.unlinkSync(target);
+    process.exit(0);
   };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  return 0;
+}
+
+async function runFlutterOnlineDevPreflight(surface, edge, device, runtimeEnv) {
+  const app = requireApplicationForSurface(surface);
+  const sourcePath = path.join(app.directory, 'env', `sdkwork.${ONLINE_DEV_PROFILE_ID}.json`);
+  const profile = readCommittedProfile(sourcePath, 'the Flutter cloud.production runtime profile');
+  const runtimeTarget = String(profile.SDKWORK_RUNTIME_TARGET ?? '').trim();
+  assertFlutterRunner(app, runtimeTarget === 'flutter-ios' ? 'ios' : 'android');
+  assertFlutterToolchain(app, runtimeEnv);
+  const selected = selectFlutterDevice(readFlutterDevices(app, runtimeEnv), device);
+  console.log(`flutter device: ${selected.id} (${selected.name}); edge ${edge}`);
+  return selected.id;
 }
 
 /**
@@ -697,6 +1643,9 @@ async function dev(flags) {
   const production = env.SDKWORK_PROFILE_ID === 'cloud.production';
   if (env.SDKWORK_ENVIRONMENT !== 'development' && !production) {
     return fail('development commands support development, or cloud.production through pnpm prod.');
+  }
+  if (production) {
+    return onlineDev(flags, env);
   }
   const apps = selectedApplications(flags);
   if (apps.length !== 1) {
@@ -750,21 +1699,20 @@ async function dev(flags) {
   }
 
   const requestedApiOrigin = String(flags['api-origin'] ?? '').trim();
-  if (requestedApiOrigin && !production) {
+  if (requestedApiOrigin) {
     return fail(
       '--api-origin is only valid for the production dev surface (pnpm prod), '
       + 'which runs deployment profile cloud against environment production.',
     );
   }
   const requestedBrowserApiOrigin = String(flags['browser-api-origin'] ?? '').trim();
-  if (requestedBrowserApiOrigin && !production) {
+  if (requestedBrowserApiOrigin) {
     return fail(
       '--browser-api-origin is only valid for the production dev surface (pnpm prod), '
       + 'which runs deployment profile cloud against environment production.',
     );
   }
-  const productionConfig = production ? await productionDevConfiguration(app, flags) : null;
-  const devPort = productionConfig?.port ?? app.devPort;
+  const devPort = app.devPort;
   const oemDev = env.SDKWORK_PROFILE_ID === OEM_DEV_PROFILE_ID;
   const oemDevEnvironment = oemDev
     ? normalizeEnvironment(flags['oem-environment'], DEFAULT_OEM_DEV_ENVIRONMENT)
@@ -792,14 +1740,12 @@ async function dev(flags) {
     })
     : '';
   const proxyTarget = oemApiBaseUrl
-    || productionConfig?.env.SDKWORK_DEV_API_PROXY_TARGET
     || (env.SDKWORK_DEPLOYMENT_PROFILE === 'standalone'
       ? process.env.SDKWORK_DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8080'
       : process.env.SDKWORK_LOCAL_PLATFORM_API_GATEWAY_HTTP_URL ?? 'http://127.0.0.1:3900');
   const devEnv = {
     ...process.env,
     ...env,
-    ...productionConfig?.env,
     VITE_SDKWORK_DEPLOYMENT_PROFILE: env.SDKWORK_DEPLOYMENT_PROFILE,
     VITE_SDKWORK_ENVIRONMENT: env.SDKWORK_ENVIRONMENT,
     VITE_SDKWORK_PROFILE_ID: env.SDKWORK_PROFILE_ID,
@@ -836,20 +1782,6 @@ async function dev(flags) {
   console.log(`development surface: ${app.surface}:${devPort} (${env.SDKWORK_PROFILE_ID})`);
   if (oemDev) {
     console.log(`OEM ${env.SDKWORK_OEM} API origin: ${oemApiBaseUrl} (binding ${oemDevEnvironment}, direct cross-origin)`);
-  }
-  if (productionConfig) {
-    console.log(productionConfig.browserApiOrigin
-      ? `production API origin: ${productionConfig.browserApiOrigin} (${env.SDKWORK_PROFILE_ID}, `
-        + 'cloud mode, direct cross-origin browser base)'
-      : `production API origin: ${proxyTarget} (${env.SDKWORK_PROFILE_ID}, cloud mode, `
-        + 'server-side fan-out; the browser document stays same-origin `/`)');
-  }
-  if (productionConfig?.browserApiOrigin) {
-    console.warn(
-      `warning: cross-origin browser API mode is on (${productionConfig.browserApiOrigin}). `
-      + 'This is an explicit exception to PNPM_SCRIPT_SPEC section 3.1: the deployed gateway must '
-      + `list http://127.0.0.1:${devPort} in its CORS allow-list, otherwise every API call fails preflight.`,
-    );
   }
 
   let stopping = false;
@@ -895,7 +1827,14 @@ async function main() {
       return;
     case 'help':
     case '--help':
-      console.log('Usage: node scripts/sdkwork-command.mjs <dev|stop|build|typecheck|test|check|verify|clean> [--architecture <pc|h5|mini-program|flutter>] [--runtime-target <target>] [--deployment-profile <standalone|cloud>] [--environment <name>]');
+      console.log('Usage: node scripts/sdkwork-command.mjs <dev|stop|build|typecheck|test|check|verify|clean> [--architecture <pc|h5|mini-program|flutter|all>] [--runtime-target <target>] [--deployment-profile <standalone|cloud>] [--environment <name>]');
+      console.log('  prod (dev --deployment-profile cloud --environment production):');
+      console.log('    --architecture <pc|h5|mini-program|flutter|all>   default pc; all = every locally runnable surface');
+      console.log('    --api-origin <https origin>                         confirm an edge declared by cloud.production');
+      console.log('    --browser-api-origin <https origin>                 browser-only cross-origin exception');
+      console.log('    --port <port>                                       one browser surface only');
+      console.log('    --device <id>                                       flutter run device');
+      console.log('    --dry-run                                           print the resolved plan and start nothing');
       return;
     default:
       process.exitCode = fail(`unknown command "${command}"`);

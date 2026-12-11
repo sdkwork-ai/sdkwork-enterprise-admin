@@ -37,6 +37,7 @@ pnpm dev        # start selected browser/tablet development servers
 pnpm dev:cloud  # use the local platform gateway for cloud.development
 pnpm dev:cloud -- --profile cloud.oem-dev --oem birdcoder  # local BirdCoder provider profile
 pnpm prod       # run the PC dev surface against https://api.birdcoder.com
+pnpm prod -- --architecture all --dry-run  # plan every client runtime target
 pnpm check      # typecheck and SDKWork standards checks
 pnpm test       # local contract tests
 pnpm build      # default PC cloud.production artifact under apps/*/dist/cloud/prod
@@ -59,7 +60,15 @@ pnpm build:flutter-android:prod
 
 Browser development and production builds require this installation's deploy application id in `SDKWORK_DEPLOY_APPLICATION_ID` or a surface-scoped `SDKWORK_DEPLOY_APPLICATION_ID_<SURFACE>` variable. Committed `__SDKWORK_DEPLOY_APPLICATION_ID__` tokens are source placeholders, not runnable credentials; materialization and browser bootstrap fail closed until the real anchor is supplied.
 
-`pnpm prod` is a local development surface for `cloud.production`, not a deployment command. It requires a provisioned production access credential from a private secret source, validates it with the real application anchor, checks `https://api.birdcoder.com/healthz`, and then fans same-origin browser API requests to that production API through Vite. See [Browser access contract](docs/browser-access-contract.md) for credential placement, ports, and fail-closed behavior.
+`pnpm prod` is a local development surface for `cloud.production`, not a deployment command. It
+selects one runtime target with `--architecture pc|h5|mini-program|flutter|all`, requires a
+provisioned production access credential from a private secret source for browser surfaces, checks
+`https://api.birdcoder.com/healthz`, and then fans same-origin browser API requests to that
+production API through Vite. The mini program and Flutter surfaces use the same single selected
+edge through a generated runtime env and compile-time defines. See
+[Online dev contract](docs/online-dev-contract.md) for the runtime-target matrix, injection rules,
+credential posture, and fail-closed behavior; browser details stay in
+[Browser access contract](docs/browser-access-contract.md).
 
 The generated project expects the canonical SDKWork workspace layout:
 
