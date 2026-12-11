@@ -213,13 +213,20 @@ Current state (verified in source): `usage.rs` documents department as NOT durab
   Remaining agents lib failures (32) are pre-existing at HEAD — proven by
   re-running the 7 HTTP failures in a clean HEAD worktree (all fail identically)
   plus codex-provider feature-gated session-sync failures — unrelated to this change.
-- **Department attribution**: snapshot `department_id` (primary department of the
-  turn owner, resolved at turn creation through a new Agents→IAM membership
-  read port; IAM remains the only authority for department membership, Agents
-  stores the snapshot fact). Migration backfills nothing (historical rows stay
-  `unattributed`, honestly). `group_by=department` then groups by snapshot;
-  `department_id` filter becomes real. Multi-department membership remains out
-  of scope (primary department only, recorded in the API contract).
+- **Department attribution**: **implemented 2026-12-11** as designed — migration
+  `0020_turn_department_snapshot` (+ baseline fold-in, `db:validate` green),
+  `ai_agent_turn.department_id` TEXT snapshot, `TurnDepartmentResolver` port
+  (best-effort: absence/failure ⇒ unattributed, never blocks turn creation),
+  turn creation snapshots via `resolvers` wired through
+  `AgentsService::with_turn_department_resolver` / `AgentHttpState::set_turn_department_resolver`,
+  Postgres + in-memory usage grouped/filtered by snapshot, CSV export carries
+  `department_id`, backend DTO populates it. Evidence: agents usage tests
+  17/17 (incl. new snapshot grouping/filter and resolver degradation tests),
+  SDK regenerated + `publish-core build` green. Remaining wire-up: an
+  IAM-backed resolver implementation in the composition root (roster lookup
+  for the owner's primary department) — until wired, production turns stay
+  unattributed and the mechanism is test-proven but dormant. Multi-department
+  membership remains out of scope (primary department only).
 
 ### 8.3 Policy enforcement schedule (per key, owning runtime first)
 
