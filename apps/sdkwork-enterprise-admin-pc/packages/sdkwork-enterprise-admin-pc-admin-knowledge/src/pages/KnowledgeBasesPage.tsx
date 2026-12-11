@@ -71,6 +71,8 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
   const [selectedId, setSelectedId] = useState('');
   const [members, setMembers] = useState<readonly KnowledgeSpaceMemberSummary[] | null>(null);
   const [membersState, setMembersState] = useState<LoadState | null>(null);
+  const [membersNextCursor, setMembersNextCursor] = useState<string | null>(null);
+  const [membersHasMore, setMembersHasMore] = useState(false);
   const [sources, setSources] = useState<readonly KnowledgeSourceSummary[] | null>(null);
   const [sourcesState, setSourcesState] = useState<LoadState>({ status: 'loading' });
   const [revision, setRevision] = useState(0);
@@ -96,11 +98,21 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
 
   useEffect(() => {
     const current = ++membersRequest.current;
-    if (selectedId === '') { setMembers(null); setMembersState(null); return; }
+    if (selectedId === '') {
+      setMembers(null);
+      setMembersState(null);
+      setMembersNextCursor(null);
+      setMembersHasMore(false);
+      return;
+    }
     setMembersState({ status: 'loading' });
+    setMembersNextCursor(null);
+    setMembersHasMore(false);
     void service.listSpaceMembers(selectedId, { pageSize: PAGE_SIZE }).then((page) => {
       if (current !== membersRequest.current) return;
       setMembers(page.items);
+      setMembersNextCursor(page.nextCursor);
+      setMembersHasMore(page.hasMore);
       setMembersState({ status: 'ready' });
     }).catch((reason: unknown) => {
       if (current === membersRequest.current) setMembersState({ status: 'error', reason });
@@ -132,8 +144,25 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
     }
   };
 
+  const loadMoreMembers = async (): Promise<void> => {
+    if (membersNextCursor === null || selectedId === '') return;
+    const request = membersRequest.current;
+    const cursor = membersNextCursor;
+    try {
+      const page = await service.listSpaceMembers(selectedId, { cursor, pageSize: PAGE_SIZE });
+      if (request !== membersRequest.current) return;
+      setMembers((current) => {
+        const existing = new Set((current ?? []).map((member) => `${member.subjectType}:${member.subjectId}`));
+        return [...(current ?? []), ...page.items.filter((member) => !existing.has(`${member.subjectType}:${member.subjectId}`))];
+      });
+      setMembersNextCursor(page.nextCursor);
+      setMembersHasMore(page.hasMore);
+    } catch (reason) {
+      if (request === membersRequest.current) setMembersState({ status: 'error', reason });
+    }
+  };
+
   const selected = (spaces ?? []).find((space) => space.id === selectedId) ?? null;
-  const visibleSources = (sources ?? []).filter((source) => selectedId === '' || source.spaceId === selectedId);
 
   return (
     <div className="ea-page-stack ea-knowledge-page">
@@ -220,12 +249,18 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
               </table>
             </div>
           ) : null}
+          {membersHasMore && membersNextCursor !== null ? (
+            <div className="ea-pagination">
+              <span />
+              <button className="ea-button" type="button" onClick={() => void loadMoreMembers()}>{messages.loadMore}</button>
+            </div>
+          ) : null}
         </section>
       ) : null}
       <section className="ea-panel ea-table-panel" aria-label={messages.sources}>
         <div className="ea-table-toolbar">
           <strong>{messages.sources}</strong>
-          {selected !== null ? <span className="ea-muted">{messages.sourcesFilterHint}</span> : null}
+          <span className="ea-muted">{messages.sourcesScopeHint}</span>
         </div>
         {sourcesState.status === 'loading' ? <TableState title={messages.loading} loading /> : null}
         {sourcesState.status === 'error' ? (
@@ -234,8 +269,8 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
             <button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>
           </div>
         ) : null}
-        {sourcesState.status === 'ready' && visibleSources.length === 0 ? <TableState title={messages.noSources} /> : null}
-        {sourcesState.status === 'ready' && visibleSources.length > 0 ? (
+        {sourcesState.status === 'ready' && (sources?.length ?? 0) === 0 ? <TableState title={messages.noSources} /> : null}
+        {sourcesState.status === 'ready' && sources !== null && sources.length > 0 ? (
           <div className="ea-table-scroll">
             <table className="ea-table" aria-label={messages.sources}>
               <thead><tr>
@@ -244,7 +279,7 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
                 <th scope="col">{messages.provider}</th>
               </tr></thead>
               <tbody>
-                {visibleSources.map((source) => (
+                {sources.map((source) => (
                   <tr key={source.id}>
                     <td>{source.spaceId}</td><td>{source.sourceType}</td><td>{source.provider ?? '—'}</td>
                   </tr>

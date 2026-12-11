@@ -7,7 +7,7 @@ export const knowledgeEnUs: { readonly [Key in keyof typeof knowledgeZhCn]: stri
   spaceName: 'Name', spaceStatus: 'Status', description: 'Description', okf: 'OKF bundle', okfInitialized: 'Initialized', okfNotInitialized: 'Not initialized',
   provisioning: 'Provisioning', active: 'Active', archived: 'Archived', deleted: 'Deleted',
   members: 'Members', sources: 'Sources', subject: 'Subject', subjectId: 'Subject ID', role: 'Role', inherited: 'Inherited', direct: 'Direct',
-  sourceType: 'Source type', provider: 'Provider', spaceId: 'Space ID', selectSpace: 'Select a space', noMembers: 'No members.', noSources: 'No sources in the loaded page.', sourcesFilterHint: 'Sources are filtered to the selected space within the loaded page; use knowledge platform retrieval for a complete inventory.',
+  sourceType: 'Source type', provider: 'Provider', spaceId: 'Space ID', selectSpace: 'Select a space', noMembers: 'No members.', noSources: 'No sources in the loaded page.', sourcesScopeHint: 'Global most recently loaded source page, not a complete inventory of the selected space; server-side space filtering and pagination require a knowledge-platform API extension.',
   memEyebrow: 'Memory governance', memTitle: 'Memory spaces', memDescription: 'Read-only view of enterprise memory spaces and records. Memory content is personal data for authorized reviewers only; this page offers no edits or exports.',
   displayName: 'Display name', spaceType: 'Space type', lifecycleStatus: 'Lifecycle', owner: 'Owner', createdAt: 'Created', updatedAt: 'Updated',
   memories: 'Memory records', memoryType: 'Type', memoryStatus: 'Status', scope: 'Scope', subjectLabel: 'Subject', summary: 'Summary', canonicalText: 'Content', confidence: 'Confidence', sensitivity: 'Sensitivity',

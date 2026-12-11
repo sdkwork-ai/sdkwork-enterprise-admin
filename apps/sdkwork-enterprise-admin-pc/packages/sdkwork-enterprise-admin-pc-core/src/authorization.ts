@@ -3,6 +3,7 @@ import type { ConsoleNavigationGroup, ConsolePageId } from './navigation.ts';
 export interface ConsolePageAuthorization {
   readonly requiredPermission?: string;
   readonly anyOfPermissions?: readonly string[];
+  readonly allOfPermissions?: readonly string[];
 }
 
 export interface ConsoleAuthorizationProjection {
@@ -26,7 +27,7 @@ const pageAuthorization: Readonly<Record<ConsolePageId, ConsolePageAuthorization
   instructions: { requiredPermission: 'prompts.admin.templates.read' },
   connectors: { requiredPermission: 'mcp.admin.marketplace.read' },
   'knowledge-bases': { requiredPermission: 'knowledge.platform.manage' },
-  memories: { requiredPermission: 'memory.backend.spaces.read' },
+  memories: { allOfPermissions: ['memory.backend.spaces.read', 'memory.backend.records.read'] },
   'buddy-apps': { requiredPermission: 'iam:self' },
   agents: { requiredPermission: 'agent.business.list' },
   observability: { requiredPermission: 'log.tenant.read' },
@@ -56,7 +57,7 @@ const pageAuthorization: Readonly<Record<ConsolePageId, ConsolePageAuthorization
   metering: { requiredPermission: 'enterprise.settings.read' },
   'open-platform': { anyOfPermissions: ['iam.oauth.read', 'iam.api_keys.read'] },
   orders: { requiredPermission: 'iam.enterprise_orders.read' },
-  commerce: { anyOfPermissions: ['commerce.orders.read', 'commerce.payments.attempts.read', 'commerce.memberships.read', 'commerce.marketing.read'] },
+  commerce: { anyOfPermissions: ['commerce.orders.read', 'commerce.accountValue.read', 'commerce.payments.attempts.read', 'commerce.memberships.read', 'commerce.marketing.read'] },
 };
 
 export function permissionMatches(granted: string, required: string): boolean {
@@ -82,6 +83,11 @@ export function hasConsolePermission(
   if (projection === null || requirement === undefined) return false;
   if (requirement.requiredPermission !== undefined) {
     return projection.permissionScopes.some((scope) => permissionMatches(scope, requirement.requiredPermission!));
+  }
+  if (requirement.allOfPermissions !== undefined) {
+    return requirement.allOfPermissions.every((required) =>
+      projection.permissionScopes.some((scope) => permissionMatches(scope, required)),
+    );
   }
   return requirement.anyOfPermissions?.some((required) =>
     projection.permissionScopes.some((scope) => permissionMatches(scope, required)),

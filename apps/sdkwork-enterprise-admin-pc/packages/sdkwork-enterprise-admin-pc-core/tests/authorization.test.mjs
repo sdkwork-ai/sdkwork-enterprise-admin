@@ -53,6 +53,20 @@ test('agent expert and usage pages require the API-authoritative ai.agents.read 
   assert.equal(isConsolePageAuthorized(projection('agent.business.session.list'), 'conversation-logs'), true);
 });
 
+test('memories navigation requires both space and record read permissions', () => {
+  assert.equal(isConsolePageAuthorized(projection('memory.backend.spaces.read'), 'memories'), false);
+  assert.equal(isConsolePageAuthorized(projection('memory.backend.records.read'), 'memories'), false);
+  assert.equal(
+    isConsolePageAuthorized(projection('memory.backend.spaces.read', 'memory.backend.records.read'), 'memories'),
+    true,
+  );
+});
+
+test('account-value read permission exposes the commerce review workspace', () => {
+  assert.equal(isConsolePageAuthorized(projection('commerce.accountValue.read'), 'commerce'), true);
+  assert.equal(isConsolePageAuthorized(projection('commerce.accountValue.review'), 'commerce'), false);
+});
+
 test('navigation and command surfaces share the same authorized page projection', () => {
   const groups = filterAuthorizedConsoleNavigation(consoleNavigation, projection('iam:self', 'iam.roles.read'));
   const pages = groups.flatMap((group) => group.children.map((entry) => entry.id));

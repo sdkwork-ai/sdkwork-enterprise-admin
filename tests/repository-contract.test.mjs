@@ -462,6 +462,54 @@ test('application permission composition references existing dependency catalogs
   }
 });
 
+test('commerce backend OpenAPI permissions are published in the IAM commerce catalog', () => {
+  const manifest = readJson('../sdkwork-iam/iam/modules/commerce/iam.module.manifest.json');
+  const published = new Set(manifest.permissions.catalog.map((permission) => permission.code));
+  const authorities = [
+    ['Order', '../sdkwork-order/apis/backend-api/order/order-backend-api.openapi.json'],
+    ['Membership', '../sdkwork-membership/apis/backend-api/membership/membership-backend-api.openapi.json'],
+    ['Promotion', '../sdkwork-promotion/apis/backend-api/promotion/sdkwork-promotion-backend-api.openapi.json'],
+  ];
+
+  for (const [module, authorityPath] of authorities) {
+    const authority = readJson(authorityPath);
+    const required = new Set();
+    for (const pathItem of Object.values(authority.paths ?? {})) {
+      for (const [method, operation] of Object.entries(pathItem ?? {})) {
+        if (!['get', 'post', 'put', 'patch', 'delete'].includes(method)) continue;
+        const permission = operation?.['x-sdkwork-permission'];
+        if (typeof permission === 'string' && permission.startsWith('commerce.')) {
+          required.add(permission);
+        }
+      }
+    }
+    assert.ok(required.size > 0, `${module}: no commerce permissions extracted from ${authorityPath}`);
+    for (const permission of required) {
+      assert.equal(published.has(permission), true, `${module}: ${permission} is not published by IAM commerce`);
+    }
+  }
+});
+
+test('Order review permissions stay distinct from ordinary order management', () => {
+  const router = readText('../sdkwork-order/crates/sdkwork-routes-order-backend-api/src/backend_commerce_admin_router.rs');
+  assert.match(router, /pub const ACCOUNT_VALUE_READ: &str = "commerce\.accountValue\.read"/u);
+  assert.match(router, /pub const ACCOUNT_VALUE_REVIEW: &str = "commerce\.accountValue\.review"/u);
+
+  const orderApi = readJson('../sdkwork-order/apis/backend-api/order/order-backend-api.openapi.json');
+  const reviewOperations = ['approve', 'reject', 'retry'].map(
+    (action) => orderApi.paths[`/backend/v3/api/refund_requests/{refundRequestId}/${action}`].post,
+  );
+  assert.equal(orderApi.paths['/backend/v3/api/refund_requests'].get['x-sdkwork-permission'], 'commerce.accountValue.read');
+  for (const operation of reviewOperations) {
+    assert.equal(operation['x-sdkwork-permission'], 'commerce.accountValue.review');
+  }
+
+  const roles = readJson('../sdkwork-iam/iam/modules/commerce/iam.module.manifest.json').roles;
+  const finance = roles.roleGrantExtensions.find((grant) => grant.roleCode === 'org_finance');
+  assert.ok(finance, 'org_finance grant extension must exist');
+  assert.equal(finance.patterns.some((pattern) => pattern.includes('accountValue')), false);
+});
+
 test('Drive uploads stay behind the generated SDK uploader boundary on every surface', () => {
   const adapters = [
     'apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell/src/services/driveUploadService.ts',

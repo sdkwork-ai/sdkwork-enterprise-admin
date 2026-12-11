@@ -71,6 +71,37 @@ describe('KnowledgeBasesPage', () => {
     expect((await screen.findAllByText('upload')).length).toBeGreaterThan(0);
   });
 
+  it('loads additional space members with the returned cursor', async () => {
+    const listSpaceMembers = vi.fn()
+      .mockResolvedValueOnce({
+        items: [{ subjectType: 'user', subjectId: 'user-1', role: 'editor', inherited: false }],
+        nextCursor: 'member-cursor', hasMore: true,
+      })
+      .mockResolvedValueOnce({
+        items: [{ subjectType: 'user', subjectId: 'user-2', role: 'viewer', inherited: false }],
+        nextCursor: null, hasMore: false,
+      });
+    render(<KnowledgeBasesPage service={knowledgeService({ listSpaceMembers })} locale="en-US" />);
+    expect(await screen.findByText('user-1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('user-2')).toBeTruthy();
+    expect(listSpaceMembers).toHaveBeenLastCalledWith('space-1', { cursor: 'member-cursor', pageSize: 20 });
+  });
+
+  it('does not misrepresent the global source page as a selected-space inventory', async () => {
+    const service = knowledgeService({
+      listSources: vi.fn(async () => ({
+        items: [{ id: 'source-2', spaceId: 'space-2', sourceType: 'url' as const, provider: null }],
+        nextCursor: null,
+        hasMore: false,
+      })),
+    });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('space-2')).toBeTruthy();
+    expect(screen.getByText(/Global most recently loaded source page/u)).toBeTruthy();
+    expect(screen.queryByText('No sources in the loaded page.')).toBeNull();
+  });
+
   it('renders the empty state when no spaces exist', async () => {
     const service = knowledgeService({
       listSpaces: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
