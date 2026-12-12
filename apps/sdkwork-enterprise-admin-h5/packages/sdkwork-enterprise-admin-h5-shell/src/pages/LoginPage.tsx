@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
-import type { H5OrganizationSelectionRequired, H5SessionService } from '@sdkwork/enterprise-admin-h5-core';
+import { H5SessionError, type H5OrganizationSelectionRequired, type H5SessionService } from '@sdkwork/enterprise-admin-h5-core';
 
 export function LoginPage({ sessionService, brandName, onSignedIn }: {
   readonly sessionService: H5SessionService;
@@ -27,8 +27,10 @@ export function LoginPage({ sessionService, brandName, onSignedIn }: {
       }
       setSelectedOrganizationId('');
       setSelection(result);
-    } catch {
-      setError(h5Message('enterprise.admin.h5.auth.error'));
+    } catch (loginError) {
+      setError(loginError instanceof H5SessionError && loginError.code === 'invalid-session'
+        ? h5Message('enterprise.admin.h5.auth.organizationRequired')
+        : h5Message('enterprise.admin.h5.auth.error'));
     } finally {
       setPending(false);
     }

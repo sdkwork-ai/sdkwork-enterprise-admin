@@ -108,11 +108,11 @@ describe('enterprise admin IAM session store', () => {
     const store = createEnterpriseAdminAuthSessionStore({ storage });
     const personalContext = { ...session.context, loginScope: 'TENANT' as const, organizationId: '0' };
 
-    expect(() => store.commitSession({ ...session, context: personalContext })).toThrow('active, verified organization');
+    expect(() => store.commitSession({ ...session, context: personalContext })).toThrow('personal account');
     expect(() => store.commitSession({
       ...session,
       context: { ...session.context, loginScope: 'ORGANIZATION' as const, organizationId: '0' },
-    })).toThrow('active, verified organization');
+    })).toThrow('personal account');
     expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
     expect(sessionTokenManager.hasToken()).toBe(false);
   });

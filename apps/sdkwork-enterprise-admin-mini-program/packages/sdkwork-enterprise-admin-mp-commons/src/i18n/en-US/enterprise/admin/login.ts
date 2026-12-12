@@ -9,7 +9,7 @@ export const ENTERPRISE_ADMIN_MP_LOGIN_MESSAGES = {
   "enterprise.admin.mp.login.organizationTitle": "Choose an organization",
   "enterprise.admin.mp.login.organizationDescription": "Select an active, verified organization to continue. Your selection will be used for this session.",
   "enterprise.admin.mp.login.organizationEmpty": "No active, verified organizations are available for this account.",
-  "enterprise.admin.mp.login.organizationRequired": "This application requires an active, verified organization account.",
+  "enterprise.admin.mp.login.organizationRequired": "Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.",
   "enterprise.admin.mp.login.organizationSelectionFailed": "We could not continue with that organization. Check your selection and try again.",
   "enterprise.admin.mp.login.continueOrganization": "Continue",
   "enterprise.admin.mp.login.cancelOrganization": "Use another account",

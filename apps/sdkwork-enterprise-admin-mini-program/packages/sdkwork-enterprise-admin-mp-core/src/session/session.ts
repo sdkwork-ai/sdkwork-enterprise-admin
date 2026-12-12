@@ -76,7 +76,7 @@ export class MpOrganizationLoginRequiredError extends Error {
   readonly code = MP_ORGANIZATION_LOGIN_REQUIRED_CODE;
 
   constructor() {
-    super("This application requires an active, verified organization account.");
+    super("Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.");
     this.name = "MpOrganizationLoginRequiredError";
   }
 }
@@ -494,6 +494,7 @@ export function createMpSessionService(input: {
       const response = await input.client.auth.sessions.create({
         account: normalizedAccount,
         grantType: "password",
+        loginScope: "ORGANIZATION",
         password,
       });
       return resolveLoginResponse(response, true);
@@ -502,6 +503,7 @@ export function createMpSessionService(input: {
       prepareLogin();
       const response = await input.client.oauth.miniProgramSessions.create({
         jsCode: await input.codeHost.loginCode(),
+        loginScope: "ORGANIZATION",
         providerCode: "wechat_mini_program",
       });
       return resolveLoginResponse(response, true);

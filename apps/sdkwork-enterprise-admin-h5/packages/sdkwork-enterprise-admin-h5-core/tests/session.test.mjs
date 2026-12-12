@@ -235,6 +235,7 @@ test('login persists, propagates the selected context, then synchronizes the Tok
   assert.deepEqual(client.calls[0], ['create', {
     grantType: 'password',
     account: 'account@example.test',
+    loginScope: 'ORGANIZATION',
     password: 'password-test',
   }]);
   assert.equal(contextStore.current().organizationId, 'org-1');
@@ -253,6 +254,18 @@ test('credential request failures remain typed and do not commit session state',
   assert.equal(service.current(), null);
   assert.equal(tokenManager.getAccessToken(), 'bootstrap-test');
   assert.equal(tokenManager.getAuthToken(), undefined);
+});
+
+test('backend enterprise membership rejection maps to the organization-required state', async () => {
+  const cause = new Error('This account does not belong to an active organization.');
+  cause.code = 'iam_enterprise_membership_required';
+  const client = createClient({ createError: cause });
+  const { service, storage, tokenManager } = createHarness({ client });
+
+  await assertSessionError(service.login('account', 'password'), 'invalid-session');
+  assert.equal(storage.read(), null);
+  assert.equal(service.current(), null);
+  assert.equal(tokenManager.getAccessToken(), 'bootstrap-test');
 });
 
 test('persistence failure does not update authenticated context or tokens', async () => {

@@ -189,7 +189,7 @@ describe('enterprise admin authentication boundary', () => {
 
     renderAuthRoot({ controller, getOrganization });
 
-    expect(await screen.findByText('An active, verified organization session is required.')).toBeTruthy();
+    expect(await screen.findByText('Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.')).toBeTruthy();
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(getCurrentUser).not.toHaveBeenCalled();
     expect(getOrganization).not.toHaveBeenCalled();

@@ -50,6 +50,7 @@ export interface H5SessionClient {
       create(body: {
         readonly grantType: 'password';
         readonly account: string;
+        readonly loginScope: 'ORGANIZATION';
         readonly password: string;
       }): Promise<unknown>;
       readonly loginContextSelection: {
@@ -106,6 +107,22 @@ export class H5SessionError extends Error {
 }
 
 export const H5_SESSION_STORAGE_KEY = 'sdkwork-enterprise-admin-h5:session:v1';
+
+const H5_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE = 'iam_enterprise_membership_required';
+const H5_ORGANIZATION_REQUIRED_MESSAGE = 'Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.';
+
+function isEnterpriseMembershipRequiredError(cause: unknown): boolean {
+  if (typeof cause !== 'object' || cause === null) {
+    return false;
+  }
+  const record = cause as Record<string, unknown>;
+  const code = typeof record.code === 'string' ? record.code.trim() : '';
+  const message = cause instanceof Error ? cause.message : '';
+  // The backend rejects an enterprise login whose account has no active
+  // organization membership; surface it as the organization-required state.
+  return code === H5_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE
+    || message.includes(H5_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE);
+}
 
 function optionalString(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -245,7 +262,7 @@ export function createH5SessionService(input: {
   const commit = async (value: H5Session): Promise<H5Session> => {
     if (!isH5OrganizationSession(value)) {
       await discardLocalState();
-      throw new H5SessionError('invalid-session', 'Enterprise Admin requires an organization session.');
+      throw new H5SessionError('invalid-session', H5_ORGANIZATION_REQUIRED_MESSAGE);
     }
 
     try {
@@ -288,9 +305,13 @@ export function createH5SessionService(input: {
         response = await input.client.auth.sessions.create({
           grantType: 'password',
           account: normalizedAccount,
+          loginScope: 'ORGANIZATION',
           password,
         });
       } catch (error) {
+        if (isEnterpriseMembershipRequiredError(error)) {
+          throw new H5SessionError('invalid-session', H5_ORGANIZATION_REQUIRED_MESSAGE, { cause: error });
+        }
         throw new H5SessionError('login-request-failed', 'The IAM login request failed.', { cause: error });
       }
 
@@ -303,7 +324,7 @@ export function createH5SessionService(input: {
       const nextSession = normalizeH5Session(response);
       if (!nextSession || !isH5OrganizationSession(nextSession)) {
         await discardLocalState();
-        throw new H5SessionError('invalid-session', 'IAM did not return a valid organization session.');
+        throw new H5SessionError('invalid-session', H5_ORGANIZATION_REQUIRED_MESSAGE);
       }
       return { kind: 'session', session: await commit(nextSession) };
     },

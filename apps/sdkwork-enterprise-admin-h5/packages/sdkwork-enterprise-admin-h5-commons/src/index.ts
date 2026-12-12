@@ -44,6 +44,7 @@ export const ENTERPRISE_ADMIN_H5_MESSAGES = {
   'enterprise.admin.h5.auth.submit': 'Sign in',
   'enterprise.admin.h5.auth.signout': 'Sign out',
   'enterprise.admin.h5.auth.error': 'Unable to sign in. Check your credentials and try again.',
+  'enterprise.admin.h5.auth.organizationRequired': 'Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.',
   'enterprise.admin.h5.auth.selectionError': 'Unable to select an organization. Sign in again and retry.',
   'enterprise.admin.h5.auth.selection.title': 'Choose an organization',
   'enterprise.admin.h5.auth.selection.body': 'Select the organization you want to manage.',

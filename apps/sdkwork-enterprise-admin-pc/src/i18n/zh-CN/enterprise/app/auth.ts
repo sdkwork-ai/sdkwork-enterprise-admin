@@ -5,7 +5,7 @@ export const authZhCn = {
   unavailableHint: '请检查运行时配置后重试。',
   profileFailed: '无法加载当前账号资料',
   profileFailedHint: '请重试加载资料。如果问题持续存在，请重新登录。',
-  organizationLoginRequired: '必须使用已认证且已开通组织的会话登录。',
+  organizationLoginRequired: '你登录的是个人账号会话，但此应用需要组织账号会话。若你已加入组织，请重新登录或联系管理员；若尚未加入，请联系管理员将你加入一个已开通的组织。',
   returnToSignIn: '返回登录',
   signOut: '退出登录',
   retryProfile: '重试加载资料',

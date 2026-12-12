@@ -133,11 +133,20 @@ interface MpNavigationEvent {
   };
 }
 
+const MP_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE = "iam_enterprise_membership_required";
+
 function isOrganizationLoginRequired(error: unknown): boolean {
-  return typeof error === "object"
-    && error !== null
-    && "code" in error
-    && error.code === MP_ORGANIZATION_LOGIN_REQUIRED_CODE;
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const record = error as Record<string, unknown>;
+  const code = typeof record.code === "string" ? record.code.trim() : "";
+  const message = error instanceof Error ? error.message : "";
+  // The client-side organization gate and the backend enterprise-login
+  // rejection (no active organization membership) surface the same prompt.
+  return code === MP_ORGANIZATION_LOGIN_REQUIRED_CODE
+    || code === MP_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE
+    || message.includes(MP_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE);
 }
 
 function clearOrganizationSelection(

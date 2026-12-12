@@ -244,6 +244,7 @@ test("password login trims account, preserves password, and exposes only organiz
   assert.deepEqual(harness.calls.create, [{
     account: "account@example.com",
     grantType: "password",
+    loginScope: "ORGANIZATION",
     password: "  password with spaces  ",
   }]);
   assert.equal(result.status, "authenticated");
@@ -313,7 +314,7 @@ test("WeChat login recognizes a challenge and does not navigate or commit creden
   const harness = createHarness({ response: { data: loginChallenge() } });
   const result = await harness.service.loginWithWechatCode();
   assert.equal(result.status, "organization-selection-required");
-  assert.deepEqual(harness.calls.wechat, [{ jsCode: "wechat-code", providerCode: "wechat_mini_program" }]);
+  assert.deepEqual(harness.calls.wechat, [{ jsCode: "wechat-code", loginScope: "ORGANIZATION", providerCode: "wechat_mini_program" }]);
   assertPublicSession(harness);
   assert.equal(harness.storage.read(), null);
 });

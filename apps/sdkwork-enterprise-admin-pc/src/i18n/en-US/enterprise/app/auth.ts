@@ -5,7 +5,7 @@ export const authEnUs = {
   unavailableHint: 'Check the runtime configuration and try again.',
   profileFailed: 'Unable to load the current account profile',
   profileFailedHint: 'Try loading the profile again. If the problem persists, sign in again.',
-  organizationLoginRequired: 'An active, verified organization session is required.',
+  organizationLoginRequired: 'Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.',
   returnToSignIn: 'Return to sign in',
   signOut: 'Sign out',
   retryProfile: 'Retry profile',

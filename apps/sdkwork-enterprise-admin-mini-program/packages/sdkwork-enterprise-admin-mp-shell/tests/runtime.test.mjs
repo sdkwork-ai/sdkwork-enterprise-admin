@@ -337,8 +337,19 @@ test("personal-session rejection presents organization-only copy without navigat
   const harness = createRuntime({ loginError: error });
   const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.login"));
   await page.onLogin();
-  assert.match(page.data.errorText, /requires an active, verified organization/u);
+  assert.match(page.data.errorText, /Signed in with a personal account/u);
   assert.doesNotMatch(page.data.errorText, /sensitive upstream/u);
+  assert.equal(page.data.organizationSelectionRequired, false);
+  assert.deepEqual(harness.navigation, []);
+});
+
+test("backend enterprise membership rejection presents the same organization-only copy", async () => {
+  const error = new Error("This account does not belong to an active organization.");
+  error.code = "iam_enterprise_membership_required";
+  const harness = createRuntime({ loginError: error });
+  const page = createPage(createMpPageFactory(harness.runtime)("app.enterprise.admin.login"));
+  await page.onLogin();
+  assert.match(page.data.errorText, /Signed in with a personal account/u);
   assert.equal(page.data.organizationSelectionRequired, false);
   assert.deepEqual(harness.navigation, []);
 });
@@ -353,7 +364,7 @@ test("organization-required continuation failure clears the challenge and fails 
   await page.onContinueOrganization();
   assert.equal(page.data.organizationSelectionRequired, false);
   assert.equal(page.data.selectedOrganizationId, "");
-  assert.match(page.data.errorText, /requires an active, verified organization/u);
+  assert.match(page.data.errorText, /Signed in with a personal account/u);
   assert.deepEqual(harness.navigation, []);
 });
 
