@@ -26,6 +26,16 @@ import {
 import { AccessibleDialog } from './AccessibleDialog.tsx';
 import { ConnectorsPagination } from './ConnectorsPagination.tsx';
 import { ServerBadge } from './ServerTable.tsx';
+import {
+  CapabilityFormDialog,
+  promptCommandFromValues,
+  resourceCommandFromValues,
+  toolCommandFromValues,
+  type CapabilityFormValues,
+  type CapabilityItem,
+  type CapabilityKind,
+} from './CapabilityFormDialog.tsx';
+import { DeleteConfirmDialog } from './DeleteConfirmDialog.tsx';
 
 interface ServerDetailDrawerProps {
   readonly server: McpServer;
@@ -62,6 +72,74 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
   const [invocationsLoading, setInvocationsLoading] = useState(true);
   const [invocationsError, setInvocationsError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [capabilityDialog, setCapabilityDialog] = useState<{ readonly kind: CapabilityKind; readonly item: CapabilityItem | null } | null>(null);
+  const [pendingCapabilityDelete, setPendingCapabilityDelete] = useState<{ readonly kind: CapabilityKind; readonly item: CapabilityItem } | null>(null);
+  const [capabilityBusy, setCapabilityBusy] = useState(false);
+  const [capabilityError, setCapabilityError] = useState('');
+  const [connectorOptions, setConnectorOptions] = useState<readonly McpConnector[]>([]);
+
+  const openCapabilityDialog = (kind: CapabilityKind, item: CapabilityItem | null): void => {
+    setCapabilityError('');
+    setCapabilityDialog({ kind, item });
+    void service.listConnectors(server.id, { page: 1, pageSize: 200 }).then((next) => {
+      setConnectorOptions(next.items);
+    }).catch(() => {
+      setConnectorOptions(connectors?.items ?? []);
+    });
+  };
+
+  const runCapabilityMutation = async (action: () => Promise<unknown>): Promise<void> => {
+    setCapabilityBusy(true);
+    setCapabilityError('');
+    try {
+      await action();
+      setCapabilityDialog(null);
+      setPendingCapabilityDelete(null);
+      setRevision((value) => value + 1);
+    } catch (reason) {
+      setCapabilityError(connectorsErrorMessage(reason, messages));
+    } finally {
+      setCapabilityBusy(false);
+    }
+  };
+
+  const submitCapability = (values: CapabilityFormValues): void => {
+    if (capabilityDialog === null) return;
+    const { kind } = capabilityDialog;
+    void runCapabilityMutation(async () => {
+      if (kind === 'tool') return service.upsertTool(server.id, toolCommandFromValues(values));
+      if (kind === 'resource') return service.upsertResource(server.id, resourceCommandFromValues(values));
+      return service.upsertPrompt(server.id, promptCommandFromValues(values));
+    });
+  };
+
+  const confirmCapabilityDelete = (): void => {
+    if (pendingCapabilityDelete === null) return;
+    const { kind, item } = pendingCapabilityDelete;
+    void runCapabilityMutation(async () => {
+      if (kind === 'tool') return service.deleteTool(server.id, (item as McpTool).toolKey);
+      if (kind === 'resource') return service.deleteResource(server.id, (item as McpResource).resourceKey);
+      return service.deletePrompt(server.id, (item as McpPrompt).promptKey);
+    });
+  };
+
+  const capabilityDeleteCopy = pendingCapabilityDelete === null ? null : {
+    title: pendingCapabilityDelete.kind === 'tool'
+      ? messages.deleteToolTitle
+      : pendingCapabilityDelete.kind === 'resource'
+        ? messages.deleteResourceTitle
+        : messages.deletePromptTitle,
+    hint: pendingCapabilityDelete.kind === 'tool'
+      ? messages.deleteToolHint
+      : pendingCapabilityDelete.kind === 'resource'
+        ? messages.deleteResourceHint
+        : messages.deletePromptHint,
+    value: pendingCapabilityDelete.kind === 'tool'
+      ? (pendingCapabilityDelete.item as McpTool).toolKey
+      : pendingCapabilityDelete.kind === 'resource'
+        ? (pendingCapabilityDelete.item as McpResource).resourceKey
+        : (pendingCapabilityDelete.item as McpPrompt).promptKey,
+  };
 
   useEffect(() => {
     let current = true;
@@ -235,7 +313,10 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
         </div>
         <p className="ea-connectors-muted">{messages.includeDisabledHint}</p>
         <section className="ea-connectors-detail-section" aria-label={messages.detailToolsTitle}>
-          <h3>{messages.detailToolsTitle}</h3>
+          <div className="ea-connectors-detail-heading">
+            <h3>{messages.detailToolsTitle}</h3>
+            <button className="ea-button" type="button" disabled={connectorOptions.length === 0 && (connectors?.items.length ?? 0) === 0} onClick={() => openCapabilityDialog('tool', null)}>+ {messages.createTool}</button>
+          </div>
           {toolsError.length > 0 ? (
             <CollectionError error={toolsError} messages={messages} onRetry={retry} />
           ) : toolsLoading ? (
@@ -257,6 +338,7 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
                       <th scope="col">{messages.riskLevel}</th>
                       <th scope="col">{messages.enabledStatus}</th>
                       <th scope="col">{messages.lifecycleStatus}</th>
+                      <th scope="col">{messages.actions}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -273,6 +355,10 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
                         <td>{tool.riskLevel ?? '—'}</td>
                         <td><EnabledBadge enabled={tool.enabled} messages={messages} /></td>
                         <td><ServerBadge tone={lifecycleTone(tool.lifecycleStatus)} label={lifecycleLabel(tool.lifecycleStatus, messages)} /></td>
+                        <td className="ea-action-cell">
+                          <button type="button" onClick={() => openCapabilityDialog('tool', tool)}>{messages.edit}</button>
+                          <button type="button" className="is-danger" onClick={() => { setCapabilityError(''); setPendingCapabilityDelete({ kind: 'tool', item: tool }); }}>{messages.delete}</button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -291,7 +377,10 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
           )}
         </section>
         <section className="ea-connectors-detail-section" aria-label={messages.detailResourcesTitle}>
-          <h3>{messages.detailResourcesTitle}</h3>
+          <div className="ea-connectors-detail-heading">
+            <h3>{messages.detailResourcesTitle}</h3>
+            <button className="ea-button" type="button" disabled={connectorOptions.length === 0 && (connectors?.items.length ?? 0) === 0} onClick={() => openCapabilityDialog('resource', null)}>+ {messages.createResource}</button>
+          </div>
           {resourcesError.length > 0 ? (
             <CollectionError error={resourcesError} messages={messages} onRetry={retry} />
           ) : resourcesLoading ? (
@@ -312,6 +401,7 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
                       <th scope="col">{messages.resourceUri}</th>
                       <th scope="col">{messages.enabledStatus}</th>
                       <th scope="col">{messages.lifecycleStatus}</th>
+                      <th scope="col">{messages.actions}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -322,6 +412,10 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
                         <td>{resource.uri}</td>
                         <td><EnabledBadge enabled={resource.enabled} messages={messages} /></td>
                         <td><ServerBadge tone={lifecycleTone(resource.lifecycleStatus)} label={lifecycleLabel(resource.lifecycleStatus, messages)} /></td>
+                        <td className="ea-action-cell">
+                          <button type="button" onClick={() => openCapabilityDialog('resource', resource)}>{messages.edit}</button>
+                          <button type="button" className="is-danger" onClick={() => { setCapabilityError(''); setPendingCapabilityDelete({ kind: 'resource', item: resource }); }}>{messages.delete}</button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -340,7 +434,10 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
           )}
         </section>
         <section className="ea-connectors-detail-section" aria-label={messages.detailPromptsTitle}>
-          <h3>{messages.detailPromptsTitle}</h3>
+          <div className="ea-connectors-detail-heading">
+            <h3>{messages.detailPromptsTitle}</h3>
+            <button className="ea-button" type="button" disabled={connectorOptions.length === 0 && (connectors?.items.length ?? 0) === 0} onClick={() => openCapabilityDialog('prompt', null)}>+ {messages.createPrompt}</button>
+          </div>
           {promptsError.length > 0 ? (
             <CollectionError error={promptsError} messages={messages} onRetry={retry} />
           ) : promptsLoading ? (
@@ -360,6 +457,7 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
                       <th scope="col">{messages.promptKey}</th>
                       <th scope="col">{messages.enabledStatus}</th>
                       <th scope="col">{messages.lifecycleStatus}</th>
+                      <th scope="col">{messages.actions}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -369,6 +467,10 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
                         <td>{prompt.promptKey}</td>
                         <td><EnabledBadge enabled={prompt.enabled} messages={messages} /></td>
                         <td><ServerBadge tone={lifecycleTone(prompt.lifecycleStatus)} label={lifecycleLabel(prompt.lifecycleStatus, messages)} /></td>
+                        <td className="ea-action-cell">
+                          <button type="button" onClick={() => openCapabilityDialog('prompt', prompt)}>{messages.edit}</button>
+                          <button type="button" className="is-danger" onClick={() => { setCapabilityError(''); setPendingCapabilityDelete({ kind: 'prompt', item: prompt }); }}>{messages.delete}</button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -422,6 +524,30 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
         <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
         <button className="ea-button is-primary" type="button" onClick={() => onEdit(server)}>{messages.editServer}</button>
       </footer>
+      {capabilityDialog !== null ? (
+        <CapabilityFormDialog
+          kind={capabilityDialog.kind}
+          item={capabilityDialog.item}
+          connectors={connectorOptions.length > 0 ? connectorOptions : (connectors?.items ?? [])}
+          messages={messages}
+          busy={capabilityBusy}
+          error={capabilityError}
+          onClose={() => { if (!capabilityBusy) setCapabilityDialog(null); }}
+          onSubmit={submitCapability}
+        />
+      ) : null}
+      {pendingCapabilityDelete !== null && capabilityDeleteCopy !== null ? (
+        <DeleteConfirmDialog
+          title={capabilityDeleteCopy.title}
+          hint={capabilityDeleteCopy.hint}
+          confirmationValue={capabilityDeleteCopy.value}
+          messages={messages}
+          busy={capabilityBusy}
+          error={capabilityError}
+          onClose={() => { if (!capabilityBusy) setPendingCapabilityDelete(null); }}
+          onConfirm={confirmCapabilityDelete}
+        />
+      ) : null}
     </AccessibleDialog>
   );
 }

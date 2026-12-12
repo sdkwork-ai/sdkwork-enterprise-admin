@@ -30,6 +30,9 @@ export interface InstructionsMessages {
   readonly records: string;
   readonly previousPage: string;
   readonly nextPage: string;
+  readonly perPage: string;
+  readonly jumpToPage: string;
+  readonly goToPage: string;
   readonly pageSummary: string;
   readonly operationFailed: string;
   readonly authRequired: string;

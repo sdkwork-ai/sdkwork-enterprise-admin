@@ -16,6 +16,9 @@ interface SeatMemberTableProps {
   readonly messages: SeatsMessages;
   readonly locale: string;
   readonly canManage: boolean;
+  readonly canAssign: boolean;
+  readonly canExport: boolean;
+  readonly exporting: boolean;
   readonly canReleaseSelected: boolean;
   readonly onKeyword: (keyword: string) => void;
   readonly onFilter: (filter: SeatFilter) => void;
@@ -29,14 +32,15 @@ interface SeatMemberTableProps {
   readonly onRelease: (seat: IamEnterpriseSeat) => void;
   readonly onBlacklist: (seat: IamEnterpriseSeat) => void;
   readonly onAssign: () => void;
+  readonly onExport: () => void;
   readonly onConsumption?: (seat: IamEnterpriseSeat) => void;
 }
 
 export function SeatMemberTable(props: SeatMemberTableProps) {
-  const { result, loading, error, keyword, filter, selectedIds, policies, messages, locale, canManage, canReleaseSelected } = props;
+  const { result, loading, error, keyword, filter, selectedIds, policies, messages, locale, canManage, canAssign, canExport, exporting, canReleaseSelected } = props;
   const items = result?.items ?? [];
   const policyNames = new Map(policies.map((policy) => [policy.id, policy.departmentName]));
-  const pageSize = result?.pageSize ?? 8;
+  const pageSize = result?.pageSize ?? 20;
   const selectable = items.filter(canBulkReleaseSeat);
   const allSelected = selectable.length > 0 && selectable.every((seat) => selectedIds.has(seat.id));
   return (
@@ -45,6 +49,8 @@ export function SeatMemberTable(props: SeatMemberTableProps) {
         <label className="ea-search-field"><input value={keyword} onChange={(event) => props.onKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => props.onKeyword('')}>×</button> : null}</label>
         <label className="ea-select-field"><span className="ea-visually-hidden">{messages.status}</span><select value={filter} onChange={(event) => props.onFilter(event.target.value === 'active' || event.target.value === 'released' ? event.target.value : 'all')}><option value="all">{messages.status}</option><option value="active">{messages.active}</option><option value="released">{messages.released}</option></select></label>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={!canExport || exporting} onClick={props.onExport}>{exporting ? messages.exporting : messages.export}</button>
+        <button className="ea-button is-primary" type="button" disabled={!canAssign} onClick={props.onAssign}>+ {messages.assign}</button>
         <button className="ea-button" type="button" disabled={!canManage || !canReleaseSelected} onClick={props.onBatchRelease}>{messages.batchRelease}{selectedIds.size > 0 ? ` (${selectedIds.size})` : ''}</button>
       </div>
       {selectedIds.size > 0 ? <div className="ea-seat-selection" role="status">{formatSeatMessage(messages.selectedCount, { count: selectedIds.size })}<button type="button" className="ea-text-button" onClick={props.onClearSelection}>{messages.clear}</button></div> : null}

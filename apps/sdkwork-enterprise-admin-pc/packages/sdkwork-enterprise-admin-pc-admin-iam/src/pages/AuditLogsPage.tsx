@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ConsoleListResult, ConsoleRecord } from '@sdkwork/enterprise-admin-pc-core';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
+import { ListPagination } from '../components/ListPagination.tsx';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import { formatCommerceDateTime, formatCommerceMessage } from '../commerceView.ts';
 import { auditLogsErrorMessage } from '../iamErrors.ts';
@@ -16,7 +17,7 @@ export interface AuditLogsPageProps {
   readonly locale: IamLocale;
 }
 
-const PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 20;
 
 /**
  * One audit row projected from the IAM console record.
@@ -63,6 +64,7 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
   const [keyword, setKeyword] = useState('');
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [result, setResult] = useState<ConsoleListResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -87,19 +89,19 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
     setLoadError(null);
     void service.listAuditEvents({
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
       ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
     }).then((next) => {
       if (request !== listRequest.current) return;
       setResult(next);
-      const lastPage = Math.max(1, Math.ceil(next.total / (next.pageSize > 0 ? next.pageSize : PAGE_SIZE)));
+      const lastPage = Math.max(1, Math.ceil(next.total / (next.pageSize > 0 ? next.pageSize : pageSize)));
       if (page > lastPage) setPage(lastPage);
     }).catch((reason: unknown) => {
       if (request === listRequest.current) setLoadError(reason);
     }).finally(() => {
       if (request === listRequest.current) setLoading(false);
     });
-  }, [debouncedKeyword, page, revision, service]);
+  }, [debouncedKeyword, page, pageSize, revision, service]);
 
   useEffect(() => {
     const request = ++detailRequest.current;
@@ -123,18 +125,13 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
 
   const rows = (result?.items ?? []).map(toAuditLogRow);
   const hasFilters = debouncedKeyword.length > 0;
-  const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? PAGE_SIZE)));
   const loadErrorText = loadError === null ? '' : auditLogsErrorMessage(loadError, messages);
   const detailErrorText = detailError === null ? '' : auditLogsErrorMessage(detailError, messages);
   const payloadText = detail === null ? '' : JSON.stringify(detail.payload, null, 2);
 
   return (
     <div className="ea-page-stack ea-audit-logs-page">
-      <section className="ea-page-intro">
-        <p className="ea-eyebrow">{messages.eyebrow}</p>
-        <h2>{messages.title}</h2>
-        <p>{messages.description}</p>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       <section className="ea-panel ea-table-panel" aria-label={messages.title}>
         <div className="ea-table-toolbar">
@@ -200,15 +197,8 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
           </div>
         ) : null}
 
-        {rows.length > 0 ? (
-          <div className="ea-pagination">
-            <span>{formatCommerceMessage(messages.total, { total: result?.total ?? 0 })}</span>
-            <div className="ea-pagination-controls ea-order-pagination">
-              <button className="ea-button" type="button" disabled={loading || page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>{messages.previousPage}</button>
-              <span>{page} / {totalPages}</span>
-              <button className="ea-button" type="button" disabled={loading || page >= totalPages} onClick={() => setPage((value) => value + 1)}>{messages.nextPage}</button>
-            </div>
-          </div>
+        {result !== null && rows.length > 0 ? (
+          <ListPagination page={page} pageSize={result.pageSize} total={result.total} totalLabel={formatCommerceMessage(messages.total, { total: result.total })} loading={loading} messages={messages} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
         ) : null}
       </section>
 

@@ -114,6 +114,27 @@ const resourceRecord = {
   lifecycle_status: 'active',
 };
 
+const shelfRecord = {
+  id: '81',
+  uuid: 'shelf-uuid-81',
+  shelfCode: 'featured-main',
+  scope: 'mcp',
+  kind: 'collection',
+  title: 'Featured main',
+  description: 'Main shelf',
+  artworkUrl: null,
+  sortOrder: 1,
+  visibility: 'organization',
+  allowedRoleCodes: [],
+  items: [{
+    itemKey: 'mcp.alpha',
+    sortOrder: 0,
+    installWithCollection: true,
+    displayName: null,
+    displayDescription: null,
+  }],
+};
+
 const promptRecord = {
   id: '61',
   uuid: 'prompt-uuid-61',
@@ -172,9 +193,97 @@ function createApis(overrides = {}) {
       calls.push(['listCategories', params]);
       return { items: [categoryRecord], pageInfo };
     },
+    async getCategory(categoryCode) {
+      calls.push(['getCategory', categoryCode]);
+      return categoryRecord;
+    },
+    async upsertCategory(body) {
+      calls.push(['upsertCategory', body]);
+      return { ...categoryRecord, ...body, category_code: body.category_code };
+    },
+    async updateCategory(categoryCode, body) {
+      calls.push(['updateCategory', categoryCode, body]);
+      return { ...categoryRecord, ...body };
+    },
+    async deleteCategory(categoryCode) {
+      calls.push(['deleteCategory', categoryCode]);
+      return categoryRecord;
+    },
+    async getConnector(serverId, connectorKey) {
+      calls.push(['getConnector', serverId, connectorKey]);
+      return connectorRecord;
+    },
+    async getTool(serverId, toolKey) {
+      calls.push(['getTool', serverId, toolKey]);
+      return toolRecord;
+    },
+    async upsertTool(serverId, body) {
+      calls.push(['upsertTool', serverId, body]);
+      return { ...toolRecord, ...body };
+    },
+    async deleteTool(serverId, toolKey) {
+      calls.push(['deleteTool', serverId, toolKey]);
+      return toolRecord;
+    },
+    async getResource(serverId, resourceKey) {
+      calls.push(['getResource', serverId, resourceKey]);
+      return resourceRecord;
+    },
+    async upsertResource(serverId, body) {
+      calls.push(['upsertResource', serverId, body]);
+      return { ...resourceRecord, ...body };
+    },
+    async deleteResource(serverId, resourceKey) {
+      calls.push(['deleteResource', serverId, resourceKey]);
+      return resourceRecord;
+    },
+    async getPrompt(serverId, promptKey) {
+      calls.push(['getPrompt', serverId, promptKey]);
+      return promptRecord;
+    },
+    async upsertPrompt(serverId, body) {
+      calls.push(['upsertPrompt', serverId, body]);
+      return { ...promptRecord, ...body };
+    },
+    async deletePrompt(serverId, promptKey) {
+      calls.push(['deletePrompt', serverId, promptKey]);
+      return promptRecord;
+    },
     async listInvocations(params) {
       calls.push(['listInvocations', params]);
       return { items: [invocationRecord], pageInfo };
+    },
+    async moveCategory(categoryCode, body) {
+      calls.push(['moveCategory', categoryCode, body]);
+      return { code: 0 };
+    },
+    async setServersStatus(body) {
+      calls.push(['setServersStatus', body]);
+      return { updated_count: 5, source_status: body.lifecycle_status === 'active' ? 'disabled' : 'active', target_status: body.lifecycle_status };
+    },
+    async setCategoriesStatus(body) {
+      calls.push(['setCategoriesStatus', body]);
+      return { updated_count: 2, source_status: body.lifecycle_status === 'active' ? 'disabled' : 'active', target_status: body.lifecycle_status };
+    },
+    async listFeaturedShelves(params) {
+      calls.push(['listFeaturedShelves', params]);
+      return { items: [shelfRecord], pageInfo };
+    },
+    async upsertFeaturedShelf(scope, shelfCode, body) {
+      calls.push(['upsertFeaturedShelf', scope, shelfCode, body]);
+      return { ...shelfRecord, ...body, shelfCode };
+    },
+    async deleteFeaturedShelf(scope, shelfCode) {
+      calls.push(['deleteFeaturedShelf', scope, shelfCode]);
+      return undefined;
+    },
+    async getVisibilityPolicy() {
+      calls.push(['getVisibilityPolicy']);
+      return { role_restriction_enabled: false, version: '9', updated_at: '2026-12-01T09:00:00.000Z', updated_by: 'admin-1' };
+    },
+    async updateVisibilityPolicy(body) {
+      calls.push(['updateVisibilityPolicy', body]);
+      return { role_restriction_enabled: body.role_restriction_enabled, version: '10', updated_at: '2026-12-02T09:00:00.000Z', updated_by: 'admin-1' };
     },
     ...overrides,
   };
@@ -724,6 +833,151 @@ test('production source has no raw transport, manual credentials, generated impo
       assert.doesNotMatch(source, /[\p{Script=Han}]/u, `${relative}: Han copy must live only in the zh-CN catalog`);
     }
   }
+});
+
+test('category get dispatches through mcpAdmin read-only (no enterprise category administration)', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+
+  const fetched = await service.getCategory('productivity');
+  assert.equal(fetched.categoryCode, 'productivity');
+  assert.deepEqual(calls[0], ['getCategory', 'productivity']);
+  assert.equal(typeof service.upsertCategory, 'undefined');
+  assert.equal(typeof service.updateCategory, 'undefined');
+  assert.equal(typeof service.deleteCategory, 'undefined');
+  assert.equal(typeof service.moveCategory, 'undefined');
+  assert.equal(typeof service.setCategoriesStatus, 'undefined');
+});
+
+test('tool, resource, and prompt get/upsert/delete dispatch with dotted capability keys', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+
+  const tool = await service.upsertTool('11', {
+    connectorId: '21',
+    toolKey: 'north.lookup',
+    name: 'North lookup',
+    inputSchemaJson: '{"type":"object"}',
+    requiresApproval: true,
+    enabled: true,
+  });
+  assert.equal(tool.toolKey, 'north.lookup');
+  assert.deepEqual(calls[0], ['upsertTool', '11', {
+    connector_id: '21',
+    tool_key: 'north.lookup',
+    name: 'North lookup',
+    input_schema_json: '{"type":"object"}',
+    requires_approval: true,
+    enabled: true,
+  }]);
+
+  const fetchedTool = await service.getTool('11', 'north.search');
+  assert.equal(fetchedTool.toolKey, 'north.search');
+  assert.deepEqual(calls[1], ['getTool', '11', 'north.search']);
+
+  await service.deleteTool('11', 'north.search');
+  assert.deepEqual(calls[2], ['deleteTool', '11', 'north.search']);
+
+  const resource = await service.upsertResource('11', {
+    connectorId: '21',
+    resourceKey: 'north.docs',
+    uri: 'drive://spaces/alpha/nodes/docs',
+    name: 'North docs',
+  });
+  assert.equal(resource.resourceKey, 'north.docs');
+  assert.deepEqual(calls[3], ['upsertResource', '11', {
+    connector_id: '21',
+    resource_key: 'north.docs',
+    uri: 'drive://spaces/alpha/nodes/docs',
+    name: 'North docs',
+  }]);
+
+  const fetchedResource = await service.getResource('11', 'north.docs');
+  assert.equal(fetchedResource.uri, 'drive://spaces/alpha/nodes/north-docs');
+  assert.deepEqual(calls[4], ['getResource', '11', 'north.docs']);
+
+  await service.deleteResource('11', 'north.docs');
+  assert.deepEqual(calls[5], ['deleteResource', '11', 'north.docs']);
+
+  const prompt = await service.upsertPrompt('11', {
+    connectorId: '21',
+    promptKey: 'north.summarize',
+    name: 'North summarize',
+    enabled: false,
+  });
+  assert.equal(prompt.promptKey, 'north.summarize');
+  assert.deepEqual(calls[6], ['upsertPrompt', '11', {
+    connector_id: '21',
+    prompt_key: 'north.summarize',
+    name: 'North summarize',
+    enabled: false,
+  }]);
+
+  const fetchedPrompt = await service.getPrompt('11', 'north.summarize');
+  assert.equal(fetchedPrompt.promptKey, 'north.summarize');
+  assert.deepEqual(calls[7], ['getPrompt', '11', 'north.summarize']);
+
+  await service.deletePrompt('11', 'north.summarize');
+  assert.deepEqual(calls[8], ['deletePrompt', '11', 'north.summarize']);
+
+  const fetchedConnector = await service.getConnector('11', 'north');
+  assert.equal(fetchedConnector.connectorKey, 'north');
+  assert.deepEqual(calls[9], ['getConnector', '11', 'north']);
+});
+
+test('capability commands reject malformed keys, ids, and JSON before dispatch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+  const isValidation = (error) => error instanceof EnterpriseAdminConnectorsValidationError;
+
+  await assert.rejects(
+    () => service.upsertTool('11', { connectorId: '21', toolKey: 'Has Upper', name: 'Bad' }),
+    isValidation,
+  );
+  await assert.rejects(
+    () => service.upsertTool('not-an-id', { connectorId: '21', toolKey: 'north.lookup', name: 'Bad' }),
+    isValidation,
+  );
+  await assert.rejects(
+    () => service.upsertPrompt('11', { connectorId: '21', promptKey: 'north.summarize', name: 'Bad', argumentsSchemaJson: '[1,2]' }),
+    isValidation,
+  );
+  assert.equal(calls.length, 0);
+});
+
+test('server bulk flips, shelves, and visibility policy dispatch through mcpAdmin', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+
+  const servers = await service.setServersStatus('active');
+  assert.deepEqual(servers, { updatedCount: 5, sourceStatus: 'disabled', targetStatus: 'active' });
+  assert.deepEqual(calls[0], ['setServersStatus', { lifecycle_status: 'active' }]);
+
+  const shelves = await service.listFeaturedShelves();
+  assert.equal(shelves[0].shelfCode, 'featured-main');
+  assert.equal(shelves[0].items[0].itemKey, 'mcp.alpha');
+  assert.deepEqual(calls[1], ['listFeaturedShelves', { scope: 'mcp', page: 1, pageSize: 200 }]);
+
+  const upserted = await service.upsertFeaturedShelf({
+    shelfCode: 'featured-main',
+    kind: 'collection',
+    title: 'Featured main v2',
+    members: [{ itemKey: 'mcp.alpha', installWithCollection: true }],
+  });
+  assert.equal(upserted.title, 'Featured main v2');
+  assert.equal(calls[2][0], 'upsertFeaturedShelf');
+  assert.equal(calls[2][1], 'mcp');
+  assert.equal(calls[2][2], 'featured-main');
+  assert.deepEqual(calls[2][3].members, [{ itemKey: 'mcp.alpha', installWithCollection: true }]);
+
+  await service.deleteFeaturedShelf('featured-main');
+  assert.deepEqual(calls[3], ['deleteFeaturedShelf', 'mcp', 'featured-main']);
+
+  const policy = await service.updateVisibilityPolicy(true);
+  assert.equal(policy.version, '10');
+  assert.equal(policy.roleRestrictionEnabled, true);
+  assert.deepEqual(calls.map((call) => call[0]).slice(4), ['getVisibilityPolicy', 'updateVisibilityPolicy']);
+  assert.deepEqual(calls[5][1], { role_restriction_enabled: true, expected_version: '9' });
 });
 
 test('package manifest declares the generated MCP SDK consumer contract', async () => {

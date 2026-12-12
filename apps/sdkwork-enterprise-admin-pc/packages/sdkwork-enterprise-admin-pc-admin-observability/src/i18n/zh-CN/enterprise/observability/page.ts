@@ -110,5 +110,7 @@ export const observabilityZhCn = {
   pageSummary: '第 {page} / {totalPages} 页',
   previousPage: '上一页',
   nextPage: '下一页',
-  fixedPageSize: '每页 10 条',
+  perPage: '/ 页',
+  jumpToPage: '跳转到指定页',
+  goToPage: '跳转',
 } as const satisfies ObservabilityMessages;

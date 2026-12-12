@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { KnowledgeBasesPage } from '../src/pages/KnowledgeBasesPage.tsx';
 import { MemoriesPage } from '../src/pages/MemoriesPage.tsx';
@@ -15,19 +15,15 @@ afterEach(() => {
 });
 
 function knowledgeService(handlers: Partial<EnterpriseAdminKnowledgeService> = {}): EnterpriseAdminKnowledgeService {
+  const byScope = {
+    personal: [{ id: 'space-personal', name: 'My KB', description: 'Personal notes', status: 'active' as const, okfBundleInitialized: true, scope: 'personal' as const }],
+    team: [{ id: 'space-team', name: 'Team KB', description: 'Team handbook', status: 'active' as const, okfBundleInitialized: false, scope: 'team' as const }],
+    public: [{ id: 'space-public', name: 'Public KB', description: 'Published', status: 'active' as const, okfBundleInitialized: true, scope: 'public' as const }],
+    enterprise: [{ id: 'space-enterprise', name: 'Enterprise KB', description: 'Official', status: 'active' as const, okfBundleInitialized: true, scope: 'enterprise' as const }],
+  };
   return {
-    listSpaces: vi.fn(async () => ({
-      items: [{ id: 'space-1', name: 'Support KB', description: 'Help articles', status: 'active' as const, okfBundleInitialized: true }],
-      nextCursor: null,
-      hasMore: false,
-    })),
-    listSpaceMembers: vi.fn(async () => ({
-      items: [{ subjectType: 'user', subjectId: 'user-1', role: 'editor', inherited: false }],
-      nextCursor: null,
-      hasMore: false,
-    })),
-    listSources: vi.fn(async () => ({
-      items: [{ id: 'source-1', spaceId: 'space-1', sourceType: 'upload' as const, provider: null }],
+    listSpaces: vi.fn(async (query: { scope?: keyof typeof byScope }) => ({
+      items: byScope[query.scope ?? 'personal'],
       nextCursor: null,
       hasMore: false,
     })),
@@ -64,42 +60,37 @@ function memoryService(handlers: Partial<EnterpriseAdminMemoryService> = {}): En
 }
 
 describe('KnowledgeBasesPage', () => {
-  it('loads spaces and shows members and sources for the selected space', async () => {
-    render(<KnowledgeBasesPage service={knowledgeService()} locale="en-US" />);
-    expect(await screen.findByText('Support KB')).toBeTruthy();
-    expect(await screen.findByText('user-1')).toBeTruthy();
-    expect((await screen.findAllByText('upload')).length).toBeGreaterThan(0);
+  it('shows the four scope tabs and loads personal spaces by default with an ID column', async () => {
+    const service = knowledgeService();
+    const { container } = render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    expect(service.listSpaces).toHaveBeenLastCalledWith({ pageSize: 20, scope: 'personal' });
+    expect(screen.getByRole('tablist', { name: 'Knowledge spaces' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Personal knowledge bases' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Team knowledge bases' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Public knowledge bases' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Enterprise knowledge bases' })).toBeTruthy();
+    const spacesTable = screen.getByRole('table', { name: 'Personal knowledge bases' });
+    expect(within(spacesTable).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Space ID', 'Name', 'Status', 'Description', 'OKF bundle',
+    ]);
+    expect(within(spacesTable).getByText('space-personal')).toBeTruthy();
+    expect(container.querySelector('.ea-table-toolbar')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Members/u })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Sources' })).toBeNull();
   });
 
-  it('loads additional space members with the returned cursor', async () => {
-    const listSpaceMembers = vi.fn()
-      .mockResolvedValueOnce({
-        items: [{ subjectType: 'user', subjectId: 'user-1', role: 'editor', inherited: false }],
-        nextCursor: 'member-cursor', hasMore: true,
-      })
-      .mockResolvedValueOnce({
-        items: [{ subjectType: 'user', subjectId: 'user-2', role: 'viewer', inherited: false }],
-        nextCursor: null, hasMore: false,
-      });
-    render(<KnowledgeBasesPage service={knowledgeService({ listSpaceMembers })} locale="en-US" />);
-    expect(await screen.findByText('user-1')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
-    expect(await screen.findByText('user-2')).toBeTruthy();
-    expect(listSpaceMembers).toHaveBeenLastCalledWith('space-1', { cursor: 'member-cursor', pageSize: 20 });
-  });
-
-  it('does not misrepresent the global source page as a selected-space inventory', async () => {
-    const service = knowledgeService({
-      listSources: vi.fn(async () => ({
-        items: [{ id: 'source-2', spaceId: 'space-2', sourceType: 'url' as const, provider: null }],
-        nextCursor: null,
-        hasMore: false,
-      })),
-    });
+  it('filters by scope on the server when a tab is selected', async () => {
+    const service = knowledgeService();
     render(<KnowledgeBasesPage service={service} locale="en-US" />);
-    expect(await screen.findByText('space-2')).toBeTruthy();
-    expect(screen.getByText(/Global most recently loaded source page/u)).toBeTruthy();
-    expect(screen.queryByText('No sources in the loaded page.')).toBeNull();
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Team knowledge bases' }));
+    expect(await screen.findByText('Team KB')).toBeTruthy();
+    expect(service.listSpaces).toHaveBeenLastCalledWith({ pageSize: 20, scope: 'team' });
+    expect(screen.queryByText('My KB')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Enterprise knowledge bases' }));
+    expect(await screen.findByText('Enterprise KB')).toBeTruthy();
+    expect(service.listSpaces).toHaveBeenLastCalledWith({ pageSize: 20, scope: 'enterprise' });
   });
 
   it('renders the empty state when no spaces exist', async () => {
@@ -114,7 +105,7 @@ describe('KnowledgeBasesPage', () => {
     const listSpaces = vi.fn()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValue({
-        items: [{ id: 'space-1', name: 'Support KB', description: null, status: 'active' as const, okfBundleInitialized: false }],
+        items: [{ id: 'space-1', name: 'Support KB', description: null, status: 'active' as const, okfBundleInitialized: false, scope: 'personal' as const }],
         nextCursor: null,
         hasMore: false,
       });

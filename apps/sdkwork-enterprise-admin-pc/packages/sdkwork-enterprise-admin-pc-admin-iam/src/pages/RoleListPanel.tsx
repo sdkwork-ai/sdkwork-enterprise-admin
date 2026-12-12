@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamRole } from '../services/enterpriseAdminIamService.ts';
 import type { IamLocale, RolesMessages } from '../i18n.ts';
 import type { RoleActionPermissions } from './roleWorkspaceModel.ts';
-import { formatRoleMessage, formatRoleNumber, Pagination, RoleIdentity, TableState } from './RolePanelPrimitives.tsx';
+import { Pagination, RoleIdentity, TableState } from './RolePanelPrimitives.tsx';
 
 export interface RoleListPanelProps {
   readonly service: EnterpriseAdminIamService;
@@ -16,14 +16,15 @@ export interface RoleListPanelProps {
   readonly onDetails: (role: IamRole) => void;
   readonly onEdit: (role: IamRole) => void;
   readonly onDelete: (role: IamRole) => void;
+  readonly onCreate?: () => void;
   readonly revision?: number;
 }
 
-export function RoleListPanel({ service, messages, locale, permissions, selectedRoleId, onSelectRole, onSelectionChange, onPermissions, onDetails, onEdit, onDelete, revision = 0 }: RoleListPanelProps) {
+export function RoleListPanel({ service, messages, locale, permissions, selectedRoleId, onSelectRole, onSelectionChange, onPermissions, onDetails, onEdit, onDelete, onCreate, revision = 0 }: RoleListPanelProps) {
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(8);
+  const [pageSize, setPageSize] = useState(20);
   const [result, setResult] = useState<IamPageResult<IamRole> | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -65,11 +66,11 @@ export function RoleListPanel({ service, messages, locale, permissions, selected
   return (
     <section className="ea-panel ea-table-panel ea-role-list-panel" aria-label={messages.title}>
       <header className="ea-role-list-header">
-        <div className="ea-role-list-heading"><h3>{messages.title}</h3><p>{formatRoleMessage(messages.totalRoles, { count: formatRoleNumber(locale, result?.total ?? 0) })}</p></div>
         <label className="ea-search-field ea-role-list-search">
           <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />
           {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}
         </label>
+        {onCreate !== undefined ? <button className="ea-button is-primary" type="button" disabled={!permissions.canCreateRole} onClick={onCreate}>+ {messages.create}</button> : null}
       </header>
       <div className="ea-role-list" aria-label={messages.title}>
         {loading ? <TableState title={messages.loading} loading />

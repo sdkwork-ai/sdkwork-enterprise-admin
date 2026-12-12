@@ -14,6 +14,7 @@ abstract class ShellMessages {
   String get auth_errorForbidden;
   String get auth_errorInvalidCredentials;
   String get auth_errorOffline;
+  String get auth_errorOrganizationRequired;
   String get auth_errorUnknown;
   String get auth_hidePassword;
   String get auth_organizationSelectionBack;
@@ -139,6 +140,10 @@ class ShellMessagesEnUs extends ShellMessages {
   @override
   String get auth_errorOffline =>
       "Cannot reach IAM. Check your connection and retry.";
+
+  @override
+  String get auth_errorOrganizationRequired =>
+      "Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.";
 
   @override
   String get auth_errorUnknown =>
@@ -480,6 +485,10 @@ class ShellMessagesZhCn extends ShellMessages {
 
   @override
   String get auth_errorOffline => "无法连接 IAM，请检查网络后重试。";
+
+  @override
+  String get auth_errorOrganizationRequired =>
+      "你登录的是个人账号会话，但此应用需要组织账号会话。若你已加入组织，请重新登录或联系管理员；若尚未加入，请联系管理员将你加入一个已开通的组织。";
 
   @override
   String get auth_errorUnknown => "登录未完成，请稍后重试。";

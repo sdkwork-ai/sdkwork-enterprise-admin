@@ -41,6 +41,7 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   models: { requiredPermission: 'intelligence.models.read' },
   playbooks: { requiredPermission: 'agent.business.task.list' },
   skills: { requiredPermission: 'skills.marketplace.read' },
+  plugins: { requiredPermission: 'plugins.admin.plugin.read' },
   suites: { requiredPermission: 'iam:self' },
   experts: { requiredPermission: 'ai.agents.read' },
   instructions: { requiredPermission: 'prompts.admin.templates.read' },

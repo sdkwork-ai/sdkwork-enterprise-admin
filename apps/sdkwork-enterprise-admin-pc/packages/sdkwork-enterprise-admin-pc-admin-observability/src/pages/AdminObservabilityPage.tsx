@@ -26,7 +26,8 @@ export { messagesFor } from '../i18n/manifest.ts';
 export type { ObservabilityLocale, ObservabilityMessages } from '../i18n/manifest.ts';
 
 /** The request-log API returns at most 200 rows per page; the console renders 10. */
-const OBSERVABILITY_PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 20;
+const PAGE_SIZES = [10, 20, 50, 100] as const;
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 const STATUS_CLASSES = ['2xx', '3xx', '4xx', '5xx'] as const;
 
@@ -260,6 +261,8 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [jump, setJump] = useState('');
   const [result, setResult] = useState<EnterpriseAdminRequestLogPage | null>(null);
   const [summary, setSummary] = useState<EnterpriseAdminRequestStatusSummary | null>(null);
   const [summaryFailed, setSummaryFailed] = useState(false);
@@ -299,7 +302,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
     setError(null);
     const query: EnterpriseAdminRequestLogListQuery = {
       page,
-      pageSize: OBSERVABILITY_PAGE_SIZE,
+      pageSize,
       signal: controller.signal,
       ...filterQuery({ keyword: debouncedKeyword, method, from, to, statusClass }, true),
     };
@@ -314,7 +317,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
       if (request === requestRevision.current && !controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [debouncedKeyword, from, method, page, rangeInvalid, revision, service, statusClass, to]);
+  }, [debouncedKeyword, from, method, page, pageSize, rangeInvalid, revision, service, statusClass, to]);
 
   // Server-side status-class aggregate for the active filters. It intentionally excludes the
   // page and the status-class selector so the metric cards keep describing the whole filtered
@@ -389,7 +392,8 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
 
   const rows = result?.items ?? [];
   const total = result?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / (result?.pageSize ?? OBSERVABILITY_PAGE_SIZE)));
+  const totalPages = Math.max(1, Math.ceil(total / (result?.pageSize ?? pageSize)));
+  const pageNumbers = [...new Set([1, page - 1, page, page + 1, totalPages])].filter((value) => value >= 1 && value <= totalPages).sort((left, right) => left - right);
   const hasFilters = method !== '' || from !== '' || to !== '' || debouncedKeyword !== '' || statusClass !== '';
   const failuresOnPage = rows.filter((row) => row.statusCode !== null && row.statusCode >= 400).length;
   const serverErrorsOnPage = rows.filter((row) => row.statusCode !== null && row.statusCode >= 500).length;
@@ -416,18 +420,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
 
   return (
     <div className="ea-page-stack ea-observability-page">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
-          <h2>{messages.title}</h2>
-          <p>{messages.description}</p>
-        </div>
-        <div className="ea-page-actions">
-          <button className="ea-button" type="button" disabled={loading} onClick={refresh}>
-            {messages.refresh}
-          </button>
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
         {metrics.map((metric) => (
@@ -519,6 +512,9 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
             disabled={!hasFilters && keyword.trim() === ''}
           >
             {messages.resetFilters}
+          </button>
+          <button className="ea-button" type="button" disabled={loading} onClick={refresh}>
+            {messages.refresh}
           </button>
         </div>
         <div className="ea-table-scroll">
@@ -616,10 +612,9 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
         <div className="ea-pagination">
           <span className="ea-pagination-summary">
             {formatMessage(messages.records, { total: formatNumber(total) })}
-            {' · '}
-            {messages.fixedPageSize}
           </span>
           <div className="ea-pagination-controls">
+            <label className="ea-page-size-field"><select aria-label={messages.perPage} value={pageSize} disabled={loading} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{formatNumber(size)} {messages.perPage}</option>)}</select></label>
             <span>{formatMessage(messages.pageSummary, { page: formatNumber(page), totalPages: formatNumber(totalPages) })}</span>
             <button
               className="ea-button"
@@ -630,6 +625,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
             >
               ‹
             </button>
+            <div className="ea-pagination-pages">{pageNumbers.map((value, index) => <span key={value} className="ea-pagination-page-wrap">{index > 0 && value - (pageNumbers[index - 1] ?? value) > 1 ? <i className="ea-pagination-ellipsis">…</i> : null}<button className={`ea-page-number${value === page ? ' is-active' : ''}`} type="button" aria-current={value === page ? 'page' : undefined} disabled={loading} onClick={() => setPage(value)}>{formatNumber(value)}</button></span>)}</div>
             <button
               className="ea-button"
               type="button"
@@ -639,6 +635,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
             >
               ›
             </button>
+            <form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(jump); if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) setPage(target); setJump(''); }}><input aria-label={messages.jumpToPage} inputMode="numeric" value={jump} disabled={loading} onChange={(event) => setJump(event.target.value)} /><button className="ea-button" type="submit" disabled={loading || jump.length === 0}>{messages.goToPage}</button></form>
           </div>
         </div>
       </section>

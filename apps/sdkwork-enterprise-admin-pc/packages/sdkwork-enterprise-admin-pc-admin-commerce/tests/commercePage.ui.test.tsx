@@ -101,7 +101,7 @@ describe('CommercePage', () => {
     const port = service();
     port.listOrderEvents = vi.fn(async () => {
       if (reject) throw new Error('offline');
-      return { items: [event], total: 1, page: 1, pageSize: 50 };
+      return { items: [event], total: 1, page: 1, pageSize: 20 };
     });
     render(<CommercePage service={port} locale="en-US" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Order detail' }));
@@ -117,7 +117,7 @@ describe('CommercePage', () => {
     const port = service();
     port.listOrderEvents = vi.fn(async (_id, query) => ({
       items: [{ ...event, id: `event-page-${query.page}`, message: `Message ${query.page}` }],
-      total: 51, page: query.page, pageSize: 50,
+      total: 51, page: query.page, pageSize: query.pageSize,
     }));
     render(<CommercePage service={port} locale="en-US" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Order detail' }));
@@ -125,11 +125,11 @@ describe('CommercePage', () => {
     const dialog = screen.getByRole('region', { name: 'Order detail' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
     expect(await screen.findByText(/Message 2/)).toBeTruthy();
-    expect(port.listOrderEvents).toHaveBeenLastCalledWith('order-1', { page: 2, pageSize: 50 });
+    expect(port.listOrderEvents).toHaveBeenLastCalledWith('order-1', { page: 2, pageSize: 20 });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'Order detail' }));
     expect(await screen.findByText(/Message 1/)).toBeTruthy();
-    expect(port.listOrderEvents).toHaveBeenLastCalledWith('order-1', { page: 1, pageSize: 50 });
+    expect(port.listOrderEvents).toHaveBeenLastCalledWith('order-1', { page: 1, pageSize: 20 });
   });
 
   it('switches to payment and refund SDK ports without mixing records', async () => {
@@ -142,6 +142,38 @@ describe('CommercePage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Refunds' }));
     await screen.findByText('No records');
     expect(port.listRefunds).toHaveBeenCalled();
+  });
+
+  it('styles the active order tab and keeps tablist, tabpanel and keyboard navigation in sync', async () => {
+    const port = service();
+    render(<CommercePage service={port} locale="en-US" />);
+    await screen.findByText('SO-1');
+    const ordersTab = screen.getByRole('tab', { name: 'Product orders' });
+    const attemptsTab = screen.getByRole('tab', { name: 'Payment attempts' });
+    const refundsTab = screen.getByRole('tab', { name: 'Refunds' });
+    expect(ordersTab.className).toBe('ea-tab is-active');
+    expect(ordersTab.getAttribute('aria-selected')).toBe('true');
+    expect(ordersTab.getAttribute('tabindex')).toBe('0');
+    expect(attemptsTab.className).toBe('ea-tab');
+    expect(attemptsTab.getAttribute('aria-selected')).toBe('false');
+    expect(attemptsTab.getAttribute('tabindex')).toBe('-1');
+    expect(ordersTab.getAttribute('aria-controls')).toBe('ea-commerce-panel');
+    const panel = screen.getByRole('tabpanel');
+    expect(panel.id).toBe('ea-commerce-panel');
+    expect(panel.getAttribute('aria-labelledby')).toBe(ordersTab.id);
+    expect(ordersTab.closest('[role="tablist"]')?.className).toContain('ea-commerce-tabs');
+
+    fireEvent.keyDown(ordersTab.closest('[role="tablist"]') as HTMLElement, { key: 'ArrowRight' });
+    expect(await screen.findByText('No records')).toBeTruthy();
+    expect(attemptsTab.className).toBe('ea-tab is-active');
+    expect(attemptsTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(attemptsTab);
+    expect(panel.getAttribute('aria-labelledby')).toBe(attemptsTab.id);
+
+    fireEvent.click(ordersTab);
+    expect(ordersTab.className).toBe('ea-tab is-active');
+    expect(attemptsTab.className).toBe('ea-tab');
+    expect(refundsTab.getAttribute('aria-selected')).toBe('false');
   });
 
   it('shows refund request asset quantities, provider references and raw unknown states without fiat formatting', async () => {

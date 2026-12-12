@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { subscriptionMessagesFor, type IamLocale } from '../i18n.ts';
+import { ListPagination } from '../components/ListPagination.tsx';
 import {
   authorizationModeLabel,
   commerceErrorMessage,
@@ -18,7 +19,7 @@ export interface SubscriptionPageProps {
   readonly locale: IamLocale;
 }
 
-const PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 20;
 const SUMMARY_PAGE_SIZE = 8;
 
 export function SubscriptionPage({ service, locale }: SubscriptionPageProps) {
@@ -30,6 +31,7 @@ export function SubscriptionPage({ service, locale }: SubscriptionPageProps) {
   const [grantsLoading, setGrantsLoading] = useState(true);
   const [grantsError, setGrantsError] = useState<unknown>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [revision, setRevision] = useState(0);
   const ordersRequest = useRef(0);
   const grantsRequest = useRef(0);
@@ -55,7 +57,7 @@ export function SubscriptionPage({ service, locale }: SubscriptionPageProps) {
     const request = ++grantsRequest.current;
     setGrantsLoading(true);
     setGrantsError(null);
-    void service.listGrants({ page, pageSize: PAGE_SIZE }).then((next) => {
+    void service.listGrants({ page, pageSize }).then((next) => {
       if (request !== grantsRequest.current) return;
       setGrants(next);
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
@@ -65,11 +67,10 @@ export function SubscriptionPage({ service, locale }: SubscriptionPageProps) {
     }).finally(() => {
       if (request === grantsRequest.current) setGrantsLoading(false);
     });
-  }, [page, revision, service]);
+  }, [page, pageSize, revision, service]);
 
   const currentOrders = orders?.items ?? [];
   const grantItems = grants?.items ?? [];
-  const totalPages = Math.max(1, Math.ceil((grants?.total ?? 0) / PAGE_SIZE));
   const ordersErrorText = ordersError === null ? '' : commerceErrorMessage(ordersError, messages);
   const grantsErrorText = grantsError === null ? '' : commerceErrorMessage(grantsError, messages);
   const expirations = currentOrders
@@ -78,11 +79,7 @@ export function SubscriptionPage({ service, locale }: SubscriptionPageProps) {
 
   return (
     <div className="ea-page-stack ea-subscription-page">
-      <section className="ea-page-intro">
-        <p className="ea-eyebrow">{messages.eyebrow}</p>
-        <h2>{messages.title}</h2>
-        <p>{messages.description}</p>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       <div className="ea-message" role="note">{messages.readOnlyHint}</div>
 
@@ -201,15 +198,8 @@ export function SubscriptionPage({ service, locale }: SubscriptionPageProps) {
           </div>
         ) : null}
 
-        {grantItems.length > 0 ? (
-          <div className="ea-pagination">
-            <span>{formatCommerceMessage(messages.total, { total: grants?.total ?? 0 })}</span>
-            <div className="ea-pagination-controls ea-order-pagination">
-              <button className="ea-button" type="button" disabled={grantsLoading || page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>{messages.previousPage}</button>
-              <span>{page} / {totalPages}</span>
-              <button className="ea-button" type="button" disabled={grantsLoading || page >= totalPages} onClick={() => setPage((value) => value + 1)}>{messages.nextPage}</button>
-            </div>
-          </div>
+        {grants !== null && grantItems.length > 0 ? (
+          <ListPagination page={page} pageSize={grants.pageSize} total={grants.total} totalLabel={formatCommerceMessage(messages.total, { total: grants.total })} loading={grantsLoading} messages={messages} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
         ) : null}
       </section>
     </div>

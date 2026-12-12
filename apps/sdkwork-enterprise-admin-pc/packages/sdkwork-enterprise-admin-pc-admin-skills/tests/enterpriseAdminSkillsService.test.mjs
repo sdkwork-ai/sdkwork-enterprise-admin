@@ -89,6 +89,50 @@ function createArtifactRecord(overrides = {}) {
   };
 }
 
+function createShelfRecord(overrides = {}) {
+  return {
+    id: 'shelf-1',
+    uuid: 'uuid-shelf-1',
+    shelfCode: 'featured-main',
+    scope: 'skill',
+    kind: 'collection',
+    title: 'Featured main',
+    description: 'Main shelf.',
+    titleLocales: {},
+    descriptionLocales: {},
+    artworkUrl: null,
+    sortOrder: 1,
+    visibility: 'organization',
+    allowedRoleCodes: [],
+    items: [{
+      itemKey: 'workflow-assistant',
+      sortOrder: 0,
+      installWithCollection: true,
+      displayName: null,
+      displayDescription: null,
+    }],
+    ...overrides,
+  };
+}
+
+function createCapabilityRecord(overrides = {}) {
+  return {
+    id: 'capability-1',
+    uuid: 'uuid-capability-1',
+    tenantId: 'tenant-1',
+    organizationId: 'org-1',
+    capabilityKey: 'search.web',
+    displayName: 'Web search',
+    description: 'Searches the web.',
+    riskLevel: 'standard',
+    status: 1,
+    version: '2',
+    createdAt: '2026-11-01T09:00:00.000Z',
+    updatedAt: '2026-11-20T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
 function createPage(items, pageInfo) {
   return { items, pageInfo };
 }
@@ -110,6 +154,10 @@ function createSkillsApis(handlers = {}) {
         call('packages.retrieve', packageId, options);
         return handlers.retrieve ? handlers.retrieve(packageId, options) : record;
       },
+      async create(body, options) {
+        call('packages.create', body, options);
+        return handlers.create ? handlers.create(body, options) : createPackageRecord({ ...record, ...body, displayName: body.displayName });
+      },
       async update(packageId, body, options) {
         call('packages.update', packageId, body, options);
         return handlers.update
@@ -120,12 +168,26 @@ function createSkillsApis(handlers = {}) {
         call('packages.delete', packageId, options);
         return handlers.delete ? handlers.delete(packageId, options) : undefined;
       },
+      bulkStatus: {
+        async update(body, options) {
+          call('packages.bulkStatus.update', body, options);
+          return handlers.setPackagesStatus
+            ? handlers.setPackagesStatus(body, options)
+            : { updatedCount: 3, sourceStatus: body.status === 'active' ? 'disabled' : 'active', targetStatus: body.status };
+        },
+      },
       artifacts: {
         async list(packageId, params, options) {
           call('packages.artifacts.list', packageId, params, options);
           return handlers.listArtifacts
             ? handlers.listArtifacts(packageId, params, options)
             : createPage([createArtifactRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+        },
+        async create(packageId, body, options) {
+          call('packages.artifacts.create', packageId, body, options);
+          return handlers.createArtifact
+            ? handlers.createArtifact(packageId, body, options)
+            : createArtifactRecord({ versionLabel: body.versionLabel, invocationKind: body.invocationKind, entrypoint: body.entrypoint, capabilityKeys: body.capabilityKeys ?? [] });
         },
       },
     },
@@ -135,6 +197,92 @@ function createSkillsApis(handlers = {}) {
         return handlers.listCategories
           ? handlers.listCategories(params, options)
           : createPage([], { page: params.page, pageSize: params.pageSize, totalItems: '0' });
+      },
+      async retrieve(categoryId, options) {
+        call('categories.retrieve', categoryId, options);
+        return handlers.retrieveCategory ? handlers.retrieveCategory(categoryId, options) : createCategoryRecord();
+      },
+      async create(body, options) {
+        call('categories.create', body, options);
+        return handlers.createCategory ? handlers.createCategory(body, options) : createCategoryRecord({ code: body.code, name: body.name });
+      },
+      async update(categoryId, body, options) {
+        call('categories.update', categoryId, body, options);
+        return handlers.updateCategory
+          ? handlers.updateCategory(categoryId, body, options)
+          : createCategoryRecord({ name: body.name ?? 'Automation', version: '2' });
+      },
+      async delete(categoryId, options) {
+        call('categories.delete', categoryId, options);
+        return handlers.deleteCategory ? handlers.deleteCategory(categoryId, options) : undefined;
+      },
+      async move(categoryId, body, options) {
+        call('categories.move', categoryId, body, options);
+        return handlers.moveCategory ? handlers.moveCategory(categoryId, body, options) : { code: 0 };
+      },
+      bulkStatus: {
+        async update(body, options) {
+          call('categories.bulkStatus.update', body, options);
+          return handlers.setCategoriesStatus
+            ? handlers.setCategoriesStatus(body, options)
+            : { updatedCount: 2, sourceStatus: body.status === 1 ? 'disabled' : 'active', targetStatus: body.status === 1 ? 'active' : 'disabled' };
+        },
+      },
+    },
+    featuredShelves: {
+      async list(params, options) {
+        call('featuredShelves.list', params, options);
+        return handlers.listFeaturedShelves
+          ? handlers.listFeaturedShelves(params, options)
+          : createPage([createShelfRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+      },
+      async update(scope, shelfCode, body, options) {
+        call('featuredShelves.update', scope, shelfCode, body, options);
+        return handlers.upsertFeaturedShelf
+          ? handlers.upsertFeaturedShelf(scope, shelfCode, body, options)
+          : createShelfRecord({ shelfCode, title: body.title, kind: body.kind, items: body.members.map((member) => ({ itemKey: member.itemKey, sortOrder: member.sortOrder ?? 0, installWithCollection: member.installWithCollection ?? true, displayName: null, displayDescription: null })) });
+      },
+      async delete(scope, shelfCode, options) {
+        call('featuredShelves.delete', scope, shelfCode, options);
+        return handlers.deleteFeaturedShelf ? handlers.deleteFeaturedShelf(scope, shelfCode, options) : undefined;
+      },
+    },
+    visibilityPolicy: {
+      async retrieve(options) {
+        call('visibilityPolicy.retrieve', options);
+        return handlers.retrieveVisibilityPolicy
+          ? handlers.retrieveVisibilityPolicy(options)
+          : { roleRestrictionEnabled: false, version: '5', updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'admin-1' };
+      },
+      async update(body, options) {
+        call('visibilityPolicy.update', body, options);
+        return handlers.updateVisibilityPolicy
+          ? handlers.updateVisibilityPolicy(body, options)
+          : { roleRestrictionEnabled: body.roleRestrictionEnabled, version: '6', updatedAt: '2026-12-02T09:00:00.000Z', updatedBy: 'admin-1' };
+      },
+    },
+    capabilities: {
+      async list(params, options) {
+        call('capabilities.list', params, options);
+        return handlers.listCapabilities
+          ? handlers.listCapabilities(params, options)
+          : createPage([createCapabilityRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+      },
+      async retrieve(capabilityId, options) {
+        call('capabilities.retrieve', capabilityId, options);
+        return handlers.retrieveCapability ? handlers.retrieveCapability(capabilityId, options) : createCapabilityRecord();
+      },
+      async create(body, options) {
+        call('capabilities.create', body, options);
+        return handlers.createCapability
+          ? handlers.createCapability(body, options)
+          : createCapabilityRecord({ capabilityKey: body.capabilityKey, displayName: body.displayName });
+      },
+      async update(capabilityId, body, options) {
+        call('capabilities.update', capabilityId, body, options);
+        return handlers.updateCapability
+          ? handlers.updateCapability(capabilityId, body, options)
+          : createCapabilityRecord({ displayName: body.displayName ?? 'Web search', version: '3' });
       },
     },
   };
@@ -224,21 +372,27 @@ test('listCategories walks every server page and projects console category views
     id: 'category-0',
     code: 'category-0',
     name: 'Category 0',
+    description: '',
     categoryType: 'skill_market',
     parentId: null,
     sortOrder: 3,
+    tags: [],
     visible: true,
     active: true,
+    version: '1',
   });
   assert.deepEqual(result[200], {
     id: 'category-200',
     code: 'category-200',
     name: 'Category 200',
+    description: '',
     categoryType: 'skills_collection',
     parentId: 'category-0',
     sortOrder: 9,
+    tags: [],
     visible: false,
     active: false,
+    version: '1',
   });
   assert.deepEqual(calls, [
     ['categories.list', { page: 1, pageSize: 200 }, { signal: controller.signal }],
@@ -377,6 +531,57 @@ function listSourceFiles(directory) {
   });
 }
 
+test('featured shelves list, upsert, and delete dispatch through the skill scope', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const listed = await service.listFeaturedShelves();
+  assert.equal(listed[0].shelfCode, 'featured-main');
+  assert.equal(listed[0].items[0].itemKey, 'workflow-assistant');
+  assert.deepEqual(calls[0], ['featuredShelves.list', { scope: 'skill', page: 1, pageSize: 200 }, undefined]);
+
+  const upserted = await service.upsertFeaturedShelf({
+    shelfCode: 'featured-main',
+    kind: 'collection',
+    title: 'Featured main v2',
+    members: [{ itemKey: 'workflow-assistant', installWithCollection: true }],
+  });
+  assert.equal(upserted.title, 'Featured main v2');
+  assert.equal(calls[1][0], 'featuredShelves.update');
+  assert.equal(calls[1][1], 'skill');
+  assert.equal(calls[1][2], 'featured-main');
+  assert.deepEqual(calls[1][3].members, [{ itemKey: 'workflow-assistant', installWithCollection: true }]);
+
+  await service.deleteFeaturedShelf('featured-main');
+  assert.deepEqual(calls[2], ['featuredShelves.delete', 'skill', 'featured-main', undefined]);
+
+  await assert.rejects(
+    () => service.upsertFeaturedShelf({ shelfCode: 'featured-main', kind: 'item', title: 'Bad', members: [] }),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+});
+
+test('visibility policy update reads the current version before dispatch', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const result = await service.updateVisibilityPolicy(true);
+
+  assert.deepEqual(calls.map((call) => call[0]), ['visibilityPolicy.retrieve', 'visibilityPolicy.update']);
+  assert.deepEqual(calls[1][1], { roleRestrictionEnabled: true, expectedVersion: '5' });
+  assert.equal(result.version, '6');
+  assert.equal(result.roleRestrictionEnabled, true);
+});
+
+test('tenant-wide package bulk flip dispatches through the generated namespaces', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const packages = await service.setPackagesStatus('active');
+  assert.deepEqual(packages, { updatedCount: 3, sourceStatus: 'disabled', targetStatus: 'active' });
+  assert.deepEqual(calls[0], ['packages.bulkStatus.update', { status: 'active' }, undefined]);
+});
+
 test('production source consumes only the generated skills SDK entrypoint without local transport', () => {
   const files = listSourceFiles(SOURCE_ROOT);
   assert.equal(files.some((file) => file.endsWith('enterpriseAdminSkillsService.ts')), true);
@@ -406,4 +611,142 @@ test('production source consumes only the generated skills SDK entrypoint withou
   );
   assert.match(serviceSource, /from '@sdkwork\/skills-backend-sdk'/u);
   assert.doesNotMatch(serviceSource, /from '@sdkwork\/skills-backend-sdk\/generated/u);
+});
+
+test('createPackage sends the package command with its initial artifact source', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const result = await service.createPackage({
+    skillKey: 'skill.new-one',
+    code: 'new-one',
+    displayName: 'New one',
+    tags: [' alpha ', 'ALPHA', ''],
+    allowedRoleCodes: ['org_admin'],
+    initialArtifact: {
+      versionLabel: '1.0.0',
+      entrypoint: 'main.skill.md',
+      invocationKind: 'local-workflow',
+      capabilityKeys: ['search.web'],
+      source: { kind: 'git', repositoryUrl: 'https://example.test/skills.git', repositoryPath: 'skills/new-one' },
+    },
+  });
+
+  assert.equal(calls[0][0], 'packages.create');
+  const body = calls[0][1];
+  assert.equal(body.skillKey, 'skill.new-one');
+  assert.deepEqual(body.tags, ['alpha']);
+  assert.deepEqual(body.initialArtifact.source, {
+    kind: 'git',
+    repositoryUrl: 'https://example.test/skills.git',
+    repositoryPath: 'skills/new-one',
+  });
+  assert.equal(result.name, 'New one');
+});
+
+test('createPackage rejects a malformed skill key and checksum before dispatch', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+  const base = {
+    code: 'new-one',
+    displayName: 'New one',
+    initialArtifact: {
+      versionLabel: '1.0.0',
+      entrypoint: 'main.skill.md',
+      invocationKind: 'local-workflow',
+      source: { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' },
+    },
+  };
+  await assert.rejects(
+    () => service.createPackage({ ...base, skillKey: 'new-one' }),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  await assert.rejects(
+    () => service.createPackage({
+      ...base,
+      skillKey: 'skill.new-one',
+      initialArtifact: {
+        ...base.initialArtifact,
+        source: { kind: 'drive_file', driveUri: 'drive://spaces/space-1/nodes/file-1', checksumSha256: 'not-hex' },
+      },
+    }),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  assert.equal(calls.length, 0);
+});
+
+test('updatePackage reads the current version before sending the update command', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const result = await service.updatePackage('package-1', { displayName: 'Renamed', featured: true });
+
+  assert.deepEqual(calls.map((call) => call[0]), ['packages.retrieve', 'packages.update']);
+  assert.deepEqual(calls[1][2], { version: '7', displayName: 'Renamed', featured: true });
+  assert.equal(result.version, '8');
+});
+
+test('createArtifact maps the drive directory source and capability keys', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const result = await service.createArtifact('package-1', {
+    versionLabel: '1.3.0',
+    entrypoint: 'main.skill.md',
+    invocationKind: 'mcp-tool',
+    status: 'published',
+    capabilityKeys: [' search.web ', 'search.web'],
+    source: { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' },
+  });
+
+  assert.equal(calls[0][0], 'packages.artifacts.create');
+  assert.equal(calls[0][1], 'package-1');
+  assert.deepEqual(calls[0][2].source, { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' });
+  assert.deepEqual(calls[0][2].capabilityKeys, ['search.web']);
+  assert.equal(result.versionLabel, '1.3.0');
+});
+
+test('category retrieve is read-only (no enterprise category administration)', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const fetched = await service.retrieveCategory('category-1');
+  assert.equal(fetched.code, 'automation');
+  assert.deepEqual(calls[0], ['categories.retrieve', 'category-1', undefined]);
+  assert.equal(typeof service.createCategory, 'undefined');
+  assert.equal(typeof service.updateCategory, 'undefined');
+  assert.equal(typeof service.deleteCategory, 'undefined');
+  assert.equal(typeof service.moveCategory, 'undefined');
+  assert.equal(typeof service.setCategoriesStatus, 'undefined');
+});
+
+test('capability list, create, and versioned update project console views', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const listed = await service.listCapabilities();
+  assert.deepEqual(listed[0], {
+    id: 'capability-1',
+    capabilityKey: 'search.web',
+    name: 'Web search',
+    description: 'Searches the web.',
+    riskLevel: 'standard',
+    active: true,
+    version: '2',
+    createdAt: '2026-11-01T09:00:00.000Z',
+    updatedAt: '2026-11-20T10:00:00.000Z',
+  });
+
+  await service.createCapability({ capabilityKey: 'search.web', displayName: 'Web search', riskLevel: 'sensitive' });
+  assert.deepEqual(calls[1], ['capabilities.create', { capabilityKey: 'search.web', displayName: 'Web search', riskLevel: 'sensitive' }, undefined]);
+
+  const updated = await service.updateCapability('capability-1', { riskLevel: 'privileged' });
+  assert.equal(updated.version, '3');
+  assert.deepEqual(calls.map((call) => call[0]), ['capabilities.list', 'capabilities.create', 'capabilities.retrieve', 'capabilities.update']);
+  assert.deepEqual(calls[3][2], { version: '2', riskLevel: 'privileged' });
+
+  await assert.rejects(
+    () => service.createCapability({ capabilityKey: 'nodots', displayName: 'Bad' }),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
 });

@@ -556,3 +556,42 @@ node ../sdkwork-specs/tools/sync-agent-tenant-identity-standard.mjs --root . --c
 The first fails when a protected contract declares a current-tenant selector; the second fails
 when this block is out of date.
 <!-- /SDKWORK-TENANT-IDENTITY-STANDARD: v1 -->
+
+<!-- SDKWORK-FRONTEND-ONLY-NO-RUST-BACKEND-STANDARD: v1 -->
+## Frontend-Only Module: No Rust Backend (MODULE_SPEC §4.3)
+
+Authority: `../sdkwork-specs/MODULE_SPEC.md` section 4.3.
+
+This repository is an independent `sdkwork-*-admin` / `sdkwork-*-portal` module: it is
+**frontend-only**. It owns browser/app surfaces and consumes backend-api / app-api
+capabilities owned by domain repositories through generated SDKs. It MUST NOT author
+a Rust backend here:
+
+- No Cargo workspace: no root `Cargo.toml` / `Cargo.lock` and no authored crate
+  manifests anywhere in this repository (generated SDK output under `generated/`
+  trees excepted; never hand-edit it).
+- No `crates/`, `services/`, `backend/`, or `server/` Rust trees, and no route,
+  assembly, service, repository, or database-host crates. Do not implement a
+  backend API, own backend persistence, or scaffold a Rust backend "to unblock"
+  a page: fix the operation in the owning domain repository and regenerate the
+  SDK (`BACKEND_UI_SPEC.md` section 6, `SDK_SPEC.md`).
+- An `-admin` module consumes `/backend/v3/api` through generated backend SDKs
+  (`backend-admin` surface). A `-portal` module consumes app-api (and backend-api
+  only when its surface is classified `backend-admin`) through generated app
+  SDKs. Never replace a missing SDK method with raw HTTP or a local Rust server.
+- Pre-existing Rust surface is debt, not precedent: it stays lawful only through
+  an entry with a written reason in `specs/frontend-only-no-rust-backend.allow.json`,
+  it MUST NOT be expanded, and new modules MUST NOT create such an entry for
+  convenience. Agents MUST refuse a request to add Rust backend work here and
+  redirect it to the owning domain repository.
+
+Verification (from the repository root):
+
+```bash
+node ../sdkwork-specs/tools/check-frontend-only-no-rust-backend.mjs --root .
+node ../sdkwork-specs/tools/sync-agent-frontend-only-no-rust-backend-standard.mjs --root . --check
+```
+
+The first fails when authored Rust backend surface exists outside an allowlisted
+path; the second fails when this block is out of date.
+<!-- /SDKWORK-FRONTEND-ONLY-NO-RUST-BACKEND-STANDARD: v1 -->

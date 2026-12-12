@@ -63,6 +63,7 @@ const TYPESCRIPT_PACKAGES = [
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-settings', '@sdkwork/enterprise-admin-pc-admin-settings', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-models', '@sdkwork/enterprise-admin-pc-admin-models', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-skills', '@sdkwork/enterprise-admin-pc-admin-skills', 'pc-react'],
+  ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-plugins', '@sdkwork/enterprise-admin-pc-admin-plugins', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-connectors', '@sdkwork/enterprise-admin-pc-admin-connectors', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-experts', '@sdkwork/enterprise-admin-pc-admin-experts', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-prompts', '@sdkwork/enterprise-admin-pc-admin-prompts', 'pc-react'],
@@ -831,9 +832,9 @@ function pageSdkMatrixRows() {
 
 test('every console page declares its owning module and data source in the integration matrix', () => {
   const pageIds = consolePageIdsFromNavigation();
-  assert.equal(pageIds.length, 46, 'navigation.ts must declare 46 console pages');
+  assert.equal(pageIds.length, 47, 'navigation.ts must declare 47 console pages');
   const rows = pageSdkMatrixRows();
-  assert.equal(rows.length, 46, `${PAGE_SDK_MATRIX} must document 46 pages`);
+  assert.equal(rows.length, 47, `${PAGE_SDK_MATRIX} must document 47 pages`);
   assert.equal(new Set(rows.map((row) => row.pageId)).size, rows.length, 'matrix page ids must be unique');
   assert.deepEqual([...rows.map((row) => row.pageId)].sort(), [...pageIds].sort(), 'matrix must cover every console page id');
 

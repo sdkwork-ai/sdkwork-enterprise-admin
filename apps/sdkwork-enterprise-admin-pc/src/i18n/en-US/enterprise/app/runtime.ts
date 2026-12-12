@@ -9,6 +9,8 @@ export const appRuntimeEnUs = {
   modelsBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable the enterprise model catalog',
   skillsBackendConfigured: 'Skills backend SDK is configured with the shared dual-token session',
   skillsBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable enterprise skills',
+  pluginsBackendConfigured: 'Plugins backend SDK is configured with the shared dual-token session',
+  pluginsBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable enterprise plugins',
   mcpBackendConfigured: 'MCP backend SDK is configured with the shared dual-token session',
   mcpBackendUnconfigured: 'Set VITE_SDKWORK_BACKEND_API_BASE_URL to enable MCP connectors',
   promptsBackendConfigured: 'Prompts backend SDK is configured with the shared dual-token session',

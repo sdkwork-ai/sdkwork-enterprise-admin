@@ -151,7 +151,7 @@ test('navigation visibility drops hidden entries and empty groups only', () => {
   assert.deepEqual(flat.find(([id]) => id === 'accounts'), ['accounts', 'locked']);
   // Default policy keeps the full discoverable menu (locked) for empty scopes.
   const everything = resolveConsoleNavigationVisibility(consoleNavigation, projection());
-  assert.equal(everything.flatMap((entry) => entry.entries).length, 46);
+  assert.equal(everything.flatMap((entry) => entry.entries).length, 47);
   assert.equal(everything.every((entry) => entry.entries.every((child) => child.access === 'locked')), true);
   // Fully hidden default yields no navigation at all.
   assert.deepEqual(

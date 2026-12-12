@@ -105,7 +105,7 @@
   },
   "integration": {
     "authority": "The sdkwork-skills backend API and generated @sdkwork/skills-backend-sdk remain authoritative.",
-    "dependencyPolicy": "Inject the generated skills backend SDK at the composition boundary; this package owns console projection of skill packages, categories, and artifacts plus the skills administration page.",
+    "dependencyPolicy": "Inject the generated skills backend SDK at the composition boundary; this package owns console projection of skill packages, read-only platform categories, and artifacts plus the skills administration page. Category taxonomy is platform-owned: the console lists/retrieves categories for filtering and assignment only and exposes no category administration.",
     "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Package lists retain server-side pagination and search; status changes use the versioned update command."
   },
   "verification": {

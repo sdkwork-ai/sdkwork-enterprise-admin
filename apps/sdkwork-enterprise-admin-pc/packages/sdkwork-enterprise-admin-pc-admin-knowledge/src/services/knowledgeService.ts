@@ -1,16 +1,20 @@
 import type {
   KnowledgeSpace,
-  KnowledgeSource,
+  KnowledgeSpaceScope,
   SdkworkKnowledgebaseBackendClient,
 } from '@sdkwork/knowledgebase-backend-sdk';
 
+export type { KnowledgeSpaceScope };
+
 /**
  * Read-only enterprise knowledge-space governance over the Knowledgebase
- * backend-admin surface (`knowledge.spaces.*`, `knowledge.sources.list`).
- * Tenant scope is resolved by the owning server from the verified credential
- * (Postgres RLS); the console never supplies tenant or organization identity.
- * No mutation is exposed in this slice: space/source lifecycle writes remain
- * owning-module operations behind `knowledge.platform.manage`.
+ * backend-admin surface (`knowledge.spaces.list`). Spaces are classified by
+ * the owning server's `scope` (personal/team/public/enterprise) and the list
+ * filter is applied server-side; tenant and organization scope are resolved
+ * by the owning server from the verified credential (Postgres RLS), and the
+ * console never supplies tenant or organization identity. No mutation is
+ * exposed in this slice: space lifecycle writes remain owning-module
+ * operations behind `knowledge.platform.manage`.
  */
 
 export type KnowledgeServiceErrorCode =
@@ -37,26 +41,17 @@ export interface KnowledgeSpaceSummary {
   readonly description: string | null;
   readonly status: KnowledgeSpace['status'];
   readonly okfBundleInitialized: boolean;
-}
-
-export interface KnowledgeSourceSummary {
-  readonly id: string;
-  readonly spaceId: string;
-  readonly sourceType: KnowledgeSource['sourceType'];
-  readonly provider: string | null;
-}
-
-export interface KnowledgeSpaceMemberSummary {
-  readonly subjectType: string;
-  readonly subjectId: string;
-  readonly role: string;
-  readonly inherited: boolean;
+  readonly scope: KnowledgeSpaceScope;
 }
 
 export interface KnowledgeCursorQuery {
   readonly cursor?: string;
   readonly pageSize?: number;
   readonly signal?: AbortSignal;
+}
+
+export interface KnowledgeSpaceListQuery extends KnowledgeCursorQuery {
+  readonly scope?: KnowledgeSpaceScope;
 }
 
 export interface KnowledgeCursorPage<T> {
@@ -66,16 +61,11 @@ export interface KnowledgeCursorPage<T> {
 }
 
 export interface EnterpriseAdminKnowledgeApis {
-  readonly spaces: Pick<SdkworkKnowledgebaseBackendClient['knowledge']['spaces'], 'list'> & {
-    readonly members: Pick<SdkworkKnowledgebaseBackendClient['knowledge']['spaces']['members'], 'list'>;
-  };
-  readonly sources: Pick<SdkworkKnowledgebaseBackendClient['knowledge']['sources'], 'list'>;
+  readonly spaces: Pick<SdkworkKnowledgebaseBackendClient['knowledge']['spaces'], 'list'>;
 }
 
 export interface EnterpriseAdminKnowledgeService {
-  listSpaces(query: KnowledgeCursorQuery): Promise<KnowledgeCursorPage<KnowledgeSpaceSummary>>;
-  listSpaceMembers(spaceId: string, query: KnowledgeCursorQuery): Promise<KnowledgeCursorPage<KnowledgeSpaceMemberSummary>>;
-  listSources(query: KnowledgeCursorQuery): Promise<KnowledgeCursorPage<KnowledgeSourceSummary>>;
+  listSpaces(query: KnowledgeSpaceListQuery): Promise<KnowledgeCursorPage<KnowledgeSpaceSummary>>;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -93,13 +83,6 @@ function requiredText(value: unknown, field: string): string {
 
 function nullableText(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
-}
-
-function commandText(value: string, field: string): string {
-  if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new EnterpriseAdminKnowledgeServiceError('VALIDATION_FAILED', `${field} is required`);
-  }
-  return value.trim();
 }
 
 function pageSizeValue(value: number | undefined): number {
@@ -163,41 +146,23 @@ function parseSpace(value: unknown): KnowledgeSpaceSummary {
     description: nullableText(value.description),
     status,
     okfBundleInitialized: value.okfBundleInitialized,
+    scope: parseScope(value.scope),
   };
 }
 
-function parseSource(value: unknown): KnowledgeSourceSummary {
-  if (!isRecord(value)) throw invalidResponse('source');
-  const sourceType = value.sourceType;
-  if (
-    sourceType !== 'upload' && sourceType !== 'drive_object' && sourceType !== 'drive_folder'
-    && sourceType !== 'url' && sourceType !== 'connector' && sourceType !== 'api'
-  ) {
-    throw invalidResponse('sourceType');
-  }
-  return {
-    id: requiredText(value.id, 'id'),
-    spaceId: requiredText(value.spaceId, 'spaceId'),
-    sourceType,
-    provider: nullableText(value.provider),
-  };
+function parseScope(value: unknown): KnowledgeSpaceScope {
+  // Payloads from a pre-scope server carry no scope; those spaces predate
+  // classification and are personal by the server's own backfill rule.
+  if (value === undefined) return 'personal';
+  if (value === 'personal' || value === 'team' || value === 'public' || value === 'enterprise') return value;
+  throw invalidResponse('scope');
 }
 
-function parseMember(value: unknown): KnowledgeSpaceMemberSummary {
-  if (!isRecord(value)) throw invalidResponse('member');
-  if (typeof value.inherited !== 'boolean') throw invalidResponse('inherited');
-  return {
-    subjectType: requiredText(value.subjectType, 'subjectType'),
-    subjectId: requiredText(value.subjectId, 'subjectId'),
-    role: requiredText(value.role, 'role'),
-    inherited: value.inherited,
-  };
-}
-
-function cursorParams(query: KnowledgeCursorQuery): { readonly cursor?: string; readonly pageSize: number } {
+function cursorParams(query: KnowledgeSpaceListQuery): { readonly cursor?: string; readonly pageSize: number; readonly scope?: KnowledgeSpaceScope } {
   return {
     ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
     pageSize: pageSizeValue(query.pageSize),
+    ...(query.scope === undefined ? {} : { scope: query.scope }),
   };
 }
 
@@ -212,15 +177,6 @@ export function createEnterpriseAdminKnowledgeService(
     async listSpaces(query) {
       const page = await run(() => apis.spaces.list(cursorParams(query), requestOptions(query.signal)));
       return { items: requireItems(page).map(parseSpace), ...parseCursorPage(page) };
-    },
-    async listSpaceMembers(spaceId, query) {
-      const requiredSpaceId = commandText(spaceId, 'spaceId');
-      const page = await run(() => apis.spaces.members.list(requiredSpaceId, cursorParams(query), requestOptions(query.signal)));
-      return { items: requireItems(page).map(parseMember), ...parseCursorPage(page) };
-    },
-    async listSources(query) {
-      const page = await run(() => apis.sources.list(cursorParams(query), requestOptions(query.signal)));
-      return { items: requireItems(page).map(parseSource), ...parseCursorPage(page) };
     },
   };
 }

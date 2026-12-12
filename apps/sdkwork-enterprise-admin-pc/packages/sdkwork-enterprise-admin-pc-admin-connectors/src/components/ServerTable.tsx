@@ -12,6 +12,7 @@ export interface ServerTableProps {
   readonly messages: ConnectorsMessages;
   readonly onRetry: () => void;
   readonly onPage: (page: number) => void;
+  readonly onPageSize?: (size: number) => void;
   readonly onDetails: (server: McpServer) => void;
   readonly onConnectors: (server: McpServer) => void;
   readonly onEdit: (server: McpServer) => void;
@@ -27,6 +28,7 @@ export function ServerTable({
   messages,
   onRetry,
   onPage,
+  onPageSize,
   onDetails,
   onConnectors,
   onEdit,
@@ -100,6 +102,7 @@ export function ServerTable({
           messages={messages}
           loading={loading}
           onPage={onPage}
+          {...(onPageSize !== undefined ? { onPageSize } : {})}
         />
       ) : null}
     </>

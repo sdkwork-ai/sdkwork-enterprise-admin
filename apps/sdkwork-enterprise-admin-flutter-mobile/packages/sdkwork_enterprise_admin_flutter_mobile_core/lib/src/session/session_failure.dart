@@ -11,6 +11,11 @@ sealed class SessionFailure implements Exception {
   static const SessionFailure contextSelectionRequired =
       ContextSelectionFailure();
 
+  /// The account belongs to no active organization (backend membership-required
+  /// rejection), or personal login is disabled for this application.
+  static const SessionFailure organizationRequired =
+      OrganizationRequiredFailure();
+
   /// The current session is absent or no longer valid.
   static const SessionFailure unauthenticated = UnauthenticatedFailure();
 
@@ -91,6 +96,11 @@ final class ContextSelectionFailure extends SessionFailure {
 
   @override
   String toString() => 'ContextSelectionFailure(no session installed)';
+}
+
+/// The account has no active organization membership for this application.
+final class OrganizationRequiredFailure extends SessionFailure {
+  const OrganizationRequiredFailure();
 }
 
 /// No valid interactive session exists.

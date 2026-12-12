@@ -35,7 +35,7 @@ TIMEOUT | SERVER_FAILED`. Contract-shape problems raise `EnterpriseAdminModelsVa
 - model detail drawer, create dialog, edit dialog, and delete confirmation.
 
 Dialog and drawer behavior uses the global enterprise-console CSS classes only
-(`ea-page-stack`, `ea-page-intro`, `ea-button`, `ea-panel`, `ea-table`, `ea-drawer`, `ea-message`,
+(`ea-page-stack`, `ea-sr-only`, `ea-button`, `ea-panel`, `ea-table`, `ea-drawer`, `ea-message`,
 `ea-status-badge`, `ea-pagination`, `ea-form-field`, …). The package owns no stylesheet and does not
 import the shell package, so it stays free of circular dependencies.
 

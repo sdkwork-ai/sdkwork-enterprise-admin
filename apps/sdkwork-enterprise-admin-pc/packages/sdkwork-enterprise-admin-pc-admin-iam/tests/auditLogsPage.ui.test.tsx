@@ -80,14 +80,14 @@ describe('audit logs workspace', () => {
     renderPage(service);
     expect(await screen.findByText(userUpdateRecord.title)).toBeTruthy();
     expect(screen.getByText(roleUpdateRecord.title)).toBeTruthy();
-    expect(service.listAuditEvents).toHaveBeenCalledWith({ page: 1, pageSize: 8 });
+    expect(service.listAuditEvents).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
 
     fireEvent.change(screen.getByRole('textbox', { name: en.searchPlaceholder }), { target: { value: 'iam.role.update' } });
-    await waitFor(() => expect(service.listAuditEvents).toHaveBeenCalledWith({ page: 1, pageSize: 8, keyword: 'iam.role.update' }));
+    await waitFor(() => expect(service.listAuditEvents).toHaveBeenCalledWith({ page: 1, pageSize: 20, keyword: 'iam.role.update' }));
 
     fireEvent.click(buttonNamed(en.nextPage));
-    await waitFor(() => expect(service.listAuditEvents).toHaveBeenCalledWith({ page: 2, pageSize: 8, keyword: 'iam.role.update' }));
-    expect(screen.getByText('2 / 4')).toBeTruthy();
+    await waitFor(() => expect(service.listAuditEvents).toHaveBeenCalledWith({ page: 2, pageSize: 20, keyword: 'iam.role.update' }));
+    expect(screen.getByText('2 / 2')).toBeTruthy();
   });
 
   it('shows the honest empty state and the loading state without inventing rows', async () => {

@@ -19,8 +19,14 @@
 .ea-agents-dialog-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 22px 24px 18px; border-bottom: 1px solid var(--ea-line); }
 .ea-agents-dialog-header h2 { margin: 0; font-size: 19px; letter-spacing: -0.025em; }
 .ea-agents-dialog-header p { margin: 7px 0 0; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
-.ea-agents-create-dialog form { display: flex; min-height: 0; flex-direction: column; }
-.ea-agents-dialog-body { flex: 1; padding: 22px 24px; overflow-y: auto; }
+.ea-agents-create-dialog form { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+/* The shared confirm footer bleeds by negative margins that assume the
+   padded confirm box; the create/picker dialogs are padding: 0 flex
+   columns, so their footers must stay inside instead of being clipped
+   by the dialog's overflow: hidden. */
+.ea-confirm-dialog.ea-agents-create-dialog .ea-drawer-footer,
+.ea-confirm-dialog.ea-agents-picker-dialog .ea-drawer-footer { flex: 0 0 auto; margin: 0; }
+.ea-agents-dialog-body { flex: 1; min-height: 0; padding: 22px 24px; overflow-y: auto; overscroll-behavior: contain; }
 .ea-agents-dialog-body .ea-message { margin-bottom: 18px; }
 .ea-agents-avatar-field { display: flex; align-items: center; gap: 18px; margin-bottom: 22px; }
 .ea-agents-avatar-field > div:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -146,7 +152,7 @@
 .ea-agents-steps li { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 7px; border: 1px solid var(--ea-line); border-radius: 999px; color: var(--ea-text-secondary); font-size: 11px; font-weight: 600; }
 .ea-agents-steps li span { display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: var(--ea-surface-soft); color: var(--ea-text-secondary); font-size: 10px; }
 .ea-agents-steps li.is-current { border-color: var(--ea-accent); color: var(--ea-accent-strong); }
-.ea-agents-steps li.is-current span { background: var(--ea-accent); color: #fff; }
+.ea-agents-steps li.is-current span { background: var(--ea-accent-solid); color: var(--ea-accent-contrast); }
 .ea-agents-steps li.is-done { color: var(--ea-text); }
 .ea-agents-package-title { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
 .ea-agents-package-intro { margin: 0 0 12px; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }

@@ -9,7 +9,6 @@ import { consoleErrorKey } from '../services/consoleErrors.js';
 
 interface SettingsPageProps {
   readonly title: string;
-  readonly description: string;
   readonly sections: readonly ConsoleSettingsSection[];
   readonly port: ConsolePort;
 }
@@ -20,7 +19,7 @@ function settingsMessages(locale: ConsoleLocale): Readonly<Record<ShellCommonUiM
   return locale === 'zh-CN' ? shellCommonUiZhCn : shellCommonUiEnUs;
 }
 
-export function SettingsPage({ title, description, sections, port }: SettingsPageProps) {
+export function SettingsPage({ title, sections, port }: SettingsPageProps) {
   const { locale } = useConsoleLocale();
   const messages = settingsMessages(locale);
   const sectionsRef = useRef(sections);
@@ -73,10 +72,7 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
 
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div><p className="ea-eyebrow">{messages.settingsEyebrow}</p><h2>{title}</h2><p>{description}</p></div>
-        <div className="ea-page-actions"><button className="ea-button" type="button" disabled={!dirty || saving} onClick={() => setValues(original)}>{messages.settingsRevert}</button><button className="ea-button is-primary" type="button" disabled={!dirty || saving} onClick={() => void save()}>{saving ? messages.settingsSaving : messages.settingsSave}</button></div>
-      </section>
+      <h2 className="ea-sr-only">{title}</h2>
       {error ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{messages[error.fallback]}</p>{loadFailed ? <button className="ea-text-button" type="button" onClick={() => void load()}>{messages.retry}</button> : null}</div> : null}
       {saved ? <div className="ea-message is-success" role="status"><strong>{messages.operationSuccess}</strong><p>{messages.settingsSaved}</p></div> : null}
       {loading ? <div className="ea-loading"><span className="ea-spinner" /><div><strong>{messages.settingsLoading}</strong><p>{messages.settingsLoadingHint}</p></div></div> : (
@@ -84,6 +80,7 @@ export function SettingsPage({ title, description, sections, port }: SettingsPag
           <nav className="ea-section-nav" aria-label={messages.settingsSections}>
             {sections.map((section) => <button key={section.id} type="button" onClick={() => document.getElementById(section.id)?.scrollIntoView({ behavior: 'smooth' })}>{section.title}</button>)}
             <div className="ea-section-nav-note"><ConsoleIcon id="security" /><p>{messages.settingsAuditNote}</p></div>
+            <div className="ea-page-actions ea-settings-nav-actions"><button className="ea-button" type="button" disabled={!dirty || saving} onClick={() => setValues(original)}>{messages.settingsRevert}</button><button className="ea-button is-primary" type="button" disabled={!dirty || saving} onClick={() => void save()}>{saving ? messages.settingsSaving : messages.settingsSave}</button></div>
           </nav>
           <div className="ea-settings-sections">
             {sections.map((section) => (

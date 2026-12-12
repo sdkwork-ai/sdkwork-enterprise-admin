@@ -29,6 +29,7 @@ type ErrorState = { readonly fallback: ShellCommonUiMessageKey } | null;
 type NoticeState = { readonly type: 'deleted' | 'exported'; readonly count: number } | { readonly type: 'created' | 'saved' } | null;
 
 const recordStatuses: readonly ConsoleRecordStatus[] = ['unknown', 'active', 'inactive', 'pending', 'error', 'expired'];
+const PAGE_SIZES = [10, 20, 50, 100] as const;
 
 function commonUiMessages(locale: ConsoleLocale): CommonUiMessages {
   return locale === 'zh-CN' ? shellCommonUiZhCn : shellCommonUiEnUs;
@@ -53,7 +54,7 @@ export function CollectionPage({ definition: sourceDefinition, port }: Collectio
   const definition = localizeConsoleCollection(sourceDefinition.id, locale);
   const capabilities = port.describeCollection?.(definition.id);
   if (capabilities === undefined || capabilities.source !== 'backend') {
-    return <UnavailablePage title={definition.title} description={definition.description} />;
+    return <UnavailablePage title={definition.title} />;
   }
   return <ConnectedCollectionPage definition={sourceDefinition} port={port} capabilities={capabilities} />;
 }
@@ -67,6 +68,8 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
   const [status, setStatus] = useState<ConsoleRecordStatus | 'all'>('all');
   const [category, setCategory] = useState('all');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [jump, setJump] = useState('');
   const [result, setResult] = useState<ConsoleListResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -97,7 +100,7 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
         status: capabilities.canFilterStatus ? status : 'all',
         category: capabilities.canFilterCategory ? category : 'all',
         page,
-        pageSize: 8,
+        pageSize,
       });
       setResult(next);
       setDrawer((current) => {
@@ -114,12 +117,15 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
     } finally {
       setLoading(false);
     }
-  }, [capabilities, category, debouncedKeyword, definition.id, page, port, status]);
+  }, [capabilities, category, debouncedKeyword, definition.id, page, pageSize, port, status]);
 
   useEffect(() => { void load(); }, [load]);
 
   const categories = useMemo(() => ['all', ...definition.categories], [definition.categories]);
-  const pageCount = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? 8)));
+  const pageCount = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
+  const pageNumbers = [...new Set([1, page - 1, page, page + 1, pageCount])]
+    .filter((value) => value >= 1 && value <= pageCount)
+    .sort((left, right) => left - right);
   const allSelected = result !== null && result.items.length > 0 && result.items.every((entry) => selected.has(entry.id));
   const tableColumnCount = definition.columns.length + (capabilities.canRemove ? 2 : 1);
   const filtered = (capabilities.canSearch && keyword.length > 0) || (capabilities.canFilterStatus && status !== 'all') || (capabilities.canFilterCategory && category !== 'all');
@@ -224,13 +230,7 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
 
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div><div className="ea-page-intro-meta"><p className="ea-eyebrow">{messages.enterpriseManagement}</p><span className="ea-source-badge">{messages.sourceBackend}</span></div><h2>{definition.title}</h2><p>{definition.description}</p></div>
-        <div className="ea-page-actions">
-          <button className="ea-button" type="button" onClick={exportCsv} disabled={result === null || result.items.length === 0}><ExportIcon />{messages.export}</button>
-          {capabilities.canCreate ? <button className="ea-button is-primary" type="button" onClick={() => setDrawer({ type: 'create' })}><PlusIcon />{definition.createLabel}</button> : null}
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{definition.title}</h2>
 
       <section className="ea-panel ea-table-panel" aria-label={definition.title}>
         <div className="ea-table-toolbar">
@@ -244,6 +244,8 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
           {filtered ? <button className="ea-text-button" type="button" onClick={() => { setKeyword(''); setStatus('all'); setCategory('all'); setPage(1); }}>{messages.resetFilters}</button> : null}
           <span className="ea-toolbar-spacer" />
           <span className="ea-result-count">{formatMessage(messages, 'resultCount', { count: formatNumber(result?.total ?? 0) })}</span>
+          <button className="ea-button" type="button" onClick={exportCsv} disabled={result === null || result.items.length === 0}><ExportIcon />{messages.export}</button>
+          {capabilities.canCreate ? <button className="ea-button is-primary" type="button" onClick={() => setDrawer({ type: 'create' })}><PlusIcon />{definition.createLabel}</button> : null}
         </div>
 
         {capabilities.canRemove && selected.size > 0 ? <div className="ea-selection-bar"><strong>{formatMessage(messages, 'selectedCount', { count: formatNumber(selected.size) })}</strong><button type="button" onClick={() => setSelected(new Set())}>{messages.clearSelection}</button><button className="is-danger" type="button" onClick={() => setConfirmDelete(true)}>{messages.deleteSelected}</button></div> : null}
@@ -266,7 +268,13 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
         </div>
         <div className="ea-pagination">
           <span>{formatMessage(messages, 'pagination', { page: formatNumber(result?.page ?? page), pageCount: formatNumber(pageCount) })}</span>
-          <div><button className="ea-button" type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>{messages.previousPage}</button><button className="ea-button" type="button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => value + 1)}>{messages.nextPage}</button></div>
+          <div className="ea-pagination-controls">
+            <label className="ea-page-size-field"><select aria-label={messages.perPage} value={pageSize} disabled={loading} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{formatNumber(size)} {messages.perPage}</option>)}</select></label>
+            <button className="ea-button" type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>{messages.previousPage}</button>
+            <div className="ea-pagination-pages">{pageNumbers.map((value, index) => <span key={value} className="ea-pagination-page-wrap">{index > 0 && value - (pageNumbers[index - 1] ?? value) > 1 ? <i className="ea-pagination-ellipsis">…</i> : null}<button className={`ea-page-number${value === page ? ' is-active' : ''}`} type="button" aria-current={value === page ? 'page' : undefined} disabled={loading} onClick={() => setPage(value)}>{formatNumber(value)}</button></span>)}</div>
+            <button className="ea-button" type="button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => value + 1)}>{messages.nextPage}</button>
+            <form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(jump); if (Number.isSafeInteger(target) && target >= 1 && target <= pageCount) setPage(target); setJump(''); }}><input aria-label={messages.jumpToPage} inputMode="numeric" value={jump} disabled={loading} onChange={(event) => setJump(event.target.value)} /><button className="ea-button" type="submit" disabled={loading || jump.length === 0}>{messages.goToPage}</button></form>
+          </div>
         </div>
       </section>
       {drawer !== null ? <RecordDrawer mode={drawer} definition={definition} saving={saving} onClose={() => setDrawer(null)} onSave={(values) => void save(values)} /> : null}

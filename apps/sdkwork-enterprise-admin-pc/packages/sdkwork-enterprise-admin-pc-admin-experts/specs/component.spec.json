@@ -106,7 +106,7 @@
   "integration": {
     "authority": "The sdkwork-agents backend API and generated @sdkwork/agents-backend-sdk remain authoritative.",
     "dependencyPolicy": "Inject the generated agents backend SDK at the composition boundary; this package owns console projection of the read-only expert catalog, divisions, teams, and personas plus the experts administration page.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. The expert list keeps server-side pagination, keyword search, and division filtering, and the page exposes no mutation because the catalog is seeded read-only by the owning module."
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. The expert list keeps server-side pagination, keyword search, and division filtering. The seeded catalog stays read-only; tenant experts are created as ordinary managed agents through the shared creation flow (agents.create/update + status activation, expert-catalog manifest identity stamped by the service) with Drive avatar/package uploads through the injected DriveUploadPort."
   },
   "verification": {
     "commands": [

@@ -17,6 +17,7 @@ import type {
   SdkworkBackendClient,
   UpdateAgentCompositionSlotRequest,
   UpdateAgentRequest,
+  UpdateAgentVisibilityPolicyRequest,
 } from '@sdkwork/agents-backend-sdk';
 import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
 
@@ -28,9 +29,14 @@ export interface EnterpriseAgentCategory {
   readonly id: string;
   readonly code: string;
   readonly name: string;
+  readonly description: string;
   readonly parentId: string | null;
   readonly sortOrder: number;
+  readonly tags: readonly string[];
+  readonly status: EnterpriseAgentStatus;
   readonly active: boolean;
+  /** Optimistic-concurrency version the owning module requires on upsert. */
+  readonly version: string;
 }
 
 export interface EnterpriseAgentAdvancedConfig {
@@ -155,6 +161,14 @@ export interface EnterpriseAgentBulkStatusResult {
   readonly failed: number;
 }
 
+/** Console projection of the agent catalog role-visibility policy (`agents.visibilityPolicy`). */
+export interface EnterpriseAgentVisibilityPolicy {
+  readonly roleRestrictionEnabled: boolean;
+  readonly version: string;
+  readonly updatedAt: string;
+  readonly updatedBy: string;
+}
+
 export interface EnterpriseAgentUpdateCommand {
   readonly config: EnterpriseAgentConfig;
   readonly expectedVersion: string;
@@ -227,6 +241,7 @@ export interface EnterpriseAdminAgentsApis {
   readonly agents: Pick<SdkworkBackendClient['ai']['agents'], 'list' | 'create' | 'retrieve' | 'update' | 'restore'> & {
     readonly status: Pick<SdkworkBackendClient['ai']['agents']['status'], 'create'>;
     readonly bulkStatus: Pick<SdkworkBackendClient['ai']['agents']['bulkStatus'], 'update'>;
+    readonly visibilityPolicy: Pick<SdkworkBackendClient['ai']['agents']['visibilityPolicy'], 'retrieve' | 'update'>;
     readonly sessions: Pick<SdkworkBackendClient['ai']['agents']['sessions'], 'create'>;
     readonly turns: Pick<SdkworkBackendClient['ai']['agents']['turns'], 'stream'>;
   };
@@ -251,6 +266,13 @@ export interface EnterpriseAdminAgentsService {
   setStatus(agentId: string, status: 'active' | 'disabled', expectedVersion: string): Promise<EnterpriseAgent>;
   /** Flips every agent in scope (all tenant agents, or one category) in one backend command. */
   bulkSetStatus(command: EnterpriseAgentBulkStatusCommand): Promise<EnterpriseAgentBulkStatusResult>;
+  retrieveVisibilityPolicy(signal?: AbortSignal): Promise<EnterpriseAgentVisibilityPolicy>;
+  updateVisibilityPolicy(roleRestrictionEnabled: boolean): Promise<EnterpriseAgentVisibilityPolicy>;
+  /**
+   * Platform-owned agent categories, read-only: enterprise administrators
+   * select an existing (leaf) category for their own agents but never
+   * administer the taxonomy itself (no upsert/delete/move/bulk surface here).
+   */
   listCategories(signal?: AbortSignal): Promise<readonly EnterpriseAgentCategory[]>;
   /** Lists the global admin media-tool directory with the current tenant configuration applied. */
   listMediaTools(signal?: AbortSignal): Promise<readonly EnterpriseAdminMediaTool[]>;
@@ -520,16 +542,45 @@ export function parseEnterpriseAgent(value: unknown): EnterpriseAgent {
   };
 }
 
-function parseCategory(value: unknown): EnterpriseAgentCategory {
+export function parseAgentVisibilityPolicy(value: unknown): EnterpriseAgentVisibilityPolicy {
+  if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('The agent visibility policy response is not a valid object.');
+  if (typeof value.roleRestrictionEnabled !== 'boolean') {
+    throw new EnterpriseAdminAgentsValidationError('The agent visibility policy role restriction flag is missing.');
+  }
+  return {
+    roleRestrictionEnabled: value.roleRestrictionEnabled,
+    version: requiredText(value.version, 'version'),
+    updatedAt: requiredText(value.updatedAt, 'updatedAt'),
+    updatedBy: requiredText(value.updatedBy, 'updatedBy'),
+  };
+}
+
+function categoryStatusValue(value: unknown): EnterpriseAgentStatus {
+  if (value === 'draft' || value === 'active' || value === 'disabled' || value === 'archived' || value === 'deleted') {
+    return value;
+  }
+  throw new EnterpriseAdminAgentsValidationError('The agent category lifecycle status is not supported.');
+}
+
+export function parseAgentCategory(value: unknown): EnterpriseAgentCategory {
   if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('The agent category response is not a valid object.');
+  const status = categoryStatusValue(value.lifecycleStatus);
   return {
     id: requiredText(value.id, 'id'),
     code: requiredText(value.categoryCode, 'categoryCode'),
     name: requiredText(value.name, 'name'),
+    description: optionalText(value.description),
     parentId: typeof value.parentId === 'string' ? value.parentId : null,
     sortOrder: optionalNumber(value.sortOrder, 0),
-    active: value.lifecycleStatus === 'active',
+    tags: stringList(value.tags),
+    status,
+    active: status === 'active',
+    version: requiredText(value.version, 'version'),
   };
+}
+
+function parseCategory(value: unknown): EnterpriseAgentCategory {
+  return parseAgentCategory(value);
 }
 
 function parseMediaTool(value: unknown): EnterpriseAdminMediaTool {
@@ -1161,6 +1212,24 @@ export function createEnterpriseAdminAgentsService(
           throw new EnterpriseAdminAgentsValidationError('The bulk agent status response is invalid.');
         }
         return { total, succeeded, failed };
+      });
+    },
+
+    async retrieveVisibilityPolicy(signal) {
+      return requestAgents(async () => parseAgentVisibilityPolicy(await apis.agents.visibilityPolicy.retrieve(signal ? { signal } : undefined)));
+    },
+
+    async updateVisibilityPolicy(roleRestrictionEnabled) {
+      return requestAgents(async () => {
+        if (typeof roleRestrictionEnabled !== 'boolean') {
+          throw new EnterpriseAdminAgentsValidationError('The role restriction flag must be a boolean.');
+        }
+        const current = parseAgentVisibilityPolicy(await apis.agents.visibilityPolicy.retrieve());
+        const body: UpdateAgentVisibilityPolicyRequest = {
+          roleRestrictionEnabled,
+          expectedVersion: current.version,
+        };
+        return parseAgentVisibilityPolicy(await apis.agents.visibilityPolicy.update(body));
       });
     },
 

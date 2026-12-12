@@ -12,7 +12,8 @@ export const shellNavigationEnUs = {
     'ai-resources': { label: 'AI resources', items: {
       models: ['Model management', 'Connect, test and distribute enterprise models', 'model provider API'],
       playbooks: ['Automations', 'Scheduled agent tasks and run history', 'automation schedule task workflow'],
-      skills: ['Skill management', 'Upload, categorize and distribute enterprise skills', 'skill category'],
+      skills: ['Skill management', 'Upload and distribute enterprise skills', 'skill'],
+      plugins: ['Plugin management', 'Create and distribute enterprise plugins', 'plugin'],
       suites: ['Suite management', 'Combine and distribute capability suites', 'suite plugin'],
       experts: ['Expert management', 'Manage enterprise experts and the built-in marketplace', 'expert team'],
       instructions: ['Custom instructions', 'Configure reusable team prompt instructions', 'instruction prompt'],

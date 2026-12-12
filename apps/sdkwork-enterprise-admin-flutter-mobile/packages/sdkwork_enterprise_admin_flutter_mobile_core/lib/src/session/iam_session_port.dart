@@ -38,6 +38,10 @@ SessionFailure classifySessionFailure(
     return SessionFailure.invalidResponse;
   }
   final String message = error.toString();
+  if (message.contains('iam_enterprise_membership_required') ||
+      message.contains('iam_personal_login_disabled')) {
+    return SessionFailure.organizationRequired;
+  }
   if (message.contains('401') || message.contains('403')) {
     return message.contains('403') ? SessionFailure.forbidden : unauthorized;
   }

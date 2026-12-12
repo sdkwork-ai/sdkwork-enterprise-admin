@@ -9,6 +9,7 @@ export type ConsolePageId =
   | 'models'
   | 'playbooks'
   | 'skills'
+  | 'plugins'
   | 'suites'
   | 'experts'
   | 'instructions'
@@ -148,7 +149,8 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
     children: [
       item('models', 'Model management', 'Connect, test and distribute enterprise models', 'model', 'provider', 'API'),
       item('playbooks', 'Automations', 'Scheduled agent tasks and run history', 'automation', 'schedule', 'task', 'workflow'),
-      item('skills', 'Skill management', 'Upload, categorize and distribute enterprise skills', 'skill', 'category'),
+      item('skills', 'Skill management', 'Upload and distribute enterprise skills', 'skill'),
+      item('plugins', 'Plugin management', 'Create and distribute enterprise plugins', 'plugin'),
       item('suites', 'Suite management', 'Combine and distribute capability suites', 'suite', 'plugin'),
       item('experts', 'Expert management', 'Manage enterprise experts and the built-in marketplace', 'expert', 'team'),
       item('instructions', 'Custom instructions', 'Configure reusable team prompt instructions', 'instruction', 'prompt'),

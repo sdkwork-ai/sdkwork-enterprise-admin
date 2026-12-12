@@ -16,9 +16,7 @@ export function AdminUsagePage({ service, locale }: AdminUsagePageProps) {
       service={service}
       locale={locale}
       dimension="user"
-      eyebrow={messages.eyebrow}
       title={messages.memberUsageTitle}
-      description={messages.memberUsageDescription}
       fields={['agent', 'model']}
     />
   );

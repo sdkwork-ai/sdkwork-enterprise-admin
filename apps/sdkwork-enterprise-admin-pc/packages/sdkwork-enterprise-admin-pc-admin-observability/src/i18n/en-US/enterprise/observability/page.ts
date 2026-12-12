@@ -110,5 +110,7 @@ export const observabilityEnUs = {
   pageSummary: 'Page {page} of {totalPages}',
   previousPage: 'Previous page',
   nextPage: 'Next page',
-  fixedPageSize: '10 per page',
+  perPage: '/ page',
+  jumpToPage: 'Jump to page',
+  goToPage: 'Go',
 } as const satisfies ObservabilityMessages;

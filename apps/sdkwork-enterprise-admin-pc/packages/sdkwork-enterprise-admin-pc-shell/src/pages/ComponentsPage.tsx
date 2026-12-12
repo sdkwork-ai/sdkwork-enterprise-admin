@@ -17,11 +17,7 @@ export function ComponentsPage({ runtime }: { readonly runtime: EnterpriseAdminR
   const messages = locale === 'zh-CN' ? componentsRegistryZhCn : componentsRegistryEnUs;
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro">
-        <p className="ea-eyebrow">{messages.eyebrow}</p>
-        <h2>{messages.title}</h2>
-        <p>{messages.description}</p>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       <section className="ea-component-grid" aria-label={messages.ariaLabel}>
         {runtime.components.map((component) => (

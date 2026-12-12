@@ -119,6 +119,40 @@ describe('organization member removal', () => {
     expect(listMembers).toHaveBeenCalledTimes(2);
   });
 
+  it('creates a root department from the organization tree header, even with no departments yet', async () => {
+    setConsoleLocale('en-US');
+    renderPage(createPort({
+      listDepartments: vi.fn().mockResolvedValue([]),
+      listMembers: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 }),
+    }));
+
+    const button = await screen.findByRole('button', { name: 'New root department' });
+    expect(screen.getAllByRole('button', { name: 'New root department' })).toHaveLength(1);
+    expect(button).toHaveProperty('disabled', false);
+    expect(button.closest('header')?.textContent).toContain('Organization tree');
+    expect(button.closest('.ea-org-tree-panel')).not.toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Organization & members' })).toBeTruthy();
+
+    fireEvent.click(button);
+
+    const dialog = await screen.findByRole('dialog', { name: 'New root department' });
+    expect(dialog.classList.contains('ea-modal')).toBeTruthy();
+    expect(dialog.closest('.ea-drawer')).toBeNull();
+    expect(dialog).toHaveProperty('textContent', expect.stringContaining('None (root department)'));
+  });
+
+  it('creates a member in a wide modal instead of a drawer', async () => {
+    setConsoleLocale('en-US');
+    renderPage(createPort());
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add member' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add member' });
+    expect(dialog.classList.contains('ea-modal')).toBeTruthy();
+    expect(dialog.classList.contains('is-wide')).toBeTruthy();
+    expect(dialog.closest('.ea-drawer')).toBeNull();
+  });
+
   it('shows accurate Chinese account-preservation copy', async () => {
     setConsoleLocale('zh-CN');
     renderPage(createPort());

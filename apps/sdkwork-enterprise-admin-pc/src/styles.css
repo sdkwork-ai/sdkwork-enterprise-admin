@@ -4,6 +4,13 @@
 
 @variant dark (&:is([data-sdk-color-mode="dark"] *));
 
+:root {
+  /* The IAM auth package reads its primary button color from this brand var;
+     tie it to the console solid accent so auth buttons follow the selected
+     primary color with white text in both modes. */
+  --sdk-color-brand-primary: var(--ea-accent-solid);
+}
+
 html,
 body,
 #root {
@@ -63,7 +70,7 @@ body,
 
 .ea-auth-brand-mark {
   align-items: center;
-  background: linear-gradient(145deg, var(--ea-accent), var(--ea-accent-strong));
+  background: linear-gradient(145deg, var(--ea-accent-solid), var(--ea-accent-solid-hover));
   border-radius: 9px;
   color: var(--ea-accent-contrast);
   display: inline-flex;
@@ -119,7 +126,7 @@ body,
 }
 
 .ea-auth-status button {
-  background: var(--ea-accent);
+  background: var(--ea-accent-solid);
   border: 0;
   border-radius: 8px;
   color: var(--ea-accent-contrast);

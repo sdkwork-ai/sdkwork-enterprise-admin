@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
+import { ListPagination } from '../components/ListPagination.tsx';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import { ordersMessagesFor, type IamLocale } from '../i18n.ts';
 import {
@@ -33,8 +34,7 @@ type DialogState =
   | { readonly kind: 'terminate'; readonly order: IamEnterpriseOrder }
   | null;
 
-const ORDER_PAGE_SIZE = 8;
-const EVENT_PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 20;
 const STATUS_FILTERS: readonly IamEnterpriseOrderStatus[] = [
   'pending_authorization', 'active', 'pending_termination', 'terminated', 'cancelled',
 ];
@@ -45,6 +45,7 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   const [status, setStatus] = useState<OrderStatusFilter>('all');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [orders, setOrders] = useState<IamPageResult<IamEnterpriseOrder> | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -54,7 +55,9 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
   const [detail, setDetail] = useState<IamEnterpriseOrder | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<unknown>(null);
-  const [events, setEvents] = useState<readonly IamEnterpriseOrderEvent[] | null>(null);
+  const [events, setEvents] = useState<IamPageResult<IamEnterpriseOrderEvent> | null>(null);
+  const [eventsPage, setEventsPage] = useState(1);
+  const [eventsPageSize, setEventsPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [eventsError, setEventsError] = useState<unknown>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -65,6 +68,7 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
   const [terminateReason, setTerminateReason] = useState('');
   const listRequest = useRef(0);
   const detailRequest = useRef(0);
+  const eventsRequest = useRef(0);
   const baseId = useId();
   const detailTitleId = `${baseId}-detail-title`;
   const cancelTitleId = `${baseId}-cancel-title`;
@@ -80,7 +84,7 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
     setLoadError(null);
     void service.listEnterpriseOrders({
       page,
-      pageSize: ORDER_PAGE_SIZE,
+      pageSize,
       status,
       ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
     }).then((next) => {
@@ -93,13 +97,14 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
     }).finally(() => {
       if (request === listRequest.current) setLoading(false);
     });
-  }, [debouncedKeyword, page, revision, service, status]);
+  }, [debouncedKeyword, page, pageSize, revision, service, status]);
 
   useEffect(() => {
     const request = ++detailRequest.current;
     setDetailError(null);
     setEventsError(null);
     setEvents(null);
+    setEventsPage(1);
     setDetail(null);
     const applicationId = selectedApplicationId;
     if (selectedId === null || applicationId === null) {
@@ -108,7 +113,6 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
       return;
     }
     setDetailLoading(true);
-    setEventsLoading(true);
     void service.retrieveOrder(selectedId, applicationId).then((next) => {
       if (request === detailRequest.current) setDetail(next);
     }).catch((reason: unknown) => {
@@ -116,14 +120,28 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
     }).finally(() => {
       if (request === detailRequest.current) setDetailLoading(false);
     });
-    void service.listOrderEvents(selectedId, applicationId, { page: 1, pageSize: EVENT_PAGE_SIZE }).then((next) => {
-      if (request === detailRequest.current) setEvents(next.items);
-    }).catch((reason: unknown) => {
-      if (request === detailRequest.current) setEventsError(reason);
-    }).finally(() => {
-      if (request === detailRequest.current) setEventsLoading(false);
-    });
   }, [revision, selectedApplicationId, selectedId, service]);
+
+  useEffect(() => {
+    const request = ++eventsRequest.current;
+    setEventsError(null);
+    if (selectedId === null || selectedApplicationId === null) {
+      setEvents(null);
+      setEventsLoading(false);
+      return;
+    }
+    setEventsLoading(true);
+    void service.listOrderEvents(selectedId, selectedApplicationId, { page: eventsPage, pageSize: eventsPageSize }).then((next) => {
+      if (request !== eventsRequest.current) return;
+      setEvents(next);
+      const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
+      if (eventsPage > lastPage) setEventsPage(lastPage);
+    }).catch((reason: unknown) => {
+      if (request === eventsRequest.current) setEventsError(reason);
+    }).finally(() => {
+      if (request === eventsRequest.current) setEventsLoading(false);
+    });
+  }, [eventsPage, eventsPageSize, revision, selectedApplicationId, selectedId, service]);
 
   useEffect(() => {
     if (noticeKey === null) return;
@@ -193,7 +211,6 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
   };
 
   const items = orders?.items ?? [];
-  const totalPages = Math.max(1, Math.ceil((orders?.total ?? 0) / ORDER_PAGE_SIZE));
   const hasFilters = debouncedKeyword.length > 0 || status !== 'all';
   const loadErrorText = loadError === null ? '' : commerceErrorMessage(loadError, messages);
   const detailErrorText = detailError === null ? '' : commerceErrorMessage(detailError, messages);
@@ -202,11 +219,7 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
 
   return (
     <div className="ea-page-stack ea-orders-page">
-      <section className="ea-page-intro">
-        <p className="ea-eyebrow">{messages.eyebrow}</p>
-        <h2>{messages.title}</h2>
-        <p>{messages.description}</p>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       {noticeKey !== null ? <div className="ea-message is-success" role="status">{messages[noticeKey]}<button className="ea-text-button" type="button" onClick={() => setNoticeKey(null)}>{messages.close}</button></div> : null}
 
@@ -288,14 +301,7 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
         ) : null}
 
         {orders !== null && items.length > 0 ? (
-          <div className="ea-pagination">
-            <span>{formatCommerceMessage(messages.total, { total: orders.total })}</span>
-            <div className="ea-pagination-controls ea-order-pagination">
-              <button className="ea-button" type="button" disabled={loading || page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>{messages.previousPage}</button>
-              <span>{page} / {totalPages}</span>
-              <button className="ea-button" type="button" disabled={loading || page >= totalPages} onClick={() => setPage((value) => value + 1)}>{messages.nextPage}</button>
-            </div>
-          </div>
+          <ListPagination page={page} pageSize={orders.pageSize} total={orders.total} totalLabel={formatCommerceMessage(messages.total, { total: orders.total })} loading={loading} messages={messages} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
         ) : null}
       </section>
 
@@ -349,10 +355,10 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
                     <button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>
                   </div>
                 ) : null}
-                {events !== null && events.length === 0 ? <div className="ea-message">{messages.eventsEmpty}</div> : null}
-                {events !== null && events.length > 0 ? (
+                {events !== null && events.items.length === 0 ? <div className="ea-message">{messages.eventsEmpty}</div> : null}
+                {events !== null && events.items.length > 0 ? (
                   <div className="ea-page-stack" aria-label={messages.eventsTitle}>
-                    {events.map((event) => (
+                    {events.items.map((event) => (
                       <article key={event.id} className="ea-message">
                         <strong>{orderEventLabel(event.eventType, messages)}</strong>
                         <p>
@@ -364,6 +370,9 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
                       </article>
                     ))}
                   </div>
+                ) : null}
+                {events !== null && events.total > 0 ? (
+                  <ListPagination page={eventsPage} pageSize={events.pageSize} total={events.total} totalLabel={formatCommerceMessage(messages.total, { total: events.total })} loading={eventsLoading} messages={messages} onPage={setEventsPage} onPageSize={(size) => { setEventsPageSize(size); setEventsPage(1); }} />
                 ) : null}
               </>
             ) : null}

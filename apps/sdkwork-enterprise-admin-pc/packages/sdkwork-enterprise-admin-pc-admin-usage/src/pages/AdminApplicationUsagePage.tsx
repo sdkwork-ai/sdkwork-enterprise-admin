@@ -16,9 +16,7 @@ export function AdminApplicationUsagePage({ service, locale }: AdminApplicationU
       service={service}
       locale={locale}
       dimension="application"
-      eyebrow={messages.eyebrow}
       title={messages.applicationUsageTitle}
-      description={messages.applicationUsageDescription}
       fields={[]}
     />
   );

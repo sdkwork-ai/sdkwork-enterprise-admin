@@ -84,6 +84,8 @@ describe('agent editor locale switching', () => {
       restore: vi.fn(),
       setStatus: vi.fn(),
       bulkSetStatus: vi.fn(),
+      retrieveVisibilityPolicy: vi.fn().mockResolvedValue({ roleRestrictionEnabled: false, version: '1', updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'admin-1' }),
+      updateVisibilityPolicy: vi.fn(),
       listCategories: vi.fn().mockResolvedValue([]),
       listMediaTools: vi.fn().mockResolvedValue([]),
       updateMediaTool: vi.fn(),

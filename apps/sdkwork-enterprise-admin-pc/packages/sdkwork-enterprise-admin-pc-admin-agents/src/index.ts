@@ -3,6 +3,8 @@ export {
   createEnterpriseAdminAgentsService,
   EnterpriseAdminAgentsServiceError,
   EnterpriseAdminAgentsValidationError,
+  parseAgentCategory,
+  parseAgentVisibilityPolicy,
   parseEnterpriseAgent,
 } from './services/enterpriseAdminAgentsService.ts';
 export type {
@@ -39,6 +41,7 @@ export type {
 export type {
   EnterpriseAgentBulkStatusCommand,
   EnterpriseAgentBulkStatusResult,
+  EnterpriseAgentVisibilityPolicy,
   EnterpriseLocalAgentEngine,
 } from './services/enterpriseAdminAgentsService.ts';
 export type {

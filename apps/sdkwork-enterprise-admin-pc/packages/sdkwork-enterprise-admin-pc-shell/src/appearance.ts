@@ -25,7 +25,7 @@ export const DEFAULT_CONSOLE_APPEARANCE: ConsoleAppearance = {
   primaryColor: '#1677ff',
   backgroundType: 'solid',
   lightBackgroundColor: '#f4f7fc',
-  darkBackgroundColor: '#0b1220',
+  darkBackgroundColor: '#000000',
   gradientStart: '#e8f1ff',
   gradientEnd: '#f7fbff',
   imageUrl: '',
@@ -77,18 +77,23 @@ export function normalizeConsoleImageUrl(value: unknown): string {
   }
 }
 
+const LEGACY_DARK_BACKGROUND_COLOR = '#0b1220';
+
 export function parseConsoleAppearance(value: unknown): ConsoleAppearance {
   if (!isRecord(value)) return DEFAULT_CONSOLE_APPEARANCE;
   const mode = value.mode === 'light' || value.mode === 'dark' || value.mode === 'system' ? value.mode : DEFAULT_CONSOLE_APPEARANCE.mode;
   const backgroundType = value.backgroundType === 'solid' || value.backgroundType === 'gradient' || value.backgroundType === 'image'
     ? value.backgroundType
     : DEFAULT_CONSOLE_APPEARANCE.backgroundType;
+  const storedDarkBackground = normalizeConsoleColor(value.darkBackgroundColor, DEFAULT_CONSOLE_APPEARANCE.darkBackgroundColor);
   return {
     mode,
     primaryColor: normalizeConsoleColor(value.primaryColor, DEFAULT_CONSOLE_APPEARANCE.primaryColor),
     backgroundType,
     lightBackgroundColor: normalizeConsoleColor(value.lightBackgroundColor, DEFAULT_CONSOLE_APPEARANCE.lightBackgroundColor),
-    darkBackgroundColor: normalizeConsoleColor(value.darkBackgroundColor, DEFAULT_CONSOLE_APPEARANCE.darkBackgroundColor),
+    // Stored appearances persisted under the previous default keep working but
+    // migrate to the pure-black dark background.
+    darkBackgroundColor: storedDarkBackground === LEGACY_DARK_BACKGROUND_COLOR ? DEFAULT_CONSOLE_APPEARANCE.darkBackgroundColor : storedDarkBackground,
     gradientStart: normalizeConsoleColor(value.gradientStart, DEFAULT_CONSOLE_APPEARANCE.gradientStart),
     gradientEnd: normalizeConsoleColor(value.gradientEnd, DEFAULT_CONSOLE_APPEARANCE.gradientEnd),
     imageUrl: normalizeConsoleImageUrl(value.imageUrl),
@@ -161,7 +166,7 @@ function contrastRatio(first: string, second: string): number {
 }
 
 function ensureReadableAccent(color: string, mode: 'light' | 'dark'): string {
-  const background = mode === 'dark' ? '#0b1220' : '#ffffff';
+  const background = mode === 'dark' ? '#000000' : '#ffffff';
   const target = mode === 'dark' ? '#ffffff' : '#000000';
   let next = color;
   for (let step = 0; step < 12 && contrastRatio(next, background) < 4.5; step += 1) {
@@ -170,14 +175,32 @@ function ensureReadableAccent(color: string, mode: 'light' | 'dark'): string {
   return next;
 }
 
+/**
+ * Filled-control color: the primary color darkened until white label text
+ * reaches WCAG AA contrast (4.5:1). Used as the background of primary
+ * buttons and other filled controls in both modes, so their text is always
+ * white (`--ea-accent-contrast`), including in dark mode where `--ea-accent`
+ * itself is lightened for use as a foreground color on dark surfaces.
+ */
+function ensureWhiteContrast(color: string): string {
+  let next = color;
+  for (let step = 0; step < 40 && contrastRatio('#ffffff', next) < 4.5; step += 1) {
+    next = mixColors(next, '#000000', 0.05);
+  }
+  return next;
+}
+
 export function deriveConsoleThemeColors(primaryColor: string, mode: 'light' | 'dark'): Readonly<Record<string, string>> {
   const normalized = normalizeConsoleColor(primaryColor, DEFAULT_CONSOLE_APPEARANCE.primaryColor);
   const accent = ensureReadableAccent(normalized, mode);
+  const solid = ensureWhiteContrast(normalized);
   return {
     '--ea-accent': accent,
     '--ea-accent-strong': mixColors(accent, mode === 'dark' ? '#ffffff' : '#000000', mode === 'dark' ? 0.16 : 0.12),
-    '--ea-accent-soft': mixColors(accent, mode === 'dark' ? '#0b1220' : '#ffffff', mode === 'dark' ? 0.84 : 0.9),
-    '--ea-accent-contrast': mode === 'dark' ? '#07111f' : '#ffffff',
+    '--ea-accent-soft': mixColors(accent, mode === 'dark' ? '#000000' : '#ffffff', mode === 'dark' ? 0.84 : 0.9),
+    '--ea-accent-solid': solid,
+    '--ea-accent-solid-hover': mixColors(solid, mode === 'dark' ? '#ffffff' : '#000000', 0.05),
+    '--ea-accent-contrast': '#ffffff',
   };
 }
 
@@ -191,7 +214,7 @@ export function resolveConsoleBackground(appearance: ConsoleAppearance, mode: 'l
   }
   const imageUrl = normalizeConsoleImageUrl(appearance.imageUrl);
   if (appearance.backgroundType === 'image' && imageUrl.length > 0) {
-    const overlay = mode === 'dark' ? 'rgba(3, 8, 20, 0.64)' : 'rgba(8, 20, 40, 0.38)';
+    const overlay = mode === 'dark' ? 'rgba(0, 0, 0, 0.64)' : 'rgba(8, 20, 40, 0.38)';
     return {
       '--ea-bg': backgroundColor,
       '--ea-page-background-image': `linear-gradient(${overlay}, ${overlay}), url(${JSON.stringify(imageUrl)})`,

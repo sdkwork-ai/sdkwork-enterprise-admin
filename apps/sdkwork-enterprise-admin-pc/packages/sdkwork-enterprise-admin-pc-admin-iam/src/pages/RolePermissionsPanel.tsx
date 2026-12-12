@@ -5,7 +5,7 @@ import { formatRoleMessage, formatRoleNumber, Pagination, TableState, toErrorMes
 import { consoleNavigation, type ConsoleMenuVisibilityPolicy } from '@sdkwork/enterprise-admin-pc-core';
 import { isWildcardPermission, roleMenuEntriesToPolicy, roleMenuPolicyToEntries, summarizeRoleMenuAccess, type RoleActionPermissions, type RoleNavigationLabels, type RolePanelError } from './roleWorkspaceModel.ts';
 
-const PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 20;
 
 interface RolePermissionsPanelProps {
   readonly role: IamRole;
@@ -48,6 +48,8 @@ interface PermissionQuery {
   readonly catalogKeyword: string;
   readonly assignedPage: number;
   readonly catalogPage: number;
+  readonly assignedPageSize: number;
+  readonly catalogPageSize: number;
 }
 
 export function RolePermissionsPanel({ role, service, locale, permissions, authorizationRevision = 0, navigationLabels, onAuthorizationChange, onNotice, onError }: RolePermissionsPanelProps) {
@@ -60,6 +62,8 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
   const [debouncedCatalog, setDebouncedCatalog] = useState('');
   const [assignedPage, setAssignedPage] = useState(1);
   const [catalogPage, setCatalogPage] = useState(1);
+  const [assignedPageSize, setAssignedPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [catalogPageSize, setCatalogPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [menuPreview, setMenuPreview] = useState<MenuPreviewState>({ kind: 'loading' });
   const previewRequestId = useRef(0);
   const [menuPolicyState, setMenuPolicyState] = useState<MenuPolicyState>({ kind: 'loading' });
@@ -77,7 +81,7 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
   const observedAuthorizationRevision = useRef(authorizationRevision);
   const mountedRef = useRef(true);
   const activeRoleRef = useRef(role.id);
-  const queryRef = useRef<PermissionQuery>({ assignedKeyword: '', catalogKeyword: '', assignedPage: 1, catalogPage: 1 });
+  const queryRef = useRef<PermissionQuery>({ assignedKeyword: '', catalogKeyword: '', assignedPage: 1, catalogPage: 1, assignedPageSize: DEFAULT_PAGE_SIZE, catalogPageSize: DEFAULT_PAGE_SIZE });
   activeRoleRef.current = role.id;
   const mutating = busy.length > 0;
   const loadErrorMessage = loadError === null ? null : toErrorMessage(loadError, messages, 'permissions');
@@ -160,8 +164,8 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
     setLoadError(null);
     try {
       const [nextAssigned, nextCatalog] = await Promise.all([
-        service.listRolePermissions(role.id, { page: query.assignedPage, pageSize: PAGE_SIZE, keyword: query.assignedKeyword }),
-        service.listPermissions({ page: query.catalogPage, pageSize: PAGE_SIZE, keyword: query.catalogKeyword, roleId: role.id, assigned: false }),
+        service.listRolePermissions(role.id, { page: query.assignedPage, pageSize: query.assignedPageSize, keyword: query.assignedKeyword }),
+        service.listPermissions({ page: query.catalogPage, pageSize: query.catalogPageSize, keyword: query.catalogKeyword, roleId: role.id, assigned: false }),
       ]);
       if (currentRequest !== requestId.current) return false;
       setAssigned(nextAssigned);
@@ -186,7 +190,7 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
 
   useEffect(() => {
     if (!mutationRef.current) void load();
-  }, [load, assignedPage, catalogPage, debouncedAssigned, debouncedCatalog]);
+  }, [load, assignedPage, catalogPage, assignedPageSize, catalogPageSize, debouncedAssigned, debouncedCatalog]);
   useEffect(() => {
     if (observedAuthorizationRevision.current === authorizationRevision) return;
     observedAuthorizationRevision.current = authorizationRevision;
@@ -210,6 +214,16 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
   const updateCatalogPage = (page: number): void => {
     queryRef.current = { ...queryRef.current, catalogPage: page };
     setCatalogPage(page);
+  };
+  const updateAssignedPageSize = (size: number): void => {
+    queryRef.current = { ...queryRef.current, assignedPageSize: size, assignedPage: 1 };
+    setAssignedPageSize(size);
+    setAssignedPage(1);
+  };
+  const updateCatalogPageSize = (size: number): void => {
+    queryRef.current = { ...queryRef.current, catalogPageSize: size, catalogPage: 1 };
+    setCatalogPageSize(size);
+    setCatalogPage(1);
   };
 
   const mutate = async (action: 'grant' | 'revoke', permission: IamPermission): Promise<void> => {
@@ -268,8 +282,8 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
       {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
       {!standard && role.status === 'disabled' ? <div className="ea-message is-warning">{messages.disabledRolePermissionHint}</div> : null}
       <div className="ea-permission-columns">
-        <PermissionTable title={messages.assignedPermissions} keyword={assignedKeyword} onKeyword={updateAssignedKeyword} searchLabel={messages.searchAssigned} page={assignedPage} total={assigned?.total ?? 0} loading={loading} failed={failed} loadErrorMessage={loadErrorMessage ?? undefined} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateAssignedPage} emptyTitle={messages.noPermissions} emptyHint={messages.noPermissionsHint} permissions={assigned?.items ?? []} action={(permission) => <button type="button" aria-label={formatRoleMessage(messages.revokePermissionAction, { permission: permission.code })} disabled={readOnly || mutating || !permissions.canRevokePermission} onClick={() => void mutate('revoke', permission)}>{busy === `revoke:${permission.id}` ? messages.saving : messages.revoke}</button>} />
-        <PermissionTable title={messages.permissionCatalog} keyword={catalogKeyword} onKeyword={updateCatalogKeyword} searchLabel={messages.searchCatalog} page={catalogPage} total={catalog?.total ?? 0} loading={loading} failed={failed} loadErrorMessage={loadErrorMessage ?? undefined} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateCatalogPage} emptyTitle={messages.noCatalog} permissions={catalog?.items ?? []} action={(permission, wildcardHintId) => {
+        <PermissionTable title={messages.assignedPermissions} keyword={assignedKeyword} onKeyword={updateAssignedKeyword} searchLabel={messages.searchAssigned} page={assignedPage} pageSize={assignedPageSize} total={assigned?.total ?? 0} loading={loading} failed={failed} loadErrorMessage={loadErrorMessage ?? undefined} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateAssignedPage} onPageSize={updateAssignedPageSize} emptyTitle={messages.noPermissions} emptyHint={messages.noPermissionsHint} permissions={assigned?.items ?? []} action={(permission) => <button type="button" aria-label={formatRoleMessage(messages.revokePermissionAction, { permission: permission.code })} disabled={readOnly || mutating || !permissions.canRevokePermission} onClick={() => void mutate('revoke', permission)}>{busy === `revoke:${permission.id}` ? messages.saving : messages.revoke}</button>} />
+        <PermissionTable title={messages.permissionCatalog} keyword={catalogKeyword} onKeyword={updateCatalogKeyword} searchLabel={messages.searchCatalog} page={catalogPage} pageSize={catalogPageSize} total={catalog?.total ?? 0} loading={loading} failed={failed} loadErrorMessage={loadErrorMessage ?? undefined} messages={messages} locale={locale} queryDisabled={mutating} onRetry={() => void load()} onPage={updateCatalogPage} onPageSize={updateCatalogPageSize} emptyTitle={messages.noCatalog} permissions={catalog?.items ?? []} action={(permission, wildcardHintId) => {
           const wildcard = isWildcardPermission(permission);
           return <button type="button" aria-label={formatRoleMessage(messages.grantPermissionAction, { permission: permission.code })} aria-describedby={wildcard ? wildcardHintId : undefined} disabled={readOnly || wildcard || mutating || !permissions.canGrantPermission} title={wildcard ? messages.wildcardDenied : undefined} onClick={() => void mutate('grant', permission)}>{busy === `grant:${permission.id}` ? messages.saving : messages.grant}</button>;
         }} />
@@ -355,12 +369,13 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
   );
 }
 
-function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, loading, failed, loadErrorMessage, messages, locale, queryDisabled, onRetry, onPage, emptyTitle, emptyHint, permissions, action }: {
+function PermissionTable({ title, keyword, onKeyword, searchLabel, page, pageSize, total, loading, failed, loadErrorMessage, messages, locale, queryDisabled, onRetry, onPage, onPageSize, emptyTitle, emptyHint, permissions, action }: {
   readonly title: string;
   readonly keyword: string;
   readonly onKeyword: (value: string) => void;
   readonly searchLabel: string;
   readonly page: number;
+  readonly pageSize: number;
   readonly total: number;
   readonly loading: boolean;
   readonly failed: boolean;
@@ -370,6 +385,7 @@ function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, 
   readonly locale: IamLocale;
   readonly onRetry: () => void;
   readonly onPage: (page: number) => void;
+  readonly onPageSize: (pageSize: number) => void;
   readonly emptyTitle: string;
   readonly emptyHint?: string;
   readonly permissions: readonly IamPermission[];
@@ -393,7 +409,7 @@ function PermissionTable({ title, keyword, onKeyword, searchLabel, page, total, 
         </table>
       </div>
       {hasWildcard ? <p id={wildcardHintId} className="ea-sr-only">{messages.wildcardDenied}</p> : null}
-      <Pagination page={page} pageSize={PAGE_SIZE} total={total} totalLabel={formatRoleMessage(messages.totalPermissions, { count: formatRoleNumber(locale, total) })} loading={loading} interactionDisabled={queryDisabled} messages={messages} locale={locale} onPage={onPage} compact />
+      <Pagination page={page} pageSize={pageSize} total={total} totalLabel={formatRoleMessage(messages.totalPermissions, { count: formatRoleNumber(locale, total) })} loading={loading} interactionDisabled={queryDisabled} messages={messages} locale={locale} onPage={onPage} onPageSize={onPageSize} compact />
     </section>
   );
 }

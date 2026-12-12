@@ -49,11 +49,7 @@ export function FilesPage({
 
   return (
     <section className="admin-page" aria-labelledby="files-title">
-      <header className="page-heading">
-        <p className="eyebrow">Drive</p>
-        <h1 id="files-title">{h5Message('enterprise.admin.h5.files.title')}</h1>
-        <p>{h5Message('enterprise.admin.h5.files.body')}</p>
-      </header>
+      <h1 id="files-title" className="sr-only">{h5Message('enterprise.admin.h5.files.title')}</h1>
       <section className="card files-card" aria-labelledby="files-list-title" aria-busy={filesState.status === 'loading'}>
         <h2 id="files-list-title">{h5Message('enterprise.admin.h5.files.listTitle')}</h2>
         {filesState.status === 'loading' && filesState.items.length === 0 ? (

@@ -372,8 +372,8 @@ test('the instructions page renders live data through the injected service port'
     'service.createDefinition(',
     'service.listVersions(',
     'service.publishVersion(',
-    'pageSize: PAGE_SIZE',
-    'const PAGE_SIZE = 8;',
+    'pageSize,',
+    'const DEFAULT_PAGE_SIZE = 20;',
     'SEARCH_DEBOUNCE_MS',
   ]) {
     assert.ok(pageSource.includes(contract), `missing page contract: ${contract}`);

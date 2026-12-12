@@ -1,4 +1,15 @@
-import type { SdkworkBackendClient } from '@sdkwork/skills-backend-sdk';
+import type {
+  CreateSkillArtifactCommand,
+  CreateSkillCapabilityCommand,
+  CreateSkillPackageCommand,
+  SdkworkBackendClient,
+  SetSkillPackagesStatusCommand,
+  SkillArtifactSource,
+  UpdateSkillCapabilityCommand,
+  UpdateSkillPackageCommand,
+  UpdateVisibilityPolicyCommand,
+  UpsertFeaturedShelfCommand,
+} from '@sdkwork/skills-backend-sdk';
 
 export type EnterpriseSkillPackageStatus = 'draft' | 'active' | 'disabled' | 'archived' | 'deleted';
 export type EnterpriseSkillPackageVisibility = 'private' | 'tenant' | 'organization' | 'public';
@@ -33,11 +44,158 @@ export interface EnterpriseSkillCategory {
   readonly id: string;
   readonly code: string;
   readonly name: string;
+  readonly description: string;
   readonly categoryType: EnterpriseSkillCategoryType;
   readonly parentId: string | null;
   readonly sortOrder: number;
+  readonly tags: readonly string[];
   readonly visible: boolean;
   readonly active: boolean;
+  /** Optimistic-concurrency version the owning module requires on update. */
+  readonly version: string;
+}
+
+export type EnterpriseSkillCapabilityRiskLevel = 'standard' | 'sensitive' | 'privileged';
+
+/** Console projection of one governed skill capability key. */
+export interface EnterpriseSkillCapability {
+  readonly id: string;
+  readonly capabilityKey: string;
+  readonly name: string;
+  readonly description: string;
+  readonly riskLevel: EnterpriseSkillCapabilityRiskLevel;
+  readonly active: boolean;
+  readonly version: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** Console input for one artifact source; mirrors the generated `SkillArtifactSource` union. */
+export type EnterpriseSkillArtifactSourceInput =
+  | { readonly kind: 'drive_file'; readonly driveUri: string; readonly checksumSha256: string; readonly sizeBytes?: string }
+  | { readonly kind: 'drive_directory'; readonly driveUri: string }
+  | { readonly kind: 'git'; readonly repositoryUrl: string; readonly repositoryPath: string; readonly gitRef?: string }
+  | { readonly kind: 'upload'; readonly storageKey: string; readonly checksumSha256: string; readonly sizeBytes: string };
+
+/** Console command for `skillPackages.artifacts.create` and the package create initial artifact. */
+export interface EnterpriseSkillArtifactCreateCommand {
+  readonly versionLabel: string;
+  readonly source: EnterpriseSkillArtifactSourceInput;
+  readonly invocationKind: EnterpriseSkillInvocationKind;
+  readonly entrypoint: string;
+  readonly status?: EnterpriseSkillArtifactStatus;
+  readonly capabilityKeys?: readonly string[];
+}
+
+/** Console command for `skillPackages.create`; the initial artifact is required by the owning contract. */
+export interface EnterpriseSkillPackageCreateCommand {
+  readonly skillKey: string;
+  readonly packageKey?: string;
+  readonly code: string;
+  readonly displayName: string;
+  readonly summary?: string;
+  readonly description?: string;
+  readonly categories?: readonly string[];
+  readonly tags?: readonly string[];
+  readonly allowedRoleCodes?: readonly string[];
+  readonly status?: EnterpriseSkillPackageStatus;
+  readonly visibility?: EnterpriseSkillPackageVisibility;
+  readonly featured?: boolean;
+  readonly sortWeight?: number;
+  readonly initialArtifact: EnterpriseSkillArtifactCreateCommand;
+}
+
+/** Console command for `skillPackages.update`; the service supplies the current version itself. */
+export interface EnterpriseSkillPackageUpdateCommand {
+  readonly displayName?: string;
+  readonly summary?: string;
+  readonly description?: string;
+  readonly categories?: readonly string[];
+  readonly tags?: readonly string[];
+  readonly allowedRoleCodes?: readonly string[];
+  readonly status?: EnterpriseSkillPackageStatus;
+  readonly visibility?: EnterpriseSkillPackageVisibility;
+  readonly featured?: boolean;
+  readonly sortWeight?: number;
+}
+
+/** Console command for `skillCapabilities.create`. */
+export interface EnterpriseSkillCapabilityCreateCommand {
+  readonly capabilityKey: string;
+  readonly displayName: string;
+  readonly description?: string;
+  readonly riskLevel?: EnterpriseSkillCapabilityRiskLevel;
+  readonly status?: 0 | 1;
+}
+
+/** Console command for `skillCapabilities.update`; the service supplies the current version itself. */
+export interface EnterpriseSkillCapabilityUpdateCommand {
+  readonly displayName?: string;
+  readonly description?: string;
+  readonly riskLevel?: EnterpriseSkillCapabilityRiskLevel;
+  readonly status?: 0 | 1;
+}
+
+export type EnterpriseFeaturedShelfKind = 'item' | 'collection';
+
+/** Console projection of one member of a featured shelf. */
+export interface EnterpriseFeaturedShelfMember {
+  readonly itemKey: string;
+  readonly sortOrder: number;
+  readonly installWithCollection: boolean;
+  readonly displayName: string | null;
+  readonly displayDescription: string | null;
+}
+
+/** Console projection of one curated featured shelf (skill scope). */
+export interface EnterpriseFeaturedShelf {
+  readonly shelfCode: string;
+  readonly scope: string;
+  readonly kind: EnterpriseFeaturedShelfKind;
+  readonly title: string;
+  readonly description: string;
+  readonly artworkUrl: string | null;
+  readonly sortOrder: number;
+  readonly visibility: EnterpriseSkillPackageVisibility;
+  readonly allowedRoleCodes: readonly string[];
+  readonly items: readonly EnterpriseFeaturedShelfMember[];
+}
+
+/** Console command for one shelf member (`FeaturedShelfMemberCommand`). */
+export interface EnterpriseFeaturedShelfMemberCommand {
+  readonly itemKey: string;
+  readonly sortOrder?: number;
+  readonly installWithCollection?: boolean;
+  readonly displayName?: string;
+  readonly displayDescription?: string;
+}
+
+/** Console command for `featuredShelves.update` (upsert by scope + shelf code). */
+export interface EnterpriseFeaturedShelfUpsertCommand {
+  readonly shelfCode: string;
+  readonly kind: EnterpriseFeaturedShelfKind;
+  readonly title: string;
+  readonly description?: string;
+  readonly artworkUrl?: string;
+  readonly sortOrder?: number;
+  readonly visibility?: EnterpriseSkillPackageVisibility;
+  readonly allowedRoleCodes?: readonly string[];
+  readonly members: readonly EnterpriseFeaturedShelfMemberCommand[];
+}
+
+/** Console projection of the skill marketplace visibility policy. */
+export interface EnterpriseVisibilityPolicy {
+  readonly roleRestrictionEnabled: boolean;
+  readonly version: string;
+  readonly updatedAt: string;
+  readonly updatedBy: string;
+}
+
+/** Result of a tenant-wide bulk status flip. */
+export interface EnterpriseBulkSetStatusResult {
+  readonly updatedCount: number;
+  readonly sourceStatus: string;
+  readonly targetStatus: string;
 }
 
 /** Console projection of one published package artifact version. */
@@ -74,19 +232,56 @@ export interface EnterpriseAdminSkillsPage {
 export interface EnterpriseAdminSkillsApis {
   readonly packages: Pick<
     SdkworkBackendClient['skills']['skillPackages'],
-    'list' | 'retrieve' | 'update' | 'delete'
+    'list' | 'retrieve' | 'create' | 'update' | 'delete'
   > & {
-    readonly artifacts: Pick<SdkworkBackendClient['skills']['skillPackages']['artifacts'], 'list'>;
+    readonly artifacts: Pick<SdkworkBackendClient['skills']['skillPackages']['artifacts'], 'list' | 'create'>;
+    readonly bulkStatus: Pick<SdkworkBackendClient['skills']['skillPackages']['bulkStatus'], 'update'>;
   };
-  readonly categories: Pick<SdkworkBackendClient['skills']['skillCategories'], 'list'>;
+  readonly categories: Pick<
+    SdkworkBackendClient['skills']['skillCategories'],
+    'list' | 'retrieve'
+  >;
+  readonly capabilities: Pick<
+    SdkworkBackendClient['skills']['skillCapabilities'],
+    'list' | 'retrieve' | 'create' | 'update'
+  >;
+  readonly featuredShelves: Pick<
+    SdkworkBackendClient['skills']['featuredShelves'],
+    'list' | 'update' | 'delete'
+  >;
+  readonly visibilityPolicy: Pick<
+    SdkworkBackendClient['skills']['visibilityPolicy'],
+    'retrieve' | 'update'
+  >;
 }
 
 export interface EnterpriseAdminSkillsService {
   listPackages(query: EnterpriseAdminSkillsListQuery): Promise<EnterpriseAdminSkillsPage>;
+  retrievePackage(packageId: string, signal?: AbortSignal): Promise<EnterpriseSkillPackage>;
+  createPackage(command: EnterpriseSkillPackageCreateCommand): Promise<EnterpriseSkillPackage>;
+  updatePackage(packageId: string, command: EnterpriseSkillPackageUpdateCommand): Promise<EnterpriseSkillPackage>;
+  /**
+   * Platform-owned skill categories, read-only: enterprise administrators
+   * select an existing category for their own packages but never administer
+   * the taxonomy itself (no create/update/delete/move/bulk surface here).
+   */
   listCategories(signal?: AbortSignal): Promise<readonly EnterpriseSkillCategory[]>;
+  retrieveCategory(categoryId: string, signal?: AbortSignal): Promise<EnterpriseSkillCategory>;
+  listCapabilities(signal?: AbortSignal): Promise<readonly EnterpriseSkillCapability[]>;
+  retrieveCapability(capabilityId: string, signal?: AbortSignal): Promise<EnterpriseSkillCapability>;
+  createCapability(command: EnterpriseSkillCapabilityCreateCommand): Promise<EnterpriseSkillCapability>;
+  updateCapability(capabilityId: string, command: EnterpriseSkillCapabilityUpdateCommand): Promise<EnterpriseSkillCapability>;
   listArtifacts(packageId: string, signal?: AbortSignal): Promise<readonly EnterpriseSkillArtifact[]>;
+  createArtifact(packageId: string, command: EnterpriseSkillArtifactCreateCommand): Promise<EnterpriseSkillArtifact>;
   updatePackageStatus(packageId: string, status: EnterpriseSkillPackageStatus): Promise<EnterpriseSkillPackage>;
   deletePackage(packageId: string): Promise<void>;
+  /** Tenant-wide flip: `active` enables every disabled package; `disabled` disables every active one. */
+  setPackagesStatus(status: 'active' | 'disabled'): Promise<EnterpriseBulkSetStatusResult>;
+  listFeaturedShelves(signal?: AbortSignal): Promise<readonly EnterpriseFeaturedShelf[]>;
+  upsertFeaturedShelf(command: EnterpriseFeaturedShelfUpsertCommand): Promise<EnterpriseFeaturedShelf>;
+  deleteFeaturedShelf(shelfCode: string): Promise<void>;
+  retrieveVisibilityPolicy(signal?: AbortSignal): Promise<EnterpriseVisibilityPolicy>;
+  updateVisibilityPolicy(roleRestrictionEnabled: boolean): Promise<EnterpriseVisibilityPolicy>;
 }
 
 export type EnterpriseAdminSkillsServiceErrorCode =
@@ -299,11 +494,103 @@ function parseEnterpriseSkillCategory(value: unknown): EnterpriseSkillCategory {
     id: requiredText(value.id, 'id'),
     code: requiredText(value.code, 'code'),
     name: requiredText(value.name, 'name'),
+    description: optionalText(value.description),
     categoryType: categoryTypeValue(value.categoryType),
     parentId: typeof value.parentId === 'string' ? value.parentId : null,
     sortOrder: optionalNumber(value.sortWeight, 0),
+    tags: stringList(value.tags),
     visible: optionalBoolean(value.visible, true),
     active: value.status === 1,
+    version: requiredText(value.version, 'version'),
+  };
+}
+
+function capabilityRiskLevelValue(value: unknown): EnterpriseSkillCapabilityRiskLevel {
+  if (value === 'standard' || value === 'sensitive' || value === 'privileged') {
+    return value;
+  }
+  throw new EnterpriseAdminSkillsValidationError('The skill capability risk level is not supported.');
+}
+
+export function parseEnterpriseSkillCapability(value: unknown): EnterpriseSkillCapability {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The skill capability response is not an object.');
+  }
+  return {
+    id: requiredText(value.id, 'id'),
+    capabilityKey: requiredText(value.capabilityKey, 'capabilityKey'),
+    name: requiredText(value.displayName, 'displayName'),
+    description: optionalText(value.description),
+    riskLevel: capabilityRiskLevelValue(value.riskLevel),
+    active: value.status === 1,
+    version: requiredText(value.version, 'version'),
+    createdAt: requiredText(value.createdAt, 'createdAt'),
+    updatedAt: requiredText(value.updatedAt, 'updatedAt'),
+  };
+}
+
+export function parseEnterpriseFeaturedShelf(value: unknown): EnterpriseFeaturedShelf {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The featured shelf response is not an object.');
+  }
+  const kind = value.kind;
+  if (kind !== 'item' && kind !== 'collection') {
+    throw new EnterpriseAdminSkillsValidationError('The featured shelf kind is not supported.');
+  }
+  return {
+    shelfCode: requiredText(value.shelfCode, 'shelfCode'),
+    scope: requiredText(value.scope, 'scope'),
+    kind,
+    title: requiredText(value.title, 'title'),
+    description: optionalText(value.description),
+    artworkUrl: typeof value.artworkUrl === 'string' ? value.artworkUrl : null,
+    sortOrder: optionalNumber(value.sortOrder, 0),
+    visibility: packageVisibilityValue(value.visibility),
+    allowedRoleCodes: stringList(value.allowedRoleCodes),
+    items: Array.isArray(value.items) ? value.items.map(parseFeaturedShelfMember) : [],
+  };
+}
+
+function parseFeaturedShelfMember(value: unknown): EnterpriseFeaturedShelfMember {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The featured shelf member response is not an object.');
+  }
+  return {
+    itemKey: requiredText(value.itemKey, 'itemKey'),
+    sortOrder: optionalNumber(value.sortOrder, 0),
+    installWithCollection: optionalBoolean(value.installWithCollection),
+    displayName: typeof value.displayName === 'string' ? value.displayName : null,
+    displayDescription: typeof value.displayDescription === 'string' ? value.displayDescription : null,
+  };
+}
+
+export function parseEnterpriseVisibilityPolicy(value: unknown): EnterpriseVisibilityPolicy {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The visibility policy response is not an object.');
+  }
+  if (typeof value.roleRestrictionEnabled !== 'boolean') {
+    throw new EnterpriseAdminSkillsValidationError('The visibility policy role restriction flag is missing.');
+  }
+  return {
+    roleRestrictionEnabled: value.roleRestrictionEnabled,
+    version: requiredText(value.version, 'version'),
+    updatedAt: requiredText(value.updatedAt, 'updatedAt'),
+    updatedBy: requiredText(value.updatedBy, 'updatedBy'),
+  };
+}
+
+export function parseEnterpriseBulkSetStatusResult(value: unknown): EnterpriseBulkSetStatusResult {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The bulk status response is not an object.');
+  }
+  const updatedCount = value.updatedCount;
+  if (typeof updatedCount !== 'number' || !Number.isSafeInteger(updatedCount) || updatedCount < 0) {
+    throw new EnterpriseAdminSkillsValidationError('The bulk status updated count is invalid.');
+  }
+  return {
+    updatedCount,
+    sourceStatus: requiredText(value.sourceStatus, 'sourceStatus'),
+    targetStatus: requiredText(value.targetStatus, 'targetStatus'),
   };
 }
 
@@ -348,6 +635,238 @@ function requestOptions(signal?: AbortSignal): { readonly signal: AbortSignal } 
   return signal === undefined ? undefined : { signal };
 }
 
+const SKILL_KEY_PATTERN = /^skill\.[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/u;
+const CAPABILITY_KEY_PATTERN = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$/u;
+const DRIVE_URI_PATTERN = /^drive:\/\/spaces\/[^/]+\/nodes\/[^/]+$/u;
+const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
+const ROLE_CODE_PATTERN = /^[a-z][a-z0-9_.-]{0,127}$/u;
+const MAX_ALLOWED_ROLE_CODES = 64;
+
+function commandText(value: string | undefined, _field?: string): string | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function requiredCommandText(value: string, field: string): string {
+  const trimmed = commandText(value, field);
+  if (trimmed === undefined) {
+    throw new EnterpriseAdminSkillsValidationError(`The ${field} is required.`);
+  }
+  return trimmed;
+}
+
+function stringListCommand(value: readonly string[] | undefined): readonly string[] | undefined {
+  if (value === undefined) return undefined;
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const entry of value) {
+    const trimmed = entry.trim();
+    if (trimmed.length === 0) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalized.push(trimmed);
+  }
+  return normalized;
+}
+
+function roleCodesCommand(value: readonly string[] | undefined): readonly string[] | undefined {
+  const normalized = stringListCommand(value);
+  if (normalized === undefined) return undefined;
+  if (normalized.length > MAX_ALLOWED_ROLE_CODES) {
+    throw new EnterpriseAdminSkillsValidationError(`allowedRoleCodes cannot contain more than ${MAX_ALLOWED_ROLE_CODES} entries.`);
+  }
+  for (const code of normalized) {
+    if (!ROLE_CODE_PATTERN.test(code)) {
+      throw new EnterpriseAdminSkillsValidationError(`Invalid allowed role code: ${code}.`);
+    }
+  }
+  return normalized;
+}
+
+function artifactSourceCommand(source: EnterpriseSkillArtifactSourceInput): SkillArtifactSource {
+  switch (source.kind) {
+    case 'drive_file': {
+      const driveUri = requiredCommandText(source.driveUri, 'driveUri');
+      if (!DRIVE_URI_PATTERN.test(driveUri)) {
+        throw new EnterpriseAdminSkillsValidationError('The driveUri must be a drive://spaces/{spaceId}/nodes/{nodeId} reference.');
+      }
+      const checksumSha256 = requiredCommandText(source.checksumSha256, 'checksumSha256');
+      if (!SHA256_PATTERN.test(checksumSha256)) {
+        throw new EnterpriseAdminSkillsValidationError('The checksumSha256 must be a lowercase SHA-256 hex digest.');
+      }
+      const sizeBytes = commandText(source.sizeBytes, 'sizeBytes');
+      return sizeBytes !== undefined ? { kind: 'drive_file', driveUri, checksumSha256, sizeBytes } : { kind: 'drive_file', driveUri, checksumSha256 };
+    }
+    case 'drive_directory': {
+      const driveUri = requiredCommandText(source.driveUri, 'driveUri');
+      if (!DRIVE_URI_PATTERN.test(driveUri)) {
+        throw new EnterpriseAdminSkillsValidationError('The driveUri must be a drive://spaces/{spaceId}/nodes/{nodeId} reference.');
+      }
+      return { kind: 'drive_directory', driveUri };
+    }
+    case 'git': {
+      const repositoryUrl = requiredCommandText(source.repositoryUrl, 'repositoryUrl');
+      if (!/^https:\/\/\S+$/u.test(repositoryUrl)) {
+        throw new EnterpriseAdminSkillsValidationError('The repositoryUrl must be an absolute https clone URL.');
+      }
+      const repositoryPath = requiredCommandText(source.repositoryPath, 'repositoryPath');
+      const gitRef = commandText(source.gitRef, 'gitRef');
+      return gitRef !== undefined
+        ? { kind: 'git', repositoryUrl, repositoryPath, gitRef }
+        : { kind: 'git', repositoryUrl, repositoryPath };
+    }
+    case 'upload': {
+      const storageKey = requiredCommandText(source.storageKey, 'storageKey');
+      if (!/^[0-9a-f]{64}\.zip$/u.test(storageKey)) {
+        throw new EnterpriseAdminSkillsValidationError('The storageKey must be the lowercase SHA-256 of the archive followed by .zip.');
+      }
+      const checksumSha256 = requiredCommandText(source.checksumSha256, 'checksumSha256');
+      if (!SHA256_PATTERN.test(checksumSha256)) {
+        throw new EnterpriseAdminSkillsValidationError('The checksumSha256 must be a lowercase SHA-256 hex digest.');
+      }
+      const sizeBytes = requiredCommandText(source.sizeBytes, 'sizeBytes');
+      return { kind: 'upload', storageKey, checksumSha256, sizeBytes };
+    }
+  }
+}
+
+function artifactCreateCommand(command: EnterpriseSkillArtifactCreateCommand): CreateSkillArtifactCommand {
+  const body: CreateSkillArtifactCommand = {
+    versionLabel: requiredCommandText(command.versionLabel, 'versionLabel'),
+    source: artifactSourceCommand(command.source),
+    invocationKind: invocationKindValue(command.invocationKind),
+    entrypoint: requiredCommandText(command.entrypoint, 'entrypoint'),
+  };
+  if (command.status !== undefined) body.status = artifactStatusValue(command.status);
+  const capabilityKeys = stringListCommand(command.capabilityKeys);
+  if (capabilityKeys !== undefined) body.capabilityKeys = [...capabilityKeys];
+  return body;
+}
+
+function packageCreateCommand(command: EnterpriseSkillPackageCreateCommand): CreateSkillPackageCommand {
+  const skillKey = requiredCommandText(command.skillKey, 'skillKey');
+  if (!SKILL_KEY_PATTERN.test(skillKey)) {
+    throw new EnterpriseAdminSkillsValidationError('The skillKey must start with skill. and use dotted lowercase segments.');
+  }
+  const body: CreateSkillPackageCommand = {
+    skillKey,
+    code: requiredCommandText(command.code, 'code'),
+    displayName: requiredCommandText(command.displayName, 'displayName'),
+    initialArtifact: artifactCreateCommand(command.initialArtifact),
+  };
+  const packageKey = commandText(command.packageKey, 'packageKey');
+  const summary = commandText(command.summary, 'summary');
+  const description = commandText(command.description, 'description');
+  const categories = stringListCommand(command.categories);
+  const tags = stringListCommand(command.tags);
+  const allowedRoleCodes = roleCodesCommand(command.allowedRoleCodes);
+  if (packageKey !== undefined) body.packageKey = packageKey;
+  if (summary !== undefined) body.summary = summary;
+  if (description !== undefined) body.description = description;
+  if (categories !== undefined) body.categories = [...categories];
+  if (tags !== undefined) body.tags = [...tags];
+  if (allowedRoleCodes !== undefined) body.allowedRoleCodes = [...allowedRoleCodes];
+  if (command.status !== undefined) body.status = packageStatusValue(command.status);
+  if (command.visibility !== undefined) body.visibility = packageVisibilityValue(command.visibility);
+  if (command.featured !== undefined) body.featured = command.featured;
+  if (command.sortWeight !== undefined) body.sortWeight = command.sortWeight;
+  return body;
+}
+
+function packageUpdateCommand(version: string, command: EnterpriseSkillPackageUpdateCommand): UpdateSkillPackageCommand {
+  const body: UpdateSkillPackageCommand = { version };
+  const displayName = commandText(command.displayName, 'displayName');
+  const summary = commandText(command.summary, 'summary');
+  const description = commandText(command.description, 'description');
+  const categories = stringListCommand(command.categories);
+  const tags = stringListCommand(command.tags);
+  const allowedRoleCodes = roleCodesCommand(command.allowedRoleCodes);
+  if (displayName !== undefined) body.displayName = displayName;
+  if (summary !== undefined) body.summary = summary;
+  if (description !== undefined) body.description = description;
+  if (categories !== undefined) body.categories = [...categories];
+  if (tags !== undefined) body.tags = [...tags];
+  if (allowedRoleCodes !== undefined) body.allowedRoleCodes = [...allowedRoleCodes];
+  if (command.status !== undefined) body.status = packageStatusValue(command.status);
+  if (command.visibility !== undefined) body.visibility = packageVisibilityValue(command.visibility);
+  if (command.featured !== undefined) body.featured = command.featured;
+  if (command.sortWeight !== undefined) body.sortWeight = command.sortWeight;
+  return body;
+}
+
+function capabilityCreateCommand(command: EnterpriseSkillCapabilityCreateCommand): CreateSkillCapabilityCommand {
+  const capabilityKey = requiredCommandText(command.capabilityKey, 'capabilityKey');
+  if (!CAPABILITY_KEY_PATTERN.test(capabilityKey)) {
+    throw new EnterpriseAdminSkillsValidationError('The capabilityKey must contain at least one dot between lowercase segments.');
+  }
+  const body: CreateSkillCapabilityCommand = {
+    capabilityKey,
+    displayName: requiredCommandText(command.displayName, 'displayName'),
+  };
+  const description = commandText(command.description, 'description');
+  if (description !== undefined) body.description = description;
+  if (command.riskLevel !== undefined) body.riskLevel = capabilityRiskLevelValue(command.riskLevel);
+  if (command.status !== undefined) body.status = command.status;
+  return body;
+}
+
+function capabilityUpdateCommand(version: string, command: EnterpriseSkillCapabilityUpdateCommand): UpdateSkillCapabilityCommand {
+  const body: UpdateSkillCapabilityCommand = { version };
+  const displayName = commandText(command.displayName, 'displayName');
+  const description = commandText(command.description, 'description');
+  if (displayName !== undefined) body.displayName = displayName;
+  if (description !== undefined) body.description = description;
+  if (command.riskLevel !== undefined) body.riskLevel = capabilityRiskLevelValue(command.riskLevel);
+  if (command.status !== undefined) body.status = command.status;
+  return body;
+}
+
+const SHELF_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
+
+function featuredShelfUpsertCommand(command: EnterpriseFeaturedShelfUpsertCommand): UpsertFeaturedShelfCommand {
+  const shelfCode = requiredCommandText(command.shelfCode, 'shelfCode');
+  if (!SHELF_CODE_PATTERN.test(shelfCode)) {
+    throw new EnterpriseAdminSkillsValidationError('The shelfCode format is invalid.');
+  }
+  if (command.kind !== 'item' && command.kind !== 'collection') {
+    throw new EnterpriseAdminSkillsValidationError('The featured shelf kind is not supported.');
+  }
+  const members = command.members.map((member) => {
+    const itemKey = requiredCommandText(member.itemKey, 'itemKey');
+    const displayName = commandText(member.displayName, 'displayName');
+    const displayDescription = commandText(member.displayDescription, 'displayDescription');
+    return {
+      itemKey,
+      ...(member.sortOrder !== undefined ? { sortOrder: member.sortOrder } : {}),
+      ...(member.installWithCollection !== undefined ? { installWithCollection: member.installWithCollection } : {}),
+      ...(displayName !== undefined ? { displayName } : {}),
+      ...(displayDescription !== undefined ? { displayDescription } : {}),
+    };
+  });
+  if (members.length === 0) {
+    throw new EnterpriseAdminSkillsValidationError('The featured shelf must contain at least one member.');
+  }
+  if (command.kind === 'item' && members.length !== 1) {
+    throw new EnterpriseAdminSkillsValidationError('An item shelf must contain exactly one member.');
+  }
+  const body: UpsertFeaturedShelfCommand = {
+    kind: command.kind,
+    title: requiredCommandText(command.title, 'title'),
+    members,
+  };
+  const description = commandText(command.description, 'description');
+  const artworkUrl = commandText(command.artworkUrl, 'artworkUrl');
+  const allowedRoleCodes = roleCodesCommand(command.allowedRoleCodes);
+  if (description !== undefined) body.description = description;
+  if (artworkUrl !== undefined) body.artworkUrl = artworkUrl;
+  if (command.sortOrder !== undefined) body.sortOrder = command.sortOrder;
+  if (command.visibility !== undefined) body.visibility = packageVisibilityValue(command.visibility);
+  if (allowedRoleCodes !== undefined) body.allowedRoleCodes = [...allowedRoleCodes];
+  return body;
+}
+
 export function createEnterpriseAdminSkillsService(
   apis: EnterpriseAdminSkillsApis,
 ): EnterpriseAdminSkillsService {
@@ -371,6 +890,26 @@ export function createEnterpriseAdminSkillsService(
       });
     },
 
+    async retrievePackage(packageId, signal) {
+      return requestSkills(async () => {
+        const id = requiredText(packageId, 'packageId').trim();
+        return parseEnterpriseSkillPackage(await apis.packages.retrieve(id, requestOptions(signal)));
+      });
+    },
+
+    async createPackage(command) {
+      return requestSkills(async () => parseEnterpriseSkillPackage(await apis.packages.create(packageCreateCommand(command))));
+    },
+
+    async updatePackage(packageId, command) {
+      return requestSkills(async () => {
+        const id = requiredText(packageId, 'packageId').trim();
+        const current = parseEnterpriseSkillPackage(await apis.packages.retrieve(id));
+        const updated = await apis.packages.update(id, packageUpdateCommand(current.version, command));
+        return parseEnterpriseSkillPackage(updated);
+      });
+    },
+
     async listCategories(signal) {
       return requestSkills(async () => {
         const categories: EnterpriseSkillCategory[] = [];
@@ -386,6 +925,51 @@ export function createEnterpriseAdminSkillsService(
           }
         }
         throw new EnterpriseAdminSkillsValidationError('The skill category response exceeds the supported page limit.');
+      });
+    },
+
+    async retrieveCategory(categoryId, signal) {
+      return requestSkills(async () => {
+        const id = requiredText(categoryId, 'categoryId').trim();
+        return parseEnterpriseSkillCategory(await apis.categories.retrieve(id, requestOptions(signal)));
+      });
+    },
+
+    async listCapabilities(signal) {
+      return requestSkills(async () => {
+        const capabilities: EnterpriseSkillCapability[] = [];
+        for (let page = 1; page <= 100; page += 1) {
+          const result = await apis.capabilities.list({ page, pageSize: 200 }, requestOptions(signal));
+          capabilities.push(...result.items.map(parseEnterpriseSkillCapability));
+          const total = Number(result.pageInfo.totalItems ?? result.items.length);
+          if (!Number.isSafeInteger(total) || total < 0) {
+            throw new EnterpriseAdminSkillsValidationError('The skill capability pagination total is invalid.');
+          }
+          if (page >= Math.max(1, Math.ceil(total / 200))) {
+            return capabilities;
+          }
+        }
+        throw new EnterpriseAdminSkillsValidationError('The skill capability response exceeds the supported page limit.');
+      });
+    },
+
+    async retrieveCapability(capabilityId, signal) {
+      return requestSkills(async () => {
+        const id = requiredText(capabilityId, 'capabilityId').trim();
+        return parseEnterpriseSkillCapability(await apis.capabilities.retrieve(id, requestOptions(signal)));
+      });
+    },
+
+    async createCapability(command) {
+      return requestSkills(async () => parseEnterpriseSkillCapability(await apis.capabilities.create(capabilityCreateCommand(command))));
+    },
+
+    async updateCapability(capabilityId, command) {
+      return requestSkills(async () => {
+        const id = requiredText(capabilityId, 'capabilityId').trim();
+        const current = parseEnterpriseSkillCapability(await apis.capabilities.retrieve(id));
+        const updated = await apis.capabilities.update(id, capabilityUpdateCommand(current.version, command));
+        return parseEnterpriseSkillCapability(updated);
       });
     },
 
@@ -408,6 +992,13 @@ export function createEnterpriseAdminSkillsService(
       });
     },
 
+    async createArtifact(packageId, command) {
+      return requestSkills(async () => {
+        const id = requiredText(packageId, 'packageId').trim();
+        return parseEnterpriseSkillArtifact(await apis.packages.artifacts.create(id, artifactCreateCommand(command)));
+      });
+    },
+
     async updatePackageStatus(packageId, status) {
       return requestSkills(async () => {
         const id = requiredText(packageId, 'packageId').trim();
@@ -423,6 +1014,72 @@ export function createEnterpriseAdminSkillsService(
     async deletePackage(packageId) {
       await requestSkills(async () => {
         await apis.packages.delete(requiredText(packageId, 'packageId').trim());
+      });
+    },
+
+    async setPackagesStatus(status) {
+      return requestSkills(async () => {
+        if (status !== 'active' && status !== 'disabled') {
+          throw new EnterpriseAdminSkillsValidationError('The bulk package target status is not supported.');
+        }
+        const body: SetSkillPackagesStatusCommand = { status };
+        return parseEnterpriseBulkSetStatusResult(await apis.packages.bulkStatus.update(body));
+      });
+    },
+
+    async listFeaturedShelves(signal) {
+      return requestSkills(async () => {
+        const shelves: EnterpriseFeaturedShelf[] = [];
+        for (let page = 1; page <= 100; page += 1) {
+          const result = await apis.featuredShelves.list({ scope: 'skill', page, pageSize: 200 }, requestOptions(signal));
+          shelves.push(...result.items.map(parseEnterpriseFeaturedShelf));
+          const total = Number(result.pageInfo.totalItems ?? result.items.length);
+          if (!Number.isSafeInteger(total) || total < 0) {
+            throw new EnterpriseAdminSkillsValidationError('The featured shelf pagination total is invalid.');
+          }
+          if (page >= Math.max(1, Math.ceil(total / 200))) {
+            return shelves;
+          }
+        }
+        throw new EnterpriseAdminSkillsValidationError('The featured shelf response exceeds the supported page limit.');
+      });
+    },
+
+    async upsertFeaturedShelf(command) {
+      return requestSkills(async () => {
+        const shelfCode = requiredCommandText(command.shelfCode, 'shelfCode');
+        if (!SHELF_CODE_PATTERN.test(shelfCode)) {
+          throw new EnterpriseAdminSkillsValidationError('The shelfCode format is invalid.');
+        }
+        return parseEnterpriseFeaturedShelf(await apis.featuredShelves.update('skill', shelfCode, featuredShelfUpsertCommand(command)));
+      });
+    },
+
+    async deleteFeaturedShelf(shelfCode) {
+      await requestSkills(async () => {
+        const code = requiredCommandText(shelfCode, 'shelfCode');
+        if (!SHELF_CODE_PATTERN.test(code)) {
+          throw new EnterpriseAdminSkillsValidationError('The shelfCode format is invalid.');
+        }
+        await apis.featuredShelves.delete('skill', code);
+      });
+    },
+
+    async retrieveVisibilityPolicy(signal) {
+      return requestSkills(async () => parseEnterpriseVisibilityPolicy(await apis.visibilityPolicy.retrieve(requestOptions(signal))));
+    },
+
+    async updateVisibilityPolicy(roleRestrictionEnabled) {
+      return requestSkills(async () => {
+        if (typeof roleRestrictionEnabled !== 'boolean') {
+          throw new EnterpriseAdminSkillsValidationError('The role restriction flag must be a boolean.');
+        }
+        const current = parseEnterpriseVisibilityPolicy(await apis.visibilityPolicy.retrieve());
+        const body: UpdateVisibilityPolicyCommand = {
+          roleRestrictionEnabled,
+          expectedVersion: current.version,
+        };
+        return parseEnterpriseVisibilityPolicy(await apis.visibilityPolicy.update(body));
       });
     },
   };

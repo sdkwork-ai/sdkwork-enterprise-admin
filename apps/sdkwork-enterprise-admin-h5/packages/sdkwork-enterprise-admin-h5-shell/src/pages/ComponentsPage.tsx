@@ -9,11 +9,7 @@ const COMPONENTS = [
 export function ComponentsPage() {
   return (
     <section className="admin-page" aria-labelledby="components-title">
-      <header className="page-heading">
-        <p className="eyebrow">Composition</p>
-        <h1 id="components-title">{h5Message('enterprise.admin.h5.components.title')}</h1>
-        <p>{h5Message('enterprise.admin.h5.components.body')}</p>
-      </header>
+      <h1 id="components-title" className="sr-only">{h5Message('enterprise.admin.h5.components.title')}</h1>
       <div className="card-list">
         {COMPONENTS.map((component) => (
           <article className="card component-card" key={component.id}>

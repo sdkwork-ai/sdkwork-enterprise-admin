@@ -12,6 +12,7 @@
   "auth.validationAccountRequired": "请输入账号。",
   "auth.validationPasswordRequired": "请输入密码。",
   "auth.errorInvalidCredentials": "账号或密码不正确。",
+  "auth.errorOrganizationRequired": "你登录的是个人账号会话，但此应用需要组织账号会话。若你已加入组织，请重新登录或联系管理员；若尚未加入，请联系管理员将你加入一个已开通的组织。",
   "auth.errorContextSelection": "请选择一个已启用且已验证的组织以继续。",
   "auth.errorOffline": "无法连接 IAM，请检查网络后重试。",
   "auth.errorForbidden": "此账号不允许登录。",

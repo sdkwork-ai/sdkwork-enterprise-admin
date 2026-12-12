@@ -50,8 +50,7 @@ type DialogState =
   | null;
 
 const ORDER_PAGE_SIZE = 20;
-const POLICY_PAGE_SIZE = 8;
-const BLACKLIST_PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 20;
 
 export function SeatsPage({ service, organizationPort, locale, permissionScopes, renderSeatConsumption }: SeatsPageProps) {
   const messages = seatsMessagesFor(locale);
@@ -69,7 +68,9 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   const [filter, setFilter] = useState<SeatFilter>('all');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(8);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [policyPageSize, setPolicyPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [blacklistPageSize, setBlacklistPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [seats, setSeats] = useState<IamPageResult<IamEnterpriseSeat> | null>(null);
   const [excludedUserIds, setExcludedUserIds] = useState<ReadonlySet<string>>(new Set());
   const [exclusionsLoading, setExclusionsLoading] = useState(false);
@@ -171,12 +172,12 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
     setPolicies(null);
     if (tenantId === null || orderId.length === 0 || view !== 'policies') return;
     setPoliciesLoading(true);
-    void service.listSeatPolicies(tenantId, orderId, { page: policyPage, pageSize: POLICY_PAGE_SIZE }).then((next) => {
+    void service.listSeatPolicies(tenantId, orderId, { page: policyPage, pageSize: policyPageSize }).then((next) => {
       if (request === policiesRequest.current) setPolicies(next);
     }).catch((reason: unknown) => {
       if (request === policiesRequest.current) setPoliciesError({ reason });
     }).finally(() => { if (request === policiesRequest.current) setPoliciesLoading(false); });
-  }, [orderId, policyPage, policiesRequest, revision, service, tenantId, view]);
+  }, [orderId, policyPage, policyPageSize, policiesRequest, revision, service, tenantId, view]);
 
   useEffect(() => {
     let current = true;
@@ -209,12 +210,12 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
     setBlacklist(null);
     if (tenantId === null || orderId.length === 0 || view !== 'blacklist') return;
     setBlacklistLoading(true);
-    void service.listSeatBlacklist(tenantId, orderId, { page: blacklistPage, pageSize: BLACKLIST_PAGE_SIZE }).then((next) => {
+    void service.listSeatBlacklist(tenantId, orderId, { page: blacklistPage, pageSize: blacklistPageSize }).then((next) => {
       if (request === blacklistRequest.current) setBlacklist(next);
     }).catch((reason: unknown) => {
       if (request === blacklistRequest.current) setBlacklistError({ reason });
     }).finally(() => { if (request === blacklistRequest.current) setBlacklistLoading(false); });
-  }, [blacklistPage, blacklistRequest, orderId, revision, service, tenantId, view]);
+  }, [blacklistPage, blacklistPageSize, blacklistRequest, orderId, revision, service, tenantId, view]);
 
   useEffect(() => {
     let current = true;
@@ -367,15 +368,7 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
 
   return (
     <div className="ea-page-stack ea-seats-page">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.title}</h2><p>{messages.description}</p></div>
-        <div className="ea-page-actions">
-          <button className="ea-button" type="button" disabled={!canExport || dialogBusy} onClick={() => void exportMembers()}>{dialogBusy ? messages.exporting : messages.export}</button>
-          {view === 'members' ? <button className="ea-button is-primary" type="button" disabled={!canAssign} onClick={() => openDialog({ kind: 'assign' })}>+ {messages.assign}</button> : null}
-          {view === 'policies' && selectedOrder !== null && selectedOrder.managementScope !== 'self' ? <button className="ea-button is-primary" type="button" disabled={!canManage || policyCatalogLoading || policyCatalogError !== null} onClick={() => openDialog({ kind: 'policy', policy: null })}>+ {messages.addPolicy}</button> : null}
-          {view === 'blacklist' && selectedOrder !== null && selectedOrder.managementScope !== 'self' ? <button className="ea-button is-primary" type="button" disabled={!canManage} onClick={() => openDialog({ kind: 'blacklist', member: null })}>+ {messages.addBlacklist}</button> : null}
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
       {!signedIn || tenantId === null ? <div className="ea-message is-error" role="alert">{messages.authRequired}</div> : null}
       {pageError ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{pageErrorText}</p><button className="ea-text-button" type="button" onClick={() => setPageError(null)}>{messages.close}</button></div> : null}
       {notice ? <div className="ea-message is-success" role="status">{messages[notice.key]}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
@@ -400,21 +393,21 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes,
         </div>
         {view === 'members' ? <div id="ea-seat-panel-members" role="tabpanel" aria-labelledby="ea-seat-tab-members"><SeatMemberTable
           result={seats} loading={seatsLoading} error={seatsErrorText} keyword={keyword} filter={filter} selectedIds={selectedIds} policies={allPolicies}
-          messages={messages} locale={locale} canManage={canManage} canReleaseSelected={selectedSeats.size > 0}
+          messages={messages} locale={locale} canManage={canManage} canAssign={canAssign} canExport={canExport} exporting={dialogBusy} canReleaseSelected={selectedSeats.size > 0}
           onKeyword={setKeyword} onFilter={(next) => { setFilter(next); setPage(1); }} onRetry={refresh}
           onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }}
           onSelect={(seatId, selected) => setSelectedSeats((current) => { const next = new Map(current); const seat = seats?.items.find((item) => item.id === seatId); if (selected && seat) next.set(seatId, seat); else next.delete(seatId); return next; })}
           onSelectPage={(selected) => setSelectedSeats((current) => { const next = new Map(current); for (const seat of seats?.items ?? []) { if (!canBulkReleaseSeat(seat)) continue; if (selected) next.set(seat.id, seat); else next.delete(seat.id); } return next; })}
           onClearSelection={() => setSelectedSeats(new Map())} onBatchRelease={() => openDialog({ kind: 'batchRelease', seats: [...selectedSeats.values()] })}
           onRelease={(seat) => openDialog({ kind: 'release', seat })} onBlacklist={(seat) => openDialog({ kind: 'blacklist', member: { userId: seat.userId, displayName: seat.displayName } })}
-          onAssign={() => openDialog({ kind: 'assign' })}
+          onAssign={() => openDialog({ kind: 'assign' })} onExport={() => void exportMembers()}
           {...(renderSeatConsumption === undefined ? {} : { onConsumption: (seat: IamEnterpriseSeat) => setConsumptionSeat(seat) })}
         /></div> : null}
         {view === 'members' && consumptionSeat !== null && renderSeatConsumption !== null && renderSeatConsumption !== undefined
           ? <div className="ea-seat-consumption-slot">{renderSeatConsumption(consumptionSeat, () => setConsumptionSeat(null))}</div>
           : null}
-        {view === 'policies' ? <div id="ea-seat-panel-policies" role="tabpanel" aria-labelledby="ea-seat-tab-policies"><SeatPolicyPanel result={policies} loading={policiesLoading} error={policiesErrorText || policyCatalogErrorText} messages={messages} locale={locale} canManage={canManage} addDisabled={policyCatalogLoading || policyCatalogError !== null} onRetry={refresh} onPage={setPolicyPage} onAdd={() => openDialog({ kind: 'policy', policy: null })} onEdit={(policy) => openDialog({ kind: 'policy', policy })} onDelete={(policy) => openDialog({ kind: 'deletePolicy', policy })} /></div> : null}
-        {view === 'blacklist' ? <div id="ea-seat-panel-blacklist" role="tabpanel" aria-labelledby="ea-seat-tab-blacklist"><SeatBlacklistPanel result={blacklist} loading={blacklistLoading} error={blacklistErrorText} messages={messages} locale={locale} canManage={canManage} onRetry={refresh} onPage={setBlacklistPage} onAdd={() => openDialog({ kind: 'blacklist', member: null })} onRemove={(entry) => void removeBlacklist(entry)} /></div> : null}
+        {view === 'policies' ? <div id="ea-seat-panel-policies" role="tabpanel" aria-labelledby="ea-seat-tab-policies"><SeatPolicyPanel result={policies} loading={policiesLoading} error={policiesErrorText || policyCatalogErrorText} messages={messages} locale={locale} canManage={canManage} addDisabled={policyCatalogLoading || policyCatalogError !== null} onRetry={refresh} onPage={setPolicyPage} onPageSize={(size) => { setPolicyPageSize(size); setPolicyPage(1); }} onAdd={() => openDialog({ kind: 'policy', policy: null })} onEdit={(policy) => openDialog({ kind: 'policy', policy })} onDelete={(policy) => openDialog({ kind: 'deletePolicy', policy })} /></div> : null}
+        {view === 'blacklist' ? <div id="ea-seat-panel-blacklist" role="tabpanel" aria-labelledby="ea-seat-tab-blacklist"><SeatBlacklistPanel result={blacklist} loading={blacklistLoading} error={blacklistErrorText} messages={messages} locale={locale} canManage={canManage} onRetry={refresh} onPage={setBlacklistPage} onPageSize={(size) => { setBlacklistPageSize(size); setBlacklistPage(1); }} onAdd={() => openDialog({ kind: 'blacklist', member: null })} onRemove={(entry) => void removeBlacklist(entry)} /></div> : null}
       </> : null}
 
       {dialog?.kind === 'assign' && selectedOrder ? <SeatMemberPicker

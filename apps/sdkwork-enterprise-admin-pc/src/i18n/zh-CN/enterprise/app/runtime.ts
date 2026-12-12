@@ -9,6 +9,8 @@ export const appRuntimeZhCn = {
   modelsBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用企业模型目录',
   skillsBackendConfigured: '技能后端 SDK 已配置共享双令牌会话',
   skillsBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用企业技能',
+  pluginsBackendConfigured: '插件后端 SDK 已配置共享双令牌会话',
+  pluginsBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用企业插件',
   mcpBackendConfigured: 'MCP 后端 SDK 已配置共享双令牌会话',
   mcpBackendUnconfigured: '设置 VITE_SDKWORK_BACKEND_API_BASE_URL 以启用连接器',
   promptsBackendConfigured: '提示词后端 SDK 已配置共享双令牌会话',

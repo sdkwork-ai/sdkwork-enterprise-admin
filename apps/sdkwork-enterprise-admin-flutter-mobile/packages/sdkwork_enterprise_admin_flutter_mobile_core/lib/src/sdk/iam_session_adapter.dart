@@ -28,6 +28,7 @@ class IamSessionAdapter implements IamSessionPort {
             iam.AppbaseSessionCreateCommand(
               grantType: 'password',
               account: account,
+              loginScope: 'ORGANIZATION',
               password: password,
             ),
           );

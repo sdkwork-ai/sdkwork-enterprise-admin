@@ -21,7 +21,7 @@ export async function createEnterpriseAdminConsoleClients(
   const environment = readAppRuntimeEnvironment();
   const apiBaseUrl = normalizeOptionalText(environment.apiBaseUrl);
   const backendApiBaseUrl = normalizeOptionalText(environment.backendApiBaseUrl);
-  const [driveSdk, settingsAppSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk, membershipSdk, promotionSdk, knowledgebaseSdk, memorySdk] = await Promise.all([
+  const [driveSdk, settingsAppSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, pluginsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk, membershipSdk, promotionSdk, knowledgebaseSdk, memorySdk] = await Promise.all([
     apiBaseUrl === null ? null : import('@sdkwork/drive-app-sdk'),
     apiBaseUrl === null ? null : import('@sdkwork/settings-app-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/settings-backend-sdk'),
@@ -29,6 +29,7 @@ export async function createEnterpriseAdminConsoleClients(
     backendApiBaseUrl === null ? null : import('@sdkwork/agents-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/models-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/skills-backend-sdk'),
+    backendApiBaseUrl === null ? null : import('@sdkwork/plugins-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/mcp-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/prompts-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/appstore-backend-sdk'),
@@ -70,6 +71,9 @@ export async function createEnterpriseAdminConsoleClients(
   const skillsBackendClient = backendApiBaseUrl === null || skillsSdk === null
     ? null
     : attachBackendClient(authRuntime, skillsSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const pluginsBackendClient = backendApiBaseUrl === null || pluginsSdk === null
+    ? null
+    : attachBackendClient(authRuntime, pluginsSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
   const mcpBackendClient = backendApiBaseUrl === null || mcpSdk === null
     ? null
     : attachBackendClient(authRuntime, mcpSdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
@@ -120,6 +124,7 @@ export async function createEnterpriseAdminConsoleClients(
     agentsBackendClient,
     modelsBackendClient,
     skillsBackendClient,
+    pluginsBackendClient,
     mcpBackendClient,
     promptsBackendClient,
     appstoreBackendClient,

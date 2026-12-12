@@ -1,0 +1,16 @@
+{
+  "allow": [
+    {
+      "path": "crates/sdkwork-api-enterprise-admin-assembly",
+      "reason": "Pre-existing inert API assembly declaration (API_ASSEMBLY_SPEC apiMode:none; ROUTE_CRATE_COUNT=0, empty routers, no routes or handlers) carried in this frontend-only classified module as recorded debt (MODULE_SPEC section 4.3.3). Maintenance only, no expansion: migration removes this crate once the assembly declaration is owned by the gateway-integrated assembly."
+    },
+    {
+      "path": "Cargo.toml",
+      "reason": "Root Cargo workspace manifest existing solely for the inert allowlisted assembly crate above; it declares no other workspace members and builds no backend surface. Removed together with the crate on migration."
+    },
+    {
+      "path": "Cargo.lock",
+      "reason": "Lockfile of the same inert root Cargo workspace; it carries no independent backend surface beyond the allowlisted assembly crate. Removed together with the crate on migration."
+    }
+  ]
+}

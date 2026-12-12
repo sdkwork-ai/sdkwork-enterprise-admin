@@ -42,6 +42,49 @@ function overviewModel(): EnterpriseAdminOverview {
       source: 'ai.agents.list',
       complete: true,
     },
+    aiUsage: {
+      turns: 1200,
+      sessionCount: 340,
+      inputTokens: 800000,
+      outputTokens: 200000,
+      cachedTokens: 50000,
+      totalTokens: 1000000,
+      cost: 123.45,
+      source: 'ai.agents.usage.summary.retrieve',
+    },
+    requests: {
+      total: 5000,
+      unclassified: 10,
+      counts: { '2xx': 4600, '3xx': 100, '4xx': 200, '5xx': 100 },
+      duration: { count: 4800, avgDurationMs: 120, maxDurationMs: 900, p95DurationMs: 450 },
+      source: 'log.requestLogs.statusSummary.retrieve',
+    },
+    skills: { total: 9, active: 7, complete: true, source: 'skills.skillPackages.list' },
+    plugins: { total: 5, active: 3, complete: true, source: 'plugins.pluginsAdmin.listPlugins' },
+    connectors: { total: 4, active: 4, complete: true, source: 'mcp.mcpAdmin.listServers' },
+    models: { total: 12, active: 10, complete: true, source: 'ai.models.list' },
+    finance: {
+      ordersTotal: 3,
+      refundsTotal: 1,
+      loadedOrders: 3,
+      loadedRefunds: 1,
+      complete: true,
+      currencies: [{
+        currency: 'USD',
+        orderAmountMinor: '30000',
+        paidMinor: '20000',
+        refundSucceededMinor: '5000',
+        netPaidMinor: '15000',
+        paidOrderCount: 2,
+      }],
+      source: 'order.orders.admin.list',
+    },
+    entitlements: {
+      total: 2, active: 1, seatsPurchased: 30, seatsInUse: 12, complete: true, source: 'iam.enterpriseGrants.list',
+    },
+    publisherSales: {
+      total: 3, active: 2, seatsPurchased: 100, seatsInUse: 80, complete: true, source: 'iam.publisherEnterpriseOrders.list',
+    },
     auditActivity: { value: 2, source: 'iam.auditEvents.list', complete: true },
     recentAuditEvents: [
       {
@@ -84,15 +127,53 @@ describe('AdminOverviewPage', () => {
     expect(screen.getByText('active')).toBeTruthy();
     expect(screen.getByText('1,234')).toBeTruthy();
     expect(screen.getByText('12 / 30')).toBeTruthy();
-    expect(screen.getByText('7')).toBeTruthy();
+    // Core operating KPIs: compact tokens, formatted cost, requests, turns.
+    expect(screen.getByText('1M')).toBeTruthy();
+    expect(screen.getAllByText('123.45').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('5,000').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('1,200').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(overviewEnUs.sourceRoster)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.sourceSeats)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.sourceOrders)).toBeTruthy();
+    expect(screen.getAllByText(overviewEnUs.sourceUsage).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(overviewEnUs.sourceRequests).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(overviewEnUs.sourceAgents).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(overviewEnUs.sourceAuditEvents).length).toBeGreaterThanOrEqual(1);
 
-    const activeRow = screen.getByText(overviewEnUs.statusActive).closest('tr');
-    if (activeRow === null) throw new Error('missing active agent status row');
+    // AI usage panel: full token breakdown and derived average per turn.
+    const usagePanel = screen.getByText(overviewEnUs.usagePanelTitle).closest('section');
+    if (usagePanel === null) throw new Error('missing usage panel');
+    expect(within(usagePanel).getByText('1,000,000')).toBeTruthy();
+    expect(within(usagePanel).getByText('800,000')).toBeTruthy();
+    expect(within(usagePanel).getByText('50,000')).toBeTruthy();
+    expect(within(usagePanel).getByText(overviewEnUs.usageAvgTokensPerTurn)).toBeTruthy();
+
+    // Requests panel: status classes, error rate and duration aggregates.
+    const requestsPanel = screen.getByText(overviewEnUs.requestsPanelTitle).closest('section');
+    if (requestsPanel === null) throw new Error('missing requests panel');
+    expect(within(requestsPanel).getAllByText('6%').length).toBeGreaterThanOrEqual(1);
+    expect(within(requestsPanel).getByText(overviewEnUs.status5xx)).toBeTruthy();
+    expect(within(requestsPanel).getByText('450 ms')).toBeTruthy();
+
+    // Finance panel: per-currency order/paid/refund/net sums in major units.
+    const financePanel = screen.getByText(overviewEnUs.financePanelTitle).closest('section');
+    if (financePanel === null) throw new Error('missing finance panel');
+    expect(within(financePanel).getByText('USD')).toBeTruthy();
+    expect(within(financePanel).getByText('USD 200.00')).toBeTruthy();
+    expect(within(financePanel).getByText('USD 150.00')).toBeTruthy();
+    expect(within(financePanel).getByText(overviewEnUs.financeRevenueNote)).toBeTruthy();
+
+    // Assets panel: catalog totals and active counts scoped per domain.
+    const assetsPanel = screen.getByText(overviewEnUs.assetsPanelTitle).closest('section');
+    if (assetsPanel === null) throw new Error('missing assets panel');
+    expect(within(assetsPanel).getByText(overviewEnUs.skillsMetric)).toBeTruthy();
+    expect(within(assetsPanel).getByText(overviewEnUs.connectorsMetric)).toBeTruthy();
+    expect(within(assetsPanel).getByText(overviewEnUs.modelsMetric)).toBeTruthy();
+
+    const activeBadge = within(assetsPanel).getAllByText(overviewEnUs.statusActive)
+      .find((element) => element.closest('tr')?.parentElement?.tagName === 'TBODY');
+    const activeRow = activeBadge?.closest('tr');
+    if (activeRow === null || activeRow === undefined) throw new Error('missing active agent status row');
     expect(within(activeRow).getByText('4')).toBeTruthy();
 
     expect(screen.getByText('iam.user.create')).toBeTruthy();
@@ -101,8 +182,10 @@ describe('AdminOverviewPage', () => {
 
     const subscriptionPanel = screen.getByText(overviewEnUs.subscriptionTitle).closest('section');
     if (subscriptionPanel === null) throw new Error('missing subscription panel');
-    expect(within(subscriptionPanel).getByText(overviewEnUs.ordersTotal)).toBeTruthy();
-    expect(within(subscriptionPanel).getByText(overviewEnUs.ordersActive)).toBeTruthy();
+    expect(within(subscriptionPanel).getByText(overviewEnUs.entitlementsActive)).toBeTruthy();
+    expect(within(subscriptionPanel).getByText(overviewEnUs.seatsPurchased)).toBeTruthy();
+    expect(within(subscriptionPanel).getByText(overviewEnUs.publisherSeatsSold)).toBeTruthy();
+    expect(within(subscriptionPanel).getByText(overviewEnUs.publisherTitle)).toBeTruthy();
   });
 
   it('shows a loading state before the injected service resolves', async () => {
@@ -126,6 +209,15 @@ describe('AdminOverviewPage', () => {
       members: null,
       seats: null,
       orders: null,
+      aiUsage: null,
+      requests: null,
+      skills: null,
+      plugins: null,
+      connectors: null,
+      models: null,
+      finance: null,
+      entitlements: null,
+      publisherSales: null,
       agents: { ...base.agents, complete: false },
       auditActivity: { value: 0, source: 'iam.auditEvents.list', complete: true },
       recentAuditEvents: [],
@@ -133,6 +225,8 @@ describe('AdminOverviewPage', () => {
         { code: 'membersUnavailable', source: 'iam.organizationMemberships.roster.list' },
         { code: 'seatsContextMissing', source: 'iam.enterpriseSeats.list' },
         { code: 'ordersContextMissing', source: 'iam.enterpriseOrders.list' },
+        { code: 'usageUnavailable', source: 'ai.agents.usage.summary.retrieve' },
+        { code: 'financeUnavailable', source: 'order.orders.admin.list' },
       ],
     };
     const { service } = createService(async () => partial);
@@ -142,6 +236,8 @@ describe('AdminOverviewPage', () => {
     expect(screen.getByText(overviewEnUs.limitationMembersUnavailable)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.limitationSeatsContextMissing)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.limitationOrdersContextMissing)).toBeTruthy();
+    expect(screen.getByText(overviewEnUs.limitationUsageUnavailable)).toBeTruthy();
+    expect(screen.getByText(overviewEnUs.limitationFinanceUnavailable)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.auditEmpty)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.partialDataHint)).toBeTruthy();
   });

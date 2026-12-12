@@ -111,7 +111,7 @@ describe('enterprise admin observability page', () => {
     expect(screen.getByText('/v1/roles')).toBeTruthy();
     expect(listRequests).toHaveBeenCalledWith(expect.objectContaining({
       page: 1,
-      pageSize: 10,
+      pageSize: 20,
       signal: expect.anything(),
     }));
     expect(summarizeRequests).toHaveBeenCalledWith(expect.objectContaining({
@@ -145,7 +145,7 @@ describe('enterprise admin observability page', () => {
       expect(listRequests).toHaveBeenLastCalledWith(expect.objectContaining({
         method: 'POST',
         page: 1,
-        pageSize: 10,
+        pageSize: 20,
       }));
     });
   });
@@ -289,7 +289,7 @@ describe('enterprise admin observability page', () => {
   it('shows the localized error and retries the list', async () => {
     const listRequests = vi.fn<EnterpriseAdminObservabilityService['listRequests']>()
       .mockRejectedValueOnce(new EnterpriseAdminObservabilityServiceError('SERVER_FAILED', 'unavailable'))
-      .mockResolvedValueOnce({ items: rows, total: rows.length, page: 1, pageSize: 10 });
+      .mockResolvedValueOnce({ items: rows, total: rows.length, page: 1, pageSize: 20 });
     const summarizeRequests = vi.fn<EnterpriseAdminObservabilityService['summarizeRequests']>(
       async () => serverSummary,
     );

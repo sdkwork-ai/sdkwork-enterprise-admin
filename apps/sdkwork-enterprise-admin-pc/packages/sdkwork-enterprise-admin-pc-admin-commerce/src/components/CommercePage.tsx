@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 import type { OrderDetail, OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
 import type { PaymentAttempt, Refund } from '@sdkwork/payment-backend-sdk';
@@ -25,7 +25,7 @@ export interface CommercePageProps {
 type Tab = 'orders' | 'attempts' | 'refunds' | 'refundRequests' | 'memberships' | 'promotions';
 type LoadState = { readonly status: 'loading' } | { readonly status: 'ready' } | { readonly status: 'error'; readonly reason: unknown };
 const PAGE_SIZE = 20;
-const EVENT_PAGE_SIZE = 50;
+const PAGE_SIZES = [10, 20, 50, 100] as const;
 const STATUSES: Readonly<Record<Tab, readonly string[]>> = {
   orders: ['pending_payment', 'paid', 'cancelled', 'closed', 'refunded'],
   attempts: ['created', 'pending', 'processing', 'succeeded', 'failed', 'canceled', 'closed'],
@@ -65,6 +65,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const [keyword, setKeyword] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [orders, setOrders] = useState<CommercePage<OrderSummary> | null>(null);
@@ -88,6 +89,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const [detailState, setDetailState] = useState<LoadState | null>(null);
   const [eventsState, setEventsState] = useState<LoadState | null>(null);
   const [eventsPage, setEventsPage] = useState(1);
+  const [eventsPageSize, setEventsPageSize] = useState(PAGE_SIZE);
   const [eventsRevision, setEventsRevision] = useState(0);
   const request = useRef(0);
   const detailRequest = useRef(0);
@@ -98,7 +100,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     const current = ++request.current;
     setState({ status: 'loading' });
     const query: CommerceQuery = {
-      page, pageSize: PAGE_SIZE,
+      page, pageSize,
       // Order refund list has no q parameter; the service ignores keyword only
       // for this tab rather than sending an undeclared query key.
       ...(tab !== 'refundRequests' && keyword.trim() ? { q: keyword.trim() } : {}),
@@ -122,7 +124,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     }).catch((reason: unknown) => {
       if (current === request.current) setState({ status: 'error', reason });
     });
-  }, [keyword, page, revision, service, status, tab]);
+  }, [keyword, page, pageSize, revision, service, status, tab]);
 
   useEffect(() => {
     const current = ++detailRequest.current;
@@ -143,12 +145,12 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     setEventsState(null);
     if (selected === null) return;
     setEventsState({ status: 'loading' });
-    void service.listOrderEvents(selected.orderId, { page: eventsPage, pageSize: EVENT_PAGE_SIZE }).then((result) => {
+    void service.listOrderEvents(selected.orderId, { page: eventsPage, pageSize: eventsPageSize }).then((result) => {
       if (current === eventsRequest.current) { setEvents(result); setEventsState({ status: 'ready' }); }
     }).catch((reason: unknown) => {
       if (current === eventsRequest.current) { setEvents(null); setEventsState({ status: 'error', reason }); }
     });
-  }, [eventsPage, eventsRevision, selected, service]);
+  }, [eventsPage, eventsPageSize, eventsRevision, selected, service]);
 
   useEffect(() => {
     if (tab !== 'memberships') return;
@@ -180,25 +182,39 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     ...(service.membershipsAvailable ? ['memberships' as const] : []),
     ...(service.promotionsAvailable ? ['promotions' as const] : []),
   ];
+  // WAI-ARIA tab strip: arrows move focus and selection together, roving tabindex.
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const current = tabs.findIndex((item) => item.getAttribute('aria-selected') === 'true');
+    if (current < 0 || tabs.length === 0) return;
+    const next = event.key === 'ArrowRight' ? (current + 1) % tabs.length
+      : event.key === 'ArrowLeft' ? (current - 1 + tabs.length) % tabs.length
+        : event.key === 'Home' ? 0 : tabs.length - 1;
+    tabs[next]?.focus();
+    tabs[next]?.click();
+  };
   const currentPage = tab === 'orders' ? orders
     : tab === 'attempts' ? attempts
       : tab === 'refunds' ? refunds
         : tab === 'refundRequests' ? refundRequests
           : tab === 'memberships' ? subscriptions : campaigns;
-  const totalPages = Math.max(1, Math.ceil((currentPage?.total ?? 0) / PAGE_SIZE));
-  const eventTotalPages = Math.max(1, Math.ceil((events?.total ?? 0) / EVENT_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil((currentPage?.total ?? 0) / (currentPage?.pageSize ?? pageSize)));
+  const eventTotalPages = Math.max(1, Math.ceil((events?.total ?? 0) / (events?.pageSize ?? eventsPageSize)));
+  const mainPages = [...new Set([1, page - 1, page, page + 1, totalPages])].filter((value) => value >= 1 && value <= totalPages).sort((left, right) => left - right);
+  const eventPages = [...new Set([1, eventsPage - 1, eventsPage, eventsPage + 1, eventTotalPages])].filter((value) => value >= 1 && value <= eventTotalPages).sort((left, right) => left - right);
   const failure = state.status === 'error' ? state.reason : null;
   const failureCode = failure instanceof EnterpriseAdminCommerceError ? failure.code : null;
 
   return (
     <div className="ea-page-stack ea-commerce-page">
-      <section className="ea-page-intro"><p className="ea-eyebrow">{messages.eyebrow}</p><h2 id={titleId}>{messages.title}</h2><p>{messages.description}</p></section>
-      <div className="ea-tabs" role="tablist" aria-label={messages.title}>
-        {availableTabs.map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => changeTab(value)}>{messages[value]}</button>)}
+      <h2 id={titleId} className="ea-sr-only">{messages.title}</h2>
+      <div className="ea-tabs ea-commerce-tabs" role="tablist" aria-label={messages.title} onKeyDown={handleTabKeyDown}>
+        {availableTabs.map((value) => <button key={value} id={`ea-commerce-tab-${value}`} type="button" role="tab" className={`ea-tab${tab === value ? ' is-active' : ''}`} tabIndex={tab === value ? 0 : -1} aria-selected={tab === value} aria-controls="ea-commerce-panel" onClick={() => changeTab(value)}>{messages[value]}</button>)}
       </div>
       {reviewNotice ? <div className="ea-message is-success" role="status"><strong>{messages.reviewSuccess}</strong><button className="ea-text-button" type="button" onClick={() => setReviewNotice(false)}>{messages.close}</button></div> : null}
       {campaignNotice ? <div className="ea-message is-success" role="status"><strong>{campaignNotice}</strong><button className="ea-text-button" type="button" onClick={() => setCampaignNotice(null)}>{messages.close}</button></div> : null}
-      <section className="ea-panel ea-table-panel" aria-labelledby={titleId}>
+      <section id="ea-commerce-panel" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby={`ea-commerce-tab-${tab}`}>
         <div className="ea-table-toolbar">
           {tab === 'refundRequests'
             ? <span className="ea-muted">{messages.assetQuantity}</span>
@@ -233,7 +249,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
           {offersState.status === 'ready' && (offers?.items.length ?? 0) === 0 ? <div className="ea-table-state"><strong>{messages.empty}</strong></div> : null}
           {offersState.status === 'ready' && offers !== null && offers.items.length > 0 ? <div className="ea-table-scroll"><OfferTable rows={offers.items} messages={messages} /></div> : null}
         </section> : null}
-        <div className="ea-pagination"><button className="ea-button" type="button" disabled={page <= 1 || state.status === 'loading'} onClick={() => setPage((value) => value - 1)}>{messages.previous}</button><span>{formatCommerceText(messages.page, { page, totalPages })}</span><button className="ea-button" type="button" disabled={page >= totalPages || state.status === 'loading'} onClick={() => setPage((value) => value + 1)}>{messages.next}</button></div>
+        <div className="ea-pagination"><span>{formatCommerceText(messages.total, { total: currentPage?.total ?? 0 })}</span><div className="ea-pagination-controls"><label className="ea-page-size-field"><select aria-label={messages.perPage} value={pageSize} disabled={state.status === 'loading'} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size} {messages.perPage}</option>)}</select></label><button className="ea-button" type="button" disabled={page <= 1 || state.status === 'loading'} onClick={() => setPage((value) => value - 1)}>{messages.previous}</button><div className="ea-pagination-pages">{mainPages.map((value, index) => <span key={value} className="ea-pagination-page-wrap">{index > 0 && value - (mainPages[index - 1] ?? value) > 1 ? <i className="ea-pagination-ellipsis">…</i> : null}<button className={`ea-page-number${value === page ? ' is-active' : ''}`} type="button" aria-current={value === page ? 'page' : undefined} disabled={state.status === 'loading'} onClick={() => setPage(value)}>{value}</button></span>)}</div><span>{formatCommerceText(messages.page, { page, totalPages })}</span><button className="ea-button" type="button" disabled={page >= totalPages || state.status === 'loading'} onClick={() => setPage((value) => value + 1)}>{messages.next}</button><form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(new FormData(event.currentTarget).get('page')); if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) setPage(target); event.currentTarget.reset(); }}><input name="page" aria-label={messages.jumpToPage} inputMode="numeric" disabled={state.status === 'loading'} /><button className="ea-button" type="submit" disabled={state.status === 'loading'}>{messages.goToPage}</button></form></div></div>
       </section>
       {selected !== null ? <section className="ea-panel" aria-label={messages.detail}>
         <div className="ea-seat-consumption-heading"><div><h3>{messages.detail}</h3><p>{selected.orderSn}</p></div><button className="ea-button" type="button" onClick={() => setSelected(null)}>{messages.close}</button></div>
@@ -247,7 +263,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
           {eventsState?.status === 'loading' ? <p role="status">{messages.loading}</p> : null}
           {eventsState?.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{messages.error}</strong><button className="ea-button" type="button" onClick={() => setEventsRevision((value) => value + 1)}>{messages.retry}</button></div> : null}
           {eventsState?.status === 'ready' ? events === null || events.items.length === 0 ? <p>{messages.noEvents}</p> : <ul>{events.items.map((event) => <li key={event.id}>{event.createdAt} · {event.eventType} · {event.fromStatus ?? '—'} → {event.toStatus} · {event.actorType}{event.actorId ? ` (${event.actorId})` : ''}{event.message ? ` · ${event.message}` : ''}</li>)}</ul> : null}
-          {events !== null && events.total > EVENT_PAGE_SIZE ? <div className="ea-pagination"><button className="ea-button" type="button" disabled={eventsPage <= 1 || eventsState?.status === 'loading'} onClick={() => setEventsPage((value) => value - 1)}>{messages.previous}</button><span>{formatCommerceText(messages.page, { page: eventsPage, totalPages: eventTotalPages })}</span><button className="ea-button" type="button" disabled={eventsPage >= eventTotalPages || eventsState?.status === 'loading'} onClick={() => setEventsPage((value) => value + 1)}>{messages.next}</button></div> : null}
+          {events !== null && events.total > eventsPageSize ? <div className="ea-pagination"><span>{formatCommerceText(messages.total, { total: events.total })}</span><div className="ea-pagination-controls"><label className="ea-page-size-field"><select aria-label={messages.perPage} value={eventsPageSize} disabled={eventsState?.status === 'loading'} onChange={(event) => { setEventsPageSize(Number(event.target.value)); setEventsPage(1); }}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size} {messages.perPage}</option>)}</select></label><button className="ea-button" type="button" disabled={eventsPage <= 1 || eventsState?.status === 'loading'} onClick={() => setEventsPage((value) => value - 1)}>{messages.previous}</button><div className="ea-pagination-pages">{eventPages.map((value, index) => <span key={value} className="ea-pagination-page-wrap">{index > 0 && value - (eventPages[index - 1] ?? value) > 1 ? <i className="ea-pagination-ellipsis">…</i> : null}<button className={`ea-page-number${value === eventsPage ? ' is-active' : ''}`} type="button" aria-current={value === eventsPage ? 'page' : undefined} disabled={eventsState?.status === 'loading'} onClick={() => setEventsPage(value)}>{value}</button></span>)}</div><span>{formatCommerceText(messages.page, { page: eventsPage, totalPages: eventTotalPages })}</span><button className="ea-button" type="button" disabled={eventsPage >= eventTotalPages || eventsState?.status === 'loading'} onClick={() => setEventsPage((value) => value + 1)}>{messages.next}</button><form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(new FormData(event.currentTarget).get('page')); if (Number.isSafeInteger(target) && target >= 1 && target <= eventTotalPages) setEventsPage(target); event.currentTarget.reset(); }}><input name="page" aria-label={messages.jumpToPage} inputMode="numeric" disabled={eventsState?.status === 'loading'} /><button className="ea-button" type="submit" disabled={eventsState?.status === 'loading'}>{messages.goToPage}</button></form></div></div> : null}
         </> : null}
       </section> : null}
       {review !== null ? <RefundReviewDialog

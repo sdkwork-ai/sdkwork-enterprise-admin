@@ -57,6 +57,10 @@ import {
   type EnterpriseAdminSkillsService,
 } from '@sdkwork/enterprise-admin-pc-admin-skills';
 import {
+  createEnterpriseAdminPluginsService,
+  type EnterpriseAdminPluginsService,
+} from '@sdkwork/enterprise-admin-pc-admin-plugins';
+import {
   createEnterpriseAdminUsageService,
   type EnterpriseAdminUsageService,
 } from '@sdkwork/enterprise-admin-pc-admin-usage';
@@ -102,6 +106,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly connectorsService: EnterpriseAdminConnectorsService | null;
   readonly modelsService: EnterpriseAdminModelsService | null;
   readonly skillsService: EnterpriseAdminSkillsService | null;
+  readonly pluginsService: EnterpriseAdminPluginsService | null;
   readonly promptsService: EnterpriseAdminPromptsService | null;
   readonly observabilityService: EnterpriseAdminObservabilityService | null;
   readonly seatConsumptionService: EnterpriseAdminSeatConsumptionService | null;
@@ -130,6 +135,7 @@ export function createEnterpriseAdminConsoleComposition({
   agentsBackendClient,
   modelsBackendClient,
   skillsBackendClient,
+  pluginsBackendClient,
   mcpBackendClient,
   promptsBackendClient,
   appstoreBackendClient,
@@ -204,6 +210,15 @@ export function createEnterpriseAdminConsoleComposition({
     : createEnterpriseAdminSkillsService({
         packages: skillsBackendClient.skills.skillPackages,
         categories: skillsBackendClient.skills.skillCategories,
+        capabilities: skillsBackendClient.skills.skillCapabilities,
+        featuredShelves: skillsBackendClient.skills.featuredShelves,
+        visibilityPolicy: skillsBackendClient.skills.visibilityPolicy,
+      });
+  const pluginsService = pluginsBackendClient === null
+    ? null
+    : createEnterpriseAdminPluginsService({
+        pluginsAdmin: pluginsBackendClient.pluginsAdmin,
+        featuredShelves: pluginsBackendClient.pluginsAdmin.featuredShelves,
       });
   const promptsService = promptsBackendClient === null
     ? null
@@ -214,16 +229,6 @@ export function createEnterpriseAdminConsoleComposition({
   const seatConsumptionService = cloudRouterBackendClient === null
     ? null
     : createEnterpriseAdminSeatConsumptionService({ records: cloudRouterBackendClient.system.records });
-  const overviewService = iamBackendClient === null || agentsBackendClient === null
-    ? null
-    : createEnterpriseAdminOverviewService({
-        organization: iamBackendClient.iam.organizations,
-        members: iamBackendClient.iam.organizationMemberships.roster,
-        seats: iamBackendClient.iam.enterpriseSeats,
-        orders: iamBackendClient.iam.enterpriseOrders,
-        agents: agentsBackendClient.ai.agents,
-        auditEvents: iamBackendClient.iam.auditEvents,
-      }, { organizationId, tenantId: getSessionTenantId, auditEventLimit: 8 });
   const clientDownloadsService = appstoreBackendClient === null
     ? null
     : createEnterpriseAdminClientDownloadsService({
@@ -235,19 +240,44 @@ export function createEnterpriseAdminConsoleComposition({
   const usageService = agentsBackendClient === null
     ? null
     : createAgentsUsageService(agentsBackendClient, iamBackendClient, organizationId);
+  // Overview composes the already-built console services through structural ports:
+  // usage summary, request-log aggregate, catalog counters and commerce finance are
+  // optional sections (absent service -> honest limitation, never a fabricated zero).
+  // Enterprise grants + publisher orders need only the session-resolved tenant, so
+  // subscription/seat panels resolve without a manually injected application/order id.
+  const overviewService = iamBackendClient === null || agentsBackendClient === null
+    ? null
+    : createEnterpriseAdminOverviewService({
+        organization: iamBackendClient.iam.organizations,
+        members: iamBackendClient.iam.organizationMemberships.roster,
+        seats: iamBackendClient.iam.enterpriseSeats,
+        grants: iamBackendClient.iam.enterpriseGrants,
+        publisherOrders: iamBackendClient.iam.publisherEnterpriseOrders,
+        agents: agentsBackendClient.ai.agents,
+        auditEvents: iamBackendClient.iam.auditEvents,
+        ...(usageService === null ? {} : { usage: usageService }),
+        ...(observabilityService === null ? {} : { requests: observabilityService }),
+        ...(skillsService === null ? {} : { skills: skillsService }),
+        ...(pluginsService === null ? {} : { plugins: pluginsService }),
+        ...(connectorsService === null ? {} : { connectors: connectorsService }),
+        ...(modelsService === null ? {} : { models: modelsService }),
+        ...(commerceService === null ? {} : { commerce: commerceService }),
+      }, { organizationId, tenantId: getSessionTenantId, auditEventLimit: 8 });
   const expertsService = agentsBackendClient === null
     ? null
     : createEnterpriseAdminExpertsService({
         experts: agentsBackendClient.ai.agents.experts,
         expertTeams: agentsBackendClient.ai.agents.expertTeams,
+        expertTeamRoles: agentsBackendClient.ai.agents.expertTeamRoles,
         expertPersonas: agentsBackendClient.ai.agents.expertPersonas,
         expertCollections: agentsBackendClient.ai.agents.expertCollections,
-      });
+        featuredShelves: agentsBackendClient.ai.agents.featuredShelves,
+        managedAgents: agentsBackendClient.ai.agents,
+      }, uploadPort ?? undefined);
   const knowledgeService = knowledgebaseBackendClient === null
     ? null
     : createEnterpriseAdminKnowledgeService({
         spaces: knowledgebaseBackendClient.knowledge.spaces,
-        sources: knowledgebaseBackendClient.knowledge.sources,
       });
   const memoryService = memoryBackendClient === null
     ? null
@@ -392,6 +422,7 @@ export function createEnterpriseAdminConsoleComposition({
     connectorsService,
     modelsService,
     skillsService,
+    pluginsService,
     promptsService,
     observabilityService,
     seatConsumptionService,
@@ -470,6 +501,7 @@ export function localizeEnterpriseAdminRuntimeStatus(
     'agents-backend': [messages.agentsBackendConfigured, messages.agentsBackendUnconfigured],
     'models-backend': [messages.modelsBackendConfigured, messages.modelsBackendUnconfigured],
     'skills-backend': [messages.skillsBackendConfigured, messages.skillsBackendUnconfigured],
+    'plugins-backend': [messages.pluginsBackendConfigured, messages.pluginsBackendUnconfigured],
     'mcp-backend': [messages.mcpBackendConfigured, messages.mcpBackendUnconfigured],
     'prompts-backend': [messages.promptsBackendConfigured, messages.promptsBackendUnconfigured],
     'appstore-backend': [messages.appstoreBackendConfigured, messages.appstoreBackendUnconfigured],
@@ -539,6 +571,8 @@ function createUnavailableAgentsService(): EnterpriseAdminAgentsService {
     restore: unavailable,
     setStatus: unavailable,
     bulkSetStatus: unavailable,
+    retrieveVisibilityPolicy: unavailable,
+    updateVisibilityPolicy: unavailable,
     listCategories: unavailable,
     uploadLocalPackage: unavailable,
     preview: unavailable,

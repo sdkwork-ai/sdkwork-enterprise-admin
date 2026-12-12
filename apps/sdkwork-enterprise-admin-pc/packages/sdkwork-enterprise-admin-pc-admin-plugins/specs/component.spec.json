@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-plugins",
+    "displayName": "SDKWork Enterprise Admin PC admin plugins",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-plugins",
+    "domain": "enterprise",
+    "capability": "admin-plugins",
+    "surface": "backend-admin",
+    "languages": ["typescript"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and local spec inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "BACKEND_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md",
+      "purpose": "Backend-admin package and generated SDK integration rules."
+    },
+    {
+      "file": "APP_PC_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md",
+      "purpose": "PC package placement and composition rules."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript package rules."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK consumption rules."
+    },
+    {
+      "file": "API_SPEC.md",
+      "path": "../../../../../sdkwork-specs/API_SPEC.md",
+      "purpose": "Backend API contract rules."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Package verification rules."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./page"],
+    "providedPorts": [
+      { "name": "enterprise-admin-plugins-service", "export": "." },
+      { "name": "enterprise-admin-plugins-page", "export": "./page" }
+    ],
+    "requiredPorts": [
+      {
+        "name": "plugins-backend-sdk",
+        "export": "@sdkwork/plugins-backend-sdk",
+        "provider": "@sdkwork/plugins-backend-sdk"
+      },
+      {
+        "name": "enterprise-admin-pc-core",
+        "export": "@sdkwork/enterprise-admin-pc-core",
+        "provider": "@sdkwork/enterprise-admin-pc-core"
+      }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-plugins-backend-sdk",
+        "permissionModuleId": "plugins",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/plugins-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "The sdkwork-plugins backend API and generated @sdkwork/plugins-backend-sdk remain authoritative.",
+    "dependencyPolicy": "Inject the generated plugins backend SDK at the composition boundary; this package owns console projection of plugins and read-only platform categories plus the plugins administration page. Category taxonomy is platform-owned: the console lists categories for filtering and assignment only and exposes no category administration.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Plugin lists retain server-side pagination and search."
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-plugins typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-plugins test"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-11-28" }
+}

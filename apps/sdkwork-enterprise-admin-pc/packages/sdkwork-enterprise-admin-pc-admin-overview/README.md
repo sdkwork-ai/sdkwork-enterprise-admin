@@ -9,8 +9,25 @@ It implements matrix row 1 (`overview`) of
 - Consume the owning independent modules' generated SDKs through injected structural ports:
   - `@sdkwork/iam-backend-sdk` — `iam.organizations.retrieve`,
     `iam.organizationMemberships.roster.list` (or the membership list projection),
-    `iam.enterpriseSeats.list`, `iam.enterpriseOrders.list`, `iam.auditEvents.list`.
+    `iam.enterpriseSeats.list`, `iam.enterpriseOrders.list`, `iam.enterpriseGrants.list`,
+    `iam.publisherEnterpriseOrders.list`, `iam.auditEvents.list`.
   - `@sdkwork/agents-backend-sdk` — `ai.agents.list`.
+- Compose the professional operations sections through optional structural
+  console-service ports (wired by the composition root from the owning packages,
+  never imported here):
+  - AI token usage/cost — usage service over `ai.agents.usage.summary.retrieve`.
+  - API request totals, status classes, error rate and latency — observability
+    service over `log.requestLogs.statusSummary.retrieve`.
+  - Catalog counters (total + active) — skills `skillPackages.list`, plugins
+    `pluginsAdmin.listPlugins`, connectors `mcpAdmin.listServers`, models `ai.models.list`.
+  - Commerce finance (per-currency order/paid/refund/net sums in minor units over a
+    bounded 100-row window with an explicit partial flag) — commerce service over
+    `orders.admin.list` + `payments.refunds.list`.
+  - Entitlements and income-side publisher sales — `enterpriseGrants.list` and
+    `publisherEnterpriseOrders.list`. IAM enterprise orders publish seat counts but
+    no money amount, so publisher sales are reported as orders/seats sold, never as
+    invented revenue currency. When no explicit enterprise order id is injected,
+    seat totals derive their order from the first active grant/publisher order.
 - Project those live responses into one typed overview model with per-metric source metadata and an
   explicit limitations list.
 - Render the `overview` page using the shared global `ea-*` console classes. This package owns no
@@ -47,9 +64,19 @@ const apis: EnterpriseAdminOverviewApis = {
   organization: iamBackendClient.iam.organizations,
   members: iamBackendClient.iam.organizationMemberships.roster,
   seats: iamBackendClient.iam.enterpriseSeats,
-  orders: iamBackendClient.iam.enterpriseOrders,
+  grants: iamBackendClient.iam.enterpriseGrants,
+  publisherOrders: iamBackendClient.iam.publisherEnterpriseOrders,
   agents: agentsBackendClient.ai.agents,
   auditEvents: iamBackendClient.iam.auditEvents,
+  // Optional extension ports (composition-root console services); omit a key to
+  // render that section as unavailable with a limitation instead of a zero.
+  usage: usageService,
+  requests: observabilityService,
+  skills: skillsService,
+  plugins: pluginsService,
+  connectors: connectorsService,
+  models: modelsService,
+  commerce: commerceService,
 };
 
 const service = createEnterpriseAdminOverviewService(apis, {
@@ -71,8 +98,10 @@ Notes:
 
 - `members` accepts either the roster projection or a `{ list }` slice of
   `iam.organizationMemberships`; only the server-reported `pageInfo.totalItems` is used.
-- Seat totals need `tenantId` **and** `orderId`; order totals need `tenantId` **and**
-  `applicationId`. Without that context the metric is reported as unavailable instead of guessed.
+- Seat totals need `tenantId` and an enterprise order: the injected `orderId` wins,
+  otherwise the first active grant/publisher order reported by the server is used.
+  Without any resolvable order the metric is reported as unavailable instead of guessed.
+  The legacy application-scoped order summary still needs `applicationId` when injected.
 - `tenantId` may be a function so a re-login inside the same composition is honored on the next
   load.
 - `onNavigate` is optional; when omitted the quick-link buttons render but do nothing.
@@ -95,8 +124,13 @@ pnpm --filter @sdkwork/enterprise-admin-pc-admin-overview test
 
 ## Ownership
 
-`specs/component.spec.json` declares `contracts.layerRole: "frontend-composition"` and two
-`sdkDependencies`: `sdkwork-iam-backend-sdk` (`iam`) and `sdkwork-agents-backend-sdk` (`agents`),
-both `backend-api` / `dual-token`. Page → module → operation ownership remains normative in the
-repository review matrix; changing a data source requires updating that matrix and the component
-contract together.
+`specs/component.spec.json` declares `contracts.layerRole: "frontend-composition"` and
+`sdkDependencies` for `sdkwork-iam-backend-sdk` (`iam`), `sdkwork-agents-backend-sdk`
+(`agents`), `sdkwork-log-backend-sdk` (`log`), `sdkwork-skills-backend-sdk` (`skills`),
+`sdkwork-plugins-backend-sdk` (`plugins`), `sdkwork-mcp-backend-sdk` (`mcp`),
+`sdkwork-models-backend-sdk` (`models`), `sdkwork-order-backend-sdk` (`order`) and
+`sdkwork-payment-backend-sdk` (`payment`), all `backend-api` / `dual-token`. The extended
+sections are consumed through structural console-service ports, so this package's runtime
+imports stay limited to the IAM and Agents generated SDKs. Page → module → operation
+ownership remains normative in the repository review matrix; changing a data source
+requires updating that matrix and the component contract together.

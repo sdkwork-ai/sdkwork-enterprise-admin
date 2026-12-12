@@ -109,6 +109,15 @@ export interface AgentsListMessages {
   readonly bulkScopeCategory: string;
   readonly bulkDoneEnable: string;
   readonly bulkDoneDisable: string;
+  readonly visibilityPolicy: string;
+  readonly visibilityPolicyTitle: string;
+  readonly visibilityPolicyHint: string;
+  readonly roleRestrictionEnabled: string;
+  readonly visibilitySavedSuccess: string;
+  readonly visibilityLoading: string;
+  readonly visibilityFailed: string;
+  readonly edit: string;
+  readonly delete: string;
   readonly engineLabel: string;
   readonly engineHint: string;
   readonly engineDescOpenclaw: string;

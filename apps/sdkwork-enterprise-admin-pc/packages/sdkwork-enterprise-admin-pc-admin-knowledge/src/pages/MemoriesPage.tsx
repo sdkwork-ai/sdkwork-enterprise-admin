@@ -67,11 +67,15 @@ export function MemoriesPage({ service, locale }: MemoriesPageProps) {
   const messages = knowledgeMessages(locale);
   const [spaces, setSpaces] = useState<readonly MemorySpaceSummary[] | null>(null);
   const [spacesState, setSpacesState] = useState<LoadState>({ status: 'loading' });
+  const [spacesNextCursor, setSpacesNextCursor] = useState<string | null>(null);
+  const [spacesHasMore, setSpacesHasMore] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [records, setRecords] = useState<readonly MemoryRecordSummary[] | null>(null);
   const [recordsState, setRecordsState] = useState<LoadState | null>(null);
+  const [recordsNextCursor, setRecordsNextCursor] = useState<string | null>(null);
+  const [recordsHasMore, setRecordsHasMore] = useState(false);
   const [detail, setDetail] = useState<MemoryRecordSummary | null>(null);
   const [detailState, setDetailState] = useState<LoadState | null>(null);
   const [revision, setRevision] = useState(0);
@@ -92,6 +96,8 @@ export function MemoriesPage({ service, locale }: MemoriesPageProps) {
     void service.listSpaces({ pageSize: PAGE_SIZE }).then((page) => {
       if (current !== spacesRequest.current) return;
       setSpaces(page.items);
+      setSpacesNextCursor(page.nextCursor);
+      setSpacesHasMore(page.hasMore);
       setSelectedId((previous) => previous !== '' ? previous : (page.items[0]?.spaceId ?? ''));
       setSpacesState({ status: 'ready' });
     }).catch((reason: unknown) => {
@@ -101,8 +107,10 @@ export function MemoriesPage({ service, locale }: MemoriesPageProps) {
 
   useEffect(() => {
     const current = ++recordsRequest.current;
-    if (selectedId === '') { setRecords(null); setRecordsState(null); return; }
+    if (selectedId === '') { setRecords(null); setRecordsState(null); setRecordsNextCursor(null); setRecordsHasMore(false); return; }
     setRecordsState({ status: 'loading' });
+    setRecordsNextCursor(null);
+    setRecordsHasMore(false);
     setDetail(null);
     setDetailState(null);
     void service.listMemories({
@@ -112,11 +120,49 @@ export function MemoriesPage({ service, locale }: MemoriesPageProps) {
     }).then((page) => {
       if (current !== recordsRequest.current) return;
       setRecords(page.items);
+      setRecordsNextCursor(page.nextCursor);
+      setRecordsHasMore(page.hasMore);
       setRecordsState({ status: 'ready' });
     }).catch((reason: unknown) => {
       if (current === recordsRequest.current) setRecordsState({ status: 'error', reason });
     });
   }, [debouncedKeyword, revision, selectedId, service]);
+
+  const loadMoreSpaces = async (): Promise<void> => {
+    if (spacesNextCursor === null) return;
+    const request = spacesRequest.current;
+    const cursor = spacesNextCursor;
+    try {
+      const page = await service.listSpaces({ cursor, pageSize: PAGE_SIZE });
+      if (request !== spacesRequest.current) return;
+      setSpaces((currentSpaces) => [...(currentSpaces ?? []), ...page.items]);
+      setSpacesNextCursor(page.nextCursor);
+      setSpacesHasMore(page.hasMore);
+    } catch (reason) {
+      if (request === spacesRequest.current) setSpacesState({ status: 'error', reason });
+    }
+  };
+
+  const loadMoreRecords = async (): Promise<void> => {
+    if (recordsNextCursor === null || selectedId === '') return;
+    const request = recordsRequest.current;
+    const cursor = recordsNextCursor;
+    const spaceId = selectedId;
+    try {
+      const page = await service.listMemories({
+        spaceId,
+        cursor,
+        pageSize: PAGE_SIZE,
+        ...(debouncedKeyword === '' ? {} : { q: debouncedKeyword }),
+      });
+      if (request !== recordsRequest.current) return;
+      setRecords((currentRecords) => [...(currentRecords ?? []), ...page.items]);
+      setRecordsNextCursor(page.nextCursor);
+      setRecordsHasMore(page.hasMore);
+    } catch (reason) {
+      if (request === recordsRequest.current) setRecordsState({ status: 'error', reason });
+    }
+  };
 
   const openDetail = (record: MemoryRecordSummary): void => {
     const current = ++detailRequest.current;
@@ -135,11 +181,7 @@ export function MemoriesPage({ service, locale }: MemoriesPageProps) {
 
   return (
     <div className="ea-page-stack ea-memory-page">
-      <section className="ea-page-intro">
-        <p className="ea-eyebrow">{messages.memEyebrow}</p>
-        <h2>{messages.memTitle}</h2>
-        <p>{messages.memDescription}</p>
-      </section>
+      <h2 className="ea-sr-only">{messages.memTitle}</h2>
       <section className="ea-panel ea-table-panel" aria-label={messages.memTitle}>
         <div className="ea-table-toolbar">
           <strong>{messages.memTitle}</strong>
@@ -178,6 +220,12 @@ export function MemoriesPage({ service, locale }: MemoriesPageProps) {
                 ))}
               </tbody>
             </table>
+          </div>
+        ) : null}
+        {spacesHasMore && spacesNextCursor !== null ? (
+          <div className="ea-pagination">
+            <span />
+            <button className="ea-button" type="button" onClick={() => void loadMoreSpaces()}>{messages.loadMore}</button>
           </div>
         ) : null}
       </section>
@@ -230,6 +278,12 @@ export function MemoriesPage({ service, locale }: MemoriesPageProps) {
                 ))}
               </tbody>
             </table>
+          </div>
+        ) : null}
+        {recordsHasMore && recordsNextCursor !== null ? (
+          <div className="ea-pagination">
+            <span />
+            <button className="ea-button" type="button" onClick={() => void loadMoreRecords()}>{messages.loadMore}</button>
           </div>
         ) : null}
       </section>

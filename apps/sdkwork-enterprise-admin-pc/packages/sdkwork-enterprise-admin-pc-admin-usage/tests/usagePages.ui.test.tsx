@@ -229,7 +229,7 @@ describe('organization and application usage pages', () => {
     const table = await screen.findByRole('table', { name: 'Organization usage' });
     expect(within(table).getByText('Product')).toBeTruthy();
     expect(within(table).getByText('Unattributed')).toBeTruthy();
-    expect(screen.getByText(/sdkwork-agents usage records and the sdkwork-iam organization roster/u)).toBeTruthy();
+    expect(screen.queryByText(/sdkwork-agents usage records and the sdkwork-iam organization roster/u)).toBeNull();
     expect(
       screen.getByText(/Composed in the console from 10 sdkwork-agents usage records mapped through the sdkwork-iam organization roster\./u),
     ).toBeTruthy();

@@ -19,6 +19,7 @@ describe('enterprise admin runtime availability', () => {
       agentsBackendClient: null,
       modelsBackendClient: null,
       skillsBackendClient: null,
+      pluginsBackendClient: null,
       mcpBackendClient: null,
       promptsBackendClient: null,
       appstoreBackendClient: null,

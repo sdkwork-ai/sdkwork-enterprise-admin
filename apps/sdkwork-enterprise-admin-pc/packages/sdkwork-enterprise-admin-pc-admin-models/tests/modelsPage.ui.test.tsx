@@ -47,7 +47,7 @@ const model: EnterpriseAdminModel = {
 };
 
 function pageOf(items: readonly EnterpriseAdminModel[] = [model]): EnterpriseAdminModelsPage {
-  return { items, total: items.length, page: 1, pageSize: 8 };
+  return { items, total: items.length, page: 1, pageSize: 20 };
 }
 
 /**
@@ -105,7 +105,7 @@ describe('admin models page', () => {
     expect(screen.getByText('Active')).toBeTruthy();
     expect(screen.getByText('128,000')).toBeTruthy();
     expect(listModels).toHaveBeenCalledTimes(1);
-    expect(listModels).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 8 }));
+    expect(listModels).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 20 }));
   });
 
   it('debounces search keywords before requesting a filtered page', async () => {
@@ -120,7 +120,7 @@ describe('admin models page', () => {
 
     await waitFor(() => expect(listModels).toHaveBeenCalledWith(expect.objectContaining({
       page: 1,
-      pageSize: 8,
+      pageSize: 20,
       keyword: 'gpt-4o',
     })));
   });

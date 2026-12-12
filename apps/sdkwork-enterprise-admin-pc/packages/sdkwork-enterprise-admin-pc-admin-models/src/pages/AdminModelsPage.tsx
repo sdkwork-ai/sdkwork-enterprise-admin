@@ -15,7 +15,8 @@ import {
   type EnterpriseAdminModelVendor,
 } from '../services/enterpriseAdminModelsService.ts';
 
-const PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 20;
+const PAGE_SIZES = [10, 20, 50, 100] as const;
 const SEARCH_DEBOUNCE_MS = 220;
 const TOKEN_PATTERN = /^[1-9][0-9]*$/u;
 
@@ -113,21 +114,26 @@ function TableState({
 
 function Pagination({
   page,
+  pageSize,
   totalPages,
   total,
   loading,
   messages,
   locale,
   onPage,
+  onPageSize,
 }: {
   readonly page: number;
+  readonly pageSize: number;
   readonly totalPages: number;
   readonly total: number;
   readonly loading: boolean;
   readonly messages: ModelsPageMessages;
   readonly locale: 'zh-CN' | 'en-US';
   readonly onPage: (page: number) => void;
+  readonly onPageSize: (size: number) => void;
 }) {
+  const [jump, setJump] = useState('');
   const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
   const pages = [...new Set([1, page - 1, page, page + 1, totalPages])]
     .filter((value) => value >= 1 && value <= totalPages)
@@ -136,7 +142,7 @@ function Pagination({
     <div className="ea-pagination">
       <span className="ea-pagination-summary">{formatMessage(messages.records, { total: formatNumber(total) })}</span>
       <div className="ea-pagination-controls">
-        <span>{formatNumber(PAGE_SIZE)} {messages.perPage}</span>
+        <label className="ea-page-size-field"><select aria-label={messages.perPage} value={pageSize} disabled={loading} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{formatNumber(size)} {messages.perPage}</option>)}</select></label>
         <button className="ea-button" type="button" aria-label={messages.previousPage} disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>‹</button>
         <div className="ea-pagination-pages">
           {pages.map((value, index) => (
@@ -156,6 +162,7 @@ function Pagination({
         </div>
         <span>{formatMessage(messages.pageIndicator, { page: formatNumber(page), totalPages: formatNumber(totalPages) })}</span>
         <button className="ea-button" type="button" aria-label={messages.nextPage} disabled={loading || page >= totalPages} onClick={() => onPage(page + 1)}>›</button>
+        <form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(jump); if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) onPage(target); setJump(''); }}><input aria-label={messages.jumpToPage} inputMode="numeric" value={jump} disabled={loading} onChange={(event) => setJump(event.target.value)} /><button className="ea-button" type="submit" disabled={loading || jump.length === 0}>{messages.goToPage}</button></form>
       </div>
     </div>
   );
@@ -170,6 +177,7 @@ export function AdminModelsPage({ service, locale }: {
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [result, setResult] = useState<EnterpriseAdminModelsPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<MessageIssue | null>(null);
@@ -187,7 +195,7 @@ export function AdminModelsPage({ service, locale }: {
   const errorMessage = issueMessage(error, messages);
   const noticeMessage = notice === null ? '' : messages[notice];
   const models = result?.items ?? [];
-  const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? PAGE_SIZE)));
+  const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
 
   const vendorName = useCallback((model: EnterpriseAdminModel): string => {
@@ -227,7 +235,7 @@ export function AdminModelsPage({ service, locale }: {
     setError(null);
     const query: EnterpriseAdminModelsListQuery = {
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
       signal: controller.signal,
       ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
     };
@@ -244,7 +252,7 @@ export function AdminModelsPage({ service, locale }: {
     return () => {
       controller.abort();
     };
-  }, [debouncedKeyword, page, revision, service]);
+  }, [debouncedKeyword, page, pageSize, revision, service]);
 
   const openCreate = (): void => {
     setNotice(null);
@@ -282,16 +290,7 @@ export function AdminModelsPage({ service, locale }: {
 
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
-          <h2>{messages.title}</h2>
-          <p>{messages.description}</p>
-        </div>
-        <div className="ea-page-actions">
-          <button className="ea-button is-primary" type="button" onClick={openCreate}>+ {messages.create}</button>
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       {errorMessage.length > 0 ? (
         <div className="ea-message is-error" role="alert">
@@ -323,6 +322,7 @@ export function AdminModelsPage({ service, locale }: {
           ) : null}
           <span className="ea-toolbar-spacer" />
           <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
+          <button className="ea-button is-primary" type="button" onClick={openCreate}>+ {messages.create}</button>
         </div>
         <div className="ea-table-scroll">
           <table className="ea-table">
@@ -378,12 +378,14 @@ export function AdminModelsPage({ service, locale }: {
         </div>
         <Pagination
           page={result?.page ?? page}
+          pageSize={result?.pageSize ?? pageSize}
           totalPages={totalPages}
           total={result?.total ?? 0}
           loading={loading}
           messages={messages}
           locale={locale}
           onPage={setPage}
+          onPageSize={(size) => { setPageSize(size); setPage(1); }}
         />
       </section>
 

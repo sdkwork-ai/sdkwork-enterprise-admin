@@ -54,8 +54,8 @@
   },
   "integration": {
     "authority": "The sdkwork-knowledgebase and sdkwork-memory backend APIs and their generated SDKs remain authoritative; both resolve tenant scope from the verified credential.",
-    "dependencyPolicy": "Inject the generated knowledgebase and memory backend SDKs at the composition boundary; this package owns typed read-only projection of knowledge spaces/sources/members and memory spaces/records plus the two governance pages. The console never sends tenant or organization identity.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Both pages are read-only: no space/source/memory mutation or export is exposed to tenant administrators, and memory record text renders as escaped text only."
+    "dependencyPolicy": "Inject the generated knowledgebase and memory backend SDKs at the composition boundary; this package owns typed read-only projection of knowledge spaces (filtered server-side by personal/team/public/enterprise scope, without member/source panels) and memory spaces/records plus the two governance pages. The console never sends tenant or organization identity.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Both pages are read-only: no space/memory mutation or export is exposed to tenant administrators, and memory record text renders as escaped text only."
   },
   "verification": {
     "commands": [

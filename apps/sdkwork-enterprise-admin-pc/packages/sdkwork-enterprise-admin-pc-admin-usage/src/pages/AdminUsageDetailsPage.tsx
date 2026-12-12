@@ -127,18 +127,7 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
 
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
-          <h2>{messages.usageDetailsTitle}</h2>
-          <p>{messages.usageDetailsDescription}</p>
-        </div>
-        <div className="ea-page-actions">
-          <button className="ea-button" type="button" disabled={exporting} onClick={() => void exportCsv()}>
-            {exporting ? messages.exportingRecords : messages.exportRecords}
-          </button>
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.usageDetailsTitle}</h2>
       {exportNotice !== null ? (
         <div className="ea-message is-success" role="status">
           {exportNotice}
@@ -161,6 +150,11 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
           onChange={setDraft}
           onApply={() => setFilters({ ...draft })}
           onReset={reset}
+          trailing={(
+            <button className="ea-button" type="button" disabled={exporting} onClick={() => void exportCsv()}>
+              {exporting ? messages.exportingRecords : messages.exportRecords}
+            </button>
+          )}
         />
         <div className="ea-table-scroll">
           <table className="ea-table" aria-label={messages.usageDetailsTitle}>

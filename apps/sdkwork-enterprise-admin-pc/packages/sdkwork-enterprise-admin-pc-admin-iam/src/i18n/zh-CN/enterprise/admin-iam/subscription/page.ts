@@ -29,6 +29,9 @@ export interface SubscriptionMessages {
   readonly total: string;
   readonly previousPage: string;
   readonly nextPage: string;
+  readonly perPage: string;
+  readonly jumpToPage: string;
+  readonly goToPage: string;
   readonly currentOrders: string;
   readonly expiringSoon: string;
   readonly expiredNotice: string;
@@ -82,6 +85,9 @@ export const subscriptionZhCn: SubscriptionMessages = {
   total: '共 {total} 条记录',
   previousPage: '上一页',
   nextPage: '下一页',
+  perPage: '/ 页',
+  jumpToPage: '跳转到指定页',
+  goToPage: '跳转',
   currentOrders: '生效订单',
   expiringSoon: '{orderNo} 将于 {days} 天后到期',
   expiredNotice: '{orderNo} 已于 {date} 到期',

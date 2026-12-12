@@ -219,6 +219,14 @@
         "architecture": "pc"
       },
       {
+        "workspace": "sdkwork-plugins-backend-sdk",
+        "permissionModuleId": "plugins",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/plugins-backend-sdk",
+        "architecture": "pc"
+      },
+      {
         "workspace": "sdkwork-mcp-backend-sdk",
         "permissionModuleId": "mcp",
         "surface": "backend-api",
@@ -505,6 +513,24 @@
         ]
       },
       {
+        "dependencyWorkspace": "sdkwork-plugins-backend-sdk",
+        "sdkFamily": "sdkwork-plugins-backend-sdk",
+        "apiAuthority": "sdkwork-plugins-backend-api",
+        "surface": "backend-api",
+        "apiPrefix": "/backend/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/plugins-backend-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-plugins/src/services/enterpriseAdminPluginsService.ts"
+        ]
+      },
+      {
         "dependencyWorkspace": "sdkwork-mcp-backend-sdk",
         "sdkFamily": "sdkwork-mcp-backend-sdk",
         "apiAuthority": "sdkwork-mcp-backend-api",
@@ -603,7 +629,10 @@
         "runtimeMode": "remote-sdk",
         "executablePublicExport": "@sdkwork/order-backend-sdk",
         "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
-        "profileCoverage": ["standalone", "cloud"],
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
         "coverageEvidence": [
           "src/composition/enterpriseAdminConsoleClients.ts",
           "packages/sdkwork-enterprise-admin-pc-admin-commerce/src/services/commerceService.ts"
@@ -618,7 +647,10 @@
         "runtimeMode": "remote-sdk",
         "executablePublicExport": "@sdkwork/payment-backend-sdk",
         "requiredBaseUrlKey": "VITE_SDKWORK_BACKEND_API_BASE_URL",
-        "profileCoverage": ["standalone", "cloud"],
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
         "coverageEvidence": [
           "src/composition/enterpriseAdminConsoleClients.ts",
           "packages/sdkwork-enterprise-admin-pc-admin-commerce/src/services/commerceService.ts"

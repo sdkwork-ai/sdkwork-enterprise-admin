@@ -81,14 +81,7 @@ export function AppearancePage() {
 
   return (
     <div className="ea-page-stack ea-appearance-page">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.title}</h2><p>{messages.description}</p></div>
-        <div className="ea-page-actions">
-          <button className="ea-button" type="button" onClick={() => update(DEFAULT_CONSOLE_APPEARANCE)}>{messages.restoreDefaults}</button>
-          <button className="ea-button" type="button" disabled={!dirty} onClick={discard}>{messages.discardChanges}</button>
-          <button className="ea-button is-primary" type="button" disabled={!dirty || invalidImage} onClick={save}>{messages.saveAppearance}</button>
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       {notice === 'saved' ? <div className="ea-message is-success" role="status"><strong>{messages.savedTitle}</strong><p>{messages.savedNotice}</p></div> : null}
       {invalidImage ? <div className="ea-message is-error" role="alert"><strong>{messages.invalidImageTitle}</strong><p>{messages.invalidImageDescription}</p></div> : null}
@@ -156,6 +149,11 @@ export function AppearancePage() {
             </div>
           </div>
           <p className="ea-preview-note">{messages.previewNote}</p>
+          <div className="ea-page-actions ea-appearance-actions">
+            <button className="ea-button" type="button" onClick={() => update(DEFAULT_CONSOLE_APPEARANCE)}>{messages.restoreDefaults}</button>
+            <button className="ea-button" type="button" disabled={!dirty} onClick={discard}>{messages.discardChanges}</button>
+            <button className="ea-button is-primary" type="button" disabled={!dirty || invalidImage} onClick={save}>{messages.saveAppearance}</button>
+          </div>
         </aside>
       </div>
     </div>

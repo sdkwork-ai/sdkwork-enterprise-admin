@@ -25,17 +25,7 @@ function createKnowledgeApis(handlers = {}) {
     apis: {
       spaces: {
         list: record('spaces.list', handlers.spacesList, async () => cursorPage([
-          { id: 'space-1', uuid: 'u-1', name: 'Support KB', description: 'Help articles', status: 'active', okfBundleInitialized: true },
-        ])),
-        members: {
-          list: record('spaces.members.list', handlers.membersList, async () => cursorPage([
-            { subjectType: 'user', subjectId: 'user-1', role: 'editor', inherited: false },
-          ])),
-        },
-      },
-      sources: {
-        list: record('sources.list', handlers.sourcesList, async () => cursorPage([
-          { id: 'source-1', spaceId: 'space-1', sourceType: 'upload', provider: null },
+          { id: 'space-1', uuid: 'u-1', name: 'Support KB', description: 'Help articles', status: 'active', okfBundleInitialized: true, scope: 'team' },
         ])),
       },
     },
@@ -74,20 +64,40 @@ function createMemoryApis(handlers = {}) {
   };
 }
 
-test('knowledge service lists spaces, members, and sources with cursor params', async () => {
+test('knowledge service lists spaces with the server-side scope filter and parses scope', async () => {
   const { apis, calls } = createKnowledgeApis();
   const service = createEnterpriseAdminKnowledgeService(apis);
-  const spaces = await service.listSpaces({});
+  const spaces = await service.listSpaces({ scope: 'public', cursor: 'c-1' });
   assert.equal(spaces.items[0].name, 'Support KB');
   assert.equal(spaces.items[0].okfBundleInitialized, true);
-  const members = await service.listSpaceMembers('space-1', {});
-  assert.equal(members.items[0].role, 'editor');
-  const sources = await service.listSources({ cursor: 'c-1' });
-  assert.equal(sources.items[0].sourceType, 'upload');
-  assert.deepEqual(calls.map((call) => call[0]), ['spaces.list', 'spaces.members.list', 'sources.list']);
-  const sourcesParams = calls[2][1];
-  assert.equal(sourcesParams.cursor, 'c-1');
-  assert.equal(sourcesParams.pageSize, 20);
+  assert.equal(spaces.items[0].scope, 'team');
+  assert.deepEqual(calls.map((call) => call[0]), ['spaces.list']);
+  const listParams = calls[0][1];
+  assert.equal(listParams.cursor, 'c-1');
+  assert.equal(listParams.pageSize, 20);
+  assert.equal(listParams.scope, 'public');
+  assert.equal('tenantId' in listParams, false);
+  assert.equal('organizationId' in listParams, false);
+});
+
+test('knowledge service defaults a missing scope to personal and rejects an unknown scope', async () => {
+  const legacy = createKnowledgeApis({
+    spacesList: async () => cursorPage([
+      { id: 'space-legacy', name: 'Legacy KB', status: 'active', okfBundleInitialized: false },
+    ]),
+  });
+  const legacySpaces = await createEnterpriseAdminKnowledgeService(legacy.apis).listSpaces({});
+  assert.equal(legacySpaces.items[0].scope, 'personal');
+
+  const malformed = createKnowledgeApis({
+    spacesList: async () => cursorPage([
+      { id: 'space-bad', name: 'Bad KB', status: 'active', okfBundleInitialized: false, scope: 'galactic' },
+    ]),
+  });
+  await assert.rejects(
+    createEnterpriseAdminKnowledgeService(malformed.apis).listSpaces({}),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'INVALID_RESPONSE',
+  );
 });
 
 test('knowledge service maps 403 to PERMISSION_DENIED and rejects malformed records', async () => {

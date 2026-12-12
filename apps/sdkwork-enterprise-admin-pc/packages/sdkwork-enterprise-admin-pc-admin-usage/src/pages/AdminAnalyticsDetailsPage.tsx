@@ -18,9 +18,7 @@ export function AdminAnalyticsDetailsPage({ service, locale }: AdminAnalyticsDet
       service={service}
       locale={locale}
       dimension={dimension}
-      eyebrow={messages.eyebrow}
       title={messages.analyticsDetailsTitle}
-      description={messages.analyticsDetailsDescription}
       fields={['agent', 'model']}
       onDimensionChange={setDimension}
     />

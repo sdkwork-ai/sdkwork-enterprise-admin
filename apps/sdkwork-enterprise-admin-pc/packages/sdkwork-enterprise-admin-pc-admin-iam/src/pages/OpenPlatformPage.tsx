@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
+import { ListPagination } from '../components/ListPagination.tsx';
 import { openPlatformMessagesFor, type IamLocale } from '../i18n.ts';
 import { commerceErrorMessage, formatCommerceDateTime, formatCommerceMessage } from '../commerceView.ts';
 import type {
@@ -26,7 +27,7 @@ type DialogState =
   | { readonly kind: 'rotateKey'; readonly key: IamApiKey }
   | null;
 
-const PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 20;
 const TABS: readonly OpenPlatformTab[] = ['clients', 'keys', 'installations'];
 
 export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
@@ -36,16 +37,19 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
   const [clientsLoading, setClientsLoading] = useState(true);
   const [clientsError, setClientsError] = useState<unknown>(null);
   const [clientsPage, setClientsPage] = useState(1);
+  const [clientsPageSize, setClientsPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [clientsRevision, setClientsRevision] = useState(0);
   const [keys, setKeys] = useState<IamPageResult<IamApiKey> | null>(null);
   const [keysLoading, setKeysLoading] = useState(false);
   const [keysError, setKeysError] = useState<unknown>(null);
   const [keysPage, setKeysPage] = useState(1);
+  const [keysPageSize, setKeysPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [keysRevision, setKeysRevision] = useState(0);
   const [installations, setInstallations] = useState<IamPageResult<IamInstallation> | null>(null);
   const [installationsLoading, setInstallationsLoading] = useState(false);
   const [installationsError, setInstallationsError] = useState<unknown>(null);
   const [installationsPage, setInstallationsPage] = useState(1);
+  const [installationsPageSize, setInstallationsPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [installationsRevision, setInstallationsRevision] = useState(0);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [busy, setBusy] = useState(false);
@@ -73,7 +77,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
     const request = ++clientsRequest.current;
     setClientsLoading(true);
     setClientsError(null);
-    void service.listOauthClients({ page: clientsPage, pageSize: PAGE_SIZE }).then((next) => {
+    void service.listOauthClients({ page: clientsPage, pageSize: clientsPageSize }).then((next) => {
       if (request !== clientsRequest.current) return;
       setClients(next);
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
@@ -83,14 +87,14 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
     }).finally(() => {
       if (request === clientsRequest.current) setClientsLoading(false);
     });
-  }, [activeTab, clientsPage, clientsRevision, service]);
+  }, [activeTab, clientsPage, clientsPageSize, clientsRevision, service]);
 
   useEffect(() => {
     if (activeTab !== 'keys') return;
     const request = ++keysRequest.current;
     setKeysLoading(true);
     setKeysError(null);
-    void service.listApiKeys({ page: keysPage, pageSize: PAGE_SIZE }).then((next) => {
+    void service.listApiKeys({ page: keysPage, pageSize: keysPageSize }).then((next) => {
       if (request !== keysRequest.current) return;
       setKeys(next);
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
@@ -100,14 +104,14 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
     }).finally(() => {
       if (request === keysRequest.current) setKeysLoading(false);
     });
-  }, [activeTab, keysPage, keysRevision, service]);
+  }, [activeTab, keysPage, keysPageSize, keysRevision, service]);
 
   useEffect(() => {
     if (activeTab !== 'installations') return;
     const request = ++installationsRequest.current;
     setInstallationsLoading(true);
     setInstallationsError(null);
-    void service.listInstallations({ page: installationsPage, pageSize: PAGE_SIZE }).then((next) => {
+    void service.listInstallations({ page: installationsPage, pageSize: installationsPageSize }).then((next) => {
       if (request !== installationsRequest.current) return;
       setInstallations(next);
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
@@ -117,7 +121,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
     }).finally(() => {
       if (request === installationsRequest.current) setInstallationsLoading(false);
     });
-  }, [activeTab, installationsPage, installationsRevision, service]);
+  }, [activeTab, installationsPage, installationsPageSize, installationsRevision, service]);
 
   useEffect(() => {
     if (notice === null) return;
@@ -210,11 +214,8 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
   };
 
   const clientItems = clients?.items ?? [];
-  const clientTotalPages = Math.max(1, Math.ceil((clients?.total ?? 0) / PAGE_SIZE));
   const keyItems = keys?.items ?? [];
-  const keyTotalPages = Math.max(1, Math.ceil((keys?.total ?? 0) / PAGE_SIZE));
   const installationItems = installations?.items ?? [];
-  const installationTotalPages = Math.max(1, Math.ceil((installations?.total ?? 0) / PAGE_SIZE));
   const clientsErrorText = clientsError === null ? '' : commerceErrorMessage(clientsError, messages);
   const keysErrorText = keysError === null ? '' : commerceErrorMessage(keysError, messages);
   const installationsErrorText = installationsError === null ? '' : commerceErrorMessage(installationsError, messages);
@@ -222,17 +223,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
 
   return (
     <div className="ea-page-stack ea-open-platform-page">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
-          <h2>{messages.title}</h2>
-          <p>{messages.description}</p>
-        </div>
-        <div className="ea-page-actions">
-          {activeTab === 'clients' ? <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createClient' })}>+ {messages.createClient}</button> : null}
-          {activeTab === 'keys' ? <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createKey' })}>+ {messages.createKey}</button> : null}
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       {notice !== null ? (
         <div className="ea-message is-success" role="status">
@@ -267,6 +258,10 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
             </button>
           );
         })}
+        <div className="ea-tabs-actions">
+          {activeTab === 'clients' ? <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createClient' })}>+ {messages.createClient}</button> : null}
+          {activeTab === 'keys' ? <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createKey' })}>+ {messages.createKey}</button> : null}
+        </div>
       </div>
 
       {activeTab === 'clients' ? (
@@ -306,15 +301,8 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
               </table>
             </div>
           ) : null}
-          {clientItems.length > 0 ? (
-            <div className="ea-pagination">
-              <span>{formatCommerceMessage(messages.total, { total: clients?.total ?? 0 })}</span>
-              <div className="ea-pagination-controls ea-order-pagination">
-                <button className="ea-button" type="button" disabled={clientsLoading || clientsPage <= 1} onClick={() => setClientsPage((value) => Math.max(1, value - 1))}>{messages.previousPage}</button>
-                <span>{clientsPage} / {clientTotalPages}</span>
-                <button className="ea-button" type="button" disabled={clientsLoading || clientsPage >= clientTotalPages} onClick={() => setClientsPage((value) => value + 1)}>{messages.nextPage}</button>
-              </div>
-            </div>
+          {clients !== null && clientItems.length > 0 ? (
+            <ListPagination page={clientsPage} pageSize={clients.pageSize} total={clients.total} totalLabel={formatCommerceMessage(messages.total, { total: clients.total })} loading={clientsLoading} messages={messages} onPage={setClientsPage} onPageSize={(size) => { setClientsPageSize(size); setClientsPage(1); }} />
           ) : null}
         </section>
       ) : null}
@@ -355,15 +343,8 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
               </table>
             </div>
           ) : null}
-          {keyItems.length > 0 ? (
-            <div className="ea-pagination">
-              <span>{formatCommerceMessage(messages.total, { total: keys?.total ?? 0 })}</span>
-              <div className="ea-pagination-controls ea-order-pagination">
-                <button className="ea-button" type="button" disabled={keysLoading || keysPage <= 1} onClick={() => setKeysPage((value) => Math.max(1, value - 1))}>{messages.previousPage}</button>
-                <span>{keysPage} / {keyTotalPages}</span>
-                <button className="ea-button" type="button" disabled={keysLoading || keysPage >= keyTotalPages} onClick={() => setKeysPage((value) => value + 1)}>{messages.nextPage}</button>
-              </div>
-            </div>
+          {keys !== null && keyItems.length > 0 ? (
+            <ListPagination page={keysPage} pageSize={keys.pageSize} total={keys.total} totalLabel={formatCommerceMessage(messages.total, { total: keys.total })} loading={keysLoading} messages={messages} onPage={setKeysPage} onPageSize={(size) => { setKeysPageSize(size); setKeysPage(1); }} />
           ) : null}
         </section>
       ) : null}
@@ -407,15 +388,8 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
               </table>
             </div>
           ) : null}
-          {installationItems.length > 0 ? (
-            <div className="ea-pagination">
-              <span>{formatCommerceMessage(messages.total, { total: installations?.total ?? 0 })}</span>
-              <div className="ea-pagination-controls ea-order-pagination">
-                <button className="ea-button" type="button" disabled={installationsLoading || installationsPage <= 1} onClick={() => setInstallationsPage((value) => Math.max(1, value - 1))}>{messages.previousPage}</button>
-                <span>{installationsPage} / {installationTotalPages}</span>
-                <button className="ea-button" type="button" disabled={installationsLoading || installationsPage >= installationTotalPages} onClick={() => setInstallationsPage((value) => value + 1)}>{messages.nextPage}</button>
-              </div>
-            </div>
+          {installations !== null && installationItems.length > 0 ? (
+            <ListPagination page={installationsPage} pageSize={installations.pageSize} total={installations.total} totalLabel={formatCommerceMessage(messages.total, { total: installations.total })} loading={installationsLoading} messages={messages} onPage={setInstallationsPage} onPageSize={(size) => { setInstallationsPageSize(size); setInstallationsPage(1); }} />
           ) : null}
         </section>
       ) : null}

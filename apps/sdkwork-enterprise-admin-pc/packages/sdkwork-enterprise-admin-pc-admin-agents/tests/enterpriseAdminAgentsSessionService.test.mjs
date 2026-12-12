@@ -425,7 +425,7 @@ test('conversation-logs production source has no raw transport, local persistenc
   assert.ok(sessionServiceSource.includes("from '@sdkwork/agents-backend-sdk'"));
   assert.ok(!conversationLogsPageSource.includes('@sdkwork/agents-backend-sdk'));
   assert.ok(!sessionServiceSource.includes('@sdkwork/agents-app-sdk'));
-  assert.ok(conversationLogsPageSource.includes('const PAGE_SIZE = 8;'));
+  assert.ok(conversationLogsPageSource.includes('const RECORD_PAGE_SIZE = 20;'));
   assert.ok(conversationLogsPageSource.includes('service.listSessions({'));
   assert.ok(conversationLogsPageSource.includes('service.retrieveSession(agentId, sessionId, controller.signal)'));
   assert.ok(conversationLogsPageSource.includes('service.listSessionItems(agentId, sessionId,'));

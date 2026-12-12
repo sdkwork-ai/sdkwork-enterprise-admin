@@ -102,7 +102,7 @@ describe('admin instructions page', () => {
     expect(screen.getByText(definition.promptKey)).toBeTruthy();
     expect(screen.getByText('support')).toBeTruthy();
     expect(fake.listDefinitions).toHaveBeenCalledTimes(1);
-    expect(fake.listDefinitions).toHaveBeenCalledWith({ page: 1, pageSize: 8 });
+    expect(fake.listDefinitions).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
   });
 
   it('renders the honest empty state when the server returns no definitions', async () => {
@@ -133,7 +133,7 @@ describe('admin instructions page', () => {
     fireEvent.change(screen.getByRole('textbox', { name: instructionsEnUs.search }), { target: { value: 'policy' } });
 
     await waitFor(() => {
-      expect(fake.listDefinitions).toHaveBeenLastCalledWith({ page: 1, pageSize: 8, keyword: 'policy' });
+      expect(fake.listDefinitions).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, keyword: 'policy' });
     });
   });
 

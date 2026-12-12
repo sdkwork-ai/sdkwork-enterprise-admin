@@ -9,13 +9,16 @@ export {
   MCP_PUBLISH_STATUSES,
   MCP_TRANSPORTS,
   MCP_VISIBILITIES,
+  parseMcpBulkSetStatusResult,
   parseMcpConnector,
+  parseMcpFeaturedShelf,
   parseMcpInvocation,
   parseMcpPrompt,
   parseMcpResource,
   parseMcpServer,
   parseMcpServerCategory,
   parseMcpTool,
+  parseMcpVisibilityPolicy,
 } from './services/enterpriseAdminConnectorsService.ts';
 export type {
   ConnectorsCollectionListQuery,
@@ -42,6 +45,16 @@ export type {
   McpTool,
   McpTransport,
   McpVisibility,
+  McpBulkSetStatusResult,
+  McpFeaturedShelf,
+  McpFeaturedShelfKind,
+  McpFeaturedShelfMember,
+  McpFeaturedShelfMemberCommand,
+  McpFeaturedShelfUpsertCommand,
+  McpPromptUpsertCommand,
+  McpResourceUpsertCommand,
+  McpToolUpsertCommand,
+  McpVisibilityPolicy,
 } from './services/enterpriseAdminConnectorsService.ts';
 export { connectorsErrorMessage } from './connectorsErrors.ts';
 export { connectorsMessagesFor, formatConnectorsMessage } from './i18n.ts';

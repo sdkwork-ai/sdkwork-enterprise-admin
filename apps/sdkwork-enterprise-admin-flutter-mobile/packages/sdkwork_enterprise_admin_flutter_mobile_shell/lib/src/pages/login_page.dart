@@ -181,6 +181,7 @@ class _LoginPageState extends State<LoginPage> {
   String _failureMessage(ShellMessages messages, SessionFailure failure) =>
       switch (failure) {
         InvalidCredentialsFailure() => messages.auth_errorInvalidCredentials,
+        OrganizationRequiredFailure() => messages.auth_errorOrganizationRequired,
         ContextSelectionFailure() => messages.auth_errorContextSelection,
         OfflineFailure() => messages.auth_errorOffline,
         ForbiddenFailure() => messages.auth_errorForbidden,

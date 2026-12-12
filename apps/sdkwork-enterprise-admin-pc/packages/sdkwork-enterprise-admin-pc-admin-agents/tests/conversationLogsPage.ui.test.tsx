@@ -115,7 +115,7 @@ describe('conversation logs page', () => {
 
     await loadAgentScope(listSessions);
 
-    expect(listSessions).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent-1', page: 1, pageSize: 8 }));
+    expect(listSessions).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent-1', page: 1, pageSize: 20 }));
     expect(await screen.findByText('sess-1')).toBeTruthy();
     const table = screen.getByRole('table');
     expect(within(table).getByText('user-1')).toBeTruthy();
@@ -139,7 +139,7 @@ describe('conversation logs page', () => {
     const { service, listSessions, retrieveSession, listSessionItems, listTurns } = createSessionService({
       listSessionItems: async (_agentId, _sessionId, query) => ({
         items: query.page === 1 ? [item] : [],
-        total: 9,
+        total: 21,
         page: query.page,
         pageSize: query.pageSize,
       }),
@@ -151,8 +151,8 @@ describe('conversation logs page', () => {
 
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(retrieveSession).toHaveBeenCalledWith('agent-1', 'sess-1', expect.any(AbortSignal)));
-    expect(listSessionItems).toHaveBeenCalledWith('agent-1', 'sess-1', expect.objectContaining({ page: 1, pageSize: 8 }));
-    expect(listTurns).toHaveBeenCalledWith('agent-1', 'sess-1', expect.objectContaining({ page: 1, pageSize: 8 }));
+    expect(listSessionItems).toHaveBeenCalledWith('agent-1', 'sess-1', expect.objectContaining({ page: 1, pageSize: 20 }));
+    expect(listTurns).toHaveBeenCalledWith('agent-1', 'sess-1', expect.objectContaining({ page: 1, pageSize: 20 }));
     expect(within(dialog).getByText('Session metadata')).toBeTruthy();
     expect(await within(dialog).findByText('How do I invite a member?')).toBeTruthy();
     expect(within(dialog).getByText('User input')).toBeTruthy();

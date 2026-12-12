@@ -80,6 +80,12 @@
       "tokenSecret": "SDKWORK_RELEASE_TOKEN"
     },
     {
+      "id": "sdkwork-plugins",
+      "repository": "sdkwork-ai/sdkwork-plugins",
+      "refInput": "SDKWORK_PLUGINS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
       "id": "sdkwork-prompts",
       "repository": "sdkwork-ai/sdkwork-prompts",
       "refInput": "SDKWORK_PROMPTS_REF",

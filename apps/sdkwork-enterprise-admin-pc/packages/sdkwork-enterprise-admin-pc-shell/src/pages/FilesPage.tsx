@@ -9,11 +9,7 @@ export function FilesPage({ uploadPort }: { readonly uploadPort: DriveUploadPort
   const messages = locale === 'zh-CN' ? filesUploadZhCn : filesUploadEnUs;
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro">
-        <p className="ea-eyebrow">{messages.pageEyebrow}</p>
-        <h2>{messages.pageTitle}</h2>
-        <p>{messages.pageDescription}</p>
-      </section>
+      <h2 className="ea-sr-only">{messages.pageTitle}</h2>
       <DriveUploadPanel uploadPort={uploadPort} />
       <section className="ea-panel ea-panel-muted">
         <div>

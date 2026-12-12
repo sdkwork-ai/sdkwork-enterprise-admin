@@ -19,11 +19,7 @@ export function OverviewPage({
   const member = model.member;
   return (
     <section className="admin-page" aria-labelledby="overview-title">
-      <header className="page-heading">
-        <p className="eyebrow">Enterprise</p>
-        <h1 id="overview-title">{h5Message('enterprise.admin.h5.overview.title')}</h1>
-        <p>{h5Message('enterprise.admin.h5.overview.body')}</p>
-      </header>
+      <h1 id="overview-title" className="sr-only">{h5Message('enterprise.admin.h5.overview.title')}</h1>
       <div className="metric-grid">
         <article className="card metric-card">
           <span>{h5Message('enterprise.admin.h5.overview.member')}</span>

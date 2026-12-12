@@ -121,14 +121,70 @@
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/agents-backend-sdk",
         "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-log-backend-sdk",
+        "permissionModuleId": "log",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/log-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-skills-backend-sdk",
+        "permissionModuleId": "skills",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/skills-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-plugins-backend-sdk",
+        "permissionModuleId": "plugins",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/plugins-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-mcp-backend-sdk",
+        "permissionModuleId": "mcp",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/mcp-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-models-backend-sdk",
+        "permissionModuleId": "models",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/models-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-order-backend-sdk",
+        "permissionModuleId": "order",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/order-backend-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-payment-backend-sdk",
+        "permissionModuleId": "payment",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/payment-backend-sdk",
+        "architecture": "pc"
       }
     ],
     "events": [],
     "configKeys": ["package.json#sdkwork"]
   },
   "integration": {
-    "authority": "sdkwork-iam and sdkwork-agents backend implementations and their generated SDKs remain authoritative. This package owns only cross-domain overview projection and composition layout.",
-    "dependencyPolicy": "Inject both backend SDK clients at the composition boundary. The page consumes only the injected overview service; the service calls IAM organizations, organization membership roster, enterprise seats, enterprise orders, and audit events plus agents list through structural Pick ports. Optional context (tenant, application, enterprise order) selects which optional metrics are loaded; a missing or failing optional dependency yields an omitted metric and a limitation code, never a fabricated value.",
+    "authority": "sdkwork-iam, sdkwork-agents, sdkwork-log, sdkwork-skills, sdkwork-plugins, sdkwork-mcp, sdkwork-models, sdkwork-order and sdkwork-payment backend implementations and their generated SDKs remain authoritative. This package owns only cross-domain overview projection and composition layout.",
+    "dependencyPolicy": "Inject both backend SDK clients at the composition boundary. The page consumes only the injected overview service; the service calls IAM organizations, organization membership roster, enterprise seats, enterprise orders, enterprise grants, publisher enterprise orders and audit events plus agents list through structural Pick ports. Extended sections (AI usage summary, request-log status summary, skill/plugin/connector/model catalog counters, commerce orders/refunds) are consumed through structural console-service ports wired by the composition root from the owning packages' services, so this package imports no additional generated SDK. Optional context (tenant, application, enterprise order) selects which optional metrics are loaded; when no explicit enterprise order is injected, seat totals derive their order from the first active grant/publisher order. A missing or failing optional dependency yields an omitted metric and a limitation code, never a fabricated value. IAM enterprise orders publish seat counts but no money amount; income-side publisher sales are reported as orders/seats, never invented currency.",
     "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, mock services, local business persistence, app-surface SDK imports, or generated transport imports are allowed."
   },
   "verification": {

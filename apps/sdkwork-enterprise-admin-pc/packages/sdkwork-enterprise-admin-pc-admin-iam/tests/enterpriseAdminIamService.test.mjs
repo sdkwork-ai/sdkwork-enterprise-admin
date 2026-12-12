@@ -305,6 +305,7 @@ test('parses IAM DTOs without inventing organization or permission fields', () =
   });
   assert.deepEqual(parseIamRole(role), {
     id: 'iamr-1', code: 'department_admin', name: '部门管理员', status: 'active',
+    organizationId: '0',
     roleClass: 'custom', standard: false, labels: { zh: '部门管理员' },
     descriptions: { 'zh-CN': '管理授权部门成员' },
   });

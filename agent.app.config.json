@@ -107,10 +107,10 @@
         "version": "0.1.0",
         "releaseChannel": "DEV",
         "title": "SDKWork Enterprise Admin 0.1.0",
-        "summary": "Enterprise administration console with real owning-module SDK integration across 46 PC pages and four client surfaces.",
+        "summary": "Enterprise administration console with real owning-module SDK integration across 47 PC pages and four client surfaces.",
         "content": "The console composes the generated SDKs of the independent SDKWork modules (IAM, agents, settings, drive, models, skills, MCP, prompts, appstore, and request log) through injected service ports. Every PC page renders live module data or an explicitly documented honest state; no application-owned backend, database, API contract, or backend SDK generation exists in this repository. H5 and mini program surfaces project the canonical IAM session and real Drive nodes; Flutter projects the authenticated session. Capabilities whose owning module or contract is unresolved are recorded in the page/SDK matrix instead of being fabricated.",
         "highlights": [
-          "42/46 PC pages mapped to an owning module and a generated SDK operation",
+          "43/47 PC pages mapped to an owning module and a generated SDK operation",
           "Organization members, IAM roles/permissions, enterprise seats, orders, subscription, and open platform",
           "Agents and editor, experts, models, skills, MCP connectors, custom instructions, conversation logs",
           "AI usage by member/organization/application, usage details, analytics, and request-log observability",

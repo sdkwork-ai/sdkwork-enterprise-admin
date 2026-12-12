@@ -103,15 +103,11 @@ export function RolesPage({ service, locale, permissionScopes, navigationLabels,
 
   return (
     <div className="ea-page-stack ea-org-page ea-roles-page">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.title}</h2><p>{messages.description}</p></div>
-        <div className="ea-page-actions"><button className="ea-button is-primary" type="button" disabled={!permissions.canCreateRole} onClick={() => openDrawer({ type: 'create' })}>+ {messages.create}</button></div>
-      </section>
       {error !== null ? <RoleFeedbackDialog kind="error" title={messages.operationFailed} description={error.kind === 'service' ? toErrorMessage(error.reason, messages, error.context) : formatNotice(error.notice)} messages={messages} onClose={() => setError(null)} />
         : notice !== null && noticeMessage !== null ? <RoleFeedbackDialog kind="success" title={messages.success} description={noticeMessage} messages={messages} onClose={() => setNotice(null)} /> : null}
 
       <div className="ea-roles-layout">
-        <RoleListPanel service={service} messages={messages} locale={locale} permissions={permissions} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} revision={revision} />
+        <RoleListPanel service={service} messages={messages} locale={locale} permissions={permissions} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} onCreate={() => openDrawer({ type: 'create' })} revision={revision} />
         {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} permissions={permissions} activeTab={activeTab} onTabChange={setActiveTab} {...(onAuthorizationChange !== undefined ? { onAuthorizationChange } : {})} {...(navigationLabels === undefined ? {} : { navigationLabels })} onNotice={showNotice} onError={showPanelError} />
           : <section className="ea-panel ea-role-members-panel" aria-label={messages.roleConfiguration}><div className="ea-table-state ea-role-list-state"><strong>{messages.noSelectedRole}</strong><p>{messages.noSelectedRoleHint}</p></div></section>}
       </div>

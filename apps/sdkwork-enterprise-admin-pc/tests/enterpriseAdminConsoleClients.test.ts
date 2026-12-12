@@ -20,7 +20,7 @@ const apiEnvironment = {
   backendApiBaseUrl: null,
 };
 
-const BACKEND_CLIENT_COUNT = 16;
+const BACKEND_CLIENT_COUNT = 17;
 
 describe('enterprise admin real SDK client construction', () => {
   it('constructs and attaches only the Drive client for an app-API-only runtime', async () => {

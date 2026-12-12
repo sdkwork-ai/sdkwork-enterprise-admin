@@ -47,6 +47,9 @@ export interface ConversationLogsMessages {
   readonly pageSummary: string;
   readonly previousPage: string;
   readonly nextPage: string;
+  readonly perPage: string;
+  readonly jumpToPage: string;
+  readonly goToPage: string;
   readonly statusActive: string;
   readonly statusIdle: string;
   readonly statusClosed: string;

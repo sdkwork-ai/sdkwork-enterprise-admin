@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { IamLocale, RolesMessages } from '../i18n.ts';
 export { rolesErrorMessage as toErrorMessage } from '../iamErrors.ts';
 
-export const PAGE_SIZES = [8, 16, 32, 64] as const;
+export const PAGE_SIZES = [10, 20, 50, 100] as const;
 
 export function formatRoleMessage(template: string, values: Readonly<Record<string, string | number>>): string {
   return Object.entries(values).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), template);

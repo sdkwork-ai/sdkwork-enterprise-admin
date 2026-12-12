@@ -30,6 +30,7 @@ export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComp
   models: ConsolePage,
   playbooks: ConsolePage,
   skills: ConsolePage,
+  plugins: ConsolePage,
   suites: ConsolePage,
   experts: ConsolePage,
   instructions: ConsolePage,

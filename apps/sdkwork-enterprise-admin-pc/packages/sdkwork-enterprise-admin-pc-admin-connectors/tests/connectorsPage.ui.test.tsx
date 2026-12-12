@@ -149,7 +149,7 @@ const category: McpServerCategory = {
   lifecycleStatus: 'active',
 };
 
-function pageOf<T>(items: readonly T[], page = 1, pageSize = 8): ConnectorsPageResult<T> {
+function pageOf<T>(items: readonly T[], page = 1, pageSize = 20): ConnectorsPageResult<T> {
   return { items, total: items.length, page, pageSize };
 }
 
@@ -173,6 +173,17 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
       lifecycleStatus: command.lifecycleStatus ?? server.lifecycleStatus,
     })),
     deleteServer: vi.fn<EnterpriseAdminConnectorsService['deleteServer']>(async () => undefined),
+    getCategory: vi.fn<EnterpriseAdminConnectorsService['getCategory']>(async () => category),
+    getConnector: vi.fn<EnterpriseAdminConnectorsService['getConnector']>(async () => connector),
+    getTool: vi.fn<EnterpriseAdminConnectorsService['getTool']>(async () => tool),
+    upsertTool: vi.fn<EnterpriseAdminConnectorsService['upsertTool']>(async () => tool),
+    deleteTool: vi.fn<EnterpriseAdminConnectorsService['deleteTool']>(async () => undefined),
+    getResource: vi.fn<EnterpriseAdminConnectorsService['getResource']>(async () => resource),
+    upsertResource: vi.fn<EnterpriseAdminConnectorsService['upsertResource']>(async () => resource),
+    deleteResource: vi.fn<EnterpriseAdminConnectorsService['deleteResource']>(async () => undefined),
+    getPrompt: vi.fn<EnterpriseAdminConnectorsService['getPrompt']>(async () => prompt),
+    upsertPrompt: vi.fn<EnterpriseAdminConnectorsService['upsertPrompt']>(async () => prompt),
+    deletePrompt: vi.fn<EnterpriseAdminConnectorsService['deletePrompt']>(async () => undefined),
     listConnectors: vi.fn<EnterpriseAdminConnectorsService['listConnectors']>(async () => pageOf([connector])),
     listTools: vi.fn<EnterpriseAdminConnectorsService['listTools']>(async () => pageOf([tool])),
     listResources: vi.fn<EnterpriseAdminConnectorsService['listResources']>(async () => pageOf([resource])),
@@ -185,6 +196,44 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
     })),
     deleteConnector: vi.fn<EnterpriseAdminConnectorsService['deleteConnector']>(async () => undefined),
     listInvocations: vi.fn<EnterpriseAdminConnectorsService['listInvocations']>(async () => pageOf([invocation])),
+    setServersStatus: vi.fn<EnterpriseAdminConnectorsService['setServersStatus']>(async () => ({ updatedCount: 5, sourceStatus: 'disabled', targetStatus: 'active' })),
+    listFeaturedShelves: vi.fn<EnterpriseAdminConnectorsService['listFeaturedShelves']>(async () => [{
+      shelfCode: 'featured-main',
+      scope: 'mcp',
+      kind: 'collection',
+      title: 'Featured main',
+      description: '',
+      artworkUrl: null,
+      sortOrder: 1,
+      visibility: 'organization',
+      allowedRoleCodes: [],
+      items: [{ itemKey: 'mcp.alpha', sortOrder: 0, installWithCollection: true, displayName: null, displayDescription: null }],
+    }]),
+    upsertFeaturedShelf: vi.fn<EnterpriseAdminConnectorsService['upsertFeaturedShelf']>(async () => ({
+      shelfCode: 'featured-main',
+      scope: 'mcp',
+      kind: 'collection',
+      title: 'Featured main',
+      description: '',
+      artworkUrl: null,
+      sortOrder: 1,
+      visibility: 'organization',
+      allowedRoleCodes: [],
+      items: [],
+    })),
+    deleteFeaturedShelf: vi.fn<EnterpriseAdminConnectorsService['deleteFeaturedShelf']>(async () => undefined),
+    retrieveVisibilityPolicy: vi.fn<EnterpriseAdminConnectorsService['retrieveVisibilityPolicy']>(async () => ({
+      roleRestrictionEnabled: false,
+      version: '1',
+      updatedAt: '2026-12-01T09:00:00.000Z',
+      updatedBy: 'admin-1',
+    })),
+    updateVisibilityPolicy: vi.fn<EnterpriseAdminConnectorsService['updateVisibilityPolicy']>(async () => ({
+      roleRestrictionEnabled: true,
+      version: '2',
+      updatedAt: '2026-12-02T09:00:00.000Z',
+      updatedBy: 'admin-1',
+    })),
     ...overrides,
   };
 }
@@ -200,7 +249,7 @@ describe('AdminConnectorsPage', () => {
     expect(await screen.findByText('Alpha server')).toBeTruthy();
     expect(screen.getByText('mcp.alpha')).toBeTruthy();
     expect(screen.getByText('Beta server')).toBeTruthy();
-    expect(service.listServers).toHaveBeenCalledWith({ page: 1, pageSize: 8 });
+    expect(service.listServers).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
     expect(service.listCategories).toHaveBeenCalledTimes(1);
   });
 
@@ -218,7 +267,7 @@ describe('AdminConnectorsPage', () => {
     render(<AdminConnectorsPage service={service} locale="en-US" />);
     await screen.findByText('Alpha server');
     fireEvent.click(screen.getByRole('tab', { name: messages.connectorsTab }));
-    await waitFor(() => expect(service.listConnectors).toHaveBeenCalledWith('11', { page: 1, pageSize: 8 }));
+    await waitFor(() => expect(service.listConnectors).toHaveBeenCalledWith('11', { page: 1, pageSize: 20 }));
     expect(await screen.findByText('north')).toBeTruthy();
     expect(screen.getByText('https://mcp.example.com/north')).toBeTruthy();
   });
@@ -493,6 +542,85 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(within(promptsSection).getByRole('button', { name: messages.nextPage }));
     expect(await within(promptsSection).findByText('North translate')).toBeTruthy();
     expect(service.listPrompts).toHaveBeenLastCalledWith({ serverId: '11', page: 2, pageSize: 5 });
+  });
+
+  it('offers platform categories read-only: filter options without a category manager', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    // Categories are platform-owned taxonomy: the enterprise page lists them
+    // for filtering/selection but exposes no category administration.
+    expect(screen.queryByRole('button', { name: 'Manage categories' })).toBeNull();
+
+    const filter = screen.getByLabelText(messages.categoryFilter);
+    expect(within(filter as HTMLElement).getByRole('option', { name: 'Productivity' })).toBeTruthy();
+    fireEvent.change(filter, { target: { value: 'productivity' } });
+    await waitFor(() => expect(service.listServers).toHaveBeenLastCalledWith(expect.objectContaining({ categoryCode: 'productivity' })));
+  });
+
+  it('upserts and deletes a tool from the server detail drawer', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
+    const drawer = await screen.findByRole('dialog', { name: new RegExp('Alpha server', 'u') });
+    const toolsSection = await within(drawer).findByRole('region', { name: messages.detailToolsTitle });
+    expect(await within(toolsSection).findByText('North search')).toBeTruthy();
+
+    fireEvent.click(within(toolsSection).getByRole('button', { name: new RegExp(messages.createTool, 'u') }));
+    const form = await screen.findByRole('dialog', { name: new RegExp(messages.createTool, 'u') });
+    fireEvent.change(within(form).getByLabelText(messages.toolKey), { target: { value: 'north.lookup' } });
+    fireEvent.change(within(form).getByLabelText(messages.name), { target: { value: 'North lookup' } });
+    fireEvent.click(within(form).getByRole('button', { name: messages.save }));
+
+    await waitFor(() => expect(service.upsertTool).toHaveBeenCalledTimes(1));
+    const upsertCall = (service.upsertTool as ReturnType<typeof vi.fn>).mock.calls[0] as unknown[];
+    expect(upsertCall[0]).toBe('11');
+    expect(upsertCall[1]).toMatchObject({ toolKey: 'north.lookup', name: 'North lookup' });
+
+    const drawerAgain = await screen.findByRole('dialog', { name: new RegExp('Alpha server', 'u') });
+    const toolsAgain = within(drawerAgain).getByRole('region', { name: messages.detailToolsTitle });
+    fireEvent.click(within(toolsAgain).getByRole('button', { name: messages.delete }));
+    const confirm = await screen.findByRole('alertdialog');
+    const input = within(confirm).getByLabelText(messages.confirmDelete);
+    fireEvent.change(input, { target: { value: 'north.search' } });
+    fireEvent.click(within(confirm).getByRole('button', { name: messages.confirmDelete }));
+    await waitFor(() => expect(service.deleteTool).toHaveBeenCalledWith('11', 'north.search'));
+  });
+
+  it('manages featured shelves, visibility policy, and tenant-wide bulk flips', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(screen.getByRole('button', { name: messages.manageFeaturedShelves }));
+    const manager = await screen.findByRole('dialog', { name: new RegExp(messages.manageFeaturedShelves, 'u') });
+    expect(await within(manager).findByText('Featured main')).toBeTruthy();
+
+    fireEvent.click(within(manager).getByRole('button', { name: new RegExp(messages.createFeaturedShelf, 'u') }));
+    const form = await screen.findByRole('dialog', { name: new RegExp(messages.createFeaturedShelf, 'u') });
+    fireEvent.change(within(form).getByLabelText(/Shelf code/u), { target: { value: 'featured-main' } });
+    fireEvent.change(within(form).getByLabelText(/Shelf title/u), { target: { value: 'Featured main' } });
+    fireEvent.change(within(form).getByLabelText(/Member server/u), { target: { value: 'mcp.alpha' } });
+    fireEvent.click(within(form).getByRole('button', { name: messages.save }));
+    await waitFor(() => expect(service.upsertFeaturedShelf).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(messages.createdShelfSuccess)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: messages.visibilityPolicy }));
+    const visibility = await screen.findByRole('dialog', { name: new RegExp(messages.visibilityPolicyTitle, 'u') });
+    fireEvent.click(await within(visibility).findByLabelText(new RegExp(messages.roleRestrictionEnabled, 'u')));
+    fireEvent.click(within(visibility).getByRole('button', { name: messages.save }));
+    await waitFor(() => expect(service.updateVisibilityPolicy).toHaveBeenCalledWith(true));
+    expect(await screen.findByText(messages.visibilitySavedSuccess)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: messages.bulkEnableServers }));
+    const confirm = await screen.findByRole('alertdialog');
+    expect(within(confirm).getByText(/every MCP server of the current tenant/u)).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole('button', { name: messages.save }));
+    await waitFor(() => expect(service.setServersStatus).toHaveBeenCalledWith('active', undefined));
+    expect(await screen.findByText('Updated 5 records (disabled → active)')).toBeTruthy();
   });
 
   it('surfaces a typed error and retries the failed request', async () => {

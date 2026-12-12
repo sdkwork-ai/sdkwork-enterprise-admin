@@ -6,7 +6,7 @@ import { formatRoleMessage, formatRoleNumber, Pagination, TableState } from './R
 import { isWildcardPermission, rolePermissionChanges, type RoleActionPermissions, type RolePanelError } from './roleWorkspaceModel.ts';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 
-const PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 20;
 
 interface RoleResourcesPanelProps {
   readonly role: IamRole;
@@ -38,6 +38,8 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [resourcePageSize, setResourcePageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [permissionPageSize, setPermissionPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [resources, setResources] = useState<IamPageResult<IamPermissionResource> | null>(null);
   const [selection, setSelection] = useState<ResourceSelection>({ resource: '', page: 1 });
   const [permissionData, setPermissionData] = useState<ResourcePermissionState | null>(null);
@@ -102,7 +104,7 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
     setResourcesFailed(false);
     setResourcesError(null);
     try {
-      const result = await service.listPermissionResources({ page, pageSize: PAGE_SIZE, keyword: debouncedKeyword });
+      const result = await service.listPermissionResources({ page, pageSize: resourcePageSize, keyword: debouncedKeyword });
       if (current !== resourceRequestId.current) return false;
       setResources(result);
       setSelection((current) => {
@@ -122,7 +124,7 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
     } finally {
       if (current === resourceRequestId.current) setLoadingResources(false);
     }
-  }, [debouncedKeyword, page, service]);
+  }, [debouncedKeyword, page, resourcePageSize, service]);
 
   const loadPermissions = useCallback(async (afterSave = false): Promise<boolean> => {
     if (savingRef.current && !afterSave) return false;
@@ -137,7 +139,7 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
     }
     setLoadingPermissions(true);
     try {
-      const nextCatalog = await service.listPermissions({ page: permissionPage, pageSize: PAGE_SIZE, resource: selectedResource, roleId: role.id });
+      const nextCatalog = await service.listPermissions({ page: permissionPage, pageSize: permissionPageSize, resource: selectedResource, roleId: role.id });
       if (current !== permissionRequestId.current) return false;
       const lastPage = Math.max(1, Math.ceil(nextCatalog.total / nextCatalog.pageSize));
       if (permissionPage > lastPage) {
@@ -166,7 +168,7 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
     } finally {
       if (current === permissionRequestId.current) setLoadingPermissions(false);
     }
-  }, [permissionPage, role.id, selectedResource, service]);
+  }, [permissionPage, permissionPageSize, role.id, selectedResource, service]);
 
   useEffect(() => { void loadResources(); }, [loadResources, revision]);
   useEffect(() => { void loadPermissions(); }, [loadPermissions, revision]);
@@ -201,8 +203,8 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
   const assignedCount = catalogPermissions.filter((permission) => assignedIds.has(permission.id)).length;
   const { additions, removals } = rolePermissionChanges(catalogPermissions, assignedIds, selectedIds);
   const changeCount = additions.length + removals.length;
-  const resourcePageCount = Math.max(1, Math.ceil((resources?.total ?? 0) / (resources?.pageSize ?? PAGE_SIZE)));
-  const permissionPageCount = Math.max(1, Math.ceil((catalog?.total ?? 0) / (catalog?.pageSize ?? PAGE_SIZE)));
+  const resourcePageCount = Math.max(1, Math.ceil((resources?.total ?? 0) / (resources?.pageSize ?? resourcePageSize)));
+  const permissionPageCount = Math.max(1, Math.ceil((catalog?.total ?? 0) / (catalog?.pageSize ?? permissionPageSize)));
   const busy = saving || refreshing || loadingPermissions;
   const interactionDisabled = saving || refreshing;
   const hasWildcard = catalogPermissions.some(isWildcardPermission);
@@ -277,7 +279,7 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
               </tbody>
             </table>
           </div>
-          <Pagination page={Math.min(page, resourcePageCount)} pageSize={PAGE_SIZE} total={resources?.total ?? 0} totalLabel={formatRoleMessage(messages.totalResources, { count: formatRoleNumber(locale, resources?.total ?? 0) })} loading={loadingResources} interactionDisabled={interactionDisabled} messages={messages} locale={locale} onPage={setPage} compact />
+          <Pagination page={Math.min(page, resourcePageCount)} pageSize={resourcePageSize} total={resources?.total ?? 0} totalLabel={formatRoleMessage(messages.totalResources, { count: formatRoleNumber(locale, resources?.total ?? 0) })} loading={loadingResources} interactionDisabled={interactionDisabled} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setResourcePageSize(size); setPage(1); }} compact />
         </section>
 
         <section className="ea-resource-column ea-resource-detail" aria-label={selectedResource || messages.resourcesTitle}>
@@ -297,7 +299,7 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
               </tbody></table>}
           </div>
           {hasWildcard ? <p id={wildcardHintId} className="ea-sr-only">{messages.wildcardDenied}</p> : null}
-          <Pagination page={Math.min(permissionPage, permissionPageCount)} pageSize={PAGE_SIZE} total={catalog?.total ?? 0} totalLabel={formatRoleMessage(messages.totalPermissions, { count: formatRoleNumber(locale, catalog?.total ?? 0) })} loading={loadingPermissions} interactionDisabled={interactionDisabled} messages={messages} locale={locale} onPage={(nextPage) => { if (savingRef.current) return; setSelection((current) => ({ ...current, page: nextPage })); setPermissionData(null); setPermissionsFailed(false); setConfirming(false); }} compact />
+          <Pagination page={Math.min(permissionPage, permissionPageCount)} pageSize={permissionPageSize} total={catalog?.total ?? 0} totalLabel={formatRoleMessage(messages.totalPermissions, { count: formatRoleNumber(locale, catalog?.total ?? 0) })} loading={loadingPermissions} interactionDisabled={interactionDisabled} messages={messages} locale={locale} onPage={(nextPage) => { if (savingRef.current) return; setSelection((current) => ({ ...current, page: nextPage })); setPermissionData(null); setPermissionsFailed(false); setConfirming(false); }} onPageSize={(size) => { if (savingRef.current) return; setPermissionPageSize(size); setSelection((current) => ({ ...current, page: 1 })); setPermissionData(null); setPermissionsFailed(false); setConfirming(false); }} compact />
           <footer className="ea-resource-footer">
             <span>{changeCount > 0 ? formatRoleMessage(messages.resourcePendingChanges, { count: formatRoleNumber(locale, changeCount) }) : messages.resourceNoChanges}</span>
             <div><button className="ea-button" type="button" disabled={!permissionsReady || busy || changeCount === 0} onClick={() => setPermissionData((current) => current === null ? null : { ...current, selectedIds: current.assignedIds })}>{messages.reset}</button><button className="ea-button is-primary" type="button" disabled={!canSave || readOnly || !permissionsReady || busy || changeCount === 0} onClick={() => setConfirming(true)}>{messages.save}</button></div>

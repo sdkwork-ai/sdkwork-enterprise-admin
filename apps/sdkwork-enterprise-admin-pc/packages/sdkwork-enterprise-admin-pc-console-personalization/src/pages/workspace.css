@@ -1,5 +1,3 @@
-.ea-workspace-page .ea-page-intro h1 { margin: 0; color: var(--ea-text); font-size: 22px; font-weight: 720; letter-spacing: -0.035em; line-height: 1.25; }
-.ea-workspace-page .ea-page-intro p { margin: 5px 0 0; color: var(--ea-muted); font-size: 12px; line-height: 1.5; }
 .ea-workspace-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.6fr); gap: 14px; }
 .ea-workspace-grid > .ea-panel { min-height: 180px; }
 .ea-workspace-grid h2 { margin: 0; color: var(--ea-text); font-size: 15px; font-weight: 680; }

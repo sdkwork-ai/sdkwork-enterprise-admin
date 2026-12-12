@@ -12,6 +12,7 @@
   "auth.validationAccountRequired": "Enter your account.",
   "auth.validationPasswordRequired": "Enter your password.",
   "auth.errorInvalidCredentials": "The account or password is incorrect.",
+  "auth.errorOrganizationRequired": "Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.",
   "auth.errorContextSelection": "Choose an active, verified organization to continue.",
   "auth.errorOffline": "Cannot reach IAM. Check your connection and retry.",
   "auth.errorForbidden": "Sign-in is not permitted for this account.",

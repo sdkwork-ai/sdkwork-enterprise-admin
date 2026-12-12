@@ -2,8 +2,14 @@ import type {
   CreateMcpServerCommand,
   PageInfo,
   SdkworkBackendClient,
+  SetMcpServersStatusCommand,
   UpdateMcpServerCommand,
+  UpdateVisibilityPolicyCommand,
+  UpsertFeaturedShelfCommand,
   UpsertMcpConnectorCommand,
+  UpsertMcpPromptCommand,
+  UpsertMcpResourceCommand,
+  UpsertMcpToolCommand,
 } from '@sdkwork/mcp-backend-sdk';
 
 /** MCP transport codes owned by the sdkwork-mcp contract. */
@@ -28,6 +34,8 @@ export type McpAuthType = (typeof MCP_AUTH_TYPES)[number];
 
 const SERVER_KEY_PATTERN = /^mcp\.[a-z0-9_-]+(\.[a-z0-9_-]+)*$/u;
 const ENTITY_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{1,127}$/u;
+/** Tool/resource/prompt keys are dotted (`north.search`); each segment follows the entity-key charset. */
+const CAPABILITY_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*$/u;
 const ROLE_CODE_PATTERN = /^[a-z][a-z0-9_.-]{0,127}$/u;
 const DRIVE_URI_PATTERN = /^drive:\/\/spaces\/[^/]+\/nodes\/[^/]+$/u;
 const INTEGER_ID_PATTERN = /^-?[0-9]+$/u;
@@ -209,19 +217,139 @@ export interface McpConnectorUpsertCommand {
   readonly lifecycleStatus?: string;
 }
 
+/** Console command for `mcpAdmin.upsertTool`. */
+export interface McpToolUpsertCommand {
+  readonly connectorId: string;
+  readonly toolKey: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly inputSchemaJson?: string;
+  readonly outputSchemaJson?: string;
+  readonly riskLevel?: string;
+  readonly requiresApproval?: boolean;
+  readonly enabled?: boolean;
+  readonly sortWeight?: number;
+}
+
+/** Console command for `mcpAdmin.upsertResource`. */
+export interface McpResourceUpsertCommand {
+  readonly connectorId: string;
+  readonly resourceKey: string;
+  readonly uri: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly mimeType?: string;
+  readonly enabled?: boolean;
+}
+
+/** Console command for `mcpAdmin.upsertPrompt`. */
+export interface McpPromptUpsertCommand {
+  readonly connectorId: string;
+  readonly promptKey: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly argumentsSchemaJson?: string;
+  readonly enabled?: boolean;
+}
+
+export type McpFeaturedShelfKind = 'item' | 'collection';
+
+/** Console projection of one member of a featured shelf. */
+export interface McpFeaturedShelfMember {
+  readonly itemKey: string;
+  readonly sortOrder: number;
+  readonly installWithCollection: boolean;
+  readonly displayName: string | null;
+  readonly displayDescription: string | null;
+}
+
+/** Console projection of one curated featured shelf (MCP scope). */
+export interface McpFeaturedShelf {
+  readonly shelfCode: string;
+  readonly scope: string;
+  readonly kind: McpFeaturedShelfKind;
+  readonly title: string;
+  readonly description: string;
+  readonly artworkUrl: string | null;
+  readonly sortOrder: number;
+  readonly visibility: string;
+  readonly allowedRoleCodes: readonly string[];
+  readonly items: readonly McpFeaturedShelfMember[];
+}
+
+/** Console command for one shelf member (`FeaturedShelfMemberCommand`). */
+export interface McpFeaturedShelfMemberCommand {
+  readonly itemKey: string;
+  readonly sortOrder?: number;
+  readonly installWithCollection?: boolean;
+  readonly displayName?: string;
+  readonly displayDescription?: string;
+}
+
+/** Console command for `mcpAdmin.upsertFeaturedShelf`. */
+export interface McpFeaturedShelfUpsertCommand {
+  readonly shelfCode: string;
+  readonly kind: McpFeaturedShelfKind;
+  readonly title: string;
+  readonly description?: string;
+  readonly artworkUrl?: string;
+  readonly sortOrder?: number;
+  readonly visibility?: string;
+  readonly allowedRoleCodes?: readonly string[];
+  readonly members: readonly McpFeaturedShelfMemberCommand[];
+}
+
+/** Console projection of the MCP catalog visibility policy. */
+export interface McpVisibilityPolicy {
+  readonly roleRestrictionEnabled: boolean;
+  readonly version: string;
+  readonly updatedAt: string;
+  readonly updatedBy: string;
+}
+
+/** Result of a tenant-wide bulk status flip. */
+export interface McpBulkSetStatusResult {
+  readonly updatedCount: number;
+  readonly sourceStatus: string;
+  readonly targetStatus: string;
+}
+
 export interface EnterpriseAdminConnectorsService {
   listServers(query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpServer>>;
+  /**
+   * Platform-owned MCP categories, read-only: enterprise administrators select
+   * an existing category for their own servers but never administer the
+   * taxonomy itself (no create/update/delete/move/bulk surface here).
+   */
   listCategories(): Promise<readonly McpServerCategory[]>;
+  getCategory(categoryCode: string): Promise<McpServerCategory>;
   createServer(command: McpServerCreateCommand): Promise<McpServer>;
   updateServer(serverKey: string, command: McpServerUpdateCommand): Promise<McpServer>;
   deleteServer(serverKey: string): Promise<void>;
   listConnectors(serverId: string, query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpConnector>>;
+  getConnector(serverId: string, connectorKey: string): Promise<McpConnector>;
   listTools(query: ConnectorsToolListQuery): Promise<ConnectorsPageResult<McpTool>>;
+  getTool(serverId: string, toolKey: string): Promise<McpTool>;
+  upsertTool(serverId: string, command: McpToolUpsertCommand): Promise<McpTool>;
+  deleteTool(serverId: string, toolKey: string): Promise<void>;
   listResources(query: ConnectorsResourceListQuery): Promise<ConnectorsPageResult<McpResource>>;
+  getResource(serverId: string, resourceKey: string): Promise<McpResource>;
+  upsertResource(serverId: string, command: McpResourceUpsertCommand): Promise<McpResource>;
+  deleteResource(serverId: string, resourceKey: string): Promise<void>;
   listPrompts(query: ConnectorsPromptListQuery): Promise<ConnectorsPageResult<McpPrompt>>;
+  getPrompt(serverId: string, promptKey: string): Promise<McpPrompt>;
+  upsertPrompt(serverId: string, command: McpPromptUpsertCommand): Promise<McpPrompt>;
+  deletePrompt(serverId: string, promptKey: string): Promise<void>;
   upsertConnector(serverId: string, command: McpConnectorUpsertCommand): Promise<McpConnector>;
   deleteConnector(serverId: string, connectorKey: string): Promise<void>;
   listInvocations(serverId: string, query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpInvocation>>;
+  /** Tenant-wide flip: `active` enables every disabled server; `disabled` disables every active one. */
+  setServersStatus(status: 'active' | 'disabled', categoryCode?: string): Promise<McpBulkSetStatusResult>;
+  listFeaturedShelves(): Promise<readonly McpFeaturedShelf[]>;
+  upsertFeaturedShelf(command: McpFeaturedShelfUpsertCommand): Promise<McpFeaturedShelf>;
+  deleteFeaturedShelf(shelfCode: string): Promise<void>;
+  retrieveVisibilityPolicy(): Promise<McpVisibilityPolicy>;
+  updateVisibilityPolicy(roleRestrictionEnabled: boolean): Promise<McpVisibilityPolicy>;
 }
 
 /**
@@ -237,12 +365,29 @@ export interface EnterpriseAdminConnectorsApis {
     | 'updateServer'
     | 'deleteServer'
     | 'listConnectors'
+    | 'getConnector'
     | 'listTools'
+    | 'getTool'
+    | 'upsertTool'
+    | 'deleteTool'
     | 'listResources'
+    | 'getResource'
+    | 'upsertResource'
+    | 'deleteResource'
     | 'listPrompts'
+    | 'getPrompt'
+    | 'upsertPrompt'
+    | 'deletePrompt'
     | 'upsertConnector'
     | 'deleteConnector'
     | 'listCategories'
+    | 'getCategory'
+    | 'setServersStatus'
+    | 'listFeaturedShelves'
+    | 'upsertFeaturedShelf'
+    | 'deleteFeaturedShelf'
+    | 'getVisibilityPolicy'
+    | 'updateVisibilityPolicy'
     | 'listInvocations'
   >;
 }
@@ -478,6 +623,64 @@ export function parseMcpInvocation(value: unknown): McpInvocation {
     traceId: optionalText(value.trace_id),
     status: requiredText(value.status, 'status'),
     invokedAt: requiredText(value.invoked_at, 'invoked_at'),
+  };
+}
+
+export function parseMcpFeaturedShelf(value: unknown): McpFeaturedShelf {
+  if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP featured shelf response is not an object.');
+  const kind = value.kind;
+  if (kind !== 'item' && kind !== 'collection') {
+    throw new EnterpriseAdminConnectorsValidationError('The MCP featured shelf kind is not supported.');
+  }
+  return {
+    shelfCode: requiredText(value.shelfCode ?? value.shelf_code, 'shelfCode'),
+    scope: requiredText(value.scope, 'scope'),
+    kind,
+    title: requiredText(value.title, 'title'),
+    description: optionalText(value.description) ?? '',
+    artworkUrl: optionalText(value.artworkUrl) ?? optionalText(value.artwork_url),
+    sortOrder: optionalInteger(value.sortOrder) ?? 0,
+    visibility: requiredText(value.visibility, 'visibility'),
+    allowedRoleCodes: optionalStringList(value.allowedRoleCodes ?? value.allowed_role_codes),
+    items: Array.isArray(value.items) ? value.items.map(parseMcpFeaturedShelfMember) : [],
+  };
+}
+
+function parseMcpFeaturedShelfMember(value: unknown): McpFeaturedShelfMember {
+  if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP featured shelf member response is not an object.');
+  return {
+    itemKey: requiredText(value.itemKey ?? value.item_key, 'itemKey'),
+    sortOrder: optionalInteger(value.sortOrder) ?? 0,
+    installWithCollection: typeof value.installWithCollection === 'boolean' ? value.installWithCollection : false,
+    displayName: optionalText(value.displayName) ?? optionalText(value.display_name),
+    displayDescription: optionalText(value.displayDescription) ?? optionalText(value.display_description),
+  };
+}
+
+export function parseMcpVisibilityPolicy(value: unknown): McpVisibilityPolicy {
+  if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP visibility policy response is not an object.');
+  const enabled = value.role_restriction_enabled;
+  if (typeof enabled !== 'boolean') {
+    throw new EnterpriseAdminConnectorsValidationError('The MCP visibility policy role restriction flag is missing.');
+  }
+  return {
+    roleRestrictionEnabled: enabled,
+    version: requiredText(value.version, 'version'),
+    updatedAt: requiredText(value.updated_at, 'updated_at'),
+    updatedBy: requiredText(value.updated_by, 'updated_by'),
+  };
+}
+
+export function parseMcpBulkSetStatusResult(value: unknown): McpBulkSetStatusResult {
+  if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP bulk status response is not an object.');
+  const updatedCount = value.updated_count;
+  if (typeof updatedCount !== 'number' || !Number.isSafeInteger(updatedCount) || updatedCount < 0) {
+    throw new EnterpriseAdminConnectorsValidationError('The MCP bulk status updated count is invalid.');
+  }
+  return {
+    updatedCount,
+    sourceStatus: requiredText(value.source_status, 'source_status'),
+    targetStatus: requiredText(value.target_status, 'target_status'),
   };
 }
 
@@ -757,6 +960,109 @@ function connectorUpsertCommand(command: McpConnectorUpsertCommand): UpsertMcpCo
   return body;
 }
 
+function commandSortOrder(value: number | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new EnterpriseAdminConnectorsValidationError('sort_order must be a non-negative integer.');
+  }
+  return value;
+}
+
+function toolUpsertCommand(command: McpToolUpsertCommand): UpsertMcpToolCommand {
+  const body: UpsertMcpToolCommand = {
+    connector_id: commandIntegerId(command.connectorId, 'connector_id'),
+    tool_key: requiredMatchedText(command.toolKey, CAPABILITY_KEY_PATTERN, 'tool_key'),
+    name: requiredCommandText(command.name, 'name'),
+  };
+  const description = optionalCommandText(command.description);
+  const inputSchemaJson = commandJsonObject(command.inputSchemaJson, 'input_schema_json');
+  const outputSchemaJson = commandJsonObject(command.outputSchemaJson, 'output_schema_json');
+  const riskLevel = optionalCommandText(command.riskLevel);
+  if (description !== undefined) body.description = description;
+  if (inputSchemaJson !== undefined) body.input_schema_json = inputSchemaJson;
+  if (outputSchemaJson !== undefined) body.output_schema_json = outputSchemaJson;
+  if (riskLevel !== undefined) body.risk_level = riskLevel;
+  if (command.requiresApproval !== undefined) body.requires_approval = command.requiresApproval;
+  if (command.enabled !== undefined) body.enabled = command.enabled;
+  const sortWeight = commandSortOrder(command.sortWeight);
+  if (sortWeight !== undefined) body.sort_weight = sortWeight;
+  return body;
+}
+
+function resourceUpsertCommand(command: McpResourceUpsertCommand): UpsertMcpResourceCommand {
+  const body: UpsertMcpResourceCommand = {
+    connector_id: commandIntegerId(command.connectorId, 'connector_id'),
+    resource_key: requiredMatchedText(command.resourceKey, CAPABILITY_KEY_PATTERN, 'resource_key'),
+    uri: requiredCommandText(command.uri, 'uri'),
+    name: requiredCommandText(command.name, 'name'),
+  };
+  const description = optionalCommandText(command.description);
+  const mimeType = optionalCommandText(command.mimeType);
+  if (description !== undefined) body.description = description;
+  if (mimeType !== undefined) body.mime_type = mimeType;
+  if (command.enabled !== undefined) body.enabled = command.enabled;
+  return body;
+}
+
+function promptUpsertCommand(command: McpPromptUpsertCommand): UpsertMcpPromptCommand {
+  const body: UpsertMcpPromptCommand = {
+    connector_id: commandIntegerId(command.connectorId, 'connector_id'),
+    prompt_key: requiredMatchedText(command.promptKey, CAPABILITY_KEY_PATTERN, 'prompt_key'),
+    name: requiredCommandText(command.name, 'name'),
+  };
+  const description = optionalCommandText(command.description);
+  const argumentsSchemaJson = commandJsonObject(command.argumentsSchemaJson, 'arguments_schema_json');
+  if (description !== undefined) body.description = description;
+  if (argumentsSchemaJson !== undefined) body.arguments_schema_json = argumentsSchemaJson;
+  if (command.enabled !== undefined) body.enabled = command.enabled;
+  return body;
+}
+
+const SHELF_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
+
+function validatedShelfCode(value: string): string {
+  return requiredMatchedText(value, SHELF_CODE_PATTERN, 'shelfCode');
+}
+
+function featuredShelfUpsertCommand(command: McpFeaturedShelfUpsertCommand): UpsertFeaturedShelfCommand {
+  if (command.kind !== 'item' && command.kind !== 'collection') {
+    throw new EnterpriseAdminConnectorsValidationError('The featured shelf kind is not supported.');
+  }
+  const members = command.members.map((member) => {
+    const itemKey = requiredCommandText(member.itemKey, 'itemKey');
+    const displayName = optionalCommandText(member.displayName);
+    const displayDescription = optionalCommandText(member.displayDescription);
+    return {
+      ...{ itemKey },
+      ...(member.sortOrder !== undefined ? { sortOrder: member.sortOrder } : {}),
+      ...(member.installWithCollection !== undefined ? { installWithCollection: member.installWithCollection } : {}),
+      ...(displayName !== undefined ? { displayName } : {}),
+      ...(displayDescription !== undefined ? { displayDescription } : {}),
+    };
+  });
+  if (members.length === 0) {
+    throw new EnterpriseAdminConnectorsValidationError('The featured shelf must contain at least one member.');
+  }
+  if (command.kind === 'item' && members.length !== 1) {
+    throw new EnterpriseAdminConnectorsValidationError('An item shelf must contain exactly one member.');
+  }
+  const body: UpsertFeaturedShelfCommand = {
+    kind: command.kind,
+    title: requiredCommandText(command.title, 'title'),
+    members,
+  };
+  const description = optionalCommandText(command.description);
+  const artworkUrl = optionalCommandText(command.artworkUrl);
+  const visibility = commandVisibility(command.visibility);
+  const allowedRoleCodes = commandRoleCodes(command.allowedRoleCodes);
+  if (description !== undefined) body.description = description;
+  if (artworkUrl !== undefined) body.artworkUrl = artworkUrl;
+  if (command.sortOrder !== undefined) body.sortOrder = command.sortOrder;
+  if (visibility !== undefined) body.visibility = visibility;
+  if (allowedRoleCodes !== undefined) body.allowedRoleCodes = [...allowedRoleCodes];
+  return body;
+}
+
 export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConnectorsApis): EnterpriseAdminConnectorsService {
   return {
     async listServers(query) {
@@ -782,6 +1088,12 @@ export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConn
           page += 1;
         }
         return collected;
+      });
+    },
+    async getCategory(categoryCode) {
+      return requestConnectors(async () => {
+        const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
+        return parseMcpServerCategory(await apis.mcpAdmin.getCategory(code));
       });
     },
     async createServer(command) {
@@ -811,12 +1123,39 @@ export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConn
         return toPageResult(page, page.pageInfo, normalized, parseMcpConnector);
       });
     },
+    async getConnector(serverId, connectorKey) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        const key = requiredMatchedText(connectorKey, ENTITY_KEY_PATTERN, 'connector_key');
+        return parseMcpConnector(await apis.mcpAdmin.getConnector(id, key));
+      });
+    },
     async listTools(query) {
       return requestConnectors(async () => {
         const id = commandIntegerId(query.serverId, 'server_id');
         const normalized = normalizeQuery(query);
         const page = await apis.mcpAdmin.listTools(id, collectionParams(normalized, query.includeDisabled));
         return toPageResult(page, page.pageInfo, normalized, parseMcpTool);
+      });
+    },
+    async getTool(serverId, toolKey) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        const key = requiredMatchedText(toolKey, CAPABILITY_KEY_PATTERN, 'tool_key');
+        return parseMcpTool(await apis.mcpAdmin.getTool(id, key));
+      });
+    },
+    async upsertTool(serverId, command) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        return parseMcpTool(await apis.mcpAdmin.upsertTool(id, toolUpsertCommand(command)));
+      });
+    },
+    async deleteTool(serverId, toolKey) {
+      await requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        const key = requiredMatchedText(toolKey, CAPABILITY_KEY_PATTERN, 'tool_key');
+        await apis.mcpAdmin.deleteTool(id, key);
       });
     },
     async listResources(query) {
@@ -827,12 +1166,52 @@ export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConn
         return toPageResult(page, page.pageInfo, normalized, parseMcpResource);
       });
     },
+    async getResource(serverId, resourceKey) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        const key = requiredMatchedText(resourceKey, CAPABILITY_KEY_PATTERN, 'resource_key');
+        return parseMcpResource(await apis.mcpAdmin.getResource(id, key));
+      });
+    },
+    async upsertResource(serverId, command) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        return parseMcpResource(await apis.mcpAdmin.upsertResource(id, resourceUpsertCommand(command)));
+      });
+    },
+    async deleteResource(serverId, resourceKey) {
+      await requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        const key = requiredMatchedText(resourceKey, CAPABILITY_KEY_PATTERN, 'resource_key');
+        await apis.mcpAdmin.deleteResource(id, key);
+      });
+    },
     async listPrompts(query) {
       return requestConnectors(async () => {
         const id = commandIntegerId(query.serverId, 'server_id');
         const normalized = normalizeQuery(query);
         const page = await apis.mcpAdmin.listPrompts(id, collectionParams(normalized, query.includeDisabled));
         return toPageResult(page, page.pageInfo, normalized, parseMcpPrompt);
+      });
+    },
+    async getPrompt(serverId, promptKey) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        const key = requiredMatchedText(promptKey, CAPABILITY_KEY_PATTERN, 'prompt_key');
+        return parseMcpPrompt(await apis.mcpAdmin.getPrompt(id, key));
+      });
+    },
+    async upsertPrompt(serverId, command) {
+      return requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        return parseMcpPrompt(await apis.mcpAdmin.upsertPrompt(id, promptUpsertCommand(command)));
+      });
+    },
+    async deletePrompt(serverId, promptKey) {
+      await requestConnectors(async () => {
+        const id = commandIntegerId(serverId, 'server_id');
+        const key = requiredMatchedText(promptKey, CAPABILITY_KEY_PATTERN, 'prompt_key');
+        await apis.mcpAdmin.deletePrompt(id, key);
       });
     },
     async upsertConnector(serverId, command) {
@@ -859,6 +1238,61 @@ export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConn
           ...(normalized.keyword !== undefined ? { q: normalized.keyword } : {}),
         });
         return toPageResult(page, page.pageInfo, normalized, parseMcpInvocation);
+      });
+    },
+    async setServersStatus(status, categoryCode) {
+      return requestConnectors(async () => {
+        if (status !== 'active' && status !== 'disabled') {
+          throw new EnterpriseAdminConnectorsValidationError('The bulk server target status is not supported.');
+        }
+        const body: SetMcpServersStatusCommand = { lifecycle_status: status };
+        const narrowed = optionalCommandText(categoryCode);
+        if (narrowed !== undefined) body.category_code = narrowed;
+        return parseMcpBulkSetStatusResult(await apis.mcpAdmin.setServersStatus(body));
+      });
+    },
+    async listFeaturedShelves() {
+      return requestConnectors(async () => {
+        const shelves: McpFeaturedShelf[] = [];
+        for (let page = 1; page <= 100; page += 1) {
+          const result = await apis.mcpAdmin.listFeaturedShelves({ scope: 'mcp', page, pageSize: 200 });
+          shelves.push(...result.items.map(parseMcpFeaturedShelf));
+          const total = Number(result.pageInfo.totalItems ?? result.items.length);
+          if (!Number.isSafeInteger(total) || total < 0) {
+            throw new EnterpriseAdminConnectorsValidationError('The MCP featured shelf pagination total is invalid.');
+          }
+          if (page >= Math.max(1, Math.ceil(total / 200))) {
+            return shelves;
+          }
+        }
+        throw new EnterpriseAdminConnectorsValidationError('The MCP featured shelf response exceeds the supported page limit.');
+      });
+    },
+    async upsertFeaturedShelf(command) {
+      return requestConnectors(async () => {
+        const shelfCode = validatedShelfCode(command.shelfCode);
+        return parseMcpFeaturedShelf(await apis.mcpAdmin.upsertFeaturedShelf('mcp', shelfCode, featuredShelfUpsertCommand(command)));
+      });
+    },
+    async deleteFeaturedShelf(shelfCode) {
+      await requestConnectors(async () => {
+        await apis.mcpAdmin.deleteFeaturedShelf('mcp', validatedShelfCode(shelfCode));
+      });
+    },
+    async retrieveVisibilityPolicy() {
+      return requestConnectors(async () => parseMcpVisibilityPolicy(await apis.mcpAdmin.getVisibilityPolicy()));
+    },
+    async updateVisibilityPolicy(roleRestrictionEnabled) {
+      return requestConnectors(async () => {
+        if (typeof roleRestrictionEnabled !== 'boolean') {
+          throw new EnterpriseAdminConnectorsValidationError('The role restriction flag must be a boolean.');
+        }
+        const current = parseMcpVisibilityPolicy(await apis.mcpAdmin.getVisibilityPolicy());
+        const body: UpdateVisibilityPolicyCommand = {
+          role_restriction_enabled: roleRestrictionEnabled,
+          expected_version: current.version,
+        };
+        return parseMcpVisibilityPolicy(await apis.mcpAdmin.updateVisibilityPolicy(body));
       });
     },
   };

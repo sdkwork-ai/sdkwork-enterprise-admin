@@ -1,0 +1,71 @@
+/* Client-downloads layout corrections, scoped to this page.
+   The shared .ea-table-panel is flush (padding: 0) because other pages put
+   .ea-table-toolbar first; this page also renders a .ea-panel-heading above
+   the toolbar, so the heading would sit on the panel border without the
+   padding below. The first toolbar carries four fixed-width search fields
+   that must share one row instead of wrapping at their 260px default, and
+   long release/channel identifiers must wrap inside cells instead of pushing
+   the action column out of the scrollport. Drawers are portalled outside
+   .ea-client-downloads-page, so drawer rules scope on the drawer class. */
+.ea-client-downloads-page .ea-table-panel > .ea-panel-heading {
+  padding: 18px 18px 0;
+  margin-bottom: 14px;
+}
+
+.ea-client-downloads-page .ea-table-toolbar .ea-search-field {
+  flex: 1 1 160px;
+  width: auto;
+  min-width: 0;
+}
+
+.ea-client-downloads-page .ea-table,
+.ea-client-downloads-drawer .ea-table {
+  white-space: normal;
+}
+
+.ea-client-downloads-page .ea-table th,
+.ea-client-downloads-drawer .ea-table th {
+  white-space: nowrap;
+}
+
+.ea-client-downloads-page .ea-table td,
+.ea-client-downloads-drawer .ea-table td {
+  overflow-wrap: break-word;
+}
+
+/* Artifact rows keep readable column widths: the table scrolls inside the
+   drawer when the viewport is narrower than the drawer, and only the
+   64-character checksum token wraps anywhere. */
+.ea-client-downloads-drawer .ea-table {
+  min-width: 720px;
+}
+
+.ea-client-downloads-checksum-cell {
+  max-width: 220px;
+}
+
+.ea-client-downloads-drawer .ea-table td code {
+  overflow-wrap: anywhere;
+}
+
+.ea-client-downloads-page .ea-table .ea-action-cell,
+.ea-client-downloads-drawer .ea-table .ea-action-cell {
+  white-space: nowrap;
+}
+
+/* The nine-column artifact inventory cannot fit the shared 480px drawer;
+   this page's drawer widens (still capped at the viewport width). */
+.ea-drawer.ea-client-downloads-drawer {
+  width: min(880px, 100%);
+}
+
+/* Server-issued download URLs and checksums are single long tokens; they
+   must wrap inside the message instead of widening the drawer body. */
+.ea-client-downloads-download-url {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ea-client-downloads-drawer .ea-message code {
+  overflow-wrap: anywhere;
+}

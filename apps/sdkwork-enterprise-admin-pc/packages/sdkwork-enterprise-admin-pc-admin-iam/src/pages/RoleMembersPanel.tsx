@@ -14,7 +14,7 @@ import {
 import { rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
 import { rolesErrorMessage } from '../iamErrors.ts';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
-import { formatRoleNumber } from './RolePanelPrimitives.tsx';
+import { formatRoleNumber, Pagination } from './RolePanelPrimitives.tsx';
 import type { RoleActionPermissions, RolePanelError } from './roleWorkspaceModel.ts';
 
 export interface RoleMembersPanelProps {
@@ -27,14 +27,12 @@ export interface RoleMembersPanelProps {
   readonly onError: (error: RolePanelError) => void;
 }
 
-const PAGE_SIZES = [8, 16, 32, 64] as const;
-
 export function RoleMembersPanel({ role, service, locale, permissions, onAuthorizationChange, onNotice, onError }: RoleMembersPanelProps) {
   const messages = rolesMessagesFor(locale);
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(8);
+  const [pageSize, setPageSize] = useState(20);
   const [result, setResult] = useState<IamPageResult<IamRoleBinding> | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -170,7 +168,7 @@ export function RoleMembersPanel({ role, service, locale, permissions, onAuthori
           </tbody>
         </table>
       </div>
-      <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} loading={loading} interactionDisabled={saving} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
+      <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} totalLabel={format(messages.totalMembers, { count: formatRoleNumber(locale, result?.total ?? 0) })} loading={loading} interactionDisabled={saving} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
       {drawer !== null ? <RoleBindingDrawer key={drawer === 'create' ? 'create' : drawer.id} binding={drawer === 'create' ? null : drawer} role={role} service={service} messages={messages} locale={locale} saving={saving} onClose={() => setDrawer(null)} onSave={save} /> : null}
       {removing !== null ? (
         <AccessibleDialog role="alertdialog" labelledBy={removeTitleId} describedBy={removeDescriptionId} busy={saving} initialFocusRef={cancelRemoveRef} onClose={() => setRemoving(null)}>
@@ -245,7 +243,7 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
     setMembersLoading(true);
     setMembersFailed(false);
     try {
-      const next = await service.listRolePrincipalCandidates(principalKind, { page: memberPage, pageSize: 8, keyword: debouncedKeyword });
+      const next = await service.listRolePrincipalCandidates(principalKind, { page: memberPage, pageSize: 20, keyword: debouncedKeyword });
       if (current === requestId.current) setMemberResult(next);
     } catch {
       if (current === requestId.current) setMembersFailed(true);
@@ -350,24 +348,8 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
 
 type RoleBindingValidation = 'selectMember' | 'requiredScope' | 'invalidEffectiveWindow';
 
-function Pagination({ page, pageSize, total, loading, messages, locale, onPage, onPageSize, interactionDisabled = false }: {
-  readonly page: number;
-  readonly pageSize: number;
-  readonly total: number;
-  readonly loading: boolean;
-  readonly interactionDisabled?: boolean;
-  readonly messages: RolesMessages;
-  readonly locale: IamLocale;
-  readonly onPage: (page: number) => void;
-  readonly onPageSize?: (size: number) => void;
-}) {
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const disabled = loading || interactionDisabled;
-  return <div className="ea-pagination"><div className="ea-pagination-summary"><span>{format(messages.totalMembers, { count: formatRoleNumber(locale, total) })}</span>{onPageSize ? <label className="ea-page-size-field"><span>{messages.pageSize}</span><select value={pageSize} disabled={disabled} aria-label={messages.pageSize} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{formatRoleNumber(locale, size)}</option>)}</select></label> : null}</div><div className="ea-pagination-controls"><button className="ea-button" type="button" disabled={disabled || page <= 1} onClick={() => onPage(page - 1)}>{messages.previous}</button><span>{formatRoleNumber(locale, page)} / {formatRoleNumber(locale, pageCount)}</span><button className="ea-button" type="button" disabled={disabled || page >= pageCount} onClick={() => onPage(page + 1)}>{messages.next}</button></div></div>;
-}
-
 function MemberPagination({ page, total, loading, messages, locale, onPage }: { readonly page: number; readonly total: number; readonly loading: boolean; readonly messages: RolesMessages; readonly locale: IamLocale; readonly onPage: (page: number) => void }) {
-  const pageCount = Math.max(1, Math.ceil(total / 8));
+  const pageCount = Math.max(1, Math.ceil(total / 20));
   return <div className="ea-pagination is-compact"><span>{format(messages.totalMembers, { count: formatRoleNumber(locale, total) })}</span><div className="ea-pagination-controls"><button className="ea-button" type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>{messages.previous}</button><span>{formatRoleNumber(locale, page)} / {formatRoleNumber(locale, pageCount)}</span><button className="ea-button" type="button" disabled={loading || page >= pageCount} onClick={() => onPage(page + 1)}>{messages.next}</button></div></div>;
 }
 

@@ -70,13 +70,7 @@ export function AdminAnalyticsPage({ service, locale }: AdminAnalyticsPageProps)
 
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
-          <h2>{messages.analyticsTitle}</h2>
-          <p>{messages.analyticsDescription}</p>
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.analyticsTitle}</h2>
       {error !== null ? (
         <div className="ea-message is-error" role="alert">
           <strong>{messages.loadFailed}</strong>

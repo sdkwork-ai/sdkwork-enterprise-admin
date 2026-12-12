@@ -4,7 +4,10 @@ export {
   createEnterpriseAdminSkillsService,
   EnterpriseAdminSkillsServiceError,
   EnterpriseAdminSkillsValidationError,
+  parseEnterpriseBulkSetStatusResult,
+  parseEnterpriseFeaturedShelf,
   parseEnterpriseSkillPackage,
+  parseEnterpriseVisibilityPolicy,
 } from './services/enterpriseAdminSkillsService.ts';
 export type {
   EnterpriseAdminSkillsApis,
@@ -20,4 +23,11 @@ export type {
   EnterpriseSkillPackage,
   EnterpriseSkillPackageStatus,
   EnterpriseSkillPackageVisibility,
+  EnterpriseBulkSetStatusResult,
+  EnterpriseFeaturedShelf,
+  EnterpriseFeaturedShelfKind,
+  EnterpriseFeaturedShelfMember,
+  EnterpriseFeaturedShelfMemberCommand,
+  EnterpriseFeaturedShelfUpsertCommand,
+  EnterpriseVisibilityPolicy,
 } from './services/enterpriseAdminSkillsService.ts';

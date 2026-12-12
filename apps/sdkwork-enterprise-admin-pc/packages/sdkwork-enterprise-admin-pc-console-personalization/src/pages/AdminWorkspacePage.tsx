@@ -83,7 +83,7 @@ export function AdminWorkspacePage({ controller, authorization, availablePages, 
 
   return (
     <section className="ea-page-stack ea-workspace-page">
-      <header className="ea-page-intro"><div><h1>{messages.title}</h1><p>{messages.description}</p></div></header>
+      <h1 className="ea-sr-only">{messages.title}</h1>
       <div className="ea-workspace-grid">
         <article className="ea-panel ea-workspace-favorites">
           <h2>{messages.favoritesTitle}</h2><p>{messages.favoritesHint}</p>

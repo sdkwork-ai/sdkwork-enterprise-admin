@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import './clientDownloads.css';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import {
@@ -28,8 +29,8 @@ export interface AdminClientDownloadsPageProps {
   readonly locale: ClientDownloadsLocale;
 }
 
-const RELEASE_PAGE_SIZES = [20, 50, 100] as const;
-const DEFAULT_PAGE_SIZE = RELEASE_PAGE_SIZES[0];
+const RELEASE_PAGE_SIZES = [10, 20, 50, 100] as const;
+const DEFAULT_PAGE_SIZE = 20;
 const CHANNEL_PAGE_SIZE = 200;
 const ARTIFACT_PAGE_SIZE = 100;
 type MarketStatusFilter = ClientReleaseMarketStatus | 'all';
@@ -189,12 +190,8 @@ export function AdminClientDownloadsPage({ service, locale }: AdminClientDownloa
   const messages = clientDownloadsMessagesFor(locale);
 
   return (
-    <div className="ea-page-stack">
-      <section className="ea-page-intro">
-        <p className="ea-eyebrow">{messages.eyebrow}</p>
-        <h2>{messages.title}</h2>
-        <p>{messages.description}</p>
-      </section>
+    <div className="ea-page-stack ea-client-downloads-page">
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       <div className="ea-message is-info" role="note">
         <strong>{messages.downloadNoticeTitle}</strong>
@@ -572,7 +569,7 @@ function ReleaseDetailDrawer({
 
   return (
     <AccessibleDialog
-      className="ea-drawer"
+      className="ea-drawer ea-client-downloads-drawer"
       overlayClassName="ea-drawer-overlay"
       labelledBy={titleId}
       busy={false}
@@ -666,7 +663,7 @@ function ReleaseDetailDrawer({
                         <td>{artifact.architecture}</td>
                         <td>{artifact.packageFormat}</td>
                         <td>{formatFileSize(artifact.fileSizeBytes, locale)}</td>
-                        <td><code>{artifact.checksumSha256}</code></td>
+                        <td className="ea-client-downloads-checksum-cell"><code>{artifact.checksumSha256}</code></td>
                         <td>
                           <span className={`ea-status-badge ${artifactStatusTone(artifact.artifactStatus)}`}>
                             <i />
@@ -708,7 +705,7 @@ function ReleaseDetailDrawer({
             <strong>{messages.downloadReady}</strong>
             <p>
               <a
-                className="ea-text-button"
+                className="ea-text-button ea-client-downloads-download-url"
                 href={download.grant.delivery.downloadUrl}
                 target="_blank"
                 rel="noreferrer noopener"
@@ -998,7 +995,7 @@ function MarketDistributionPanel({ service, locale, messages }: PanelProps) {
 
       {selected !== null ? (
         <AccessibleDialog
-          className="ea-drawer"
+          className="ea-drawer ea-client-downloads-drawer"
           overlayClassName="ea-drawer-overlay"
           labelledBy={detailTitleId}
           busy={false}
@@ -1045,7 +1042,7 @@ function MarketDistributionPanel({ service, locale, messages }: PanelProps) {
                 <dt>{messages.detailStoreUrl}</dt>
                 <dd>
                   {storeUrl === null ? messages.notAvailable : (
-                    <a className="ea-text-button" href={storeUrl} target="_blank" rel="noreferrer noopener">
+                    <a className="ea-client-downloads-download-url ea-text-button" href={storeUrl} target="_blank" rel="noreferrer noopener">
                       {storeUrl}
                     </a>
                   )}

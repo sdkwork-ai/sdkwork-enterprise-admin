@@ -2,8 +2,6 @@ import type { ConsolePageId } from '@sdkwork/enterprise-admin-pc-core';
 import { UnavailablePage } from '../components/UnavailablePage.js';
 import { useConsoleLocale } from '../components/ConsoleLocaleContext.js';
 import { localizeResolvedConsoleNavigation } from '../navigation.js';
-import { shellCommonUiEnUs } from '../i18n/en-US/enterprise/shell/common-ui.js';
-import { shellCommonUiZhCn } from '../i18n/zh-CN/enterprise/shell/common-ui.js';
 import { shellEnUs } from '../i18n/en-US/enterprise/shell/shell.js';
 import { shellZhCn } from '../i18n/zh-CN/enterprise/shell/shell.js';
 import { CONFIRMED_NO_OWNER_PAGES, type ConsolePageProps } from './ConsolePage.js';
@@ -14,7 +12,6 @@ function UnavailableConsolePage({ pageId }: { readonly pageId: ConsolePageId }) 
   return (
     <UnavailablePage
       title={navigation.item.label}
-      description={navigation.item.description}
       reason={CONFIRMED_NO_OWNER_PAGES.has(pageId) ? 'no-owner' : 'integration'}
     />
   );
@@ -64,15 +61,10 @@ export function ApplicationUsagePage() {
 export function ClientCapabilitiesPage({ runtime }: ConsolePageProps) {
   const { locale } = useConsoleLocale();
   const navigation = localizeResolvedConsoleNavigation('client-capabilities', locale);
-  const common = locale === 'zh-CN' ? shellCommonUiZhCn : shellCommonUiEnUs;
   const messages = locale === 'zh-CN' ? shellZhCn : shellEnUs;
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro">
-        <p className="ea-eyebrow">{common.enterpriseManagement}</p>
-        <h2>{navigation.item.label}</h2>
-        <p>{navigation.item.description}</p>
-      </section>
+      <h2 className="ea-sr-only">{navigation.item.label}</h2>
       <section className="ea-metric-grid" aria-label={messages.runtimeComponents}>
         {runtime.components.map((component) => (
           <article className="ea-metric-card" key={component.id}>

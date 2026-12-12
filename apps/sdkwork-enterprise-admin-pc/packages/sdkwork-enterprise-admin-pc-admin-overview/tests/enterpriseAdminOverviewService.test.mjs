@@ -114,6 +114,86 @@ function createApis(overrides = {}) {
         return page(auditRecords, { pageSize: params?.pageSize ?? 8 });
       },
     },
+    grants: {
+      async list(tenantId, params, requestOptions) {
+        calls.push(['grants.list', tenantId, params, requestOptions]);
+        const items = [
+          { id: 'grant-1', orderStatus: 'active', seatCount: 15, activeSeatCount: 12 },
+          { id: 'grant-2', orderStatus: 'cancelled', seatCount: 5, activeSeatCount: 0 },
+        ];
+        return { items, pageInfo: { mode: 'offset', page: 1, pageSize: params?.pageSize ?? 100, totalItems: '2', totalPages: 1, hasMore: false } };
+      },
+    },
+    publisherOrders: {
+      async list(tenantId, params, requestOptions) {
+        calls.push(['publisherOrders.list', tenantId, params, requestOptions]);
+        const items = [{ id: 'pub-1', orderStatus: 'active', seatCount: 100, activeSeatCount: 80 }];
+        return { items, pageInfo: { mode: 'offset', page: 1, pageSize: params?.pageSize ?? 100, totalItems: '1', totalPages: 1, hasMore: false } };
+      },
+    },
+    usage: {
+      async retrieveSummary(query) {
+        calls.push(['usage.retrieveSummary', query]);
+        return {
+          turns: 10, sessionCount: 3,
+          tokens: { input: 100, output: 50, cached: 5, total: 150 },
+          cost: 1.5,
+        };
+      },
+    },
+    requests: {
+      async summarizeRequests(query) {
+        calls.push(['requests.summarizeRequests', query]);
+        return {
+          total: 20, unclassified: 1,
+          counts: { '2xx': 15, '3xx': 1, '4xx': 3, '5xx': 1 },
+          duration: { count: 19, avgDurationMs: 10, maxDurationMs: 100, p95DurationMs: 90 },
+        };
+      },
+    },
+    skills: {
+      async listPackages(query) {
+        calls.push(['skills.listPackages', query]);
+        return { items: [{ status: 'active' }, { status: 'disabled' }], total: 2, page: 1, pageSize: 100 };
+      },
+    },
+    plugins: {
+      async listPlugins(query) {
+        calls.push(['plugins.listPlugins', query]);
+        return { items: [{ status: 'active' }], total: 1, page: 1, pageSize: 100 };
+      },
+    },
+    connectors: {
+      async listServers(query) {
+        calls.push(['connectors.listServers', query]);
+        return { items: [{ lifecycleStatus: 'active' }, { lifecycleStatus: 'draft' }], total: 2, page: 1, pageSize: 100 };
+      },
+    },
+    models: {
+      async listModels(query) {
+        calls.push(['models.listModels', query]);
+        return { items: [{ status: 'active' }, { status: 'inactive' }], total: 2, page: 1, pageSize: 100 };
+      },
+    },
+    commerce: {
+      async listOrders(query) {
+        calls.push(['commerce.listOrders', query]);
+        return {
+          items: [
+            { status: 'paid', totalAmount: '10000', paidAmount: '10000', currencyCode: 'USD' },
+            { status: 'pending_payment', totalAmount: '5000', currencyCode: 'USD' },
+          ],
+          total: 2, page: 1, pageSize: 100,
+        };
+      },
+      async listRefunds(query) {
+        calls.push(['commerce.listRefunds', query]);
+        return {
+          items: [{ status: 'succeeded', amount: '2000', currencyCode: 'USD' }],
+          total: 1, page: 1, pageSize: 100,
+        };
+      },
+    },
     ...overrides,
   };
   return { apis, calls };
@@ -145,6 +225,34 @@ test('maps organization, member, seat, order and agent totals from live SDK oper
   });
   assert.equal(overview.auditActivity.value, 3);
   assert.equal(overview.recentAuditEvents[0].action, 'iam.user.create');
+  assert.deepEqual(overview.aiUsage, {
+    turns: 10, sessionCount: 3, inputTokens: 100, outputTokens: 50, cachedTokens: 5,
+    totalTokens: 150, cost: 1.5, source: 'ai.agents.usage.summary.retrieve',
+  });
+  assert.deepEqual(overview.requests, {
+    total: 20, unclassified: 1,
+    counts: { '2xx': 15, '3xx': 1, '4xx': 3, '5xx': 1 },
+    duration: { count: 19, avgDurationMs: 10, maxDurationMs: 100, p95DurationMs: 90 },
+    source: 'log.requestLogs.statusSummary.retrieve',
+  });
+  assert.deepEqual(overview.skills, { total: 2, active: 1, complete: true, source: 'skills.skillPackages.list' });
+  assert.deepEqual(overview.plugins, { total: 1, active: 1, complete: true, source: 'plugins.pluginsAdmin.listPlugins' });
+  assert.deepEqual(overview.connectors, { total: 2, active: 1, complete: true, source: 'mcp.mcpAdmin.listServers' });
+  assert.deepEqual(overview.models, { total: 2, active: 1, complete: true, source: 'ai.models.list' });
+  assert.deepEqual(overview.finance, {
+    ordersTotal: 2, refundsTotal: 1, loadedOrders: 2, loadedRefunds: 1, complete: true,
+    currencies: [{
+      currency: 'USD', orderAmountMinor: '15000', paidMinor: '10000',
+      refundSucceededMinor: '2000', netPaidMinor: '8000', paidOrderCount: 1,
+    }],
+    source: 'order.orders.admin.list',
+  });
+  assert.deepEqual(overview.entitlements, {
+    total: 2, active: 1, seatsPurchased: 15, seatsInUse: 12, complete: true, source: 'iam.enterpriseGrants.list',
+  });
+  assert.deepEqual(overview.publisherSales, {
+    total: 1, active: 1, seatsPurchased: 100, seatsInUse: 80, complete: true, source: 'iam.publisherEnterpriseOrders.list',
+  });
   assert.deepEqual(overview.limitations, []);
   assert.deepEqual(ENTERPRISE_ADMIN_OVERVIEW_AGENT_STATUSES, ['draft', 'active', 'disabled', 'archived', 'deleted']);
 
@@ -166,8 +274,11 @@ test('forwards the caller abort signal to every SDK operation', async () => {
 
   assert.ok(calls.length > 0);
   for (const call of calls) {
+    // The usage port contract carries no abort signal (the console usage service
+    // signature has none); every other port receives the caller's signal.
+    if (call[0] === 'usage.retrieveSummary') continue;
     const requestOptions = call[call.length - 1];
-    assert.equal(requestOptions?.signal, controller.signal);
+    assert.equal(requestOptions?.signal, controller.signal, call[0]);
   }
 });
 
@@ -229,7 +340,7 @@ test('omits member, seat and order metrics when their ports or context are absen
   assert.equal(overview.orders, null);
   assert.deepEqual(
     overview.limitations.map((limitation) => limitation.code).sort(),
-    ['membersUnavailable', 'ordersUnavailable', 'seatsContextMissing'].sort(),
+    ['entitlementsUnavailable', 'membersUnavailable', 'ordersUnavailable', 'publisherSalesUnavailable', 'seatsContextMissing'].sort(),
   );
   assert.ok(!calls.some(([name]) => name === 'seats.list'));
   assert.equal(overview.agents.total, 5);
@@ -350,6 +461,71 @@ test('marks the agent breakdown incomplete when pagination reaches the safety ca
   assert.equal(overview.agents.complete, false);
   assert.equal(overview.agents.countsByStatus.active, 2000);
   assert.ok(overview.limitations.some((limitation) => limitation.code === 'agentsPartial'));
+});
+
+test('derives the seat order from the first active grant when no order id is injected', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminOverviewService(apis, { organizationId: 'org-1', tenantId: 'tenant-1' });
+  const overview = await service.loadOverview();
+
+  assert.deepEqual(overview.seats, {
+    active: 12, released: 3, total: 15, source: 'iam.enterpriseSeats.list', complete: true,
+  });
+  assert.ok(calls.some(([name, tenantId, orderId]) => name === 'seats.list' && tenantId === 'tenant-1' && orderId === 'grant-1'));
+});
+
+test('reports extension sections unavailable instead of fabricated zeros when ports are absent', async () => {
+  const { apis } = createApis();
+  const bareApis = {
+    organization: apis.organization,
+    members: apis.members,
+    seats: apis.seats,
+    agents: apis.agents,
+    auditEvents: apis.auditEvents,
+  };
+  const service = createEnterpriseAdminOverviewService(bareApis, { organizationId: 'org-1' });
+  const overview = await service.loadOverview();
+
+  assert.equal(overview.aiUsage, null);
+  assert.equal(overview.requests, null);
+  assert.equal(overview.skills, null);
+  assert.equal(overview.plugins, null);
+  assert.equal(overview.connectors, null);
+  assert.equal(overview.models, null);
+  assert.equal(overview.finance, null);
+  assert.equal(overview.entitlements, null);
+  assert.equal(overview.publisherSales, null);
+  const codes = overview.limitations.map((limitation) => limitation.code);
+  for (const code of [
+    'usageUnavailable', 'requestsUnavailable', 'skillsUnavailable', 'pluginsUnavailable',
+    'connectorsUnavailable', 'modelsUnavailable', 'financeUnavailable',
+    'entitlementsUnavailable', 'publisherSalesUnavailable',
+  ]) {
+    assert.ok(codes.includes(code), code);
+  }
+});
+
+test('marks finance sums partial when the bounded window does not cover the ledger', async () => {
+  const { apis } = createApis({
+    commerce: {
+      async listOrders() {
+        return {
+          items: [{ status: 'paid', totalAmount: '10000', paidAmount: '10000', currencyCode: 'USD' }],
+          total: 500, page: 1, pageSize: 100,
+        };
+      },
+      async listRefunds() {
+        return { items: [], total: 0, page: 1, pageSize: 100 };
+      },
+    },
+  });
+  const service = createEnterpriseAdminOverviewService(apis, context);
+  const overview = await service.loadOverview();
+
+  assert.equal(overview.finance.complete, false);
+  assert.equal(overview.finance.ordersTotal, 500);
+  assert.equal(overview.finance.loadedOrders, 1);
+  assert.ok(overview.limitations.some((limitation) => limitation.code === 'financePartial'));
 });
 
 test('production sources stay inside generated SDK entrypoints and away from raw HTTP or local persistence', async () => {

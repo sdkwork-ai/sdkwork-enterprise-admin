@@ -7,10 +7,17 @@ abstract final class EnterpriseAdminTheme {
   static ThemeData dark() => _build(Brightness.dark);
 
   static ThemeData _build(Brightness brightness) {
-    final ColorScheme scheme = ColorScheme.fromSeed(
+    final ColorScheme seedScheme = ColorScheme.fromSeed(
       seedColor: const Color(0xFF3157A4),
       brightness: brightness,
     );
+    final ColorScheme scheme = brightness == Brightness.dark
+        ? seedScheme.copyWith(
+            surface: const Color(0xFF000000),
+            primary: const Color(0xFF3157A4),
+            onPrimary: const Color(0xFFFFFFFF),
+          )
+        : seedScheme;
     return ThemeData(
       colorScheme: scheme,
       useMaterial3: true,

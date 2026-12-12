@@ -142,11 +142,15 @@ function isOrganizationLoginRequired(error: unknown): boolean {
   const record = error as Record<string, unknown>;
   const code = typeof record.code === "string" ? record.code.trim() : "";
   const message = error instanceof Error ? error.message : "";
-  // The client-side organization gate and the backend enterprise-login
-  // rejection (no active organization membership) surface the same prompt.
+  // The client-side organization gate, the backend enterprise-login
+  // rejection (no active organization membership), and the backend
+  // personal-login refusal on an enterprise-only application surface the
+  // same prompt.
   return code === MP_ORGANIZATION_LOGIN_REQUIRED_CODE
     || code === MP_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE
-    || message.includes(MP_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE);
+    || code === "iam_personal_login_disabled"
+    || message.includes(MP_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE)
+    || message.includes("iam_personal_login_disabled");
 }
 
 function clearOrganizationSelection(

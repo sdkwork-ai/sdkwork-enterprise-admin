@@ -116,5 +116,7 @@ export interface ObservabilityMessages {
   readonly pageSummary: string;
   readonly previousPage: string;
   readonly nextPage: string;
-  readonly fixedPageSize: string;
+  readonly perPage: string;
+  readonly jumpToPage: string;
+  readonly goToPage: string;
 }

@@ -42,6 +42,7 @@ function createDivisionRecord(overrides = {}) {
 function createTeamRecord(overrides = {}) {
   return {
     teamId: 'team-product',
+    divisionCode: 'design',
     name: '产品评审团',
     description: '评审产品方案。',
     tags: ['产品'],
@@ -52,6 +53,7 @@ function createTeamRecord(overrides = {}) {
     coordinatorMode: 'template',
     coordinatorTemplateId: 'product',
     coordinatorPrompt: '',
+    allowedRoleCodes: ['org_admin'],
     locale: 'zh-CN',
     members: [
       {
@@ -61,6 +63,33 @@ function createTeamRecord(overrides = {}) {
         instructions: '检查流程。',
       },
     ],
+    ...overrides,
+  };
+}
+
+function createShelfRecord(overrides = {}) {
+  return {
+    id: 'shelf-1',
+    uuid: 'uuid-shelf-1',
+    shelfCode: 'featured-main',
+    scope: 'expert',
+    kind: 'collection',
+    title: 'Featured main',
+    description: 'Main shelf.',
+    titleLocales: {},
+    descriptionLocales: {},
+    artworkUrl: null,
+    sortOrder: 1,
+    visibility: 'organization',
+    allowedRoleCodes: [],
+    version: '3',
+    items: [{
+      itemKey: 'agent.expert.design-ui',
+      sortOrder: 0,
+      installWithCollection: true,
+      displayName: null,
+      displayDescription: null,
+    }],
     ...overrides,
   };
 }
@@ -144,6 +173,52 @@ function createExpertsApis(handlers = {}) {
           ? handlers.listTeams(params, options)
           : createPage([createTeamRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
       },
+      async create(body, params, options) {
+        call('expertTeams.create', body, params, options);
+        return handlers.createTeam
+          ? handlers.createTeam(body, params, options)
+          : createTeamRecord({ ...body, members: body.members.map((member) => ({ ...member, expertAgentId: `agent.expert.${member.expertSlug}` })) });
+      },
+      async retrieve(teamId, params, options) {
+        call('expertTeams.retrieve', teamId, params, options);
+        return handlers.retrieveTeam ? handlers.retrieveTeam(teamId, params, options) : createTeamRecord();
+      },
+      async update(teamId, body, params, options) {
+        call('expertTeams.update', teamId, body, params, options);
+        return handlers.updateTeam
+          ? handlers.updateTeam(teamId, body, params, options)
+          : createTeamRecord({ teamId, name: body.name, members: body.members.map((member) => ({ ...member, expertAgentId: `agent.expert.${member.expertSlug}` })) });
+      },
+      async delete(teamId, options) {
+        call('expertTeams.delete', teamId, options);
+        return handlers.deleteTeam ? handlers.deleteTeam(teamId, options) : undefined;
+      },
+    },
+    expertTeamRoles: {
+      async update(teamId, body, params, options) {
+        call('expertTeamRoles.update', teamId, body, params, options);
+        return handlers.updateTeamRoles
+          ? handlers.updateTeamRoles(teamId, body, params, options)
+          : createTeamRecord({ teamId, allowedRoleCodes: body.allowedRoleCodes });
+      },
+    },
+    featuredShelves: {
+      async list(params, options) {
+        call('featuredShelves.list', params, options);
+        return handlers.listFeaturedShelves
+          ? handlers.listFeaturedShelves(params, options)
+          : createPage([createShelfRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+      },
+      async update(scope, shelfCode, body, options) {
+        call('featuredShelves.update', scope, shelfCode, body, options);
+        return handlers.upsertFeaturedShelf
+          ? handlers.upsertFeaturedShelf(scope, shelfCode, body, options)
+          : createShelfRecord({ shelfCode, title: body.title, kind: body.kind, items: body.members.map((member) => ({ itemKey: member.itemKey, sortOrder: member.sortOrder ?? 0, installWithCollection: member.installWithCollection ?? true, displayName: null, displayDescription: null })) });
+      },
+      async delete(scope, shelfCode, options) {
+        call('featuredShelves.delete', scope, shelfCode, options);
+        return handlers.deleteFeaturedShelf ? handlers.deleteFeaturedShelf(scope, shelfCode, options) : undefined;
+      },
     },
     expertPersonas: {
       async list(params, options) {
@@ -159,6 +234,32 @@ function createExpertsApis(handlers = {}) {
         return handlers.listCollections
           ? handlers.listCollections(params, options)
           : createPage([createCollectionRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+      },
+    },
+    managedAgents: {
+      async create(body) {
+        call('agents.create', body);
+        return handlers.createAgent
+          ? handlers.createAgent(body)
+          : { agentId: body.agentId, code: body.code, displayName: body.displayName, description: body.description, manifest: body.manifest, managementProfile: body.managementProfile, version: '1', status: 'draft', visibility: body.visibility, tags: body.tags, allowedRoleCodes: [] };
+      },
+      async retrieve(agentId) {
+        call('agents.retrieve', agentId);
+        return handlers.retrieveAgent
+          ? handlers.retrieveAgent(agentId)
+          : { agentId, displayName: 'Growth expert', description: 'Grows things.', manifest: { domain: 'experts', manifest_type: 'agent', expert: { slug: 'growth-expert', division_code: 'design', emoji: '', persona_locales: [] }, category_code: 'expert-design' }, managementProfile: { categoryId: 'expert-design' }, version: '4', status: 'active', visibility: 'tenant', tags: ['expert'], allowedRoleCodes: [] };
+      },
+      async update(agentId, body) {
+        call('agents.update', agentId, body);
+        return handlers.updateAgent ? handlers.updateAgent(agentId, body) : { agentId, version: '5' };
+      },
+      status: {
+        async create(agentId, body) {
+          call('agents.status.create', agentId, body);
+          return handlers.createAgentStatus
+            ? handlers.createAgentStatus(agentId, body)
+            : { agentId, version: '2', status: body.targetStatus };
+        },
       },
     },
   };
@@ -288,6 +389,7 @@ test('listTeams forwards the locale and projects ordered members', async () => {
   ]);
   assert.deepEqual(result[0], {
     teamId: 'team-product',
+    divisionCode: 'design',
     name: '产品评审团',
     description: '评审产品方案。',
     tags: ['产品'],
@@ -298,6 +400,7 @@ test('listTeams forwards the locale and projects ordered members', async () => {
     coordinatorMode: 'template',
     coordinatorTemplateId: 'product',
     coordinatorPrompt: '',
+    allowedRoleCodes: ['org_admin'],
     locale: 'zh-CN',
     members: [{
       expertSlug: 'design-ui',
@@ -607,12 +710,235 @@ for (const errorCase of serviceErrorCases) {
   });
 }
 
+test('createTeam sends the upsert body with the locale and projects the created team', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const result = await service.createTeam({
+    teamId: 'team-growth',
+    divisionCode: 'design',
+    name: 'Growth team',
+    description: 'Grows activation.',
+    goal: 'Grow activation.',
+    deliveryRequirements: 'One plan.',
+    coordinatorMode: 'template',
+    coordinatorTemplateId: 'product',
+    allowedRoleCodes: ['org_admin'],
+    members: [{ expertSlug: 'design-ui', duty: 'Experience', instructions: 'Check the flow.' }],
+  }, 'en-US');
+
+  assert.equal(calls[0][0], 'expertTeams.create');
+  assert.equal(calls[0][1].teamId, 'team-growth');
+  assert.equal(calls[0][1].divisionCode, 'design');
+  assert.deepEqual(calls[0][2], { locale: 'en-US' });
+  assert.equal(result.teamId, 'team-growth');
+  assert.deepEqual(result.members[0], {
+    expertSlug: 'design-ui',
+    expertAgentId: 'agent.expert.design-ui',
+    duty: 'Experience',
+    instructions: 'Check the flow.',
+  });
+});
+
+test('createTeam rejects malformed ids, duplicate members, and missing coordinator settings before dispatch', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+  const base = {
+    name: 'Growth team',
+    description: 'Grows.',
+    goal: 'Grow.',
+    deliveryRequirements: 'One plan.',
+    coordinatorMode: 'template',
+    coordinatorTemplateId: 'product',
+    members: [{ expertSlug: 'design-ui', duty: 'Experience', instructions: 'Check.' }],
+  };
+  const isValidation = (error) => error instanceof EnterpriseAdminExpertsValidationError;
+  await assert.rejects(() => service.createTeam({ ...base, teamId: 'growth' }, 'en-US'), isValidation);
+  await assert.rejects(
+    () => service.createTeam({ ...base, teamId: 'team-growth', members: [...base.members, ...base.members] }, 'en-US'),
+    isValidation,
+  );
+  await assert.rejects(
+    () => service.createTeam({ ...base, teamId: 'team-growth', coordinatorMode: 'custom', coordinatorPrompt: '' }, 'en-US'),
+    isValidation,
+  );
+  assert.equal(calls.length, 0);
+});
+
+test('retrieveTeam, updateTeam, deleteTeam, and updateTeamRoles dispatch through the generated namespaces', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const retrieved = await service.retrieveTeam('team-product', 'zh-CN');
+  assert.equal(retrieved.teamId, 'team-product');
+  assert.deepEqual(calls[0], ['expertTeams.retrieve', 'team-product', { locale: 'zh-CN' }, undefined]);
+
+  const updated = await service.updateTeam('team-product', {
+    name: 'Product review team v2',
+    description: 'Reviews product plans.',
+    goal: 'Reach a verdict.',
+    deliveryRequirements: 'One verdict.',
+    coordinatorMode: 'custom',
+    coordinatorPrompt: 'Coordinate the review.',
+    members: [{ expertSlug: 'design-ui', duty: 'Experience', instructions: 'Check the flow.' }],
+  }, 'en-US');
+  assert.equal(updated.name, 'Product review team v2');
+  assert.equal(calls[1][0], 'expertTeams.update');
+  assert.equal(calls[1][1], 'team-product');
+  assert.equal(calls[1][2].teamId, 'team-product');
+  assert.equal(calls[1][2].coordinatorPrompt, 'Coordinate the review.');
+  assert.deepEqual(calls[1][3], { locale: 'en-US' });
+
+  const roled = await service.updateTeamRoles('team-product', ['org_admin', 'team_lead'], 'en-US');
+  assert.deepEqual(roled.allowedRoleCodes, ['org_admin', 'team_lead']);
+  assert.deepEqual(calls[2], ['expertTeamRoles.update', 'team-product', { allowedRoleCodes: ['org_admin', 'team_lead'] }, { locale: 'en-US' }, undefined]);
+
+  await service.deleteTeam('team-product');
+  assert.deepEqual(calls[3], ['expertTeams.delete', 'team-product', undefined]);
+});
+
+test('expert featured shelves list, upsert, and delete dispatch through the expert scope', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const listed = await service.listFeaturedShelves();
+  assert.equal(listed[0].shelfCode, 'featured-main');
+  assert.equal(listed[0].items[0].itemKey, 'agent.expert.design-ui');
+  assert.deepEqual(calls[0], ['featuredShelves.list', { scope: 'expert', page: 1, pageSize: 200 }, undefined]);
+
+  const upserted = await service.upsertFeaturedShelf({
+    shelfCode: 'featured-main',
+    kind: 'collection',
+    title: 'Featured main v2',
+    members: [{ itemKey: 'agent.expert.design-ui', installWithCollection: true }],
+  });
+  assert.equal(upserted.title, 'Featured main v2');
+  assert.equal(calls[1][0], 'featuredShelves.update');
+  assert.equal(calls[1][1], 'expert');
+  assert.equal(calls[1][2], 'featured-main');
+  assert.equal(calls[1][3].scope, 'expert');
+  assert.equal(calls[1][3].shelfCode, 'featured-main');
+  assert.deepEqual(calls[1][3].members, [{ itemKey: 'agent.expert.design-ui', installWithCollection: true }]);
+
+  await service.deleteFeaturedShelf('featured-main');
+  assert.deepEqual(calls[2], ['featuredShelves.delete', 'expert', 'featured-main', undefined]);
+
+  await assert.rejects(
+    () => service.upsertFeaturedShelf({ shelfCode: 'featured-main', kind: 'item', title: 'Bad', members: [] }),
+    (error) => error instanceof EnterpriseAdminExpertsValidationError,
+  );
+});
+
 function listSourceFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const relative = path.join(directory, entry.name);
     return entry.isDirectory() ? listSourceFiles(relative) : [relative];
   });
 }
+
+test('createExpert stamps the expert-catalog identity, joins the division, and activates the agent', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const created = await service.createExpert({
+    name: 'Growth expert',
+    description: ' Grows activation. ',
+    kind: 'conversation',
+    divisionCode: 'expert-design',
+  });
+
+  const createCall = calls.find(([operation]) => operation === 'agents.create');
+  assert.ok(createCall, 'createExpert must dispatch agents.create');
+  const body = createCall[1];
+  assert.match(body.agentId, /^agent\.expert\.growth-expert-[a-z0-9]{8}$/u);
+  assert.equal(body.manifest.domain, 'experts');
+  assert.equal(body.manifest.manifest_type, 'agent');
+  assert.equal(body.manifest.category_code, 'expert-design');
+  assert.equal(body.manifest.expert.division_code, 'design');
+  assert.match(body.manifest.expert.slug, /^growth-expert-[a-z0-9]{8}$/u);
+  assert.equal(body.manifest.agent_kind, 'conversation');
+  assert.equal(body.managementProfile.categoryId, 'expert-design');
+  assert.equal(created.slug, body.manifest.expert.slug);
+  assert.equal(created.divisionCode, 'design');
+  assert.equal(created.version, '2');
+
+  const statusCall = calls.find(([operation]) => operation === 'agents.status.create');
+  assert.ok(statusCall, 'createExpert must activate the created agent');
+  assert.equal(statusCall[1], created.agentId);
+  assert.equal(statusCall[2].targetStatus, 'active');
+  assert.equal(statusCall[2].expectedVersion, '1');
+});
+
+test('createExpert rejects an invalid division before dispatch', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await assert.rejects(
+    () => service.createExpert({ name: 'Growth expert', kind: 'conversation', divisionCode: 'Design!' }),
+    EnterpriseAdminExpertsValidationError,
+  );
+  assert.equal(calls.some(([operation]) => operation === 'agents.create'), false);
+});
+
+test('createExpert binds the harness runtime and catalog archive for local-execution experts', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await service.createExpert({
+    name: 'Local expert',
+    kind: 'local-execution',
+    divisionCode: 'engineering',
+    runtimeEngine: 'codex',
+  });
+
+  const body = calls.find(([operation]) => operation === 'agents.create')[1];
+  assert.equal(body.manifest.agent_kind, 'local-execution');
+  assert.equal(body.manifest.runtime.engine, 'codex');
+  assert.equal(body.manifest.runtime.protocol, 'harness.agent.runtime.v1');
+  assert.equal(body.manifest.distribution.archiveRef, 'archive.sdkwork.codex-cli');
+  assert.equal(body.managementProfile.executionRoute, 'host');
+  assert.equal(body.implementationType, 'custom');
+});
+
+test('updateExpertAvatar read-modify-writes the management profile without touching governance', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await service.updateExpertAvatar('agent.expert.growth-expert', 'drive://spaces/s/nodes/n');
+
+  const updateCall = calls.find(([operation]) => operation === 'agents.update');
+  assert.ok(updateCall, 'updateExpertAvatar must dispatch agents.update');
+  const body = updateCall[2];
+  assert.equal(body.managementProfile.avatar, 'drive://spaces/s/nodes/n');
+  assert.equal(body.managementProfile.categoryId, 'expert-design');
+  assert.equal(body.expectedVersion, '4');
+  assert.equal(body.visibility, undefined);
+});
+
+test('uploadExpertPackage uploads through the Drive port; attachExpertPackage registers the distribution', async () => {
+  const { apis, calls } = createExpertsApis();
+  const uploads = [];
+  const service = createEnterpriseAdminExpertsService(apis, {
+    async uploadAttachment(input) {
+      uploads.push(input);
+      return { uploadItemId: 'item-1', uploadSessionId: 'session-1', nodeId: 'node-1', spaceId: 'space-1' };
+    },
+  });
+
+  const file = new File(['zip-bytes'], 'expert.zip', { type: 'application/zip' });
+  const uploaded = await service.uploadExpertPackage('agent.expert.growth-expert', file);
+  assert.equal(uploaded.driveUri, 'drive://spaces/space-1/nodes/node-1');
+  assert.equal(uploaded.fileName, 'expert.zip');
+  assert.match(uploaded.checksum, /^[a-f0-9]{64}$/u);
+  assert.equal(uploads[0].appResourceId, 'agent.expert.growth-expert');
+  assert.equal(uploads[0].scene, 'agent-package');
+
+  await service.attachExpertPackage('agent.expert.growth-expert', uploaded);
+  const updateCall = calls.find(([operation]) => operation === 'agents.update');
+  assert.ok(updateCall, 'attachExpertPackage must dispatch agents.update');
+  assert.equal(updateCall[2].manifest.distribution.driveUri, 'drive://spaces/space-1/nodes/node-1');
+  assert.equal(updateCall[2].manifest.domain, 'experts');
+});
 
 test('production source consumes only the generated agents backend SDK entrypoint', () => {
   const files = listSourceFiles(SOURCE_ROOT);

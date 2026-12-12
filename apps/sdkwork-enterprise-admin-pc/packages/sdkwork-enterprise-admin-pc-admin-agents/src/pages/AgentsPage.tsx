@@ -29,7 +29,7 @@ export interface AgentsPageProps {
 }
 
 type ArchiveAction = 'archive' | 'restore';
-type AgentsNotice = 'enabledSuccess' | 'disabledSuccess' | 'archivedSuccess' | 'restoredSuccess' | 'createdDraftSuccess';
+type AgentsNotice = 'enabledSuccess' | 'disabledSuccess' | 'archivedSuccess' | 'restoredSuccess' | 'createdDraftSuccess' | 'visibilitySavedSuccess';
 export type AgentsMessageIssue = { readonly key: keyof AgentsMessages } | { readonly reason: unknown };
 export type AgentsView = 'agents' | 'mediaTools';
 const AGENTS_VIEWS: readonly AgentsView[] = ['agents', 'mediaTools'];
@@ -121,6 +121,9 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   const [categoryCode, setCategoryCode] = useState('');
   const [statusFilter, setStatusFilter] = useState<EnterpriseAgentStatus | ''>('');
   const [bulkPending, setBulkPending] = useState<'active' | 'disabled' | null>(null);
+  const [visibilityOpen, setVisibilityOpen] = useState(false);
+  const [visibilityBusy, setVisibilityBusy] = useState(false);
+  const [visibilityError, setVisibilityError] = useState<AgentsMessageIssue | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkNotice, setBulkNotice] = useState('');
   const [page, setPage] = useState(1);
@@ -349,19 +352,18 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
 
   return (
     <div className="ea-page-stack ea-agents-page">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.title}</h2><p>{messages.description}</p></div>
-        <div className="ea-page-actions">
-          <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('active')}>{messages.bulkEnableAll}</button>
-          <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('disabled')}>{messages.bulkDisableAll}</button>
-          <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button>
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
       {errorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{errorMessage}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
       {noticeMessage ? <div className="ea-message is-success" role="status">{noticeMessage}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
       {bulkNotice ? <div className="ea-message is-success" role="status">{bulkNotice}<button className="ea-text-button" type="button" onClick={() => setBulkNotice('')}>{messages.close}</button></div> : null}
       <div className="ea-tabs" role="tablist" aria-label={messages.views}>
         {AGENTS_VIEWS.map((id, index) => <button ref={(node) => { viewTabRefs.current[index] = node; }} key={id} id={`ea-agents-tab-${id}`} className={`ea-tab${view === id ? ' is-active' : ''}`} type="button" role="tab" tabIndex={view === id ? 0 : -1} aria-selected={view === id} aria-controls={`ea-agents-panel-${id}`} onClick={() => changeView(id, index)} onKeyDown={(event) => handleViewKey(event, index)}>{id === 'agents' ? messages.agentsTab : messages.mediaToolsTab}</button>)}
+        <div className="ea-tabs-actions">
+          <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => { setVisibilityError(null); setVisibilityOpen(true); }}>{messages.visibilityPolicy}</button>
+          <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('active')}>{messages.bulkEnableAll}</button>
+          <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('disabled')}>{messages.bulkDisableAll}</button>
+          <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button>
+        </div>
       </div>
       <div id="ea-agents-panel-agents" className="ea-agents-view" role="tabpanel" aria-labelledby="ea-agents-tab-agents" hidden={view !== 'agents'}>
         <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
@@ -440,6 +442,16 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
       {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} onCompletedAsDraft={() => { setCreateOpen(false); setNotice('createdDraftSuccess'); refresh(); }} /> : null}
       {pendingAction ? <ArchiveDialog agent={pendingAction.agent} action={pendingAction.action} busy={actionBusy} messages={messages} onClose={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void runArchiveAction()} /> : null}
       {bulkPending !== null ? <BulkStatusDialog targetStatus={bulkPending} scopeLabel={categoryCode ? formatMessage(messages.bulkScopeCategory, { name: categoryName(categoryCode) }) : messages.bulkScopeAll} busy={bulkBusy} messages={messages} onClose={() => { if (!bulkBusy) setBulkPending(null); }} onConfirm={() => void runBulkStatus()} /> : null}
+      {visibilityOpen ? <AgentVisibilityPolicyDialog service={service} messages={messages} busy={visibilityBusy} error={agentIssueMessage(visibilityError, messages)} onClose={() => { if (!visibilityBusy) setVisibilityOpen(false); }} onSubmit={(enabled) => {
+        setVisibilityBusy(true);
+        setVisibilityError(null);
+        void service.updateVisibilityPolicy(enabled).then(() => {
+          setVisibilityOpen(false);
+          setNotice('visibilitySavedSuccess');
+        }).catch((reason: unknown) => {
+          setVisibilityError({ reason });
+        }).finally(() => setVisibilityBusy(false));
+      }} /> : null}
     </div>
   );
 }
@@ -667,6 +679,59 @@ function BulkStatusDialog({ targetStatus, scopeLabel, busy, messages, onClose, o
   return <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}><section ref={dialogRef} className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}><h2 id={titleId}>{messages.bulkConfirmTitle}</h2><p><strong>{scopeLabel}</strong></p><p>{targetStatus === 'active' ? messages.bulkEnableHint : messages.bulkDisableHint}</p><div className="ea-drawer-footer"><button ref={cancelRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="button" disabled={busy} onClick={onConfirm}>{busy ? messages.loading : targetStatus === 'active' ? messages.bulkEnableAll : messages.bulkDisableAll}</button></div></section></div>;
 }
 
+function AgentVisibilityPolicyDialog({ service, messages, busy, error, onClose, onSubmit }: { readonly service: EnterpriseAdminAgentsService; readonly messages: AgentsMessages; readonly busy: boolean; readonly error: string; readonly onClose: () => void; readonly onSubmit: (enabled: boolean) => void }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [loadError, setLoadError] = useState<AgentsMessageIssue | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    void service.retrieveVisibilityPolicy(controller.signal).then((policy) => {
+      if (current) setEnabled(policy.roleRestrictionEnabled);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setLoadError({ reason });
+    });
+    return () => { current = false; controller.abort(); };
+  }, [service]);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (enabled !== null) onSubmit(enabled);
+  };
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.visibilityPolicyTitle}</h2>
+            <p>{messages.visibilityPolicyHint}</p>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
+            {loadError !== null ? <div className="ea-message is-error" role="alert"><p>{messages.visibilityFailed} {agentIssueMessage(loadError, messages)}</p></div> : null}
+            {enabled === null && loadError === null ? (
+              <p className="ea-panel-muted">{messages.visibilityLoading}</p>
+            ) : (
+              <label className="ea-form-field">
+                <input type="checkbox" checked={enabled ?? false} disabled={busy} onChange={(event) => setEnabled(event.currentTarget.checked)} /> {messages.roleRestrictionEnabled}
+              </label>
+            )}
+          </div>
+          <footer className="ea-drawer-footer">
+            <button ref={closeRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy || enabled === null}>{busy ? messages.loading : messages.mediaToolSave}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
 function AgentThumbnail({ agent, uploadPort }: { readonly agent: EnterpriseAgent; readonly uploadPort?: DriveUploadPort }) {
   const uri = agent.config.coverImage || agent.config.screenshots[0] || agent.config.avatar;
   const [resolved, setResolved] = useState('');
@@ -696,3 +761,4 @@ function ArchiveDialog({ agent, action, busy, messages, onClose, onConfirm }: { 
 function Avatar({ preview, name, label }: { readonly preview: string; readonly name: string; readonly label: string }) {
   return <div className="ea-agents-avatar" role="img" aria-label={label}>{preview ? <img src={preview} alt="" /> : <span>{name.trim().slice(0, 1).toUpperCase() || '+'}</span>}</div>;
 }
+

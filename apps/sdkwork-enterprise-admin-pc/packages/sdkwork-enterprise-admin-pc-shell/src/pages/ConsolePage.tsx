@@ -40,7 +40,6 @@ export function ConsolePage({ pageId, port }: ConsolePageProps) {
     return (
       <UnavailablePage
         title={navigation.item.label}
-        description={navigation.item.description}
         reason="no-owner"
       />
     );
@@ -48,11 +47,10 @@ export function ConsolePage({ pageId, port }: ConsolePageProps) {
   const collectionId = collectionPages[pageId];
   if (collectionId !== undefined) return <CollectionPage definition={getConsoleCollection(collectionId, locale)} port={port} />;
   const sections = getConsoleSettingsSections(pageId, locale);
-  if (sections.length > 0) return <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />;
+  if (sections.length > 0) return <SettingsPage title={navigation.item.label} sections={sections} port={port} />;
   return (
     <UnavailablePage
       title={navigation.item.label}
-      description={navigation.item.description}
       reason="integration"
     />
   );

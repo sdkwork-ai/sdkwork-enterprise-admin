@@ -64,7 +64,7 @@ describe('every settings-backed console page renders from the settings port', ()
 
     render(
       <ConsoleLocaleProvider>
-        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+        <SettingsPage title={navigation.item.label} sections={sections} port={port} />
       </ConsoleLocaleProvider>,
     );
 
@@ -86,7 +86,7 @@ describe('every settings-backed console page renders from the settings port', ()
 
     render(
       <ConsoleLocaleProvider>
-        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+        <SettingsPage title={navigation.item.label} sections={sections} port={port} />
       </ConsoleLocaleProvider>,
     );
 
@@ -104,7 +104,7 @@ describe('every settings-backed console page renders from the settings port', ()
     const navigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
     render(
       <ConsoleLocaleProvider>
-        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+        <SettingsPage title={navigation.item.label} sections={sections} port={port} />
       </ConsoleLocaleProvider>,
     );
     const companyNameField = sections.flatMap((section) => section.fields).find((field) => field.id === 'companyName');
@@ -124,7 +124,7 @@ describe('every settings-backed console page renders from the settings port', ()
     const navigation = localizeResolvedConsoleNavigation(pageId, 'en-US');
     render(
       <ConsoleLocaleProvider>
-        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+        <SettingsPage title={navigation.item.label} sections={sections} port={port} />
       </ConsoleLocaleProvider>,
     );
     const networkField = sections.flatMap((section) => section.fields).find((field) => field.id === 'allowedNetworks');
@@ -150,7 +150,7 @@ describe('every settings-backed console page renders from the settings port', ()
 
     render(
       <ConsoleLocaleProvider>
-        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+        <SettingsPage title={navigation.item.label} sections={sections} port={port} />
       </ConsoleLocaleProvider>,
     );
 
@@ -171,7 +171,7 @@ describe('every settings-backed console page renders from the settings port', ()
 
     render(
       <ConsoleLocaleProvider>
-        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+        <SettingsPage title={navigation.item.label} sections={sections} port={port} />
       </ConsoleLocaleProvider>,
     );
 
@@ -195,7 +195,7 @@ describe('every settings-backed console page renders from the settings port', ()
 
     render(
       <ConsoleLocaleProvider>
-        <SettingsPage title={navigation.item.label} description={navigation.item.description} sections={sections} port={port} />
+        <SettingsPage title={navigation.item.label} sections={sections} port={port} />
       </ConsoleLocaleProvider>,
     );
 
@@ -219,7 +219,7 @@ describe('every settings-backed console page renders from the settings port', ()
     const enSections = getConsoleSettingsSections(pageId, 'en-US');
     const view = render(
       <ConsoleLocaleProvider>
-        <SettingsPage title={enNavigation.item.label} description={enNavigation.item.description} sections={enSections} port={port} />
+        <SettingsPage title={enNavigation.item.label} sections={enSections} port={port} />
       </ConsoleLocaleProvider>,
     );
     await screen.findByRole('heading', { name: enNavigation.item.label });
@@ -230,7 +230,7 @@ describe('every settings-backed console page renders from the settings port', ()
     const zhSections = getConsoleSettingsSections(pageId, 'zh-CN');
     view.rerender(
       <ConsoleLocaleProvider>
-        <SettingsPage title={zhNavigation.item.label} description={zhNavigation.item.description} sections={zhSections} port={port} />
+        <SettingsPage title={zhNavigation.item.label} sections={zhSections} port={port} />
       </ConsoleLocaleProvider>,
     );
 

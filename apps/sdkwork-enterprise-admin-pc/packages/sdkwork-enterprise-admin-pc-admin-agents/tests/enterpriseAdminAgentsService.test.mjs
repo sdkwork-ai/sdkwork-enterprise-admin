@@ -123,9 +123,15 @@ function createCategory(index, overrides = {}) {
     id: `category-${index}`,
     categoryCode: `category-code-${index}`,
     name: `分类 ${index}`,
+    description: '',
     parentId: null,
     sortOrder: index,
+    tags: [],
     lifecycleStatus: 'active',
+    visible: true,
+    iconRef: null,
+    attributes: {},
+    version: '1',
     ...overrides,
   };
 }
@@ -256,6 +262,20 @@ function createAgentsApis(handlers = {}) {
             : { items: [], total: 3, succeeded: 2, failed: 1 };
         },
       },
+      visibilityPolicy: {
+        async retrieve(options) {
+          call('agents.visibilityPolicy.retrieve', options);
+          return handlers.retrieveVisibilityPolicy
+            ? handlers.retrieveVisibilityPolicy(options)
+            : { roleRestrictionEnabled: false, version: '4', updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'admin-1' };
+        },
+        async update(body, options) {
+          call('agents.visibilityPolicy.update', body, options);
+          return handlers.updateVisibilityPolicy
+            ? handlers.updateVisibilityPolicy(body, options)
+            : { roleRestrictionEnabled: body.roleRestrictionEnabled, version: '5', updatedAt: '2026-12-02T09:00:00.000Z', updatedBy: 'admin-1' };
+        },
+      },
       sessions: {
         async create(agentId, body, options) {
           call('agents.sessions.create', agentId, body, options);
@@ -282,6 +302,28 @@ function createAgentsApis(handlers = {}) {
         return handlers.listCategories
           ? handlers.listCategories(params, options)
           : createPage([], { page: params.page, pageSize: params.pageSize, totalItems: '0' });
+      },
+      async update(categoryCode, body, options) {
+        call('categories.update', categoryCode, body, options);
+        return handlers.upsertCategory
+          ? handlers.upsertCategory(categoryCode, body, options)
+          : createCategory(0, { categoryCode, name: body.name, lifecycleStatus: body.status ?? 'active', version: '2' });
+      },
+      async delete(categoryCode, options) {
+        call('categories.delete', categoryCode, options);
+        return handlers.deleteCategory ? handlers.deleteCategory(categoryCode, options) : undefined;
+      },
+      async move(categoryCode, body, options) {
+        call('categories.move', categoryCode, body, options);
+        return handlers.moveCategory ? handlers.moveCategory(categoryCode, body, options) : { accepted: true };
+      },
+      bulkStatus: {
+        async update(body, options) {
+          call('categories.bulkStatus.update', body, options);
+          return handlers.setCategoriesStatus
+            ? handlers.setCategoriesStatus(body, options)
+            : { updatedCount: 2, sourceStatus: body.targetStatus === 'active' ? 'disabled' : 'active', targetStatus: body.targetStatus };
+        },
       },
     },
     tools: {
@@ -692,17 +734,25 @@ test('agents listCategories loads every page and projects category DTOs', async 
     id: 'category-0',
     code: 'category-code-0',
     name: '分类 0',
+    description: '',
     parentId: null,
     sortOrder: 0,
+    tags: [],
+    status: 'active',
     active: true,
+    version: '1',
   });
   assert.deepEqual(result[200], {
     id: 'category-200',
     code: 'category-code-200',
     name: '分类 200',
+    description: '',
     parentId: 'category-0',
     sortOrder: 999,
+    tags: [],
+    status: 'disabled',
     active: false,
+    version: '1',
   });
   assert.deepEqual(calls, [
     ['categories.list', { page: 1, pageSize: 200 }, { signal: controller.signal }],
@@ -1100,6 +1150,25 @@ test('agents bulkSetStatus scopes by category and parses outcome counts', async 
   assertIsoTimestamp(calls[0][1].requestedAt);
 });
 
+test('agents visibility policy update reads the current version before dispatch', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const current = await service.retrieveVisibilityPolicy();
+  assert.equal(current.roleRestrictionEnabled, false);
+  assert.equal(current.version, '4');
+
+  const updated = await service.updateVisibilityPolicy(true);
+  assert.equal(updated.roleRestrictionEnabled, true);
+  assert.equal(updated.version, '5');
+  assert.deepEqual(calls.map((call) => call[0]), [
+    'agents.visibilityPolicy.retrieve',
+    'agents.visibilityPolicy.retrieve',
+    'agents.visibilityPolicy.update',
+  ]);
+  assert.deepEqual(calls[2][1], { roleRestrictionEnabled: true, expectedVersion: '4' });
+});
+
 test('agents bulkSetStatus rejects malformed outcome counts', async () => {
   const { apis } = createAgentsApis({
     bulkStatus: async () => ({ items: [], total: 'x', succeeded: 1, failed: 0 }),
@@ -1110,6 +1179,17 @@ test('agents bulkSetStatus rejects malformed outcome counts', async () => {
     service.bulkSetStatus({ targetStatus: 'active' }),
     (reason) => reason instanceof EnterpriseAdminAgentsValidationError,
   );
+});
+
+test('agent categories are read-only: no enterprise category administration surface', async () => {
+  const { apis } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  assert.equal(typeof service.listCategories, 'function');
+  assert.equal(typeof service.upsertCategory, 'undefined');
+  assert.equal(typeof service.deleteCategory, 'undefined');
+  assert.equal(typeof service.moveCategory, 'undefined');
+  assert.equal(typeof service.setCategoriesStatus, 'undefined');
 });
 
 test('agents create uses the chosen local engine runtime and archive descriptor', async () => {

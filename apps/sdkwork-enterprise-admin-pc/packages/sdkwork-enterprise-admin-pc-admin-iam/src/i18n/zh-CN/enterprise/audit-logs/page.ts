@@ -20,6 +20,9 @@ export interface AuditLogsMessages {
   readonly total: string;
   readonly previousPage: string;
   readonly nextPage: string;
+  readonly perPage: string;
+  readonly jumpToPage: string;
+  readonly goToPage: string;
   readonly detailsTitle: string;
   readonly detailLoading: string;
   readonly detailLoadFailed: string;
@@ -59,6 +62,9 @@ export const auditLogsZhCn: AuditLogsMessages = {
   total: '共 {total} 条事件',
   previousPage: '上一页',
   nextPage: '下一页',
+  perPage: '/ 页',
+  jumpToPage: '跳转到指定页',
+  goToPage: '跳转',
   detailsTitle: '审计事件详情',
   detailLoading: '正在加载事件详情…',
   detailLoadFailed: '事件详情加载失败，请重试。',

@@ -7,7 +7,7 @@
   "sources": [
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/auth/login.json",
-      "sha256": "cf59b96d2307756efde73366c0bff41a6cbac0a7c4c05df983c61df9acbaf0df"
+      "sha256": "97783d866c7be2e4e7aedd6583955cdfa08880403ee4cc700ef7797e7dad835c"
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/auth/organization_selection.json",
@@ -35,7 +35,7 @@
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/auth/login.json",
-      "sha256": "393aaaea6f9169c13830aac9ad7a9f11dd94e88524f04f6214891f8bcfefdbe9"
+      "sha256": "d15f52065d1c196e06d9df56e692fc0eacedeb1c5c0cba16ac831612bbf4e7a2"
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/auth/organization_selection.json",

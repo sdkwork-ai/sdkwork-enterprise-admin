@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import {
   connectorsMessagesFor,
+  formatConnectorsMessage,
   type ConnectorsLocale,
   type ConnectorsMessages,
 } from '../i18n.ts';
@@ -11,6 +12,8 @@ import type {
   ConnectorsPageResult,
   EnterpriseAdminConnectorsService,
   McpConnector,
+  McpFeaturedShelf,
+  McpFeaturedShelfUpsertCommand,
   McpConnectorUpsertCommand,
   McpServer,
   McpServerCategory,
@@ -21,6 +24,12 @@ import { ServerTable } from '../components/ServerTable.tsx';
 import { ConnectorTable } from '../components/ConnectorTable.tsx';
 import { ServerFormDialog, type ServerFormValues } from '../components/ServerFormDialog.tsx';
 import { ConnectorFormDialog, type ConnectorFormValues } from '../components/ConnectorFormDialog.tsx';
+import {
+  FeaturedShelfFormDialog,
+  FeaturedShelvesDialog,
+  McpBulkConfirmDialog,
+  McpVisibilityPolicyDialog,
+} from '../components/FeaturedShelvesDialog.tsx';
 import { DeleteConfirmDialog } from '../components/DeleteConfirmDialog.tsx';
 import { ServerDetailDrawer } from '../components/ServerDetailDrawer.tsx';
 
@@ -39,9 +48,15 @@ type ConnectorsDialog =
   | { readonly kind: 'editConnector'; readonly server: McpServer; readonly connector: McpConnector }
   | { readonly kind: 'deleteConnector'; readonly server: McpServer; readonly connector: McpConnector }
   | { readonly kind: 'detail'; readonly server: McpServer }
+  | { readonly kind: 'manageShelves' }
+  | { readonly kind: 'createShelf' }
+  | { readonly kind: 'editShelf'; readonly shelf: McpFeaturedShelf }
+  | { readonly kind: 'deleteShelf'; readonly shelf: McpFeaturedShelf }
+  | { readonly kind: 'visibility' }
+  | { readonly kind: 'bulkServers'; readonly status: 'active' | 'disabled' }
   | null;
 
-const PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 20;
 const VIEWS: readonly ConnectorsView[] = ['servers', 'connectors'];
 
 function serverCreateCommandFromValues(values: ServerFormValues): McpServerCreateCommand {
@@ -97,6 +112,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
   const debouncedServerKeyword = useDebouncedValue(serverKeyword.trim());
   const [serverCategory, setServerCategory] = useState('');
   const [serverPage, setServerPage] = useState(1);
+  const [serverPageSize, setServerPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [servers, setServers] = useState<ConnectorsPageResult<McpServer> | null>(null);
   const [serversLoading, setServersLoading] = useState(true);
   const [serversError, setServersError] = useState<unknown | null>(null);
@@ -109,6 +125,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
   const [connectorKeyword, setConnectorKeyword] = useState('');
   const debouncedConnectorKeyword = useDebouncedValue(connectorKeyword.trim());
   const [connectorPage, setConnectorPage] = useState(1);
+  const [connectorPageSize, setConnectorPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [connectors, setConnectors] = useState<ConnectorsPageResult<McpConnector> | null>(null);
   const [connectorsLoading, setConnectorsLoading] = useState(false);
   const [connectorsError, setConnectorsError] = useState<unknown | null>(null);
@@ -118,6 +135,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<unknown | null>(null);
   const [notice, setNotice] = useState<keyof ConnectorsMessages | null>(null);
+  const [bulkNotice, setBulkNotice] = useState('');
 
   useEffect(() => {
     let current = true;
@@ -136,7 +154,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
     setServersError(null);
     void service.listServers({
       page: serverPage,
-      pageSize: PAGE_SIZE,
+      pageSize: serverPageSize,
       ...(debouncedServerKeyword.length > 0 ? { keyword: debouncedServerKeyword } : {}),
       ...(serverCategory.length > 0 ? { categoryCode: serverCategory } : {}),
     }).then((next) => {
@@ -150,7 +168,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
       if (current) setServersLoading(false);
     });
     return () => { current = false; };
-  }, [debouncedServerKeyword, serverCategory, serverPage, serversRevision, service]);
+  }, [debouncedServerKeyword, serverCategory, serverPage, serverPageSize, serversRevision, service]);
 
   useEffect(() => {
     let current = true;
@@ -163,7 +181,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
     setConnectorsLoading(true);
     void service.listConnectors(selectedServer.id, {
       page: connectorPage,
-      pageSize: PAGE_SIZE,
+      pageSize: connectorPageSize,
       ...(debouncedConnectorKeyword.length > 0 ? { keyword: debouncedConnectorKeyword } : {}),
     }).then((next) => {
       if (!current) return;
@@ -176,7 +194,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
       if (current) setConnectorsLoading(false);
     });
     return () => { current = false; };
-  }, [connectorPage, connectorsRevision, debouncedConnectorKeyword, selectedServer, service]);
+  }, [connectorPage, connectorPageSize, connectorsRevision, debouncedConnectorKeyword, selectedServer, service]);
 
   useEffect(() => {
     if (view !== 'connectors' || selectedServer !== null) return;
@@ -218,6 +236,25 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
     }
   };
 
+  const submitShelfForm = (command: McpFeaturedShelfUpsertCommand): void => {
+    if (dialog === null || (dialog.kind !== 'createShelf' && dialog.kind !== 'editShelf')) return;
+    const success = dialog.kind === 'createShelf' ? 'createdShelfSuccess' : 'updatedShelfSuccess';
+    void runMutation(async () => { await service.upsertFeaturedShelf(command); }, success, () => setDialog({ kind: 'manageShelves' }));
+  };
+
+  const runBulkConfirm = (): void => {
+    if (dialog === null || dialog.kind !== 'bulkServers') return;
+    const status = dialog.status;
+    void runMutation(async () => {
+      const result = await service.setServersStatus(status, serverCategory.length > 0 ? serverCategory : undefined);
+      setBulkNotice(formatConnectorsMessage(messages.bulkResult, {
+        count: result.updatedCount,
+        source: result.sourceStatus,
+        target: result.targetStatus,
+      }));
+    }, 'updatedServer');
+  };
+
   const serverOptions: readonly McpServer[] = selectedServer !== null
     && !(servers?.items ?? []).some((server) => server.id === selectedServer.id)
     ? [selectedServer, ...(servers?.items ?? [])]
@@ -256,25 +293,18 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
 
   return (
     <div className="ea-page-stack ea-connectors-page">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
-          <h2>{messages.title}</h2>
-          <p>{messages.description}</p>
-        </div>
-        <div className="ea-page-actions">
-          {view === 'servers' ? (
-            <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createServer' })}>+ {messages.createServer}</button>
-          ) : (
-            <button className="ea-button is-primary" type="button" disabled={selectedServer === null} onClick={() => { if (selectedServer !== null) openDialog({ kind: 'createConnector', server: selectedServer }); }}>+ {messages.createConnector}</button>
-          )}
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       {notice !== null ? (
         <div className="ea-message is-success" role="status">
           {messages[notice]}
           <button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button>
+        </div>
+      ) : null}
+      {bulkNotice ? (
+        <div className="ea-message is-success" role="status">
+          {bulkNotice}
+          <button className="ea-text-button" type="button" onClick={() => setBulkNotice('')}>{messages.close}</button>
         </div>
       ) : null}
 
@@ -295,6 +325,15 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
             {id === 'servers' ? messages.serversTab : messages.connectorsTab}
           </button>
         ))}
+        <div className="ea-tabs-actions">
+          <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'manageShelves' })}>{messages.manageFeaturedShelves}</button>
+          <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'visibility' })}>{messages.visibilityPolicy}</button>
+          {view === 'servers' ? (
+            <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createServer' })}>+ {messages.createServer}</button>
+          ) : (
+            <button className="ea-button is-primary" type="button" disabled={selectedServer === null} onClick={() => { if (selectedServer !== null) openDialog({ kind: 'createConnector', server: selectedServer }); }}>+ {messages.createConnector}</button>
+          )}
+        </div>
       </div>
 
       {view === 'servers' ? (
@@ -320,6 +359,8 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
                 {categories.map((category) => <option key={category.id} value={category.categoryCode}>{category.name}</option>)}
               </select>
             </label>
+            <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'bulkServers', status: 'active' })}>{messages.bulkEnableServers}</button>
+            <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'bulkServers', status: 'disabled' })}>{messages.bulkDisableServers}</button>
           </div>
           <ServerTable
             result={servers}
@@ -330,6 +371,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
             messages={messages}
             onRetry={retryServers}
             onPage={setServerPage}
+            onPageSize={(size) => { setServerPageSize(size); setServerPage(1); }}
             onDetails={(server) => openDialog({ kind: 'detail', server })}
             onConnectors={openServerConnectors}
             onEdit={(server) => openDialog({ kind: 'editServer', server })}
@@ -385,6 +427,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
               messages={messages}
               onRetry={retryConnectors}
               onPage={setConnectorPage}
+              onPageSize={(size) => { setConnectorPageSize(size); setConnectorPage(1); }}
               onEdit={(connector) => openDialog({ kind: 'editConnector', server: selectedServer, connector })}
               onDelete={(connector) => openDialog({ kind: 'deleteConnector', server: selectedServer, connector })}
             />
@@ -471,6 +514,61 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
           messages={messages}
           onClose={closeDialog}
           onEdit={(server) => openDialog({ kind: 'editServer', server })}
+        />
+      ) : null}
+      {dialog?.kind === 'manageShelves' ? (
+        <FeaturedShelvesDialog
+          service={service}
+          messages={messages}
+          busy={dialogBusy}
+          onClose={closeDialog}
+          onCreate={() => openDialog({ kind: 'createShelf' })}
+          onEdit={(shelf) => openDialog({ kind: 'editShelf', shelf })}
+          onDelete={(shelf) => openDialog({ kind: 'deleteShelf', shelf })}
+        />
+      ) : null}
+      {dialog?.kind === 'createShelf' || dialog?.kind === 'editShelf' ? (
+        <FeaturedShelfFormDialog
+          shelf={dialog.kind === 'editShelf' ? dialog.shelf : null}
+          service={service}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={() => { if (!dialogBusy) setDialog({ kind: 'manageShelves' }); }}
+          onSubmit={submitShelfForm}
+        />
+      ) : null}
+      {dialog?.kind === 'deleteShelf' ? (
+        <DeleteConfirmDialog
+          title={messages.deleteFeaturedShelfTitle}
+          hint={messages.deleteFeaturedShelfHint}
+          confirmationValue={dialog.shelf.shelfCode}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onConfirm={() => { void runMutation(async () => { await service.deleteFeaturedShelf(dialog.shelf.shelfCode); }, 'deletedShelfSuccess', () => setDialog({ kind: 'manageShelves' })); }}
+        />
+      ) : null}
+      {dialog?.kind === 'visibility' ? (
+        <McpVisibilityPolicyDialog
+          service={service}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onSubmit={(enabled) => { void runMutation(async () => { await service.updateVisibilityPolicy(enabled); }, 'visibilitySavedSuccess'); }}
+        />
+      ) : null}
+      {dialog?.kind === 'bulkServers' ? (
+        <McpBulkConfirmDialog
+          title={messages.bulkConfirmTitle}
+          hint={messages.bulkConfirmServersHint}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          messages={messages}
+          onClose={closeDialog}
+          onConfirm={runBulkConfirm}
         />
       ) : null}
     </div>

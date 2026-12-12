@@ -53,7 +53,7 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 
 | # | Page | Verdict | Wired operations (owning module) | Page states tested |
 | --- | --- | --- | --- | --- |
-| 1 | `overview` | LIVE | IAM `organizations.retrieve`, `organizationMemberships.roster.list`, `enterpriseSeats.list`, `enterpriseOrders.list`, `auditEvents.list`; agents `agents.list` | loading, empty metrics, partial-capability limitation, permission error, retry |
+| 1 | `overview` | LIVE | IAM `organizations.retrieve`, `organizationMemberships.roster.list`, `enterpriseSeats.list`, `enterpriseOrders.list`, `enterpriseGrants.list`, `publisherEnterpriseOrders.list`, `auditEvents.list`; agents `agents.list`, `agents.usage.summary.retrieve`; log `requestLogs.statusSummary.retrieve`; skills `skillPackages.list`; plugins `pluginsAdmin.listPlugins`; mcp `mcpAdmin.listServers`; models `ai.models.list`; order `orders.admin.list`; payment `payments.refunds.list` (extension operations through injected console service ports; seat order derived from first active grant) | loading, empty metrics, partial-capability limitation, permission error, retry, token/request/finance/asset panels, seat-order derivation, finance partial-window flag |
 | 2 | `accounts` | LIVE | IAM `departments.list/create/update/delete`, `organizationMemberships.roster.list`, `organizationMemberships.departments.update`, `users.list/create/update/delete` | department load failure + retry, member load failure + retry, empty members, membership removal confirm, zh/en copy |
 | 3 | `account-visibility` | LIVE | Settings `enterpriseAdmin.preferences.retrieve/update` | loading, load failure + reload, save failure, live sections |
 | 4 | `account-egress` | NO-OWNER | — | honest no-owner copy |
@@ -63,7 +63,7 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 8 | `playbooks` | LIVE | Agents `agents.tasks.list/create/pause/resume/cancel/execute`, `agents.taskRuns.list/retry/cancel`, `agents.list`, `agents.sessions.list` | loading, empty tasks, error + retry, create validation (title/prompt/session/cron/schedule), pause/resume, runs loading/empty/retry (see `playbooksAutomations.ui.test.tsx`) |
 | 9 | `skills` | LIVE | Skills `skillPackages.list/retrieve/update/delete`, `artifacts.list`, `skillCategories.list` | loading, empty, error + retry, status update, delete |
 | 10 | `suites` | NO-OWNER | — | honest no-owner copy |
-| 11 | `experts` | READ-ONLY | Agents `experts.list/retrieve`, `experts.divisions.list`, `expertTeams.list`, `expertPersonas.list`, `expertCollections.list` | loading, empty, error + retry, persona loading/empty/error+retry, collections and empty collection |
+| 11 | `experts` | READ-ONLY catalog + LIVE created experts/teams | Agents `experts.list/retrieve`, `experts.divisions.list`, `expertPersonas.list`, `agents.create/retrieve/update`, `agents.status.create`, `expertTeams.list/retrieve/create/update/delete`, `expertTeamRoles.update`, `featuredShelves.list/update/delete` | loading, empty, error + retry, persona loading/empty/error+retry, 专家/专家团 tabs, create-expert validation + conversation/local flows with package step, team CRUD + roles + delete |
 | 12 | `instructions` | LIVE | Prompts `definitions.list/create`, `versions.list/create/publish`, `bindings.list` | loading, empty, error + retry, create, publish |
 | 13 | `connectors` | LIVE | MCP `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `listConnectors/upsertConnector/deleteConnector`, `listCategories`, `listTools(include_disabled)/listResources/listPrompts`, `listInvocations` | loading, empty, error + retry, permission denied, create/delete, detail tabs, include-disabled, pagination |
 | 14 | `buddy-apps` | NO-OWNER | — | honest no-owner copy |
@@ -97,7 +97,7 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 42 | `orders` | LIVE | IAM `publisherEnterpriseOrders.list/retrieve`, `enterpriseOrders.update/cancel/terminate`, `events.list` | loading, empty, error + retry, cancel with/without reason, terminate, event timeline |
 | 43 | `commerce` | LIVE | Order `orders.admin.list/retrieve`, `orders.admin.events.list`; Payment `payments.attempts.list`, `payments.refunds.list`; Membership `teamSubscriptions.list`, `plans.list` (audience=`team`); Promotion `campaigns.list/create/update/delete`, `offers.list` | loading, empty, error + retry, detail/items/events, order-side `refundStatus`, explicit `reconciliation_required` warning in en-US/zh-CN, events error + retry, payment/refund tabs, memberships tab (subscriptions + team plans), promotions tab (campaign create validation/edit/delete), tenant-scope (no organization id sent) |
 | 44 | `workspace` | LIVE | Settings App `settings.preferences.entries.retrieve/update` through `enterpriseAdminPersonalizationService` | loading, empty, error + retry, permission denied, validation, favorite add/remove/reorder/open, recent navigation, density save, authorization-filtered projection, hidden-preference preservation, serialized mutations, rollback, request abort and stale-response isolation |
-| 45 | `knowledge-bases` | READ-ONLY | Knowledgebase `knowledge.spaces.list`, `knowledge.spaces.members.list`, `knowledge.sources.list` | loading, empty, error + retry, member/source panels, permission-denied mapping (`knowledge.platform.manage`); service test drives a generated-SDK-shaped fake |
+| 45 | `knowledge-bases` | READ-ONLY | Knowledgebase `knowledge.spaces.list` (server-side `scope` = personal/team/public/enterprise) | scope tabs with keyboard navigation, loading, empty, error + retry, permission-denied mapping (`knowledge.platform.manage`); service test drives a generated-SDK-shaped fake and asserts the scope parameter and scope parsing (missing scope defaults to personal, unknown scope is invalid). Members/sources panels removed by product decision 2026-12-12 |
 | 46 | `memories` | READ-ONLY | Memory `memory.spaces.list/retrieve`, `memory.list/retrieve` | loading, empty records, error + retry, space-scoped list with search, record detail as escaped text; service test proves no tenant identity is sent |
 
 ## 4. Non-PC surface ledger
@@ -800,3 +800,78 @@ sharing/policy enforcement, usage export, department attribution, join approval/
 lifecycle, and the four confirmed no-owner pages. Sibling membership/promotion/
 knowledgebase/memory backend surfaces are inventoried with their permission families;
 tenant-admin fit must be human-confirmed before any console wiring.
+
+## 15. Shelves / visibility / bulk / move continuation round (2026-12-12)
+
+Continuation of §14 at the human owner's instruction. Regression audit of the
+remaining published backend-admin operations for skills, plugins, MCP, and
+experts/agents, then implementation of every operator-facing one:
+
+| Domain | Operations wired | Semantics preserved |
+| --- | --- | --- |
+| Skills | `featuredShelves.list/update/delete`, `visibilityPolicy.retrieve/update`, `skillPackages.bulkStatus.update`, `skillCategories.bulkStatus.update`, `skillCategories.move` | Bulk flips are **tenant-wide** (every disabled↔active row; drafts/archived never move) — the UI labels the scope and confirm dialog says so, and reports the server `updatedCount`. Visibility update reads the current version first (optimistic concurrency). Shelf members are skill `packageKey`s picked from the live package list. |
+| Plugins | `pluginsAdmin.featuredShelves.list/upsert/delete`, `getVisibilityPolicy/updateVisibilityPolicy`, `setPluginsStatus`, `setCategoriesStatus`, `moveCategory` | Same tenant-wide flip semantics; the shelves list operation publishes no pagination parameters and is served in one read. |
+| MCP | `mcpAdmin.listFeaturedShelves/upsertFeaturedShelf/deleteFeaturedShelf`, `getVisibilityPolicy/updateVisibilityPolicy`, `setServersStatus` (optional current-category narrowing), `setCategoriesStatus`, `moveCategory` | Snake-case command/record fields per the owning contract; shelf members are MCP `serverKey`s. `appendInvocation` deliberately not exposed (runtime audit append, not an operator action). |
+| Experts + agents | `agents.featuredShelves.list/update/delete` on the experts page (members are expert agent ids); `agents.visibilityPolicy.retrieve/update` dialog on the agents page | Agent-category administration (`agentCategories.update/delete/move/bulkStatus`) remains unwired: the agents page only lists categories for filtering today; recorded as the remaining owning-module gap in matrix §8.2. |
+| Agents categories (2026-12-12, third round) | `agentCategories.list/update/delete/move` + `agentCategories.bulkStatus.update` wired in the agents-page category manager (upsert by code with `expectedVersion` from the loaded row on edit; delete retires only subtree-free, unreferenced categories per the owning contract; bulk flip is tenant-wide with the same honest-scope confirm copy) | `EnterpriseAgentCategory` projection extended with description/tags/status/version; existing category fixtures updated to the full owning record shape. This closes the last operator-facing gap from §8.2; `mcpAdmin.appendInvocation` remains intentionally unexposed (server-internal audit append). |
+
+**Superseded later on 2026-12-12 (category-taxonomy decision):** by human-owner
+decision, category administration is not an enterprise-console capability —
+categories are platform-owned taxonomy and the enterprise tenant administers
+only its own records. The "Manage categories" buttons, manager/form/delete/
+move/bulk dialogs, and the category write operations (`skillCategories.create/
+update/delete/move` + bulk, `pluginsAdmin.createCategory/updateCategory/
+deleteCategory/moveCategory` + `setCategoriesStatus`, `mcpAdmin.upsertCategory/
+updateCategory/deleteCategory/moveCategory` + `setCategoriesStatus`,
+`agentCategories.update/delete/move` + `bulkStatus.update`) recorded above
+were removed from the skills, plugins, connectors, and agents pages and their
+services. Categories remain read-only (`listCategories`/`retrieveCategory`/
+`getCategory`) for filtering and assignment. Current truth is the matrix
+decision log and rows 9/13/15/47; this section is retained as the historical
+record of the continuation rounds.
+
+## 16. Frontend-only debt registration (2026-12-12)
+
+`MODULE_SPEC.md` §4.3 classifies this repository frontend-only and names its
+pre-existing root Cargo workspace + inert assembly crate as known debt: lawful
+only through `specs/frontend-only-no-rust-backend.allow.json` entries with a
+written reason (§4.3.3). The crate is the `API_ASSEMBLY_SPEC`-mandated inert
+declaration (`apiMode: none`, `ROUTE_CRATE_COUNT=0`, empty routers, no
+routes), so the debt is registered rather than expanded or silently
+grandfathered: three exact-path entries (assembly crate, root `Cargo.toml`,
+`Cargo.lock`), each recording maintenance-only/no-expansion and the migration
+(removal together with the workspace once the gateway-integrated assembly owns
+the declaration). No Rust surface was added or edited.
+
+Verification: `check-frontend-only-no-rust-backend.mjs --root .` passes
+(`ok (frontend-only, no authored Rust backend)`), the sync check passes,
+`pnpm api:assembly:validate` still passes (0 route crates), and the full
+`pnpm check` / `pnpm test` / `pnpm build:pc:prod:cloud` run stays green.
+
+Verification recorded with the change: per-package typechecks for
+admin-skills, admin-plugins, admin-connectors, admin-experts, and
+admin-agents; the five domains' service tests and page UI tests; the full
+repository `pnpm check` / `pnpm test` / `pnpm build:pc:prod:cloud` run.
+
+## 14. Experts / skills / plugins / MCP CRUD completion round (2026-12-12)
+
+Regression audit of the four capability domains against their owning backend
+contracts (`sdkwork-agents` backend OpenAPI, `sdkwork-skills` backend OpenAPI,
+`sdkwork-plugins` backend OpenAPI, `sdkwork-mcp` backend OpenAPI) and the
+generated SDKs the console consumes. Verdicts and the gaps closed in this round
+(core CRUD only; the human owner selected this scope in session):
+
+| Domain | Owning contract verdict | Console gaps closed |
+| --- | --- | --- |
+| Experts (`sdkwork-agents`) | Catalog divisions/experts/personas/collections are seeded product data with **no write endpoint by design** (`EXPERTS_CATALOG_SPEC.md` §4 rule 1); `expertTeams` publishes full CRUD + `expertTeamRoles.update` on the management surface. | Teams panel + form (member picker from the catalog list) + roles dialog + delete confirmation wired to `expertTeams.create/retrieve/update/delete` and `expertTeamRoles.update`; catalog reads unchanged. Row 11 moves from READ-ONLY to READ-ONLY catalog + LIVE teams. |
+| Skills (`sdkwork-skills`) | `skillPackages` (incl. required initial artifact), artifact create, full category CRUD, and capability CRUD (no delete) all published. | Create/edit package dialogs (all four artifact source kinds), artifact create in the drawer, category manager (create/edit/delete), capabilities dialog (list/create/edit); package/category/capability updates read the current version before dispatch, matching the existing status-toggle pattern. |
+| Plugins (`sdkwork-plugins`) | `pluginsAdmin` publishes plugin + category CRUD; **no single-plugin retrieve** operation exists. | New `plugins` console page (47th page) + new `@sdkwork/enterprise-admin-pc-admin-plugins` package + `@sdkwork/plugins-backend-sdk` workspace dependency, composition wiring, `plugins.admin.plugin.read` authorization entry with the IAM catalog snapshot updated from `sdkwork-iam/modules/plugins`. |
+| MCP (`sdkwork-mcp`) | Categories and tools/resources/prompts publish full CRUD (`get/upsert/delete`); the console only listed them. Servers/connectors were already complete. | Category manager dialog (get/upsert/update/delete) and per-row capability create/edit/delete in the server-detail drawer with connector selection; dotted capability-key validation mirrors the backend records. |
+
+Explicitly not implemented (recorded in matrix §8.2): featured shelves,
+visibility policies, bulk-status, and move operations for all four domains.
+Verification for this round is recorded with the change: per-package
+typechecks (`--filter` for skills/experts/connectors/plugins), `pnpm
+--dir apps/sdkwork-enterprise-admin-pc typecheck`, the four domains' service
+tests and page UI tests (58/58 across the four page suites), and the
+repository contract (47 pages).

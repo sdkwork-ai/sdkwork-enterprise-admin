@@ -30,9 +30,7 @@ export interface UsageDimensionWorkspaceProps {
   readonly service: EnterpriseAdminUsageService;
   readonly locale: UsageLocale;
   readonly dimension: UsageDimension;
-  readonly eyebrow: string;
   readonly title: string;
-  readonly description: string;
   readonly fields: readonly UsageFilterField[];
   readonly onDimensionChange?: (dimension: UsageDimension) => void;
 }
@@ -45,7 +43,7 @@ const TABLE_COLUMNS = 4;
  * nothing, the table renders an honest empty state.
  */
 export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
-  const { service, locale, dimension, eyebrow, title, description, fields, onDimensionChange } = props;
+  const { service, locale, dimension, title, fields, onDimensionChange } = props;
   const messages = usageMessagesFor(locale);
   const [draft, setDraft] = useState<UsageFilterValues>(createEmptyUsageFilterValues);
   const [filters, setFilters] = useState<UsageFilterValues>(createEmptyUsageFilterValues);
@@ -96,30 +94,7 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
 
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div>
-          <p className="ea-eyebrow">{eyebrow}</p>
-          <h2>{title}</h2>
-          <p>{description}</p>
-        </div>
-        {onDimensionChange !== undefined ? (
-          <div className="ea-page-actions">
-            <div className="ea-segmented-control" role="group" aria-label={messages.dimension}>
-              {USAGE_DIMENSIONS.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={value === dimension ? 'is-selected' : ''}
-                  aria-pressed={value === dimension}
-                  onClick={() => onDimensionChange(value)}
-                >
-                  {dimensionSwitchLabel(messages, value)}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-      </section>
+      <h2 className="ea-sr-only">{title}</h2>
       {error !== null ? (
         <div className="ea-message is-error" role="alert">
           <strong>{messages.loadFailed}</strong>
@@ -137,6 +112,21 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
           onChange={setDraft}
           onApply={() => setFilters({ ...draft })}
           onReset={reset}
+          leading={onDimensionChange !== undefined ? (
+            <div className="ea-segmented-control" role="group" aria-label={messages.dimension}>
+              {USAGE_DIMENSIONS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={value === dimension ? 'is-selected' : ''}
+                  aria-pressed={value === dimension}
+                  onClick={() => onDimensionChange(value)}
+                >
+                  {dimensionSwitchLabel(messages, value)}
+                </button>
+              ))}
+            </div>
+          ) : null}
         />
         {result?.truncated === true ? <p className="ea-message" role="status">{messages.truncated}</p> : null}
         {result?.directory === 'unavailable' ? (

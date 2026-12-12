@@ -171,7 +171,7 @@ describe('settings and collection locale switching', () => {
     const port = createPort();
     vi.mocked(port.readSettings).mockResolvedValue({ values: { sessionTimeout: '8 小时' } });
     vi.mocked(port.saveSettings).mockImplementation(async (values) => ({ values }));
-    const view = render(<ConsoleLocaleProvider><SettingsPage title="Security" description="Security settings" sections={getConsoleSettingsSections('security', 'en-US')} port={port} /></ConsoleLocaleProvider>);
+    const view = render(<ConsoleLocaleProvider><SettingsPage title="Security" sections={getConsoleSettingsSections('security', 'en-US')} port={port} /></ConsoleLocaleProvider>);
 
     const select = await screen.findByLabelText('Session timeout');
     expect(select).toBeInstanceOf(HTMLSelectElement);
@@ -179,7 +179,7 @@ describe('settings and collection locale switching', () => {
     expect(screen.getByRole('option', { name: '8 hours' }).getAttribute('value')).toBe('8h');
 
     act(() => setConsoleLocale('zh-CN'));
-    view.rerender(<ConsoleLocaleProvider><SettingsPage title="安全" description="安全设置" sections={getConsoleSettingsSections('security', 'zh-CN')} port={port} /></ConsoleLocaleProvider>);
+    view.rerender(<ConsoleLocaleProvider><SettingsPage title="安全" sections={getConsoleSettingsSections('security', 'zh-CN')} port={port} /></ConsoleLocaleProvider>);
 
     expect(screen.getByLabelText('会话超时时间')).toBe(select);
     expect(screen.getByRole('option', { name: '8 小时' }).getAttribute('value')).toBe('8h');

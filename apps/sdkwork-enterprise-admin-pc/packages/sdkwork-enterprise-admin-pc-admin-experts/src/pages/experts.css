@@ -1,0 +1,156 @@
+/*
+ * Experts page layout (page-scoped; shell .ea-* primitives stay untouched).
+ * The shared .ea-panel-muted is a banner flex bar, so inside this page the
+ * muted status lines render as plain text instead of full-width strips.
+ */
+.ea-experts-page .ea-panel-muted {
+  display: block;
+  background: transparent;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+/* Padded loading / empty / failed block for the padding-less table panels. */
+.ea-experts-state {
+  padding: 22px 18px;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+.ea-experts-state p { margin: 0; }
+
+/* Panel heading used inside .ea-table-toolbar (title + hint on the left). */
+.ea-experts-panel-title { min-width: 0; }
+.ea-experts-panel-title h3 { margin: 0 0 4px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
+.ea-experts-panel-title p { margin: 0; color: var(--ea-muted); font-size: 10px; line-height: 1.6; }
+
+/* Catalog expert cell: name button over its slug/agent line, ellipsis-safe. */
+.ea-experts-name { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ea-experts-name .ea-text-button { text-align: left; }
+.ea-experts-name .ea-text-button strong { font-size: 11px; font-weight: 650; }
+.ea-experts-name small {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--ea-muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Teams table carries three row actions, so its action column is wider. */
+.ea-experts-teams-table .ea-action-cell { width: 216px; }
+.ea-experts-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.ea-experts-row-actions button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ea-accent-strong);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ea-experts-row-actions button:hover { text-decoration: underline; }
+.ea-experts-row-actions button.is-danger { color: var(--ea-error); }
+
+/* Create-expert flow: centered basics modal mirroring the shared agent flow.
+   The overlay padding and the dialog max-height are one budget: 5vh top +
+   5vh bottom leaves exactly calc(100dvh - 10vh) for the dialog, so the
+   centered dialog (align-self from .ea-confirm-dialog) can never spill past
+   the viewport on short screens. */
+.ea-experts-visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
+.ea-experts-overlay { padding-top: 5vh; padding-bottom: 5vh; }
+.ea-experts-create-dialog { display: flex; width: min(560px, 100%); max-height: calc(100dvh - 10vh); flex-direction: column; padding: 0; overflow: hidden; border-radius: var(--ea-radius-lg); }
+.ea-experts-create-dialog form { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+/* The shared confirm footer bleeds by negative margins that assume the
+   padded confirm box; this dialog is padding: 0, so the footer must stay
+   inside the flex column instead of being clipped by overflow: hidden. */
+.ea-confirm-dialog.ea-experts-create-dialog .ea-drawer-footer { flex: 0 0 auto; margin: 0; }
+.ea-experts-create-dialog select option { background: var(--ea-surface); color: var(--ea-text); }
+.ea-experts-division-retry { align-self: flex-start; }
+.ea-experts-dialog-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 22px 24px 18px; border-bottom: 1px solid var(--ea-line); }
+.ea-experts-dialog-header h2 { margin: 0; font-size: 19px; letter-spacing: -0.025em; }
+.ea-experts-dialog-header p { margin: 7px 0 0; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
+.ea-experts-dialog-body { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 24px; }
+.ea-experts-dialog-body .ea-message { margin-bottom: 18px; }
+.ea-experts-dialog-body .ea-form-field { margin-bottom: 18px; }
+.ea-experts-dialog-body .ea-form-field:last-child { margin-bottom: 0; }
+
+.ea-experts-avatar-field { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 20px; }
+.ea-experts-avatar-button {
+  display: grid;
+  width: 76px;
+  height: 76px;
+  place-items: center;
+  overflow: hidden;
+  padding: 0;
+  border: 2px dashed var(--ea-line-strong);
+  border-radius: 50%;
+  background: var(--ea-surface-soft);
+  color: var(--ea-muted);
+  cursor: pointer;
+}
+.ea-experts-avatar-button:hover { border-color: var(--ea-accent); color: var(--ea-accent); }
+.ea-experts-avatar-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.ea-experts-avatar-button img { width: 100%; height: 100%; object-fit: cover; }
+.ea-experts-avatar-field > span { color: var(--ea-text-secondary); font-size: 11px; }
+.ea-experts-avatar-field > small { max-width: 100%; overflow: hidden; color: var(--ea-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+
+.ea-experts-kind-fieldset { margin: 0 0 18px; padding: 0; border: 0; }
+.ea-experts-kind-fieldset legend { margin-bottom: 8px; color: var(--ea-text-secondary); font-size: 11px; font-weight: 600; }
+.ea-experts-kind-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ea-experts-kind-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-text);
+  text-align: left;
+  cursor: pointer;
+}
+.ea-experts-kind-card svg { flex: 0 0 auto; margin-top: 1px; color: var(--ea-muted); }
+.ea-experts-kind-card strong { display: block; font-size: 12px; font-weight: 650; }
+.ea-experts-kind-card small { display: block; margin-top: 3px; color: var(--ea-muted); font-size: 10px; line-height: 1.5; }
+.ea-experts-kind-card[data-kind='conversation'].is-selected { border-color: var(--ea-accent); background: var(--ea-accent-soft); }
+.ea-experts-kind-card[data-kind='conversation'].is-selected svg { color: var(--ea-accent); }
+.ea-experts-kind-card[data-kind='local-execution'].is-selected { border-color: var(--ea-success); background: var(--ea-success-soft); }
+.ea-experts-kind-card[data-kind='local-execution'].is-selected svg { color: var(--ea-success); }
+.ea-experts-kind-card:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.ea-experts-package-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 18px; border: 1px dashed var(--ea-line-strong); border-radius: 10px; background: var(--ea-surface-soft); }
+.ea-experts-package-box > span { min-width: 0; overflow: hidden; color: var(--ea-text-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.ea-experts-package-box > small { flex-basis: 100%; color: var(--ea-muted); font-size: 10px; }
+.ea-experts-package-progress { display: block; flex-basis: 100%; height: 6px; overflow: hidden; border-radius: 999px; background: var(--ea-surface); }
+.ea-experts-package-progress i { display: block; height: 100%; border-radius: inherit; background: var(--ea-accent); transition: width 160ms ease; }
+.ea-experts-footer-spacer { flex: 1; }
+
+/* Long drawers (team / shelf forms) get more room than the 480px detail drawer. */
+.ea-experts-drawer-wide { width: min(640px, 100%); }
+
+/* Persona text must wrap inside the drawer instead of overflowing it. */
+.ea-experts-page .ea-detail-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* One team/shelf member per bordered group, fields paired on wide drawers. */
+.ea-experts-member-row {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 16px;
+  border: 1px solid var(--ea-line);
+  border-radius: 10px;
+  background: var(--ea-surface-soft);
+}
+.ea-experts-member-row .ea-form-field { margin-bottom: 0; }
+.ea-experts-member-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ea-experts-member-remove { justify-self: start; }
+
+@media (max-width: 720px) {
+  .ea-experts-member-grid { grid-template-columns: 1fr; }
+  .ea-experts-teams-table .ea-action-cell { width: 180px; }
+  .ea-experts-kind-grid { grid-template-columns: 1fr; }
+  .ea-experts-overlay { padding: 12px; }
+  .ea-experts-create-dialog { max-height: calc(100dvh - 24px); }
+}

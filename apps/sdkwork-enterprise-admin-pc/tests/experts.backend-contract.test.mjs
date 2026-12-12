@@ -229,6 +229,11 @@ test('the console service calls the generated expert namespaces with the aligned
     'apis.experts.retrieve(',
     'apis.experts.divisions.list(',
     'apis.expertTeams.list(',
+    'apis.expertTeams.create(',
+    'apis.expertTeams.retrieve(',
+    'apis.expertTeams.update(',
+    'apis.expertTeams.delete(',
+    'apis.expertTeamRoles.update(',
     'apis.expertPersonas.list(',
     'apis.expertCollections.list(',
   ]) {
@@ -267,6 +272,7 @@ test('parsers project a DTO built from the owning module schema without inventin
 
   const teamRecord = {
     teamId: 'team-product',
+    divisionCode: 'design',
     name: 'Product review team',
     description: 'Reviews product plans.',
     tags: ['product'],
@@ -277,6 +283,7 @@ test('parsers project a DTO built from the owning module schema without inventin
     coordinatorMode: 'template',
     coordinatorTemplateId: 'product',
     coordinatorPrompt: '',
+    allowedRoleCodes: ['org_admin'],
     locale: 'en-US',
     members: [{ expertSlug: 'design-ui', expertAgentId: 'agent.expert.design-ui', duty: 'UX', instructions: 'Check flows.' }],
   };

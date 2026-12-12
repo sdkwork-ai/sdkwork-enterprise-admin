@@ -16,9 +16,7 @@ export function AdminOrganizationUsagePage({ service, locale }: AdminOrganizatio
       service={service}
       locale={locale}
       dimension="department"
-      eyebrow={messages.eyebrow}
       title={messages.organizationUsageTitle}
-      description={messages.organizationUsageDescription}
       fields={[]}
     />
   );

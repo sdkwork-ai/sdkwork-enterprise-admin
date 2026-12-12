@@ -26,6 +26,7 @@
     { "code": "memory.backend.records.read", "source": "federated:iam/modules/memory" },
     { "code": "memory.backend.spaces.read", "source": "federated:iam/modules/memory" },
     { "code": "prompts.admin.templates.read", "source": "owning-contract:sdkwork-prompts backend openapi x-sdkwork-permission (pending IAM federation)" },
-    { "code": "skills.marketplace.read", "source": "federated:iam/modules/skills" }
+    { "code": "skills.marketplace.read", "source": "federated:iam/modules/skills" },
+    { "code": "plugins.admin.plugin.read", "source": "federated:iam/modules/plugins" }
   ]
 }

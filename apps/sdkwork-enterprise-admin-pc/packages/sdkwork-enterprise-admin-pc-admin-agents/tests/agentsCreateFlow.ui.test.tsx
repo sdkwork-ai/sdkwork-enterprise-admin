@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AgentsPage } from '../src/pages/AgentsPage.tsx';
 import { AgentEditorPage } from '../src/pages/AgentEditorPage.tsx';
@@ -12,17 +12,25 @@ const category = {
   id: 'cat-support',
   code: 'customer-service',
   name: 'Customer service',
+  description: '',
   parentId: null,
   sortOrder: 1,
+  tags: [],
+  status: 'active' as const,
   active: true,
+  version: '1',
 };
 const childCategory = {
   id: 'cat-support-answers',
   code: 'customer-answers',
   name: 'Answers',
+  description: '',
   parentId: 'cat-support',
   sortOrder: 1,
+  tags: [],
+  status: 'active' as const,
   active: true,
+  version: '1',
 };
 
 function makeAgent(overrides: Partial<EnterpriseAgent> = {}): EnterpriseAgent {
@@ -96,6 +104,8 @@ function makeService(overrides: Partial<EnterpriseAdminAgentsService> = {}): Ent
     restore: vi.fn(async () => agent),
     setStatus: vi.fn(async () => agent),
     bulkSetStatus: vi.fn(async () => ({ total: 1, succeeded: 1, failed: 0 })),
+    retrieveVisibilityPolicy: vi.fn(async () => ({ roleRestrictionEnabled: false, version: '1', updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'admin-1' })),
+    updateVisibilityPolicy: vi.fn(async () => ({ roleRestrictionEnabled: true, version: '2', updatedAt: '2026-12-02T09:00:00.000Z', updatedBy: 'admin-1' })),
     listCategories: vi.fn(async () => [category, childCategory]),
     listMediaTools: vi.fn(async () => []),
     updateMediaTool: vi.fn(),
@@ -149,6 +159,36 @@ describe('agents management page', () => {
       expect(service.bulkSetStatus).toHaveBeenCalledWith({ targetStatus: 'active' });
     });
     expect(await screen.findByText('1 enabled · 0 failed')).toBeTruthy();
+  });
+
+  it('saves the catalog visibility policy through the service', async () => {
+    const service = makeService();
+    render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
+    expect(await screen.findByText('Enterprise assistant')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Visibility policy' }));
+    const dialog = await screen.findByRole('dialog', { name: /Agent catalog visibility policy/u });
+    fireEvent.click(await within(dialog).findByLabelText(/Enable role restriction/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(service.updateVisibilityPolicy).toHaveBeenCalledWith(true);
+    });
+    expect(await screen.findByText('Visibility policy saved.')).toBeTruthy();
+  });
+
+  it('offers platform categories read-only: filter options without a category manager', async () => {
+    const service = makeService();
+    render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
+    expect(await screen.findByText('Enterprise assistant')).toBeTruthy();
+
+    // Categories are platform-owned taxonomy: the enterprise page lists them
+    // for filtering/selection but exposes no category administration.
+    expect(screen.queryByRole('button', { name: 'Manage categories' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'Customer service' })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Industry/u), { target: { value: 'customer-service' } });
+    await waitFor(() => expect(service.list).toHaveBeenLastCalledWith(expect.objectContaining({ categoryCode: 'customer-service' })));
   });
 });
 

@@ -25,6 +25,9 @@ export interface OrdersMessages {
   readonly total: string;
   readonly previousPage: string;
   readonly nextPage: string;
+  readonly perPage: string;
+  readonly jumpToPage: string;
+  readonly goToPage: string;
   readonly detailsTitle: string;
   readonly detailLoading: string;
   readonly detailLoadFailed: string;
@@ -133,6 +136,9 @@ export const ordersZhCn: OrdersMessages = {
   total: '共 {total} 条订单',
   previousPage: '上一页',
   nextPage: '下一页',
+  perPage: '/ 页',
+  jumpToPage: '跳转到指定页',
+  goToPage: '跳转',
   detailsTitle: '订单详情',
   detailLoading: '正在加载订单详情…',
   detailLoadFailed: '订单详情加载失败，请重试。',

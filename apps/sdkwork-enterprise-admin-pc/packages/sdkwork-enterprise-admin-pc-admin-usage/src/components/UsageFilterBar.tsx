@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import type { UsageMessages } from '../i18n/manifest.ts';
 import type { UsageFilterField, UsageFilterValues } from '../usageView.ts';
 
@@ -10,6 +10,8 @@ export interface UsageFilterBarProps {
   readonly onChange: (value: UsageFilterValues) => void;
   readonly onApply: () => void;
   readonly onReset: () => void;
+  readonly leading?: ReactNode;
+  readonly trailing?: ReactNode;
 }
 
 interface TextFieldConfig {
@@ -20,7 +22,7 @@ interface TextFieldConfig {
 }
 
 /** Accessible filter toolbar shared by the usage pages. Date range inputs are always present. */
-export function UsageFilterBar({ fields, value, messages, loading, onChange, onApply, onReset }: UsageFilterBarProps) {
+export function UsageFilterBar({ fields, value, messages, loading, onChange, onApply, onReset, leading, trailing }: UsageFilterBarProps) {
   const textFields: Readonly<Record<UsageFilterField, TextFieldConfig>> = {
     agent: {
       value: value.agentId,
@@ -61,6 +63,7 @@ export function UsageFilterBar({ fields, value, messages, loading, onChange, onA
 
   return (
     <form className="ea-table-toolbar" aria-label={messages.filtersAriaLabel} onSubmit={submit}>
+      {leading}
       <label className="ea-select-field">
         <span>{messages.fromDate}</span>
         <input
@@ -97,6 +100,7 @@ export function UsageFilterBar({ fields, value, messages, loading, onChange, onA
       <span className="ea-toolbar-spacer" />
       <button className="ea-button is-primary" type="submit" disabled={loading}>{messages.applyFilters}</button>
       <button className="ea-button" type="button" disabled={loading} onClick={onReset}>{messages.resetFilters}</button>
+      {trailing}
     </form>
   );
 }

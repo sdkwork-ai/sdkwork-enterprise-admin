@@ -112,6 +112,8 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
   const [runs, setRuns] = useState<readonly EnterpriseAutomationRun[] | null>(null);
   const [runsLoading, setRunsLoading] = useState(false);
   const [runsError, setRunsError] = useState<string | null>(null);
+  const [runsNextCursor, setRunsNextCursor] = useState<string | null>(null);
+  const [runsHasMore, setRunsHasMore] = useState(false);
   const runsRevision = useRef(0);
   const agentSelectId = useId();
 
@@ -231,11 +233,32 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
     void service.listRuns(agentId, task.taskId, { pageSize: 20 }).then((page) => {
       if (runsRevision.current !== revisionAtOpen) return;
       setRuns(page.items);
+      setRunsNextCursor(page.nextCursor);
+      setRunsHasMore(page.hasMore);
     }).catch((reason: unknown) => {
       if (runsRevision.current === revisionAtOpen) setRunsError(failureText(reason, messages));
     }).finally(() => {
       if (runsRevision.current === revisionAtOpen) setRunsLoading(false);
     });
+  };
+
+  const loadMoreRuns = async (): Promise<void> => {
+    if (runsTask === null || runsNextCursor === null) return;
+    const revisionAtLoad = runsRevision.current;
+    const taskId = runsTask.taskId;
+    setRunsLoading(true);
+    setRunsError(null);
+    try {
+      const page = await service.listRuns(agentId, taskId, { cursor: runsNextCursor, pageSize: 20 });
+      if (runsRevision.current !== revisionAtLoad) return;
+      setRuns((current) => [...(current ?? []), ...page.items]);
+      setRunsNextCursor(page.nextCursor);
+      setRunsHasMore(page.hasMore);
+    } catch (reason) {
+      if (runsRevision.current === revisionAtLoad) setRunsError(failureText(reason, messages));
+    } finally {
+      if (runsRevision.current === revisionAtLoad) setRunsLoading(false);
+    }
   };
 
   const runRunAction = async (
@@ -266,19 +289,7 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
 
   return (
     <div className="ea-page-stack ea-automations-page">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div><h2>{messages.title}</h2><p>{messages.description}</p></div>
-        <div className="ea-page-actions">
-          <button
-            className="ea-button is-primary"
-            type="button"
-            disabled={agentId === ''}
-            onClick={() => setCreateOpen(true)}
-          >
-            + {messages.createTask}
-          </button>
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
       {actionError ? (
         <div className="ea-message is-error" role="alert">
           <strong>{messages.operationFailed}</strong><p>{actionError}</p>
@@ -310,6 +321,14 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
           <span className="ea-toolbar-spacer" />
           <button className="ea-button" type="button" disabled={tasksLoading || agentId === ''} onClick={refreshTasks}>
             {messages.retry}
+          </button>
+          <button
+            className="ea-button is-primary"
+            type="button"
+            disabled={agentId === ''}
+            onClick={() => setCreateOpen(true)}
+          >
+            + {messages.createTask}
           </button>
         </div>
         <div className="ea-table-scroll">
@@ -429,6 +448,14 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
               </tbody>
             </table>
           </div>
+          {runsHasMore && runsNextCursor !== null ? (
+            <div className="ea-pagination">
+              <span />
+              <button className="ea-button" type="button" disabled={runsLoading} onClick={() => void loadMoreRuns()}>
+                {messages.loadMore}
+              </button>
+            </div>
+          ) : null}
         </section>
       ) : null}
       {createOpen ? (

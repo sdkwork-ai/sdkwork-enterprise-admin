@@ -8,9 +8,9 @@ export type {
   KnowledgeCursorPage,
   KnowledgeCursorQuery,
   KnowledgeServiceErrorCode,
-  KnowledgeSpaceMemberSummary,
+  KnowledgeSpaceListQuery,
+  KnowledgeSpaceScope,
   KnowledgeSpaceSummary,
-  KnowledgeSourceSummary,
 } from './services/knowledgeService.ts';
 export {
   createEnterpriseAdminMemoryService,

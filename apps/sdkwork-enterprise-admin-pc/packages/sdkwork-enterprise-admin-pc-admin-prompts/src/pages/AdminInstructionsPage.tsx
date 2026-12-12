@@ -20,7 +20,8 @@ type InstructionsMessageIssue =
 
 type InstructionsNotice = 'created' | 'published';
 
-const PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 20;
+const PAGE_SIZES = [10, 20, 50, 100] as const;
 const SEARCH_DEBOUNCE_MS = 220;
 
 export function formatMessage(template: string, values: Readonly<Record<string, string | number>>): string {
@@ -75,6 +76,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [result, setResult] = useState<EnterpriseAdminPromptPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<InstructionsMessageIssue | null>(null);
@@ -89,7 +91,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   const noticeMessage = notice === null ? '' : notice === 'created' ? messages.createdSuccess : messages.publishSuccess;
   const definitions = result?.items ?? [];
   const currentPage = result?.page ?? page;
-  const pageSize = result?.pageSize ?? PAGE_SIZE;
+  const currentPageSize = result?.pageSize ?? pageSize;
   const total = result?.total ?? 0;
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
 
@@ -108,7 +110,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
     setError(null);
     const query = {
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
       ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
     };
     void service.listDefinitions(query).then((next) => {
@@ -122,7 +124,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
       if (request === requestRevision.current && !controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [debouncedKeyword, page, revision, service]);
+  }, [debouncedKeyword, page, pageSize, revision, service]);
 
   const publish = async (definition: EnterpriseAdminPromptDefinition, versionId: string): Promise<void> => {
     if (publishingId !== null) return;
@@ -146,16 +148,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
 
   return (
     <div className="ea-page-stack">
-      <section className="ea-page-intro ea-page-intro-row">
-        <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
-          <h2>{messages.title}</h2>
-          <p>{messages.description}</p>
-        </div>
-        <div className="ea-page-actions">
-          <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button>
-        </div>
-      </section>
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       {errorMessage ? (
         <div className="ea-message is-error" role="alert">
@@ -187,6 +180,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
           <span className="ea-toolbar-spacer" />
           <span className="ea-result-count">{formatMessage(messages.records, { total: formatNumber(total) })}</span>
           <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
+          <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button>
         </div>
         <div className="ea-table-scroll">
           <table className="ea-table">
@@ -251,12 +245,13 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
         </div>
         <Pagination
           page={currentPage}
-          pageSize={pageSize}
+          pageSize={currentPageSize}
           total={total}
           loading={loading}
           messages={messages}
           formatNumber={formatNumber}
           onPage={setPage}
+          onPageSize={(size) => { setPageSize(size); setPage(1); }}
         />
       </section>
 
@@ -305,7 +300,7 @@ function TableState({ title, description, loading = false, action }: {
   );
 }
 
-function Pagination({ page, pageSize, total, loading, messages, formatNumber, onPage }: {
+function Pagination({ page, pageSize, total, loading, messages, formatNumber, onPage, onPageSize }: {
   readonly page: number;
   readonly pageSize: number;
   readonly total: number;
@@ -313,7 +308,9 @@ function Pagination({ page, pageSize, total, loading, messages, formatNumber, on
   readonly messages: InstructionsMessages;
   readonly formatNumber: (value: number) => string;
   readonly onPage: (page: number) => void;
+  readonly onPageSize: (size: number) => void;
 }) {
+  const [jump, setJump] = useState('');
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const pages = [...new Set([1, page - 1, page, page + 1, totalPages])]
     .filter((value) => value >= 1 && value <= totalPages)
@@ -322,6 +319,7 @@ function Pagination({ page, pageSize, total, loading, messages, formatNumber, on
     <footer className="ea-pagination">
       <span>{formatMessage(messages.records, { total: formatNumber(total) })}</span>
       <div className="ea-pagination-controls">
+        <label className="ea-page-size-field"><select aria-label={messages.perPage} value={pageSize} disabled={loading} onChange={(event) => onPageSize(Number(event.target.value))}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{formatNumber(size)} {messages.perPage}</option>)}</select></label>
         <span>{formatMessage(messages.pageSummary, { page: formatNumber(page), totalPages: formatNumber(totalPages) })}</span>
         <button className="ea-button" type="button" aria-label={messages.previousPage} disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>‹</button>
         <div className="ea-pagination-pages">
@@ -344,6 +342,7 @@ function Pagination({ page, pageSize, total, loading, messages, formatNumber, on
           })}
         </div>
         <button className="ea-button" type="button" aria-label={messages.nextPage} disabled={loading || page >= totalPages} onClick={() => onPage(page + 1)}>›</button>
+        <form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(jump); if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) onPage(target); setJump(''); }}><input aria-label={messages.jumpToPage} inputMode="numeric" value={jump} disabled={loading} onChange={(event) => setJump(event.target.value)} /><button className="ea-button" type="submit" disabled={loading || jump.length === 0}>{messages.goToPage}</button></form>
       </div>
     </footer>
   );

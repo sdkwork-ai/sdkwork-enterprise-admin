@@ -560,7 +560,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, catalogs
   return (
     <div className="ea-page-stack ea-agents-editor">
       <header className="ea-agents-editor-header">
-        <div className="ea-agents-editor-heading"><button className="ea-icon-button" type="button" aria-label={messages.back} onClick={leave}>←</button><div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.editorTitle}</h2><p>{agent.name} · {statusLabel(agent.status, messages)} · {messages.version} {agent.version}</p></div></div>
+        <div className="ea-agents-editor-heading"><button className="ea-icon-button" type="button" aria-label={messages.back} onClick={leave}>←</button><div><h2 className="ea-agents-visually-hidden">{messages.editorTitle}</h2><p>{agent.name} · {statusLabel(agent.status, messages)} · {messages.version} {agent.version}</p></div></div>
         <div className="ea-page-actions"><span className={`ea-agents-dirty${dirty ? ' is-visible' : ''}`}>{dirty ? messages.unsaved : ''}</span><button className="ea-button" type="button" disabled={disabled} onClick={() => void save()}>{busy === 'save' ? messages.loading : messages.saveDraft}</button><button className="ea-button is-primary" type="button" disabled={disabled} onClick={() => void publish()}>{busy === 'publish' ? messages.loading : messages.publish}</button></div>
       </header>
       {errorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{errorMessage}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
@@ -981,7 +981,7 @@ function LocalAgentEditorPage({ locale, service, agent: initialAgent, uploadPort
   return (
     <div className="ea-page-stack ea-agents-editor">
       <header className="ea-agents-editor-header">
-        <div className="ea-agents-editor-heading"><button className="ea-icon-button" type="button" aria-label={messages.back} onClick={leave}>←</button><div><p className="ea-eyebrow">{messages.eyebrow}</p><h2>{messages.localEditorTitle}</h2><p>{agent.name} · {statusLabel(agent.status, messages)} · {messages.version} {agent.version}</p></div></div>
+        <div className="ea-agents-editor-heading"><button className="ea-icon-button" type="button" aria-label={messages.back} onClick={leave}>←</button><div><h2 className="ea-agents-visually-hidden">{messages.localEditorTitle}</h2><p>{agent.name} · {statusLabel(agent.status, messages)} · {messages.version} {agent.version}</p></div></div>
         <div className="ea-page-actions"><span className={`ea-agents-dirty${dirty ? ' is-visible' : ''}`}>{dirty ? messages.unsaved : ''}</span><button className="ea-button" type="button" disabled={disabled} onClick={() => void save()}>{busy === 'save' ? messages.loading : messages.saveDraft}</button><button className="ea-button is-primary" type="button" disabled={disabled} onClick={() => void publish()}>{busy === 'publish' ? messages.loading : messages.publish}</button></div>
       </header>
       <p className="ea-agents-local-hint">{messages.localEditorHint}</p>

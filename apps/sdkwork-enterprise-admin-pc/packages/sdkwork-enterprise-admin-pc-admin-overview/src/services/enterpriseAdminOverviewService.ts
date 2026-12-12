@@ -20,7 +20,17 @@ export type EnterpriseAdminOverviewSource =
   | 'iam.enterpriseSeats.list'
   | 'iam.enterpriseOrders.list'
   | 'ai.agents.list'
-  | 'iam.auditEvents.list';
+  | 'iam.auditEvents.list'
+  | 'ai.agents.usage.summary.retrieve'
+  | 'log.requestLogs.statusSummary.retrieve'
+  | 'skills.skillPackages.list'
+  | 'plugins.pluginsAdmin.listPlugins'
+  | 'mcp.mcpAdmin.listServers'
+  | 'ai.models.list'
+  | 'order.orders.admin.list'
+  | 'payment.payments.refunds.list'
+  | 'iam.enterpriseGrants.list'
+  | 'iam.publisherEnterpriseOrders.list';
 
 /** Why a metric is absent or incomplete; the page renders localized copy for each code. */
 export type EnterpriseAdminOverviewLimitationCode =
@@ -32,11 +42,129 @@ export type EnterpriseAdminOverviewLimitationCode =
   | 'ordersContextMissing'
   | 'ordersUnavailable'
   | 'ordersPartial'
-  | 'agentsPartial';
+  | 'agentsPartial'
+  | 'usageUnavailable'
+  | 'requestsUnavailable'
+  | 'skillsUnavailable'
+  | 'pluginsUnavailable'
+  | 'connectorsUnavailable'
+  | 'modelsUnavailable'
+  | 'financeUnavailable'
+  | 'financePartial'
+  | 'entitlementsUnavailable'
+  | 'entitlementsPartial'
+  | 'publisherSalesUnavailable'
+  | 'publisherSalesPartial';
 
 export interface EnterpriseAdminOverviewLimitation {
   readonly code: EnterpriseAdminOverviewLimitationCode;
   readonly source: EnterpriseAdminOverviewSource;
+}
+
+/** Bounded list query forwarded to the optional asset and finance console-service ports. */
+export interface EnterpriseAdminOverviewListQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * AI usage summary port. The composition root passes the console usage service
+ * (`@sdkwork/enterprise-admin-pc-admin-usage`), whose `retrieveSummary` already
+ * projects `agents.usage.summary.retrieve` into these exact fields; this package
+ * defines the shape structurally so it does not import that package.
+ */
+export interface EnterpriseAdminOverviewUsagePort {
+  retrieveSummary(query: {
+    readonly from?: string;
+    readonly to?: string;
+  }): Promise<{
+    readonly turns: number;
+    readonly sessionCount: number | null;
+    readonly tokens: {
+      readonly input: number;
+      readonly output: number;
+      readonly cached: number | null;
+      readonly total: number;
+    };
+    readonly cost: number | null;
+  }>;
+}
+
+/**
+ * Request-log aggregate port. The composition root passes the console
+ * observability service, whose `summarizeRequests` projects the server-side
+ * `requestLogs.statusSummary.retrieve` aggregate.
+ */
+export interface EnterpriseAdminOverviewRequestsPort {
+  summarizeRequests(query: { readonly signal?: AbortSignal }): Promise<{
+    readonly total: number;
+    readonly unclassified: number;
+    readonly counts: Readonly<Record<'2xx' | '3xx' | '4xx' | '5xx', number>>;
+    readonly duration: {
+      readonly count: number;
+      readonly avgDurationMs: number | null;
+      readonly maxDurationMs: number | null;
+      readonly p95DurationMs: number | null;
+    } | null;
+  }>;
+}
+
+/** Skill catalog port (console skills service over `skillPackages.list`). */
+export interface EnterpriseAdminOverviewSkillsPort {
+  listPackages(query: EnterpriseAdminOverviewListQuery): Promise<{
+    readonly items: readonly { readonly status: string }[];
+    readonly total: number;
+  }>;
+}
+
+/** Plugin catalog port (console plugins service over `pluginsAdmin.listPlugins`). */
+export interface EnterpriseAdminOverviewPluginsPort {
+  listPlugins(query: EnterpriseAdminOverviewListQuery): Promise<{
+    readonly items: readonly { readonly status: string }[];
+    readonly total: number;
+  }>;
+}
+
+/** Connector (MCP server) catalog port (console connectors service over `mcpAdmin.listServers`). */
+export interface EnterpriseAdminOverviewConnectorsPort {
+  listServers(query: EnterpriseAdminOverviewListQuery): Promise<{
+    readonly items: readonly { readonly lifecycleStatus: string }[];
+    readonly total: number;
+  }>;
+}
+
+/** Model catalog port (console models service over `ai.models.list`). */
+export interface EnterpriseAdminOverviewModelsPort {
+  listModels(query: EnterpriseAdminOverviewListQuery): Promise<{
+    readonly items: readonly { readonly status: string }[];
+    readonly total: number;
+  }>;
+}
+
+/**
+ * Commerce finance port (console commerce service over `orders.admin.list` and
+ * `payments.refunds.list`). Amounts are integer minor-unit strings per currency,
+ * exactly as the owning Order/Payment contracts publish them.
+ */
+export interface EnterpriseAdminOverviewCommercePort {
+  listOrders(query: EnterpriseAdminOverviewListQuery): Promise<{
+    readonly items: readonly {
+      readonly status: string;
+      readonly totalAmount: string;
+      readonly paidAmount?: string;
+      readonly currencyCode: string;
+    }[];
+    readonly total: number;
+  }>;
+  listRefunds(query: EnterpriseAdminOverviewListQuery): Promise<{
+    readonly items: readonly {
+      readonly status: string;
+      readonly amount: string;
+      readonly currencyCode: string;
+    }[];
+    readonly total: number;
+  }>;
 }
 
 /** Structural slices of the generated IAM and Agents backend clients wired by the composition root. */
@@ -50,12 +178,40 @@ export interface EnterpriseAdminOverviewApis {
   readonly members?:
     | Pick<IamBackendClient['iam']['organizationMemberships']['roster'], 'list'>
     | Pick<IamBackendClient['iam']['organizationMemberships'], 'list'>;
-  /** Enterprise seat source; queried only when tenant and enterprise order context are provided. */
+  /** Enterprise seat source; queried only when tenant and enterprise order context are resolved. */
   readonly seats: Pick<IamBackendClient['iam']['enterpriseSeats'], 'list'>;
   /** Enterprise order source; queried only when tenant and application context are provided. */
   readonly orders?: Pick<IamBackendClient['iam']['enterpriseOrders'], 'list'>;
+  /**
+   * Enterprise entitlement grants for the signed-in tenant
+   * (`iam.enterpriseGrants.list`); only the server-resolved tenant is sent, never a
+   * client-chosen tenant. Powers the subscription/seat-entitlement panel and, via its
+   * first active order, the seat totals when no explicit order context is injected.
+   */
+  readonly grants?: Pick<IamBackendClient['iam']['enterpriseGrants'], 'list'>;
+  /**
+   * Publisher enterprise orders for the signed-in tenant
+   * (`iam.publisherEnterpriseOrders.list`): the income-side portfolio of orders this
+   * tenant published. The contract publishes seat counts but no money amount, so the
+   * overview reports order/seat counts and never invents revenue currency.
+   */
+  readonly publisherOrders?: Pick<IamBackendClient['iam']['publisherEnterpriseOrders'], 'list'>;
   readonly agents: Pick<AgentsBackendClient['ai']['agents'], 'list'>;
   readonly auditEvents: Pick<IamBackendClient['iam']['auditEvents'], 'list'>;
+  /** Optional AI usage summary (console usage service); absent yields a limitation, never a zero. */
+  readonly usage?: EnterpriseAdminOverviewUsagePort;
+  /** Optional request-log aggregate (console observability service). */
+  readonly requests?: EnterpriseAdminOverviewRequestsPort;
+  /** Optional skill catalog counter (console skills service). */
+  readonly skills?: EnterpriseAdminOverviewSkillsPort;
+  /** Optional plugin catalog counter (console plugins service). */
+  readonly plugins?: EnterpriseAdminOverviewPluginsPort;
+  /** Optional connector catalog counter (console connectors service). */
+  readonly connectors?: EnterpriseAdminOverviewConnectorsPort;
+  /** Optional model catalog counter (console models service). */
+  readonly models?: EnterpriseAdminOverviewModelsPort;
+  /** Optional commerce finance aggregation (console commerce service). */
+  readonly commerce?: EnterpriseAdminOverviewCommercePort;
 }
 
 export type EnterpriseAdminOverviewAgentStatus = AgentStatus;
@@ -95,6 +251,89 @@ export interface EnterpriseAdminOverviewAgentSummary {
   readonly complete: boolean;
 }
 
+/** Cumulative AI usage from `agents.usage.summary.retrieve` (backend default window). */
+export interface EnterpriseAdminOverviewAiUsage {
+  readonly turns: number;
+  readonly sessionCount: number | null;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  /** `null` when the backend summary does not report cached tokens; never shown as zero. */
+  readonly cachedTokens: number | null;
+  readonly totalTokens: number;
+  /** Backend-reported consumption cost; `null` when the summary reports none (no currency is published). */
+  readonly cost: number | null;
+  readonly source: EnterpriseAdminOverviewSource;
+}
+
+/** Server-side request-log aggregate from `requestLogs.statusSummary.retrieve`. */
+export interface EnterpriseAdminOverviewRequestSummary {
+  readonly total: number;
+  readonly unclassified: number;
+  readonly counts: Readonly<Record<'2xx' | '3xx' | '4xx' | '5xx', number>>;
+  readonly duration: {
+    readonly count: number;
+    readonly avgDurationMs: number | null;
+    readonly maxDurationMs: number | null;
+    readonly p95DurationMs: number | null;
+  } | null;
+  readonly source: EnterpriseAdminOverviewSource;
+}
+
+/**
+ * One catalog asset counter. `total` is the server-reported collection total;
+ * `active` counts active rows inside the bounded loaded window, so `complete`
+ * states whether the active count covers the whole collection.
+ */
+export interface EnterpriseAdminOverviewAssetSummary {
+  readonly total: number;
+  readonly active: number;
+  readonly complete: boolean;
+  readonly source: EnterpriseAdminOverviewSource;
+}
+
+/** Per-currency commerce sums in integer minor units, exactly as published by Order/Payment. */
+export interface EnterpriseAdminOverviewCurrencyFinance {
+  readonly currency: string;
+  /** Sum of `totalAmount` over loaded orders. */
+  readonly orderAmountMinor: string;
+  /** Sum of `paidAmount` over loaded paid/refunded orders (the tenant's expenditure side). */
+  readonly paidMinor: string;
+  /** Sum of succeeded refund amounts over loaded refunds. */
+  readonly refundSucceededMinor: string;
+  /** `paidMinor - refundSucceededMinor`; may be negative only if refunds exceed loaded payments. */
+  readonly netPaidMinor: string;
+  readonly paidOrderCount: number;
+}
+
+/**
+ * Commerce finance aggregation over a bounded loaded window. `complete` is true
+ * only when every server-reported order and refund was loaded; otherwise the sums
+ * are partial and the page must say so.
+ */
+export interface EnterpriseAdminOverviewFinance {
+  readonly ordersTotal: number;
+  readonly refundsTotal: number;
+  readonly loadedOrders: number;
+  readonly loadedRefunds: number;
+  readonly complete: boolean;
+  readonly currencies: readonly EnterpriseAdminOverviewCurrencyFinance[];
+  readonly source: EnterpriseAdminOverviewSource;
+}
+
+/**
+ * Enterprise order portfolio (entitlement grants or publisher sales). Seat sums
+ * cover loaded active orders only; `complete` states whether all rows were loaded.
+ * The IAM contract publishes no money amount for these orders.
+ */
+export interface EnterpriseAdminOverviewOrderPortfolio {
+  readonly total: number;
+  readonly active: number;
+  readonly seatsPurchased: number;
+  readonly seatsInUse: number;
+  readonly complete: boolean;
+  readonly source: EnterpriseAdminOverviewSource;
+}
+
 /** One administrator audit row using only fields the IAM audit list actually returns. */
 export interface EnterpriseAdminOverviewAuditEvent {
   readonly id: string | null;
@@ -114,6 +353,24 @@ export interface EnterpriseAdminOverview {
   readonly agents: EnterpriseAdminOverviewAgentSummary;
   readonly auditActivity: EnterpriseAdminOverviewCountMetric;
   readonly recentAuditEvents: readonly EnterpriseAdminOverviewAuditEvent[];
+  /** Cumulative AI token/turn/cost usage; `null` when the usage port is absent or fails. */
+  readonly aiUsage: EnterpriseAdminOverviewAiUsage | null;
+  /** Server-side request counts and latency; `null` when the requests port is absent or fails. */
+  readonly requests: EnterpriseAdminOverviewRequestSummary | null;
+  /** Skill package counter; `null` when unavailable. */
+  readonly skills: EnterpriseAdminOverviewAssetSummary | null;
+  /** Plugin counter; `null` when unavailable. */
+  readonly plugins: EnterpriseAdminOverviewAssetSummary | null;
+  /** Connector (MCP server) counter; `null` when unavailable. */
+  readonly connectors: EnterpriseAdminOverviewAssetSummary | null;
+  /** Model catalog counter; `null` when unavailable. */
+  readonly models: EnterpriseAdminOverviewAssetSummary | null;
+  /** Commerce order/refund finance sums per currency; `null` when unavailable. */
+  readonly finance: EnterpriseAdminOverviewFinance | null;
+  /** This tenant's enterprise entitlement grants; `null` when unavailable. */
+  readonly entitlements: EnterpriseAdminOverviewOrderPortfolio | null;
+  /** Orders this tenant published (income-side count/seats, no money amount published); `null` when unavailable. */
+  readonly publisherSales: EnterpriseAdminOverviewOrderPortfolio | null;
   readonly limitations: readonly EnterpriseAdminOverviewLimitation[];
 }
 
@@ -179,6 +436,11 @@ const MEMBER_PAGE_SIZE = 1;
 const AGENT_PAGE_SIZE = 100;
 const MAX_AGENT_PAGES = 20;
 const ORDER_PAGE_SIZE = 20;
+/** Bounded first window for asset, portfolio and finance aggregates; `complete` flags truncation. */
+const AGGREGATE_PAGE_SIZE = 100;
+/** Request status classes published by `requestLogs.statusSummary.retrieve`. */
+export const ENTERPRISE_ADMIN_OVERVIEW_REQUEST_STATUS_CLASSES = ['2xx', '3xx', '4xx', '5xx'] as const;
+export type EnterpriseAdminOverviewRequestStatusClass = (typeof ENTERPRISE_ADMIN_OVERVIEW_REQUEST_STATUS_CLASSES)[number];
 
 interface OverviewAgentRows {
   readonly rows: readonly AgentRecord[];
@@ -437,6 +699,160 @@ export function createEnterpriseAdminOverviewService(
     return events;
   };
 
+  const listQuery = (signal: AbortSignal | undefined): EnterpriseAdminOverviewListQuery => ({
+    page: 1,
+    pageSize: AGGREGATE_PAGE_SIZE,
+    ...(signal === undefined ? {} : { signal }),
+  });
+
+  const loadAiUsage = async (): Promise<EnterpriseAdminOverviewAiUsage> => {
+    const usage = apis.usage;
+    if (usage === undefined) throw new EnterpriseAdminOverviewValidationError('The AI usage port is not wired.');
+    const summary = await usage.retrieveSummary({});
+    if (!Number.isSafeInteger(summary.turns) || summary.turns < 0
+      || !Number.isSafeInteger(summary.tokens.total) || summary.tokens.total < 0) {
+      throw new EnterpriseAdminOverviewValidationError('The AI usage summary is malformed.');
+    }
+    return {
+      turns: summary.turns,
+      sessionCount: summary.sessionCount,
+      inputTokens: summary.tokens.input,
+      outputTokens: summary.tokens.output,
+      cachedTokens: summary.tokens.cached,
+      totalTokens: summary.tokens.total,
+      cost: summary.cost,
+      source: 'ai.agents.usage.summary.retrieve',
+    };
+  };
+
+  const loadRequests = async (signal: AbortSignal | undefined): Promise<EnterpriseAdminOverviewRequestSummary> => {
+    const requests = apis.requests;
+    if (requests === undefined) throw new EnterpriseAdminOverviewValidationError('The request-log port is not wired.');
+    const summary = await requests.summarizeRequests(signal === undefined ? {} : { signal });
+    return {
+      total: summary.total,
+      unclassified: summary.unclassified,
+      counts: summary.counts,
+      duration: summary.duration,
+      source: 'log.requestLogs.statusSummary.retrieve',
+    };
+  };
+
+  const loadAsset = async <T>(
+    load: (query: EnterpriseAdminOverviewListQuery) => Promise<{ readonly items: readonly T[]; readonly total: number }>,
+    isActive: (item: T) => boolean,
+    source: EnterpriseAdminOverviewSource,
+    signal: AbortSignal | undefined,
+  ): Promise<EnterpriseAdminOverviewAssetSummary> => {
+    const page = await load(listQuery(signal));
+    if (!Number.isSafeInteger(page.total) || page.total < 0) {
+      throw new EnterpriseAdminOverviewValidationError('The catalog page total is malformed.');
+    }
+    return {
+      total: page.total,
+      active: page.items.filter(isActive).length,
+      complete: page.items.length >= page.total,
+      source,
+    };
+  };
+
+  const minorAmount = (value: string | undefined): bigint => {
+    if (value === undefined) return 0n;
+    if (!/^[0-9]+$/u.test(value)) {
+      throw new EnterpriseAdminOverviewValidationError('The commerce amount is not an integer minor-unit string.');
+    }
+    return BigInt(value);
+  };
+
+  const loadFinance = async (signal: AbortSignal | undefined): Promise<EnterpriseAdminOverviewFinance> => {
+    const commerce = apis.commerce;
+    if (commerce === undefined) throw new EnterpriseAdminOverviewValidationError('The commerce port is not wired.');
+    const [ordersPage, refundsPage] = await Promise.all([
+      commerce.listOrders(listQuery(signal)),
+      commerce.listRefunds(listQuery(signal)),
+    ]);
+    const byCurrency = new Map<string, {
+      orderAmount: bigint;
+      paid: bigint;
+      refundSucceeded: bigint;
+      paidOrderCount: number;
+    }>();
+    const bucketFor = (currency: string) => {
+      const existing = byCurrency.get(currency);
+      if (existing !== undefined) return existing;
+      const created = { orderAmount: 0n, paid: 0n, refundSucceeded: 0n, paidOrderCount: 0 };
+      byCurrency.set(currency, created);
+      return created;
+    };
+    for (const order of ordersPage.items) {
+      const bucket = bucketFor(order.currencyCode);
+      bucket.orderAmount += minorAmount(order.totalAmount);
+      if (order.status === 'paid' || order.status === 'refunded') {
+        bucket.paid += minorAmount(order.paidAmount);
+        bucket.paidOrderCount += 1;
+      }
+    }
+    for (const refund of refundsPage.items) {
+      const bucket = bucketFor(refund.currencyCode);
+      if (refund.status === 'succeeded') bucket.refundSucceeded += minorAmount(refund.amount);
+    }
+    const currencies = [...byCurrency.entries()]
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+      .map(([currency, bucket]): EnterpriseAdminOverviewCurrencyFinance => ({
+        currency,
+        orderAmountMinor: bucket.orderAmount.toString(),
+        paidMinor: bucket.paid.toString(),
+        refundSucceededMinor: bucket.refundSucceeded.toString(),
+        netPaidMinor: (bucket.paid - bucket.refundSucceeded).toString(),
+        paidOrderCount: bucket.paidOrderCount,
+      }));
+    return {
+      ordersTotal: ordersPage.total,
+      refundsTotal: refundsPage.total,
+      loadedOrders: ordersPage.items.length,
+      loadedRefunds: refundsPage.items.length,
+      complete: ordersPage.items.length >= ordersPage.total && refundsPage.items.length >= refundsPage.total,
+      currencies,
+      source: 'order.orders.admin.list',
+    };
+  };
+
+  interface PortfolioLoad {
+    readonly portfolio: EnterpriseAdminOverviewOrderPortfolio;
+    readonly firstActiveOrderId: string | null;
+  }
+
+  const loadPortfolio = async (
+    list: (
+      tenantId: string,
+      params: { readonly page: number; readonly pageSize: number },
+      requestOptions?: { readonly signal?: AbortSignal },
+    ) => Promise<{ readonly items: readonly IamEnterpriseOrder[]; readonly pageInfo: PageInfo }>,
+    source: EnterpriseAdminOverviewSource,
+    tenantId: string,
+    signal: AbortSignal | undefined,
+  ): Promise<PortfolioLoad> => {
+    const page = await list(
+      tenantId,
+      { page: 1, pageSize: AGGREGATE_PAGE_SIZE },
+      signal === undefined ? undefined : { signal },
+    );
+    const loaded = page.items;
+    const total = readTotalItems(page.pageInfo) ?? loaded.length;
+    const activeRows = loaded.filter((order) => order.orderStatus === 'active');
+    return {
+      portfolio: {
+        total,
+        active: activeRows.length,
+        seatsPurchased: activeRows.reduce((sum, order) => sum + (order.seatCount ?? 0), 0),
+        seatsInUse: activeRows.reduce((sum, order) => sum + (order.activeSeatCount ?? 0), 0),
+        complete: loaded.length >= total,
+        source,
+      },
+      firstActiveOrderId: activeRows[0]?.id ?? null,
+    };
+  };
+
   return {
     async loadOverview(signal?: AbortSignal): Promise<EnterpriseAdminOverview> {
       const tenantId = resolveTenantId();
@@ -445,15 +861,49 @@ export function createEnterpriseAdminOverviewService(
       const membersMetric = apis.members === undefined
         ? Promise.resolve<OptionalMetric<number | null>>({ kind: 'absent' })
         : settleOptional(() => loadMembers(signal));
-      const seatMetric = tenantId === null || orderId === null
-        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewSeatSummary | null>>({ kind: 'absent' })
-        : settleOptional(() => loadSeats(tenantId, orderId, signal));
       const ordersApi = apis.orders;
       const orderMetric = ordersApi === undefined || tenantId === null || applicationId === null
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewOrderSummary>>({ kind: 'absent' })
         : settleOptional(() => loadOrders(ordersApi, tenantId, applicationId, signal));
+      const grantsApi = apis.grants;
+      const entitlementsMetric = grantsApi === undefined || tenantId === null
+        ? Promise.resolve<OptionalMetric<PortfolioLoad>>({ kind: 'absent' })
+        : settleOptional(() => loadPortfolio(grantsApi.list.bind(grantsApi), 'iam.enterpriseGrants.list', tenantId, signal));
+      const publisherApi = apis.publisherOrders;
+      const publisherMetric = publisherApi === undefined || tenantId === null
+        ? Promise.resolve<OptionalMetric<PortfolioLoad>>({ kind: 'absent' })
+        : settleOptional(() => loadPortfolio(publisherApi.list.bind(publisherApi), 'iam.publisherEnterpriseOrders.list', tenantId, signal));
+      const usageMetric = apis.usage === undefined
+        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAiUsage>>({ kind: 'absent' })
+        : settleOptional(() => loadAiUsage());
+      const requestsMetric = apis.requests === undefined
+        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewRequestSummary>>({ kind: 'absent' })
+        : settleOptional(() => loadRequests(signal));
+      const skillsPort = apis.skills;
+      const skillsMetric = skillsPort === undefined
+        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
+        : settleOptional(() => loadAsset((query) => skillsPort.listPackages(query), (item) => item.status === 'active', 'skills.skillPackages.list', signal));
+      const pluginsPort = apis.plugins;
+      const pluginsMetric = pluginsPort === undefined
+        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
+        : settleOptional(() => loadAsset((query) => pluginsPort.listPlugins(query), (item) => item.status === 'active', 'plugins.pluginsAdmin.listPlugins', signal));
+      const connectorsPort = apis.connectors;
+      const connectorsMetric = connectorsPort === undefined
+        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
+        : settleOptional(() => loadAsset((query) => connectorsPort.listServers(query), (item) => item.lifecycleStatus === 'active', 'mcp.mcpAdmin.listServers', signal));
+      const modelsPort = apis.models;
+      const modelsMetric = modelsPort === undefined
+        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
+        : settleOptional(() => loadAsset((query) => modelsPort.listModels(query), (item) => item.status === 'active', 'ai.models.list', signal));
+      const financeMetric = apis.commerce === undefined
+        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewFinance>>({ kind: 'absent' })
+        : settleOptional(() => loadFinance(signal));
 
-      const [organizationRaw, agentRows, auditEvents, membersResult, seatsResult, ordersResult] = await Promise.all([
+      const [
+        organizationRaw, agentRows, auditEvents, membersResult, ordersResult,
+        entitlementsResult, publisherResult, usageResult, requestsResult,
+        skillsResult, pluginsResult, connectorsResult, modelsResult, financeResult,
+      ] = await Promise.all([
         requestOverview(() => apis.organization.retrieve(
           organizationId,
           signal === undefined ? undefined : { signal },
@@ -461,9 +911,30 @@ export function createEnterpriseAdminOverviewService(
         requestOverview(() => loadAgents(signal)),
         requestOverview(() => loadAuditEvents(signal)),
         membersMetric,
-        seatMetric,
         orderMetric,
+        entitlementsMetric,
+        publisherMetric,
+        usageMetric,
+        requestsMetric,
+        skillsMetric,
+        pluginsMetric,
+        connectorsMetric,
+        modelsMetric,
+        financeMetric,
       ]);
+
+      // Seat totals need an enterprise order. Prefer the explicitly injected order;
+      // otherwise derive the first active entitlement/publisher order the server just
+      // reported, so production compositions without a manual order id still resolve.
+      const derivedOrderId = entitlementsResult.kind === 'ok'
+        ? entitlementsResult.value.firstActiveOrderId
+        : publisherResult.kind === 'ok'
+          ? publisherResult.value.firstActiveOrderId
+          : null;
+      const resolvedOrderId = orderId ?? derivedOrderId;
+      const seatsResult: OptionalMetric<EnterpriseAdminOverviewSeatSummary | null> = tenantId === null || resolvedOrderId === null
+        ? { kind: 'absent' }
+        : await settleOptional(() => loadSeats(tenantId, resolvedOrderId, signal));
 
       const organization = parseOrganization(organizationRaw, organizationId);
 
@@ -483,7 +954,7 @@ export function createEnterpriseAdminOverviewService(
       let seats: EnterpriseAdminOverviewSeatSummary | null = null;
       if (seatsResult.kind === 'absent') {
         limitations.push({
-          code: tenantId === null || orderId === null ? 'seatsContextMissing' : 'seatsUnavailable',
+          code: tenantId === null || resolvedOrderId === null ? 'seatsContextMissing' : 'seatsUnavailable',
           source: 'iam.enterpriseSeats.list',
         });
       } else if (seatsResult.kind === 'failed') {
@@ -496,10 +967,14 @@ export function createEnterpriseAdminOverviewService(
 
       let orders: EnterpriseAdminOverviewOrderSummary | null = null;
       if (ordersResult.kind === 'absent') {
-        limitations.push({
-          code: ordersApi === undefined ? 'ordersUnavailable' : 'ordersContextMissing',
-          source: 'iam.enterpriseOrders.list',
-        });
+        // The entitlement portfolio supersedes the legacy application-scoped order
+        // summary when wired; only report the legacy gap when no portfolio exists.
+        if (entitlementsResult.kind !== 'ok') {
+          limitations.push({
+            code: ordersApi === undefined ? 'ordersUnavailable' : 'ordersContextMissing',
+            source: 'iam.enterpriseOrders.list',
+          });
+        }
       } else if (ordersResult.kind === 'failed') {
         limitations.push({ code: 'ordersUnavailable', source: 'iam.enterpriseOrders.list' });
       } else {
@@ -521,6 +996,45 @@ export function createEnterpriseAdminOverviewService(
         complete: agentRows.complete,
       };
 
+      const aiUsage = usageResult.kind === 'ok' ? usageResult.value : null;
+      if (aiUsage === null) limitations.push({ code: 'usageUnavailable', source: 'ai.agents.usage.summary.retrieve' });
+
+      const requests = requestsResult.kind === 'ok' ? requestsResult.value : null;
+      if (requests === null) limitations.push({ code: 'requestsUnavailable', source: 'log.requestLogs.statusSummary.retrieve' });
+
+      const skills = skillsResult.kind === 'ok' ? skillsResult.value : null;
+      if (skills === null) limitations.push({ code: 'skillsUnavailable', source: 'skills.skillPackages.list' });
+
+      const plugins = pluginsResult.kind === 'ok' ? pluginsResult.value : null;
+      if (plugins === null) limitations.push({ code: 'pluginsUnavailable', source: 'plugins.pluginsAdmin.listPlugins' });
+
+      const connectors = connectorsResult.kind === 'ok' ? connectorsResult.value : null;
+      if (connectors === null) limitations.push({ code: 'connectorsUnavailable', source: 'mcp.mcpAdmin.listServers' });
+
+      const models = modelsResult.kind === 'ok' ? modelsResult.value : null;
+      if (models === null) limitations.push({ code: 'modelsUnavailable', source: 'ai.models.list' });
+
+      const finance = financeResult.kind === 'ok' ? financeResult.value : null;
+      if (finance === null) {
+        limitations.push({ code: 'financeUnavailable', source: 'order.orders.admin.list' });
+      } else if (!finance.complete) {
+        limitations.push({ code: 'financePartial', source: 'order.orders.admin.list' });
+      }
+
+      const entitlements = entitlementsResult.kind === 'ok' ? entitlementsResult.value.portfolio : null;
+      if (entitlements === null) {
+        limitations.push({ code: 'entitlementsUnavailable', source: 'iam.enterpriseGrants.list' });
+      } else if (!entitlements.complete) {
+        limitations.push({ code: 'entitlementsPartial', source: 'iam.enterpriseGrants.list' });
+      }
+
+      const publisherSales = publisherResult.kind === 'ok' ? publisherResult.value.portfolio : null;
+      if (publisherSales === null) {
+        limitations.push({ code: 'publisherSalesUnavailable', source: 'iam.publisherEnterpriseOrders.list' });
+      } else if (!publisherSales.complete) {
+        limitations.push({ code: 'publisherSalesPartial', source: 'iam.publisherEnterpriseOrders.list' });
+      }
+
       return {
         organization,
         members,
@@ -533,6 +1047,15 @@ export function createEnterpriseAdminOverviewService(
           complete: true,
         },
         recentAuditEvents: auditEvents,
+        aiUsage,
+        requests,
+        skills,
+        plugins,
+        connectors,
+        models,
+        finance,
+        entitlements,
+        publisherSales,
         limitations,
       };
     },

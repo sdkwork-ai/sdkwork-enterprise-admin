@@ -13,6 +13,7 @@ export interface ConnectorTableProps {
   readonly messages: ConnectorsMessages;
   readonly onRetry: () => void;
   readonly onPage: (page: number) => void;
+  readonly onPageSize?: (size: number) => void;
   readonly onEdit: (connector: McpConnector) => void;
   readonly onDelete: (connector: McpConnector) => void;
 }
@@ -26,6 +27,7 @@ export function ConnectorTable({
   messages,
   onRetry,
   onPage,
+  onPageSize,
   onEdit,
   onDelete,
 }: ConnectorTableProps) {
@@ -93,6 +95,7 @@ export function ConnectorTable({
           messages={messages}
           loading={loading}
           onPage={onPage}
+          {...(onPageSize !== undefined ? { onPageSize } : {})}
         />
       ) : null}
     </>

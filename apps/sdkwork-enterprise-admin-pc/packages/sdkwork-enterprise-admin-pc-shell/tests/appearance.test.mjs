@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   CONSOLE_APPEARANCE_STORAGE_KEY,
+  CONSOLE_THEME_PRESETS,
   DEFAULT_CONSOLE_APPEARANCE,
   LEGACY_CONSOLE_THEME_STORAGE_KEY,
   deriveConsoleThemeColors,
@@ -21,6 +22,21 @@ function createStorage(initial = {}) {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
   };
+}
+
+function linearize(channel) {
+  const normalized = channel / 255;
+  return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+}
+
+function contrastRatio(first, second) {
+  const luminance = (hex) => {
+    const value = Number.parseInt(hex.slice(1), 16);
+    return linearize((value >> 16) & 255) * 0.2126 + linearize((value >> 8) & 255) * 0.7152 + linearize(value & 255) * 0.0722;
+  };
+  const firstLuminance = luminance(first);
+  const secondLuminance = luminance(second);
+  return (Math.max(firstLuminance, secondLuminance) + 0.05) / (Math.min(firstLuminance, secondLuminance) + 0.05);
 }
 
 test('default appearance uses a technology blue theme', () => {
@@ -85,9 +101,26 @@ test('theme colors and backgrounds adapt to the resolved mode', () => {
   assert.notEqual(light['--ea-accent-soft'], dark['--ea-accent-soft']);
   assert.match(light['--ea-accent'], /^#[0-9a-f]{6}$/u);
 
+  // Filled controls (primary buttons) use white text on the solid accent in
+  // both modes; the solid accent is darkened until white reaches AA contrast.
+  assert.equal(light['--ea-accent-contrast'], '#ffffff');
+  assert.equal(dark['--ea-accent-contrast'], '#ffffff');
+  assert.equal(light['--ea-accent-solid'], '#146be6');
+  assert.equal(dark['--ea-accent-solid'], '#146be6');
+  assert.match(dark['--ea-accent-solid-hover'], /^#[0-9a-f]{6}$/u);
+  assert.match(light['--ea-accent-solid-hover'], /^#[0-9a-f]{6}$/u);
+  for (const preset of CONSOLE_THEME_PRESETS) {
+    for (const mode of ['light', 'dark']) {
+      const colors = deriveConsoleThemeColors(preset.color, mode);
+      assert.ok(contrastRatio('#ffffff', colors['--ea-accent-solid']) >= 4.5, `${preset.id} ${mode} solid accent must keep white text at AA contrast`);
+    }
+  }
+
   const gradient = resolveConsoleBackground({ ...DEFAULT_CONSOLE_APPEARANCE, backgroundType: 'gradient' }, 'light');
   assert.match(gradient['--ea-page-background-image'], /^linear-gradient\(135deg, #e8f1ff, #f7fbff\)$/u);
   const image = resolveConsoleBackground({ ...DEFAULT_CONSOLE_APPEARANCE, backgroundType: 'image', imageUrl: 'https://example.com/bg.jpg' }, 'dark');
   assert.match(image['--ea-page-background-image'], /url\("https:\/\/example\.com\/bg\.jpg"\)$/u);
-  assert.equal(image['--ea-bg'], '#0b1220');
+  assert.equal(image['--ea-bg'], '#000000');
+  assert.equal(DEFAULT_CONSOLE_APPEARANCE.darkBackgroundColor, '#000000');
+  assert.equal(parseConsoleAppearance({ darkBackgroundColor: '#0b1220' }).darkBackgroundColor, '#000000');
 });

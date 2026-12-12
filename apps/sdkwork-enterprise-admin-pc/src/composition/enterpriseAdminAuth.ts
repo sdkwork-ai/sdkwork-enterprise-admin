@@ -7,6 +7,7 @@ import type { SdkworkBackendClient as SettingsBackendClient } from '@sdkwork/set
 import type { SdkworkBackendClient as AgentsBackendClient } from '@sdkwork/agents-backend-sdk';
 import type { SdkworkBackendClient as ModelsBackendClient } from '@sdkwork/models-backend-sdk';
 import type { SdkworkSkillsBackendClient as SkillsBackendClient } from '@sdkwork/skills-backend-sdk';
+import type { SdkworkPluginsBackendClient as PluginsBackendClient } from '@sdkwork/plugins-backend-sdk';
 import type { SdkworkMcpBackendClient as McpBackendClient } from '@sdkwork/mcp-backend-sdk';
 import type { SdkworkPromptsBackendClient as PromptsBackendClient } from '@sdkwork/prompts-backend-sdk';
 import type { SdkworkAppstoreBackendClient as AppstoreBackendClient } from '@sdkwork/appstore-backend-sdk';
@@ -50,6 +51,7 @@ export interface EnterpriseAdminAuthClients {
   readonly agentsBackendClient: AgentsBackendClient | null;
   readonly modelsBackendClient: ModelsBackendClient | null;
   readonly skillsBackendClient: SkillsBackendClient | null;
+  readonly pluginsBackendClient: PluginsBackendClient | null;
   readonly mcpBackendClient: McpBackendClient | null;
   readonly promptsBackendClient: PromptsBackendClient | null;
   readonly appstoreBackendClient: AppstoreBackendClient | null;
@@ -119,6 +121,13 @@ export function createEnterpriseAdminAuthComposition(): EnterpriseAdminAuthCompo
           available: backendApiBaseUrl !== null,
           configuredDetail: messages.skillsBackendConfigured,
           unconfiguredDetail: messages.skillsBackendUnconfigured,
+        }),
+        createRuntimeComponentStatus({
+          id: 'plugins-backend',
+          label: 'Plugins Backend',
+          available: backendApiBaseUrl !== null,
+          configuredDetail: messages.pluginsBackendConfigured,
+          unconfiguredDetail: messages.pluginsBackendUnconfigured,
         }),
         createRuntimeComponentStatus({
           id: 'mcp-backend',

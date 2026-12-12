@@ -41,6 +41,9 @@ export interface OpenPlatformMessages {
   readonly total: string;
   readonly previousPage: string;
   readonly nextPage: string;
+  readonly perPage: string;
+  readonly jumpToPage: string;
+  readonly goToPage: string;
   readonly clientsTableLabel: string;
   readonly createKey: string;
   readonly createKeyTitle: string;
@@ -143,6 +146,9 @@ export const openPlatformZhCn: OpenPlatformMessages = {
   total: '共 {total} 条',
   previousPage: '上一页',
   nextPage: '下一页',
+  perPage: '/ 页',
+  jumpToPage: '跳转到指定页',
+  goToPage: '跳转',
   clientsTableLabel: 'OAuth 客户端列表',
   createKey: '创建密钥',
   createKeyTitle: '创建 API 密钥',

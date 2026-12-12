@@ -73,6 +73,8 @@ export function EnterpriseAdminShell({
     setExpandedGroups((current) => new Set(current).add(navigation.group.id));
     setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
+    const mainContent = document.getElementById('main-content');
+    if (mainContent !== null) mainContent.scrollTop = 0;
   }, [navigation.group.id]);
 
   useEffect(() => {

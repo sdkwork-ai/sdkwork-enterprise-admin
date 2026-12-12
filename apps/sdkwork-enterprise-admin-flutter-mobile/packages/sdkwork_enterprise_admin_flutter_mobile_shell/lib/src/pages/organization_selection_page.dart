@@ -159,6 +159,7 @@ class _OrganizationSelectionPageState extends State<OrganizationSelectionPage> {
   String _failureMessage(ShellMessages messages, SessionFailure failure) =>
       switch (failure) {
         OfflineFailure() => messages.auth_errorOffline,
+        OrganizationRequiredFailure() => messages.auth_errorOrganizationRequired,
         ForbiddenFailure() => messages.auth_errorForbidden,
         UnauthenticatedFailure() => messages.auth_organizationSelectionExpired,
         InvalidResponseFailure() => messages.auth_organizationSelectionInvalid,

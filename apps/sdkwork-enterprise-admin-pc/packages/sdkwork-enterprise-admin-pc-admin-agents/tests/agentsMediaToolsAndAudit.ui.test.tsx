@@ -128,6 +128,8 @@ function createService(handlers: ServiceHandlers = {}) {
     restore,
     setStatus,
     bulkSetStatus,
+    retrieveVisibilityPolicy: vi.fn(async () => ({ roleRestrictionEnabled: false, version: '1', updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'admin-1' })),
+    updateVisibilityPolicy: vi.fn(async () => ({ roleRestrictionEnabled: true, version: '2', updatedAt: '2026-12-02T09:00:00.000Z', updatedBy: 'admin-1' })),
     listCategories,
     listMediaTools,
     updateMediaTool,

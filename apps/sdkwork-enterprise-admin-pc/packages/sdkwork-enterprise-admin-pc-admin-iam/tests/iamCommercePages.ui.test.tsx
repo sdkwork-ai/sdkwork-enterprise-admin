@@ -163,10 +163,10 @@ describe('enterprise order workspace', () => {
     const service = createService();
     render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
     expect(await screen.findByText(activeOrder.orderNo)).toBeTruthy();
-    expect(service.listEnterpriseOrders).toHaveBeenCalledWith({ page: 1, pageSize: 8, status: 'all' });
+    expect(service.listEnterpriseOrders).toHaveBeenCalledWith({ page: 1, pageSize: 20, status: 'all' });
     fireEvent.click(screen.getByRole('button', { name: orderEn.viewDetails }));
     await waitFor(() => expect(service.retrieveOrder).toHaveBeenCalledWith(activeOrder.id, activeOrder.applicationId));
-    expect(service.listOrderEvents).toHaveBeenCalledWith(activeOrder.id, activeOrder.applicationId, { page: 1, pageSize: 50 });
+    expect(service.listOrderEvents).toHaveBeenCalledWith(activeOrder.id, activeOrder.applicationId, { page: 1, pageSize: 20 });
     expect(await screen.findByText(orderEn.eventSeatAssigned)).toBeTruthy();
     expect(screen.getByText(orderEn.eventCreated)).toBeTruthy();
     expect(screen.getByText(new RegExp(orderEn.actorEnterpriseAdmin))).toBeTruthy();
@@ -243,7 +243,7 @@ describe('enterprise subscription workspace', () => {
     expect(within(summaryCard).getByText('3 / 10')).toBeTruthy();
     expect(within(summaryCard).getByText(subscriptionEn.seatBased)).toBeTruthy();
     expect(await screen.findByText(new RegExp(`${expiringOrder.orderNo} expires in \\d+ days`))).toBeTruthy();
-    expect(service.listGrants).toHaveBeenCalledWith({ page: 1, pageSize: 8 });
+    expect(service.listGrants).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
     expect(await screen.findByText(terminatedOrder.orderNo)).toBeTruthy();
     expect(screen.getAllByText(subscriptionEn.terminated).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('note').some((node) => node.textContent?.includes(subscriptionEn.readOnlyHint) ?? false)).toBe(true);
@@ -347,6 +347,6 @@ describe('open platform workspace', () => {
     fireEvent.click(screen.getByRole('tab', { name: openEn.tabsInstallations }));
     expect(await screen.findByText(installation.displayName)).toBeTruthy();
     expect(screen.getByRole('table', { name: openEn.installationsTableLabel })).toBeTruthy();
-    expect(service.listInstallations).toHaveBeenCalledWith({ page: 1, pageSize: 8 });
+    expect(service.listInstallations).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
   });
 });

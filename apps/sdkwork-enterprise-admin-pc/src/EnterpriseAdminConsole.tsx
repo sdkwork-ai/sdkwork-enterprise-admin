@@ -42,6 +42,7 @@ const AdminObservabilityPage = lazy(() => import('@sdkwork/enterprise-admin-pc-a
 const AdminOverviewPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-overview/page').then((module) => ({ default: module.AdminOverviewPage })));
 const AdminInstructionsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-prompts/page').then((module) => ({ default: module.AdminInstructionsPage })));
 const AdminSkillsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-skills/page').then((module) => ({ default: module.AdminSkillsPage })));
+const AdminPluginsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-plugins/page').then((module) => ({ default: module.AdminPluginsPage })));
 const AdminAnalyticsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/analytics').then((module) => ({ default: module.AdminAnalyticsPage })));
 const AdminAnalyticsDetailsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/analytics-details').then((module) => ({ default: module.AdminAnalyticsDetailsPage })));
 const AdminApplicationUsagePage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-usage/application').then((module) => ({ default: module.AdminApplicationUsagePage })));
@@ -128,6 +129,7 @@ function EnterpriseAdminConsoleContent({
   const uploadPort = composition.uploadPort;
   const modelsService = composition.modelsService;
   const skillsService = composition.skillsService;
+  const pluginsService = composition.pluginsService;
   const connectorsService = composition.connectorsService;
   const agentsSessionService = composition.agentsSessionService;
   const promptsService = composition.promptsService;
@@ -237,6 +239,9 @@ function EnterpriseAdminConsoleContent({
         }),        ...(skillsService === null ? {} : {
           skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} />,
         }),
+        ...(pluginsService === null ? {} : {
+          plugins: ({ locale: pageLocale }) => <AdminPluginsPage service={pluginsService} locale={pageLocale} />,
+        }),
         ...(connectorsService === null ? {} : {
           connectors: ({ locale: pageLocale }) => <AdminConnectorsPage service={connectorsService} locale={pageLocale} />,
         }),
@@ -261,7 +266,13 @@ function EnterpriseAdminConsoleContent({
           <AuditLogsPage service={composition.iamService} locale={pageLocale} />
         ),
         ...(expertsService === null ? {} : {
-          experts: ({ locale: pageLocale }) => <AdminExpertsPage service={expertsService} locale={pageLocale} />,
+          experts: ({ locale: pageLocale }) => (
+            <AdminExpertsPage
+              service={expertsService}
+              locale={pageLocale}
+              {...(uploadPort === null ? {} : { uploadPort })}
+            />
+          ),
         }),
         ...(usageService === null ? {} : {
           'member-usage': ({ locale: pageLocale }) => <AdminUsagePage service={usageService} locale={pageLocale} />,

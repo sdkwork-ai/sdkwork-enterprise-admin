@@ -31,7 +31,7 @@ function fakeService(
 ): EnterpriseAdminIamService {
   return {
     listRolePermissions: vi.fn(async (_roleId: string, query: { page: number; pageSize: number }) =>
-      query.pageSize > 8 ? page(assigned) : { ...page(assigned.slice(0, 8)), page: query.page, pageSize: query.pageSize }),
+      query.pageSize > 20 ? page(assigned) : { ...page(assigned.slice(0, 20)), page: query.page, pageSize: query.pageSize }),
     listPermissions: vi.fn(async () => page([])),
     retrieveRoleMenuPolicy: vi.fn(async (roleId: string) => ({ roleId, entries: [...menuEntries] })),
     replaceRoleMenuPolicy: vi.fn(async (roleId: string, entries: typeof menuEntries) => ({ roleId, entries: [...entries] })),
@@ -64,8 +64,8 @@ describe('role menu access preview', () => {
     expect(await screen.findByText('Menu access preview')).toBeTruthy();
     // iam.roles.read + iam:self => roles plus the six iam:self pages
     // (workspace, account-egress, suites, buddy-apps, client-capabilities,
-    // appearance) allowed (7), the remaining 39 catalog pages locked.
-    expect(await screen.findByText('7 allowed · 39 locked')).toBeTruthy();
+    // appearance) allowed (7), the remaining 40 catalog pages locked.
+    expect(await screen.findByText('7 allowed · 40 locked')).toBeTruthy();
     expect(screen.getByText(/Role management \(1\/1\)/)).toBeTruthy();
     expect(screen.getByText(/Enterprise settings \(2\/6\)/)).toBeTruthy();
     expect(screen.getByText(/Personal workspace, Theme & appearance/)).toBeTruthy();
@@ -93,8 +93,8 @@ describe('role menu access preview', () => {
     );
 
     expect(await screen.findByText('Role menu policy')).toBeTruthy();
-    // Server policy hides seats: preview totals drop it (7 allowed, 38 locked).
-    expect(await screen.findByText('7 allowed · 38 locked')).toBeTruthy();
+    // Server policy hides seats: preview totals drop it (7 allowed, 39 locked).
+    expect(await screen.findByText('7 allowed · 39 locked')).toBeTruthy();
 
     const saveButton = screen.getByRole('button', { name: 'Save menu policy' });
     expect(saveButton.hasAttribute('disabled')).toBe(true);
@@ -108,8 +108,8 @@ describe('role menu access preview', () => {
     expect(entries).toContainEqual({ targetKind: 'page', targetId: 'seats', visibility: 'hidden' });
     expect(entries).toContainEqual({ targetKind: 'page', targetId: 'roles', visibility: 'hidden' });
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ key: 'menuPolicySaved' }));
-    // Roles page now hidden too (it was allowed): 6 allowed, 38 locked of 44 visible.
-    expect(await screen.findByText('6 allowed · 38 locked')).toBeTruthy();
+    // Roles page now hidden too (it was allowed): 6 allowed, 39 locked of 45 visible.
+    expect(await screen.findByText('6 allowed · 39 locked')).toBeTruthy();
   });
 
   it('stays hidden without navigation labels (standalone embeds)', async () => {

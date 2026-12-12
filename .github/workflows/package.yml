@@ -125,6 +125,10 @@ on:
         description: 'SDKWORK_MODELS_REF dependency ref; blank falls back to the repository variable.'
         required: false
         default: ''
+      sdkwork_plugins_ref:
+        description: 'SDKWORK_PLUGINS_REF dependency ref; blank falls back to the repository variable.'
+        required: false
+        default: ''
       sdkwork_prompts_ref:
         description: 'SDKWORK_PROMPTS_REF dependency ref; blank falls back to the repository variable.'
         required: false
@@ -193,6 +197,7 @@ jobs:
                     "SDKWORK_MCP_REF": "${{ github.event.inputs.sdkwork_mcp_ref || vars.SDKWORK_MCP_REF }}",
                     "SDKWORK_MESSAGING_REF": "${{ github.event.inputs.sdkwork_messaging_ref || vars.SDKWORK_MESSAGING_REF }}",
                     "SDKWORK_MODELS_REF": "${{ github.event.inputs.sdkwork_models_ref || vars.SDKWORK_MODELS_REF }}",
+                    "SDKWORK_PLUGINS_REF": "${{ github.event.inputs.sdkwork_plugins_ref || vars.SDKWORK_PLUGINS_REF }}",
                     "SDKWORK_PROMPTS_REF": "${{ github.event.inputs.sdkwork_prompts_ref || vars.SDKWORK_PROMPTS_REF }}",
                     "SDKWORK_SDK_COMMONS_REF": "${{ github.event.inputs.sdkwork_sdk_commons_ref || vars.SDKWORK_SDK_COMMONS_REF }}",
                     "SDKWORK_SETTINGS_REF": "${{ github.event.inputs.sdkwork_settings_ref || vars.SDKWORK_SETTINGS_REF }}",

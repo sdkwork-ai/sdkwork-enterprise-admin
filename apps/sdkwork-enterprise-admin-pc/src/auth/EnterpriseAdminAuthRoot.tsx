@@ -75,7 +75,7 @@ const AUTH_APPEARANCE: SdkworkAuthAppearanceConfig = {
     tabBackgroundColor: 'transparent',
     tabInactiveTextColor: 'var(--ea-muted)',
     titleColor: 'var(--ea-text)',
-    validationMessageColor: '#dc2626',
+    validationMessageColor: 'var(--ea-error)',
   },
 };
 
@@ -136,7 +136,18 @@ export function EnterpriseAdminAuthRoot({
     basePath: '/auth',
     controller,
     homePath: '/overview',
-    runtimeConfig: { requiredLoginScope: ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE },
+    // The console is enterprise-only, matching the backend per-application
+    // login policy it is deployed with: advertise the resolved switches so
+    // the auth surface and the server enforce the same mode.
+    runtimeConfig: {
+      requiredLoginScope: ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE,
+      accountScopePolicy: {
+        personalLoginEnabled: false,
+        enterpriseLoginEnabled: true,
+        personalRegistrationEnabled: false,
+        enterpriseRegistrationEnabled: true,
+      },
+    },
   };
 
   return (

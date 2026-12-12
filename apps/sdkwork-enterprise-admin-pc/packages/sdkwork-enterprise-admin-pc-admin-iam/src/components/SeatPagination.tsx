@@ -2,7 +2,7 @@ import type { FormEvent } from 'react';
 import type { SeatsMessages } from '../i18n.ts';
 import { formatSeatMessage } from '../seatView.ts';
 
-const PAGE_SIZES = [8, 16, 32, 64] as const;
+const PAGE_SIZES = [10, 20, 50, 100] as const;
 
 export function SeatPagination({ page, pageSize, total, loading, messages, onPage, onPageSize }: {
   readonly page: number;

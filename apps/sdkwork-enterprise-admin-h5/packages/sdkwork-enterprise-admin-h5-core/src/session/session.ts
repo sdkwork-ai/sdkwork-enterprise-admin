@@ -119,9 +119,13 @@ function isEnterpriseMembershipRequiredError(cause: unknown): boolean {
   const code = typeof record.code === 'string' ? record.code.trim() : '';
   const message = cause instanceof Error ? cause.message : '';
   // The backend rejects an enterprise login whose account has no active
-  // organization membership; surface it as the organization-required state.
+  // organization membership, and refuses personal login on an
+  // enterprise-only application; surface both as the organization-required
+  // state.
   return code === H5_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE
-    || message.includes(H5_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE);
+    || code === 'iam_personal_login_disabled'
+    || message.includes(H5_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE)
+    || message.includes('iam_personal_login_disabled');
 }
 
 function optionalString(value: unknown): string | undefined {

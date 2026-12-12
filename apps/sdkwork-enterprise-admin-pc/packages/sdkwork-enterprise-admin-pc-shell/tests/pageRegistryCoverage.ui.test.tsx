@@ -28,7 +28,7 @@ import { consolePageRegistry } from '../src/pageRegistry';
  * fail instead of silently shipping untested.
  */
 
-/** All 46 routes, derived from the core navigation authority. */
+/** All 47 routes, derived from the core navigation authority. */
 const CONSOLE_PAGE_IDS = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
 
 /** Ownerless capabilities confirmed in the page/SDK matrix (REVIEW-20261129 §4). */
@@ -171,9 +171,9 @@ afterEach(() => {
 });
 
 describe('console page registry route coverage', () => {
-  it('derives all 46 ConsolePageId routes from the navigation authority', () => {
-    expect(CONSOLE_PAGE_IDS).toHaveLength(46);
-    expect(new Set(CONSOLE_PAGE_IDS).size).toBe(46);
+  it('derives all 47 ConsolePageId routes from the navigation authority', () => {
+    expect(CONSOLE_PAGE_IDS).toHaveLength(47);
+    expect(new Set(CONSOLE_PAGE_IDS).size).toBe(47);
   });
 
   it('registers a lazy page component for every route id', () => {
