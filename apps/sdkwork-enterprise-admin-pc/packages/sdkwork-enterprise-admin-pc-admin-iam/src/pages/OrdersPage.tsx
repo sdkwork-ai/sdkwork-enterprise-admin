@@ -315,10 +315,9 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
         >
           <header className="ea-drawer-header">
             <div>
-              <p className="ea-eyebrow">{messages.detailsTitle}</p>
               <h2 id={detailTitleId}>{detail?.orderNo ?? messages.detailsTitle}</h2>
             </div>
-            <button className="ea-text-button" type="button" disabled={busy} onClick={closeDetail}>{messages.close}</button>
+            <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={closeDetail}>×</button>
           </header>
           <div className="ea-drawer-body">
             {detailLoading && detail === null ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.detailLoading}</p></div> : null}

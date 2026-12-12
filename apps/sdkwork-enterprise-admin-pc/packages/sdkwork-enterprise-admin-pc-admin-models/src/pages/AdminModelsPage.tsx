@@ -95,15 +95,17 @@ function TableState({
   title,
   description,
   loading = false,
+  alert = false,
   action,
 }: {
   readonly title: string;
   readonly description?: string;
   readonly loading?: boolean;
+  readonly alert?: boolean;
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="ea-table-state">
+    <div className="ea-table-state" role={alert ? 'alert' : undefined}>
       {loading ? <span className="ea-loading-dot" /> : null}
       <strong>{title}</strong>
       {description === undefined ? null : <p>{description}</p>}
@@ -340,7 +342,7 @@ export function AdminModelsPage({ service, locale }: {
               {loading ? (
                 <tr><td colSpan={6}><TableState title={messages.loading} loading /></td></tr>
               ) : errorMessage.length > 0 ? (
-                <tr><td colSpan={6}><TableState title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
+                <tr><td colSpan={6}><TableState alert title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
               ) : models.length > 0 ? models.map((model) => (
                 <tr key={model.id}>
                   <td>
@@ -474,9 +476,7 @@ function ModelDetailDrawer({
     >
       <header className="ea-drawer-header">
         <div>
-          <p className="ea-eyebrow">{messages.details}</p>
           <h2 id={titleId}>{model.displayName}</h2>
-          <p>{messages.detailDescription}</p>
         </div>
         <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
       </header>
@@ -589,12 +589,12 @@ function CreateModelDialog({
       <header className="ea-drawer-header">
         <div>
           <h2 id={titleId}>{messages.createTitle}</h2>
-          <p>{messages.createDescription}</p>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
       <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.createDescription}</p>
           {formErrorMessage.length > 0 ? <div className="ea-message is-error" role="alert">{formErrorMessage}</div> : null}
           <label className="ea-form-field">
             <span>{messages.displayNameLabel} <em>*</em></span>
@@ -703,12 +703,12 @@ function EditModelDialog({
       <header className="ea-drawer-header">
         <div>
           <h2 id={titleId}>{messages.editTitle}</h2>
-          <p>{messages.editDescription}</p>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
       <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.editDescription}</p>
           {formErrorMessage.length > 0 ? <div className="ea-message is-error" role="alert">{formErrorMessage}</div> : null}
           <label className="ea-form-field">
             <span>{messages.displayNameLabel} <em>*</em></span>

@@ -252,7 +252,9 @@ describe('plugins page', () => {
     await waitFor(() => expect(updateVisibilityPolicy).toHaveBeenCalledWith(true));
     expect(await screen.findByText('Visibility policy saved.')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enable all disabled plugins' }));
+    const bulkEnable = screen.getByRole('button', { name: 'Enable all disabled plugins' });
+    await waitFor(() => expect(bulkEnable.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(bulkEnable);
     const confirm = await screen.findByRole('alertdialog');
     fireEvent.click(within(confirm).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(setPluginsStatus).toHaveBeenCalledWith('active', undefined));

@@ -120,9 +120,36 @@ body,
   text-align: center;
 }
 
+.ea-auth-status strong {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.ea-auth-status[role="alert"]::before {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ea-error-soft);
+  color: var(--ea-error);
+  content: "!";
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.ea-auth-status[role="alert"] strong {
+  color: var(--ea-error);
+}
+
 .ea-auth-status p {
   color: var(--ea-muted);
+  font-size: 13px;
+  line-height: 1.65;
   margin: 0;
+  max-width: 480px;
 }
 
 .ea-auth-status button {

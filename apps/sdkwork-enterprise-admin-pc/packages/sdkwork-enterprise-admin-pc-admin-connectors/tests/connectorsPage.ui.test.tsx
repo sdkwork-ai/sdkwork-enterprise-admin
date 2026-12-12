@@ -331,7 +331,9 @@ describe('AdminConnectorsPage', () => {
     await screen.findByText('Alpha server');
     fireEvent.click(screen.getByRole('button', { name: `${messages.details} Alpha server` }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(messages.detailTitle)).toBeTruthy();
+    // Drawer headers carry the title only: no eyebrow or subtitle in the header.
+    expect(within(dialog).getByRole('heading', { name: 'Alpha server' })).toBeTruthy();
+    expect(within(dialog).queryByText(messages.detailTitle)).toBeNull();
     await waitFor(() => expect(service.listInvocations).toHaveBeenCalledWith('11', { page: 1, pageSize: 5 }));
     await waitFor(() => expect(service.listTools).toHaveBeenCalledWith({ serverId: '11', page: 1, pageSize: 5 }));
     await waitFor(() => expect(service.listResources).toHaveBeenCalledWith({ serverId: '11', page: 1, pageSize: 5 }));

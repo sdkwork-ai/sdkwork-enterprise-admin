@@ -96,7 +96,7 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 41 | `open-platform` | LIVE | IAM `iam.oauth.clients.list/create/update/delete`, `apiKeys.list/create/revoke/rotate`, `installations.list` | loading, empty, error + retry, permission denied, create/revoke/rotate |
 | 42 | `orders` | LIVE | IAM `publisherEnterpriseOrders.list/retrieve`, `enterpriseOrders.update/cancel/terminate`, `events.list` | loading, empty, error + retry, cancel with/without reason, terminate, event timeline |
 | 43 | `commerce` | LIVE | Order `orders.admin.list/retrieve`, `orders.admin.events.list`; Payment `payments.attempts.list`, `payments.refunds.list`; Membership `teamSubscriptions.list`, `plans.list` (audience=`team`); Promotion `campaigns.list/create/update/delete`, `offers.list` | loading, empty, error + retry, detail/items/events, order-side `refundStatus`, explicit `reconciliation_required` warning in en-US/zh-CN, events error + retry, payment/refund tabs, memberships tab (subscriptions + team plans), promotions tab (campaign create validation/edit/delete), tenant-scope (no organization id sent) |
-| 44 | `workspace` | LIVE | Settings App `settings.preferences.entries.retrieve/update` through `enterpriseAdminPersonalizationService` | loading, empty, error + retry, permission denied, validation, favorite add/remove/reorder/open, recent navigation, density save, authorization-filtered projection, hidden-preference preservation, serialized mutations, rollback, request abort and stale-response isolation |
+| 44 | `workspace` | LIVE | Settings App `settings.preferences.entries.list/update` through `enterpriseAdminPersonalizationService` (namespace list, not single-entry retrieve — see §17) | loading, empty, error + retry, permission denied, validation, favorite add/remove/reorder/open, recent navigation, density save, authorization-filtered projection, hidden-preference preservation, serialized mutations, rollback, request abort and stale-response isolation |
 | 45 | `knowledge-bases` | READ-ONLY | Knowledgebase `knowledge.spaces.list` (server-side `scope` = personal/team/public/enterprise) | scope tabs with keyboard navigation, loading, empty, error + retry, permission-denied mapping (`knowledge.platform.manage`); service test drives a generated-SDK-shaped fake and asserts the scope parameter and scope parsing (missing scope defaults to personal, unknown scope is invalid). Members/sources panels removed by product decision 2026-12-12 |
 | 46 | `memories` | READ-ONLY | Memory `memory.spaces.list/retrieve`, `memory.list/retrieve` | loading, empty records, error + retry, space-scoped list with search, record detail as escaped text; service test proves no tenant identity is sent |
 
@@ -875,3 +875,39 @@ typechecks (`--filter` for skills/experts/connectors/plugins), `pnpm
 --dir apps/sdkwork-enterprise-admin-pc typecheck`, the four domains' service
 tests and page UI tests (58/58 across the four page suites), and the
 repository contract (47 pages).
+
+## 17. Cloud-gateway preference 40401 integration fix (2026-12-12)
+
+Symptom: every fresh login through the deployed `sdkwork-api-cloud-gateway`
+answered `GET /app/v3/api/settings/preferences/{namespace}/{key}` with
+`40401` "user preference was not found" (`preferences.entries.retrieve`,
+e.g. trace `a3cbf7b2-8a36-4a17-a49e-9eaed93afd82`). Root cause is the
+consumer contract, not gateway routing: both routes are registered in the
+deployed gateway manifest (unauthenticated probes of the retrieve and list
+paths answer `40101`, operationIds `preferences.entries.retrieve` /
+`preferences.entries.list`), the settings handler ran, and a first-run
+account simply has no `stg_user_preference` row yet — which the retrieve
+contract legitimately answers as 40401. The console was probing optional
+presentation preferences (workspace favorites/density and menu visibility)
+through the single-entry retrieve, so the normal first-run state surfaced
+as a gateway error on every login.
+
+Fix (consumer side, this repository): both personalization services now
+read through `settings.preferences.entries.list` for the `enterprise-admin`
+namespace and select their entry (`workspace` / `menu-visibility`) from the
+returned page; an absent entry in a 200 empty page is the defaults, with no
+404. This also matches the page-SDK matrix workspace row, which already
+declared `entries.list`. Saves still use `entries.update` (upsert). The
+shared error-status resolver now also recognizes the deployed gateway/SDK
+problem shapes (`problem.code` 40401-family, string `code` `NOT_FOUND`,
+`NotFoundError` name, `statusCode`) so a genuine gateway failure (e.g. a
+stale manifest answering 40401 on the list itself) still maps to the typed
+error/retry state instead of being masked as defaults or misread as a
+network failure.
+
+Evidence: personalization package typecheck + 12 service tests pass
+(including empty-list first-run defaults and the real gateway problem
+shapes); PC typecheck passes (20 projects); personalization/workspace UI
+suites pass (4 files / 27 tests); unauthenticated gateway probes of both
+preference paths answer 40101 as above. Authenticated end-to-end (200 list
+with a real tenant credential) remains release evidence, as before.

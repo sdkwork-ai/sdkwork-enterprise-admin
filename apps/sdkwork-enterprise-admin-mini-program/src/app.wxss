@@ -70,11 +70,13 @@ button {
 
 .error {
   margin-bottom: 22rpx;
-  padding: 20rpx;
+  padding: 20rpx 24rpx;
+  border-left: 6rpx solid #be123c;
   border-radius: 16rpx;
   background: #fff1f2;
   color: #be123c;
   font-size: 26rpx;
+  line-height: 1.6;
 }
 
 .component-row {

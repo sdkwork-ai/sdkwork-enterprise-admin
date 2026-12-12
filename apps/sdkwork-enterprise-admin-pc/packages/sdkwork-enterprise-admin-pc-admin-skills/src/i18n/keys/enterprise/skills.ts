@@ -59,6 +59,12 @@ export interface SkillsMessages {
   readonly deleting: string;
   readonly detailTitle: string;
   readonly summary: string;
+  readonly basicInfo: string;
+  readonly classificationAndTags: string;
+  readonly publishingSettings: string;
+  readonly categoryPlaceholder: string;
+  readonly removeCategory: string;
+  readonly noCategoriesAvailable: string;
   readonly categories: string;
   readonly tags: string;
   readonly allowedRoles: string;

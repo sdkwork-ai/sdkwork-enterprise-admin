@@ -402,7 +402,7 @@ function RecordDrawer({ mode, definition, saving, onClose, onSave }: RecordDrawe
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <aside className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby="ea-drawer-title">
-        <header className="ea-drawer-header"><div><p className="ea-eyebrow">{definition.title}</p><h2 id="ea-drawer-title">{mode.type === 'create' ? definition.createLabel : mode.type === 'edit' ? formatMessage(messages, 'editRecord', { singularName: definition.singularName }) : formatMessage(messages, 'recordDetails', { singularName: definition.singularName })}</h2></div><button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button></header>
+        <header className="ea-drawer-header"><div><h2 id="ea-drawer-title">{mode.type === 'create' ? definition.createLabel : mode.type === 'edit' ? formatMessage(messages, 'editRecord', { singularName: definition.singularName }) : formatMessage(messages, 'recordDetails', { singularName: definition.singularName })}</h2></div><button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button></header>
         {mode.type === 'detail' ? (
           <div className="ea-drawer-body ea-detail-list">
             {detailRecord === null ? null : <>
@@ -463,7 +463,7 @@ function TableLoading() {
 function TableUnavailable({ onRetry }: { readonly onRetry: () => void }) {
   const { locale } = useConsoleLocale();
   const messages = commonUiMessages(locale);
-  return <div className="ea-table-state"><span className="ea-empty-icon"><ConsoleIcon id="logs" size={28} /></span><strong>{messages.unavailable}</strong><p>{messages.unavailableHint}</p><button className="ea-button" type="button" onClick={onRetry}>{messages.retry}</button></div>;
+  return <div className="ea-table-state" role="alert"><span className="ea-empty-icon"><ConsoleIcon id="logs" size={28} /></span><strong>{messages.unavailable}</strong><p>{messages.unavailableHint}</p><button className="ea-button" type="button" onClick={onRetry}>{messages.retry}</button></div>;
 }
 
 function TableEmpty({ filtered, readOnly, onReset, onRetry }: { readonly filtered: boolean; readonly readOnly: boolean; readonly onReset: () => void; readonly onRetry: () => void }) {

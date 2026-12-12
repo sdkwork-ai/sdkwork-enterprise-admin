@@ -19,6 +19,10 @@
   line-height: 1.65;
 }
 .ea-experts-state p { margin: 0; }
+.ea-experts-state.is-error { display: flex; align-items: center; gap: 10px; color: var(--ea-error); font-size: 12px; font-weight: 600; }
+.ea-experts-state.is-error::before { display: grid; width: 22px; height: 22px; flex: 0 0 22px; place-items: center; border-radius: 50%; background: var(--ea-error-soft); content: "!"; font-size: 12px; font-weight: 800; line-height: 1; }
+.ea-form-field small.ea-experts-division-error { color: var(--ea-error); font-size: 11px; font-weight: 600; line-height: 1.6; }
+.ea-form-field small.ea-experts-division-error::before { display: inline-grid; width: 15px; height: 15px; margin-right: 6px; place-items: center; border-radius: 50%; background: var(--ea-error-soft); content: "!"; font-size: 9px; font-weight: 800; line-height: 1; vertical-align: -2px; }
 
 /* Panel heading used inside .ea-table-toolbar (title + hint on the left). */
 .ea-experts-panel-title { min-width: 0; }

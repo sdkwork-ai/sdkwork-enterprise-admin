@@ -24,6 +24,8 @@
 .ea-menu-visibility-page select { flex: 0 0 auto; min-width: 118px; }
 .ea-workspace-notice { width: min(400px, calc(100% - 32px)); align-self: center; padding: 24px; border: 1px solid var(--ea-line); border-radius: 14px; background: var(--ea-surface); box-shadow: var(--ea-shadow-lg); }
 .ea-workspace-notice p { margin: 0 0 18px; color: var(--ea-text); font-size: 13px; line-height: 1.6; }
+.ea-workspace-notice[role="alertdialog"] { border-color: color-mix(in srgb, var(--ea-error) 32%, var(--ea-line)); }
+.ea-workspace-notice[role="alertdialog"] p { color: var(--ea-error); font-weight: 650; }
 .ea-density-compact .ea-workspace-grid { gap: 10px; }
 .ea-density-compact .ea-workspace-grid > .ea-panel { padding: 16px; }
 .ea-density-compact .ea-workspace-list li { padding-block: 2px; }

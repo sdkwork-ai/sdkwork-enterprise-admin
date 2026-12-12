@@ -577,12 +577,9 @@ function ReleaseDetailDrawer({
     >
       <header className="ea-drawer-header">
         <div>
-          <p className="ea-eyebrow">{messages.releaseDetailsTitle}</p>
           <h2 id={titleId}>{detail.versionName}</h2>
         </div>
-        <button className="ea-text-button" type="button" onClick={onClose}>
-          {messages.close}
-        </button>
+        <button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
       </header>
       <div className="ea-drawer-body">
         <dl className="ea-detail-list">
@@ -1003,12 +1000,9 @@ function MarketDistributionPanel({ service, locale, messages }: PanelProps) {
         >
           <header className="ea-drawer-header">
             <div>
-              <p className="ea-eyebrow">{messages.detailsTitle}</p>
               <h2 id={detailTitleId}>{selected.marketReleaseNo}</h2>
             </div>
-            <button className="ea-text-button" type="button" onClick={() => { setSelected(null); }}>
-              {messages.close}
-            </button>
+            <button className="ea-icon-button" type="button" aria-label={messages.close} onClick={() => { setSelected(null); }}>×</button>
           </header>
           <div className="ea-drawer-body">
             <dl className="ea-detail-list">

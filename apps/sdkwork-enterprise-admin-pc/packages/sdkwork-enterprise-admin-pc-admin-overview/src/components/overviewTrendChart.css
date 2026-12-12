@@ -1,0 +1,175 @@
+/*
+ * Overview trend panel + chart. Scoped to the admin-overview package and composed
+ * with the shell's shared ea-* tokens/classes (.ea-panel, .ea-segmented-control,
+ * .ea-select-field, .ea-sr-only) so color and density follow the console theme,
+ * including dark mode, without redefining global styles.
+ */
+
+.ea-trend-metric-tabs button {
+  min-width: 96px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ea-trend-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 2px 0 4px;
+}
+
+.ea-trend-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ea-trend-toolbar button:focus-visible,
+.ea-trend-toolbar select:focus-visible {
+  outline: 2px solid var(--ea-accent);
+  outline-offset: 2px;
+}
+
+.ea-trend-chart {
+  position: relative;
+  margin-top: 10px;
+}
+
+.ea-trend-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ea-trend-gridline {
+  stroke: var(--ea-line);
+  stroke-width: 1;
+}
+
+.ea-trend-baseline {
+  stroke: var(--ea-line);
+  stroke-width: 1.4;
+}
+
+.ea-trend-axis-label {
+  fill: var(--ea-muted);
+  font-size: 10px;
+}
+
+.ea-trend-area {
+  fill: var(--ea-accent);
+  opacity: 0.13;
+}
+
+.ea-trend-line-path {
+  fill: none;
+  stroke: var(--ea-accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ea-trend-line-dot {
+  fill: var(--ea-accent);
+  stroke: var(--ea-surface);
+  stroke-width: 1.4;
+}
+
+.ea-trend-line-dot.is-peak {
+  fill: var(--ea-accent-strong);
+}
+
+.ea-trend-bar {
+  fill: var(--ea-accent);
+  opacity: 0.82;
+}
+
+.ea-trend-bar.is-peak {
+  fill: var(--ea-accent-strong);
+  opacity: 1;
+}
+
+.ea-trend-hover-zone {
+  fill: transparent;
+  stroke: none;
+  cursor: crosshair;
+}
+
+.ea-trend-tooltip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
+  border: 1px solid var(--ea-line);
+  border-radius: 8px;
+  background: var(--ea-surface);
+  box-shadow: 0 6px 18px rgb(15 23 42 / 0.14);
+  color: var(--ea-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transform: translate(-50%, -135%);
+  white-space: nowrap;
+}
+
+.ea-trend-tooltip span {
+  color: var(--ea-muted);
+  font-size: 10px;
+}
+
+.ea-trend-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 34px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ea-line);
+}
+
+.ea-trend-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 96px;
+}
+
+.ea-trend-stat span {
+  color: var(--ea-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ea-trend-stat strong {
+  color: var(--ea-text);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ea-trend-stat small {
+  color: var(--ea-muted);
+  font-size: 10px;
+}
+
+.ea-trend-notes {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.ea-trend-notes p {
+  margin: 0;
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ea-trend-chart * {
+    transition: none;
+  }
+}

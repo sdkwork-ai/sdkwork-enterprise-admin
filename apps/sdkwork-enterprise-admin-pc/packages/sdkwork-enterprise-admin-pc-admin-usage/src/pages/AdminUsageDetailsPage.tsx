@@ -177,6 +177,7 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
                 <tr>
                   <td colSpan={TABLE_COLUMNS}>
                     <UsageTableState
+                      alert
                       title={messages.loadFailed}
                       description={errorMessage}
                       action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>}

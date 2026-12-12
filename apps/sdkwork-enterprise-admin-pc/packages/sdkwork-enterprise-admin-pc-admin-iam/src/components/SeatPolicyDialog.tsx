@@ -34,8 +34,9 @@ export function SeatPolicyDialog({ policy, policies, departments, messages, busy
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <section className="ea-drawer ea-policy-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-        <header className="ea-drawer-header"><div><h2 id={titleId}>{policy ? messages.editPolicy : messages.addPolicy}</h2><p>{messages.policyDescription}</p></div><button className="ea-icon-button" type="button" aria-label={messages.closeDialog} disabled={busy} onClick={onClose}>×</button></header>
+        <header className="ea-drawer-header"><div><h2 id={titleId}>{policy ? messages.editPolicy : messages.addPolicy}</h2></div><button className="ea-icon-button" type="button" aria-label={messages.closeDialog} disabled={busy} onClick={onClose}>×</button></header>
         <form onSubmit={submit}><div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.policyDescription}</p>
           {error ? <div className="ea-message is-error" role="alert">{error}</div> : null}
           <label className="ea-form-field"><span>{messages.policyDepartment}</span><select ref={firstFieldRef} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} required><option value="">{messages.chooseDepartment}</option>{options.map(({ department, depth }) => <option key={department.id} value={department.id}>{`${'　'.repeat(depth)}${department.name}`}</option>)}</select></label>
           {validation ? <p className="ea-form-error" role="alert">{validation}</p> : null}

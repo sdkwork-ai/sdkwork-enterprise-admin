@@ -107,7 +107,6 @@ export function ConnectorFormDialog({
   onSubmit,
 }: ConnectorFormDialogProps) {
   const titleId = useId();
-  const descriptionId = useId();
   const editing = connector !== null;
   const [values, setValues] = useState<ConnectorFormValues>(() => initialValues(connector));
   const [formError, setFormError] = useState<string | null>(null);
@@ -130,19 +129,18 @@ export function ConnectorFormDialog({
       className="ea-drawer ea-connectors-form-dialog"
       overlayClassName="ea-drawer-overlay"
       labelledBy={titleId}
-      describedBy={descriptionId}
       busy={busy}
       onClose={onClose}
     >
       <header className="ea-drawer-header">
         <div>
           <h2 id={titleId}>{editing ? messages.editConnector : messages.createConnector}</h2>
-          <p id={descriptionId}>{messages.connectorFormHint}</p>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
       <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.connectorFormHint}</p>
           {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
           {editing ? (
             <div className="ea-message is-warning" role="note">

@@ -538,6 +538,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
                 <tr>
                   <td colSpan={8}>
                     <TableState
+                      alert
                       title={messages.loadFailed}
                       description={errorMessage}
                       action={dateRangeInvalid ? (
@@ -675,15 +676,17 @@ function TableState({
   title,
   description,
   loading = false,
+  alert = false,
   action,
 }: {
   readonly title: string;
   readonly description?: string;
   readonly loading?: boolean;
+  readonly alert?: boolean;
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="ea-table-state">
+    <div className="ea-table-state" role={alert ? 'alert' : undefined}>
       {loading ? <span className="ea-spinner" aria-hidden="true" /> : null}
       <strong>{title}</strong>
       {description === undefined ? null : <p>{description}</p>}
@@ -714,7 +717,6 @@ function DetailDrawer({
   readonly onRetry: () => void;
 }) {
   const titleId = useId();
-  const descriptionId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   useDialogFocus(true, onClose, dialogRef, closeRef);
@@ -761,18 +763,17 @@ function DetailDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={descriptionId}
       >
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.detailTitle}</h2>
-            <p id={descriptionId}>{messages.detailSubtitle}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>
             ×
           </button>
         </header>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.detailSubtitle}</p>
           <section aria-label={messages.requestMetadata}>
             <h3>{messages.requestMetadata}</h3>
             <dl className="ea-detail-list">

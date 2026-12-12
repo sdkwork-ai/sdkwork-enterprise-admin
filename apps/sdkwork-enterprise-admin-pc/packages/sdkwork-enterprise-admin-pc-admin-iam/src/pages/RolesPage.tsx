@@ -191,9 +191,10 @@ function RoleFormDrawer({ role, messages, error, onClose, onSave }: {
   };
   return (
     <AccessibleDialog className="ea-drawer" overlayClassName="ea-drawer-overlay" labelledBy={titleId} busy={busy} initialFocusRef={nameInputRef} onClose={onClose}>
-      <header className="ea-drawer-header"><div><h2 id={titleId}>{role === null ? messages.createTitle : messages.editTitle}</h2><p>{role === null ? messages.createHint : messages.editHint}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button></header>
+      <header className="ea-drawer-header"><div><h2 id={titleId}>{role === null ? messages.createTitle : messages.editTitle}</h2></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button></header>
       <form className="ea-drawer-form" noValidate onSubmit={(event) => void submit(event)}>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{role === null ? messages.createHint : messages.editHint}</p>
           {validation !== null || error !== null ? <div id={validationId} className="ea-message is-error" role="alert">{validation !== null ? messages.required : toErrorMessage(error, messages, 'role')}</div> : null}
           <label className="ea-form-field"><span>{messages.roleName}</span><input ref={nameInputRef} value={name} aria-invalid={validation !== null && name.trim().length === 0} aria-describedby={validation !== null && name.trim().length === 0 ? validationId : undefined} onChange={(event) => setName(event.target.value)} /></label>
           <label className="ea-form-field"><span>{messages.roleCode}</span><input id={codeInputId} value={code} aria-invalid={validation !== null && code.trim().length === 0} aria-describedby={validation !== null && code.trim().length === 0 ? validationId : undefined} onChange={(event) => setCode(event.target.value)} /></label>
@@ -218,7 +219,7 @@ function RoleDetailsDrawer({ role, locale, messages, canEdit, onClose, onEdit, o
   const titleId = useId();
   return (
     <AccessibleDialog className="ea-drawer" overlayClassName="ea-drawer-overlay" labelledBy={titleId} onClose={onClose}>
-      <header className="ea-drawer-header"><div><h2 id={titleId}>{messages.detailsTitle}</h2><p>{role.name}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button></header>
+      <header className="ea-drawer-header"><div><h2 id={titleId}>{messages.detailsTitle}</h2></div><button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button></header>
       <div className="ea-drawer-body">
         {standard ? <div className="ea-message is-warning">{messages.standardHint}</div> : null}
         <dl className="ea-detail-list">

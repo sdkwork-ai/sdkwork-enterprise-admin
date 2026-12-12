@@ -54,7 +54,11 @@ export type EnterpriseAdminOverviewLimitationCode =
   | 'entitlementsUnavailable'
   | 'entitlementsPartial'
   | 'publisherSalesUnavailable'
-  | 'publisherSalesPartial';
+  | 'publisherSalesPartial'
+  | 'usageTrendUnavailable'
+  | 'usageTrendPartial'
+  | 'ordersTrendUnavailable'
+  | 'ordersTrendPartial';
 
 export interface EnterpriseAdminOverviewLimitation {
   readonly code: EnterpriseAdminOverviewLimitationCode;
@@ -154,6 +158,8 @@ export interface EnterpriseAdminOverviewCommercePort {
       readonly totalAmount: string;
       readonly paidAmount?: string;
       readonly currencyCode: string;
+      /** Order creation instant from `OrderSummary.createdAt`; absent rows cannot be bucketed by time. */
+      readonly createdAt?: string;
     }[];
     readonly total: number;
   }>;
@@ -345,6 +351,62 @@ export interface EnterpriseAdminOverviewAuditEvent {
   readonly source: EnterpriseAdminOverviewSource;
 }
 
+/** Time bucket sizes the overview trend charts can aggregate by. */
+export type EnterpriseAdminOverviewTrendGranularity = 'hour' | 'day' | 'month';
+
+export const ENTERPRISE_ADMIN_OVERVIEW_TREND_GRANULARITIES: readonly EnterpriseAdminOverviewTrendGranularity[] = [
+  'hour',
+  'day',
+  'month',
+];
+
+/** One inclusive-start/exclusive-end time bucket as ISO instants; the last bucket ends at the load instant. */
+export interface EnterpriseAdminOverviewTrendBucketWindow {
+  readonly start: string;
+  readonly end: string;
+}
+
+/**
+ * One usage bucket from a per-bucket `agents.usage.summary.retrieve` call. `tokens`/`calls`
+ * are `null` when that bucket's summary failed, so the chart renders a gap instead of a zero.
+ */
+export interface EnterpriseAdminOverviewUsageTrendPoint {
+  readonly bucketStart: string;
+  readonly tokens: number | null;
+  readonly calls: number | null;
+}
+
+/**
+ * One order bucket summed client-side from loaded `orders.admin.list` rows.
+ * `amountsMinor` keeps the exact per-currency integer minor-unit sums; currencies are
+ * never added across each other.
+ */
+export interface EnterpriseAdminOverviewOrderTrendPoint {
+  readonly bucketStart: string;
+  readonly orderCount: number;
+  readonly amountsMinor: Readonly<Record<string, string>>;
+}
+
+/**
+ * Trend series for one granularity window. `usage` is `null` when the usage port is absent;
+ * `orders` is `null` when the commerce port is absent. The `complete` flags state whether every
+ * bucket was read (`usage`) or the bounded order scan covered the server-reported total
+ * (`orders`); incomplete windows carry an explicit limitation instead of silent zeros.
+ */
+export interface EnterpriseAdminOverviewTrends {
+  readonly granularity: EnterpriseAdminOverviewTrendGranularity;
+  readonly windowStart: string;
+  readonly windowEnd: string;
+  readonly buckets: readonly EnterpriseAdminOverviewTrendBucketWindow[];
+  readonly usage: readonly EnterpriseAdminOverviewUsageTrendPoint[] | null;
+  readonly usageComplete: boolean;
+  readonly orders: readonly EnterpriseAdminOverviewOrderTrendPoint[] | null;
+  readonly ordersComplete: boolean;
+  /** Currencies present in the window, ordered by descending window amount, then code. */
+  readonly orderCurrencies: readonly string[];
+  readonly limitations: readonly EnterpriseAdminOverviewLimitation[];
+}
+
 export interface EnterpriseAdminOverview {
   readonly organization: EnterpriseAdminOverviewOrganization;
   readonly members: EnterpriseAdminOverviewCountMetric | null;
@@ -376,6 +438,14 @@ export interface EnterpriseAdminOverview {
 
 export interface EnterpriseAdminOverviewService {
   loadOverview(signal?: AbortSignal): Promise<EnterpriseAdminOverview>;
+  /**
+   * Loads token-usage/call and order-count/amount trend series for one time-bucket
+   * granularity (last 24 hours, last 30 days, or last 12 months, in UTC buckets).
+   */
+  loadTrends(
+    granularity: EnterpriseAdminOverviewTrendGranularity,
+    signal?: AbortSignal,
+  ): Promise<EnterpriseAdminOverviewTrends>;
 }
 
 /**
@@ -390,6 +460,8 @@ export interface CreateEnterpriseAdminOverviewOptions {
   readonly applicationId?: string;
   readonly orderId?: string;
   readonly auditEventLimit?: number;
+  /** Clock used to anchor trend windows; injectable so bucket boundaries are testable. */
+  readonly now?: () => Date;
 }
 
 export class EnterpriseAdminOverviewValidationError extends Error {
@@ -432,6 +504,14 @@ export const ENTERPRISE_ADMIN_OVERVIEW_AGENT_STATUSES: readonly EnterpriseAdminO
 
 export const ENTERPRISE_ADMIN_OVERVIEW_DEFAULT_AUDIT_LIMIT = 8;
 const MAX_AUDIT_LIMIT = 50;
+/** Bounded order scan for trend bucketing; `ordersComplete` flags when the bound truncates the window. */
+export const ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_PAGE_SIZE = 100;
+export const ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_MAX_PAGES = 10;
+const TREND_BUCKET_COUNTS: Readonly<Record<EnterpriseAdminOverviewTrendGranularity, number>> = {
+  hour: 24,
+  day: 30,
+  month: 12,
+};
 const MEMBER_PAGE_SIZE = 1;
 const AGENT_PAGE_SIZE = 100;
 const MAX_AGENT_PAGES = 20;
@@ -452,6 +532,17 @@ type OptionalMetric<T> =
   | { readonly kind: 'absent' }
   | { readonly kind: 'failed' }
   | { readonly kind: 'ok'; readonly value: T };
+
+interface UsageTrendLoad {
+  readonly points: readonly EnterpriseAdminOverviewUsageTrendPoint[];
+  readonly complete: boolean;
+}
+
+interface OrderTrendLoad {
+  readonly points: readonly EnterpriseAdminOverviewOrderTrendPoint[];
+  readonly complete: boolean;
+  readonly currencies: readonly string[];
+}
 
 function normalizeOptionalId(value: string | undefined): string | null {
   if (value === undefined) return null;
@@ -564,6 +655,72 @@ function parseAuditEvent(value: unknown): EnterpriseAdminOverviewAuditEvent | nu
   };
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+function utcHourStart(instant: Date): Date {
+  const result = new Date(instant.getTime());
+  result.setUTCMinutes(0, 0, 0);
+  return result;
+}
+
+function utcDayStart(instant: Date): Date {
+  const result = new Date(instant.getTime());
+  result.setUTCHours(0, 0, 0, 0);
+  return result;
+}
+
+function utcMonthStart(instant: Date): Date {
+  const result = new Date(instant.getTime());
+  result.setUTCDate(1);
+  result.setUTCHours(0, 0, 0, 0);
+  return result;
+}
+
+function addUtcMonths(instant: Date, months: number): Date {
+  const result = new Date(instant.getTime());
+  result.setUTCMonth(result.getUTCMonth() + months, 1);
+  result.setUTCHours(0, 0, 0, 0);
+  return result;
+}
+
+/**
+ * Builds the trailing trend windows for one granularity in UTC: the last 24 hour buckets,
+ * the last 30 day buckets, or the last 12 month buckets, ending at `now`. The final bucket
+ * is the partial current period and ends exactly at `now`. Exported so pages and tests can
+ * reason about bucket boundaries without re-deriving them.
+ */
+export function enterpriseAdminOverviewTrendBucketWindows(
+  granularity: EnterpriseAdminOverviewTrendGranularity,
+  now: Date,
+): readonly EnterpriseAdminOverviewTrendBucketWindow[] {
+  const count = TREND_BUCKET_COUNTS[granularity];
+  const windows: EnterpriseAdminOverviewTrendBucketWindow[] = [];
+  let bucketStart: Date;
+  let nextStart: (start: Date) => Date;
+  if (granularity === 'hour') {
+    bucketStart = new Date(utcHourStart(now).getTime() - (count - 1) * HOUR_MS);
+    nextStart = (start) => new Date(start.getTime() + HOUR_MS);
+  } else if (granularity === 'day') {
+    bucketStart = new Date(utcDayStart(now).getTime() - (count - 1) * DAY_MS);
+    nextStart = (start) => new Date(start.getTime() + DAY_MS);
+  } else {
+    bucketStart = addUtcMonths(utcMonthStart(now), -(count - 1));
+    nextStart = (start) => addUtcMonths(start, 1);
+  }
+  for (let index = 0; index < count; index += 1) {
+    const start = bucketStart;
+    const naturalEnd = nextStart(start);
+    const isLast = index === count - 1;
+    const end = isLast
+      ? (now.getTime() > start.getTime() ? now : new Date(start.getTime() + 1))
+      : naturalEnd;
+    windows.push({ start: start.toISOString(), end: end.toISOString() });
+    bucketStart = naturalEnd;
+  }
+  return windows;
+}
+
 function emptyAgentStatusCounts(): Record<EnterpriseAdminOverviewAgentStatus, number> {
   const counts: Record<EnterpriseAdminOverviewAgentStatus, number> = {
     draft: 0,
@@ -588,6 +745,10 @@ export function createEnterpriseAdminOverviewService(
   const applicationId = normalizeOptionalId(options.applicationId);
   const orderId = normalizeOptionalId(options.orderId);
   const auditEventLimit = normalizeAuditLimit(options.auditEventLimit);
+  const resolveNow = (): Date => {
+    const candidate = options.now?.();
+    return candidate instanceof Date && Number.isFinite(candidate.getTime()) ? candidate : new Date();
+  };
   const resolveTenantId = (): string | null => {
     const source = options.tenantId;
     const raw = typeof source === 'function' ? source() : source;
@@ -814,6 +975,132 @@ export function createEnterpriseAdminOverviewService(
       complete: ordersPage.items.length >= ordersPage.total && refundsPage.items.length >= refundsPage.total,
       currencies,
       source: 'order.orders.admin.list',
+    };
+  };
+
+  /**
+   * Reads one summary per bucket from the owning agents usage operation, so each point is an
+   * exact server-side aggregate for its window. A failed bucket becomes a `null` gap point and
+   * flips `complete` off; it is never rendered as a fabricated zero.
+   */
+  const loadUsageTrend = async (
+    buckets: readonly EnterpriseAdminOverviewTrendBucketWindow[],
+  ): Promise<UsageTrendLoad> => {
+    const usage = apis.usage;
+    if (usage === undefined) throw new EnterpriseAdminOverviewValidationError('The AI usage port is not wired.');
+    const settled = await Promise.all(buckets.map(async (bucket) => {
+      try {
+        const summary = await usage.retrieveSummary({ from: bucket.start, to: bucket.end });
+        if (!Number.isSafeInteger(summary.turns) || summary.turns < 0
+          || !Number.isSafeInteger(summary.tokens.total) || summary.tokens.total < 0) {
+          throw new EnterpriseAdminOverviewValidationError('The AI usage summary is malformed.');
+        }
+        return { tokens: summary.tokens.total, calls: summary.turns };
+      } catch {
+        return null;
+      }
+    }));
+    let complete = true;
+    const points = buckets.map((bucket, index): EnterpriseAdminOverviewUsageTrendPoint => {
+      const value = settled[index] ?? null;
+      if (value === null) complete = false;
+      return {
+        bucketStart: bucket.start,
+        tokens: value?.tokens ?? null,
+        calls: value?.calls ?? null,
+      };
+    });
+    return { points, complete };
+  };
+
+  /**
+   * Scans a bounded window of commerce orders and buckets them client-side by `createdAt`
+   * into the requested granularity. The scan stops at the server-reported total or at the
+   * page bound; every truncation path flips `complete` off so the page can disclose it.
+   */
+  const loadOrderTrend = async (
+    buckets: readonly EnterpriseAdminOverviewTrendBucketWindow[],
+    signal: AbortSignal | undefined,
+  ): Promise<OrderTrendLoad> => {
+    const commerce = apis.commerce;
+    if (commerce === undefined) throw new EnterpriseAdminOverviewValidationError('The commerce port is not wired.');
+    type TrendOrder = Awaited<ReturnType<EnterpriseAdminOverviewCommercePort['listOrders']>>['items'][number];
+    const items: TrendOrder[] = [];
+    let total: number | null = null;
+    let scanFailed = false;
+    for (let page = 1; page <= ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_MAX_PAGES; page += 1) {
+      let result: Awaited<ReturnType<EnterpriseAdminOverviewCommercePort['listOrders']>>;
+      try {
+        result = await commerce.listOrders({
+          page,
+          pageSize: ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_PAGE_SIZE,
+          ...(signal === undefined ? {} : { signal }),
+        });
+      } catch (reason) {
+        if (items.length === 0) throw reason;
+        scanFailed = true;
+        break;
+      }
+      if (!Number.isSafeInteger(result.total) || result.total < 0) {
+        if (items.length === 0) {
+          throw new EnterpriseAdminOverviewValidationError('The commerce order total is malformed.');
+        }
+        scanFailed = true;
+        break;
+      }
+      total = result.total;
+      items.push(...result.items);
+      if (result.items.length === 0 || items.length >= result.total) break;
+    }
+
+    interface MutableOrderBucket {
+      count: number;
+      amounts: Map<string, bigint>;
+    }
+    const bucketStates: MutableOrderBucket[] = buckets.map(() => ({ count: 0, amounts: new Map<string, bigint>() }));
+    let hasUnbucketed = false;
+    for (const item of items) {
+      const createdMs = item.createdAt === undefined ? Number.NaN : Date.parse(item.createdAt);
+      if (!Number.isFinite(createdMs)) {
+        hasUnbucketed = true;
+        continue;
+      }
+      const index = buckets.findIndex((bucket, bucketIndex) => {
+        const startMs = Date.parse(bucket.start);
+        const endMs = Date.parse(bucket.end);
+        return createdMs >= startMs
+          && (bucketIndex === buckets.length - 1 ? createdMs <= endMs : createdMs < endMs);
+      });
+      const state = index < 0 ? undefined : bucketStates[index];
+      if (state === undefined) continue;
+      state.count += 1;
+      state.amounts.set(item.currencyCode, (state.amounts.get(item.currencyCode) ?? 0n) + minorAmount(item.totalAmount));
+    }
+
+    const currencyTotals = new Map<string, bigint>();
+    const points = buckets.map((bucket, index): EnterpriseAdminOverviewOrderTrendPoint => {
+      const state = bucketStates[index] ?? { count: 0, amounts: new Map<string, bigint>() };
+      for (const [currency, amount] of state.amounts) {
+        currencyTotals.set(currency, (currencyTotals.get(currency) ?? 0n) + amount);
+      }
+      return {
+        bucketStart: bucket.start,
+        orderCount: state.count,
+        amountsMinor: Object.fromEntries(
+          [...state.amounts.entries()].map(([currency, amount]) => [currency, amount.toString()]),
+        ),
+      };
+    });
+    const currencies = [...currencyTotals.entries()]
+      .sort(([leftCurrency, leftTotal], [rightCurrency, rightTotal]) => {
+        if (leftTotal !== rightTotal) return leftTotal > rightTotal ? -1 : 1;
+        return leftCurrency < rightCurrency ? -1 : leftCurrency > rightCurrency ? 1 : 0;
+      })
+      .map(([currency]) => currency);
+    return {
+      points,
+      complete: !scanFailed && !hasUnbucketed && total !== null && items.length >= total,
+      currencies,
     };
   };
 
@@ -1056,6 +1343,67 @@ export function createEnterpriseAdminOverviewService(
         finance,
         entitlements,
         publisherSales,
+        limitations,
+      };
+    },
+
+    async loadTrends(
+      granularity: EnterpriseAdminOverviewTrendGranularity,
+      signal?: AbortSignal,
+    ): Promise<EnterpriseAdminOverviewTrends> {
+      if (!ENTERPRISE_ADMIN_OVERVIEW_TREND_GRANULARITIES.includes(granularity)) {
+        throw new EnterpriseAdminOverviewValidationError(
+          `Unsupported trend granularity "${String(granularity)}".`,
+        );
+      }
+      const buckets = enterpriseAdminOverviewTrendBucketWindows(granularity, resolveNow());
+      const firstBucket = buckets[0];
+      const lastBucket = buckets[buckets.length - 1];
+      if (firstBucket === undefined || lastBucket === undefined) {
+        throw new EnterpriseAdminOverviewValidationError('The trend window is empty.');
+      }
+      const limitations: EnterpriseAdminOverviewLimitation[] = [];
+      const [usageResult, ordersResult] = await Promise.all([
+        apis.usage === undefined
+          ? Promise.resolve<OptionalMetric<UsageTrendLoad>>({ kind: 'absent' })
+          : settleOptional(() => loadUsageTrend(buckets)),
+        apis.commerce === undefined
+          ? Promise.resolve<OptionalMetric<OrderTrendLoad>>({ kind: 'absent' })
+          : settleOptional(() => loadOrderTrend(buckets, signal)),
+      ]);
+
+      let usage: EnterpriseAdminOverviewTrends['usage'] = null;
+      let usageComplete = false;
+      if (usageResult.kind === 'ok') {
+        usage = usageResult.value.points;
+        usageComplete = usageResult.value.complete;
+        if (!usageComplete) limitations.push({ code: 'usageTrendPartial', source: 'ai.agents.usage.summary.retrieve' });
+      } else {
+        limitations.push({ code: 'usageTrendUnavailable', source: 'ai.agents.usage.summary.retrieve' });
+      }
+
+      let orders: EnterpriseAdminOverviewTrends['orders'] = null;
+      let ordersComplete = false;
+      let orderCurrencies: readonly string[] = [];
+      if (ordersResult.kind === 'ok') {
+        orders = ordersResult.value.points;
+        ordersComplete = ordersResult.value.complete;
+        orderCurrencies = ordersResult.value.currencies;
+        if (!ordersComplete) limitations.push({ code: 'ordersTrendPartial', source: 'order.orders.admin.list' });
+      } else {
+        limitations.push({ code: 'ordersTrendUnavailable', source: 'order.orders.admin.list' });
+      }
+
+      return {
+        granularity,
+        windowStart: firstBucket.start,
+        windowEnd: lastBucket.end,
+        buckets,
+        usage,
+        usageComplete,
+        orders,
+        ordersComplete,
+        orderCurrencies,
         limitations,
       };
     },

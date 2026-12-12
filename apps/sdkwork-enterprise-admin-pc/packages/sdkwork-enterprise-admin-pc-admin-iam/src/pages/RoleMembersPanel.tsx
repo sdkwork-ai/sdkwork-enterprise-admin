@@ -150,7 +150,7 @@ export function RoleMembersPanel({ role, service, locale, permissions, onAuthori
           <thead><tr><th>{messages.member}</th><th>{messages.principalKind}</th><th>{messages.scope}</th><th>{messages.effect}</th><th>{messages.dataScope}</th><th>{messages.effectiveWindow}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
           <tbody>
             {loading ? <tr><td colSpan={7}><TableState title={messages.loadingMembers} loading /></td></tr>
-              : loadErrorMessage !== null ? <tr><td colSpan={7}><TableState title={messages.membersLoadFailed} description={loadErrorMessage} action={<button className="ea-button" type="button" onClick={() => void load()}>{messages.retry}</button>} /></td></tr>
+              : loadErrorMessage !== null ? <tr><td colSpan={7}><TableState alert title={messages.membersLoadFailed} description={loadErrorMessage} action={<button className="ea-button" type="button" onClick={() => void load()}>{messages.retry}</button>} /></td></tr>
                 : result !== null && result.items.length > 0 ? result.items.map((binding) => {
                   const subtitle = binding.principalUsername
                     ? `${binding.principalUsername} · ${binding.principalId}`
@@ -316,9 +316,11 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
 
   return (
     <AccessibleDialog className="ea-drawer" overlayClassName="ea-drawer-overlay" labelledBy={titleId} busy={saving} initialFocusRef={searchRef} onClose={onClose}>
-        <header className="ea-drawer-header"><div><h2 id={titleId}>{binding === null ? messages.addMember : messages.editMember}</h2><p>{role.name} · {role.code}</p><p>{messages.memberAssignmentHint}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={saving} onClick={onClose}>×</button></header>
+        <header className="ea-drawer-header"><div><h2 id={titleId}>{binding === null ? messages.addMember : messages.editMember}</h2></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={saving} onClick={onClose}>×</button></header>
         <form className="ea-drawer-form" noValidate onSubmit={(event) => void submit(event)}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{role.name} · {role.code}</p>
+            <p className="ea-drawer-hint">{messages.memberAssignmentHint}</p>
             {validationMessage !== null ? <div id={validationId} className="ea-message is-error" role="alert">{validationMessage}</div> : null}
             {binding === null ? <fieldset id={principalGroupId} className="ea-department-picker" aria-invalid={validation === 'selectMember'} aria-describedby={validation === 'selectMember' ? validationId : undefined}>
               <legend>{messages.principalKind}</legend>
@@ -326,7 +328,7 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
               <div className="ea-role-principal-kinds">{PRINCIPAL_KINDS.map((kind) => <label key={kind}><input type="radio" name={`role-principal-${principalGroupId}`} value={kind} checked={principalKind === kind} aria-invalid={validation === 'selectMember'} aria-describedby={validation === 'selectMember' ? validationId : undefined} onChange={() => changePrincipalKind(kind)} />{principalLabel(kind, messages)}</label>)}</div>
               <label className="ea-search-field"><input ref={searchRef} value={memberKeyword} onChange={(event) => setMemberKeyword(event.target.value)} placeholder={messages.searchPrincipalPicker} aria-label={messages.searchPrincipalPicker} />{memberKeyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setMemberKeyword('')}>×</button> : null}</label>
               <div className="ea-role-member-picker">
-                {membersLoading ? <TableState title={messages.loadingMembers} loading /> : membersFailed ? <TableState title={messages.membersLoadFailed} action={<button className="ea-button" type="button" onClick={() => void loadMembers()}>{messages.retry}</button>} /> : memberResult?.items.length ? memberResult.items.map((member) => <label className="ea-role-member-picker-row" key={member.id}><input type="radio" name={`role-member-${principalGroupId}`} value={member.id} checked={memberId === member.id} onChange={() => selectMember(member)} /><MemberIdentity name={member.displayName} subtitle={member.subtitle} />{member.organizationId !== null ? <span className="ea-muted">{member.organizationId}</span> : null}</label>) : <TableState title={messages.noMemberResults} />}
+                {membersLoading ? <TableState title={messages.loadingMembers} loading /> : membersFailed ? <TableState alert title={messages.membersLoadFailed} action={<button className="ea-button" type="button" onClick={() => void loadMembers()}>{messages.retry}</button>} /> : memberResult?.items.length ? memberResult.items.map((member) => <label className="ea-role-member-picker-row" key={member.id}><input type="radio" name={`role-member-${principalGroupId}`} value={member.id} checked={memberId === member.id} onChange={() => selectMember(member)} /><MemberIdentity name={member.displayName} subtitle={member.subtitle} />{member.organizationId !== null ? <span className="ea-muted">{member.organizationId}</span> : null}</label>) : <TableState title={messages.noMemberResults} />}
               </div>
               <MemberPagination page={memberPage} total={memberResult?.total ?? 0} loading={membersLoading} messages={messages} locale={locale} onPage={setMemberPage} />
             </fieldset> : <div className="ea-role-binding-fixed-member"><MemberIdentity name={binding.principalDisplayName ?? binding.principalId} subtitle={`${principalLabel(binding.principalKind, messages)} · ${binding.principalId}`} /><p>{messages.memberFixedHint}</p></div>}
@@ -371,8 +373,8 @@ function formatEffectiveDate(value: string | null | undefined, locale: IamLocale
   return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' }).format(date) : '—';
 }
 
-function TableState({ title, description, loading = false, action }: { readonly title: string; readonly description?: string; readonly loading?: boolean; readonly action?: ReactNode }) {
-  return <div className={`ea-table-state${loading ? ' is-loading' : ''}`} role="status"><strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
+function TableState({ title, description, loading = false, alert = false, action }: { readonly title: string; readonly description?: string; readonly loading?: boolean; readonly alert?: boolean; readonly action?: ReactNode }) {
+  return <div className={`ea-table-state${loading ? ' is-loading' : ''}`} role={alert ? 'alert' : 'status'}><strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
 }
 
 function format(template: string, values: Readonly<Record<string, string | number>>): string {

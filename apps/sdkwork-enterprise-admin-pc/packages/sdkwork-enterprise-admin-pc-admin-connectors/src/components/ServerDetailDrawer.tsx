@@ -247,6 +247,7 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
   const retry = (): void => setRevision((value) => value + 1);
   const detailRows: readonly { readonly label: string; readonly content: string }[] = [
     { label: messages.serverKey, content: server.serverKey },
+    { label: messages.descriptionField, content: server.description ?? '—' },
     { label: messages.transport, content: transportLabel(server.transport, messages) },
     { label: messages.visibility, content: visibilityLabel(server.visibility, messages) },
     { label: messages.category, content: server.categoryCode ?? messages.categoryNone },
@@ -264,9 +265,7 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
     >
       <header className="ea-drawer-header">
         <div>
-          <p className="ea-eyebrow">{messages.detailTitle}</p>
           <h2 id={titleId}>{server.name}</h2>
-          <p>{server.description ?? server.serverKey}</p>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
       </header>

@@ -30,7 +30,6 @@ interface SeatMemberPickerProps {
 
 export function SeatMemberPicker({ title, description, messages, organizationPort, excludedUserIds, initialMember, reasonLabel, reasonPlaceholder, remaining, busy, error, onClose, onSubmit }: SeatMemberPickerProps) {
   const titleId = useId();
-  const descriptionId = useId();
   const searchRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useDialogFocus(true, onClose, searchRef);
   const [departments, setDepartments] = useState<readonly OrganizationDepartment[]>([]);
@@ -95,10 +94,11 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
   const eligible = members.filter((member) => !excludedUserIds.has(member.id));
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section className="ea-drawer ea-seat-picker" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} tabIndex={-1}>
-        <header className="ea-drawer-header"><div><h2 id={titleId}>{title}</h2><p id={descriptionId}>{description}</p></div><button className="ea-icon-button" type="button" aria-label={messages.closeDialog} disabled={busy} onClick={onClose}>×</button></header>
+      <section className="ea-drawer ea-seat-picker" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+        <header className="ea-drawer-header"><div><h2 id={titleId}>{title}</h2></div><button className="ea-icon-button" type="button" aria-label={messages.closeDialog} disabled={busy} onClick={onClose}>×</button></header>
         <form onSubmit={submit}>
           <div className="ea-drawer-body ea-seat-picker-body">
+            <p className="ea-drawer-hint">{description}</p>
             {error ? <div className="ea-message is-error" role="alert">{error}</div> : null}
             <label className="ea-search-field ea-seat-picker-search"><input ref={searchRef} value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} placeholder={messages.searchMembers} aria-label={messages.searchMembers} /></label>
             <div className="ea-seat-picker-columns">

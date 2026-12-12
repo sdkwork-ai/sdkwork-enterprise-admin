@@ -197,7 +197,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
               {loading ? (
                 <tr><td colSpan={5}><TableState title={messages.loading} loading /></td></tr>
               ) : errorMessage ? (
-                <tr><td colSpan={5}><TableState title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
+                <tr><td colSpan={5}><TableState alert title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
               ) : definitions.length > 0 ? definitions.map((definition) => {
                 const latestVersionId = definition.latestVersionId;
                 return (
@@ -284,14 +284,15 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   );
 }
 
-function TableState({ title, description, loading = false, action }: {
+function TableState({ title, description, loading = false, alert = false, action }: {
   readonly title: string;
   readonly description?: string;
   readonly loading?: boolean;
+  readonly alert?: boolean;
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="ea-table-state">
+    <div className="ea-table-state" role={alert ? 'alert' : undefined}>
       {loading ? <span className="ea-loading-dot" /> : null}
       <strong>{title}</strong>
       {description !== undefined ? <p>{description}</p> : null}
@@ -406,12 +407,12 @@ function CreateInstructionDialog({ service, messages, onClose, onCreated }: {
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.createTitle}</h2>
-            <p>{messages.createDescription}</p>
           </div>
           <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.createDescription}</p>
             {formError ? <div className="ea-message is-error" role="alert">{issueMessage(formError, messages)}</div> : null}
             <label className="ea-form-field">
               <span className="ea-form-label">{messages.name} <em>*</em></span>
@@ -507,9 +508,7 @@ function InstructionDetailDrawer({ definition, service, locale, revision, publis
       <aside ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
           <div>
-            <p className="ea-eyebrow">{messages.detailTitle}</p>
             <h2 id={titleId}>{definition.name}</h2>
-            <p>{definition.promptKey.length > 0 ? definition.promptKey : definition.id}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
         </header>
@@ -521,6 +520,7 @@ function InstructionDetailDrawer({ definition, service, locale, revision, publis
             </div>
           ) : null}
           <div className="ea-detail-list">
+            <div><span>{messages.promptKey}</span><strong>{definition.promptKey.length > 0 ? definition.promptKey : definition.id}</strong></div>
             <div><span>{messages.descriptionLabel}</span><strong>{definition.description ?? messages.descriptionValue}</strong></div>
             <div><span>{messages.category}</span><strong>{definition.categoryCode ?? definition.categoryId ?? messages.uncategorized}</strong></div>
             <div><span>{messages.status}</span><strong>{definition.status.length > 0 ? definition.status : messages.notAvailable}</strong></div>

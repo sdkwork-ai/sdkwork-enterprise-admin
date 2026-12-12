@@ -58,7 +58,7 @@ export function SeatMemberTable(props: SeatMemberTableProps) {
         {canManage ? <th className="ea-check-cell"><input type="checkbox" aria-label={messages.selectAll} checked={allSelected} disabled={loading || selectable.length === 0} onChange={(event) => props.onSelectPage(event.target.checked)} /></th> : null}
         <th>{messages.member}</th><th>{messages.department}</th><th>{messages.allocationMethod}</th><th>{messages.status}</th><th>{messages.assignedAt}</th><th className="ea-action-cell">{messages.actions}</th>
       </tr></thead><tbody>
-        {loading ? <SeatStateRow columns={canManage ? 7 : 6} title={messages.loading} loading /> : error ? <SeatStateRow columns={canManage ? 7 : 6} title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={props.onRetry}>{messages.retry}</button>} /> : items.length > 0 ? items.map((seat) => (
+        {loading ? <SeatStateRow columns={canManage ? 7 : 6} title={messages.loading} loading /> : error ? <SeatStateRow columns={canManage ? 7 : 6} alert title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={props.onRetry}>{messages.retry}</button>} /> : items.length > 0 ? items.map((seat) => (
           <tr key={seat.id} className={selectedIds.has(seat.id) ? 'is-selected' : undefined}>
             {canManage ? <td className="ea-check-cell"><input type="checkbox" aria-label={`${messages.selectAll}: ${seat.displayName}`} checked={selectedIds.has(seat.id)} disabled={!canBulkReleaseSeat(seat)} onChange={(event) => props.onSelect(seat.id, event.target.checked)} /></td> : null}
             <td><strong>{seat.displayName}</strong><small className="ea-seat-muted">{seat.oneIdId ?? seat.userId}</small>{seat.blacklisted ? <span className="ea-status-badge is-error">{messages.blacklisted}</span> : null}</td>
@@ -75,12 +75,13 @@ export function SeatMemberTable(props: SeatMemberTableProps) {
   );
 }
 
-function SeatStateRow({ columns, title, description, loading = false, action }: {
+function SeatStateRow({ columns, title, description, loading = false, alert = false, action }: {
   readonly columns: number;
   readonly title: string;
   readonly description?: string;
   readonly loading?: boolean;
+  readonly alert?: boolean;
   readonly action?: React.ReactNode;
 }) {
-  return <tr><td colSpan={columns}><div className="ea-table-state">{loading ? <span className="ea-loading-dot" /> : null}<strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div></td></tr>;
+  return <tr><td colSpan={columns}><div className="ea-table-state" role={alert ? 'alert' : undefined}>{loading ? <span className="ea-loading-dot" /> : null}<strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div></td></tr>;
 }

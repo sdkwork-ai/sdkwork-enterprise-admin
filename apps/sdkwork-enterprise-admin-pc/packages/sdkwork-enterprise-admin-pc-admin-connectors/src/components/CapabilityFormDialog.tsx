@@ -143,7 +143,6 @@ export function CapabilityFormDialog({
   onSubmit,
 }: CapabilityFormDialogProps) {
   const titleId = useId();
-  const descriptionId = useId();
   const editing = item !== null;
   const [values, setValues] = useState<CapabilityFormValues>(() => initialValues(kind, item, connectors));
   const [formError, setFormError] = useState<string | null>(null);
@@ -172,19 +171,18 @@ export function CapabilityFormDialog({
       className="ea-drawer ea-connectors-form-dialog"
       overlayClassName="ea-drawer-overlay"
       labelledBy={titleId}
-      describedBy={descriptionId}
       busy={busy}
       onClose={onClose}
     >
       <header className="ea-drawer-header">
         <div>
           <h2 id={titleId}>{title}</h2>
-          <p id={descriptionId}>{messages.capabilityFormHint}</p>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
       <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.capabilityFormHint}</p>
           {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
           <label className="ea-form-field">
             <span>{messages.connectorSelect}</span>

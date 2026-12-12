@@ -402,7 +402,7 @@ function PermissionTable({ title, keyword, onKeyword, searchLabel, page, pageSiz
           <thead><tr><th>{messages.permission}</th><th>{messages.resource}</th><th>{messages.action}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
           <tbody>
             {loading ? <tr><td colSpan={4}><TableState title={messages.loadingPermissions} loading /></td></tr>
-              : failed ? <tr><td colSpan={4}><TableState title={messages.permissionsLoadFailed} {...(loadErrorMessage !== undefined ? { description: loadErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={queryDisabled} onClick={onRetry}>{messages.retry}</button>} /></td></tr>
+              : failed ? <tr><td colSpan={4}><TableState alert title={messages.permissionsLoadFailed} {...(loadErrorMessage !== undefined ? { description: loadErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={queryDisabled} onClick={onRetry}>{messages.retry}</button>} /></td></tr>
                 : permissions.length > 0 ? permissions.map((permission) => <tr key={permission.id}><td><div className="ea-role-description"><strong>{permission.name}</strong><small>{permission.code}</small></div></td><td>{permission.resource}</td><td>{permission.action}</td><td className="ea-action-cell">{action(permission, wildcardHintId)}</td></tr>)
                   : <tr><td colSpan={4}><TableState title={emptyTitle} {...(emptyHint !== undefined ? { description: emptyHint } : {})} /></td></tr>}
           </tbody>

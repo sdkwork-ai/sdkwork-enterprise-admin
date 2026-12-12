@@ -103,6 +103,7 @@ export function AdminAnalyticsPage({ service, locale }: AdminAnalyticsPageProps)
           <UsageTableState title={messages.loadingSummary} loading />
         ) : error !== null ? (
           <UsageTableState
+            alert
             title={messages.loadFailed}
             description={errorMessage}
             action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>}

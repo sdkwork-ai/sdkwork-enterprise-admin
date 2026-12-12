@@ -23,31 +23,46 @@ function preference(overrides = {}) {
   };
 }
 
-test('retrieves the workspace preference directly instead of scanning a page', async () => {
+test('reads the workspace preference from the namespace list', async () => {
   const calls = [];
   const service = createEnterpriseAdminPersonalizationService({
-    async retrieve(namespace, key) {
-      calls.push([namespace, key]);
-      return preference({ preferenceValue: { preferences: { favoritePages: ['roles', 'agents'], density: 'compact' } } });
+    async list(namespace) {
+      calls.push([namespace]);
+      return {
+        items: [
+          preference({ preferenceKey: 'menu-visibility' }),
+          preference({ preferenceValue: { preferences: { favoritePages: ['roles', 'agents'], density: 'compact' } } }),
+        ],
+        pageInfo: {},
+      };
     },
     async update() { throw new Error('unexpected update'); },
   });
   assert.deepEqual(await service.retrieve(), { favoritePages: ['roles', 'agents'], recentPages: [], density: 'compact' });
-  assert.deepEqual(calls, [[WORKSPACE_PREFERENCE_NAMESPACE, WORKSPACE_PREFERENCE_KEY]]);
+  assert.deepEqual(calls, [[WORKSPACE_PREFERENCE_NAMESPACE]]);
 });
 
-test('returns defaults only when the workspace preference does not exist', async () => {
+test('returns defaults for a first-run account whose namespace list is empty', async () => {
+  // Regression: the single-entry retrieve answered the gateway 40401
+  // "user preference was not found" for accounts that have never saved a
+  // preference; the namespace list answers 200 with an empty page instead.
   const service = createEnterpriseAdminPersonalizationService({
-    async retrieve() { throw { status: 404 }; },
+    async list() { return { items: [], pageInfo: {} }; },
     async update() { throw new Error('unexpected update'); },
   });
   assert.deepEqual(await service.retrieve(), defaultWorkspacePreferences);
+
+  const otherKeysOnly = createEnterpriseAdminPersonalizationService({
+    async list() { return { items: [preference({ preferenceKey: 'menu-visibility' })], pageInfo: {} }; },
+    async update() { throw new Error('unexpected update'); },
+  });
+  assert.deepEqual(await otherKeysOnly.retrieve(), defaultWorkspacePreferences);
 });
 
 test('saves normalized preferences and rejects a response for another key', async () => {
   const calls = [];
   const service = createEnterpriseAdminPersonalizationService({
-    async retrieve() { throw { status: 404 }; },
+    async list() { return { items: [], pageInfo: {} }; },
     async update(namespace, key, body) {
       calls.push([namespace, key, body]);
       return preference({ preferenceValue: body.value });
@@ -60,7 +75,7 @@ test('saves normalized preferences and rejects a response for another key', asyn
   }]);
 
   const invalidService = createEnterpriseAdminPersonalizationService({
-    async retrieve() { throw { status: 404 }; },
+    async list() { return { items: [], pageInfo: {} }; },
     async update() { return preference({ preferenceKey: 'another-key' }); },
   });
   await assert.rejects(() => invalidService.save(defaultWorkspacePreferences), (error) =>
@@ -75,10 +90,16 @@ test('maps SDK failures to stable typed errors', async () => {
     [{ problem: { status: 422 } }, 'VALIDATION'],
     [{ status: 500 }, 'SERVER'],
     [new TypeError('offline'), 'NETWORK'],
+    // Real cloud-gateway / generated-SDK problem shapes.
+    [{ problem: { status: 404, code: 40401, detail: 'user preference was not found', operationId: 'preferences.entries.retrieve' } }, 'VALIDATION'],
+    [{ name: 'NotFoundError', code: 'NOT_FOUND', httpStatus: 404, problem: { code: 40401 } }, 'VALIDATION'],
+    [{ problem: { code: 40301 } }, 'PERMISSION'],
+    [{ code: 40101 }, 'PERMISSION'],
+    [{ statusCode: 500 }, 'SERVER'],
   ];
   for (const [failure, code] of failures) {
     const service = createEnterpriseAdminPersonalizationService({
-      async retrieve() { throw failure; },
+      async list() { throw failure; },
       async update() { throw new Error('unexpected update'); },
     });
     await assert.rejects(() => service.retrieve(), (error) =>

@@ -74,7 +74,7 @@ export function RoleListPanel({ service, messages, locale, permissions, selected
       </header>
       <div className="ea-role-list" aria-label={messages.title}>
         {loading ? <TableState title={messages.loading} loading />
-          : loadFailed ? <TableState title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={() => void loadRoles()}>{messages.retry}</button>} />
+          : loadFailed ? <TableState alert title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={() => void loadRoles()}>{messages.retry}</button>} />
             : result !== null && result.items.length > 0 ? result.items.map((role) => (
               <div className={`ea-role-list-row${selectedRoleId === role.id ? ' is-selected' : ''}`} key={role.id}>
                 <button className="ea-role-list-select" type="button" aria-pressed={selectedRoleId === role.id} onClick={() => onSelectRole(role)}>

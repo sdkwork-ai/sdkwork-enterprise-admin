@@ -3,8 +3,12 @@ export {
   ENTERPRISE_ADMIN_OVERVIEW_AGENT_STATUSES,
   ENTERPRISE_ADMIN_OVERVIEW_DEFAULT_AUDIT_LIMIT,
   ENTERPRISE_ADMIN_OVERVIEW_REQUEST_STATUS_CLASSES,
+  ENTERPRISE_ADMIN_OVERVIEW_TREND_GRANULARITIES,
+  ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_MAX_PAGES,
+  ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_PAGE_SIZE,
   EnterpriseAdminOverviewServiceError,
   EnterpriseAdminOverviewValidationError,
+  enterpriseAdminOverviewTrendBucketWindows,
 } from './services/enterpriseAdminOverviewService.ts';
 export type {
   CreateEnterpriseAdminOverviewOptions,
@@ -26,6 +30,7 @@ export type {
   EnterpriseAdminOverviewModelsPort,
   EnterpriseAdminOverviewOrderPortfolio,
   EnterpriseAdminOverviewOrderSummary,
+  EnterpriseAdminOverviewOrderTrendPoint,
   EnterpriseAdminOverviewOrganization,
   EnterpriseAdminOverviewPluginsPort,
   EnterpriseAdminOverviewRequestStatusClass,
@@ -37,7 +42,11 @@ export type {
   EnterpriseAdminOverviewSkillsPort,
   EnterpriseAdminOverviewSource,
   EnterpriseAdminOverviewTenantId,
+  EnterpriseAdminOverviewTrendBucketWindow,
+  EnterpriseAdminOverviewTrendGranularity,
+  EnterpriseAdminOverviewTrends,
   EnterpriseAdminOverviewUsagePort,
+  EnterpriseAdminOverviewUsageTrendPoint,
 } from './services/enterpriseAdminOverviewService.ts';
 export { formatOverviewMessage, overviewMessagesFor } from './i18n.ts';
 export type { OverviewLocale, OverviewMessages } from './i18n.ts';

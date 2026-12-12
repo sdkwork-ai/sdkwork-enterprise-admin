@@ -17,20 +17,23 @@ function preference(overrides = {}) {
   };
 }
 
-test('retrieves the menu-visibility preference and normalizes stored overrides', async () => {
+test('reads the menu-visibility preference from the namespace list and normalizes stored overrides', async () => {
   const calls = [];
   const service = createEnterpriseAdminMenuVisibilityService({
-    async retrieve(namespace, key) {
-      calls.push([namespace, key]);
-      return preference({
-        preferenceValue: {
-          menuVisibility: {
-            defaultVisibility: 'locked',
-            pages: { roles: 'hidden', bogus: 'hidden', seats: 'shown' },
-            groups: { settings: 'hidden' },
+    async list(namespace) {
+      calls.push([namespace]);
+      return {
+        items: [preference({
+          preferenceValue: {
+            menuVisibility: {
+              defaultVisibility: 'locked',
+              pages: { roles: 'hidden', bogus: 'hidden', seats: 'shown' },
+              groups: { settings: 'hidden' },
+            },
           },
-        },
-      });
+        })],
+        pageInfo: {},
+      };
     },
     async update() { throw new Error('unexpected update'); },
   });
@@ -39,12 +42,12 @@ test('retrieves the menu-visibility preference and normalizes stored overrides',
     pages: { roles: 'hidden' },
     groups: { settings: 'hidden' },
   });
-  assert.deepEqual(calls, [[WORKSPACE_PREFERENCE_NAMESPACE, MENU_VISIBILITY_PREFERENCE_KEY]]);
+  assert.deepEqual(calls, [[WORKSPACE_PREFERENCE_NAMESPACE]]);
 });
 
-test('returns the locked-visible default only when the preference does not exist', async () => {
+test('returns the locked-visible default for a first-run account whose namespace list is empty', async () => {
   const service = createEnterpriseAdminMenuVisibilityService({
-    async retrieve() { throw { status: 404 }; },
+    async list() { return { items: [], pageInfo: {} }; },
     async update() { throw new Error('unexpected update'); },
   });
   assert.deepEqual(await service.retrieve(), { defaultVisibility: 'locked' });
@@ -53,7 +56,7 @@ test('returns the locked-visible default only when the preference does not exist
 test('saves a normalized policy and rejects a response for another key', async () => {
   const calls = [];
   const service = createEnterpriseAdminMenuVisibilityService({
-    async retrieve() { throw { status: 404 }; },
+    async list() { return { items: [], pageInfo: {} }; },
     async update(namespace, key, body) {
       calls.push([namespace, key, body]);
       return preference({ preferenceValue: body.value });
@@ -70,7 +73,7 @@ test('saves a normalized policy and rejects a response for another key', async (
   }]);
 
   const invalidService = createEnterpriseAdminMenuVisibilityService({
-    async retrieve() { throw { status: 404 }; },
+    async list() { return { items: [], pageInfo: {} }; },
     async update() { return preference({ preferenceKey: 'another-key' }); },
   });
   await assert.rejects(
@@ -81,15 +84,28 @@ test('saves a normalized policy and rejects a response for another key', async (
 
 test('maps SDK failures to stable typed errors', async () => {
   const denied = createEnterpriseAdminMenuVisibilityService({
-    async retrieve() { throw { status: 403 }; },
+    async list() { throw { status: 403 }; },
     async update() { throw new Error('unexpected update'); },
   });
   await assert.rejects(
     () => denied.retrieve(),
     (error) => error instanceof EnterpriseAdminMenuVisibilityError && error.code === 'PERMISSION',
   );
+  const gatewayProblem = createEnterpriseAdminMenuVisibilityService({
+    async list() {
+      throw {
+        name: 'NotFoundError', code: 'NOT_FOUND', httpStatus: 404,
+        problem: { status: 404, code: 40401, detail: 'user preference was not found' },
+      };
+    },
+    async update() { throw new Error('unexpected update'); },
+  });
+  await assert.rejects(
+    () => gatewayProblem.retrieve(),
+    (error) => error instanceof EnterpriseAdminMenuVisibilityError && error.code === 'VALIDATION',
+  );
   const down = createEnterpriseAdminMenuVisibilityService({
-    async retrieve() { throw new Error('socket hang up'); },
+    async list() { throw new Error('socket hang up'); },
     async update() { throw new Error('unexpected update'); },
   });
   await assert.rejects(

@@ -211,10 +211,9 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
         >
           <header className="ea-drawer-header">
             <div>
-              <p className="ea-eyebrow">{messages.eyebrow}</p>
               <h2 id={detailTitleId}>{messages.detailsTitle}</h2>
             </div>
-            <button className="ea-text-button" type="button" onClick={closeDetail}>{messages.close}</button>
+            <button className="ea-icon-button" type="button" aria-label={messages.close} onClick={closeDetail}>×</button>
           </header>
           <div className="ea-drawer-body">
             {detailLoading && detail === null ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.detailLoading}</p></div> : null}

@@ -275,7 +275,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
             {departmentKeyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => setDepartmentKeyword('')}>×</button> : null}
           </label>
           <div className="ea-org-tree" role="tree" aria-label={messages.departmentTree}>
-            {treeLoading ? <TreeState text={messages.loadingDepartments} loading /> : treeFailed ? <TreeState text={messages.loadDepartmentsFailed} action={<button className="ea-button" type="button" onClick={() => void loadDepartments()}>{messages.retry}</button>} /> : visibleTree.length === 0 ? <TreeState text={departmentKeyword.length > 0 ? messages.noSearchResults : messages.noDepartments} /> : renderDepartmentNodes(visibleTree, 0, {
+            {treeLoading ? <TreeState text={messages.loadingDepartments} loading /> : treeFailed ? <TreeState alert text={messages.loadDepartmentsFailed} action={<button className="ea-button" type="button" onClick={() => void loadDepartments()}>{messages.retry}</button>} /> : visibleTree.length === 0 ? <TreeState text={departmentKeyword.length > 0 ? messages.noSearchResults : messages.noDepartments} /> : renderDepartmentNodes(visibleTree, 0, {
               selectedId,
               expandedIds,
               searching: departmentKeyword.trim().length > 0,
@@ -321,7 +321,7 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
             <table className="ea-table ea-org-member-table">
               <thead><tr><th>{messages.name}</th><th>{messages.contact}</th><th>{messages.departments}</th><th>{messages.status}</th><th>{messages.lastActive}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
               <tbody>
-                {selectedDepartment === null ? <tr><td colSpan={6}><TableState title={messages.noDepartments} description={messages.noDepartmentsHint} /></td></tr> : loading ? <tr><td colSpan={6}><TableState title={messages.loadingMembers} loading /></td></tr> : loadFailed ? <tr><td colSpan={6}><TableState title={messages.loadMembersFailed} action={<button className="ea-button" type="button" onClick={() => void loadMembers()}>{messages.retry}</button>} /></td></tr> : result !== null && result.items.length > 0 ? result.items.map((member) => (
+                {selectedDepartment === null ? <tr><td colSpan={6}><TableState title={messages.noDepartments} description={messages.noDepartmentsHint} /></td></tr> : loading ? <tr><td colSpan={6}><TableState title={messages.loadingMembers} loading /></td></tr> : loadFailed ? <tr><td colSpan={6}><TableState alert title={messages.loadMembersFailed} action={<button className="ea-button" type="button" onClick={() => void loadMembers()}>{messages.retry}</button>} /></td></tr> : result !== null && result.items.length > 0 ? result.items.map((member) => (
                   <tr key={member.id}>
                     <td><MemberIdentity member={member} /></td>
                     <td><div className="ea-member-contact"><span>{member.email || '—'}</span><small>{member.phone || '—'}</small></div></td>
@@ -705,7 +705,7 @@ function ExistingMembersModal({ department, organizationPort, messages, onClose,
         {addError !== null ? <div className="ea-message is-error" role="alert">{toErrorMessage(addError, messages, locale)}</div> : null}
         <label className="ea-search-field"><SearchIcon /><input value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} placeholder={messages.searchCandidate} aria-label={messages.searchCandidate} /></label>
         <div className="ea-existing-member-list">
-          {loading ? <TableState title={messages.loadingMembers} loading /> : failed ? <TableState title={messages.loadMembersFailed} action={<button className="ea-button" type="button" onClick={() => void load()}>{messages.retry}</button>} /> : members.length === 0 ? <TableState title={messages.noCandidates} description={messages.noCandidatesHint} /> : members.map((member) => (
+          {loading ? <TableState title={messages.loadingMembers} loading /> : failed ? <TableState alert title={messages.loadMembersFailed} action={<button className="ea-button" type="button" onClick={() => void load()}>{messages.retry}</button>} /> : members.length === 0 ? <TableState title={messages.noCandidates} description={messages.noCandidatesHint} /> : members.map((member) => (
             <label key={member.id} className={`ea-existing-member-row${selected.has(member.id) ? ' is-selected' : ''}`}>
               <input type="checkbox" checked={selected.has(member.id)} onChange={() => toggle(member.id)} />
               <MemberIdentity member={member} />
@@ -882,12 +882,12 @@ function DepartmentTags({ member, departmentById, emptyLabel }: { readonly membe
   return <span className="ea-department-tags">{member.departmentIds.map((id) => <span key={id}>{departmentById.get(id)?.name ?? id}</span>)}</span>;
 }
 
-function TreeState({ text, loading = false, action }: { readonly text: string; readonly loading?: boolean; readonly action?: ReactNode }) {
-  return <div className="ea-org-tree-state">{loading ? <span className="ea-spinner" /> : null}<p>{text}</p>{action}</div>;
+function TreeState({ text, loading = false, alert = false, action }: { readonly text: string; readonly loading?: boolean; readonly alert?: boolean; readonly action?: ReactNode }) {
+  return <div className="ea-org-tree-state" role={alert ? 'alert' : undefined}>{loading ? <span className="ea-spinner" /> : null}<p>{text}</p>{action}</div>;
 }
 
-function TableState({ title, description, loading = false, action }: { readonly title: string; readonly description?: string; readonly loading?: boolean; readonly action?: ReactNode }) {
-  return <div className="ea-table-state">{loading ? <span className="ea-spinner" /> : <span className="ea-empty-icon"><ConsoleIcon id="accounts" size={26} /></span>}<strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
+function TableState({ title, description, loading = false, alert = false, action }: { readonly title: string; readonly description?: string; readonly loading?: boolean; readonly alert?: boolean; readonly action?: ReactNode }) {
+  return <div className="ea-table-state" role={alert ? 'alert' : undefined}>{loading ? <span className="ea-spinner" /> : <span className="ea-empty-icon"><ConsoleIcon id="accounts" size={26} /></span>}<strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
 }
 
 function toErrorMessage(reason: unknown, messages: Messages, locale: ConsoleLocale): string {

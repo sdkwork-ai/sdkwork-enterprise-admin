@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ConsolePageId } from '@sdkwork/enterprise-admin-pc-core';
+import { OverviewTrendChart, type OverviewTrendChartPoint } from '../components/OverviewTrendChart.tsx';
 import {
   formatOverviewMessage,
   overviewMessagesFor,
@@ -9,6 +10,7 @@ import {
 import {
   ENTERPRISE_ADMIN_OVERVIEW_AGENT_STATUSES,
   ENTERPRISE_ADMIN_OVERVIEW_REQUEST_STATUS_CLASSES,
+  ENTERPRISE_ADMIN_OVERVIEW_TREND_GRANULARITIES,
   EnterpriseAdminOverviewServiceError,
   type EnterpriseAdminOverview,
   type EnterpriseAdminOverviewAgentStatus,
@@ -17,7 +19,22 @@ import {
   type EnterpriseAdminOverviewRequestStatusClass,
   type EnterpriseAdminOverviewService,
   type EnterpriseAdminOverviewSource,
+  type EnterpriseAdminOverviewTrendGranularity,
+  type EnterpriseAdminOverviewTrends,
 } from '../services/enterpriseAdminOverviewService.ts';
+
+type TrendMetricId = 'tokens' | 'calls' | 'orders' | 'orderAmount';
+type TrendChartKind = 'line' | 'bar';
+
+const TREND_METRIC_IDS: readonly TrendMetricId[] = ['tokens', 'calls', 'orders', 'orderAmount'];
+
+interface OverviewTrendSeries {
+  readonly points: readonly OverviewTrendChartPoint[];
+  readonly totalDisplay: string | null;
+  readonly averageDisplay: string | null;
+  readonly peak: { readonly display: string; readonly label: string } | null;
+  readonly available: boolean;
+}
 
 /** Console pages the overview may hand off to; every id belongs to the shared console navigation. */
 export type AdminOverviewNavigationPageId = Extract<
@@ -62,6 +79,15 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<{ readonly reason: unknown } | null>(null);
   const [revision, setRevision] = useState(0);
+  const [trendGranularity, setTrendGranularity] = useState<EnterpriseAdminOverviewTrendGranularity>('day');
+  const [trendMetric, setTrendMetric] = useState<TrendMetricId>('tokens');
+  const [trendChartKind, setTrendChartKind] = useState<TrendChartKind>('line');
+  const [trendCurrencySelection, setTrendCurrencySelection] = useState<string | null>(null);
+  const [trendsCache, setTrendsCache] = useState<Readonly<Partial<Record<EnterpriseAdminOverviewTrendGranularity, EnterpriseAdminOverviewTrends>>>>({});
+  const [trendsLoading, setTrendsLoading] = useState(false);
+  const [trendsFailure, setTrendsFailure] = useState<{ readonly reason: unknown } | null>(null);
+  const [trendsRevision, setTrendsRevision] = useState(0);
+  const trendTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -83,6 +109,62 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
       controller.abort();
     };
   }, [revision, service]);
+
+  // Trend series load lazily per granularity and cache in page state; a failure stays
+  // inside the trends panel and never blanks the rest of the overview.
+  useEffect(() => {
+    if (trendsCache[trendGranularity] !== undefined) {
+      setTrendsFailure(null);
+      setTrendsLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    let current = true;
+    setTrendsLoading(true);
+    setTrendsFailure(null);
+    void service.loadTrends(trendGranularity, controller.signal)
+      .then((next) => {
+        if (!current) return;
+        setTrendsCache((previous) => (
+          previous[trendGranularity] !== undefined
+            ? previous
+            : { ...previous, [trendGranularity]: next }
+        ));
+      })
+      .catch((reason: unknown) => {
+        if (current && !controller.signal.aborted) setTrendsFailure({ reason });
+      })
+      .finally(() => {
+        if (current) setTrendsLoading(false);
+      });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [service, trendGranularity, trendsRevision, trendsCache]);
+
+  const refreshOverview = (): void => {
+    setRevision((value) => value + 1);
+    setTrendsCache({});
+    setTrendsRevision((value) => value + 1);
+  };
+
+  const onTrendTabKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') {
+      return;
+    }
+    event.preventDefault();
+    const currentIndex = TREND_METRIC_IDS.indexOf(trendMetric);
+    const nextIndex = event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? TREND_METRIC_IDS.length - 1
+        : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + TREND_METRIC_IDS.length) % TREND_METRIC_IDS.length;
+    const nextMetric = TREND_METRIC_IDS[nextIndex];
+    if (nextMetric === undefined) return;
+    setTrendMetric(nextMetric);
+    trendTabRefs.current[nextIndex]?.focus();
+  };
 
   const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
   const formatCompact = (value: number): string => (Math.abs(value) >= 10000
@@ -201,6 +283,136 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
     ? Math.min(100, Math.round((overview.seats.active / overview.seats.total) * 100))
     : null;
 
+  const activeTrends = trendsCache[trendGranularity] ?? null;
+  const trendCurrencies = activeTrends?.orderCurrencies ?? [];
+  const trendCurrency = trendCurrencySelection ?? trendCurrencies[0] ?? null;
+
+  const trendMetricLabels: Readonly<Record<TrendMetricId, string>> = {
+    tokens: messages.trendMetricTokens,
+    calls: messages.trendMetricCalls,
+    orders: messages.trendMetricOrders,
+    orderAmount: messages.financeOrderAmount,
+  };
+  const trendGranularityLabels: Readonly<Record<EnterpriseAdminOverviewTrendGranularity, string>> = {
+    hour: messages.trendGranularityHour,
+    day: messages.trendGranularityDay,
+    month: messages.trendGranularityMonth,
+  };
+
+  const bucketLabel = (bucketStart: string, tooltip: boolean): string => {
+    const instant = new Date(bucketStart);
+    if (Number.isNaN(instant.getTime())) return bucketStart;
+    const options: Intl.DateTimeFormatOptions = tooltip
+      ? trendGranularity === 'hour'
+        ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }
+        : trendGranularity === 'day'
+          ? { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }
+          : { year: 'numeric', month: 'long', timeZone: 'UTC' }
+      : trendGranularity === 'hour'
+        ? { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }
+        : trendGranularity === 'day'
+          ? { month: 'short', day: 'numeric', timeZone: 'UTC' }
+          : { year: 'numeric', month: 'short', timeZone: 'UTC' };
+    return new Intl.DateTimeFormat(locale, options).format(instant);
+  };
+
+  const buildNumericTrendSeries = (values: readonly (number | null)[] | null): OverviewTrendSeries => {
+    if (values === null || activeTrends === null) {
+      return { points: [], totalDisplay: null, averageDisplay: null, peak: null, available: false };
+    }
+    const points: OverviewTrendChartPoint[] = values.map((value, index) => {
+      const bucketStart = activeTrends.buckets[index]?.start ?? '';
+      return {
+        label: bucketLabel(bucketStart, false),
+        tooltipLabel: bucketLabel(bucketStart, true),
+        value,
+        display: value === null ? messages.notReported : formatNumber(value),
+      };
+    });
+    const known = values.filter((value): value is number => value !== null);
+    if (known.length === 0) {
+      return { points, totalDisplay: null, averageDisplay: null, peak: null, available: false };
+    }
+    const total = known.reduce((sum, value) => sum + value, 0);
+    const peakValue = Math.max(...known);
+    const peakIndex = values.indexOf(peakValue);
+    return {
+      points,
+      totalDisplay: formatNumber(total),
+      averageDisplay: formatNumber(Math.round(total / known.length)),
+      peak: {
+        display: formatNumber(peakValue),
+        label: peakIndex >= 0 ? bucketLabel(activeTrends.buckets[peakIndex]?.start ?? '', true) : '',
+      },
+      available: true,
+    };
+  };
+
+  const buildMoneyTrendSeries = (): OverviewTrendSeries => {
+    if (activeTrends === null || activeTrends.orders === null || trendCurrency === null) {
+      return { points: [], totalDisplay: null, averageDisplay: null, peak: null, available: false };
+    }
+    const currency = trendCurrency;
+    const minors = activeTrends.orders.map((point) => point.amountsMinor[currency] ?? '0');
+    const points: OverviewTrendChartPoint[] = minors.map((minor, index) => {
+      const bucketStart = activeTrends.buckets[index]?.start ?? '';
+      return {
+        label: bucketLabel(bucketStart, false),
+        tooltipLabel: bucketLabel(bucketStart, true),
+        value: minorToMajorNumber(minor, currency),
+        display: formatMoneyMinor(minor, currency, locale),
+      };
+    });
+    let totalMinor = 0n;
+    let peakMinor: bigint | null = null;
+    let peakIndex = -1;
+    minors.forEach((minor, index) => {
+      const parsed = BigInt(minor);
+      totalMinor += parsed;
+      if (peakMinor === null || parsed > peakMinor) {
+        peakMinor = parsed;
+        peakIndex = index;
+      }
+    });
+    const resolvedPeakMinor: bigint | null = peakMinor;
+    return {
+      points,
+      totalDisplay: formatMoneyMinor(totalMinor.toString(), currency, locale),
+      averageDisplay: formatMoneyMinor((totalMinor / BigInt(minors.length)).toString(), currency, locale),
+      peak: peakIndex >= 0 && resolvedPeakMinor !== null ? {
+        display: formatMoneyMinor(resolvedPeakMinor.toString(), currency, locale),
+        label: bucketLabel(activeTrends.buckets[peakIndex]?.start ?? '', true),
+      } : null,
+      available: true,
+    };
+  };
+
+  const trendSeries: OverviewTrendSeries = trendMetric === 'tokens'
+    ? buildNumericTrendSeries(activeTrends?.usage?.map((point) => point.tokens) ?? null)
+    : trendMetric === 'calls'
+      ? buildNumericTrendSeries(activeTrends?.usage?.map((point) => point.calls) ?? null)
+      : trendMetric === 'orders'
+        ? buildNumericTrendSeries(activeTrends?.orders?.map((point) => point.orderCount) ?? null)
+        : buildMoneyTrendSeries();
+
+  const trendSeriesLabel = trendMetric === 'orderAmount' && trendCurrency !== null
+    ? `${trendMetricLabels.orderAmount} (${trendCurrency})`
+    : trendMetricLabels[trendMetric];
+
+  const formatTrendTick = (value: number): string => {
+    if (trendMetric !== 'orderAmount' || trendCurrency === null) return formatCompact(value);
+    try {
+      return new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency: trendCurrency,
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      }).format(value);
+    } catch {
+      return formatCompact(value);
+    }
+  };
+
   return (
     <div className="ea-page-stack">
       <section className="ea-panel" aria-label={messages.title}>
@@ -221,7 +433,7 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
               className="ea-button"
               type="button"
               disabled={loading}
-              onClick={() => setRevision((value) => value + 1)}
+              onClick={refreshOverview}
             >
               {messages.refresh}
             </button>
@@ -278,6 +490,153 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
           <span style={{ width: `${seatUsagePercent}%` }} />
         </div>
       ) : null}
+
+      <section className="ea-panel" aria-label={messages.trendsTitle}>
+        <div className="ea-panel-heading">
+          <div>
+            <h3>{messages.trendsTitle}</h3>
+            <p>{messages.trendsHint}</p>
+          </div>
+          {activeTrends !== null ? (
+            <span className="ea-panel-count">
+              {formatOverviewMessage(messages.trendsBuckets, { count: activeTrends.buckets.length })}
+            </span>
+          ) : null}
+        </div>
+        <div className="ea-trend-toolbar">
+          <div
+            className="ea-segmented-control ea-trend-metric-tabs"
+            role="tablist"
+            aria-label={messages.trendsMetricTabsLabel}
+            onKeyDown={onTrendTabKeyDown}
+          >
+            {TREND_METRIC_IDS.map((metricId, index) => (
+              <button
+                key={metricId}
+                id={`overview-trend-tab-${metricId}`}
+                ref={(element) => {
+                  trendTabRefs.current[index] = element;
+                }}
+                role="tab"
+                type="button"
+                aria-selected={trendMetric === metricId}
+                tabIndex={trendMetric === metricId ? 0 : -1}
+                className={trendMetric === metricId ? 'is-selected' : undefined}
+                onClick={() => setTrendMetric(metricId)}
+              >
+                {trendMetricLabels[metricId]}
+              </button>
+            ))}
+          </div>
+          <div className="ea-trend-options">
+            {trendMetric === 'orderAmount' && trendCurrencies.length > 1 ? (
+              <label className="ea-select-field">
+                {messages.trendCurrencyLabel}
+                <select
+                  value={trendCurrency ?? ''}
+                  aria-label={messages.trendCurrencyLabel}
+                  onChange={(event) => setTrendCurrencySelection(event.target.value)}
+                >
+                  {trendCurrencies.map((currency) => (
+                    <option key={currency} value={currency}>{currency}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <div className="ea-segmented-control" role="group" aria-label={messages.trendsGranularityLabel}>
+              {ENTERPRISE_ADMIN_OVERVIEW_TREND_GRANULARITIES.map((granularity) => (
+                <button
+                  key={granularity}
+                  type="button"
+                  aria-pressed={trendGranularity === granularity}
+                  className={trendGranularity === granularity ? 'is-selected' : undefined}
+                  onClick={() => setTrendGranularity(granularity)}
+                >
+                  {trendGranularityLabels[granularity]}
+                </button>
+              ))}
+            </div>
+            <div className="ea-segmented-control" role="group" aria-label={messages.trendsChartKindLabel}>
+              <button
+                type="button"
+                aria-pressed={trendChartKind === 'line'}
+                className={trendChartKind === 'line' ? 'is-selected' : undefined}
+                onClick={() => setTrendChartKind('line')}
+              >
+                {messages.trendChartLine}
+              </button>
+              <button
+                type="button"
+                aria-pressed={trendChartKind === 'bar'}
+                className={trendChartKind === 'bar' ? 'is-selected' : undefined}
+                onClick={() => setTrendChartKind('bar')}
+              >
+                {messages.trendChartBar}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div
+          role="tabpanel"
+          id={`overview-trend-panel-${trendMetric}`}
+          aria-labelledby={`overview-trend-tab-${trendMetric}`}
+        >
+          {trendsLoading && activeTrends === null ? (
+            <div className="ea-table-state" role="status">
+              <span className="ea-loading-dot" />
+              <strong>{messages.trendsLoading}</strong>
+            </div>
+          ) : trendsFailure !== null && activeTrends === null ? (
+            <div className="ea-message is-error" role="alert">
+              <strong>{messages.loadFailed}</strong>
+              <p>{overviewErrorMessage(trendsFailure.reason, messages)}</p>
+              <button
+                className="ea-button"
+                type="button"
+                disabled={trendsLoading}
+                onClick={() => setTrendsRevision((value) => value + 1)}
+              >
+                {messages.retry}
+              </button>
+            </div>
+          ) : !trendSeries.available ? (
+            <p className="ea-muted">{messages.trendsNoData}</p>
+          ) : (
+            <>
+              <OverviewTrendChart
+                points={trendSeries.points}
+                kind={trendChartKind}
+                formatTick={formatTrendTick}
+                seriesLabel={trendSeriesLabel}
+              />
+              <div className="ea-trend-stats">
+                <div className="ea-trend-stat">
+                  <span>{messages.trendsTotal}</span>
+                  <strong>{trendSeries.totalDisplay ?? '—'}</strong>
+                </div>
+                <div className="ea-trend-stat">
+                  <span>{messages.trendsAverage}</span>
+                  <strong>{trendSeries.averageDisplay ?? '—'}</strong>
+                </div>
+                <div className="ea-trend-stat">
+                  <span>{messages.trendsPeak}</span>
+                  <strong>{trendSeries.peak?.display ?? '—'}</strong>
+                  {trendSeries.peak !== null ? <small>{trendSeries.peak.label}</small> : null}
+                </div>
+              </div>
+            </>
+          )}
+          {activeTrends !== null && activeTrends.limitations.length > 0 ? (
+            <div className="ea-trend-notes">
+              {activeTrends.limitations.map((limitation, index) => (
+                <p key={`${limitation.code}-${index}`} className="ea-muted">
+                  {limitationMessage(limitation.code, messages)}
+                </p>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </section>
 
       {overview !== null ? (
         <div className="ea-overview-grid">
@@ -771,6 +1130,10 @@ function limitationMessage(code: EnterpriseAdminOverviewLimitationCode, messages
     entitlementsPartial: messages.limitationEntitlementsPartial,
     publisherSalesUnavailable: messages.limitationPublisherSalesUnavailable,
     publisherSalesPartial: messages.limitationPublisherSalesPartial,
+    usageTrendUnavailable: messages.limitationUsageTrendUnavailable,
+    usageTrendPartial: messages.limitationUsageTrendPartial,
+    ordersTrendUnavailable: messages.limitationOrdersTrendUnavailable,
+    ordersTrendPartial: messages.limitationOrdersTrendPartial,
   };
   return labels[code];
 }
@@ -808,14 +1171,27 @@ function formatDuration(
   return value === null ? messages.notReported : `${formatNumber(Math.round(value))} ms`;
 }
 
-function formatMoneyMinor(minor: string, currency: string, locale: OverviewLocale): string {
-  const negative = minor.startsWith('-');
-  const digits = (negative ? minor.slice(1) : minor) || '0';
-  const exponent = ZERO_EXPONENT_CURRENCIES.has(currency)
+function currencyExponent(currency: string): number {
+  return ZERO_EXPONENT_CURRENCIES.has(currency)
     ? 0
     : THREE_EXPONENT_CURRENCIES.has(currency)
       ? 3
       : 2;
+}
+
+/**
+ * Converts an exact minor-unit sum to the major-unit number used only for chart
+ * scaling. Displayed amounts always go through `formatMoneyMinor` with the exact
+ * minor-unit string; this conversion never decides a rendered money value.
+ */
+function minorToMajorNumber(minor: string, currency: string): number {
+  return Number(minor) / 10 ** currencyExponent(currency);
+}
+
+function formatMoneyMinor(minor: string, currency: string, locale: OverviewLocale): string {
+  const negative = minor.startsWith('-');
+  const digits = (negative ? minor.slice(1) : minor) || '0';
+  const exponent = currencyExponent(currency);
   const parts = new Intl.NumberFormat(locale).formatToParts(1000.1);
   const group = parts.find((part) => part.type === 'group')?.value ?? ',';
   const decimal = parts.find((part) => part.type === 'decimal')?.value ?? '.';

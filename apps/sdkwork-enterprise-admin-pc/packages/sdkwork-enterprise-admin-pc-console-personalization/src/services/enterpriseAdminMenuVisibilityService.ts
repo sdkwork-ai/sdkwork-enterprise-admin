@@ -6,6 +6,8 @@ import {
   type ConsoleMenuVisibilityPolicy,
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  preferenceEntryItems,
+  resolvePreferenceErrorStatus,
   WORKSPACE_PREFERENCE_NAMESPACE,
   type PersonalizationRequestOptions,
 } from './enterpriseAdminPersonalizationService.ts';
@@ -43,19 +45,29 @@ function cloneDefaultPolicy(): ConsoleMenuVisibilityPolicy {
  * validation is sanitized by the core normalizer (fail-closed to locked).
  */
 export function createEnterpriseAdminMenuVisibilityService(
-  preferences: Pick<SdkworkAppClient['settings']['preferences']['entries'], 'retrieve' | 'update'>,
+  preferences: Pick<SdkworkAppClient['settings']['preferences']['entries'], 'list' | 'update'>,
 ): EnterpriseAdminMenuVisibilityService {
   return {
     async retrieve(options) {
       try {
-        const item = await preferences.retrieve(WORKSPACE_PREFERENCE_NAMESPACE, MENU_VISIBILITY_PREFERENCE_KEY, {
+        // Same first-run contract as workspace preferences: read through the
+        // namespace list (200 with an empty page) instead of the single-entry
+        // retrieve (40401 when the account has never saved a preference).
+        // An absent menu-visibility entry in that page is the locked default.
+        const page = await preferences.list(WORKSPACE_PREFERENCE_NAMESPACE, undefined, {
           ...(options?.signal !== undefined ? { signal: options.signal } : {}),
           timeout: 15_000,
         });
+        const items = preferenceEntryItems(page);
+        if (items === undefined) throw new EnterpriseAdminMenuVisibilityError('VALIDATION');
+        const item = items.find((entry) => isRecord(entry)
+          && entry.namespace === WORKSPACE_PREFERENCE_NAMESPACE
+          && entry.preferenceKey === MENU_VISIBILITY_PREFERENCE_KEY);
+        if (item === undefined) return cloneDefaultPolicy();
         if (!isMenuVisibilityPreference(item)) throw new EnterpriseAdminMenuVisibilityError('VALIDATION');
         return normalizeConsoleMenuVisibilityPolicy(item.preferenceValue);
       } catch (error) {
-        if (menuVisibilityErrorStatus(error) === 404) return cloneDefaultPolicy();
+        if (error instanceof EnterpriseAdminMenuVisibilityError) throw error;
         throw mapMenuVisibilityError(error);
       }
     },
@@ -90,15 +102,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function menuVisibilityErrorStatus(error: unknown): number | undefined {
-  if (!isRecord(error)) return undefined;
-  if (typeof error.status === 'number') return error.status;
-  if (typeof error.httpStatus === 'number') return error.httpStatus;
-  return isRecord(error.problem) && typeof error.problem.status === 'number' ? error.problem.status : undefined;
-}
-
 function mapMenuVisibilityError(error: unknown): EnterpriseAdminMenuVisibilityError {
-  const status = menuVisibilityErrorStatus(error);
+  const status = resolvePreferenceErrorStatus(error);
   if (status === 401 || status === 403) return new EnterpriseAdminMenuVisibilityError('PERMISSION');
   if (status === 400 || status === 404 || status === 409 || status === 422) return new EnterpriseAdminMenuVisibilityError('VALIDATION');
   if (status !== undefined) return new EnterpriseAdminMenuVisibilityError('SERVER');

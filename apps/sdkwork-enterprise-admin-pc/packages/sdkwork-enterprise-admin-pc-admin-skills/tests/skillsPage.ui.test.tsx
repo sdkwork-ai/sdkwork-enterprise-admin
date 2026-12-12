@@ -298,6 +298,43 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Skill package created.')).toBeTruthy();
   });
 
+  it('selects skill package categories through the dropdown selector', async () => {
+    const { service, createPackage } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
+    fireEvent.change(within(dialog).getByLabelText(/Skill key/u), { target: { value: 'skill.new-one' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Code$/u), { target: { value: 'new-one' } });
+    fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'New one' } });
+    fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.0.0' } });
+    fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
+    fireEvent.change(within(dialog).getByLabelText(/Drive URI/u), { target: { value: 'drive://spaces/space-1/nodes/folder-1' } });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Categories' }));
+    const option = within(dialog).getByRole('option', { name: /Automation/u });
+    expect(option.getAttribute('aria-selected')).toBe('false');
+    fireEvent.click(within(option).getByLabelText(/Automation/u));
+    expect(option.getAttribute('aria-selected')).toBe('true');
+    expect(within(dialog).getByRole('button', { name: 'Remove category Automation' })).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove category Automation' }));
+    expect(within(dialog).queryByRole('button', { name: 'Remove category Automation' })).toBeNull();
+
+    const trigger = within(dialog).getByRole('button', { name: 'Categories' });
+    if (trigger.getAttribute('aria-expanded') === 'false') {
+      fireEvent.click(trigger);
+    }
+    const reopenedOption = within(dialog).getByRole('option', { name: /Automation/u });
+    fireEvent.click(within(reopenedOption).getByLabelText(/Automation/u));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(createPackage).toHaveBeenCalledTimes(1));
+    expect(createPackage.mock.calls[0]?.[0]).toMatchObject({ categories: ['automation'] });
+    expect(await screen.findByText('Skill package created.')).toBeTruthy();
+  });
+
   it('shows form validation instead of dispatching an invalid create', async () => {
     const { service, createPackage } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);

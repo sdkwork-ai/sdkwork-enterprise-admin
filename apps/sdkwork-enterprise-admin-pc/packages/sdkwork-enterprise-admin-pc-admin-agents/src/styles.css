@@ -43,8 +43,10 @@
 .ea-agents-kind-card strong { font-size: 12px; }
 .ea-agents-kind-card small { color: var(--ea-muted); font-size: 10px; line-height: 1.55; }
 .ea-agents-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.ea-agents-field-hint, .ea-agents-field-error { display: block; margin: -8px 0 16px; color: var(--ea-muted); font-size: 10px; line-height: 1.5; }
+.ea-agents-field-hint, .ea-agents-field-error { display: block; margin: -6px 0 16px; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
 .ea-agents-field-error { color: var(--ea-error); }
+.ea-agents-field-error::before { display: inline-grid; width: 15px; height: 15px; margin-right: 6px; place-items: center; border-radius: 50%; background: var(--ea-error-soft); content: "!"; font-size: 9px; font-weight: 800; line-height: 1; vertical-align: -2px; }
+.ea-agents-field-error .ea-text-button { margin-left: 6px; }
 .ea-agents-visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
 .ea-agents-editor { padding-right: 10px; }
 .ea-agents-editor-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }

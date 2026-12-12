@@ -567,9 +567,7 @@ function SessionDetailDrawer({ service, locale, messages, session, onClose }: {
       <aside ref={dialogRef} className="ea-drawer ea-conversation-logs-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
           <div>
-            <p className="ea-eyebrow">{messages.eyebrow}</p>
             <h2 id={titleId}>{messages.detailTitle}</h2>
-            <p>{messages.detailDescription}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
         </header>

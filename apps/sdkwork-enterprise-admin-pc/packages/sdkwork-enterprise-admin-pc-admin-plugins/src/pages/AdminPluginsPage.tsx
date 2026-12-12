@@ -476,6 +476,7 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
                 <tr>
                   <td colSpan={6}>
                     <TableState
+                      alert
                       title={messages.loadFailed}
                       action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>}
                     />
@@ -648,14 +649,15 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
   );
 }
 
-function TableState({ title, description, loading = false, action }: {
+function TableState({ title, description, loading = false, alert = false, action }: {
   readonly title: string;
   readonly description?: string;
   readonly loading?: boolean;
+  readonly alert?: boolean;
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="ea-table-state">
+    <div className="ea-table-state" role={alert ? 'alert' : undefined}>
       {loading ? <span className="ea-loading-dot" /> : null}
       <strong>{title}</strong>
       {description ? <p>{description}</p> : null}
@@ -748,14 +750,14 @@ function PluginDetailDrawer({ plugin, messages, locale, onClose, onEdit }: {
       <aside ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
           <div>
-            <p className="ea-eyebrow">{messages.detailTitle}</p>
             <h2 id={titleId}>{plugin.name}</h2>
-            <p>{plugin.pluginKey} · {messages.version} {plugin.versionLabel}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
         </header>
         <div className="ea-drawer-body">
           <dl className="ea-detail-list">
+            <div><dt>{messages.pluginKey}</dt><dd>{plugin.pluginKey}</dd></div>
+            <div><dt>{messages.version}</dt><dd>{plugin.versionLabel}</dd></div>
             <div><dt>{messages.summary}</dt><dd>{plugin.description || messages.notProvided}</dd></div>
             <div><dt>{messages.status}</dt><dd>{pluginStatusLabel(plugin.status, messages)}</dd></div>
             <div><dt>{messages.visibility}</dt><dd>{visibilityLabel(plugin.visibility, messages)}</dd></div>
@@ -906,12 +908,12 @@ function PluginFormDialog({ plugin, categories, messages, busy, error, onClose, 
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{editing ? messages.editPlugin : messages.createPlugin}</h2>
-            <p>{messages.pluginFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.pluginFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             {!editing ? (
               <label className="ea-form-field">
@@ -1073,11 +1075,11 @@ function PluginFeaturedShelvesDialog({ service, messages, busy, onClose, onCreat
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.manageFeaturedShelves}</h2>
-            <p>{messages.shelfFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
           <div className="ea-page-actions">
             <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createFeaturedShelf}</button>
           </div>
@@ -1208,12 +1210,12 @@ function PluginFeaturedShelfFormDialog({ shelf, service, messages, busy, error, 
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{editing ? messages.editFeaturedShelf : messages.createFeaturedShelf}</h2>
-            <p>{messages.shelfFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             {!editing ? (
               <label className="ea-form-field">
@@ -1356,12 +1358,12 @@ function PluginVisibilityPolicyDialog({ service, messages, busy, error, onClose,
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.visibilityPolicyTitle}</h2>
-            <p>{messages.visibilityPolicyHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.visibilityPolicyHint}</p>
             {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
             {loadError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{messages.visibilityFailed} {loadError}</p></div> : null}
             {enabled === null && loadError.length === 0 ? (

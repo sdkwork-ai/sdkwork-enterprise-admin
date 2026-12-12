@@ -382,7 +382,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
             <table className="ea-table ea-agents-table">
               <thead><tr><th>{messages.name}</th><th>{messages.code}</th><th>{messages.kind}</th><th>{messages.category}</th><th>{messages.visibility}</th><th>{messages.status}</th><th>{messages.updatedAt}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={8}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={8}><TableState title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
+                {loading ? <tr><td colSpan={8}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={8}><TableState alert title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
                   <tr key={agent.agentId}>
                     <td><div className="ea-agents-name-cell"><AgentThumbnail agent={agent} {...(uploadPort === undefined ? {} : { uploadPort })} /><button className="ea-agents-name-button" type="button" onClick={() => onOpenEditor(agent.agentId)}><strong>{agent.name}</strong><small>{agent.agentId}{agent.config.screenshots.length > 0 ? ` · ${formatMessage(messages.screenshotsCount, { count: agent.config.screenshots.length })}` : ''}</small></button></div></td>
                     <td><code className="ea-agents-code">{agent.code}</code></td>
@@ -421,7 +421,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
               {mediaToolsLoading && mediaTools === null
                 ? <tr><td colSpan={7}><TableState title={messages.loading} loading /></td></tr>
                 : mediaToolsLoadFailed
-                  ? <tr><td colSpan={7}><TableState title={messages.mediaToolsLoadFailed} description={mediaToolsErrorMessage} action={<button className="ea-button" type="button" onClick={() => setMediaToolsRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
+                  ? <tr><td colSpan={7}><TableState alert title={messages.mediaToolsLoadFailed} description={mediaToolsErrorMessage} action={<button className="ea-button" type="button" onClick={() => setMediaToolsRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
                   : mediaToolRows.length > 0
                     ? mediaToolRows.map((tool) => (
                       <tr key={tool.toolId}>
@@ -461,8 +461,8 @@ export function formatDate(value: string, locale: string): string {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-function TableState({ title, description, loading = false, action }: { readonly title: string; readonly description?: string; readonly loading?: boolean; readonly action?: React.ReactNode }) {
-  return <div className="ea-table-state">{loading ? <span className="ea-loading-dot" /> : null}<strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
+function TableState({ title, description, loading = false, alert = false, action }: { readonly title: string; readonly description?: string; readonly loading?: boolean; readonly alert?: boolean; readonly action?: React.ReactNode }) {
+  return <div className="ea-table-state" role={alert ? 'alert' : undefined}>{loading ? <span className="ea-loading-dot" /> : null}<strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
 }
 
 function Pagination({ page, pageSize, total, totalPages, loading, messages, locale, onPage, onPageSize }: { readonly page: number; readonly pageSize: number; readonly total: number; readonly totalPages: number; readonly loading: boolean; readonly messages: AgentsMessages; readonly locale: AgentsLocale; readonly onPage: (page: number) => void; readonly onPageSize: (size: number) => void }) {
@@ -706,12 +706,12 @@ function AgentVisibilityPolicyDialog({ service, messages, busy, error, onClose, 
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.visibilityPolicyTitle}</h2>
-            <p>{messages.visibilityPolicyHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.visibilityPolicyHint}</p>
             {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
             {loadError !== null ? <div className="ea-message is-error" role="alert"><p>{messages.visibilityFailed} {agentIssueMessage(loadError, messages)}</p></div> : null}
             {enabled === null && loadError === null ? (

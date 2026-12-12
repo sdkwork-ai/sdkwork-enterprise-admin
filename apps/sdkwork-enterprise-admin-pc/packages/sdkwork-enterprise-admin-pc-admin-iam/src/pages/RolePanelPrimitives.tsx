@@ -12,13 +12,14 @@ export function formatRoleNumber(locale: IamLocale, value: number): string {
   return new Intl.NumberFormat(locale).format(value);
 }
 
-export function TableState({ title, description, loading = false, action }: {
+export function TableState({ title, description, loading = false, alert = false, action }: {
   readonly title: string;
   readonly description?: string;
   readonly loading?: boolean;
+  readonly alert?: boolean;
   readonly action?: ReactNode;
 }) {
-  return <div className={`ea-table-state${loading ? ' is-loading' : ''}`} role="status"><strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
+  return <div className={`ea-table-state${loading ? ' is-loading' : ''}`} role={alert ? 'alert' : 'status'}><strong>{title}</strong>{description ? <p>{description}</p> : null}{action}</div>;
 }
 
 export function Pagination({ page, pageSize, total, totalLabel, loading, messages, locale, onPage, onPageSize, compact = false, interactionDisabled = false }: {

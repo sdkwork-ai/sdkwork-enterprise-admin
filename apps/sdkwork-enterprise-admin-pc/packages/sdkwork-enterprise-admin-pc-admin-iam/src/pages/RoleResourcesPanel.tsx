@@ -273,7 +273,7 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
               <thead><tr><th>{messages.resource}</th><th>{messages.resourceActions}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
               <tbody>
                 {loadingResources ? <tr><td colSpan={3}><TableState title={messages.loadingResources} loading /></td></tr>
-                  : resourcesFailed ? <tr><td colSpan={3}><TableState title={messages.resourcesLoadFailed} {...(resourcesErrorMessage !== null ? { description: resourcesErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
+                  : resourcesFailed ? <tr><td colSpan={3}><TableState alert title={messages.resourcesLoadFailed} {...(resourcesErrorMessage !== null ? { description: resourcesErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
                     : (resources?.items.length ?? 0) > 0 ? resources?.items.map((resource) => <tr key={resource.resource} className={selectedResource === resource.resource ? 'is-selected' : ''}><td><code>{resource.resource}</code></td><td>{formatRoleNumber(locale, resource.permissionCount)}</td><td className="ea-action-cell"><button type="button" aria-label={formatRoleMessage(messages.configureResourceAction, { resource: resource.resource })} aria-pressed={selectedResource === resource.resource} disabled={saving || loadingResources} onClick={() => selectGroup(resource.resource)}>{messages.configure}</button></td></tr>)
                       : <tr><td colSpan={3}><TableState title={keyword ? messages.noResources : messages.noResourcesHint} /></td></tr>}
               </tbody>
@@ -289,7 +289,7 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
             {selectedResource.length === 0 ? <TableState title={messages.selectResource} description={messages.selectResourceHint} />
               : <table className="ea-table ea-resource-permission-table"><thead><tr><th>{messages.select}</th><th>{messages.permission}</th><th>{messages.action}</th><th>{messages.status}</th></tr></thead><tbody>
                 {loadingPermissions ? <tr><td colSpan={4}><TableState title={messages.loadingPermissions} loading /></td></tr>
-                  : permissionsFailed ? <tr><td colSpan={4}><TableState title={messages.permissionsLoadFailed} {...(permissionsErrorMessage !== null ? { description: permissionsErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
+                  : permissionsFailed ? <tr><td colSpan={4}><TableState alert title={messages.permissionsLoadFailed} {...(permissionsErrorMessage !== null ? { description: permissionsErrorMessage } : {})} action={<button className="ea-button" type="button" disabled={interactionDisabled} onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>} /></td></tr>
                     : catalogPermissions.length > 0 ? catalogPermissions.map((permission) => {
                       const granted = assignedIds.has(permission.id);
                       const wildcard = isWildcardPermission(permission);

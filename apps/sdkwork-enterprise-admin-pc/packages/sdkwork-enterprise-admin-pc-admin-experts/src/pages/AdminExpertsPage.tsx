@@ -513,6 +513,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
                 <tr>
                   <td colSpan={7}>
                     <TableState
+                      alert
                       title={messages.loadFailed}
                       action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>}
                     />
@@ -593,7 +594,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
         {catalogLoading ? (
           <div className="ea-experts-state"><p>{messages.teamsLoading}</p></div>
         ) : catalogError !== null ? (
-          <div className="ea-experts-state"><p>{messages.teamsFailed}</p></div>
+          <div className="ea-experts-state is-error" role="alert"><p>{messages.teamsFailed}</p></div>
         ) : teams.length === 0 ? (
           <div className="ea-experts-state"><p>{messages.teamsEmpty}</p></div>
         ) : (
@@ -742,14 +743,15 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
   );
 }
 
-function TableState({ title, description, loading = false, action }: {
+function TableState({ title, description, loading = false, alert = false, action }: {
   readonly title: string;
   readonly description?: string;
   readonly loading?: boolean;
+  readonly alert?: boolean;
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="ea-table-state">
+    <div className="ea-table-state" role={alert ? 'alert' : undefined}>
       {loading ? <span className="ea-loading-dot" /> : null}
       <strong>{title}</strong>
       {description ? <p>{description}</p> : null}
@@ -1126,7 +1128,7 @@ function CreateExpertDialog({ service, uploadPort, divisions, divisionsLoading, 
                       <option key={division.key} value={division.value}>{division.name}</option>
                     ))}
                   </select>
-                  <small id={divisionHintId}>
+                  <small id={divisionHintId} className={divisionState === 'failed' ? 'ea-experts-division-error' : undefined} role={divisionState === 'failed' ? 'alert' : undefined}>
                     {divisionState === 'loading'
                       ? messages.expertDivisionLoading
                       : divisionState === 'failed'
@@ -1242,12 +1244,7 @@ function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, t
       <aside ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
           <div>
-            <p className="ea-eyebrow">{messages.detailTitle}</p>
             <h2 id={titleId}>{expertDisplayName(summary, target.label)}</h2>
-            <p>
-              {slug}
-              {summary === null ? '' : ` · ${messages.agentId}: ${summary.agentId}`}
-            </p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
         </header>
@@ -1272,6 +1269,7 @@ function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, t
                 </dd>
               </div>
               <div><dt>{messages.slug}</dt><dd>{summary.slug}</dd></div>
+              <div><dt>{messages.agentId}</dt><dd>{summary.agentId}</dd></div>
             </dl>
           )}
           <h3>{messages.personaTitle}</h3>
@@ -1467,12 +1465,12 @@ function ExpertTeamFormDialog({ team, divisions, expertOptions, expertOptionsErr
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{editing ? messages.editTeam : messages.createTeam}</h2>
-            <p>{messages.teamFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.teamFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             {!editing ? (
               <label className="ea-form-field">
@@ -1615,12 +1613,12 @@ function ExpertTeamRolesDialog({ team, messages, busy, error, onClose, onSubmit 
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.editTeamRoles} · {team.name}</h2>
-            <p>{messages.rolesFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.rolesFormHint}</p>
             {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
             <label className="ea-form-field">
               <span>{messages.allowedRoles}</span>
@@ -1699,11 +1697,11 @@ function ExpertFeaturedShelvesDialog({ service, messages, busy, onClose, onCreat
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.manageFeaturedShelves}</h2>
-            <p>{messages.shelfFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
           <div className="ea-page-actions">
             <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createFeaturedShelf}</button>
           </div>
@@ -1819,12 +1817,12 @@ function ExpertFeaturedShelfFormDialog({ shelf, expertOptions, expertOptionsErro
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{editing ? messages.editFeaturedShelf : messages.createFeaturedShelf}</h2>
-            <p>{messages.shelfFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             {!editing ? (
               <label className="ea-form-field">

@@ -35,19 +35,28 @@ export const defaultWorkspacePreferences: WorkspacePreferences = {
 };
 
 export function createEnterpriseAdminPersonalizationService(
-  preferences: Pick<SdkworkAppClient['settings']['preferences']['entries'], 'retrieve' | 'update'>,
+  preferences: Pick<SdkworkAppClient['settings']['preferences']['entries'], 'list' | 'update'>,
 ): EnterpriseAdminPersonalizationService {
   return {
     async retrieve(options) {
       try {
-        const item = await preferences.retrieve(WORKSPACE_PREFERENCE_NAMESPACE, WORKSPACE_PREFERENCE_KEY, {
+        // Read through the namespace list, not the single-entry retrieve:
+        // `preferences.entries.retrieve` answers 40401 "user preference was
+        // not found" for every first-run account that has never saved a
+        // preference (reported via the cloud gateway, operation
+        // `preferences.entries.retrieve`), while the list answers 200 with
+        // an empty `items` page. An absent workspace entry in that page is
+        // the defaults, not an error.
+        const page = await preferences.list(WORKSPACE_PREFERENCE_NAMESPACE, undefined, {
           ...(options?.signal !== undefined ? { signal: options.signal } : {}),
           timeout: 15_000,
         });
+        const item = findPreferenceEntry(page, WORKSPACE_PREFERENCE_NAMESPACE, WORKSPACE_PREFERENCE_KEY);
+        if (item === undefined) return defaultWorkspacePreferences;
         if (!isWorkspacePreference(item)) throw new EnterpriseAdminPersonalizationError('VALIDATION');
         return normalizeWorkspacePreferences(item.preferenceValue);
       } catch (error) {
-        if (preferenceErrorStatus(error) === 404) return defaultWorkspacePreferences;
+        if (error instanceof EnterpriseAdminPersonalizationError) throw error;
         throw mapPreferenceError(error);
       }
     },
@@ -127,16 +136,88 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function preferenceErrorStatus(error: unknown): number | undefined {
-  if (!isRecord(error)) return undefined;
-  if (typeof error.status === 'number') return error.status;
-  if (typeof error.httpStatus === 'number') return error.httpStatus;
-  if (isRecord(error.problem) && typeof error.problem.status === 'number') return error.problem.status;
+/** Returns the unwrapped `items` of a preferences list page, or `undefined` when the page shape is malformed. */
+export function preferenceEntryItems(page: unknown): readonly unknown[] | undefined {
+  return isRecord(page) && Array.isArray(page.items) ? page.items : undefined;
+}
+
+function findPreferenceEntry(page: unknown, namespace: string, key: string): unknown {
+  const items = preferenceEntryItems(page);
+  if (items === undefined) throw new EnterpriseAdminPersonalizationError('VALIDATION');
+  return items.find((entry) => isRecord(entry) && entry.namespace === namespace && entry.preferenceKey === key);
+}
+
+const ERROR_NAME_STATUSES: Readonly<Record<string, number>> = {
+  NotFoundError: 404,
+  AuthenticationError: 401,
+  TokenExpiredError: 401,
+  TokenInvalidError: 401,
+  ForbiddenError: 403,
+  ValidationError: 400,
+  ConflictError: 409,
+  RateLimitError: 429,
+  ServerError: 500,
+  BadGatewayError: 502,
+  ServiceUnavailableError: 503,
+  GatewayTimeoutError: 504,
+};
+
+const ERROR_CODE_STATUSES: Readonly<Record<string, number>> = {
+  NOT_FOUND: 404,
+  UNAUTHORIZED: 401,
+  TOKEN_EXPIRED: 401,
+  TOKEN_INVALID: 401,
+  FORBIDDEN: 403,
+  VALIDATION_ERROR: 400,
+  CONFLICT: 409,
+  RATE_LIMIT: 429,
+  SERVER_ERROR: 500,
+  BAD_GATEWAY: 502,
+  SERVICE_UNAVAILABLE: 503,
+  GATEWAY_TIMEOUT: 504,
+};
+
+function statusFromCode(code: unknown): number | undefined {
+  if (typeof code === 'string') return ERROR_CODE_STATUSES[code];
+  // Gateway problem codes are the HTTP status times 100 plus a sequence
+  // digit (40401, 40101, 40301, 50001, ...); legacy result codes carry the
+  // bare HTTP status (404).
+  if (typeof code === 'number' && Number.isInteger(code) && code >= 400 && code <= 599) {
+    return code;
+  }
+  if (typeof code === 'number' && Number.isInteger(code) && code >= 10_000 && code <= 59_999) {
+    return Math.floor(code / 100);
+  }
   return undefined;
 }
 
+function statusFromRecord(record: Record<string, unknown>): number | undefined {
+  for (const field of ['status', 'httpStatus', 'statusCode'] as const) {
+    const value = record[field];
+    if (typeof value === 'number') return value;
+  }
+  const fromCode = statusFromCode(record.code);
+  if (fromCode !== undefined) return fromCode;
+  if (typeof record.name === 'string') return ERROR_NAME_STATUSES[record.name];
+  return undefined;
+}
+
+/**
+ * Resolves the HTTP status of a generated-SDK failure across the shapes the
+ * cloud gateway can surface it in: a plain `{status}` test fake, the SDK
+ * `SdkError` family (`httpStatus`, string `code` such as `NOT_FOUND`, class
+ * `name` such as `NotFoundError`), and the gateway `ProblemDetail` body
+ * carried on `error.problem` (`status` plus numeric `code` such as 40401).
+ */
+export function resolvePreferenceErrorStatus(error: unknown): number | undefined {
+  if (!isRecord(error)) return undefined;
+  const direct = statusFromRecord(error);
+  if (direct !== undefined) return direct;
+  return isRecord(error.problem) ? statusFromRecord(error.problem) : undefined;
+}
+
 function mapPreferenceError(error: unknown): EnterpriseAdminPersonalizationError {
-  const status = preferenceErrorStatus(error);
+  const status = resolvePreferenceErrorStatus(error);
   if (status === 401 || status === 403) return new EnterpriseAdminPersonalizationError('PERMISSION');
   if (status === 400 || status === 404 || status === 409 || status === 422) return new EnterpriseAdminPersonalizationError('VALIDATION');
   if (status !== undefined) return new EnterpriseAdminPersonalizationError('SERVER');

@@ -8,6 +8,8 @@ import {
   EnterpriseAdminOverviewServiceError,
   type EnterpriseAdminOverview,
   type EnterpriseAdminOverviewService,
+  type EnterpriseAdminOverviewTrendGranularity,
+  type EnterpriseAdminOverviewTrends,
 } from '../src/services/enterpriseAdminOverviewService.ts';
 
 function overviewModel(): EnterpriseAdminOverview {
@@ -110,10 +112,42 @@ function overviewModel(): EnterpriseAdminOverview {
   };
 }
 
-function createService(load: () => Promise<EnterpriseAdminOverview>) {
+function trendsModel(granularity: EnterpriseAdminOverviewTrendGranularity): EnterpriseAdminOverviewTrends {
+  void granularity;
+  return {
+    granularity,
+    windowStart: '2026-12-10T00:00:00.000Z',
+    windowEnd: '2026-12-12T10:30:00.000Z',
+    buckets: [
+      { start: '2026-12-10T00:00:00.000Z', end: '2026-12-11T00:00:00.000Z' },
+      { start: '2026-12-11T00:00:00.000Z', end: '2026-12-12T00:00:00.000Z' },
+      { start: '2026-12-12T00:00:00.000Z', end: '2026-12-12T10:30:00.000Z' },
+    ],
+    usage: [
+      { bucketStart: '2026-12-10T00:00:00.000Z', tokens: 1000, calls: 10 },
+      { bucketStart: '2026-12-11T00:00:00.000Z', tokens: 2500, calls: 25 },
+      { bucketStart: '2026-12-12T00:00:00.000Z', tokens: 500, calls: 5 },
+    ],
+    usageComplete: true,
+    orders: [
+      { bucketStart: '2026-12-10T00:00:00.000Z', orderCount: 2, amountsMinor: { USD: '10000', EUR: '500' } },
+      { bucketStart: '2026-12-11T00:00:00.000Z', orderCount: 5, amountsMinor: { USD: '25050' } },
+      { bucketStart: '2026-12-12T00:00:00.000Z', orderCount: 1, amountsMinor: { USD: '999' } },
+    ],
+    ordersComplete: true,
+    orderCurrencies: ['USD', 'EUR'],
+    limitations: [],
+  };
+}
+
+function createService(
+  load: () => Promise<EnterpriseAdminOverview>,
+  loadTrendsImpl?: (granularity: EnterpriseAdminOverviewTrendGranularity) => Promise<EnterpriseAdminOverviewTrends>,
+) {
   const loadOverview = vi.fn(load);
-  const service: EnterpriseAdminOverviewService = { loadOverview };
-  return { service, loadOverview };
+  const loadTrends = vi.fn(loadTrendsImpl ?? (async (granularity: EnterpriseAdminOverviewTrendGranularity) => trendsModel(granularity)));
+  const service: EnterpriseAdminOverviewService = { loadOverview, loadTrends };
+  return { service, loadOverview, loadTrends };
 }
 
 afterEach(cleanup);
@@ -193,7 +227,10 @@ describe('AdminOverviewPage', () => {
     const loadOverview = vi.fn(() => new Promise<EnterpriseAdminOverview>((resolve) => {
       resolveOverview = resolve;
     }));
-    const service: EnterpriseAdminOverviewService = { loadOverview };
+    const service: EnterpriseAdminOverviewService = {
+      loadOverview,
+      loadTrends: async (granularity) => trendsModel(granularity),
+    };
     render(<AdminOverviewPage service={service} locale="en-US" />);
 
     expect(screen.getByText(overviewEnUs.loading)).toBeTruthy();
@@ -246,7 +283,10 @@ describe('AdminOverviewPage', () => {
     const loadOverview = vi.fn<(signal?: AbortSignal) => Promise<EnterpriseAdminOverview>>();
     loadOverview.mockRejectedValueOnce(new EnterpriseAdminOverviewServiceError('PERMISSION_DENIED', 'denied', null));
     loadOverview.mockResolvedValueOnce(overviewModel());
-    const service: EnterpriseAdminOverviewService = { loadOverview };
+    const service: EnterpriseAdminOverviewService = {
+      loadOverview,
+      loadTrends: async (granularity) => trendsModel(granularity),
+    };
     render(<AdminOverviewPage service={service} locale="en-US" />);
 
     const alert = await screen.findByRole('alert');
@@ -280,5 +320,75 @@ describe('AdminOverviewPage', () => {
     expect(await screen.findByText(overviewEnUs.membersMetric)).toBeTruthy();
     expect(screen.queryByText(overviewZhCn.membersMetric)).toBeNull();
     expect(loadOverview).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches trend metric tabs, chart kind, granularity, and currency with exact stats', async () => {
+    const { service, loadTrends } = createService(async () => overviewModel());
+    render(<AdminOverviewPage service={service} locale="en-US" />);
+
+    const trendsPanel = (await screen.findByText(overviewEnUs.trendsTitle)).closest('section');
+    if (trendsPanel === null) throw new Error('missing trends panel');
+
+    // Default: token usage line chart for the day window with total/average/peak stats.
+    expect(await within(trendsPanel).findByRole('img', { name: overviewEnUs.trendMetricTokens })).toBeTruthy();
+    expect(trendsPanel.querySelector('[data-chart-kind="line"]')).toBeTruthy();
+    expect(within(trendsPanel).getByText('4,000')).toBeTruthy();
+    expect(within(trendsPanel).getByText('1,333')).toBeTruthy();
+    expect(within(trendsPanel).getByText('2,500')).toBeTruthy();
+    expect(within(trendsPanel).getByRole('tab', { name: overviewEnUs.trendMetricTokens }).getAttribute('aria-selected')).toBe('true');
+
+    // Token calls tab re-points the same series at the turns dimension.
+    fireEvent.click(within(trendsPanel).getByRole('tab', { name: overviewEnUs.trendMetricCalls }));
+    expect(await within(trendsPanel).findByRole('img', { name: overviewEnUs.trendMetricCalls })).toBeTruthy();
+    expect(within(trendsPanel).getByText('40')).toBeTruthy();
+
+    // Bar toggle switches the rendering of the active series.
+    fireEvent.click(within(trendsPanel).getByRole('button', { name: overviewEnUs.trendChartBar }));
+    expect(trendsPanel.querySelector('[data-chart-kind="bar"]')).toBeTruthy();
+
+    // Granularity switch reloads trends for the requested bucket size.
+    fireEvent.click(within(trendsPanel).getByRole('button', { name: overviewEnUs.trendGranularityHour }));
+    expect(await within(trendsPanel).findByRole('img', { name: overviewEnUs.trendMetricCalls })).toBeTruthy();
+    expect(loadTrends).toHaveBeenCalledWith('hour', expect.any(AbortSignal));
+
+    // Order count tab: totals come from the bucketed order scan.
+    fireEvent.click(within(trendsPanel).getByRole('tab', { name: overviewEnUs.trendMetricOrders }));
+    expect(await within(trendsPanel).findByRole('img', { name: overviewEnUs.trendMetricOrders })).toBeTruthy();
+    expect(within(trendsPanel).getByText('8')).toBeTruthy();
+
+    // Order amount tab: currency selector appears and money stats stay exact in minor units.
+    fireEvent.click(within(trendsPanel).getByRole('tab', { name: overviewEnUs.financeOrderAmount }));
+    expect(await within(trendsPanel).findByRole('img', { name: `${overviewEnUs.financeOrderAmount} (USD)` })).toBeTruthy();
+    expect(within(trendsPanel).getByLabelText(overviewEnUs.trendCurrencyLabel)).toBeTruthy();
+    expect(within(trendsPanel).getByText('USD 360.49')).toBeTruthy();
+    expect(within(trendsPanel).getByText('USD 250.50')).toBeTruthy();
+  });
+
+  it('keeps a trends failure inside its panel and reloads on retry', async () => {
+    let attempts = 0;
+    const { service } = createService(
+      async () => overviewModel(),
+      async (granularity) => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new EnterpriseAdminOverviewServiceError('NETWORK_FAILED', 'down', null);
+        }
+        return trendsModel(granularity);
+      },
+    );
+    render(<AdminOverviewPage service={service} locale="en-US" />);
+
+    const trendsPanel = (await screen.findByText(overviewEnUs.trendsTitle)).closest('section');
+    if (trendsPanel === null) throw new Error('missing trends panel');
+
+    // The rest of the overview still renders; only the trends panel shows the failure.
+    expect(await screen.findByText('Acme Enterprise')).toBeTruthy();
+    const alert = await within(trendsPanel).findByRole('alert');
+    expect(alert.textContent).toContain(overviewEnUs.loadFailed);
+    expect(alert.textContent).toContain(overviewEnUs.networkFailed);
+
+    fireEvent.click(within(alert).getByRole('button', { name: overviewEnUs.retry }));
+    expect(await within(trendsPanel).findByRole('img', { name: overviewEnUs.trendMetricTokens })).toBeTruthy();
+    expect(attempts).toBeGreaterThanOrEqual(2);
   });
 });

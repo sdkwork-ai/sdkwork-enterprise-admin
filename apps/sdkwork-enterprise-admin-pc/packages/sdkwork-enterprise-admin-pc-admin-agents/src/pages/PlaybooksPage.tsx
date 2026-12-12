@@ -74,14 +74,15 @@ function formatDateTime(value: string | null, locale: string): string {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-function TableState({ title, description, loading = false, action }: {
+function TableState({ title, description, loading = false, alert = false, action }: {
   readonly title: string;
   readonly description?: string;
   readonly loading?: boolean;
+  readonly alert?: boolean;
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="ea-table-state">
+    <div className="ea-table-state" role={alert ? 'alert' : undefined}>
       {loading ? <span className="ea-loading-dot" /> : null}
       <strong>{title}</strong>
       {description ? <p>{description}</p> : null}
@@ -349,7 +350,7 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
               ) : tasksLoading && tasks === null ? (
                 <tr><td colSpan={6}><TableState title={messages.loading} loading /></td></tr>
               ) : tasksError !== null ? (
-                <tr><td colSpan={6}><TableState title={messages.loadFailed} description={tasksError} action={<button className="ea-button" type="button" onClick={refreshTasks}>{messages.retry}</button>} /></td></tr>
+                <tr><td colSpan={6}><TableState alert title={messages.loadFailed} description={tasksError} action={<button className="ea-button" type="button" onClick={refreshTasks}>{messages.retry}</button>} /></td></tr>
               ) : (tasks ?? []).length > 0 ? (tasks ?? []).map((task) => (
                 <tr key={task.taskId}>
                   <td><strong>{task.title}</strong><small>{task.taskId}</small></td>
@@ -420,7 +421,7 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
                 {runsLoading && runs === null ? (
                   <tr><td colSpan={5}><TableState title={messages.loading} loading /></td></tr>
                 ) : runsError !== null ? (
-                  <tr><td colSpan={5}><TableState title={messages.loadFailed} description={runsError} action={<button className="ea-button" type="button" onClick={() => openRuns(runsTask)}>{messages.retry}</button>} /></td></tr>
+                  <tr><td colSpan={5}><TableState alert title={messages.loadFailed} description={runsError} action={<button className="ea-button" type="button" onClick={() => openRuns(runsTask)}>{messages.retry}</button>} /></td></tr>
                 ) : (runs ?? []).length > 0 ? (runs ?? []).map((run) => (
                   <tr key={run.runId}>
                     <td>{runStatusLabel(run, messages)}<small>{formatDateTime(run.scheduledFor, locale)}</small></td>

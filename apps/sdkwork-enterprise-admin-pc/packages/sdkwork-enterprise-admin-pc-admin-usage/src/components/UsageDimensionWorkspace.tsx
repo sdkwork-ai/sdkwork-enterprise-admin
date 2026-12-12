@@ -149,6 +149,7 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
                 <tr>
                   <td colSpan={TABLE_COLUMNS}>
                     <UsageTableState
+                      alert
                       title={messages.loadFailed}
                       description={errorMessage}
                       action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>}

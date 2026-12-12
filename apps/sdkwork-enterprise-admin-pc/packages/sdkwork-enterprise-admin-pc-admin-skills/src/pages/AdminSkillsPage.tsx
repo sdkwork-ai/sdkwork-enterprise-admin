@@ -581,6 +581,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
                 <tr>
                   <td colSpan={6}>
                     <TableState
+                      alert
                       title={messages.loadFailed}
                       action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>}
                     />
@@ -804,14 +805,15 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
   );
 }
 
-function TableState({ title, description, loading = false, action }: {
+function TableState({ title, description, loading = false, alert = false, action }: {
   readonly title: string;
   readonly description?: string;
   readonly loading?: boolean;
+  readonly alert?: boolean;
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="ea-table-state">
+    <div className="ea-table-state" role={alert ? 'alert' : undefined}>
       {loading ? <span className="ea-loading-dot" /> : null}
       <strong>{title}</strong>
       {description ? <p>{description}</p> : null}
@@ -926,14 +928,14 @@ function PackageDetailDrawer({ skillPackage, service, messages, locale, onClose,
       <aside ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
           <div>
-            <p className="ea-eyebrow">{messages.detailTitle}</p>
             <h2 id={titleId}>{skillPackage.name}</h2>
-            <p>{messages.code} {skillPackage.code}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
         </header>
         <div className="ea-drawer-body">
           <dl className="ea-detail-list">
+            <div><dt>{messages.code}</dt><dd>{skillPackage.code}</dd></div>
+            <div><dt>{messages.skillKey}</dt><dd>{skillPackage.skillKey}</dd></div>
             <div><dt>{messages.summary}</dt><dd>{skillPackage.summary || messages.notProvided}</dd></div>
             <div><dt>{messages.status}</dt><dd>{packageStatusLabel(skillPackage.status, messages)}</dd></div>
             <div><dt>{messages.visibility}</dt><dd>{visibilityLabel(skillPackage.visibility, messages)}</dd></div>
@@ -1272,6 +1274,95 @@ function ArtifactFields({ values, update, messages, busy }: {
   );
 }
 
+function SkillCategorySelect({ categories, selected, busy, messages, onChange }: {
+  readonly categories: readonly EnterpriseSkillCategory[];
+  readonly selected: readonly string[];
+  readonly busy: boolean;
+  readonly messages: SkillsMessages;
+  readonly onChange: (next: readonly string[]) => void;
+}) {
+  const labelId = useId();
+  const panelId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const options = useMemo(
+    () => [...categories].sort((a, b) => a.sortOrder - b.sortOrder),
+    [categories],
+  );
+  const nameByCode = useMemo(
+    () => new Map(options.map((category) => [category.code, category.name])),
+    [options],
+  );
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent): void => {
+      if (rootRef.current !== null && event.target instanceof Node && !rootRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [open]);
+  const toggle = (code: string, checked: boolean): void => {
+    onChange(checked ? [...selected, code] : selected.filter((entry) => entry !== code));
+  };
+  const remove = (code: string): void => {
+    onChange(selected.filter((entry) => entry !== code));
+  };
+  const selectedNames = selected.map((code) => nameByCode.get(code) ?? code);
+  return (
+    <div className="ea-form-field">
+      <span id={labelId}>{messages.categories}</span>
+      <div
+        className="ea-multi-select"
+        ref={rootRef}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            setOpen(false);
+            triggerRef.current?.focus();
+          }
+        }}
+      >
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`ea-multi-select-trigger${selected.length === 0 ? ' is-placeholder' : ''}`}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-labelledby={labelId}
+          disabled={busy}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <span className="ea-multi-select-trigger-text">{selected.length > 0 ? selectedNames.join(', ') : messages.categoryPlaceholder}</span>
+          <span className={`ea-multi-select-chevron${open ? ' is-open' : ''}`} aria-hidden="true">▾</span>
+        </button>
+        {open ? (
+          <div id={panelId} className="ea-multi-select-panel" role="listbox" aria-multiselectable="true" aria-labelledby={labelId}>
+            {options.length > 0 ? options.map((category) => (
+              <label key={category.id} className="ea-multi-select-option" role="option" aria-selected={selected.includes(category.code)}>
+                <input type="checkbox" checked={selected.includes(category.code)} disabled={busy} onChange={(event) => toggle(category.code, event.currentTarget.checked)} />
+                <span>{category.name}</span>
+              </label>
+            )) : <p className="ea-multi-select-empty">{messages.noCategoriesAvailable}</p>}
+          </div>
+        ) : null}
+      </div>
+      {selected.length > 0 ? (
+        <div className="ea-multi-select-tags">
+          {selected.map((code) => (
+            <span key={code} className="ea-multi-select-tag">
+              <span>{nameByCode.get(code) ?? code}</span>
+              <button type="button" aria-label={formatMessage(messages.removeCategory, { name: nameByCode.get(code) ?? code })} disabled={busy} onClick={() => remove(code)}>×</button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function SkillPackageFormDialog({ skillPackage, categories, messages, busy, error, onClose, onSubmit }: {
   readonly skillPackage: EnterpriseSkillPackage | null;
   readonly categories: readonly EnterpriseSkillCategory[];
@@ -1324,103 +1415,95 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
     onSubmit(values);
   };
   const combinedError = formError ?? error;
-  const toggleCategory = (code: string, checked: boolean): void => {
-    setValues((current) => ({
-      ...current,
-      categories: checked ? [...current.categories, code] : current.categories.filter((entry) => entry !== code),
-    }));
-  };
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{editing ? messages.editPackage : messages.createPackage}</h2>
-            <p>{messages.packageFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.packageFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            {!editing ? (
-              <>
-                <label className="ea-form-field">
-                  <span>{messages.skillKey}</span>
-                  <input value={values.skillKey} disabled={busy} onChange={(event) => update({ skillKey: event.target.value })} />
-                  <small>{messages.skillKeyHint}</small>
-                </label>
-                <label className="ea-form-field">
-                  <span>{messages.code}</span>
-                  <input value={values.code} disabled={busy} onChange={(event) => update({ code: event.target.value })} />
-                </label>
-              </>
-            ) : null}
-            <label className="ea-form-field">
-              <span>{messages.displayNameField}</span>
-              <input value={values.displayName} disabled={busy} onChange={(event) => update({ displayName: event.target.value })} />
-            </label>
-            <label className="ea-form-field">
-              <span>{messages.summary}</span>
-              <input value={values.summary} disabled={busy} onChange={(event) => update({ summary: event.target.value })} />
-            </label>
-            <label className="ea-form-field">
-              <span>{messages.descriptionField}</span>
-              <textarea value={values.description} rows={3} disabled={busy} onChange={(event) => update({ description: event.target.value })} />
-            </label>
-            <div className="ea-form-grid">
+            <section className="ea-form-section" aria-label={messages.basicInfo}>
+              <h3 className="ea-form-section-title">{messages.basicInfo}</h3>
+              {!editing ? (
+                <div className="ea-form-grid">
+                  <label className="ea-form-field">
+                    <span>{messages.skillKey}</span>
+                    <input value={values.skillKey} disabled={busy} onChange={(event) => update({ skillKey: event.target.value })} />
+                    <small>{messages.skillKeyHint}</small>
+                  </label>
+                  <label className="ea-form-field">
+                    <span>{messages.code}</span>
+                    <input value={values.code} disabled={busy} onChange={(event) => update({ code: event.target.value })} />
+                  </label>
+                </div>
+              ) : null}
               <label className="ea-form-field">
-                <span>{messages.status}</span>
-                <select value={values.status} disabled={busy} onChange={(event) => update({ status: event.target.value as EnterpriseSkillPackageStatus })}>
-                  <option value="draft">{messages.statusDraft}</option>
-                  <option value="active">{messages.statusActive}</option>
-                  <option value="disabled">{messages.statusDisabled}</option>
-                  <option value="archived">{messages.statusArchived}</option>
-                  <option value="deleted">{messages.statusDeleted}</option>
-                </select>
+                <span>{messages.displayNameField}</span>
+                <input value={values.displayName} disabled={busy} onChange={(event) => update({ displayName: event.target.value })} />
               </label>
               <label className="ea-form-field">
-                <span>{messages.visibility}</span>
-                <select value={values.visibility} disabled={busy} onChange={(event) => update({ visibility: event.target.value as EnterpriseSkillPackageVisibility })}>
-                  <option value="private">{messages.visibilityPrivate}</option>
-                  <option value="tenant">{messages.visibilityTenant}</option>
-                  <option value="organization">{messages.visibilityOrganization}</option>
-                  <option value="public">{messages.visibilityPublic}</option>
-                </select>
+                <span>{messages.summary}</span>
+                <input value={values.summary} disabled={busy} onChange={(event) => update({ summary: event.target.value })} />
               </label>
-            </div>
-            <div className="ea-form-grid">
+              <label className="ea-form-field">
+                <span>{messages.descriptionField}</span>
+                <textarea value={values.description} rows={3} disabled={busy} onChange={(event) => update({ description: event.target.value })} />
+              </label>
+            </section>
+            <section className="ea-form-section" aria-label={messages.classificationAndTags}>
+              <h3 className="ea-form-section-title">{messages.classificationAndTags}</h3>
+              <SkillCategorySelect categories={categories} selected={values.categories} busy={busy} messages={messages} onChange={(next) => update({ categories: next })} />
               <label className="ea-form-field">
                 <span>{messages.tags}</span>
                 <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} />
               </label>
               <label className="ea-form-field">
+                <span>{messages.allowedRoles}</span>
+                <input value={values.allowedRoleCodes} disabled={busy} onChange={(event) => update({ allowedRoleCodes: event.target.value })} />
+              </label>
+              <label className="ea-form-check">
+                <input type="checkbox" checked={values.featured} disabled={busy} onChange={(event) => update({ featured: event.currentTarget.checked })} /> <span>{messages.featuredField}</span>
+              </label>
+            </section>
+            <section className="ea-form-section" aria-label={messages.publishingSettings}>
+              <h3 className="ea-form-section-title">{messages.publishingSettings}</h3>
+              <div className="ea-form-grid">
+                <label className="ea-form-field">
+                  <span>{messages.status}</span>
+                  <select value={values.status} disabled={busy} onChange={(event) => update({ status: event.target.value as EnterpriseSkillPackageStatus })}>
+                    <option value="draft">{messages.statusDraft}</option>
+                    <option value="active">{messages.statusActive}</option>
+                    <option value="disabled">{messages.statusDisabled}</option>
+                    <option value="archived">{messages.statusArchived}</option>
+                    <option value="deleted">{messages.statusDeleted}</option>
+                  </select>
+                </label>
+                <label className="ea-form-field">
+                  <span>{messages.visibility}</span>
+                  <select value={values.visibility} disabled={busy} onChange={(event) => update({ visibility: event.target.value as EnterpriseSkillPackageVisibility })}>
+                    <option value="private">{messages.visibilityPrivate}</option>
+                    <option value="tenant">{messages.visibilityTenant}</option>
+                    <option value="organization">{messages.visibilityOrganization}</option>
+                    <option value="public">{messages.visibilityPublic}</option>
+                  </select>
+                </label>
+              </div>
+              <label className="ea-form-field">
                 <span>{messages.sortWeightField}</span>
                 <input value={values.sortWeight} inputMode="numeric" disabled={busy} onChange={(event) => update({ sortWeight: event.target.value })} />
               </label>
-            </div>
-            <label className="ea-form-field">
-              <span>{messages.allowedRoles}</span>
-              <input value={values.allowedRoleCodes} disabled={busy} onChange={(event) => update({ allowedRoleCodes: event.target.value })} />
-            </label>
-            <label className="ea-form-field">
-              <input type="checkbox" checked={values.featured} disabled={busy} onChange={(event) => update({ featured: event.currentTarget.checked })} /> {messages.featuredField}
-            </label>
-            {categories.length > 0 ? (
-              <fieldset className="ea-form-field">
-                <legend>{messages.categories}</legend>
-                {categories.map((category) => (
-                  <label key={category.id}>
-                    <input type="checkbox" checked={values.categories.includes(category.code)} disabled={busy} onChange={(event) => toggleCategory(category.code, event.currentTarget.checked)} /> {category.name}
-                  </label>
-                ))}
-              </fieldset>
-            ) : null}
+            </section>
             {!editing ? (
-              <>
-                <h3>{messages.initialArtifactTitle}</h3>
+              <section className="ea-form-section" aria-label={messages.initialArtifactTitle}>
+                <h3 className="ea-form-section-title">{messages.initialArtifactTitle}</h3>
                 <ArtifactFields values={values.artifact} update={updateArtifact} messages={messages} busy={busy} />
-              </>
+              </section>
             ) : null}
           </div>
           <footer className="ea-drawer-footer">
@@ -1463,12 +1546,12 @@ function SkillArtifactFormDialog({ messages, busy, error, onClose, onSubmit }: {
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.addArtifact}</h2>
-            <p>{messages.artifactFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.artifactFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             <ArtifactFields values={values} update={update} messages={messages} busy={busy} />
           </div>
@@ -1515,11 +1598,11 @@ function SkillCapabilitiesDialog({ service, messages, busy, onClose, onCreate, o
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.manageCapabilities}</h2>
-            <p>{messages.capabilityFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.capabilityFormHint}</p>
           <div className="ea-page-actions">
             <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCapability}</button>
           </div>
@@ -1609,12 +1692,12 @@ function SkillCapabilityFormDialog({ capability, messages, busy, error, onClose,
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{editing ? messages.editCapability : messages.createCapability}</h2>
-            <p>{messages.capabilityFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.capabilityFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             {!editing ? (
               <label className="ea-form-field">
@@ -1639,8 +1722,8 @@ function SkillCapabilityFormDialog({ capability, messages, busy, error, onClose,
                 <option value="privileged">{messages.riskPrivileged}</option>
               </select>
             </label>
-            <label className="ea-form-field">
-              <input type="checkbox" checked={values.active} disabled={busy} onChange={(event) => update({ active: event.currentTarget.checked })} /> {messages.activeField}
+            <label className="ea-form-check">
+              <input type="checkbox" checked={values.active} disabled={busy} onChange={(event) => update({ active: event.currentTarget.checked })} /> <span>{messages.activeField}</span>
             </label>
           </div>
           <footer className="ea-drawer-footer">
@@ -1715,11 +1798,11 @@ function SkillFeaturedShelvesDialog({ service, messages, busy, onClose, onCreate
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.manageFeaturedShelves}</h2>
-            <p>{messages.shelfFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
           <div className="ea-page-actions">
             <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createFeaturedShelf}</button>
           </div>
@@ -1854,12 +1937,12 @@ function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, o
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{editing ? messages.editFeaturedShelf : messages.createFeaturedShelf}</h2>
-            <p>{messages.shelfFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             {!editing ? (
               <label className="ea-form-field">
@@ -2017,19 +2100,19 @@ function SkillVisibilityPolicyDialog({ service, messages, busy, error, onClose, 
         <header className="ea-drawer-header">
           <div>
             <h2 id={titleId}>{messages.visibilityPolicyTitle}</h2>
-            <p>{messages.visibilityPolicyHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.visibilityPolicyHint}</p>
             {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
             {loadError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{messages.visibilityFailed} {loadError}</p></div> : null}
             {enabled === null && loadError.length === 0 ? (
               <p className="ea-panel-muted">{messages.visibilityLoading}</p>
             ) : (
-              <label className="ea-form-field">
-                <input type="checkbox" checked={enabled ?? false} disabled={busy} onChange={(event) => setEnabled(event.currentTarget.checked)} /> {messages.roleRestrictionEnabled}
+              <label className="ea-form-check">
+                <input type="checkbox" checked={enabled ?? false} disabled={busy} onChange={(event) => setEnabled(event.currentTarget.checked)} /> <span>{messages.roleRestrictionEnabled}</span>
               </label>
             )}
           </div>

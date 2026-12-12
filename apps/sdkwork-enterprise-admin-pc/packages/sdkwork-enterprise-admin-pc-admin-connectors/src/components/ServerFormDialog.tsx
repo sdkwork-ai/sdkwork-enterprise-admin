@@ -71,7 +71,6 @@ export function ServerFormDialog({
   onSubmit,
 }: ServerFormDialogProps) {
   const titleId = useId();
-  const descriptionId = useId();
   const errorId = useId();
   const editing = server !== null;
   const [values, setValues] = useState<ServerFormValues>(() => initialValues(server));
@@ -96,19 +95,18 @@ export function ServerFormDialog({
       className="ea-drawer ea-connectors-form-dialog"
       overlayClassName="ea-drawer-overlay"
       labelledBy={titleId}
-      describedBy={descriptionId}
       busy={busy}
       onClose={onClose}
     >
       <header className="ea-drawer-header">
         <div>
           <h2 id={titleId}>{editing ? messages.editServer : messages.createServer}</h2>
-          <p id={descriptionId}>{messages.serverFormHint}</p>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
       <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.serverFormHint}</p>
           {combinedError.length > 0 ? <div className="ea-message is-error" role="alert" id={errorId}><p>{combinedError}</p></div> : null}
           {!editing ? (
             <label className="ea-form-field">

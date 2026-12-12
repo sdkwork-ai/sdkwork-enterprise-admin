@@ -538,7 +538,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, catalogs
   };
 
   if (loading) return <div className="ea-page-stack"><div className="ea-table-state" role="status"><span className="ea-loading-dot" /><strong>{messages.loading}</strong></div></div>;
-  if (notFound) return <div className="ea-page-stack"><div className="ea-table-state"><strong>{messages.notFoundTitle}</strong><p>{messages.notFoundHint}</p><button className="ea-button" type="button" onClick={onBack}>{messages.back}</button></div></div>;
+  if (notFound) return <div className="ea-page-stack"><div className="ea-table-state" role="alert"><strong>{messages.notFoundTitle}</strong><p>{messages.notFoundHint}</p><button className="ea-button" type="button" onClick={onBack}>{messages.back}</button></div></div>;
   if (loadErrorMessage || agent === null || config === null) return <div className="ea-page-stack"><div className="ea-message is-error" role="alert"><strong>{messages.loadFailed}</strong><p>{loadErrorMessage}</p><button className="ea-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button><button className="ea-button" type="button" onClick={onBack}>{messages.back}</button></div></div>;
 
   if (agent.kind === 'local-execution') {
@@ -791,7 +791,7 @@ function AgentAuditPanel({ service, agentId, messages }: { readonly service: Ent
     <section className="ea-panel ea-agents-audit-panel" aria-labelledby="ea-agents-audit-heading">
       <header><h3 id="ea-agents-audit-heading">{messages.auditEventsSection}</h3><p>{messages.auditEventsHint}</p></header>
       {errorMessage && rows.length > 0 ? <div className="ea-message is-error" role="alert"><strong>{messages.auditEventsLoadFailed}</strong><p>{errorMessage}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
-      {loading && rows.length === 0 ? <div className="ea-table-state" role="status"><span className="ea-loading-dot" /><strong>{messages.loading}</strong></div> : errorMessage && rows.length === 0 ? <div className="ea-table-state"><strong>{messages.auditEventsLoadFailed}</strong><p>{errorMessage}</p><button className="ea-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button></div> : rows.length > 0 ? <>
+      {loading && rows.length === 0 ? <div className="ea-table-state" role="status"><span className="ea-loading-dot" /><strong>{messages.loading}</strong></div> : errorMessage && rows.length === 0 ? <div className="ea-table-state" role="alert"><strong>{messages.auditEventsLoadFailed}</strong><p>{errorMessage}</p><button className="ea-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button></div> : rows.length > 0 ? <>
         <ol className="ea-agents-audit-list">
           {rows.map((event) => (
             <li key={event.eventId} className="ea-agents-audit-event">
@@ -865,7 +865,7 @@ function CapabilityPickerModal({ kind, title, options, loading, failed, search, 
         <div className="ea-agents-dialog-body">
           <label className="ea-search-field ea-agents-picker-search"><input value={search} placeholder={messages.pickerSearch} aria-label={messages.pickerSearch} onChange={(event) => onSearch(event.target.value)} /></label>
           {loading ? <div className="ea-table-state" role="status"><span className="ea-loading-dot" /><strong>{messages.loading}</strong></div> : failed || options === null ? (
-            <div className="ea-table-state"><strong>{messages.pickerLoadFailed}</strong><button className="ea-button" type="button" onClick={onRetry}>{messages.retry}</button></div>
+            <div className="ea-table-state" role="alert"><strong>{messages.pickerLoadFailed}</strong><button className="ea-button" type="button" onClick={onRetry}>{messages.retry}</button></div>
           ) : visible.length === 0 ? (
             <div className="ea-table-state"><strong>{messages.pickerEmpty}</strong></div>
           ) : (

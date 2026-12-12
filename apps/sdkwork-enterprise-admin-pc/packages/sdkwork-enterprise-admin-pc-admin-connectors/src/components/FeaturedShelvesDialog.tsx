@@ -46,11 +46,11 @@ export function FeaturedShelvesDialog({ service, messages, busy, onClose, onCrea
       <header className="ea-drawer-header">
         <div>
           <h2 id={titleId}>{messages.manageFeaturedShelves}</h2>
-          <p>{messages.shelfFormHint}</p>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
       <div className="ea-drawer-body">
+        <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
         <div className="ea-page-actions">
           <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createFeaturedShelf}</button>
         </div>
@@ -115,7 +115,6 @@ interface FeaturedShelfFormDialogProps {
 
 export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error, onClose, onSubmit }: FeaturedShelfFormDialogProps) {
   const titleId = useId();
-  const descriptionId = useId();
   const editing = shelf !== null;
   const [shelfCode, setShelfCode] = useState(shelf?.shelfCode ?? '');
   const [kind, setKind] = useState<'item' | 'collection'>(shelf?.kind ?? 'collection');
@@ -182,19 +181,18 @@ export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error,
       className="ea-drawer ea-connectors-form-dialog"
       overlayClassName="ea-drawer-overlay"
       labelledBy={titleId}
-      describedBy={descriptionId}
       busy={busy}
       onClose={onClose}
     >
       <header className="ea-drawer-header">
         <div>
           <h2 id={titleId}>{editing ? messages.editFeaturedShelf : messages.createFeaturedShelf}</h2>
-          <p id={descriptionId}>{messages.shelfFormHint}</p>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
       <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
           {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
           {!editing ? (
             <label className="ea-form-field">
@@ -299,7 +297,6 @@ export function McpVisibilityPolicyDialog({ service, messages, busy, error, onCl
   readonly onSubmit: (enabled: boolean) => void;
 }) {
   const titleId = useId();
-  const descriptionId = useId();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState('');
   useEffect(() => {
@@ -320,19 +317,18 @@ export function McpVisibilityPolicyDialog({ service, messages, busy, error, onCl
       className="ea-drawer ea-connectors-form-dialog"
       overlayClassName="ea-drawer-overlay"
       labelledBy={titleId}
-      describedBy={descriptionId}
       busy={busy}
       onClose={onClose}
     >
       <header className="ea-drawer-header">
         <div>
           <h2 id={titleId}>{messages.visibilityPolicyTitle}</h2>
-          <p id={descriptionId}>{messages.visibilityPolicyHint}</p>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
       <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
         <div className="ea-drawer-body">
+          <p className="ea-drawer-hint">{messages.visibilityPolicyHint}</p>
           {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
           {loadError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{messages.visibilityFailed} {loadError}</p></div> : null}
           {enabled === null && loadError.length === 0 ? (
