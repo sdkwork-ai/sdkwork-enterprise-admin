@@ -21,10 +21,13 @@ import type {
   IamEnterpriseOrderStatus,
 } from '../services/enterpriseAdminIamCommerceService.ts';
 import type { IamEnterpriseOrder, IamPageResult } from '../services/enterpriseAdminIamService.ts';
+import { permissionMatches } from '@sdkwork/enterprise-admin-pc-core';
+import { resolveIamBackendOperationPermission } from '@sdkwork/iam-contracts';
 
 export interface OrdersPageProps {
   readonly service: EnterpriseAdminIamCommerceService;
   readonly locale: IamLocale;
+  readonly permissionScopes?: readonly string[];
 }
 
 type OrderStatusFilter = IamEnterpriseOrderStatus | 'all';
@@ -39,7 +42,8 @@ const STATUS_FILTERS: readonly IamEnterpriseOrderStatus[] = [
   'pending_authorization', 'active', 'pending_termination', 'terminated', 'cancelled',
 ];
 
-export function OrdersPage({ service, locale }: OrdersPageProps) {
+export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPageProps) {
+  const canManageOrders = permissionScopes.some((scope) => permissionMatches(scope, resolveIamBackendOperationPermission('iam.enterpriseOrders.cancel') ?? 'iam.enterprise_orders.manage'));
   const messages = ordersMessagesFor(locale);
   const [keyword, setKeyword] = useState('');
   const debouncedKeyword = useDebouncedValue(keyword.trim());
@@ -290,8 +294,8 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
                     <td>{formatCommerceDateTime(order.expiresAt, locale)}</td>
                     <td className="ea-action-cell">
                       <button className="ea-text-button" type="button" onClick={() => selectOrder(order)}>{messages.viewDetails}</button>
-                      {canCancelOrder(order) ? <button className="ea-text-button" type="button" onClick={() => openDialog({ kind: 'cancel', order })}>{messages.cancelOrder}</button> : null}
-                      {canTerminateOrder(order) ? <button className="ea-text-button" type="button" onClick={() => openDialog({ kind: 'terminate', order })}>{messages.terminateOrder}</button> : null}
+                      {canManageOrders && canCancelOrder(order) ? <button className="ea-text-button" type="button" onClick={() => openDialog({ kind: 'cancel', order })}>{messages.cancelOrder}</button> : null}
+                      {canManageOrders && canTerminateOrder(order) ? <button className="ea-text-button" type="button" onClick={() => openDialog({ kind: 'terminate', order })}>{messages.terminateOrder}</button> : null}
                     </td>
                   </tr>
                 ))}
@@ -377,8 +381,8 @@ export function OrdersPage({ service, locale }: OrdersPageProps) {
             ) : null}
           </div>
           <footer className="ea-drawer-footer">
-            {detail !== null && canCancelOrder(detail) ? <button className="ea-button is-danger" type="button" disabled={busy} onClick={() => openDialog({ kind: 'cancel', order: detail })}>{messages.cancelOrder}</button> : null}
-            {detail !== null && canTerminateOrder(detail) ? <button className="ea-button is-danger" type="button" disabled={busy} onClick={() => openDialog({ kind: 'terminate', order: detail })}>{messages.terminateOrder}</button> : null}
+            {detail !== null && canManageOrders && canCancelOrder(detail) ? <button className="ea-button is-danger" type="button" disabled={busy} onClick={() => openDialog({ kind: 'cancel', order: detail })}>{messages.cancelOrder}</button> : null}
+            {detail !== null && canManageOrders && canTerminateOrder(detail) ? <button className="ea-button is-danger" type="button" disabled={busy} onClick={() => openDialog({ kind: 'terminate', order: detail })}>{messages.terminateOrder}</button> : null}
             <button className="ea-button" type="button" disabled={busy} onClick={closeDetail}>{messages.close}</button>
           </footer>
         </AccessibleDialog>

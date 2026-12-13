@@ -7,27 +7,23 @@ import {
   EnterpriseAdminIamServiceError,
   EnterpriseAdminIamValidationError,
   parseIamEnterpriseOrder,
+  parseIamEnterpriseOrderEvent,
   requestEnterpriseAdminIam,
   type IamEnterpriseOrder,
+  type IamEnterpriseOrderEvent,
   type IamPageResult,
+} from './enterpriseAdminIamService.ts';
+
+export { parseIamEnterpriseOrderEvent } from './enterpriseAdminIamService.ts';
+export type {
+  IamEnterpriseOrderEvent,
+  IamEnterpriseOrderEventActorKind,
 } from './enterpriseAdminIamService.ts';
 
 /** Enterprise authorization order lifecycle, as published by the IAM backend. */
 export type IamEnterpriseOrderStatus = IamEnterpriseOrder['orderStatus'];
 export type IamEnterpriseAuthorizationMode = IamEnterpriseOrder['authorizationMode'];
 export type IamEnterpriseManagementScope = IamEnterpriseOrder['managementScope'];
-
-export type IamEnterpriseOrderEventActorKind = 'publisher' | 'enterprise_admin' | 'system';
-
-export interface IamEnterpriseOrderEvent {
-  readonly id: string;
-  readonly orderId: string;
-  readonly eventType: string;
-  readonly actorKind: IamEnterpriseOrderEventActorKind;
-  readonly actorId: string | null;
-  readonly payload: Readonly<Record<string, unknown>>;
-  readonly createdAt: string | null;
-}
 
 export interface IamOauthClient {
   readonly id: string;
@@ -236,10 +232,6 @@ function stringList(value: unknown): readonly string[] {
   return value.filter((item): item is string => typeof item === 'string');
 }
 
-function payloadRecord(value: unknown): Readonly<Record<string, unknown>> {
-  return isObject(value) ? value : {};
-}
-
 function commandText(value: string, field: string): string {
   const trimmed = value.trim();
   if (trimmed.length === 0) throw new EnterpriseAdminIamValidationError(`The ${field} field is required.`);
@@ -320,23 +312,6 @@ function mapPage<T>(
     total: totalOf(pageInfo.totalItems),
     page: pageInfo.mode === 'offset' ? pageNumberOf(pageInfo.page, query.page) : query.page,
     pageSize: pageSizeOf(pageInfo.pageSize, query.pageSize),
-  };
-}
-
-export function parseIamEnterpriseOrderEvent(value: unknown): IamEnterpriseOrderEvent {
-  const record = recordOf(value);
-  const actorKind = record.actorKind;
-  if (actorKind !== 'publisher' && actorKind !== 'enterprise_admin' && actorKind !== 'system') {
-    throw new EnterpriseAdminIamValidationError('The IAM order event actor kind is not supported.');
-  }
-  return {
-    id: requiredText(record.id, 'id'),
-    orderId: requiredText(record.orderId, 'orderId'),
-    eventType: requiredText(record.eventType, 'eventType'),
-    actorKind,
-    actorId: optionalText(record.actorId),
-    payload: payloadRecord(record.payload),
-    createdAt: optionalText(record.createdAt),
   };
 }
 
@@ -500,12 +475,10 @@ export function createEnterpriseAdminIamCommerceService(
       return requestEnterpriseAdminIam(async () => {
         const tenantId = currentTenant();
         const params = normalizeQuery(query);
-        const page = await apis.enterpriseGrants.list(tenantId, params);
+        const status = query.status === undefined || query.status === 'all' ? undefined : query.status;
+        const page = await apis.enterpriseGrants.list(tenantId, { ...params, ...(status !== undefined ? { status } : {}) });
         const result = mapPage(page, page.pageInfo, query, parseIamEnterpriseOrder);
-        const status = query.status;
-        if (status === undefined || status === 'all') return result;
-        // The published SDK list contract carries no status parameter; refine the fetched page.
-        return { ...result, items: result.items.filter((order) => order.orderStatus === status) };
+        return result;
       });
     },
     async listEnterpriseOrders(query) {

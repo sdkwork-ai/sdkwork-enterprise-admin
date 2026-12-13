@@ -644,6 +644,9 @@ function createUnavailableIamService(): EnterpriseAdminIamService {
     removeSeatBlacklistEntry: unavailable,
     exportSeats: unavailable,
     updateEnterpriseOrder: unavailable,
+    subscribeEnterpriseOrder: unavailable,
+    listEnterpriseApplications: unavailable,
+    listOrderEvents: unavailable,
   };
 }
 

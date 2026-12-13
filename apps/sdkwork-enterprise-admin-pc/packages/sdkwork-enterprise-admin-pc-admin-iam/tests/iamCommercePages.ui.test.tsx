@@ -23,6 +23,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const activeOrder: IamEnterpriseOrder = {
   id: 'order-active',
   orderNo: 'EO-2026-002',
+  tenantId: 'publisher-1',
   applicationId: 'app-1',
   enterpriseTenantId: 'tenant-1',
   enterpriseOrganizationId: 'org-1',
@@ -161,7 +162,7 @@ afterEach(cleanup);
 describe('enterprise order workspace', () => {
   it('lists publisher orders and renders the localized detail timeline from live IAM data', async () => {
     const service = createService();
-    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
+    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" permissionScopes={['*']} />);
     expect(await screen.findByText(activeOrder.orderNo)).toBeTruthy();
     expect(service.listEnterpriseOrders).toHaveBeenCalledWith({ page: 1, pageSize: 20, status: 'all' });
     fireEvent.click(screen.getByRole('button', { name: orderEn.viewDetails }));
@@ -176,7 +177,7 @@ describe('enterprise order workspace', () => {
   it('cancels a pending order with an optional reason and reloads the server page', async () => {
     const service = createService();
     service.listEnterpriseOrders.mockResolvedValue(pageResult([pendingOrder]));
-    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
+    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" permissionScopes={['*']} />);
     expect(await screen.findByText(pendingOrder.orderNo)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: orderEn.cancelOrder }));
     const dialog = await screen.findByRole('alertdialog');
@@ -195,7 +196,7 @@ describe('enterprise order workspace', () => {
   it('cancels a pending order without a reason when the input stays empty', async () => {
     const service = createService();
     service.listEnterpriseOrders.mockResolvedValue(pageResult([pendingOrder]));
-    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
+    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" permissionScopes={['*']} />);
     expect(await screen.findByText(pendingOrder.orderNo)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: orderEn.cancelOrder }));
     const dialog = await screen.findByRole('alertdialog');
@@ -209,7 +210,7 @@ describe('enterprise order workspace', () => {
 
   it('submits a termination reason through the injected service', async () => {
     const service = createService();
-    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
+    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" permissionScopes={['*']} />);
     expect(await screen.findByText(activeOrder.orderNo)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: orderEn.terminateOrder }));
     const dialog = await screen.findByRole('alertdialog');
@@ -226,7 +227,7 @@ describe('enterprise order workspace', () => {
   it('surfaces list failures and retries without hiding the error', async () => {
     const service = createService();
     service.listEnterpriseOrders.mockRejectedValueOnce(new Error('network down')).mockResolvedValue(pageResult([activeOrder]));
-    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" />);
+    render(<OrdersPage service={service as unknown as EnterpriseAdminIamCommerceService} locale="en-US" permissionScopes={['*']} />);
     expect(await screen.findByText(orderEn.loadFailed)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: orderEn.retry }));
     expect(await screen.findByText(activeOrder.orderNo)).toBeTruthy();

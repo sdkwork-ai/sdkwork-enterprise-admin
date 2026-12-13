@@ -1,5 +1,6 @@
-import type { IamEnterpriseSeat } from './services/enterpriseAdminIamService.ts';
+import type { IamEnterpriseOrder, IamEnterpriseSeat } from './services/enterpriseAdminIamService.ts';
 import type { SeatsMessages } from './i18n.ts';
+import { orderEventLabel } from './commerceView.ts';
 export { seatsErrorMessage as seatFailure } from './iamErrors.ts';
 
 export function formatSeatMessage(template: string, values: Readonly<Record<string, string | number>>): string {
@@ -28,6 +29,24 @@ export function canReleaseSeat(seat: Pick<IamEnterpriseSeat, 'seatStatus' | 'all
 
 export function canBulkReleaseSeat(seat: Pick<IamEnterpriseSeat, 'seatStatus' | 'allocationMethod' | 'blacklisted'>): boolean {
   return seat.seatStatus === 'active' && seat.allocationMethod === 'manual' && !seat.blacklisted;
+}
+
+/** A transfer releases the current holder first, so it follows the individual-release rule. */
+export function canTransferSeat(seat: Pick<IamEnterpriseSeat, 'seatStatus' | 'allocationMethod' | 'blacklisted'>): boolean {
+  return canReleaseSeat(seat);
+}
+
+export function managementScopeLabel(scope: IamEnterpriseOrder['managementScope'], messages: SeatsMessages): string {
+  if (scope === 'tenant') return messages.scopeTenant;
+  if (scope === 'organization') return messages.scopeOrganization;
+  if (scope === 'department') return messages.scopeDepartment;
+  if (scope === 'department_and_children') return messages.scopeDepartmentAndChildren;
+  if (scope === 'self') return messages.scopeSelf;
+  return '—';
+}
+
+export function seatEventLabel(eventType: string, messages: SeatsMessages): string {
+  return orderEventLabel(eventType, messages);
 }
 
 export function orderStatusLabel(order: { readonly orderStatus: string; readonly expiresAt: string | null }, messages: SeatsMessages): string {

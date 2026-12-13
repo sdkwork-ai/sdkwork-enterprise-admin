@@ -72,6 +72,10 @@ const enterpriseSeatPolicy = {
   organizationId: 'iamorg-1', departmentId: 'iamd-1', departmentName: '产品部', allocationType: 'auto',
   createdBy: 'iamu-admin', createdAt: '2026-11-28T09:00:00Z', updatedAt: null,
 };
+const enterpriseOrderEvent = {
+  id: 'iaeev-1', orderId: 'iaeo-1', eventType: 'seat_assigned', actorKind: 'enterprise_admin',
+  actorId: 'iamu-admin', payload: { userId: 'iamu-1' }, createdAt: '2026-11-28T09:00:00Z',
+};
 const enterpriseSeatBlacklistEntry = {
   id: 'iaesb-1', tenantId: 'iamtenant-1', orderId: 'iaeo-1', applicationId: 'sdkwork-enterprise-admin',
   userId: 'iamu-2', displayName: '周宁', oneIdId: null, departmentName: '产品部', reason: '离职', createdBy: 'iamu-admin', createdAt: '2026-11-28T09:00:00Z',
@@ -237,6 +241,22 @@ function createApis(overrides = {}) {
       async update(tenantId, orderId, body) {
         calls.push(['enterpriseOrders.update', tenantId, orderId, body]);
         return { ...enterpriseOrder, ...body };
+      },
+      async subscribe(tenantId, body) {
+        calls.push(['enterpriseOrders.subscribe', tenantId, body]);
+        return { ...enterpriseOrder, ...body, enterpriseTenantId: tenantId };
+      },
+      events: {
+        async list(tenantId, applicationId, orderId, params) {
+          calls.push(['enterpriseOrders.events.list', tenantId, applicationId, orderId, params]);
+          return { items: [enterpriseOrderEvent], pageInfo };
+        },
+      },
+    },
+    enterpriseApplications: {
+      async list(tenantId, params) {
+        calls.push(['enterpriseApplications.list', tenantId, params]);
+        return { items: [{ publisherTenantId: 'publisher-1', applicationId: 'app-1', displayName: 'App One' }], pageInfo };
       },
     },
     enterpriseSeats: {
@@ -561,6 +581,10 @@ test('dispatches paginated policy, blocklist, bulk release, export and resize co
   const exported = await service.exportSeats('iamtenant-1', 'iaeo-1', { status: 'active', keyword: ' 林 ' });
   assert.equal(exported.fileName, 'seats.csv');
   await service.updateEnterpriseOrder('iamtenant-1', 'iaeo-1', { seatName: ' 专业版 ', seatCount: 30 });
+  const subscribed = await service.subscribeEnterpriseOrder('iamtenant-1', { publisherTenantId: 'publisher-1', applicationId: 'app-1', seatName: ' 专业版 ', seatCount: 30, durationMonths: 6 });
+  assert.equal(subscribed.orderStatus, 'active');
+  const applications = await service.listEnterpriseApplications('iamtenant-1', { page: 1, pageSize: 20, keyword: 'App' });
+  assert.equal(applications.items[0].displayName, 'App One');
   assert.deepEqual(calls, [
     ['enterpriseSeatPolicies.list', 'iamtenant-1', 'iaeo-1', { page: 2, pageSize: 8 }],
     ['enterpriseSeatPolicies.create', 'iamtenant-1', 'iaeo-1', { departmentId: 'iamd-1', allocationType: 'auto' }],
@@ -572,6 +596,8 @@ test('dispatches paginated policy, blocklist, bulk release, export and resize co
     ['enterpriseSeats.bulkRelease', 'iamtenant-1', 'iaeo-1', { items: [{ seatId: 'iaes-1' }] }],
     ['enterpriseSeats.export', 'iamtenant-1', 'iaeo-1', { status: 'active', q: '林' }],
     ['enterpriseOrders.update', 'iamtenant-1', 'iaeo-1', { seatName: '专业版', seatCount: 30 }],
+    ['enterpriseOrders.subscribe', 'iamtenant-1', { publisherTenantId: 'publisher-1', applicationId: 'app-1', seatName: '专业版', seatCount: 30, durationMonths: 6 }],
+    ['enterpriseApplications.list', 'iamtenant-1', { page: 1, pageSize: 20, q: 'App' }],
   ]);
 });
 
@@ -581,9 +607,23 @@ test('rejects invalid seat management commands before SDK dispatch', async () =>
   await assert.rejects(service.bulkReleaseSeats('iamtenant-1', 'iaeo-1', { items: [] }), EnterpriseAdminIamValidationError);
   await assert.rejects(service.bulkReleaseSeats('iamtenant-1', 'iaeo-1', { items: [{ seatId: 'iaes-1' }, { seatId: 'iaes-1' }] }), EnterpriseAdminIamValidationError);
   await assert.rejects(service.addSeatBlacklistEntry('iamtenant-1', 'iaeo-1', { userId: 'iamu-2', reason: 'x'.repeat(501) }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.subscribeEnterpriseOrder('iamtenant-1', { publisherTenantId: 'publisher-1', applicationId: 'app-1', seatCount: 0, durationMonths: 12 }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.subscribeEnterpriseOrder('iamtenant-1', { publisherTenantId: 'publisher-1', applicationId: 'app-1', seatCount: 5, durationMonths: 9 }), EnterpriseAdminIamValidationError);
   await assert.rejects(service.updateEnterpriseOrder('iamtenant-1', 'iaeo-1', { seatCount: 1_000_001 }), EnterpriseAdminIamValidationError);
   await assert.rejects(service.updateEnterpriseOrder('iamtenant-1', 'iaeo-1', { seatName: 'x'.repeat(101) }), EnterpriseAdminIamValidationError);
   assert.equal(calls.length, 0);
+});
+
+test('lists enterprise order events through the tenant, application and order scope', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  const events = await service.listOrderEvents('iamtenant-1', 'sdkwork-enterprise-admin', 'iaeo-1', { page: 2, pageSize: 8, keyword: 'seat' });
+  assert.equal(events.items[0].eventType, 'seat_assigned');
+  assert.equal(events.items[0].actorKind, 'enterprise_admin');
+  assert.deepEqual(events.items[0].payload, { userId: 'iamu-1' });
+  assert.deepEqual(calls, [['enterpriseOrders.events.list', 'iamtenant-1', 'sdkwork-enterprise-admin', 'iaeo-1', { page: 2, pageSize: 8, q: 'seat' }]]);
+  await assert.rejects(service.listOrderEvents('iamtenant-1', '  ', 'iaeo-1', { page: 1, pageSize: 8 }), EnterpriseAdminIamValidationError);
+  assert.equal(calls.length, 1);
 });
 
 test('loads real organization members for scoped seat assignment', async () => {

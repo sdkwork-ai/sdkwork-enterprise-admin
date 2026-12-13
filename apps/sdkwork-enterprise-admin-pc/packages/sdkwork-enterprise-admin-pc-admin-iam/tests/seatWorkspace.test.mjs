@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { validatePolicySelection } from '../src/seatPolicyModel.ts';
-import { canBulkReleaseSeat, canReleaseSeat, formatSeatDateTime, formatSeatMessage } from '../src/seatView.ts';
+import { canBulkReleaseSeat, canReleaseSeat, canTransferSeat, formatSeatDateTime, formatSeatMessage } from '../src/seatView.ts';
 import { seatsZhCn } from '../src/i18n/zh-CN/enterprise/admin-iam/seats/seats-page.ts';
 import { seatsEnUs } from '../src/i18n/en-US/enterprise/admin-iam/seats/seats-page.ts';
 
@@ -43,6 +43,10 @@ test('individual and bulk release follow their distinct backend allocation rules
   assert.equal(canBulkReleaseSeat({ seatStatus: 'active', allocationMethod: 'department_login', blacklisted: false }), false);
   assert.equal(canBulkReleaseSeat({ seatStatus: 'active', allocationMethod: 'department_auto', blacklisted: false }), false);
   assert.equal(canBulkReleaseSeat({ seatStatus: 'active', allocationMethod: 'manual', blacklisted: true }), false);
+  assert.equal(canTransferSeat({ seatStatus: 'active', allocationMethod: 'manual', blacklisted: false }), true);
+  assert.equal(canTransferSeat({ seatStatus: 'active', allocationMethod: 'department_login', blacklisted: false }), true);
+  assert.equal(canTransferSeat({ seatStatus: 'active', allocationMethod: 'department_auto', blacklisted: false }), false);
+  assert.equal(canTransferSeat({ seatStatus: 'released', allocationMethod: 'manual', blacklisted: false }), false);
 });
 
 test('seat formatting handles interpolation and invalid dates safely', () => {
@@ -70,9 +74,12 @@ test('seat page keeps server pagination and does not call the single-seat action
   assert.match(picker, /revisionRef\.current/);
   assert.match(picker, /initialMember/);
   assert.match(page, /runMemberAction/);
-  assert.match(page, /searchOrders/);
-  assert.match(table, /policyNames\.get/);
-  for (const component of ['SeatOverview', 'SeatPolicyPanel', 'SeatBlacklistPanel', 'SeatMemberPicker', 'SeatPolicyDialog', 'BatchReleaseDialog', 'DeletePolicyDialog', 'ResizeOrderDialog']) {
+  assert.doesNotMatch(page, /runTransfer|SeatAnalyticsPanel|SeatUnassignedPanel|SeatActivityPanel|SeatDetailDrawer|TransferSeatDialog|BatchBlacklistDialog/);
+  const pool = readFileSync(new URL('../src/components/SeatPoolPanel.tsx', import.meta.url), 'utf8');
+  assert.match(pool, /searchOrders/);
+  assert.match(table, /allocationMethodLabel/);
+  assert.doesNotMatch(table, /onTransfer|onDetail|onBatchBlacklist/);
+  for (const component of ['SeatOverview', 'SeatPoolPanel', 'SeatPolicyPanel', 'SeatBlacklistPanel', 'SeatMemberPicker', 'SeatPolicyDialog', 'AssignChooserDialog', 'BatchReleaseDialog', 'BatchRemoveBlacklistDialog', 'BatchDeletePolicyDialog', 'RemoveBlacklistDialog', 'DeletePolicyDialog', 'ResizeOrderDialog']) {
     assert.match(page, new RegExp(`<${component}`));
   }
 });

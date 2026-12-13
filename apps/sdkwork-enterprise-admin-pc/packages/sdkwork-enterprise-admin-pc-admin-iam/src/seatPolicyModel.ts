@@ -20,6 +20,10 @@ export function validatePolicySelection(
   return '';
 }
 
+export function isAncestorDepartment(ancestorId: string, descendantId: string, departments: readonly OrganizationDepartment[]): boolean {
+  return isAncestor(ancestorId, descendantId, new Map(departments.map((department) => [department.id, department])));
+}
+
 function isAncestor(ancestorId: string, descendantId: string, byId: ReadonlyMap<string, OrganizationDepartment>): boolean {
   let current = byId.get(descendantId)?.parentId ?? null;
   const visited = new Set<string>();

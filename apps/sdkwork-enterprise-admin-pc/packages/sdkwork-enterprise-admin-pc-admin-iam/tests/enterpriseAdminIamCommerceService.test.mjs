@@ -158,7 +158,8 @@ function createApis(overrides = {}) {
     enterpriseGrants: {
       async list(tenantId, params) {
         calls.push(['enterpriseGrants.list', tenantId, params]);
-        return { items: [activeOrder, pendingOrder], pageInfo };
+        const items = params?.status ? [activeOrder, pendingOrder].filter((order) => order.orderStatus === params.status) : [activeOrder, pendingOrder];
+        return { items, pageInfo };
       },
     },
     publisherEnterpriseOrders: {
@@ -229,7 +230,7 @@ test('maps enterprise order lists with server pagination and keyword filters', a
   const { apis, calls } = createApis();
   const commerce = service(apis);
   const result = await commerce.listOrders({ page: 2, pageSize: 8, keyword: ' EO ', status: 'active' });
-  assert.deepEqual(calls[0], ['enterpriseGrants.list', 'tenant-1', { page: 2, pageSize: 8, q: 'EO' }]);
+  assert.deepEqual(calls[0], ['enterpriseGrants.list', 'tenant-1', { page: 2, pageSize: 8, q: 'EO', status: 'active' }]);
   assert.equal(result.items.length, 1);
   assert.ok(!('tenantId' in calls[0][2]));
   assert.equal(result.total, 2);

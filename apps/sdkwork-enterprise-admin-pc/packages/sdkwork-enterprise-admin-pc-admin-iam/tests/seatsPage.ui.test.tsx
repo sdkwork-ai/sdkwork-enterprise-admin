@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrganizationDepartment, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
-import type { EnterpriseAdminIamService, IamEnterpriseOrder, IamEnterpriseSeat, IamEnterpriseSeatPolicy } from '../src/services/enterpriseAdminIamService.ts';
+import type { EnterpriseAdminIamService, IamEnterpriseOrder, IamEnterpriseSeat, IamEnterpriseSeatBlacklistEntry, IamEnterpriseSeatPolicy } from '../src/services/enterpriseAdminIamService.ts';
 import { SeatsPage } from '../src/pages/SeatsPage.tsx';
 import { canReleaseSeat } from '../src/seatView.ts';
 
@@ -12,7 +12,7 @@ vi.mock('../src/hooks/useSessionTenant.ts', () => ({
 }));
 
 const order: IamEnterpriseOrder = {
-  id: 'order-1', orderNo: 'EO-1001', applicationId: 'app-1', enterpriseTenantId: 'tenant-1',
+  id: 'order-1', orderNo: 'EO-1001', tenantId: 'publisher-1', applicationId: 'app-1', enterpriseTenantId: 'tenant-1',
   enterpriseOrganizationId: 'org-1', enterpriseName: 'Example', authorizationMode: 'seat',
   seatName: 'Professional', managementScope: 'tenant', seatCount: 10, activeSeatCount: 0, durationMonths: 12,
   orderStatus: 'active', expiresAt: '2027-11-28T00:00:00Z', cancellationReason: null,
@@ -35,7 +35,7 @@ function createService() {
       items: status === 'released' ? [] : query.page === 1 ? [seat] : [], total: status === 'released' ? 0 : 1, page: query.page, pageSize: query.pageSize,
     })),
     listSeatPolicies: vi.fn(async (_tenantId: string, _orderId: string, query: { page: number; pageSize: number }): Promise<{ items: IamEnterpriseSeatPolicy[]; total: number; page: number; pageSize: number }> => ({ items: [], total: 0, page: query.page, pageSize: query.pageSize })),
-    listSeatBlacklist: vi.fn(async (_tenantId: string, _orderId: string, query: { page: number; pageSize: number }) => ({ items: [], total: 0, page: query.page, pageSize: query.pageSize })),
+    listSeatBlacklist: vi.fn(async (_tenantId: string, _orderId: string, query: { page: number; pageSize: number }): Promise<{ items: IamEnterpriseSeatBlacklistEntry[]; total: number; page: number; pageSize: number }> => ({ items: [], total: 0, page: query.page, pageSize: query.pageSize })),
     assignSeat: vi.fn(async (_tenantId: string, _orderId: string, userId: string) => ({ ...seat, id: `seat-${userId}`, userId, displayName: userId === 'user-2' ? 'Bob' : 'Carol' })),
     bulkReleaseSeats: vi.fn(async () => ({ items: [{ seatId: seat.id, success: true }], allOrNothing: true as const })),
     releaseSeat: vi.fn(async () => undefined),
@@ -46,6 +46,15 @@ function createService() {
     removeSeatBlacklistEntry: vi.fn(async () => undefined),
     exportSeats: vi.fn(async () => ({ fileName: 'seats.csv', csv: 'name\nAlice' })),
     updateEnterpriseOrder: vi.fn(async () => order),
+    subscribeEnterpriseOrder: vi.fn(async () => order),
+    listEnterpriseApplications: vi.fn(async (_tenantId: string, query: { page: number; pageSize: number }): Promise<{ items: { publisherTenantId: string; applicationId: string; displayName: string }[]; total: number; page: number; pageSize: number }> => ({
+      items: [{ publisherTenantId: 'publisher-1', applicationId: 'app-1', displayName: 'App One' }],
+      total: 1, page: query.page, pageSize: query.pageSize,
+    })),
+    listOrderEvents: vi.fn(async (_tenantId: string, _applicationId: string, _orderId: string, query: { page: number; pageSize: number }) => ({
+      items: [{ id: 'ev-1', orderId: order.id, eventType: 'seat_assigned', actorKind: 'enterprise_admin' as const, actorId: 'admin', payload: {}, createdAt: '2026-11-28T09:00:00Z' }],
+      total: 1, page: query.page, pageSize: query.pageSize,
+    })),
   };
 }
 
@@ -58,15 +67,14 @@ const organizationPort = {
 afterEach(cleanup);
 
 describe('seat management workspace', () => {
-  it('opens consumption only for the selected seat through the injected renderer', async () => {
+  it('confirms a single release with the screenshot copy', async () => {
     const service = createService();
-    const renderSeatConsumption = vi.fn((selected: IamEnterpriseSeat) => <div>Consumption for {selected.id}</div>);
-    const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} renderSeatConsumption={renderSeatConsumption} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'View consumption: Alice' }));
-    expect(await screen.findByText('Consumption for seat-1')).toBeTruthy();
-    expect(renderSeatConsumption).toHaveBeenCalledWith(seat, expect.any(Function));
-    view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
-    expect(screen.queryByRole('button', { name: 'View consumption: Alice' })).toBeNull();
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Release' }));
+    expect(await screen.findByText('Release seat')).toBeTruthy();
+    expect(screen.getByText(/will release all assigned seats/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
+    await waitFor(() => expect(service.releaseSeat).toHaveBeenCalledWith('tenant-1', 'order-1', 'seat-1'));
   });
 
   it('supports keyboard tabs and confirms bulk release through the service', async () => {
@@ -79,16 +87,20 @@ describe('seat management workspace', () => {
 
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Assigned members' }), { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: 'Department policies' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Department policies' }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Assigned members' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('keeps partial assignment feedback and processes every selected member', async () => {
     const service = createService();
     service.assignSeat.mockRejectedValueOnce(new Error('seat already assigned'));
     const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
-    fireEvent.click(await screen.findByRole('button', { name: '+ Assign seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Assign seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Designated members/ }));
+    expect(await screen.findByText('Assign designated members')).toBeTruthy();
     fireEvent.click(await screen.findByRole('checkbox', { name: /Bob/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Carol/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm assignment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign now' }));
     expect(await screen.findByText(/1 members processed; 1 failed/)).toBeTruthy();
     expect(service.assignSeat).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(service.listSeatBlacklist).toHaveBeenCalledTimes(2));
@@ -113,8 +125,8 @@ describe('seat management workspace', () => {
     const service = createService();
     render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
-    fireEvent.click((await screen.findAllByRole('button', { name: '+ Add policy' }))[0]!);
-    expect(await screen.findByRole('option', { name: 'Unlinked department' })).toBeTruthy();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add policy' }))[0]!);
+    expect(await screen.findByRole('checkbox', { name: /Unlinked department/ })).toBeTruthy();
   });
 
   it('allows login-policy seats to be released individually', () => {
@@ -162,12 +174,11 @@ describe('seat management workspace', () => {
     });
     render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     await waitFor(() => expect(service.listSeatPolicies).toHaveBeenCalledWith('tenant-1', 'order-1', { page: 2, pageSize: 100 }));
-    expect(await screen.findByText('Policy 101')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Department policies' }));
-    fireEvent.click((await screen.findAllByRole('button', { name: '+ Add policy' }))[0]!);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Department' }), { target: { value: 'dept-1' } });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add policy' }))[0]!);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Product/ }));
     expect(await screen.findByText(/This department conflicts with “Policy 101”/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Confirm' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('fails closed when the complete policy catalog cannot be loaded', async () => {
@@ -176,7 +187,7 @@ describe('seat management workspace', () => {
     render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
     expect(await screen.findByText(/Operation failed/)).toBeTruthy();
-    for (const button of screen.getAllByRole('button', { name: '+ Add policy' })) {
+    for (const button of screen.getAllByRole('button', { name: 'Add policy' })) {
       expect(button).toHaveProperty('disabled', true);
     }
   });
@@ -185,9 +196,133 @@ describe('seat management workspace', () => {
     const service = createService();
     render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
-    fireEvent.click((await screen.findAllByRole('button', { name: '+ Add policy' }))[0]!);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Department' }), { target: { value: 'dept-1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add policy' }))[0]!);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Product/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(service.createSeatPolicy).toHaveBeenCalledWith('tenant-1', 'order-1', { departmentId: 'dept-1', allocationType: 'auto' }));
+  });
+
+  it('pools every seat subscription and switches orders from the pool cards', async () => {
+    const service = createService();
+    const second: IamEnterpriseOrder = {
+      ...order, id: 'order-2', orderNo: 'EO-1002', seatName: 'Basic', seatCount: 5, activeSeatCount: 5,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+    service.listEnterpriseOrders.mockResolvedValue({ items: [order, second], total: 2, page: 1, pageSize: 100 });
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    expect(await screen.findByText('2 subscriptions')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Basic/ }));
+    expect(await screen.findByRole('heading', { name: 'Basic' })).toBeTruthy();
+    expect(await screen.findByText(/This subscription expires in \d+ days/)).toBeTruthy();
+    expect(screen.getByText(/Seats are full/)).toBeTruthy();
+  });
+
+  it('opens a subscription from the unsubscribed state through the subscribe dialog', async () => {
+    const service = createService();
+    service.listEnterpriseOrders.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    expect(await screen.findByText('No seat subscription yet')).toBeTruthy();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Subscribe now' }))[0]!);
+    expect(await screen.findByText('App One')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Seat count'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open subscription' }));
+    await waitFor(() => expect(service.subscribeEnterpriseOrder).toHaveBeenCalledWith('tenant-1', {
+      publisherTenantId: 'publisher-1', applicationId: 'app-1', seatName: 'App One', seatCount: 5, durationMonths: 12,
+    }));
+    expect(await screen.findByText('Seat subscription opened.')).toBeTruthy();
+  });
+
+  it('keeps the subscribe action disabled without the manage permission', async () => {
+    const service = createService();
+    service.listEnterpriseOrders.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['iam.enterprise_orders.read']} />);
+    const buttons = await screen.findAllByRole('button', { name: 'Subscribe now' }) as HTMLButtonElement[];
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) expect(button.disabled).toBe(true);
+  });
+
+  it('shows the enterprise overview sentence and scoped-admin variant', async () => {
+    const service = createService();
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    expect(await screen.findByText(/Organization-wide: 0 of 10 seats assigned, 10 available/)).toBeTruthy();
+    cleanup();
+    const scopedService = createService();
+    scopedService.listEnterpriseOrders.mockResolvedValue({ items: [{ ...order, managementScope: 'department', scopedActiveSeatCount: 1 }], total: 1, page: 1, pageSize: 100 });
+    render(<SeatsPage service={scopedService as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    expect(await screen.findByText(/Within your management scope: 1 seats assigned, 10 seats available organization-wide/)).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Department policies' })).toBeNull();
+    expect(screen.getByText('Assigned seats')).toBeTruthy();
+  });
+
+  it('assigns through the department chooser with the multi-select policy dialog', async () => {
+    const service = createService();
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Assign seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Designated departments/ }));
+    expect(await screen.findByText('Assign departments')).toBeTruthy();
+    expect(screen.getByText('10 seats available')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Product/ }));
+    expect(screen.getByText('1 departments selected')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(service.createSeatPolicy).toHaveBeenCalledWith('tenant-1', 'order-1', { departmentId: 'dept-1', allocationType: 'auto' }));
+  });
+
+  it('batch-deletes department policies with the release disposition', async () => {
+    const service = createService();
+    const policy: IamEnterpriseSeatPolicy = {
+      id: 'policy-1', tenantId: 'tenant-1', orderId: order.id, applicationId: order.applicationId,
+      organizationId: order.enterpriseOrganizationId, departmentId: 'dept-1', departmentName: 'Product',
+      allocationType: 'auto', createdBy: 'admin', createdAt: '2026-11-28T09:00:00Z', updatedAt: '2026-11-28T09:00:00Z',
+    };
+    service.listSeatPolicies.mockResolvedValue({ items: [policy], total: 1, page: 1, pageSize: 20 });
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
+    expect(await screen.findByText('Product')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Select all seats on this page: Product'));
+    fireEvent.click(screen.getByRole('button', { name: 'Batch delete' }));
+    expect(await screen.findByText('Batch delete department policies')).toBeTruthy();
+    fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
+    await waitFor(() => expect(service.deleteSeatPolicy).toHaveBeenCalledWith('tenant-1', 'order-1', 'policy-1', 'release'));
+  });
+
+  it('batch-removes blocklist entries and keeps export gated by permission', async () => {
+    const service = createService();
+    service.listSeatBlacklist.mockImplementation(async (_tenantId: string, _orderId: string, query: { page: number; pageSize: number }): Promise<{ items: IamEnterpriseSeatBlacklistEntry[]; total: number; page: number; pageSize: number }> => ({
+      items: [{ id: 'entry-1', tenantId: 'tenant-1', orderId: order.id, applicationId: order.applicationId, userId: 'user-9', displayName: 'Mallory', oneIdId: 'mallory@example.com', departmentName: 'Product', reason: null, createdBy: 'admin', createdAt: '2026-11-28T09:00:00Z' }],
+      total: 1, page: query.page, pageSize: query.pageSize,
+    }));
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Member blocklist' }));
+    expect(await screen.findByText('Mallory')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Back to seat management' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Export list' }) as HTMLButtonElement).disabled).toBe(false);
+    const batchRemove = screen.getByRole('button', { name: 'Batch remove' }) as HTMLButtonElement;
+    expect(batchRemove.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('Select all seats on this page: Mallory'));
+    expect(batchRemove.disabled).toBe(false);
+    fireEvent.click(batchRemove);
+    expect(await screen.findByText('Remove selected members from the blocklist')).toBeTruthy();
+    fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
+    await waitFor(() => expect(service.removeSeatBlacklistEntry).toHaveBeenCalledWith('tenant-1', 'order-1', 'entry-1'));
+  });
+
+  it('renders department-automatic seats with a disabled release action', async () => {
+    const service = createService();
+    service.listSeats.mockImplementation(async (_tenantId: string, _orderId: string, query: { page: number; pageSize: number }, status?: string) => ({
+      items: status === 'released' ? [] : query.page === 1 ? [{ ...seat, allocationMethod: 'department_auto' as const }] : [], total: status === 'released' ? 0 : 1, page: query.page, pageSize: query.pageSize,
+    }));
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    const release = await screen.findByRole('button', { name: 'Release' });
+    expect(release).toHaveProperty('disabled', true);
+  });
+
+  it('filters the member list by allocation method from the column header', async () => {
+    const service = createService();
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    expect(await screen.findByText('Alice')).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText('Allocation method'), { target: { value: 'department_login' } });
+    expect(await screen.findByText('No matching seats')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Allocation method'), { target: { value: 'manual' } });
+    expect(await screen.findByText('Alice')).toBeTruthy();
   });
 });

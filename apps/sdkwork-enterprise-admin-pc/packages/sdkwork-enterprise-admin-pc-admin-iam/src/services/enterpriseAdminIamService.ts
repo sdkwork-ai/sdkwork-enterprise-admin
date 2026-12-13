@@ -104,6 +104,8 @@ export type IamRoleBindingUpdateCommand = Partial<IamRoleBindingCreateCommand>;
 export interface IamEnterpriseOrder {
   readonly id: string;
   readonly orderNo: string;
+  /** Publisher tenant that owns the application ('' on legacy payloads). */
+  readonly tenantId: string;
   readonly applicationId: string;
   readonly enterpriseTenantId: string;
   readonly enterpriseOrganizationId: string;
@@ -117,6 +119,8 @@ export interface IamEnterpriseOrder {
   readonly managementScope: 'tenant' | 'organization' | 'department' | 'department_and_children' | 'self' | null;
   readonly seatCount: number | null;
   readonly activeSeatCount: number;
+  /** In-scope active seats; only the grants list fills it for non-tenant scopes. */
+  readonly scopedActiveSeatCount?: number | null;
   readonly durationMonths: 3 | 6 | 12;
   readonly orderStatus: 'pending_authorization' | 'active' | 'pending_termination' | 'terminated' | 'cancelled';
   readonly expiresAt: string | null;
@@ -215,6 +219,38 @@ export interface IamEnterpriseSeatExportResult {
 export interface IamEnterpriseOrderUpdateCommand {
   readonly seatName?: string;
   readonly seatCount?: number;
+}
+
+export interface IamEnterpriseOrderSubscribeCommand {
+  readonly publisherTenantId: string;
+  readonly applicationId: string;
+  readonly seatName?: string;
+  readonly seatCount: number;
+  readonly durationMonths: 3 | 6 | 12;
+}
+
+export interface IamEnterpriseApplicationOption {
+  readonly publisherTenantId: string;
+  readonly applicationId: string;
+  readonly displayName: string;
+}
+
+export type IamEnterpriseOrderEventActorKind = 'publisher' | 'enterprise_admin' | 'system';
+
+/**
+ * One append-only enterprise-order lifecycle event (seat assigned/released,
+ * policy or blocklist changes, capacity resized, exports and more), read from
+ * `iam.enterpriseOrders.events.list`. The payload is preserved as plain data;
+ * unknown event types stay visible as their raw type instead of being hidden.
+ */
+export interface IamEnterpriseOrderEvent {
+  readonly id: string;
+  readonly orderId: string;
+  readonly eventType: string;
+  readonly actorKind: IamEnterpriseOrderEventActorKind;
+  readonly actorId: string | null;
+  readonly payload: Readonly<Record<string, unknown>>;
+  readonly createdAt: string | null;
 }
 
 export interface IamOrganizationMember {
@@ -349,6 +385,9 @@ export interface EnterpriseAdminIamService {
   removeSeatBlacklistEntry(tenantId: string, orderId: string, entryId: string): Promise<void>;
   exportSeats(tenantId: string, orderId: string, command: IamEnterpriseSeatExportCommand): Promise<IamEnterpriseSeatExportResult>;
   updateEnterpriseOrder(tenantId: string, orderId: string, command: IamEnterpriseOrderUpdateCommand): Promise<IamEnterpriseOrder>;
+  subscribeEnterpriseOrder(tenantId: string, command: IamEnterpriseOrderSubscribeCommand): Promise<IamEnterpriseOrder>;
+  listEnterpriseApplications(tenantId: string, query: IamListQuery): Promise<IamPageResult<IamEnterpriseApplicationOption>>;
+  listOrderEvents(tenantId: string, applicationId: string, orderId: string, query: IamListQuery): Promise<IamPageResult<IamEnterpriseOrderEvent>>;
 }
 
 export interface IamListQuery {
@@ -678,6 +717,7 @@ export function parseIamEnterpriseOrder(value: unknown): IamEnterpriseOrder {
   return {
     id: requiredText(value.id, 'id'),
     orderNo: requiredText(value.orderNo, 'orderNo'),
+    tenantId: optionalText(value.tenantId) ?? '',
     applicationId: requiredText(value.applicationId, 'applicationId'),
     enterpriseTenantId: requiredText(value.enterpriseTenantId, 'enterpriseTenantId'),
     enterpriseOrganizationId: optionalText(value.enterpriseOrganizationId) ?? '0',
@@ -687,10 +727,37 @@ export function parseIamEnterpriseOrder(value: unknown): IamEnterpriseOrder {
     managementScope,
     seatCount: typeof value.seatCount === 'number' ? value.seatCount : null,
     activeSeatCount: typeof value.activeSeatCount === 'number' ? value.activeSeatCount : 0,
+    scopedActiveSeatCount: typeof value.scopedActiveSeatCount === 'number' ? value.scopedActiveSeatCount : null,
     durationMonths: duration,
     orderStatus: status,
     expiresAt: optionalText(value.expiresAt),
     cancellationReason: optionalText(value.cancellationReason),
+  };
+}
+
+export function parseIamEnterpriseApplicationOption(value: unknown): IamEnterpriseApplicationOption {
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM enterprise application response is not a valid object.');
+  return {
+    publisherTenantId: requiredText(value.publisherTenantId, 'publisherTenantId'),
+    applicationId: requiredText(value.applicationId, 'applicationId'),
+    displayName: requiredText(value.displayName, 'displayName'),
+  };
+}
+
+export function parseIamEnterpriseOrderEvent(value: unknown): IamEnterpriseOrderEvent {
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM enterprise order event response is not a valid object.');
+  const actorKind = value.actorKind;
+  if (actorKind !== 'publisher' && actorKind !== 'enterprise_admin' && actorKind !== 'system') {
+    throw new EnterpriseAdminIamValidationError('The IAM enterprise order event actor kind is not supported.');
+  }
+  return {
+    id: requiredText(value.id, 'id'),
+    orderId: requiredText(value.orderId, 'orderId'),
+    eventType: requiredText(value.eventType, 'eventType'),
+    actorKind,
+    actorId: optionalText(value.actorId),
+    payload: isPlainRecord(value.payload) ? value.payload : {},
+    createdAt: optionalText(value.createdAt),
   };
 }
 
@@ -1067,7 +1134,10 @@ export type EnterpriseAdminIamServiceApis = EnterpriseAdminIamApis & {
   readonly serviceAccounts: Pick<SdkworkBackendClient['iam']['serviceAccounts'], 'list'>;
   readonly organizationMemberships: Pick<SdkworkBackendClient['iam']['organizationMemberships'], 'list'>;
   readonly enterpriseGrants: Pick<SdkworkBackendClient['iam']['enterpriseGrants'], 'list'>;
-  readonly enterpriseOrders: Pick<SdkworkBackendClient['iam']['enterpriseOrders'], 'update'>;
+  readonly enterpriseOrders: Pick<SdkworkBackendClient['iam']['enterpriseOrders'], 'update' | 'subscribe'> & {
+    readonly events: Pick<SdkworkBackendClient['iam']['enterpriseOrders']['events'], 'list'>;
+  };
+  readonly enterpriseApplications: Pick<SdkworkBackendClient['iam']['enterpriseApplications'], 'list'>;
   readonly enterpriseSeats: Pick<SdkworkBackendClient['iam']['enterpriseSeats'], 'list' | 'create' | 'delete' | 'bulkRelease' | 'export'>;
   readonly enterpriseSeatPolicies: Pick<SdkworkBackendClient['iam']['enterpriseSeatPolicies'], 'list' | 'create' | 'update' | 'delete'>;
   readonly enterpriseSeatBlacklist: Pick<SdkworkBackendClient['iam']['enterpriseSeatBlacklist'], 'list' | 'create' | 'delete'>;
@@ -1435,6 +1505,46 @@ export function createEnterpriseAdminIamService(
         if (command.seatCount !== undefined) body.seatCount = command.seatCount;
         if (Object.keys(body).length === 0) throw new EnterpriseAdminIamValidationError('There are no seat configuration fields to save.');
         return parseIamEnterpriseOrder(await apis.enterpriseOrders.update(tenant, order, body));
+      });
+    },
+    async subscribeEnterpriseOrder(tenantId, command) {
+      return requestIam(async () => {
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const publisherTenantId = requiredCommandText(command.publisherTenantId, 'publisher tenant ID');
+        const applicationId = requiredCommandText(command.applicationId, 'application ID');
+        if (!Number.isSafeInteger(command.seatCount) || command.seatCount < 1 || command.seatCount > 1_000_000) {
+          throw new EnterpriseAdminIamValidationError('The seat count must be a positive integer between 1 and 1,000,000.');
+        }
+        if (command.durationMonths !== 3 && command.durationMonths !== 6 && command.durationMonths !== 12) {
+          throw new EnterpriseAdminIamValidationError('The subscription duration must be 3, 6 or 12 months.');
+        }
+        const seatName = trimCommandText(command.seatName, 'seat name');
+        if (seatName !== undefined && seatName.length > 200) {
+          throw new EnterpriseAdminIamValidationError('The seat name cannot exceed 200 characters.');
+        }
+        return parseIamEnterpriseOrder(await apis.enterpriseOrders.subscribe(tenant, {
+          publisherTenantId,
+          applicationId,
+          ...(seatName !== undefined ? { seatName } : {}),
+          seatCount: command.seatCount,
+          durationMonths: command.durationMonths,
+        }));
+      });
+    },
+    async listEnterpriseApplications(tenantId, query) {
+      return requestIam(async () => {
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const page = await apis.enterpriseApplications.list(tenant, toListParams(query));
+        return toTypedListResult(page, page.pageInfo, query, parseIamEnterpriseApplicationOption);
+      });
+    },
+    async listOrderEvents(tenantId, applicationId, orderId, query) {
+      return requestIam(async () => {
+        const tenant = requiredCommandText(tenantId, 'enterprise tenant ID');
+        const application = requiredCommandText(applicationId, 'application ID');
+        const order = requiredCommandText(orderId, 'order ID');
+        const page = await apis.enterpriseOrders.events.list(tenant, application, order, toListParams(query));
+        return toTypedListResult(page, page.pageInfo, query, parseIamEnterpriseOrderEvent);
       });
     },
   };

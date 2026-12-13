@@ -18,17 +18,23 @@ interface SeatMemberPickerProps {
   readonly messages: SeatsMessages;
   readonly organizationPort: OrganizationPort;
   readonly excludedUserIds: ReadonlySet<string>;
+  readonly blacklistedUserIds?: ReadonlySet<string>;
+  readonly seatName?: string | null;
+  readonly promptLabel?: string;
   readonly initialMember?: SeatMemberCandidate | null;
   readonly reasonLabel?: string;
   readonly reasonPlaceholder?: string;
   readonly remaining?: number;
+  /** Single-selection mode (seat transfer): choosing a member replaces any previous choice. */
+  readonly singleSelect?: boolean;
+  readonly confirmLabel?: string;
   readonly busy: boolean;
   readonly error: string;
   readonly onClose: () => void;
   readonly onSubmit: (members: readonly SeatMemberCandidate[], reason: string) => void;
 }
 
-export function SeatMemberPicker({ title, description, messages, organizationPort, excludedUserIds, initialMember, reasonLabel, reasonPlaceholder, remaining, busy, error, onClose, onSubmit }: SeatMemberPickerProps) {
+export function SeatMemberPicker({ title, description, messages, organizationPort, excludedUserIds, blacklistedUserIds, seatName, promptLabel, initialMember, reasonLabel, reasonPlaceholder, remaining, singleSelect = false, confirmLabel, busy, error, onClose, onSubmit }: SeatMemberPickerProps) {
   const titleId = useId();
   const searchRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useDialogFocus(true, onClose, searchRef);
@@ -79,6 +85,10 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
 
   const toggle = (member: OrganizationMember): void => {
     if (busy || excludedUserIds.has(member.id)) return;
+    if (singleSelect) {
+      setSelected((current) => current.has(member.id) ? new Map() : new Map([[member.id, { userId: member.id, displayName: member.name }]]));
+      return;
+    }
     if (remaining !== undefined && !selected.has(member.id) && selected.size >= remaining) return;
     setSelected((current) => {
       const next = new Map(current);
@@ -87,35 +97,58 @@ export function SeatMemberPicker({ title, description, messages, organizationPor
       return next;
     });
   };
+  const selectPage = (checked: boolean): void => {
+    if (busy || singleSelect) return;
+    const pageMembers = members.filter((member) => !excludedUserIds.has(member.id));
+    setSelected((current) => {
+      const next = new Map(current);
+      for (const member of pageMembers) {
+        if (checked) {
+          if (remaining !== undefined && next.size >= remaining) break;
+          next.set(member.id, { userId: member.id, displayName: member.name });
+        } else {
+          next.delete(member.id);
+        }
+      }
+      return next;
+    });
+  };
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (selected.size > 0) onSubmit([...selected.values()], reason.trim());
   };
   const eligible = members.filter((member) => !excludedUserIds.has(member.id));
+  const blockedHere = blacklistedUserIds === undefined ? [] : members.filter((member) => blacklistedUserIds.has(member.id) && !selected.has(member.id));
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <section className="ea-drawer ea-seat-picker" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <header className="ea-drawer-header"><div><h2 id={titleId}>{title}</h2></div><button className="ea-icon-button" type="button" aria-label={messages.closeDialog} disabled={busy} onClick={onClose}>×</button></header>
         <form onSubmit={submit}>
           <div className="ea-drawer-body ea-seat-picker-body">
-            <p className="ea-drawer-hint">{description}</p>
+            {description ? <p className="ea-drawer-hint">{description}</p> : null}
+            {seatName ? <div className="ea-seat-bar"><strong>{seatName}</strong>{remaining !== undefined ? <span>{formatSeatMessage(messages.remainingSeats, { count: remaining })}</span> : null}</div> : null}
+            {promptLabel ? <p className="ea-seat-picker-prompt">{promptLabel}</p> : null}
             {error ? <div className="ea-message is-error" role="alert">{error}</div> : null}
             <label className="ea-search-field ea-seat-picker-search"><input ref={searchRef} value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} placeholder={messages.searchMembers} aria-label={messages.searchMembers} /></label>
+            {blockedHere.length > 0 ? <p className="ea-seat-blocked-hint" role="status">{messages.blacklistBlockedHint}</p> : null}
             <div className="ea-seat-picker-columns">
               <section className="ea-seat-department-tree" aria-label={messages.policyDepartment}>
                 <h3>{messages.department}</h3>
                 {departmentError ? <p role="alert">{messages.membersLoadFailed}</p> : <div className="ea-seat-tree-list"><DepartmentButton department={null} label={messages.allMembers} selected={departmentId === null} onSelect={selectDepartment} />{tree.map((node) => <DepartmentNode key={node.department.id} node={node} depth={0} selectedId={departmentId} onSelect={selectDepartment} />)}</div>}
               </section>
               <section className="ea-seat-candidate-list" aria-label={messages.membersTab}>
-                <div className="ea-seat-candidate-heading"><span>{formatSeatMessage(messages.total, { total })}</span>{selected.size > 0 ? <button className="ea-text-button" type="button" disabled={busy} onClick={() => setSelected(new Map())}>{messages.clear}</button> : null}</div>
-                {loading ? <div className="ea-table-state"><span className="ea-loading-dot" /><strong>{messages.loading}</strong></div> : loadError ? <div className="ea-table-state" role="alert"><strong>{messages.membersLoadFailed}</strong><button type="button" className="ea-button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button></div> : eligible.length === 0 ? <div className="ea-table-state"><strong>{messages.noAvailableMembers}</strong></div> : <div className="ea-seat-candidate-options">{eligible.map((member) => <label key={member.id} className={`ea-seat-candidate${selected.has(member.id) ? ' is-selected' : ''}`}><input type="checkbox" checked={selected.has(member.id)} disabled={busy || (remaining !== undefined && selected.size >= remaining && !selected.has(member.id))} onChange={() => toggle(member)} /><span><strong>{member.name}</strong><small>{member.username}{member.email ? ` · ${member.email}` : ''}</small></span></label>)}</div>}
+                <div className="ea-seat-candidate-heading"><span>{formatSeatMessage(messages.total, { total })}</span>{singleSelect ? null : <label className="ea-seat-select-page"><input type="checkbox" checked={eligible.length > 0 && eligible.every((member) => selected.has(member.id))} disabled={busy || loading || eligible.length === 0} onChange={(event) => selectPage(event.target.checked)} />{messages.selectPageMembers}</label>}</div>
+                {loading ? <div className="ea-table-state"><span className="ea-loading-dot" /><strong>{messages.loading}</strong></div> : loadError ? <div className="ea-table-state" role="alert"><strong>{messages.membersLoadFailed}</strong><button type="button" className="ea-button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button></div> : eligible.length === 0 && blockedHere.length === 0 ? <div className="ea-table-state"><strong>{messages.noAvailableMembers}</strong></div> : <div className="ea-seat-candidate-options">{eligible.map((member) => <label key={member.id} className={`ea-seat-candidate${selected.has(member.id) ? ' is-selected' : ''}`}><input type="checkbox" checked={selected.has(member.id)} disabled={busy || (remaining !== undefined && selected.size >= remaining && !selected.has(member.id))} onChange={() => toggle(member)} /><span><strong>{member.name}</strong><small>{member.username}{member.email ? ` · ${member.email}` : ''}</small></span></label>)}{blockedHere.map((member) => <label key={member.id} className="ea-seat-candidate is-blocked"><input type="checkbox" checked={false} disabled /><span><strong>{member.name}</strong><small>{member.username}{member.email ? ` · ${member.email}` : ''} · {messages.blacklisted}</small></span></label>)}</div>}
                 <div className="ea-seat-candidate-pagination"><button className="ea-button" type="button" aria-label={messages.previousPage} disabled={loading || page <= 1} onClick={() => setPage((value) => value - 1)}>‹</button><span>{page} / {totalPages}</span><button className="ea-button" type="button" aria-label={messages.nextPage} disabled={loading || page >= totalPages} onClick={() => setPage((value) => value + 1)}>›</button></div>
+              </section>
+              <section className="ea-seat-selected-panel" aria-label={formatSeatMessage(messages.selectedMembersLabel, { count: selected.size })}>
+                <div className="ea-seat-candidate-heading"><span>{formatSeatMessage(messages.selectedMembersLabel, { count: selected.size })}</span>{selected.size > 0 ? <button className="ea-text-button" type="button" disabled={busy} onClick={() => setSelected(new Map())}>{messages.clear}</button> : null}</div>
+                {selected.size > 0 ? <ul className="ea-seat-selected-list">{[...selected.values()].map((member) => <li key={member.userId}><span>{member.displayName}</span><button type="button" aria-label={`${messages.close}: ${member.displayName}`} disabled={busy} onClick={() => setSelected((current) => { const next = new Map(current); next.delete(member.userId); return next; })}>×</button></li>)}</ul> : <div className="ea-seat-selected-empty"><strong>{messages.selectMembersFirst}</strong></div>}
               </section>
             </div>
             {reasonLabel ? <label className="ea-form-field"><span>{reasonLabel}</span><textarea value={reason} maxLength={500} placeholder={reasonPlaceholder} onChange={(event) => setReason(event.target.value)} /></label> : null}
-            {selected.size > 0 ? <div className="ea-seat-selected-members" aria-label={messages.selectedCount.replace('{count}', String(selected.size))}>{[...selected.values()].map((member) => <span key={member.userId}>{member.displayName}<button type="button" aria-label={`${messages.close}: ${member.displayName}`} disabled={busy} onClick={() => setSelected((current) => { const next = new Map(current); next.delete(member.userId); return next; })}>×</button></span>)}</div> : null}
           </div>
-          <footer className="ea-drawer-footer"><span className="ea-toolbar-spacer" />{remaining === undefined ? null : <span>{formatSeatMessage(messages.assignCapacity, { count: remaining, selected: selected.size })}</span>}<button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="submit" disabled={busy || selected.size === 0 || (remaining !== undefined && selected.size > remaining)}>{busy ? messages.assignSaving : messages.assignConfirm}</button></footer>
+          <footer className="ea-drawer-footer"><span className="ea-toolbar-spacer" />{remaining === undefined || singleSelect ? null : <span>{formatSeatMessage(messages.assignCapacity, { count: remaining, selected: selected.size })}</span>}<button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="submit" disabled={busy || selected.size === 0 || (remaining !== undefined && !singleSelect && selected.size > remaining)}>{busy ? messages.assignSaving : confirmLabel ?? messages.assignConfirm}</button></footer>
         </form>
       </section>
     </div>
