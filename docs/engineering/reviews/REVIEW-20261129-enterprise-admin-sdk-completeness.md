@@ -53,21 +53,21 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 
 | # | Page | Verdict | Wired operations (owning module) | Page states tested |
 | --- | --- | --- | --- | --- |
-| 1 | `overview` | LIVE | IAM `organizations.retrieve`, `organizationMemberships.roster.list`, `enterpriseSeats.list`, `enterpriseOrders.list`, `enterpriseGrants.list`, `publisherEnterpriseOrders.list`, `auditEvents.list`; agents `agents.list`, `agents.usage.summary.retrieve`; log `requestLogs.statusSummary.retrieve`; skills `skillPackages.list`; plugins `pluginsAdmin.listPlugins`; mcp `mcpAdmin.listServers`; models `ai.models.list`; order `orders.admin.list`; payment `payments.refunds.list` (extension operations through injected console service ports; seat order derived from first active grant) | loading, empty metrics, partial-capability limitation, permission error, retry, token/request/finance/asset panels, seat-order derivation, finance partial-window flag |
+| 1 | `overview` | LIVE | IAM `organizations.retrieve`, `organizationMemberships.roster.list`, `enterpriseSeats.list`, `enterpriseOrders.list`, `enterpriseGrants.list`, `publisherEnterpriseOrders.list`, `auditEvents.list`; agents `agents.list`, `agents.usage.summary.retrieve`, `agents.usage.records.list` (model ranking top 5 through the usage port `buildAnalytics`, display names best-effort via `ai.models.list`); log `requestLogs.statusSummary.retrieve`; skills `skillPackages.list`; plugins `pluginsAdmin.listPlugins`; mcp `mcpAdmin.listServers`; models `ai.models.list`; order `orders.admin.list`; payment `payments.refunds.list` (extension operations through injected console service ports; seat order derived from first active grant) | loading, empty metrics, partial-capability limitation, permission error, retry, token/request/finance/asset panels, current-organization model ranking (sorted entries, catalog display-name resolution, truncated partial flag, unavailable/empty states), seat-order derivation, finance partial-window flag |
 | 2 | `accounts` | LIVE | IAM `departments.list/create/update/delete`, `organizationMemberships.roster.list`, `organizationMemberships.departments.update`, `users.list/create/update/delete` | department load failure + retry, member load failure + retry, empty members, membership removal confirm, zh/en copy |
 | 3 | `account-visibility` | LIVE | Settings `enterpriseAdmin.preferences.retrieve/update` | loading, load failure + reload, save failure, live sections |
 | 4 | `account-egress` | NO-OWNER | — | honest no-owner copy |
 | 5 | `roles` | LIVE | IAM `roles.list/retrieve/create/update/delete`, `roles.permissions.list/create/delete`, `permissions.list`, `permissions.resources.list`, `roleBindings.list/create/update/delete`, `organizationMemberships.list`, `users.list`, `groups.list`, `serviceAccounts.list` | loading, error + retry, permission denied, tab keyboard, create/edit/delete, four principal kinds, hidden-selection reset, scope validation, partial save, cross-tab authorization refresh, role-switch isolation, localized success/error dialogs, focus/inert/Escape, no global inline banner |
-| 6 | `seats` | LIVE | IAM `publisherEnterpriseOrders.list` (active seat-based order selection), `enterpriseSeats.list/create/delete/bulkRelease/export`, `enterpriseSeatPolicies.list/create/update/delete`, `enterpriseSeatBlacklist.list/create/delete`, `enterpriseOrders.update` (seat capacity); CloudRouter `records.summary.retrieve` | loading, error + retry, permission denied, individual + bulk release, policy precedence, exact seat totals, empty usage, invalid aggregate, transport failure, unresolved-attribution warning |
-| 7 | `models` | LIVE | Models `ai.models.list/create/update/delete`, `ai.modelVendors.list` | loading, empty catalog, create validation, error + retry, create/edit/delete, all seven create types |
+| 6 | `seats` | LIVE | IAM `enterpriseGrants.list` (complete seat-order pool collected across pages; pooled capacity/utilization/full/expiring summary and per-order cards with expiry countdowns), `enterpriseSeats.list/create/delete/bulkRelease/export`, `enterpriseSeatPolicies.list/create/update/delete` (with per-policy assigned counts), `enterpriseSeatBlacklist.list/create/delete` (bulk add + confirmed removal), `enterpriseOrders.update` (seat capacity), `enterpriseOrders.events.list` (activity ledger); organization members via the injected organization port (unassigned scan annotated against the complete active-seat/blocklist collections, exact-or-lower-bound totals with an explicit truncated state); CloudRouter `records.summary.retrieve` (seat detail drawer) | loading, error + retry, permission denied, pooled multi-subscription summary, expiring/full/unavailable order warnings, allocation analytics chips that filter the verified complete active-seat collection, individual + bulk release, single-seat transfer with released-but-unassigned partial reporting, bulk blocklist, unassigned-member direct assignment, seat detail lineage, policy precedence and assigned counts, exact seat totals, empty usage, invalid aggregate, transport failure, unresolved-attribution warning |
+| 7 | `models` | LIVE | Models `ai.models.list/create/update/delete`, `ai.modelVendors.list`; CloudRouter `upstreamSuppliers.list/create/update/delete`, `upstreamAccountGroups.list/create/update/delete`, `upstreamAccounts.list`, `upstreamAccountGroups.members.list/update` | loading, empty catalog, create validation, error + retry, create/edit/delete, all seven create types; single view tab bar (model catalog / suppliers / groups workspace: group list left with create action in its header, selected group's account pool right with group configuration toggling the right pane), supplier dialog with official/relay radio group, official vendor dropdown auto-filling catalog protocols/base URLs, relay protocol checks with multi-select `supportedVendorCodes`, group capability config, account-pool save, empty-groups catalog visibility (2026-12-13) |
 | 8 | `playbooks` | LIVE | Agents `agents.tasks.list/create/pause/resume/cancel/execute`, `agents.taskRuns.list/retry/cancel`, `agents.list`, `agents.sessions.list` | loading, empty tasks, error + retry, create validation (title/prompt/session/cron/schedule), pause/resume, runs loading/empty/retry (see `playbooksAutomations.ui.test.tsx`) |
-| 9 | `skills` | LIVE | Skills `skillPackages.list/retrieve/update/delete`, `artifacts.list`, `skillCategories.list` | loading, empty, error + retry, status update, delete |
+| 9 | `skills` | LIVE (+ honest unavailable policies/member-custom surfaces, §8.2 of the matrix) | Skills `skillPackages.list/retrieve/create/update/delete`, `artifacts.list/create`, `skillCategories.list/retrieve/create/update/delete/move`, `skillCategories.bulkStatus.update`, `skillCapabilities.list/retrieve/create/update`, `featuredShelves.list/update/delete`, `visibilityPolicy.retrieve/update`, `skillPackages.bulkStatus.update` | loading, empty, error + retry, status update, delete, WorkBuddy IA tabs (客户端预览/技能列表/精选技能管理/分类管理 fully managed mirroring plugins/技能下发策略 honest unavailable/成员自定义技能 honest unavailable), featured preview strip + ordered member table (move/remove), enabled-only picker capped at 20 (service-enforced), tenant-wide bulk flips, category CRUD/move/bulk + jump-to-filtered-list (2026-12-13) |
 | 10 | `suites` | NO-OWNER | — | honest no-owner copy |
-| 11 | `experts` | READ-ONLY catalog + LIVE created experts/teams | Agents `experts.list/retrieve`, `experts.divisions.list`, `expertPersonas.list`, `agents.create/retrieve/update`, `agents.status.create`, `expertTeams.list/retrieve/create/update/delete`, `expertTeamRoles.update`, `featuredShelves.list/update/delete` | loading, empty, error + retry, persona loading/empty/error+retry, 专家/专家团 tabs, create-expert validation + conversation/local flows with package step, team CRUD + roles + delete |
+| 11 | `experts` | READ-ONLY catalog + LIVE created experts/teams/shelves + READ-ONLY turn-usage statistics | Agents `experts.list/retrieve`, `experts.divisions.list`, `expertPersonas.list`, `agents.create/retrieve/update`, `agents.status.create`, `expertTeams.list/retrieve/create/update/delete`, `expertTeamRoles.update`, `featuredShelves.list/update/delete`, `usage.summary.retrieve`, `usage.exports.create`, `agentCategories.list/update/delete` (expert-* division administration) | loading, empty, error + retry, persona loading/empty/error+retry, WorkBuddy IA tabs (客户端预览/专家列表 专家/专家团 sub-tabs/精选专家管理/分类管理 fully managed via expert-* agentCategories/专家下发策略 honest unavailable/调用统计), localized `nameEn`/`descriptionEn`, create-expert validation (operator slug, quick prompts, visible roles, avatar format/size, 500-char description) + conversation/local flows with package step, team CRUD + roles + delete, featured picker capped at 20, usage window/filter/department drawer/CSV export (2026-12-13) |
 | 12 | `instructions` | LIVE | Prompts `definitions.list/create`, `versions.list/create/publish`, `bindings.list` | loading, empty, error + retry, create, publish |
 | 13 | `connectors` | LIVE | MCP `mcpAdmin.listServers/createServer/updateServer/deleteServer`, `listConnectors/upsertConnector/deleteConnector`, `listCategories`, `listTools(include_disabled)/listResources/listPrompts`, `listInvocations` | loading, empty, error + retry, permission denied, create/delete, detail tabs, include-disabled, pagination |
-| 14 | `buddy-apps` | NO-OWNER | — | honest no-owner copy |
-| 15 | `agents` | LIVE | Agents `agents.list/create/retrieve/update/restore`, `agents.status.create`, `agents.bulkStatus.update`, `agents.compositionSlots.list/create/update/delete`, `agents.sessions.create`, `agents.turns.stream`, `agentCategories.list`, `agents.tools.list/update`, `agents.auditEvents.list`; sibling catalogs (models/skills/knowledge/mcp/memory) through injected editor ports | list loading/empty/error, lifecycle filter, bulk confirm + outcome notice, creation validation (name/leaf category/engine), local package step (upload/finish/draft), editor load/save/publish/archive, catalog picker apply, welcome-seeded preview, media-tools loading/empty/error+retry/save, audit events loading/empty/error+retry/load-more (see `agentsCreateFlow.ui.test.tsx`) |
+| 14 | `buddy-apps` | LIVE (labelled 应用管理 since 2026-12-13) | Appstore `listings.admin.list/retrieve`, `listings.admin.visibility.update`, `listings.admin.status.update`, `catalog.admin.categories.list`, `catalog.categories.create/update`, `catalog.admin.featured.list`, `catalog.featured.update`, `catalog.admin.collections.list`, `catalog.collections.create/update/items.update`, `metrics.listings.retrieve`, `analytics.operator.dashboard.retrieve`, `releases.list`, `releases.artifacts.list`, `downloadGrants.create` | loading, empty, error + retry, status/review filters, visibility change, suspend-without-reason validation then submit, detail drawer with releases/artifacts/download grant, experts IA tabs (客户端预览/应用列表/精选应用管理/分类管理/下发策略 honest unavailable/使用统计), category administration, operator dashboard + per-listing metrics (2026-12-13) |
+| 15 | `agents` | LIVE | Agents `agents.list/create/retrieve/update/restore`, `agents.status.create`, `agents.bulkStatus.update`, `agents.compositionSlots.list/create/update/delete`, `agents.sessions.create`, `agents.turns.stream`, `agentCategories.list/update/delete/move` + `agentCategories.bulkStatus.update`, `agents.tools.list/update`, `agents.auditEvents.list`; sibling catalogs (models/skills/knowledge/mcp/memory) through injected editor ports | list loading/empty/error, lifecycle filter, bulk confirm + outcome notice, creation validation (name/leaf category/engine), local package step (upload/finish/draft), editor load/save/publish/archive, catalog picker apply, welcome-seeded preview, media-tools loading/empty/error+retry/save, audit events loading/empty/error+retry/load-more (see `agentsCreateFlow.ui.test.tsx`) |
 | 16 | `observability` | READ-ONLY | Log `requestLogs.list/retrieve/statusSummary.retrieve` | loading, error + retry, status-class filtering, detail, honest duration-unavailable |
 | 17 | `client-capabilities` | CFG | `specs/components.selected.json` + runtime component status | component status rendering, locale |
 | 18 | `client-customization` | LIVE | Settings `preferences.retrieve/update` | shared settings states |
@@ -304,8 +304,10 @@ generated SDK are the real catalog query, not a second implementation.
   accepting unvalidated JSON. Extending this requires an owning-module contract decision.
 - `expertPersonas.list` (whole-catalog locale sync) is implemented in the experts service for catalog sync
   tooling but is intentionally not rendered by the page; the page reads personas through `experts.retrieve`.
-- `account-egress`, `playbooks`, `suites`, and `buddy-apps` remain confirmed no-owner capabilities. They
+- `account-egress` and `suites` remain confirmed no-owner capabilities. They
   render the honest unavailable state and must be revisited only when an owning module publishes a contract.
+  (`playbooks` moved to `sdkwork-agents` automations on 2026-12-10 and `buddy-apps` — relabelled 应用管理 —
+  to the `sdkwork-appstore` published-listing system on 2026-12-13; both are LIVE above.)
 - Human-decision residuals that are not SDK defects remain unchanged: brand media/launch, exclusive
   multi-department attribution, live end-to-end execution evidence, and p95 cost in analytics.
 
@@ -830,6 +832,26 @@ services. Categories remain read-only (`listCategories`/`retrieveCategory`/
 decision log and rows 9/13/15/47; this section is retained as the historical
 record of the continuation rounds.
 
+**Superseded again on 2026-12-13 (all-surfaces category alignment):** by a
+later human-owner instruction ("对齐当前所有的分类管理，要完整支持分类的CURD，逐个页面检查，确保CURD完整，同时要支持编辑、开启和关闭等能力"),
+the read-only decision is lifted for every surface. Skills and plugins keep
+their fully managed panels and gain per-row enable/disable toggles;
+connectors wire `mcpAdmin.upsertCategory/updateCategory/deleteCategory/
+moveCategory` + `setCategoriesStatus` behind a new 分类管理 tab; agents wire
+`agentCategories.update`(upsert)`/delete/move` + `bulkStatus.update` behind a
+new categories view; experts administer divisions as the `expert-*` slice of
+`agentCategories` (merged catalog+tenant service view, form create/edit,
+per-row enable/disable, sort-order move swaps through the upsert, tenant
+soft-delete, and archived-override delete for platform divisions — the owning
+`sdkwork-agents` divisions SQL now picks the scope winner before its
+active/not-deleted filter so a tenant override hides a seeded row);
+applications gain per-row enable/disable and confirmed soft-delete over the
+`categories.update` status field plus search/status filtering, the published
+contract having no dedicated category delete/move/bulk operation. Prompts
+(`categoryId` is a free field, no category resource) and membership-plan
+`category` (fixed enum) publish no taxonomy to administer. Current truth is
+the matrix decision log and rows 9/11/13/14/15/47.
+
 ## 16. Frontend-only debt registration (2026-12-12)
 
 `MODULE_SPEC.md` §4.3 classifies this repository frontend-only and names its
@@ -911,3 +933,145 @@ shapes); PC typecheck passes (20 projects); personalization/workspace UI
 suites pass (4 files / 27 tests); unauthenticated gateway probes of both
 preference paths answer 40101 as above. Authenticated end-to-end (200 list
 with a real tenant credential) remains release evidence, as before.
+
+## 18. Plugins experts-IA alignment round (2026-12-13)
+
+Human-owner instruction: align plugin management with the experts page, with
+the frontend presentation effects and category management capability, and
+regression-check until complete. Verdict against the owning
+`sdkwork-plugins` contract (generated `@sdkwork/plugins-backend-sdk`,
+`pluginsAdmin`): the module publishes plugin CRUD, tenant category
+administration (`createCategory/updateCategory/deleteCategory/moveCategory/
+setCategoriesStatus`), featured shelves, and the visibility policy; it
+publishes **no single-plugin retrieve** and **no usage-summary operation**.
+
+Page-by-page verdict for the `plugins` row (matrix row 47):
+
+| Surface | Verdict | Evidence |
+| --- | --- | --- |
+| 客户端预览 | LIVE (presentation) | `PluginsPreviewPanel`: featured shelf cards from `featuredShelves.list`, category chips, and preview cards from a bounded `listPlugins` read; opens the same detail drawer. Writes nothing. |
+| 插件列表 | LIVE | Server-paginated `listPlugins` with keyword/category filters; per-plugin avatar identity cells (`PluginAvatar`: served `iconUrl`, else name initial in a plugin-key-hashed tint, mirroring `ExpertAvatar`); create/edit/delete; detail drawer projected from the list row with the resolved category name; tenant-wide `setPluginsStatus` flips. |
+| 精选插件管理 | LIVE | Shelf cards + table from `featuredShelves.list`; create/edit/delete through the existing shelf dialogs (`upsert/delete`, plugin scope; member picker loads a bounded catalog window). |
+| 分类管理 | LIVE | `pluginsAdmin.createCategory/updateCategory/deleteCategory/moveCategory/setCategoriesStatus` wired in service + panel: search/status filtering over the fully loaded tenant taxonomy, create/edit dialog (code, name, `en-US` locale name, description, parent with descendant exclusion, sort order, icon ref, tags, lifecycle), sibling move up/down (edge siblings disabled), delete confirmation, tenant-wide bulk flips, and jump-to-category-filtered list. This supersedes the 2026-12-12 category-taxonomy removal **for plugins only** (tenant-scoped categories in the owning module); per-row enable/disable toggles were added in the 2026-12-13 all-surfaces alignment, which also wired full administration on connectors/agents/experts. |
+| 下发策略 | LIVE | `getVisibilityPolicy/updateVisibilityPolicy` panel (read-modify-save with optimistic version in the service), showing the served version/updatedAt/updatedBy — the plugins equivalent of the experts distribution surface, backed by a real operation. |
+| 使用统计 | LIVE (bounded) | Bounded `listPlugins` window (5×200) ranked by the served `usageCount`, per-category filter, totals for loaded/active/featured/usage, and an explicit loaded-vs-total hint. No usage-summary operation exists in `sdkwork-plugins`, so no turn-level statistics are claimed. |
+
+Service layer: `EnterprisePluginCategory` now projects `nameLocales`/
+`descriptionLocales`/`createdAt`/`updatedAt`; category commands validate
+code shape, non-negative integer sort order, locale records, and non-empty
+update bodies before dispatch, mirroring the plugin command validation.
+
+Verification for this round: plugins package typecheck passes; service suite
+13/13 (category CRUD/move/bulk dispatch + validation added); page UI suite
+17/17 (tabs, preview, featured, categories create/move/delete/bulk,
+policies, stats, list regressions including the empty-version catalog row);
+PC typecheck, i18n parity, repository contract, and PC build recorded with
+the change.
+
+## Skills WorkBuddy alignment round (2026-12-13)
+
+The `skills` page is restructured to the WorkBuddy enterprise skill-management
+IA, mirroring the `experts` page remodel of the same day (human instruction:
+"技能页面也要参考专家页面进行改造，参考图片中的能力，对齐
+https://www.workbuddy.cn/docs/enterprise/216127626164854784 文档中的描述";
+the same document is mirrored at
+https://cloud.tencent.com/document/product/1831/134420). Verdict against the
+owning `sdkwork-skills` contract (generated `@sdkwork/skills-backend-sdk`):
+the module publishes `skillPackages.*`, `skillCategories.*`,
+`skillCapabilities.*`, `visibilityPolicy.*`, and `featuredShelves.*`; it
+publishes **no** distribution-policy, member-custom-skill, security-scan,
+new-builtin-default, featured-display-setting, or skill-usage-statistics
+operation, and `SkillPackageRecord` carries no source, release-version,
+scan-state, or applicable-product field.
+
+Page-by-page verdict for the `skills` row (matrix row 9):
+
+| Surface | Verdict | Evidence |
+| --- | --- | --- |
+| 客户端预览 | LIVE (presentation) | `SkillsClientPreviewPanel`: featured strip cards from the primary collection shelf (`featuredShelves.list`), category chips from `skillCategories.list`, and preview cards from a bounded server-side `skillPackages.list` filtered by the selected category; opens the same detail drawer. Writes nothing. |
+| 技能列表 | LIVE | Server-paginated `skillPackages.list` with keyword/category filters; per-skill avatar identity cells (`SkillAvatar`: name initial in a package-key-hashed tint, mirroring `ExpertAvatar`); create (initial artifact in all four source kinds)/edit/delete; detail drawer with one tab per artifact version; capability management; tenant-wide `skillPackages.bulkStatus.update` flips. No source (内置/自建), release-version, or security-scan column is presented because the record carries no such field. |
+| 精选技能管理 | LIVE | Preview strip + ordered member table (序号/技能/分类/来源/是否可见/可见范围/操作) over the primary collection shelf; 来源/是否可见/可见范围 derive only from the resolved served package (企业技能 / active-and-not-private / 全员可见 when no role grant, else the served visibility). 添加精选技能 opens the bounded picker (enabled skills only, already-featured disabled, total capped at 20 — enforced in `featuredShelfUpsertCommand` as `ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS`); 移出 confirms and rewrites or deletes the shelf; 上移/下移 rewrite member order. The documented show-in-client switch and card-count input have no backend setting, so the preview header shows the served member count as text instead of a fake control. The full multi-shelf manager dialog remains reachable from this tab. |
+| 分类管理 | LIVE | `SkillsCategoriesPanel` over `skillCategories.create/update/delete/move` + `bulkStatus.update` (later same-day human instruction superseding the 2026-12-12 read-only decision for skills only): search/status filtering over the fully loaded tenant taxonomy, create/edit dialog (code, name, category type, description, parent with descendant exclusion, sort weight, icon ref, tags, permission code, attributes, client visibility, lifecycle), sibling move up/down (edge siblings disabled), per-row enable/disable toggle (2026-12-13 alignment), delete confirmation, tenant-wide bulk flips, and jump-to-category-filtered list — fully mirroring the plugins categories panel design and operations. First-level category name management and per-department/member category visibility scope have no contract and are not presented (§8.2 of the matrix). |
+| 技能下发策略 | NO-OPERATION (honest unavailable) | The owning backend publishes no allowlist/blocklist distribution policy or permission query. The panel states this, documents the 屏蔽>限定>默认允许 model, and points at the live narrowing controls; the real `visibilityPolicy.retrieve/update` role-restriction dialog stays reachable from the panel. |
+| 成员自定义技能 | NO-OPERATION (honest unavailable) | The owning backend publishes no member-custom-skill policy. The panel states this, describes the documented four modes and the default-closed security guidance, and presents no toggle. |
+
+Service layer: `ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS = 20` exported from the
+package entrypoint and enforced before dispatch in
+`featuredShelfUpsertCommand`, mirroring
+`ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS`.
+
+Verification for this round: skills package typecheck passes; service suite
+25/25 (20-member cap rejection and category CRUD/move/bulk dispatch +
+validation added); page UI suite 33/33 (top tabs, client preview,
+featured preview/member rows, picker add with already-featured guard,
+remove-last-member shelf delete, move reorder, category create/edit/
+delete/move/bulk/jump-to-list flows, honest policies/member-custom
+surfaces, plus the pre-existing list/create/edit/artifact/capability/
+shelf/policy/bulk flows). Category-round gates: skills package typecheck
+passes (own-scope 0 errors) and repository contract 40/40; the PC-wide
+typecheck/build currently stop inside the separate in-progress models
+page changes in the shared working tree (`enterpriseAdminModelGroupsService`
+casts + `AdminModelsPage` export errors under
+`sdkwork-enterprise-admin-pc-admin-models` only — no skills file is
+implicated), so PC-wide re-verification is owed once that round lands;
+PC typecheck passes (own-scope 0 errors), repository contract 40/40, i18n
+key parity verified (250 keys in interface/zh-CN/en-US), the PC production
+build passes (`AdminSkillsPage` chunk emitted; the first build attempt
+failed transiently inside the sibling `sdkwork-iam` generated SDK while
+that tree was being regenerated and passed on retry), and root
+`pnpm check` passes (an earlier run stopped at `ENOSPC` with the D: volume
+at 0 bytes free; re-run green after space was freed).
+
+Visual QA round (same day, following the owner's screenshot report): the
+page was rendered tab-by-tab in light and dark themes through a temporary
+harness with a fake service (harness files deleted after capture; no
+product-code change). Findings fixed in `skills.css` / `AdminSkillsPage`:
+the list intro line sat flush inside the padding-less `.ea-table-panel`
+and clipped against the rounded corner — it now carries the same 18px
+inset as the toolbar; the oversized empty metric-card grid above the list
+was removed to match the experts page density (totals remain in the
+pagination summary); client-preview featured cards pushed the 技能 tag
+chip out of the card because the name button did not shrink — the button
+is now the truncating flex item; the preview category chips gained their
+missing separation from the featured strip; the detail drawer now
+resolves category codes to names like the list does; category lifecycle
+state renders as a status badge consistent with the skill list; and the
+unavailable-state panels cap paragraph width for readability. Re-screens
+confirm the fixes; skills service suite 25/25 and page UI suite 26/26
+pass after the visual changes, and the PC production build passes.
+
+## Applications management round (2026-12-13)
+
+The former `buddy-apps` page ("Buddy 应用管理", confirmed no-owner) is
+relabelled 应用管理 in every user-facing string — core navigation fallback,
+shell navigation/collection catalogs, and the page title — while the route
+id `buddy-apps` is kept so favorites, recent pages, and permission grants do
+not break. Human instruction in session: "Buddy 应用管理应该改成应用管理，要参考
+专家的页面进行优化，使用 sdkwork-appstore 的能力，是已经发布的应用体系". The
+owning module is `sdkwork-appstore`; the published-application system is its
+operator listing inventory, so no partner entity is invented and no local
+backend is added. Page permission moves from the bootstrap `iam:self` to the
+federated `appstore.listings.admin.read` (the same code `client-downloads`
+already requires); writes additionally evaluate `appstore.listings.admin` /
+`appstore.catalog.admin` server-side and surface the typed permission error.
+
+Page-by-page verdict for the `buddy-apps` row (matrix row 14):
+
+| Surface | Verdict | Evidence |
+| --- | --- | --- |
+| 客户端预览 | LIVE (presentation) | `PreviewPanel`: featured-slot cards and published editorial-collection cards from `catalog.admin.featured/collections.list`, category chips from the primary-category bindings of a bounded 50-row `listings.admin.list` window (`status=active`, explicit loaded-count disclosure), preview cards with key-hashed initial avatar tiles; opens the detail drawer. Writes nothing. |
+| 应用列表 | LIVE | Cursor-paginated `listings.admin.list` with server-side keyword/status/review filters; identity cells mirror `ExpertAvatar` (hashed initial tiles — `iconMediaResourceId` is an opaque media reference and is shown as text in the drawer, never built into a URL); detail drawer re-reads `listings.admin.retrieve` and joins storefront releases/artifacts plus server-issued download grants; visibility dialog (`visibility.update`, lowercase wire tokens) and lifecycle dialog (`status.update`, reason required to suspend/delist, idempotency key per submit, service-side validation before dispatch). |
+| 精选应用管理 | LIVE | Featured-slot table + upsert dialog (`catalog.featured.update`: slot code, listing picker over a bounded options walk, time window, slot status) and editorial collections (`catalog.admin.collections.list`, `collections.create`, `collections.update` status/sort, `collections.items.update` member replacement with duplicate/empty rejection in the service). |
+| 分类管理 | LIVE | Full operator category administration over `catalog.admin.categories.list` + `catalog.categories.create/update`: localized zh-CN/en-US names and descriptions, parent picker, sort order, icon media reference, lifecycle status (active/inactive/deleted); codes may be backend-derived on create; the root choice is disabled on edit when a parent exists because the update contract cannot clear a parent (§8.2); per-row enable/disable toggles and confirmed soft-delete ride the same status field (2026-12-13 alignment; no dedicated category delete/move/bulk operation is published), with search/status filtering over the loaded catalog. |
+| 下发策略 | NO-OPERATION (honest unavailable) | The owning backend publishes no tenant/member/department allowlist-blocklist policy or permission query. The panel states this and points at the live per-application visibility/lifecycle controls as the narrowing path (§8.2). |
+| 使用统计 | LIVE | Operator dashboard counters (`analytics.operator.dashboard.retrieve`) with optional date range, plus per-listing daily snapshots (`metrics.listings.retrieve`) with snapshot-sum totals and per-day rows; `downloadCount` is an i64 wire value kept as a decimal string end-to-end (API_SPEC §13.6) and grouped via BigInt formatting, never round-tripped through `Number`. |
+
+Verification for this round: appstore package typecheck passes; service
+suite 11/11 (listing enum normalization, envelope shapes, filter forwarding,
+visibility/status validation and dispatch, category/featured/collection
+writes, metrics/dashboard parsing, release projection reuse, i18n parity);
+page UI suite 9/9 (inventory, empty, typed failure + retry, server filter
+forwarding, detail drawer with download grant, suspend-reason validation,
+visibility submit, zh-CN tabs + honest policies, categories tab); core
+authorization/navigation suites, shell page-registry coverage, and the
+repository contract updated for the retired no-owner entry.

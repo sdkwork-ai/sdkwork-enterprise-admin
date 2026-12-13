@@ -62,7 +62,7 @@ The PC console delivers the pages declared by `ConsolePageId` in `@sdkwork/enter
 | Usage and analytics | `member-usage`, `organization-usage`, `application-usage`, `usage-details`, `analytics`, `analytics-details` | Blocked until the approved `sdkwork-agents` backend usage extension is regenerated |
 | Logs and observability | `admin-logs`, `conversation-logs`, `observability` | Read-only IAM audit events, agents conversation logs, and `sdkwork-log` request logs |
 | Security and enterprise settings | `security`, `client-security`, `company-info`, `appearance`, `proxy`, `network`, `metering` | Settings-backed, with `appearance` device-local by design |
-| Partner applications | `buddy-apps` | Confirmed no owner |
+| Published applications (应用管理) | `buddy-apps` | `sdkwork-appstore` published listings (client preview, inventory, visibility/lifecycle, featured slots/collections, categories, metrics) |
 
 ### 4.2 Owning-Module Integration
 
@@ -74,7 +74,7 @@ All four architecture roots exist. The PC root is the reference 46-page console.
 
 ### 4.4 Honest Unavailable States
 
-Four capabilities are reviewed as confirmed no-owner (`account-egress`, `playbooks`, `suites`, `buddy-apps`) and render the "confirmed no owner" state. Six usage/analytics pages plus `experts` render an honest blocked state until the owning module publishes the required operation. None of these pages displays fabricated data.
+Two capabilities are reviewed as confirmed no-owner (`account-egress`, `suites`) and render the "confirmed no owner" state. (`playbooks` moved to `sdkwork-agents` automations and `buddy-apps` — relabelled 应用管理 — to the `sdkwork-appstore` published-listing system.) None of these pages displays fabricated data.
 
 ## 5. User Scenarios
 
@@ -83,7 +83,7 @@ Four capabilities are reviewed as confirmed no-owner (`account-egress`, `playboo
 3. An AI platform administrator registers a model on `models`, uploads and classifies a skill package on `skills`, publishes an agent on `agents`, configures an MCP server on `connectors`, and edits a custom instruction on `instructions`.
 4. A security reviewer filters request logs on `observability`, reads admin audit events on `admin-logs`, and reviews agent conversations on `conversation-logs`.
 5. An administrator configures client branding, sharing, packaging, network, and security policy through the settings-backed pages and sees the saved preferences on reload.
-6. An administrator opens `playbooks`, `suites`, `account-egress`, or `buddy-apps` and sees an explicit "no owning module" state; opening a usage page before the agents extension ships shows an honest blocked state instead of numbers.
+6. An administrator opens `suites` or `account-egress` and sees an explicit "no owning module" state; opening 应用管理 (`buddy-apps`) shows the live published-application inventory from `sdkwork-appstore`.
 7. A member signs in on H5, mini program, or Flutter, sees the organization overview from the canonical IAM session, and works with Drive files.
 
 ## 6. Success Metrics

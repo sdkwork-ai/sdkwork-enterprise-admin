@@ -8,7 +8,7 @@
 - Consuming admin package: `apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-skills` (`@sdkwork/enterprise-admin-pc-admin-skills`)
 - Console page: `skills`
 
-Enterprise skill packages: browse, search, and filter packages, inspect published artifacts, change lifecycle status, and delete packages.
+Enterprise skill packages under the WorkBuddy IA tabs (client preview / skill list / featured skills / categories / distribution policies / member custom skills): browse, search, and filter packages, inspect published artifacts (one tab per artifact version in the detail drawer, for quick switching), change lifecycle status, delete packages, manage the primary featured collection shelf (preview strip, ordered member table, enabled-only picker capped at 20 members enforced in the service), fully manage tenant categories (mirroring the plugins categories panel), and read the role-restriction visibility policy. Distribution-policy and member-custom-skill operations are not published by the owning module, so those tabs render the honest unavailable state.
 
 ## Operations Used
 
@@ -16,10 +16,22 @@ Enterprise skill packages: browse, search, and filter packages, inspect publishe
 | --- | --- |
 | `client.skills.skillPackages.list` | Paginated package list with keyword and category filters |
 | `client.skills.skillPackages.retrieve` | Read the current package version before a status update |
-| `client.skills.skillPackages.update` | Update package lifecycle status (`draft`, `active`, `disabled`, `archived`, `deleted`) |
+| `client.skills.skillPackages.create` | Create a package with its required initial artifact |
+| `client.skills.skillPackages.update` | Update package fields and lifecycle status (`draft`, `active`, `disabled`, `archived`, `deleted`) |
 | `client.skills.skillPackages.delete` | Delete a skill package |
 | `client.skills.skillPackages.artifacts.list` | Read published artifact versions for a package |
-| `client.skills.skillCategories.list` | Category directory used by filters |
+| `client.skills.skillPackages.artifacts.create` | Create an artifact version from the detail drawer |
+| `client.skills.skillPackages.bulkStatus.update` | Tenant-wide enable/disable flip with affected-count reporting |
+| `client.skills.skillCategories.list` | Tenant category taxonomy (filters, assignment, and the categories manager) |
+| `client.skills.skillCategories.retrieve` | Read the current category version before a versioned update |
+| `client.skills.skillCategories.create` | Create a tenant category |
+| `client.skills.skillCategories.update` | Update a category (version read before update) |
+| `client.skills.skillCategories.delete` | Delete a category |
+| `client.skills.skillCategories.move` | Move a category among its siblings (`up` / `down`) |
+| `client.skills.skillCategories.bulkStatus.update` | Tenant-wide category enable/disable flip |
+| `client.skills.skillCapabilities.list` / `retrieve` / `create` / `update` | Governed capability keys (the owning contract publishes no delete) |
+| `client.skills.featuredShelves.list` / `update` / `delete` | Featured shelves (skill scope); membership capped at 20 in the service |
+| `client.skills.visibilityPolicy.retrieve` / `update` | Role-restriction visibility policy (version read before update) |
 
 ## Runtime Wiring
 

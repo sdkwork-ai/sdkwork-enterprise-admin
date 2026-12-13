@@ -22,7 +22,7 @@ Every PC page renders live data from the generated SDK of the independent module
 | `sdkwork-skills` | `@sdkwork/skills-backend-sdk` | backend-api | dual-token | `skills` | [skills.md](skills.md) |
 | `sdkwork-mcp` | `@sdkwork/mcp-backend-sdk` | backend-api | dual-token | `connectors` | [mcp.md](mcp.md) |
 | `sdkwork-prompts` | `@sdkwork/prompts-backend-sdk` | backend-api | dual-token | `instructions` | [prompts.md](prompts.md) |
-| `sdkwork-appstore` | `@sdkwork/appstore-backend-sdk` | backend-api | dual-token | `client-downloads` | [appstore.md](appstore.md) |
+| `sdkwork-appstore` | `@sdkwork/appstore-backend-sdk` | backend-api | dual-token | `client-downloads`, `buddy-apps` (应用管理) | [appstore.md](appstore.md) |
 | `sdkwork-log` | `@sdkwork/log-backend-sdk` | backend-api | dual-token | `observability` | [log.md](log.md) |
 
 The IAM, settings, and agents pages are recorded page-by-page in the matrix; their console code lives in `sdkwork-enterprise-admin-pc-admin-iam`, `sdkwork-enterprise-admin-pc-admin-settings`, and `sdkwork-enterprise-admin-pc-admin-agents` / `sdkwork-enterprise-admin-pc-admin-overview`.
