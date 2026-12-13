@@ -14,6 +14,11 @@
       "types": "./src/pages/AdminClientDownloadsPage.tsx",
       "import": "./src/pages/AdminClientDownloadsPage.tsx",
       "default": "./src/pages/AdminClientDownloadsPage.tsx"
+    },
+    "./applications": {
+      "types": "./src/pages/AdminApplicationsPage.tsx",
+      "import": "./src/pages/AdminApplicationsPage.tsx",
+      "default": "./src/pages/AdminApplicationsPage.tsx"
     }
   },
   "files": [

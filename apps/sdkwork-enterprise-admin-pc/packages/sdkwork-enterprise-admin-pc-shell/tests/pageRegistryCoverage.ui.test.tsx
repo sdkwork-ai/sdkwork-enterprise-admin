@@ -32,7 +32,7 @@ import { consolePageRegistry } from '../src/pageRegistry';
 const CONSOLE_PAGE_IDS = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
 
 /** Ownerless capabilities confirmed in the page/SDK matrix (REVIEW-20261129 §4). */
-const CONFIRMED_NO_OWNER_PAGE_IDS = ['account-egress', 'suites', 'buddy-apps'] as const;
+const CONFIRMED_NO_OWNER_PAGE_IDS = ['account-egress', 'suites'] as const;
 
 /**
  * Copy asserted from the shell catalogs
@@ -117,7 +117,6 @@ function renderConsole(): void {
     <EnterpriseAdminApp
       runtime={RUNTIME}
       uploadPort={null}
-      sessionAuthenticated={false}
       account={ACCOUNT}
       preferences={PREFERENCES}
       consolePort={createConsolePort()}
@@ -202,7 +201,6 @@ describe('console page registry route coverage', () => {
 
   it.each([
     ['suites'],
-    ['buddy-apps'],
   ])('%s renders the confirmed no-owner copy, not the integration copy', async (pageId) => {
     await renderRoute(pageId);
     const text = await statusText();
@@ -219,6 +217,7 @@ describe('console page registry route coverage', () => {
     ['models'],
     ['roles'],
     ['experts'],
+    ['buddy-apps'],
     ['skills'],
     ['admin-logs'],
     ['conversation-logs'],

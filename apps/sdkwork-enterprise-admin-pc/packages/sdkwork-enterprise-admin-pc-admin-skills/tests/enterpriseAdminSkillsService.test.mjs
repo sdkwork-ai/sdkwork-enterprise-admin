@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   createEnterpriseAdminSkillsService,
+  ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS,
   EnterpriseAdminSkillsServiceError,
   EnterpriseAdminSkillsValidationError,
 } from '../src/services/enterpriseAdminSkillsService.ts';
@@ -376,10 +377,15 @@ test('listCategories walks every server page and projects console category views
     categoryType: 'skill_market',
     parentId: null,
     sortOrder: 3,
+    iconRef: null,
     tags: [],
+    attributes: {},
+    permissionCode: 'skills.category.automation',
     visible: true,
     active: true,
     version: '1',
+    createdAt: '2026-10-01T09:00:00.000Z',
+    updatedAt: '2026-11-01T09:00:00.000Z',
   });
   assert.deepEqual(result[200], {
     id: 'category-200',
@@ -389,10 +395,15 @@ test('listCategories walks every server page and projects console category views
     categoryType: 'skills_collection',
     parentId: 'category-0',
     sortOrder: 9,
+    iconRef: null,
     tags: [],
+    attributes: {},
+    permissionCode: 'skills.category.automation',
     visible: false,
     active: false,
     version: '1',
+    createdAt: '2026-10-01T09:00:00.000Z',
+    updatedAt: '2026-11-01T09:00:00.000Z',
   });
   assert.deepEqual(calls, [
     ['categories.list', { page: 1, pageSize: 200 }, { signal: controller.signal }],
@@ -561,6 +572,23 @@ test('featured shelves list, upsert, and delete dispatch through the skill scope
   );
 });
 
+test('featured shelf upsert rejects more than the documented 20-member cap before dispatch', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  assert.equal(ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS, 20);
+  await assert.rejects(
+    () => service.upsertFeaturedShelf({
+      shelfCode: 'featured-main',
+      kind: 'collection',
+      title: 'Too many',
+      members: Array.from({ length: ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS + 1 }, (_, index) => ({ itemKey: `skill-${index}` })),
+    }),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  assert.deepEqual(calls, []);
+});
+
 test('visibility policy update reads the current version before dispatch', async () => {
   const { apis, calls } = createSkillsApis({});
   const service = createEnterpriseAdminSkillsService(apis);
@@ -706,18 +734,81 @@ test('createArtifact maps the drive directory source and capability keys', async
   assert.equal(result.versionLabel, '1.3.0');
 });
 
-test('category retrieve is read-only (no enterprise category administration)', async () => {
+test('category create, versioned update, delete, move, and bulk status dispatch through the generated namespaces', async () => {
   const { apis, calls } = createSkillsApis({});
   const service = createEnterpriseAdminSkillsService(apis);
+  const byName = (name) => calls.filter((call) => call[0] === name);
 
-  const fetched = await service.retrieveCategory('category-1');
-  assert.equal(fetched.code, 'automation');
-  assert.deepEqual(calls[0], ['categories.retrieve', 'category-1', undefined]);
-  assert.equal(typeof service.createCategory, 'undefined');
-  assert.equal(typeof service.updateCategory, 'undefined');
-  assert.equal(typeof service.deleteCategory, 'undefined');
-  assert.equal(typeof service.moveCategory, 'undefined');
-  assert.equal(typeof service.setCategoriesStatus, 'undefined');
+  const created = await service.createCategory({
+    code: 'data-analysis',
+    name: 'Data analysis',
+    categoryType: 'skill_market',
+    tags: ['data'],
+    sortWeight: 5,
+    attributes: { owner: ' data-team ' },
+    permissionCode: 'skills.category.data',
+    visible: true,
+    status: 1,
+  });
+  assert.equal(created.code, 'data-analysis');
+  assert.deepEqual(calls[0], [
+    'categories.create',
+    {
+      code: 'data-analysis',
+      name: 'Data analysis',
+      categoryType: 'skill_market',
+      tags: ['data'],
+      sortWeight: 5,
+      attributes: { owner: 'data-team' },
+      permissionCode: 'skills.category.data',
+      visible: true,
+      status: 1,
+    },
+    undefined,
+  ]);
+
+  const updated = await service.updateCategory('category-1', { name: 'Automation v2', parentId: null });
+  assert.equal(updated.name, 'Automation v2');
+  assert.deepEqual(byName('categories.retrieve').at(-1), ['categories.retrieve', 'category-1', undefined]);
+  assert.deepEqual(byName('categories.update').at(-1), [
+    'categories.update',
+    'category-1',
+    { version: '1', name: 'Automation v2', parentId: null },
+    undefined,
+  ]);
+
+  await service.deleteCategory('category-1');
+  assert.deepEqual(byName('categories.delete').at(-1), ['categories.delete', 'category-1', undefined]);
+
+  await service.moveCategory('category-1', 'up');
+  assert.deepEqual(byName('categories.move').at(-1), ['categories.move', 'category-1', { direction: 'up' }, undefined]);
+
+  const bulk = await service.setCategoriesStatus('active');
+  assert.deepEqual(byName('categories.bulkStatus.update').at(-1), ['categories.bulkStatus.update', { status: 1 }, undefined]);
+  assert.equal(bulk.updatedCount, 2);
+  assert.equal(bulk.targetStatus, 'active');
+
+  const dispatchCount = calls.length;
+  await assert.rejects(
+    () => service.createCategory({ code: 'Bad Code', name: 'Nope' }),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  await assert.rejects(
+    () => service.createCategory({ code: 'ok-code', name: 'Nope', sortWeight: -1 }),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  await assert.rejects(
+    () => service.createCategory({ code: 'ok-code', name: 'Nope', iconRef: 'https://example.test/icon.png' }),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  await assert.rejects(
+    () => service.updateCategory('category-1', {}),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  // Validation failures dispatch nothing beyond the version read for update.
+  assert.equal(byName('categories.create').length, 1);
+  assert.equal(byName('categories.update').length, 1);
+  assert.ok(calls.length > dispatchCount);
 });
 
 test('capability list, create, and versioned update project console views', async () => {

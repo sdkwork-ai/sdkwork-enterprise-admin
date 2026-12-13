@@ -6,6 +6,7 @@ import {
   consoleNavigation,
   createConsolePath,
   createAgentEditorPath,
+  createMemoryDetailPath,
   defaultConsolePage,
   isConsolePageId,
   parseConsolePath,
@@ -61,11 +62,39 @@ test('agent editor routes decode escaped ids and reject malformed escapes', () =
   assert.deepEqual(parseConsoleRoute('/agents/%E0%A4%A'), { pageId: defaultConsolePage });
 });
 
+test('memory detail routes preserve the space and memory ids', () => {
+  const path = createMemoryDetailPath('mspace-1', 'mem-42');
+  assert.equal(path, '/memories/mspace-1/mem-42');
+  assert.deepEqual(parseConsoleRoute(path), { pageId: 'memories', memorySpaceId: 'mspace-1', memoryId: 'mem-42' });
+  assert.deepEqual(parseConsoleRoute('/memories/mspace-1/mem-42?view=full'), { pageId: 'memories', memorySpaceId: 'mspace-1', memoryId: 'mem-42' });
+  assert.deepEqual(parseConsoleRoute('/memories'), { pageId: 'memories' });
+  assert.deepEqual(parseConsoleRoute('/memories/mspace-1'), { pageId: 'memories' });
+  assert.deepEqual(parseConsoleRoute('/roles/mspace-1/mem-42'), { pageId: 'roles' });
+  assert.equal(parseConsolePath(path), 'memories');
+});
+
+test('memory detail routes decode escaped ids and reject malformed escapes', () => {
+  assert.deepEqual(parseConsoleRoute(createMemoryDetailPath('space/1', 'mem 42')), {
+    pageId: 'memories',
+    memorySpaceId: 'space/1',
+    memoryId: 'mem 42',
+  });
+  assert.deepEqual(parseConsoleRoute('/memories/%E0%A4%A/mem-42'), { pageId: defaultConsolePage });
+});
+
 test('navigation resolution returns the owning group and item with locale-neutral fallback copy', () => {
   const resolved = resolveConsoleNavigation('connectors');
   assert.equal(resolved.group.id, 'ai-resources');
   assert.equal(resolved.item.label, 'Connector management');
   assert.equal(resolveConsoleNavigation('missing').item.id, defaultConsolePage);
+});
+
+test('automations are listed last in the AI resources group', () => {
+  const group = consoleNavigation.find((entry) => entry.id === 'ai-resources');
+  assert.deepEqual(
+    group?.children.map((entry) => entry.id),
+    ['models', 'skills', 'plugins', 'suites', 'experts', 'instructions', 'connectors', 'knowledge-bases', 'memories', 'buddy-apps', 'playbooks'],
+  );
 });
 
 test('account navigation uses the organization and member product naming', () => {

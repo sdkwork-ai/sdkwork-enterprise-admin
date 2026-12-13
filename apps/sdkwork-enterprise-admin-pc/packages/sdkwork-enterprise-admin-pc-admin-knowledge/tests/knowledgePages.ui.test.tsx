@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { KnowledgeBasesPage } from '../src/pages/KnowledgeBasesPage.tsx';
 import { MemoriesPage } from '../src/pages/MemoriesPage.tsx';
+import { MemoryDetailPage } from '../src/pages/MemoryDetailPage.tsx';
 import type { EnterpriseAdminKnowledgeService } from '../src/services/knowledgeService.ts';
 import type { EnterpriseAdminMemoryService } from '../src/services/memoryService.ts';
 
@@ -41,16 +42,16 @@ function memoryService(handlers: Partial<EnterpriseAdminMemoryService> = {}): En
   return {
     listSpaces: vi.fn(async () => ({
       items: [{
-        spaceId: 'mspace-1', displayName: 'Team memory', spaceType: 'team', lifecycleStatus: 'active',
-        ownerSubjectType: 'organization', ownerSubjectId: 'org-1',
+        spaceId: 'mspace-1', displayName: 'Team memory', spaceType: 'personal', lifecycleStatus: 'active',
+        ownerSubjectType: 'user', ownerSubjectId: 'user-1',
         createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
       }],
       nextCursor: null,
       hasMore: false,
     })),
     retrieveSpace: vi.fn(async () => ({
-      spaceId: 'mspace-1', displayName: 'Team memory', spaceType: 'team', lifecycleStatus: 'active',
-      ownerSubjectType: 'organization', ownerSubjectId: 'org-1',
+      spaceId: 'mspace-1', displayName: 'Team memory', spaceType: 'personal', lifecycleStatus: 'active',
+      ownerSubjectType: 'user', ownerSubjectId: 'user-1',
       createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
     })),
     listMemories: vi.fn(async () => ({ items: [record], nextCursor: null, hasMore: false })),
@@ -120,20 +121,93 @@ describe('KnowledgeBasesPage', () => {
 });
 
 describe('MemoriesPage', () => {
-  it('loads spaces and records and opens record detail', async () => {
-    render(<MemoriesPage service={memoryService()} locale="en-US" />);
-    expect(await screen.findByText('Team memory')).toBeTruthy();
+  it('loads one tenant-wide classified list and opens the standalone detail page from the record title', async () => {
+    const service = memoryService();
+    const onOpenMemory = vi.fn();
+    render(<MemoriesPage service={service} locale="en-US" onOpenMemory={onOpenMemory} />);
     expect(await screen.findByText('Deploy day')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Detail' }));
-    expect(await screen.findByText('Deploy on Fridays')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Memory records' })).toBeTruthy();
+    expect(service.listMemories).toHaveBeenCalledWith(
+      expect.not.objectContaining({ spaceId: expect.anything() }),
+    );
+    expect(screen.getByText('Team memory')).toBeTruthy();
+    expect(screen.getAllByText('Semantic memory').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('User memories').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Long-term memory').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Detail' })).toBeNull();
+    expect(screen.queryByText('Deploy on Fridays')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Deploy day' }));
+    expect(onOpenMemory).toHaveBeenCalledWith('mspace-1', 'mem-1');
   });
 
-  it('renders the empty state when the space has no memories', async () => {
+  it('filters the single list by owning subject', async () => {
+    render(<MemoriesPage service={memoryService()} locale="en-US" onOpenMemory={vi.fn()} />);
+    expect(await screen.findByText('Deploy day')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Agent memories' }));
+    expect(await screen.findByText('No memory records.')).toBeTruthy();
+    expect(screen.queryByText('Deploy day')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'User memories' }));
+    expect(await screen.findByText('Deploy day')).toBeTruthy();
+  });
+
+  it('filters the single list by retention lifecycle', async () => {
+    render(<MemoriesPage service={memoryService()} locale="en-US" onOpenMemory={vi.fn()} />);
+    expect(await screen.findByText('Deploy day')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lifecycle' }), { target: { value: 'working' } });
+    expect(await screen.findByText('No memory records.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lifecycle' }), { target: { value: 'longterm' } });
+    expect(await screen.findByText('Deploy day')).toBeTruthy();
+  });
+
+  it('renders the empty state when the tenant has no memories', async () => {
     const service = memoryService({
       listMemories: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
     });
-    render(<MemoriesPage service={service} locale="en-US" />);
-    expect(await screen.findByText('Team memory')).toBeTruthy();
+    render(<MemoriesPage service={service} locale="en-US" onOpenMemory={vi.fn()} />);
     expect(await screen.findByText('No memory records.')).toBeTruthy();
+  });
+});
+
+describe('MemoryDetailPage', () => {
+  it('renders the record as its own page with facts and a back action', async () => {
+    const service = memoryService();
+    const onBack = vi.fn();
+    render(
+      <MemoryDetailPage service={service} locale="en-US" spaceId="mspace-1" memoryId="mem-1" onBack={onBack} />,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'Deploy day' })).toBeTruthy();
+    expect(service.retrieveMemory).toHaveBeenCalledWith('mem-1', 'mspace-1');
+    expect(await screen.findByText('Deploy on Fridays')).toBeTruthy();
+    expect(screen.getByText('90%')).toBeTruthy();
+    expect(screen.getAllByText('Team memory').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('User memories').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Long-term memory').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Semantic memory').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Back to memory list/u }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows load failure with retry and recovers', async () => {
+    const record = {
+      memoryId: 'mem-1', spaceId: 'mspace-1', memoryType: 'semantic' as const, status: 'active' as const,
+      scope: 'organization', subject: 'deploy', canonicalText: 'Deploy on Fridays', summaryText: 'Deploy day',
+      confidence: 0.9, sensitivityLevel: 'internal',
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
+    };
+    const retrieveMemory = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(record);
+    render(
+      <MemoryDetailPage
+        service={memoryService({ retrieveMemory })}
+        locale="en-US"
+        spaceId="mspace-1"
+        memoryId="mem-1"
+        onBack={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Deploy day' })).toBeTruthy();
   });
 });

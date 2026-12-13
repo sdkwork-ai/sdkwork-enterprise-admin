@@ -4,6 +4,7 @@ export {
   EnterpriseAdminAgentsServiceError,
   EnterpriseAdminAgentsValidationError,
   parseAgentCategory,
+  parseAgentCategoryBulkStatusResult,
   parseAgentVisibilityPolicy,
   parseEnterpriseAgent,
 } from './services/enterpriseAdminAgentsService.ts';
@@ -19,6 +20,10 @@ export type {
   EnterpriseAgent,
   EnterpriseAgentAdvancedConfig,
   EnterpriseAgentCategory,
+  EnterpriseAgentCategoryBulkStatusResult,
+  EnterpriseAgentCategoryLifecycleStatus,
+  EnterpriseAgentCategoryMoveDirection,
+  EnterpriseAgentCategoryUpsertCommand,
   EnterpriseAgentConfig,
   EnterpriseAgentCreateCommand,
   EnterpriseAgentKind,

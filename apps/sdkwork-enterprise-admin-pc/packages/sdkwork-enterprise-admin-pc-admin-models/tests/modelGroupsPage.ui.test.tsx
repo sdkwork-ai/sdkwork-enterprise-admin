@@ -1,0 +1,353 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  EnterpriseAdminAccountGroupMember,
+  EnterpriseAdminModelGroupsService,
+  EnterpriseAdminUpstreamAccount,
+  EnterpriseAdminUpstreamAccountGroup,
+  EnterpriseAdminUpstreamSupplier,
+} from '../src/services/enterpriseAdminModelGroupsService.ts';
+import type {
+  EnterpriseAdminModel,
+  EnterpriseAdminModelsPage,
+  EnterpriseAdminModelsService,
+} from '../src/services/enterpriseAdminModelsService.ts';
+import { AdminModelsPage } from '../src/pages/AdminModelsPage.tsx';
+
+const model: EnterpriseAdminModel = {
+  id: '11',
+  vendorId: '1',
+  vendorCode: 'openai',
+  model: 'gpt-4o-mini',
+  name: 'gpt-4o-mini',
+  displayName: 'GPT-4o mini',
+  type: 'chat',
+  status: 'active',
+  contextTokens: 128000,
+  maxOutputTokens: 16384,
+  description: 'Fast general chat model',
+  apiFormat: 'openai',
+  capabilityIntro: null,
+  supportsStreaming: true,
+  supportsTools: true,
+  supportsJsonSchema: false,
+  regionPrices: [],
+  calls: 42,
+};
+
+const group: EnterpriseAdminUpstreamAccountGroup = {
+  id: 'grp-1',
+  groupCode: 'flagship-chat',
+  groupName: 'Flagship Chat',
+  groupType: 'llm',
+  modalities: ['text'],
+  supportedVendors: ['openai'],
+  supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+  modelWhitelist: [],
+  modelBlacklist: [],
+  routingStrategy: 'weighted',
+  fallbackMode: 'same_supplier',
+  priority: 5,
+  saleMultiplier: '1.20',
+  tags: ['official'],
+  status: 'active',
+  isDefault: true,
+  description: 'Flagship group',
+  version: '11',
+};
+
+const supplier: EnterpriseAdminUpstreamSupplier = {
+  id: 'sup-1',
+  supplierCode: 'openai-official',
+  supplierName: 'OpenAI Official',
+  displayName: 'OpenAI',
+  supplierType: 'official',
+  adapterCode: 'openai',
+  defaultBaseUrl: 'https://api.openai.com/v1',
+  defaultVendorCode: 'openai',
+  supportedVendorCodes: ['openai'],
+  description: '',
+  regionCode: 'us',
+  websiteUrl: null,
+  docsUrl: null,
+  environment: 1,
+  sortOrder: 0,
+  status: 'active',
+  healthStatus: 1,
+  balanceAmount: null,
+  balanceCurrency: null,
+  protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://api.openai.com/v1' }],
+  modelWhitelist: [],
+  modelBlacklist: [],
+  version: '7',
+};
+
+const account: EnterpriseAdminUpstreamAccount = {
+  id: 'acc-1',
+  accountCode: 'openai-main',
+  accountName: 'OpenAI Main',
+  supplierCode: 'openai-official',
+  supplierId: 'sup-1',
+  authMethodCode: 'api_key',
+  regionCode: 'us',
+  status: 'active',
+  healthStatus: 1,
+  version: '3',
+};
+
+const member: EnterpriseAdminAccountGroupMember = {
+  id: 'mem-1',
+  accountId: 'acc-1',
+  accountCode: 'openai-main',
+  accountName: 'OpenAI Main',
+  enabled: true,
+  priority: 2,
+  routingWeight: 80,
+  status: 1,
+};
+
+function createModelsService(): EnterpriseAdminModelsService {
+  return {
+    listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => ({ items: [model], total: 1, page: 1, pageSize: 20 })),
+    listVendors: vi.fn(async () => [
+      {
+        id: 'vendor-openai',
+        vendorCode: 'openai',
+        name: 'OpenAI',
+        status: 'active' as const,
+        color: '',
+        description: 'OpenAI models',
+        supportedProtocols: ['openai_compatible', 'openai_responses'],
+        modelCount: 3,
+      },
+      {
+        id: 'vendor-anthropic',
+        vendorCode: 'anthropic',
+        name: 'Anthropic',
+        status: 'active' as const,
+        color: '',
+        description: 'Anthropic models',
+        supportedProtocols: ['anthropic_messages'],
+        modelCount: 2,
+      },
+    ]),
+    createModel: vi.fn(async () => model),
+    updateModel: vi.fn(async () => model),
+    deleteModel: vi.fn(async () => undefined),
+  } as unknown as EnterpriseAdminModelsService;
+}
+
+function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsService> = {}): EnterpriseAdminModelGroupsService {
+  const service: EnterpriseAdminModelGroupsService = {
+    listSuppliers: vi.fn(async () => ({ items: [supplier], total: 1, page: 1, pageSize: 20 })),
+    createSupplier: vi.fn(async () => supplier),
+    updateSupplier: vi.fn(async () => supplier),
+    deleteSupplier: vi.fn(async () => undefined),
+    listAccountGroups: vi.fn(async () => ({ items: [group], total: 1, page: 1, pageSize: 100 })),
+    createAccountGroup: vi.fn(async (command) => ({ ...group, id: 'grp-2', groupName: command.groupName ?? group.groupName, version: '1' })),
+    updateAccountGroup: vi.fn(async () => group),
+    deleteAccountGroup: vi.fn(async () => undefined),
+    listAccounts: vi.fn(async () => ({ items: [account], total: 1, page: 1, pageSize: 100 })),
+    listMembers: vi.fn(async () => [member]),
+    replaceMembers: vi.fn(async () => [member]),
+  };
+  return { ...service, ...overrides };
+}
+
+afterEach(cleanup);
+
+describe('admin models page with account groups', () => {
+  it('renders the view tabs and lists account groups under the Groups tab', async () => {
+    const { container } = render(<AdminModelsPage service={createModelsService()} groupsService={createGroupsService()} locale="en-US" />);
+
+    expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
+    expect((screen.getByRole('tab', { name: 'Model catalog' }) as HTMLElement).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Suppliers' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Groups' })).toBeTruthy();
+    // Groups are listed in the panel, not as scope tabs; the create action
+    // lives in the list toolbar, not the tab bar.
+    expect(screen.queryByRole('tab', { name: 'Flagship Chat' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '+ New group' })).toBeNull();
+
+    // The full-height workspace opt-out applies only on the Groups view.
+    expect(container.querySelector('.ea-models-groups-page')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
+    expect(await screen.findByRole('button', { name: /Flagship Chat/u })).toBeTruthy();
+    expect(container.querySelector('.ea-models-groups-page')).not.toBeNull();
+    expect(screen.getByRole('tabpanel').className).toContain('ea-models-tabpanel');
+    expect(container.querySelector('.ea-groups-workspace')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '+ New group' })).toBeTruthy();
+    // Master-detail: the selected group's accounts render on the right.
+    expect(await screen.findByText('OpenAI Main')).toBeTruthy();
+  });
+
+  it('shows supplier management with official/relay types and creates a relay supplier', async () => {
+    const groupsService = createGroupsService();
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
+    expect(await screen.findByText('openai-official')).toBeTruthy();
+    expect(screen.getByText('Official')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add supplier' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    // The type choice is a radio group at the top of the dialog, not a select.
+    fireEvent.click(form.getByRole('radio', { name: /Relay/u }));
+    fireEvent.change(form.getByLabelText(/Supplier name/u), { target: { value: 'Relay One' } });
+    fireEvent.change(form.getByLabelText(/Adapter code/u), { target: { value: 'openai-compatible' } });
+    fireEvent.click(form.getByRole('checkbox', { name: 'OpenAI Chat Completions' }));
+    fireEvent.change(form.getByLabelText('OpenAI Chat Completions base URL'), { target: { value: 'https://relay.example/v1' } });
+    // Relay suppliers declare every vendor they can serve (multi-select).
+    fireEvent.click(form.getByRole('checkbox', { name: 'OpenAI (openai)' }));
+    fireEvent.click(form.getByRole('checkbox', { name: 'Anthropic (anthropic)' }));
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(groupsService.createSupplier).toHaveBeenCalledWith(expect.objectContaining({
+      supplierName: 'Relay One',
+      supplierType: 'relay',
+      adapterCode: 'openai-compatible',
+      supportedVendorCodes: ['openai', 'anthropic'],
+      protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://relay.example/v1' }],
+    })));
+    expect(await screen.findByText('Supplier created.')).toBeTruthy();
+  });
+
+  it('auto-fills an official supplier from the selected vendor catalog entry', async () => {
+    const groupsService = createGroupsService();
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
+    expect(await screen.findByText('openai-official')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add supplier' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    expect((form.getByRole('radio', { name: /Official/u }) as HTMLInputElement).checked).toBe(true);
+
+    const vendorSelect = form.getByLabelText(/Official vendor/u) as HTMLSelectElement;
+    await waitFor(() => expect(vendorSelect.disabled).toBe(false));
+    fireEvent.change(vendorSelect, { target: { value: 'openai' } });
+
+    // Name, adapter, code, and protocols auto-fill from the vendor; the
+    // supplier name remains editable operator input afterwards.
+    expect((form.getByLabelText(/Supplier name/u) as HTMLInputElement).value).toBe('OpenAI Official');
+    expect((form.getByLabelText(/Adapter code/u) as HTMLInputElement).value).toBe('openai');
+    expect((form.getByLabelText(/Adapter code/u) as HTMLInputElement).disabled).toBe(true);
+    expect((form.getByLabelText(/Supplier code/u) as HTMLInputElement).value).toBe('openai-official');
+    expect((form.getByRole('checkbox', { name: 'OpenAI Chat Completions' }) as HTMLInputElement).checked).toBe(true);
+    expect((form.getByRole('checkbox', { name: 'OpenAI Responses' }) as HTMLInputElement).checked).toBe(true);
+    expect((form.getByRole('checkbox', { name: 'Anthropic Messages' }) as HTMLInputElement).disabled).toBe(true);
+    const chatBaseUrl = form.getByLabelText('OpenAI Chat Completions base URL') as HTMLInputElement;
+    expect(chatBaseUrl.value).toBe('https://api.openai.com/v1');
+    expect((form.getByLabelText('OpenAI Responses base URL') as HTMLInputElement).value).toBe('https://api.openai.com/v1');
+
+    // The prefilled official Base URL stays editable.
+    fireEvent.change(chatBaseUrl, { target: { value: 'https://proxy.example/v1' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(groupsService.createSupplier).toHaveBeenCalledWith(expect.objectContaining({
+      supplierName: 'OpenAI Official',
+      supplierType: 'official',
+      adapterCode: 'openai',
+      supplierCode: 'openai-official',
+      defaultVendorCode: 'openai',
+      protocols: [
+        { protocolCode: 'openai_chat_completions', baseUrl: 'https://proxy.example/v1' },
+        { protocolCode: 'openai_responses', baseUrl: 'https://api.openai.com/v1' },
+      ],
+    })));
+    expect(await screen.findByText('Supplier created.')).toBeTruthy();
+  });
+
+  it('loads the account pool for the selected group and saves member changes', async () => {
+    const groupsService = createGroupsService();
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
+
+    expect(await screen.findByText('OpenAI Main')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '+ Add account' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    await form.findByText(/OpenAI Main/u);
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(groupsService.replaceMembers).toHaveBeenCalledWith(
+      'grp-1',
+      '11',
+      [expect.objectContaining({ accountId: 'acc-1', enabled: true, priority: 2, routingWeight: 80 })],
+    ));
+    expect(await screen.findByText('Account pool updated.')).toBeTruthy();
+  });
+
+  it('saves group capability configuration with the loaded version', async () => {
+    const groupsService = createGroupsService();
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
+    await screen.findByText('OpenAI Main');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    const panel = screen.getByLabelText(/Group name/u);
+    fireEvent.change(panel, { target: { value: 'Flagship Chat v2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(groupsService.updateAccountGroup).toHaveBeenCalledWith(
+      'grp-1',
+      '11',
+      expect.objectContaining({ groupName: 'Flagship Chat v2', supportedVendors: ['openai'] }),
+    ));
+    expect(await screen.findByText('Account group updated.')).toBeTruthy();
+  });
+
+  it('creates a new account group from the groups list toolbar', async () => {
+    const groupsService = createGroupsService();
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
+    fireEvent.click(await screen.findByRole('button', { name: '+ New group' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    fireEvent.change(form.getByLabelText(/Group name/u), { target: { value: 'Image Group' } });
+    fireEvent.click(form.getByRole('button', { name: 'New group' }));
+
+    await waitFor(() => expect(groupsService.createAccountGroup).toHaveBeenCalledWith(expect.objectContaining({
+      groupName: 'Image Group',
+    })));
+    expect(await screen.findByText('Account group created.')).toBeTruthy();
+  });
+
+  it('keeps the catalog visible in the unified tab bar when no groups exist', async () => {
+    const groupsService = createGroupsService({
+      listAccountGroups: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 100 })),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
+    expect(screen.queryByText('No account groups yet')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Model catalog' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Suppliers' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Groups' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '+ New group' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
+    expect(await screen.findByText('No account groups yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ New group' })).toBeTruthy();
+  });
+
+  it('shows the honest unavailable state when the groups service is not wired', async () => {
+    render(<AdminModelsPage service={createModelsService()} locale="en-US" />);
+
+    expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
+    expect(screen.getByText('Account group service unavailable')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Suppliers' })).toBeNull();
+  });
+});

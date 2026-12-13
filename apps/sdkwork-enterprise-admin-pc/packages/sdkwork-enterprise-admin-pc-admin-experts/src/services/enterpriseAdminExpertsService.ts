@@ -1,4 +1,5 @@
 import type {
+  AgentCategoryUpsertRequest,
   CreateAgentRequest,
   ExpertTeamUpsertRequest,
   SdkworkBackendClient,
@@ -18,7 +19,9 @@ export interface EnterpriseExpert {
   readonly slug: string;
   readonly agentId: string;
   readonly name: string;
+  readonly nameEn: string;
   readonly description: string;
+  readonly descriptionEn: string;
   readonly emoji: string;
   readonly divisionCode: string;
   readonly tags: readonly string[];
@@ -71,9 +74,74 @@ export interface EnterpriseExpertCollection {
 export interface EnterpriseExpertDivision {
   readonly code: string;
   readonly name: string;
+  readonly nameEn: string;
   readonly sortOrder: number;
   readonly expertCount: number;
 }
+
+/** Lifecycle values an expert division (an `expert-*` agent category) may carry. */
+export type EnterpriseExpertDivisionStatus = 'draft' | 'active' | 'disabled' | 'archived';
+
+/** Where the visible division row comes from: the seeded org-0 taxonomy or this tenant's own category row. */
+export type EnterpriseExpertDivisionSource = 'platform' | 'tenant';
+
+/**
+ * One manageable expert division: the merged view of the catalog division
+ * read (active divisions with localized names and expert counts) and the
+ * caller's own `expert-*` agent categories (every lifecycle state). A
+ * `platform` row is a seeded division this tenant has not overridden; a
+ * `tenant` row is governed by the tenant's own category row, which wins
+ * over the seeded row of the same code.
+ */
+export interface EnterpriseExpertDivisionCategory {
+  /** Bare division code (`design`), matching an expert record's `divisionCode`. */
+  readonly code: string;
+  /** Storage category code (`expert-design`). */
+  readonly categoryCode: string;
+  readonly name: string;
+  readonly nameEn: string;
+  readonly description: string;
+  readonly parentId: string | null;
+  readonly sortOrder: number;
+  readonly iconRef: string | null;
+  readonly tags: readonly string[];
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly status: EnterpriseExpertDivisionStatus;
+  readonly source: EnterpriseExpertDivisionSource;
+  /** Served count for visible divisions; `null` when the division is not in the active catalog read. */
+  readonly expertCount: number | null;
+  /** Optimistic-concurrency version of the tenant row; `null` for platform-only divisions. */
+  readonly version: string | null;
+}
+
+/** Console command to create one tenant expert division (`expert-<code>` upsert). */
+export interface EnterpriseExpertDivisionCreateCommand {
+  /** Bare division code (`design`) or catalog category code (`expert-design`). */
+  readonly code: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly sortOrder?: number;
+  readonly iconRef?: string;
+  readonly tags?: readonly string[];
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly status?: EnterpriseExpertDivisionStatus;
+}
+
+/** Console command to replace one expert division through the category upsert. */
+export interface EnterpriseExpertDivisionUpdateCommand {
+  readonly name: string;
+  readonly description?: string;
+  readonly parentId?: string | null;
+  readonly sortOrder?: number;
+  readonly iconRef?: string | null;
+  readonly tags?: readonly string[];
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly status?: EnterpriseExpertDivisionStatus;
+  readonly expectedVersion?: string | null;
+}
+
+/** Neighbour direction for `moveDivisionCategory`. */
+export type EnterpriseExpertDivisionMoveDirection = 'up' | 'down';
 
 /** Console projection of one ordered expert-team member. */
 export interface EnterpriseExpertTeamMember {
@@ -208,6 +276,16 @@ export interface EnterpriseExpertCreateCommand {
   readonly divisionCode: string;
   /** Harness engine for local-execution experts; ignored for conversation experts. */
   readonly runtimeEngine?: string;
+  /**
+   * Operator-chosen expert slug (`frontend-expert`): the catalog identity the
+   * expert is served under, immutable after creation. When omitted, the
+   * service derives one from the name with a uniqueness suffix.
+   */
+  readonly slug?: string;
+  /** Quick prompt presets shown in the client picker (`managementProfile.suggestedPrompts`). */
+  readonly quickPrompts?: readonly string[];
+  /** IAM role codes allowed to use the expert; empty/omitted allows every tenant role. */
+  readonly allowedRoleCodes?: readonly string[];
 }
 
 /** The created expert as the creation flow hands it back to the page. */
@@ -259,6 +337,7 @@ export const ENTERPRISE_EXPERT_LOCAL_ENGINES: readonly EnterpriseExpertLocalEngi
   { id: 'gemini-cli', label: 'Gemini CLI', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.gemini-cli', entrypoint: 'gemini-cli/manifest.json' },
   { id: 'opencode', label: 'OpenCode', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.opencode', entrypoint: 'opencode/manifest.json' },
   { id: 'hermes', label: 'Hermes', implementationKind: 'process-adapter', archiveRef: 'archive.sdkwork.hermes-agent', entrypoint: 'hermes-agent/manifest.json' },
+  { id: 'deepseek-harness', label: 'DeepSeek Harness', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.deepseek-harness', entrypoint: 'deepseek-harness/manifest.json' },
 ];
 
 export const ENTERPRISE_EXPERT_DEFAULT_LOCAL_ENGINE_ID = 'openclaw';
@@ -297,6 +376,46 @@ export interface EnterpriseAdminExpertsPage {
   readonly pageSize: number;
 }
 
+/** Inclusive turn-usage window (`from`/`to` ISO timestamps) for expert call statistics. */
+export interface EnterpriseExpertUsageWindow {
+  readonly from: string;
+  readonly to: string;
+}
+
+/**
+ * One expert's turn-usage totals inside the window, projected from the
+ * application-grouped `agents.usage.summary` groups. These are turn counts
+ * recorded by the Agents backend, never the catalog's editorial
+ * `usageCount` figure and never summon telemetry (which the backend does
+ * not collect).
+ */
+export interface EnterpriseExpertUsageRow {
+  readonly agentId: string;
+  readonly turns: number;
+  readonly sessions: number;
+}
+
+/** Expert-scoped turn-usage totals: only groups whose application is a catalog expert agent contribute. */
+export interface EnterpriseExpertUsageSummary {
+  readonly totalTurns: number;
+  readonly totalSessions: number;
+  readonly rows: readonly EnterpriseExpertUsageRow[];
+}
+
+/** One department-grouped turn-usage row; `unattributed` rows carry no department snapshot. */
+export interface EnterpriseExpertDepartmentUsageRow {
+  readonly departmentKey: string;
+  readonly turns: number;
+  readonly sessions: number;
+}
+
+/** Bounded audited CSV export of one expert's turn-usage records. */
+export interface EnterpriseExpertUsageExport {
+  readonly csv: string;
+  readonly rowCount: number;
+  readonly truncated: boolean;
+}
+
 /**
  * Structural slice of the generated agents backend client consumed by this package.
  *
@@ -312,6 +431,16 @@ export interface EnterpriseAdminExpertsApis {
       'list'
     >;
   };
+  /**
+   * Managed agent categories behind division administration. Expert
+   * divisions are the `expert-*` rows of this tenant-scoped taxonomy, so
+   * creates/edits/deletes ride the same generated upsert/delete operations
+   * the Agents page uses, narrowed to `expert-*` codes by this service.
+   */
+  readonly agentCategories: Pick<
+    SdkworkBackendClient['ai']['agentCategories'],
+    'list' | 'update' | 'delete'
+  >;
   readonly expertTeams: Pick<
     SdkworkBackendClient['ai']['agents']['expertTeams'],
     'list' | 'create' | 'retrieve' | 'update' | 'delete'
@@ -331,13 +460,24 @@ export interface EnterpriseAdminExpertsApis {
   readonly managedAgents: Pick<SdkworkBackendClient['ai']['agents'], 'create' | 'retrieve' | 'update'> & {
     readonly status: Pick<SdkworkBackendClient['ai']['agents']['status'], 'create'>;
   };
+  /**
+   * Turn-level usage surface behind the expert call statistics. The summary
+   * groups by application (the managed-agent definition id, which for a
+   * catalog expert is its `agentId`); the service joins those groups back
+   * to the catalog rows instead of presenting tenant-wide agent usage as
+   * expert statistics.
+   */
+  readonly usage: Pick<SdkworkBackendClient['ai']['agents']['usage'], 'summary' | 'exports'>;
 }
 
 /**
  * Expert catalog service.
  *
- * The catalog itself (divisions, experts, personas, collections) is seeded
- * product data owned by `sdkwork-specs` and stays read-only here. Tenant-owned
+ * The seeded catalog experts/personas/collections stay read-only, but
+ * expert divisions are administered like the tenant's own agent categories:
+ * a division is an `expert-*` category row, platform divisions live at
+ * organization `0`, and the caller's own row wins over the seeded row.
+ * Tenant-owned
  * expert teams are managed through the owning module's backend-admin team
  * operations (create/retrieve/update/delete plus the roles update), and a
  * tenant expert created from this page is an ordinary managed agent stamped
@@ -358,6 +498,32 @@ export interface EnterpriseAdminExpertsService {
     signal?: AbortSignal,
   ): Promise<EnterpriseExpertDetail>;
   listDivisions(signal?: AbortSignal): Promise<readonly EnterpriseExpertDivision[]>;
+  /**
+   * Merged division administration view: every visible catalog division
+   * plus this tenant's non-active `expert-*` categories, with the tenant
+   * row governing status/sort when both scopes carry the same code.
+   */
+  listDivisionCategories(signal?: AbortSignal): Promise<readonly EnterpriseExpertDivisionCategory[]>;
+  /** Creates one tenant division through the `agentCategories.update` upsert (`expert-<code>`). */
+  createDivisionCategory(command: EnterpriseExpertDivisionCreateCommand): Promise<EnterpriseExpertDivisionCategory>;
+  /** Replaces one division through the category upsert (full round-trip; `name` is required). */
+  updateDivisionCategory(
+    code: string,
+    command: EnterpriseExpertDivisionUpdateCommand,
+  ): Promise<EnterpriseExpertDivisionCategory>;
+  /**
+   * Deletes one division. A tenant-owned division is soft-deleted through
+   * `agentCategories.delete`; a platform-seeded division cannot be deleted
+   * by a tenant, so deleting it writes this tenant's archived override,
+   * which hides the division for this organization only.
+   */
+  deleteDivisionCategory(code: string): Promise<void>;
+  /**
+   * Moves one division among its visible siblings by swapping sort orders
+   * through the category upsert (the owning move operation only renumbers
+   * caller-org siblings, which cannot reorder seeded divisions).
+   */
+  moveDivisionCategory(code: string, direction: EnterpriseExpertDivisionMoveDirection): Promise<void>;
   listTeams(locale: EnterpriseAdminExpertsLocale, signal?: AbortSignal): Promise<readonly EnterpriseExpertTeam[]>;
   retrieveTeam(
     teamId: string,
@@ -403,6 +569,27 @@ export interface EnterpriseAdminExpertsService {
   ): Promise<EnterpriseExpertLocalPackage>;
   /** Registers an uploaded archive on the expert's manifest distribution. */
   attachExpertPackage(agentId: string, localPackage: EnterpriseExpertLocalPackage): Promise<void>;
+  /**
+   * Turn-usage totals grouped by application, restricted to the supplied
+   * catalog expert agent ids. Applications that are not catalog experts
+   * never contribute, so the totals are expert call turns only.
+   */
+  retrieveExpertUsage(
+    window: EnterpriseExpertUsageWindow,
+    expertAgentIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<EnterpriseExpertUsageSummary>;
+  /** Department-grouped turn usage for one expert application inside the window. */
+  retrieveExpertDepartmentUsage(
+    agentId: string,
+    window: EnterpriseExpertUsageWindow,
+    signal?: AbortSignal,
+  ): Promise<readonly EnterpriseExpertDepartmentUsageRow[]>;
+  /** Bounded audited CSV export of one expert application's turn records in the window. */
+  exportExpertUsage(
+    agentId: string,
+    window: EnterpriseExpertUsageWindow,
+  ): Promise<EnterpriseExpertUsageExport>;
 }
 
 export type EnterpriseAdminExpertsServiceErrorCode =
@@ -626,7 +813,9 @@ export function parseEnterpriseExpert(value: unknown): EnterpriseExpert {
     slug: requiredText(value.slug, 'slug'),
     agentId: requiredText(value.agentId, 'agentId'),
     name: requiredText(value.name, 'name'),
+    nameEn: textValue(value.nameEn),
     description: textValue(value.description),
+    descriptionEn: textValue(value.descriptionEn),
     emoji: textValue(value.emoji),
     divisionCode: requiredText(value.divisionCode, 'divisionCode'),
     tags: stringList(value.tags),
@@ -657,9 +846,192 @@ export function parseEnterpriseExpertDivision(value: unknown): EnterpriseExpertD
   return {
     code: requiredText(value.code, 'code'),
     name: requiredText(value.name, 'name'),
+    nameEn: textValue(value.nameEn),
     sortOrder: optionalNumber(value.sortOrder, 0),
     expertCount: optionalNumber(value.expertCount, 0),
   };
+}
+
+function divisionStatusValue(value: unknown): EnterpriseExpertDivisionStatus {
+  if (value === 'draft' || value === 'active' || value === 'disabled' || value === 'archived') {
+    return value;
+  }
+  throw new EnterpriseAdminExpertsValidationError('The expert division lifecycle status is not supported.');
+}
+
+function stringRecordValue(value: unknown): Readonly<Record<string, string>> {
+  if (!isObject(value)) return {};
+  const record: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string') record[key] = entry;
+  }
+  return record;
+}
+
+/** Caller-organization `expert-*` category row behind one tenant division. */
+interface TenantDivisionCategoryRow {
+  readonly id: string;
+  readonly categoryCode: string;
+  readonly name: string;
+  readonly description: string;
+  readonly parentId: string | null;
+  readonly sortOrder: number;
+  readonly iconRef: string | null;
+  readonly tags: readonly string[];
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly status: EnterpriseExpertDivisionStatus;
+  readonly version: string;
+}
+
+function parseTenantDivisionCategoryRow(value: unknown): TenantDivisionCategoryRow {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert division category record is not an object.');
+  }
+  return {
+    id: requiredText(value.id, 'id'),
+    categoryCode: requiredText(value.categoryCode, 'categoryCode'),
+    name: requiredText(value.name, 'name'),
+    description: textValue(value.description),
+    parentId: typeof value.parentId === 'string' && value.parentId.trim().length > 0 ? value.parentId : null,
+    sortOrder: optionalNumber(value.sortOrder, 0),
+    iconRef: nullableText(value.iconRef),
+    tags: stringList(value.tags),
+    attributes: stringRecordValue(value.attributes),
+    status: divisionStatusValue(value.lifecycleStatus),
+    version: requiredText(value.version, 'version'),
+  };
+}
+
+function bareCodeOf(categoryCode: string): string {
+  return categoryCode.startsWith('expert-') ? categoryCode.slice('expert-'.length) : categoryCode;
+}
+
+function projectTenantDivisionRow(
+  row: TenantDivisionCategoryRow,
+  division: EnterpriseExpertDivision | null,
+): EnterpriseExpertDivisionCategory {
+  return {
+    code: bareCodeOf(row.categoryCode),
+    categoryCode: row.categoryCode,
+    name: division?.name ?? row.name,
+    nameEn: division?.nameEn ?? row.name,
+    description: row.description,
+    parentId: row.parentId,
+    sortOrder: division?.sortOrder ?? row.sortOrder,
+    iconRef: row.iconRef,
+    tags: row.tags,
+    attributes: row.attributes,
+    status: row.status,
+    source: 'tenant',
+    expertCount: division?.expertCount ?? null,
+    version: row.version,
+  };
+}
+
+function projectPlatformDivisionRow(division: EnterpriseExpertDivision): EnterpriseExpertDivisionCategory {
+  return {
+    code: bareCodeOf(division.code),
+    categoryCode: `expert-${bareCodeOf(division.code)}`,
+    name: division.name,
+    nameEn: division.nameEn,
+    description: '',
+    parentId: null,
+    sortOrder: division.sortOrder,
+    iconRef: null,
+    tags: [],
+    attributes: {},
+    status: 'active',
+    source: 'platform',
+    expertCount: division.expertCount,
+    version: null,
+  };
+}
+
+function mergeDivisionCategories(
+  divisions: readonly EnterpriseExpertDivision[],
+  tenantRows: readonly TenantDivisionCategoryRow[],
+): readonly EnterpriseExpertDivisionCategory[] {
+  const tenantByBare = new Map<string, TenantDivisionCategoryRow>();
+  for (const row of tenantRows) tenantByBare.set(bareCodeOf(row.categoryCode), row);
+  const merged: EnterpriseExpertDivisionCategory[] = [];
+  const seen = new Set<string>();
+  for (const division of divisions) {
+    const bare = bareCodeOf(division.code);
+    seen.add(bare);
+    const tenant = tenantByBare.get(bare);
+    merged.push(tenant === undefined ? projectPlatformDivisionRow(division) : projectTenantDivisionRow(tenant, division));
+  }
+  for (const row of tenantRows) {
+    const bare = bareCodeOf(row.categoryCode);
+    if (!seen.has(bare)) merged.push(projectTenantDivisionRow(row, null));
+  }
+  return merged.sort((left, right) => left.sortOrder - right.sortOrder || left.code.localeCompare(right.code));
+}
+
+const DIVISION_STATUSES: readonly EnterpriseExpertDivisionStatus[] = ['draft', 'active', 'disabled', 'archived'];
+
+function divisionUpsertBody(command: {
+  readonly name: string;
+  readonly description?: string | undefined;
+  readonly parentId?: string | null | undefined;
+  readonly sortOrder?: number | undefined;
+  readonly iconRef?: string | null | undefined;
+  readonly tags?: readonly string[] | undefined;
+  readonly attributes?: Readonly<Record<string, string>> | undefined;
+  readonly status?: EnterpriseExpertDivisionStatus | undefined;
+  readonly expectedVersion?: string | null | undefined;
+}): AgentCategoryUpsertRequest {
+  const body: AgentCategoryUpsertRequest = { name: commandText(command.name, 'name') };
+  const description = optionalCommandText(command.description);
+  if (description !== undefined) body.description = description;
+  if (command.parentId !== undefined) body.parentId = command.parentId;
+  const sortOrder = command.sortOrder ?? 0;
+  if (!Number.isSafeInteger(sortOrder) || sortOrder < 0) {
+    throw new EnterpriseAdminExpertsValidationError('The expert division sort order must be a non-negative whole number.');
+  }
+  body.sortOrder = sortOrder;
+  const iconRef = optionalCommandText(command.iconRef ?? undefined);
+  if (iconRef !== undefined) body.iconRef = iconRef;
+  const tags = stringListCommand(command.tags);
+  if (tags !== undefined) body.tags = [...tags];
+  if (command.attributes !== undefined) {
+    const attributes: Record<string, string> = {};
+    for (const [key, entry] of Object.entries(command.attributes)) {
+      const attributeName = key.trim();
+      if (attributeName.length === 0 || typeof entry !== 'string') {
+        throw new EnterpriseAdminExpertsValidationError('Expert division attributes require a non-empty name and a text value.');
+      }
+      attributes[attributeName] = entry;
+    }
+    body.attributes = attributes;
+  }
+  if (command.status !== undefined) {
+    if (!DIVISION_STATUSES.includes(command.status)) {
+      throw new EnterpriseAdminExpertsValidationError('The expert division status is not supported.');
+    }
+    body.status = command.status;
+  }
+  const expectedVersion = optionalCommandText(command.expectedVersion ?? undefined);
+  if (expectedVersion !== undefined) body.expectedVersion = expectedVersion;
+  return body;
+}
+
+function divisionCategoryUpsertFromRow(
+  row: EnterpriseExpertDivisionCategory,
+  overrides: Partial<EnterpriseExpertDivisionUpdateCommand> = {},
+): AgentCategoryUpsertRequest {
+  return divisionUpsertBody({
+    name: row.name,
+    description: row.description,
+    parentId: row.parentId,
+    sortOrder: row.sortOrder,
+    iconRef: row.iconRef ?? undefined,
+    tags: row.tags,
+    attributes: row.attributes,
+    status: row.status,
+    expectedVersion: row.version,
+    ...overrides,
+  });
 }
 
 function parseEnterpriseExpertTeamMember(value: unknown): EnterpriseExpertTeamMember {
@@ -772,6 +1144,43 @@ function parseEnterpriseExpertShelfMember(value: unknown): EnterpriseExpertShelf
     displayName: nullableText(value.displayName),
     displayDescription: nullableText(value.displayDescription),
   };
+}
+
+/**
+ * Reads one backend int64 counter (decimal string or number) as a safe
+ * non-negative integer. A value outside the safe range is a contract drift,
+ * never a silently rounded figure.
+ */
+function usageCountValue(value: unknown, field: string): number {
+  const parsed = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && /^\d+$/u.test(value.trim())
+      ? Number(value.trim())
+      : Number.NaN;
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new EnterpriseAdminExpertsValidationError(`The expert usage field is not a non-negative integer: ${field}.`);
+  }
+  return parsed;
+}
+
+function parseUsageGroup(value: unknown): { key: string; turns: number; sessions: number } {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert usage group record is not an object.');
+  }
+  return {
+    key: requiredText(value.key, 'key'),
+    turns: usageCountValue(value.turnCount, 'turnCount'),
+    sessions: usageCountValue(value.sessionCount, 'sessionCount'),
+  };
+}
+
+function validatedUsageWindow(window: EnterpriseExpertUsageWindow): { from: string; to: string } {
+  const from = commandText(window.from, 'from');
+  const to = commandText(window.to, 'to');
+  if (from > to) {
+    throw new EnterpriseAdminExpertsValidationError('The expert usage window start must not be after its end.');
+  }
+  return { from, to };
 }
 
 /** The largest page the catalog list operations accept (`page_size` maximum). */
@@ -946,6 +1355,9 @@ function teamUpsertCommand(
   return body;
 }
 
+/** Upper bound of experts one featured shelf presents in the client (mirrors the documented 20-card cap). */
+export const ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS = 20;
+
 const SHELF_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
 const SHELF_VISIBILITIES = ['private', 'organization', 'tenant', 'public'] as const;
 
@@ -978,6 +1390,9 @@ function expertShelfUpsertCommand(
   });
   if (members.length === 0) {
     throw new EnterpriseAdminExpertsValidationError('The expert shelf must contain at least one member.');
+  }
+  if (members.length > ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS) {
+    throw new EnterpriseAdminExpertsValidationError(`An expert featured shelf cannot contain more than ${ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS} members.`);
   }
   if (command.kind === 'item' && members.length !== 1) {
     throw new EnterpriseAdminExpertsValidationError('An item shelf must contain exactly one member.');
@@ -1062,6 +1477,30 @@ async function sha256(value: Blob): Promise<string> {
 
 const BARE_DIVISION_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 
+/** Operator-chosen expert slugs: lowercase kebab starting with a letter (`frontend-expert`). */
+const EXPERT_SLUG_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
+
+/** Bound on quick-prompt presets stored on one expert (`managementProfile.suggestedPrompts`). */
+const MAX_QUICK_PROMPTS = 20;
+
+function validatedExpertSlug(value: string | undefined, name: string): string {
+  if (value === undefined || value.trim().length === 0) return expertSlugFromName(name);
+  const slug = value.trim();
+  if (!EXPERT_SLUG_PATTERN.test(slug)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert slug must start with a lowercase letter and contain only lowercase letters, digits, or hyphens.');
+  }
+  return slug;
+}
+
+function quickPromptsCommand(value: readonly string[] | undefined): readonly string[] {
+  if (value === undefined) return [];
+  const prompts = value.map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  if (prompts.length > MAX_QUICK_PROMPTS) {
+    throw new EnterpriseAdminExpertsValidationError(`quickPrompts cannot contain more than ${MAX_QUICK_PROMPTS} entries.`);
+  }
+  return prompts;
+}
+
 /** Normalizes a bare division code or catalog category code to the bare code. */
 function bareDivisionCode(value: string): string {
   const trimmed = value.trim();
@@ -1121,6 +1560,28 @@ export function createEnterpriseAdminExpertsService(
     await apis.managedAgents.update(id, body);
   };
 
+  const readCatalogDivisions = async (signal?: AbortSignal): Promise<readonly EnterpriseExpertDivision[]> => {
+    const divisions = await readCatalogPages<unknown>('expert division', (page, pageSize) => (
+      apis.experts.divisions.list({ page, pageSize }, requestOptions(signal))
+    ));
+    return divisions.map(parseEnterpriseExpertDivision);
+  };
+
+  const readTenantDivisionRows = async (signal?: AbortSignal): Promise<readonly TenantDivisionCategoryRow[]> => {
+    const rows = await readCatalogPages<unknown>('expert division category', (page, pageSize) => (
+      apis.agentCategories.list({ page, pageSize }, requestOptions(signal))
+    ));
+    return rows
+      .map(parseTenantDivisionCategoryRow)
+      .filter((row) => row.categoryCode.startsWith('expert-'));
+  };
+
+  const listMergedDivisionCategories = async (signal?: AbortSignal): Promise<readonly EnterpriseExpertDivisionCategory[]> => {
+    const divisions = await readCatalogDivisions(signal);
+    const tenantRows = await readTenantDivisionRows(signal);
+    return mergeDivisionCategories(divisions, tenantRows);
+  };
+
   return {
     async listExperts(query) {
       return requestCatalog(async () => {
@@ -1156,11 +1617,96 @@ export function createEnterpriseAdminExpertsService(
     },
 
     async listDivisions(signal) {
-      return requestCatalog(async () => {
-        const divisions = await readCatalogPages('expert division', (page, pageSize) => (
-          apis.experts.divisions.list({ page, pageSize }, requestOptions(signal))
-        ));
-        return divisions.map(parseEnterpriseExpertDivision);
+      return requestCatalog(async () => readCatalogDivisions(signal));
+    },
+
+    async listDivisionCategories(signal) {
+      return requestCatalog(async () => listMergedDivisionCategories(signal));
+    },
+
+    async createDivisionCategory(command) {
+      return requestExperts(async () => {
+        const bare = bareDivisionCode(command.code);
+        const saved = parseTenantDivisionCategoryRow(
+          await apis.agentCategories.update(`expert-${bare}`, divisionUpsertBody({
+            name: command.name,
+            description: command.description,
+            sortOrder: command.sortOrder,
+            iconRef: command.iconRef,
+            tags: command.tags,
+            attributes: command.attributes,
+            status: command.status,
+          })),
+        );
+        return projectTenantDivisionRow(saved, null);
+      });
+    },
+
+    async updateDivisionCategory(code, command) {
+      return requestExperts(async () => {
+        const bare = bareDivisionCode(code);
+        const saved = parseTenantDivisionCategoryRow(
+          await apis.agentCategories.update(`expert-${bare}`, divisionUpsertBody(command)),
+        );
+        return projectTenantDivisionRow(saved, null);
+      });
+    },
+
+    async deleteDivisionCategory(code) {
+      await requestExperts(async () => {
+        const bare = bareDivisionCode(code);
+        const categoryCode = `expert-${bare}`;
+        const tenantRows = await readTenantDivisionRows();
+        const tenant = tenantRows.find((row) => row.categoryCode === categoryCode);
+        if (tenant !== undefined) {
+          await apis.agentCategories.delete(categoryCode);
+          return;
+        }
+        // Platform-seeded divisions live at organization 0 and cannot be
+        // deleted by a tenant; an archived tenant override hides the
+        // division for this organization only (the backend picks the
+        // caller's row as the scope winner before filtering).
+        const divisions = await readCatalogDivisions();
+        const division = divisions.find((entry) => bareCodeOf(entry.code) === bare);
+        if (division === undefined) {
+          throw new EnterpriseAdminExpertsValidationError(`The expert division does not exist: ${bare}.`);
+        }
+        await apis.agentCategories.update(categoryCode, divisionUpsertBody({
+          name: division.name,
+          sortOrder: division.sortOrder,
+          status: 'archived',
+        }));
+      });
+    },
+
+    async moveDivisionCategory(code, direction) {
+      await requestExperts(async () => {
+        const bare = bareDivisionCode(code);
+        if (direction !== 'up' && direction !== 'down') {
+          throw new EnterpriseAdminExpertsValidationError('The expert division move direction is not supported.');
+        }
+        const merged = await listMergedDivisionCategories();
+        const index = merged.findIndex((entry) => entry.code === bare);
+        if (index < 0) {
+          throw new EnterpriseAdminExpertsValidationError(`The expert division does not exist: ${bare}.`);
+        }
+        const neighborIndex = direction === 'up' ? index - 1 : index + 1;
+        const neighbor = merged[neighborIndex];
+        const current = merged[index];
+        if (neighbor === undefined || current === undefined) {
+          throw new EnterpriseAdminExpertsValidationError('The expert division is already first or last among its siblings.');
+        }
+        if (current.sortOrder !== neighbor.sortOrder) {
+          await apis.agentCategories.update(current.categoryCode, divisionCategoryUpsertFromRow(current, { sortOrder: neighbor.sortOrder }));
+          await apis.agentCategories.update(neighbor.categoryCode, divisionCategoryUpsertFromRow(neighbor, { sortOrder: current.sortOrder }));
+          return;
+        }
+        // Equal sort orders cannot be swapped; renumber the visible order.
+        for (const [position, entry] of merged.entries()) {
+          const targetSortOrder = position * 10;
+          if (entry.sortOrder === targetSortOrder) continue;
+          await apis.agentCategories.update(entry.categoryCode, divisionCategoryUpsertFromRow(entry, { sortOrder: targetSortOrder }));
+        }
       });
     },
 
@@ -1277,7 +1823,9 @@ export function createEnterpriseAdminExpertsService(
         const kind = command.kind;
         const division = bareDivisionCode(command.divisionCode);
         const categoryCode = `expert-${division}`;
-        const slug = expertSlugFromName(name);
+        const slug = validatedExpertSlug(command.slug, name);
+        const quickPrompts = quickPromptsCommand(command.quickPrompts);
+        const allowedRoleCodes = roleCodesCommand(command.allowedRoleCodes) ?? [];
         const agentId = `agent.expert.${slug}`;
         const engine = kind === 'local-execution' ? findExpertLocalAgentEngine(command.runtimeEngine) : null;
         const description = command.description?.trim() ?? '';
@@ -1309,7 +1857,7 @@ export function createEnterpriseAdminExpertsService(
             categoryId: categoryCode,
             model: '',
             systemPrompt: '',
-            suggestedPrompts: [],
+            suggestedPrompts: [...quickPrompts],
             ...(kind === 'local-execution' ? { executionRoute: 'host' as const } : {}),
           },
           implementationType: kind === 'local-execution' ? 'custom' : 'rig-rust',
@@ -1317,7 +1865,7 @@ export function createEnterpriseAdminExpertsService(
           implementationProviderId: kind === 'local-execution' ? 'provider.harness.local' : 'provider.rig.rust',
           visibility: 'tenant',
           tags: ['expert', kind === 'conversation' ? 'conversation' : 'local-execution', division],
-          allowedRoleCodes: [],
+          allowedRoleCodes: [...allowedRoleCodes],
           requestedAt: nowIso(),
         };
         const created = await apis.managedAgents.create(body);
@@ -1399,6 +1947,79 @@ export function createEnterpriseAdminExpertsService(
             },
           };
         });
+      });
+    },
+
+    async retrieveExpertUsage(window, expertAgentIds, signal) {
+      return requestExperts(async () => {
+        const range = validatedUsageWindow(window);
+        const expertIds = new Set(
+          expertAgentIds.map((agentId) => agentId.trim()).filter((agentId) => agentId.length > 0),
+        );
+        if (expertIds.size === 0) {
+          return { totalTurns: 0, totalSessions: 0, rows: [] };
+        }
+        const summary = await apis.usage.summary.retrieve(
+          { from_: range.from, to: range.to, groupBy: 'application' },
+          requestOptions(signal),
+        );
+        if (!isObject(summary)) {
+          throw new EnterpriseAdminExpertsValidationError('The expert usage summary record is not an object.');
+        }
+        const groups = summary.groups === undefined ? [] : summary.groups;
+        if (!Array.isArray(groups)) {
+          throw new EnterpriseAdminExpertsValidationError('The expert usage groups are not an array.');
+        }
+        const rows = groups
+          .map(parseUsageGroup)
+          .filter((group) => expertIds.has(group.key))
+          .map((group) => ({ agentId: group.key, turns: group.turns, sessions: group.sessions }));
+        return {
+          totalTurns: rows.reduce((sum, row) => sum + row.turns, 0),
+          totalSessions: rows.reduce((sum, row) => sum + row.sessions, 0),
+          rows,
+        };
+      });
+    },
+
+    async retrieveExpertDepartmentUsage(agentId, window, signal) {
+      return requestExperts(async () => {
+        const range = validatedUsageWindow(window);
+        const id = commandText(agentId, 'agentId');
+        const summary = await apis.usage.summary.retrieve(
+          { applicationId: id, from_: range.from, to: range.to, groupBy: 'department' },
+          requestOptions(signal),
+        );
+        if (!isObject(summary)) {
+          throw new EnterpriseAdminExpertsValidationError('The expert usage summary record is not an object.');
+        }
+        const groups = summary.groups === undefined ? [] : summary.groups;
+        if (!Array.isArray(groups)) {
+          throw new EnterpriseAdminExpertsValidationError('The expert usage groups are not an array.');
+        }
+        return groups
+          .map(parseUsageGroup)
+          .map((group) => ({ departmentKey: group.key, turns: group.turns, sessions: group.sessions }));
+      });
+    },
+
+    async exportExpertUsage(agentId, window) {
+      return requestExperts(async () => {
+        const range = validatedUsageWindow(window);
+        const id = commandText(agentId, 'agentId');
+        const record = await apis.usage.exports.create({
+          applicationId: id,
+          from: range.from,
+          to: range.to,
+        });
+        if (!isObject(record)) {
+          throw new EnterpriseAdminExpertsValidationError('The expert usage export record is not an object.');
+        }
+        return {
+          csv: requiredFreeText(record.csv, 'csv'),
+          rowCount: usageCountValue(record.rowCount, 'rowCount'),
+          truncated: record.truncated === true,
+        };
       });
     },
   };

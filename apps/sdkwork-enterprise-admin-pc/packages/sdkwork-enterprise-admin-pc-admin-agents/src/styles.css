@@ -60,7 +60,7 @@
 .ea-agents-dirty { color: var(--ea-warning); font-size: 10px; opacity: 0; }
 .ea-agents-dirty.is-visible { opacity: 1; }
 .ea-agents-editor-grid { display: grid; grid-template-columns: minmax(240px, 0.85fr) minmax(390px, 1.5fr) minmax(300px, 1fr); align-items: start; gap: 14px; min-width: 0; }
-.ea-agents-prompt-panel, .ea-agents-preview-panel { position: sticky; top: calc(var(--ea-header-height, 64px) + 14px); min-width: 0; max-height: calc(100dvh - var(--ea-header-height, 64px) - 28px); overflow: hidden; }
+.ea-agents-prompt-panel, .ea-agents-preview-panel { position: sticky; top: 16px; min-width: 0; max-height: calc(100dvh - var(--ea-header-height, 64px) - 32px); overflow: hidden; }
 .ea-agents-prompt-panel { display: flex; flex-direction: column; overflow-y: auto; }
 .ea-agents-prompt-panel > header, .ea-agents-preview-panel > header, .ea-agents-config-section > header { flex: 0 0 auto; padding: 12px 14px; border-bottom: 1px solid var(--ea-line); }
 .ea-agents-prompt-panel h3, .ea-agents-preview-panel h3, .ea-agents-config-section h3 { margin: 0; font-size: 12px; font-weight: 650; }

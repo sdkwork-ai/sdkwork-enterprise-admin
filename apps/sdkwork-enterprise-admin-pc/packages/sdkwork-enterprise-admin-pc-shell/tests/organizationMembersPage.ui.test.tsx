@@ -60,8 +60,6 @@ describe('organization member removal', () => {
 
     await screen.findAllByText('Engineering');
     await waitFor(() => expect(port.listMembers).toHaveBeenCalled());
-    console.log('MEMBER_CALLS', vi.mocked(port.listMembers).mock.calls);
-    console.log('MEMBER_RESULTS', await Promise.all(vi.mocked(port.listMembers).mock.results.map((result) => result.value)));
     fireEvent.click(await screen.findByRole('button', { name: 'Edit member' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove from organization' }));
 

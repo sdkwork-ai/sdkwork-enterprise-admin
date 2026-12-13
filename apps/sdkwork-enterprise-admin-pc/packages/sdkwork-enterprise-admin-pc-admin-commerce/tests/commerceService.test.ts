@@ -155,7 +155,7 @@ describe('commerce service', () => {
       subscriptionId: 'sub-1', organizationId: 'org-1', planId: 'plan-1', planName: 'Team',
       status: 'active' as const, startsAt: '2026-01-01T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z',
       seatsPurchased: '10', seatsUsed: '3', seatsAvailable: '7', seatPolicy: 'strict' as const,
-      autoAssignSeat: true, ownerUserId: 'user-1', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      autoAssignSeat: true, ownerUserId: 'user-1', organizationBindingStatus: 'bound' as const, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
     };
     const teamSubscriptionsList = vi.fn(async () => fullPage([subscription]));
     const client: EnterpriseAdminCommerceApis = {

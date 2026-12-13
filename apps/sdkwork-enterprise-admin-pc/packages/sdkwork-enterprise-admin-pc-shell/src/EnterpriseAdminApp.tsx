@@ -2,6 +2,7 @@ import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   createAgentEditorPath,
   createConsolePath,
+  createMemoryDetailPath,
   parseConsoleRoute,
   type ConsolePageId,
   type ConsolePort,
@@ -35,6 +36,7 @@ export interface ConsolePageRenderContext {
   readonly route: ConsoleRoute;
   readonly onNavigate: (pageId: ConsolePageId) => void;
   readonly onOpenAgent: (agentId: string) => void;
+  readonly onOpenMemory: (spaceId: string, memoryId: string) => void;
   /** Pages the current account may open (`allowed` access only). */
   readonly availablePages: readonly { readonly id: ConsolePageId; readonly label: string }[];
   /** Every localized navigation page with its group, for configuration UIs. */
@@ -54,7 +56,6 @@ export type ConsolePageRenderer = (context: ConsolePageRenderContext) => ReactNo
 export interface EnterpriseAdminAppProps {
   readonly runtime: EnterpriseAdminRuntimeStatus;
   readonly uploadPort: DriveUploadPort | null;
-  readonly sessionAuthenticated: boolean;
   readonly account: EnterpriseAdminAccount;
   readonly preferences: WorkspacePreferenceController;
   readonly brand?: ConsoleBrandIdentity;
@@ -82,7 +83,7 @@ export function EnterpriseAdminApp(props: EnterpriseAdminAppProps) {
   );
 }
 
-function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, preferences, brand, consolePort, organizationPort, pageRenderers, menuVisibilityPolicy, menuVisibilityController }: EnterpriseAdminAppProps) {
+function EnterpriseAdminAppContent({ runtime, account, preferences, brand, consolePort, organizationPort, pageRenderers, menuVisibilityPolicy, menuVisibilityController }: EnterpriseAdminAppProps) {
   const { locale } = useConsoleLocale();
   const common = locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs;
   const [route, setRoute] = useState<ConsoleRoute>(() => parseConsoleRoute(getCurrentConsolePath()));
@@ -94,9 +95,6 @@ function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, pre
   );
   const authorized = pageAccess === 'allowed';
   const activePage = route.pageId;
-  const backendApiConfigured = runtime.components.some(
-    (component) => component.id === 'iam-backend' && component.availability === 'ready',
-  );
 
   useEffect(() => {
     const handlePopState = (): void => setRoute(parseConsoleRoute(getCurrentConsolePath()));
@@ -131,6 +129,14 @@ function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, pre
     );
     if (agentsAccess === 'allowed') navigate(createAgentEditorPath(agentId));
   };
+  const openMemory = (spaceId: string, memoryId: string): void => {
+    const memoriesAccess = resolveConsolePageAccess(
+      authorization,
+      'memories',
+      ...(menuVisibilityPolicy === undefined ? [] : [menuVisibilityPolicy] as const),
+    );
+    if (memoriesAccess === 'allowed') navigate(createMemoryDetailPath(spaceId, memoryId));
+  };
   const density = preferences.status === 'ready' ? preferences.preferences.density : 'comfortable';
   const localizedNavigation = useMemo(() => localizeConsoleNavigation(locale), [locale]);
   const availablePages = useMemo(() => resolveConsoleNavigationVisibility(
@@ -160,6 +166,7 @@ function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, pre
           route,
           onNavigate: navigateToPage,
           onOpenAgent: openAgent,
+          onOpenMemory: openMemory,
           availablePages,
           navigationPages,
           preferences,
@@ -170,10 +177,9 @@ function EnterpriseAdminAppContent({ runtime, sessionAuthenticated, account, pre
     <EnterpriseAdminShell
       activePage={activePage}
       onNavigate={navigateToPage}
-      backendApiConfigured={backendApiConfigured}
-      sessionAuthenticated={sessionAuthenticated}
       account={account}
       density={density}
+      routeKey={`${route.pageId}:${route.agentId ?? ''}:${route.memorySpaceId ?? ''}:${route.memoryId ?? ''}`}
       {...(brand === undefined ? {} : { brand })}
       {...(menuVisibilityPolicy === undefined ? {} : { menuVisibilityPolicy })}
     >

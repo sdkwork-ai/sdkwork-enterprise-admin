@@ -10,11 +10,17 @@ Backend-admin expert catalog service and read-only page for the Enterprise Admin
 - Projects `ExpertDetailRecord`, `ExpertCollectionRecord`, `ExpertRecord`, `ExpertDivisionRecord`,
   `ExpertTeamRecord`, and `ExpertPersonaRecord` into console views. The console renders only
   fields the owning module returns; it derives, guesses, or caches no business record.
-- Owns the `experts` console page: server-paginated and server-searched expert list with a division
-  filter, the curated collection shelf, loading / empty / error+retry states, and an accessible
-  read-only detail drawer that reads one expert detail per open (persona, persona locales, and the
+- Owns the `experts` console page with the WorkBuddy enterprise IA tabs (client preview, expert list
+  with 专家 / 专家团 morphology sub-tabs, featured experts, read-only categories, distribution
+  policies, usage statistics): server-paginated and server-searched expert list with a category
+  filter, localized `nameEn`/`descriptionEn` display, loading / empty / error+retry states, and an
+  accessible detail drawer that reads one expert detail per open (persona, persona locales, and the
   persona content SHA-256) and also lists the expert team membership from the Agents catalog. The
-  catalog is read-only by design — this package exposes no mutation.
+  seeded catalog itself stays read-only; tenant experts are created through the shared managed-agent
+  flow (operator slug, quick prompts, visible roles), tenant teams and featured shelves are managed,
+  and call statistics present turn usage joined to catalog experts. Distribution policies render an
+  honest unavailable state: the owning backend publishes no such operation yet (see the page SDK
+  matrix §8.2).
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.
 
 ## Owning operations
@@ -31,6 +37,9 @@ namespace `client.ai.agents`:
 | `listTeams` | `ai.agents.expertTeams.list` | `ai.agents.read` |
 | `listPersonas` | `ai.agents.expertPersonas.list` | `ai.agents.read` |
 | `listCollections` | `ai.agents.expertCollections.list` | `ai.agents.read` |
+| `createExpert` / avatar / package | `ai.agents.create/retrieve/update`, `ai.agents.status.create`, Drive upload port | `ai.agents.read` (create flow) |
+| `listFeaturedShelves` / `upsertFeaturedShelf` / `deleteFeaturedShelf` | `ai.agents.featuredShelves.list/update/delete` | `ai.agents.read` (shelf admin) |
+| `retrieveExpertUsage` / `retrieveExpertDepartmentUsage` / `exportExpertUsage` | `ai.agents.usage.summary.retrieve` (application/department groups), `ai.agents.usage.exports.create` | `ai.agents.read` (usage admin) |
 
 `listPersonas` is the catalog locale sync read (the whole persona catalog), so the page does not
 call it; the page consumes the paginated expert list, the small division/team/collection catalogs,

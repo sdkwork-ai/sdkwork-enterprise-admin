@@ -792,7 +792,7 @@ test('Canon documentation exists', () => {
 });
 
 const PAGE_SDK_MATRIX = 'docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md';
-const OWNERLESS_PAGES = ['account-egress', 'suites', 'buddy-apps'];
+const OWNERLESS_PAGES = ['account-egress', 'suites'];
 const SOURCE_KINDS = ['SDK', 'CFG', 'DEVICE', 'VOID'];
 
 function walkAuthoredSource(relativeDirectory, suffixes) {

@@ -146,6 +146,7 @@ const category: McpServerCategory = {
   sortOrder: 1,
   iconRef: null,
   tags: [],
+  attributes: {},
   lifecycleStatus: 'active',
 };
 
@@ -174,6 +175,11 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
     })),
     deleteServer: vi.fn<EnterpriseAdminConnectorsService['deleteServer']>(async () => undefined),
     getCategory: vi.fn<EnterpriseAdminConnectorsService['getCategory']>(async () => category),
+    createCategory: vi.fn<EnterpriseAdminConnectorsService['createCategory']>(async (command) => ({ ...category, id: '9', categoryCode: command.categoryCode, name: command.name })),
+    updateCategory: vi.fn<EnterpriseAdminConnectorsService['updateCategory']>(async (_categoryCode, command) => ({ ...category, lifecycleStatus: command.lifecycleStatus ?? category.lifecycleStatus })),
+    deleteCategory: vi.fn<EnterpriseAdminConnectorsService['deleteCategory']>(async () => undefined),
+    moveCategory: vi.fn<EnterpriseAdminConnectorsService['moveCategory']>(async () => undefined),
+    setCategoriesStatus: vi.fn<EnterpriseAdminConnectorsService['setCategoriesStatus']>(async () => ({ updatedCount: 3, sourceStatus: 'active', targetStatus: 'disabled' })),
     getConnector: vi.fn<EnterpriseAdminConnectorsService['getConnector']>(async () => connector),
     getTool: vi.fn<EnterpriseAdminConnectorsService['getTool']>(async () => tool),
     upsertTool: vi.fn<EnterpriseAdminConnectorsService['upsertTool']>(async () => tool),
@@ -546,19 +552,38 @@ describe('AdminConnectorsPage', () => {
     expect(service.listPrompts).toHaveBeenLastCalledWith({ serverId: '11', page: 2, pageSize: 5 });
   });
 
-  it('offers platform categories read-only: filter options without a category manager', async () => {
+  it('filters servers by category and fully manages categories on the categories tab', async () => {
     const service = createFakeService();
     render(<AdminConnectorsPage service={service} locale="en-US" />);
     await screen.findByText('Alpha server');
-
-    // Categories are platform-owned taxonomy: the enterprise page lists them
-    // for filtering/selection but exposes no category administration.
-    expect(screen.queryByRole('button', { name: 'Manage categories' })).toBeNull();
 
     const filter = screen.getByLabelText(messages.categoryFilter);
     expect(within(filter as HTMLElement).getByRole('option', { name: 'Productivity' })).toBeTruthy();
     fireEvent.change(filter, { target: { value: 'productivity' } });
     await waitFor(() => expect(service.listServers).toHaveBeenLastCalledWith(expect.objectContaining({ categoryCode: 'productivity' })));
+
+    // Category administration: create, per-row disable, and delete.
+    fireEvent.click(screen.getByRole('tab', { name: messages.categoriesTab }));
+    expect(await screen.findByText('Productivity')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: `${messages.disableCategory} Productivity` }));
+    await waitFor(() => expect(service.updateCategory).toHaveBeenCalledWith('productivity', expect.objectContaining({ lifecycleStatus: 'disabled' })));
+    expect(await screen.findByText('Category updated.')).toBeTruthy();
+
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: new RegExp(messages.createCategory, 'u') }));
+    const form = await screen.findByRole('dialog', { name: new RegExp(messages.createCategory, 'u') });
+    fireEvent.change(within(form).getByLabelText(/Category code/u), { target: { value: 'automation' } });
+    fireEvent.change(within(form).getByLabelText(messages.name), { target: { value: 'Automation' } });
+    fireEvent.click(within(form).getByRole('button', { name: messages.save }));
+    await waitFor(() => expect(service.createCategory).toHaveBeenCalledWith(expect.objectContaining({ categoryCode: 'automation', name: 'Automation' })));
+    expect(await screen.findByText('Category created.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: `${messages.deleteCategoryTitle} Productivity` }));
+    const confirm = await screen.findByRole('alertdialog');
+    fireEvent.change(within(confirm).getByLabelText(messages.confirmDelete), { target: { value: 'productivity' } });
+    fireEvent.click(within(confirm).getByRole('button', { name: messages.confirmDelete }));
+    await waitFor(() => expect(service.deleteCategory).toHaveBeenCalledWith('productivity'));
+    expect(await screen.findByText('Category deleted.')).toBeTruthy();
   });
 
   it('upserts and deletes a tool from the server detail drawer', async () => {

@@ -15,7 +15,9 @@ import {
   type EnterpriseAgentEditorCatalogs,
 } from '@sdkwork/enterprise-admin-pc-admin-agents';
 import {
+  createEnterpriseAdminApplicationsService,
   createEnterpriseAdminClientDownloadsService,
+  type EnterpriseAdminApplicationsService,
   type EnterpriseAdminClientDownloadsService,
 } from '@sdkwork/enterprise-admin-pc-admin-appstore';
 import {
@@ -37,7 +39,9 @@ import {
   type EnterpriseAdminExpertsService,
 } from '@sdkwork/enterprise-admin-pc-admin-experts';
 import {
+  createEnterpriseAdminModelGroupsService,
   createEnterpriseAdminModelsService,
+  type EnterpriseAdminModelGroupsService,
   type EnterpriseAdminModelsService,
 } from '@sdkwork/enterprise-admin-pc-admin-models';
 import {
@@ -105,6 +109,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly agentsSessionService: EnterpriseAdminAgentsSessionService | null;
   readonly connectorsService: EnterpriseAdminConnectorsService | null;
   readonly modelsService: EnterpriseAdminModelsService | null;
+  readonly modelGroupsService: EnterpriseAdminModelGroupsService | null;
   readonly skillsService: EnterpriseAdminSkillsService | null;
   readonly pluginsService: EnterpriseAdminPluginsService | null;
   readonly promptsService: EnterpriseAdminPromptsService | null;
@@ -112,6 +117,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly seatConsumptionService: EnterpriseAdminSeatConsumptionService | null;
   readonly overviewService: EnterpriseAdminOverviewService | null;
   readonly clientDownloadsService: EnterpriseAdminClientDownloadsService | null;
+  readonly applicationsService: EnterpriseAdminApplicationsService | null;
   readonly usageService: EnterpriseAdminUsageService | null;
   readonly expertsService: EnterpriseAdminExpertsService | null;
   readonly knowledgeService: EnterpriseAdminKnowledgeService | null;
@@ -205,6 +211,16 @@ export function createEnterpriseAdminConsoleComposition({
         models: modelsBackendClient.ai.models,
         modelVendors: modelsBackendClient.ai.modelVendors,
       });
+  // Model grouping (account groups, suppliers, account pools) is owned by
+  // cloudrouter; the models page consumes it as a second injected port.
+  const modelGroupsService = cloudRouterBackendClient === null
+    ? null
+    : createEnterpriseAdminModelGroupsService({
+        suppliers: cloudRouterBackendClient.ai.upstreamSuppliers,
+        accountGroups: cloudRouterBackendClient.ai.upstreamAccountGroups,
+        accounts: cloudRouterBackendClient.ai.upstreamAccounts,
+        members: cloudRouterBackendClient.ai.upstreamAccountGroups.members,
+      });
   const skillsService = skillsBackendClient === null
     ? null
     : createEnterpriseAdminSkillsService({
@@ -237,6 +253,19 @@ export function createEnterpriseAdminConsoleComposition({
         clientReleases: appstoreBackendClient.releases.appstore.releases,
         downloadGrants: appstoreBackendClient.downloadGrants.appstore.downloadGrants,
       });
+  const applicationsService = appstoreBackendClient === null
+    ? null
+    : createEnterpriseAdminApplicationsService({
+        listings: appstoreBackendClient.listings.appstore.listings.admin,
+        catalogAdmin: appstoreBackendClient.catalog.appstore.catalog.admin,
+        categories: appstoreBackendClient.catalog.appstore.catalog.categories,
+        collections: appstoreBackendClient.catalog.appstore.catalog.collections,
+        featured: appstoreBackendClient.catalog.appstore.catalog.featured,
+        metrics: appstoreBackendClient.metrics.appstore.metrics.listings,
+        operatorDashboard: appstoreBackendClient.analytics.appstore.analytics.operator.dashboard,
+        clientReleases: appstoreBackendClient.releases.appstore.releases,
+        downloadGrants: appstoreBackendClient.downloadGrants.appstore.downloadGrants,
+      });
   const usageService = agentsBackendClient === null
     ? null
     : createAgentsUsageService(agentsBackendClient, iamBackendClient, organizationId);
@@ -266,6 +295,7 @@ export function createEnterpriseAdminConsoleComposition({
   const expertsService = agentsBackendClient === null
     ? null
     : createEnterpriseAdminExpertsService({
+        agentCategories: agentsBackendClient.ai.agentCategories,
         experts: agentsBackendClient.ai.agents.experts,
         expertTeams: agentsBackendClient.ai.agents.expertTeams,
         expertTeamRoles: agentsBackendClient.ai.agents.expertTeamRoles,
@@ -273,6 +303,7 @@ export function createEnterpriseAdminConsoleComposition({
         expertCollections: agentsBackendClient.ai.agents.expertCollections,
         featuredShelves: agentsBackendClient.ai.agents.featuredShelves,
         managedAgents: agentsBackendClient.ai.agents,
+        usage: agentsBackendClient.ai.agents.usage,
       }, uploadPort ?? undefined);
   const knowledgeService = knowledgebaseBackendClient === null
     ? null
@@ -376,6 +407,7 @@ export function createEnterpriseAdminConsoleComposition({
         organizationMemberships: iamBackendClient.iam.organizationMemberships,
         enterpriseGrants: iamBackendClient.iam.enterpriseGrants,
         enterpriseOrders: iamBackendClient.iam.enterpriseOrders,
+        enterpriseApplications: iamBackendClient.iam.enterpriseApplications,
         enterpriseSeats: iamBackendClient.iam.enterpriseSeats,
         enterpriseSeatPolicies: iamBackendClient.iam.enterpriseSeatPolicies,
         enterpriseSeatBlacklist: iamBackendClient.iam.enterpriseSeatBlacklist,
@@ -400,6 +432,7 @@ export function createEnterpriseAdminConsoleComposition({
         organizationMemberships: iamBackendClient.iam.organizationMemberships,
         enterpriseGrants: iamBackendClient.iam.enterpriseGrants,
         enterpriseOrders: iamBackendClient.iam.enterpriseOrders,
+        enterpriseApplications: iamBackendClient.iam.enterpriseApplications,
         enterpriseSeats: iamBackendClient.iam.enterpriseSeats,
         enterpriseSeatPolicies: iamBackendClient.iam.enterpriseSeatPolicies,
         enterpriseSeatBlacklist: iamBackendClient.iam.enterpriseSeatBlacklist,
@@ -421,6 +454,7 @@ export function createEnterpriseAdminConsoleComposition({
     agentsSessionService,
     connectorsService,
     modelsService,
+    modelGroupsService,
     skillsService,
     pluginsService,
     promptsService,
@@ -428,6 +462,7 @@ export function createEnterpriseAdminConsoleComposition({
     seatConsumptionService,
     overviewService,
     clientDownloadsService,
+    applicationsService,
     usageService,
     expertsService,
     knowledgeService,
@@ -574,6 +609,11 @@ function createUnavailableAgentsService(): EnterpriseAdminAgentsService {
     retrieveVisibilityPolicy: unavailable,
     updateVisibilityPolicy: unavailable,
     listCategories: unavailable,
+    createCategory: unavailable,
+    updateCategory: unavailable,
+    deleteCategory: unavailable,
+    moveCategory: unavailable,
+    setCategoriesStatus: unavailable,
     uploadLocalPackage: unavailable,
     preview: unavailable,
     listMediaTools: unavailable,

@@ -1,9 +1,8 @@
-import { lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { EnterpriseAdminApp, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
 import { ConsoleLocaleProvider, useConsoleLocale } from '@sdkwork/enterprise-admin-pc-shell/providers';
 import { useConsoleMenuVisibilityPolicy, useWorkspacePreferences } from '@sdkwork/enterprise-admin-pc-console-personalization';
 import { isConsolePageAuthorized, mergeConsoleMenuVisibilityPolicies } from '@sdkwork/enterprise-admin-pc-core';
-import { getSessionSnapshot, subscribeSession } from '@sdkwork/enterprise-admin-pc-core/session';
 import {
   createEnterpriseAdminConsoleComposition,
   localizeEnterpriseAdminRuntimeStatus,
@@ -26,9 +25,11 @@ const AgentsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/
 const PlaybooksPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/playbooks').then((module) => ({ default: module.PlaybooksPage })));
 const KnowledgeBasesPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-knowledge/knowledge-bases').then((module) => ({ default: module.KnowledgeBasesPage })));
 const MemoriesPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-knowledge/memories').then((module) => ({ default: module.MemoriesPage })));
+const MemoryDetailPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-knowledge/memory-detail').then((module) => ({ default: module.MemoryDetailPage })));
 const AgentEditorPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/editor').then((module) => ({ default: module.AgentEditorPage })));
 const ConversationLogsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/conversation-logs').then((module) => ({ default: module.ConversationLogsPage })));
 const AdminClientDownloadsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-appstore/page').then((module) => ({ default: module.AdminClientDownloadsPage })));
+const AdminApplicationsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-appstore/applications').then((module) => ({ default: module.AdminApplicationsPage })));
 const AdminConnectorsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-connectors/page').then((module) => ({ default: module.AdminConnectorsPage })));
 const AdminExpertsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-experts/page').then((module) => ({ default: module.AdminExpertsPage })));
 const OpenPlatformPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/open-platform').then((module) => ({ default: module.OpenPlatformPage })));
@@ -58,7 +59,6 @@ function EnterpriseAdminConsoleContent({
   readonly auth: EnterpriseAdminAuthComposition;
 }) {
   const { locale } = useConsoleLocale();
-  const sessionAuthenticated = useSyncExternalStore(subscribeSession, getSessionSnapshot, getSessionSnapshot);
   const authRuntime = auth.authRuntime;
   const organizationId = account.organization?.id ?? null;
   const [composition, setComposition] = useState<EnterpriseAdminConsoleComposition | null>(null);
@@ -136,6 +136,7 @@ function EnterpriseAdminConsoleContent({
   const observabilityService = composition.observabilityService;
   const overviewService = composition.overviewService;
   const clientDownloadsService = composition.clientDownloadsService;
+  const applicationsService = composition.applicationsService;
   const usageService = composition.usageService;
   const expertsService = composition.expertsService;
   const knowledgeService = composition.knowledgeService;
@@ -148,7 +149,6 @@ function EnterpriseAdminConsoleContent({
     <EnterpriseAdminApp
       runtime={localizeEnterpriseAdminRuntimeStatus(composition.runtime, locale)}
       uploadPort={uploadPort}
-      sessionAuthenticated={sessionAuthenticated}
       account={account}
       preferences={preferences}
       {...(brand === undefined ? {} : { brand })}
@@ -205,7 +205,17 @@ function EnterpriseAdminConsoleContent({
           'knowledge-bases': ({ locale: pageLocale }) => <KnowledgeBasesPage service={knowledgeService} locale={pageLocale} />,
         }),
         ...(memoryService === null ? {} : {
-          memories: ({ locale: pageLocale }) => <MemoriesPage service={memoryService} locale={pageLocale} />,
+          memories: ({ locale: pageLocale, route, onOpenMemory, onNavigate }) => (
+            route.memoryId === undefined || route.memorySpaceId === undefined
+              ? <MemoriesPage service={memoryService} locale={pageLocale} onOpenMemory={onOpenMemory} />
+              : <MemoryDetailPage
+                  service={memoryService}
+                  locale={pageLocale}
+                  spaceId={route.memorySpaceId}
+                  memoryId={route.memoryId}
+                  onBack={() => onNavigate('memories')}
+                />
+          ),
         }),
         agents: ({ locale: pageLocale, route, onOpenAgent, onNavigate }) => (
           route.agentId === undefined
@@ -234,8 +244,13 @@ function EnterpriseAdminConsoleContent({
             <AdminClientDownloadsPage service={clientDownloadsService} locale={pageLocale} />
           ),
         }),
+        ...(applicationsService === null ? {} : {
+          'buddy-apps': ({ locale: pageLocale }) => (
+            <AdminApplicationsPage service={applicationsService} locale={pageLocale} />
+          ),
+        }),
         ...(modelsService === null ? {} : {
-          models: ({ locale: pageLocale }) => <AdminModelsPage service={modelsService} locale={pageLocale} />,
+          models: ({ locale: pageLocale }) => <AdminModelsPage service={modelsService} groupsService={composition.modelGroupsService ?? undefined} locale={pageLocale} />,
         }),        ...(skillsService === null ? {} : {
           skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} />,
         }),
@@ -255,7 +270,7 @@ function EnterpriseAdminConsoleContent({
           observability: ({ locale: pageLocale }) => <AdminObservabilityPage service={observabilityService} locale={pageLocale} />,
         }),
         ...(iamCommerceService === null ? {} : {
-          orders: ({ locale: pageLocale }) => <OrdersPage service={iamCommerceService} locale={pageLocale} />,
+          orders: ({ locale: pageLocale }) => <OrdersPage service={iamCommerceService} locale={pageLocale} permissionScopes={account.authorization.permissionScopes} />,
           subscription: ({ locale: pageLocale }) => <SubscriptionPage service={iamCommerceService} locale={pageLocale} />,
           'open-platform': ({ locale: pageLocale }) => <OpenPlatformPage service={iamCommerceService} locale={pageLocale} />,
         }),

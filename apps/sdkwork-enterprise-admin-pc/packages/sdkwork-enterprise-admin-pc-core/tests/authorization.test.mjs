@@ -112,6 +112,8 @@ test('every dotted page permission exists in the reviewed IAM catalog snapshot',
   // Regression: the appstore backend requires listings.admin.read for release
   // reads; the previously mapped appstore.releases.read does not exist.
   assert.equal(consolePageAuthorization['client-downloads'].requiredPermission, 'appstore.listings.admin.read');
+  // Published-application management reads the same operator inventory.
+  assert.equal(consolePageAuthorization['buddy-apps'].requiredPermission, 'appstore.listings.admin.read');
 });
 
 test('three-state access resolves allowed, locked, and hidden with policy precedence', () => {

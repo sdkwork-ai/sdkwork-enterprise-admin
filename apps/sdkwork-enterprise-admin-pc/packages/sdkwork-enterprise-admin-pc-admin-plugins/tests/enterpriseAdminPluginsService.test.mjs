@@ -218,6 +218,27 @@ test('listPlugins maps keyword, category, abort signal, and server pagination', 
   assert.equal(result.total, 1);
 });
 
+test('listPlugins accepts catalog rows with an empty versionLabel instead of failing the page', async () => {
+  // The dsh-market catalog seed inserts version_label = '' for registry rows
+  // that publish no version (6368 of 13464 seeded entries), and the backend
+  // returns that empty string verbatim. The parser must project it as an
+  // empty display label, not reject the whole list as a validation error.
+  const { apis } = createPluginsApis({
+    listPlugins: () => createPage(
+      [createPluginRecord({ versionLabel: '' }), createPluginRecord({ id: 'plugin-2', pluginKey: 'no-version-plugin', versionLabel: undefined })],
+      { page: 1, pageSize: 20, totalItems: '2' },
+    ),
+  });
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  const result = await service.listPlugins({ page: 1, pageSize: 20 });
+
+  assert.equal(result.items.length, 2);
+  assert.equal(result.items[0].versionLabel, '');
+  assert.equal(result.items[1].versionLabel, '');
+  assert.equal(parseEnterprisePlugin(createPluginRecord({ versionLabel: '' })).versionLabel, '');
+});
+
 test('createPlugin sends the command and rejects malformed keys before dispatch', async () => {
   const { apis, calls } = createPluginsApis({});
   const service = createEnterpriseAdminPluginsService(apis);
@@ -266,19 +287,86 @@ test('deletePlugin dispatches the validated plugin key', async () => {
   assert.deepEqual(calls, [['pluginsAdmin.deletePlugin', 'workflow-assistant', undefined]]);
 });
 
-test('category list dispatches through pluginsAdmin read-only (no enterprise category administration)', async () => {
-  const { apis, calls } = createPluginsApis({});
+test('category list dispatches through pluginsAdmin and projects localized names', async () => {
+  const { apis, calls } = createPluginsApis({
+    listCategories: (params) => createPage(
+      [createCategoryRecord({ nameLocales: { 'en-US': 'Productivity EN' }, descriptionLocales: { 'en-US': 'Productivity plugins.' } })],
+      { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+    ),
+  });
   const service = createEnterpriseAdminPluginsService(apis);
 
   const categories = await service.listCategories();
   assert.equal(categories[0].categoryCode, 'productivity');
   assert.equal(categories[0].parentId, '0');
+  assert.deepEqual(categories[0].nameLocales, { 'en-US': 'Productivity EN' });
+  assert.deepEqual(categories[0].descriptionLocales, { 'en-US': 'Productivity plugins.' });
   assert.deepEqual(calls[0], ['pluginsAdmin.listCategories', { page: 1, pageSize: 200 }, undefined]);
-  assert.equal(typeof service.createCategory, 'undefined');
-  assert.equal(typeof service.updateCategory, 'undefined');
-  assert.equal(typeof service.deleteCategory, 'undefined');
-  assert.equal(typeof service.moveCategory, 'undefined');
-  assert.equal(typeof service.setCategoriesStatus, 'undefined');
+});
+
+test('category create, update, and delete dispatch through pluginsAdmin with validation', async () => {
+  const { apis, calls } = createPluginsApis({});
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  const created = await service.createCategory({
+    categoryCode: 'automation',
+    name: 'Automation',
+    nameLocales: { 'en-US': 'Automation', 'zh-CN': '  ' },
+    tags: [' ops ', 'OPS'],
+    sortOrder: 7,
+    lifecycleStatus: 'active',
+  });
+  assert.equal(created.categoryCode, 'automation');
+  assert.deepEqual(calls[0], [
+    'pluginsAdmin.createCategory',
+    { categoryCode: 'automation', name: 'Automation', nameLocales: { 'en-US': 'Automation' }, sortOrder: 7, tags: ['ops'], lifecycleStatus: 'active' },
+    undefined,
+  ]);
+
+  const updated = await service.updateCategory('productivity', { name: 'Renamed', parentId: '0', iconRef: '' });
+  assert.equal(updated.categoryCode, 'productivity');
+  assert.deepEqual(calls[1], [
+    'pluginsAdmin.updateCategory',
+    'productivity',
+    { name: 'Renamed', parentId: '0', iconRef: null },
+    undefined,
+  ]);
+
+  await service.deleteCategory('productivity');
+  assert.deepEqual(calls[2], ['pluginsAdmin.deleteCategory', 'productivity', undefined]);
+
+  await assert.rejects(
+    () => service.createCategory({ categoryCode: 'Has Space', name: 'Bad' }),
+    (error) => error instanceof EnterpriseAdminPluginsValidationError,
+  );
+  await assert.rejects(
+    () => service.updateCategory('productivity', {}),
+    (error) => error instanceof EnterpriseAdminPluginsValidationError,
+  );
+  await assert.rejects(
+    () => service.updateCategory('productivity', { sortOrder: -1 }),
+    (error) => error instanceof EnterpriseAdminPluginsValidationError,
+  );
+  assert.equal(calls.filter((call) => call[0] === 'pluginsAdmin.createCategory').length, 1);
+  assert.equal(calls.filter((call) => call[0] === 'pluginsAdmin.updateCategory').length, 1);
+});
+
+test('category move and tenant-wide bulk flip dispatch through pluginsAdmin', async () => {
+  const { apis, calls } = createPluginsApis({});
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  await service.moveCategory('productivity', 'up');
+  assert.deepEqual(calls[0], ['pluginsAdmin.moveCategory', 'productivity', { direction: 'up' }, undefined]);
+
+  await assert.rejects(
+    () => service.moveCategory('productivity', 'sideways'),
+    (error) => error instanceof EnterpriseAdminPluginsValidationError,
+  );
+  assert.equal(calls.filter((call) => call[0] === 'pluginsAdmin.moveCategory').length, 1);
+
+  const flipped = await service.setCategoriesStatus('disabled');
+  assert.deepEqual(flipped, { updatedCount: 2, sourceStatus: 'active', targetStatus: 'disabled' });
+  assert.deepEqual(calls[1], ['pluginsAdmin.setCategoriesStatus', { lifecycleStatus: 'disabled' }, undefined]);
 });
 
 test('parsers reject malformed records with typed validation errors', () => {

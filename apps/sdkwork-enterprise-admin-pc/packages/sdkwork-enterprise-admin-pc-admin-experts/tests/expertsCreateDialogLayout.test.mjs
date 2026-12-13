@@ -63,6 +63,26 @@ test('native select options carry the surface colors in both color modes', () =>
   );
 });
 
+test('every expert renders an independent enlarged avatar, largest in the detail drawer', () => {
+  assert.match(pageSource, /<ExpertAvatar expert=\{expert\} \/>/u, 'each catalog row must render its own avatar');
+  assert.match(pageSource, /className=.*ea-experts-detail-identity/u, 'the detail drawer must carry the large avatar');
+  assert.match(
+    stylesSource,
+    /\.ea-experts-avatar \{[^}]*width: 56px;[^}]*height: 56px;/us,
+    'the list avatar must be enlarged well beyond inline text size',
+  );
+  assert.match(
+    stylesSource,
+    /\.ea-experts-avatar\.is-large \{ width: 88px; height: 88px;/us,
+    'the detail avatar must be larger than the list avatar',
+  );
+  assert.match(
+    stylesSource,
+    /\.ea-experts-avatar-button \{[^}]*width: 96px;[^}]*height: 96px;/us,
+    'the create-dialog upload avatar must be enlarged',
+  );
+});
+
 test('agents create and picker dialogs share the same footer contract', () => {
   assert.match(
     agentsStylesSource,

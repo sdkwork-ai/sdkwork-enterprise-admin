@@ -101,7 +101,8 @@ describe('admin models page', () => {
     expect(screen.getByText('Loading models…')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
     expect(await screen.findByText('OpenAI')).toBeTruthy();
-    expect(screen.getByText('Chat')).toBeTruthy();
+    // The Chat modality tab and the row type cell both render the label.
+    expect(screen.getAllByText('Chat').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Active')).toBeTruthy();
     expect(screen.getByText('128,000')).toBeTruthy();
     expect(listModels).toHaveBeenCalledTimes(1);
@@ -160,6 +161,23 @@ describe('admin models page', () => {
     expect(screen.queryByRole('button', { name: 'GPT-4o mini' })).toBeNull();
   });
 
+  it('renders region prices with an empty amount side in the detail drawer', async () => {
+    // A region price with no input-meter row carries priceIn: ''; the drawer
+    // must show the not-registered placeholder for that side, not fail.
+    const service = createService({
+      listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => pageOf([{
+        ...model,
+        regionPrices: [{ regionCode: 'global', currency: 'USD', priceIn: '', priceOut: '0.6', cacheReadPrice: '', cacheWritePrice: '' }],
+      }])),
+    });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'GPT-4o mini' }));
+
+    expect(await screen.findByText('global/USD: Not registered → 0.6')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('blocks the create dialog on missing required fields before calling the service', async () => {
     const service = createService({ listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => pageOf([])) });
     render(<AdminModelsPage service={service} locale="en-US" />);
@@ -186,8 +204,10 @@ describe('admin models page', () => {
     const service = createService({ listModels });
     render(<AdminModelsPage service={service} locale="en-US" />);
 
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('The model service is temporarily unavailable. Please try again.');
+    // The banner and the table load-failed state both announce as alerts, so
+    // assert over the alert set instead of a single ambiguous role query.
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((alert) => alert.textContent.includes('The model service is temporarily unavailable. Please try again.'))).toBe(true);
     const reload = screen.getAllByRole('button', { name: 'Reload' })[0];
     expect(reload).toBeTruthy();
     if (reload !== undefined) fireEvent.click(reload);
@@ -295,5 +315,97 @@ describe('admin models page', () => {
       status: 'active',
       type: 'moderation',
     })));
+  });
+
+  it('defaults to the All modality tab and lists every type without a filter', async () => {
+    const imageModel: EnterpriseAdminModel = { ...model, id: '21', displayName: 'DALL·E 3', model: 'dall-e-3', type: 'image' };
+    const all = [model, imageModel];
+    const listModels = vi.fn(async (query: EnterpriseAdminModelsListQuery): Promise<EnterpriseAdminModelsPage> =>
+      pageOf(query.type === undefined ? all : all.filter((entry) => entry.type === query.type)));
+    const service = createService({ listModels });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      'All', 'Chat', 'Image', 'Audio', 'Video', 'Embedding', 'Music', 'Sound effect',
+    ]);
+    expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
+    const firstQuery = listModels.mock.calls[0]?.[0];
+    expect(firstQuery !== undefined && 'type' in firstQuery && firstQuery.type !== undefined).toBe(false);
+    expect(screen.getByRole('button', { name: 'DALL·E 3' })).toBeTruthy();
+  });
+
+  it('filters the catalog server-side when a modality tab is selected', async () => {
+    const imageModel: EnterpriseAdminModel = { ...model, id: '21', displayName: 'DALL·E 3', model: 'dall-e-3', type: 'image' };
+    const all = [model, imageModel];
+    const listModels = vi.fn(async (query: EnterpriseAdminModelsListQuery): Promise<EnterpriseAdminModelsPage> =>
+      pageOf(query.type === undefined ? all : all.filter((entry) => entry.type === query.type)));
+    const service = createService({ listModels });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Image' }));
+
+    expect(await screen.findByRole('button', { name: 'DALL·E 3' })).toBeTruthy();
+    await waitFor(() => expect(listModels).toHaveBeenCalledWith(expect.objectContaining({ type: 'image', page: 1 })));
+    expect(screen.queryByRole('button', { name: 'GPT-4o mini' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Image' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('moves between modality tabs with the keyboard', async () => {
+    const listModels = vi.fn(async (query: EnterpriseAdminModelsListQuery): Promise<EnterpriseAdminModelsPage> =>
+      pageOf(query.type === undefined || query.type === 'chat' ? [model] : []));
+    const service = createService({ listModels });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' });
+
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Chat' }).getAttribute('aria-selected')).toBe('true'));
+    expect(listModels).toHaveBeenCalledWith(expect.objectContaining({ type: 'chat', page: 1 }));
+    expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
+  });
+
+  it('shows the per-type empty state and returns to All from it', async () => {
+    const listModels = vi.fn(async (query: EnterpriseAdminModelsListQuery): Promise<EnterpriseAdminModelsPage> =>
+      pageOf(query.type === undefined ? [model] : []));
+    const service = createService({ listModels });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Audio' }));
+
+    expect(await screen.findByText('No Audio models yet')).toBeTruthy();
+    expect(screen.getByText('Add Audio models to start maintaining them here.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'All' }).getAttribute('aria-selected')).toBe('true'));
+    expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
+  });
+
+  it('preselects the active modality tab type in the create dialog', async () => {
+    const service = createService();
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Video' }));
+    await waitFor(() => expect(service.listModels).toHaveBeenCalledWith(expect.objectContaining({ type: 'video' })));
+    fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const select = within(dialog).getByLabelText(/Model type/u) as HTMLSelectElement;
+    expect(select.value).toBe('video');
+  });
+
+  it('renders the modality tabs in zh-CN', async () => {
+    const service = createService();
+    render(<AdminModelsPage service={service} locale="zh-CN" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    expect(screen.getByRole('tab', { name: '全部' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: '对话' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '向量嵌入' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '音效' })).toBeTruthy();
   });
 });

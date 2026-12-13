@@ -87,6 +87,15 @@ function overviewModel(): EnterpriseAdminOverview {
     publisherSales: {
       total: 3, active: 2, seatsPurchased: 100, seatsInUse: 80, complete: true, source: 'iam.publisherEnterpriseOrders.list',
     },
+    modelRanking: {
+      entries: [
+        { key: 'model-1', label: 'GPT-5', turns: 800, totalTokens: 700000, inputTokens: 500000, outputTokens: 200000 },
+        { key: 'model-2', label: 'Claude Sonnet', turns: 300, totalTokens: 250000, inputTokens: 180000, outputTokens: 70000 },
+        { key: 'model-3', label: 'DeepSeek', turns: 100, totalTokens: 50000, inputTokens: 40000, outputTokens: 10000 },
+      ],
+      truncated: false,
+      source: 'ai.agents.usage.records.list',
+    },
     auditActivity: { value: 2, source: 'iam.auditEvents.list', complete: true },
     recentAuditEvents: [
       {
@@ -157,22 +166,15 @@ describe('AdminOverviewPage', () => {
     const { service } = createService(async () => overviewModel());
     render(<AdminOverviewPage service={service} locale="en-US" />);
 
-    expect(await screen.findByText('Acme Enterprise')).toBeTruthy();
-    expect(screen.getByText('active')).toBeTruthy();
-    expect(screen.getByText('1,234')).toBeTruthy();
+    expect(await screen.findByText('1,234')).toBeTruthy();
     expect(screen.getByText('12 / 30')).toBeTruthy();
     // Core operating KPIs: compact tokens, formatted cost, requests, turns.
     expect(screen.getByText('1M')).toBeTruthy();
     expect(screen.getAllByText('123.45').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('5,000').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('1,200').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(overviewEnUs.sourceRoster)).toBeTruthy();
-    expect(screen.getByText(overviewEnUs.sourceSeats)).toBeTruthy();
-    expect(screen.getByText(overviewEnUs.sourceOrders)).toBeTruthy();
-    expect(screen.getAllByText(overviewEnUs.sourceUsage).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(overviewEnUs.sourceRequests).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(overviewEnUs.sourceAgents).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(overviewEnUs.sourceAuditEvents).length).toBeGreaterThanOrEqual(1);
+    // No per-card source badges: provenance stays in the limitations area only.
+    expect(document.querySelector('.ea-source-badge')).toBeNull();
 
     // AI usage panel: full token breakdown and derived average per turn.
     const usagePanel = screen.getByText(overviewEnUs.usagePanelTitle).closest('section');
@@ -193,9 +195,21 @@ describe('AdminOverviewPage', () => {
     const financePanel = screen.getByText(overviewEnUs.financePanelTitle).closest('section');
     if (financePanel === null) throw new Error('missing finance panel');
     expect(within(financePanel).getByText('USD')).toBeTruthy();
-    expect(within(financePanel).getByText('USD 200.00')).toBeTruthy();
-    expect(within(financePanel).getByText('USD 150.00')).toBeTruthy();
+    expect(within(financePanel).getByText('$200.00')).toBeTruthy();
+    expect(within(financePanel).getByText('$150.00')).toBeTruthy();
     expect(within(financePanel).getByText(overviewEnUs.financeRevenueNote)).toBeTruthy();
+
+    // Model ranking: entries in token order with turns and share of ranked tokens.
+    const rankingPanel = screen.getByText(overviewEnUs.modelsRankingTitle).closest('section');
+    if (rankingPanel === null) throw new Error('missing model ranking panel');
+    const rankingRows = within(rankingPanel).getAllByRole('listitem');
+    expect(rankingRows).toHaveLength(3);
+    expect(rankingRows[0]?.textContent).toContain('GPT-5');
+    expect(rankingRows[1]?.textContent).toContain('Claude Sonnet');
+    expect(rankingRows[2]?.textContent).toContain('DeepSeek');
+    expect(within(rankingPanel).getByText('700K')).toBeTruthy();
+    expect(within(rankingPanel).getByText('800 turns')).toBeTruthy();
+    expect(within(rankingPanel).getByText('Share 70%')).toBeTruthy();
 
     // Assets panel: catalog totals and active counts scoped per domain.
     const assetsPanel = screen.getByText(overviewEnUs.assetsPanelTitle).closest('section');
@@ -235,7 +249,7 @@ describe('AdminOverviewPage', () => {
 
     expect(screen.getByText(overviewEnUs.loading)).toBeTruthy();
     resolveOverview(overviewModel());
-    expect(await screen.findByText('Acme Enterprise')).toBeTruthy();
+    expect(await screen.findByText('1,234')).toBeTruthy();
     expect(screen.queryByText(overviewEnUs.loading)).toBeNull();
   });
 
@@ -253,6 +267,7 @@ describe('AdminOverviewPage', () => {
       connectors: null,
       models: null,
       finance: null,
+      modelRanking: null,
       entitlements: null,
       publisherSales: null,
       agents: { ...base.agents, complete: false },
@@ -264,6 +279,7 @@ describe('AdminOverviewPage', () => {
         { code: 'ordersContextMissing', source: 'iam.enterpriseOrders.list' },
         { code: 'usageUnavailable', source: 'ai.agents.usage.summary.retrieve' },
         { code: 'financeUnavailable', source: 'order.orders.admin.list' },
+        { code: 'modelRankingUnavailable', source: 'ai.agents.usage.records.list' },
       ],
     };
     const { service } = createService(async () => partial);
@@ -275,6 +291,10 @@ describe('AdminOverviewPage', () => {
     expect(screen.getByText(overviewEnUs.limitationOrdersContextMissing)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.limitationUsageUnavailable)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.limitationFinanceUnavailable)).toBeTruthy();
+    expect(screen.getByText(overviewEnUs.limitationModelRankingUnavailable)).toBeTruthy();
+    const rankingPanel = screen.getByText(overviewEnUs.modelsRankingTitle).closest('section');
+    if (rankingPanel === null) throw new Error('missing model ranking panel');
+    expect(within(rankingPanel).getByText(overviewEnUs.metricUnavailable)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.auditEmpty)).toBeTruthy();
     expect(screen.getByText(overviewEnUs.partialDataHint)).toBeTruthy();
   });
@@ -294,7 +314,7 @@ describe('AdminOverviewPage', () => {
     expect(alert.textContent).toContain(overviewEnUs.permissionDenied);
     fireEvent.click(within(alert).getByRole('button', { name: overviewEnUs.retry }));
 
-    expect(await screen.findByText('Acme Enterprise')).toBeTruthy();
+    expect(await screen.findByText('1,234')).toBeTruthy();
     expect(loadOverview).toHaveBeenCalledTimes(2);
   });
 
@@ -322,6 +342,46 @@ describe('AdminOverviewPage', () => {
     expect(loadOverview).toHaveBeenCalledTimes(1);
   });
 
+  it('localizes duration units, currency amounts, source badges and model ranking in zh-CN', async () => {
+    const { service } = createService(async () => overviewModel());
+    render(<AdminOverviewPage service={service} locale="zh-CN" />);
+
+    await screen.findByText('1,234');
+
+    // Durations use the localized millisecond unit.
+    expect(screen.getByText('450 毫秒')).toBeTruthy();
+    expect(screen.queryByText('450 ms')).toBeNull();
+
+    // Money keeps its exact minor-unit digits under the zh-CN currency format.
+    const financePanel = screen.getByText(overviewZhCn.financePanelTitle).closest('section');
+    if (financePanel === null) throw new Error('missing finance panel');
+    expect(within(financePanel).getByText('US$200.00')).toBeTruthy();
+    expect(within(financePanel).queryByText('USD 200.00')).toBeNull();
+
+    // Source badges are localized names, never raw operation keys such as
+    // "sdkwork-agents · agents.usage.summary.retrieve".
+    expect(document.querySelector('.ea-source-badge')).toBeNull();
+    expect(screen.queryByText(/\.retrieve|\.listPlugins|\.listServers|\.records\.list/)).toBeNull();
+    expect(document.body.textContent).not.toContain('sdkwork-agents ·');
+
+    // Model ranking renders localized labels, turns and share.
+    const rankingPanel = screen.getByText(overviewZhCn.modelsRankingTitle).closest('section');
+    if (rankingPanel === null) throw new Error('missing model ranking panel');
+    expect(within(rankingPanel).getByText('GPT-5')).toBeTruthy();
+    expect(within(rankingPanel).getByText('800 轮对话')).toBeTruthy();
+    expect(within(rankingPanel).getByText('占比 70%')).toBeTruthy();
+  });
+
+  it('shows an honest empty state when no model usage is recorded', async () => {
+    const { service } = createService(async () => ({
+      ...overviewModel(),
+      modelRanking: { entries: [], truncated: false, source: 'ai.agents.usage.records.list' as const },
+    }));
+    render(<AdminOverviewPage service={service} locale="en-US" />);
+
+    expect(await screen.findByText(overviewEnUs.modelsRankingEmpty)).toBeTruthy();
+  });
+
   it('switches trend metric tabs, chart kind, granularity, and currency with exact stats', async () => {
     const { service, loadTrends } = createService(async () => overviewModel());
     render(<AdminOverviewPage service={service} locale="en-US" />);
@@ -332,9 +392,16 @@ describe('AdminOverviewPage', () => {
     // Default: token usage line chart for the day window with total/average/peak stats.
     expect(await within(trendsPanel).findByRole('img', { name: overviewEnUs.trendMetricTokens })).toBeTruthy();
     expect(trendsPanel.querySelector('[data-chart-kind="line"]')).toBeTruthy();
-    expect(within(trendsPanel).getByText('4,000')).toBeTruthy();
-    expect(within(trendsPanel).getByText('1,333')).toBeTruthy();
-    expect(within(trendsPanel).getByText('2,500')).toBeTruthy();
+    // Read stats from their labelled stat blocks: the peak value also appears
+    // in the chart's visually hidden data table, so a panel-wide text query
+    // for it would match twice.
+    const trendStatValue = (label: string): string | undefined =>
+      [...trendsPanel.querySelectorAll('.ea-trend-stat')]
+        .find((element) => element.querySelector('span')?.textContent === label)
+        ?.querySelector('strong')?.textContent ?? undefined;
+    expect(trendStatValue(overviewEnUs.trendsTotal)).toBe('4,000');
+    expect(trendStatValue(overviewEnUs.trendsAverage)).toBe('1,333');
+    expect(trendStatValue(overviewEnUs.trendsPeak)).toBe('2,500');
     expect(within(trendsPanel).getByRole('tab', { name: overviewEnUs.trendMetricTokens }).getAttribute('aria-selected')).toBe('true');
 
     // Token calls tab re-points the same series at the turns dimension.
@@ -360,8 +427,8 @@ describe('AdminOverviewPage', () => {
     fireEvent.click(within(trendsPanel).getByRole('tab', { name: overviewEnUs.financeOrderAmount }));
     expect(await within(trendsPanel).findByRole('img', { name: `${overviewEnUs.financeOrderAmount} (USD)` })).toBeTruthy();
     expect(within(trendsPanel).getByLabelText(overviewEnUs.trendCurrencyLabel)).toBeTruthy();
-    expect(within(trendsPanel).getByText('USD 360.49')).toBeTruthy();
-    expect(within(trendsPanel).getByText('USD 250.50')).toBeTruthy();
+    expect(trendStatValue(overviewEnUs.trendsTotal)).toBe('$360.49');
+    expect(trendStatValue(overviewEnUs.trendsPeak)).toBe('$250.50');
   });
 
   it('keeps a trends failure inside its panel and reloads on retry', async () => {
@@ -382,7 +449,7 @@ describe('AdminOverviewPage', () => {
     if (trendsPanel === null) throw new Error('missing trends panel');
 
     // The rest of the overview still renders; only the trends panel shows the failure.
-    expect(await screen.findByText('Acme Enterprise')).toBeTruthy();
+    expect(await screen.findByText('1,234')).toBeTruthy();
     const alert = await within(trendsPanel).findByRole('alert');
     expect(alert.textContent).toContain(overviewEnUs.loadFailed);
     expect(alert.textContent).toContain(overviewEnUs.networkFailed);

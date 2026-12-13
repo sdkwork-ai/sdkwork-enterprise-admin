@@ -5,11 +5,14 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
 import {
+  ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS,
   EnterpriseAdminSkillsServiceError,
   type EnterpriseAdminSkillsListQuery,
   type EnterpriseAdminSkillsPage,
@@ -19,12 +22,18 @@ import {
   type EnterpriseSkillArtifactStatus,
   type EnterpriseSkillArtifactSourceInput,
   type EnterpriseFeaturedShelf,
+  type EnterpriseFeaturedShelfMember,
+  type EnterpriseFeaturedShelfMemberCommand,
   type EnterpriseFeaturedShelfUpsertCommand,
   type EnterpriseSkillCapability,
   type EnterpriseSkillCapabilityCreateCommand,
   type EnterpriseSkillCapabilityRiskLevel,
   type EnterpriseSkillCapabilityUpdateCommand,
   type EnterpriseSkillCategory,
+  type EnterpriseSkillCategoryCreateCommand,
+  type EnterpriseSkillCategoryMoveDirection,
+  type EnterpriseSkillCategoryType,
+  type EnterpriseSkillCategoryUpdateCommand,
   type EnterpriseSkillInvocationKind,
   type EnterpriseSkillPackage,
   type EnterpriseSkillPackageCreateCommand,
@@ -33,6 +42,7 @@ import {
   type EnterpriseSkillPackageVisibility,
 } from '../services/enterpriseAdminSkillsService.ts';
 import { messagesFor, type SkillsLocale, type SkillsMessages } from '../i18n/manifest.ts';
+import './skills.css';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -117,6 +127,32 @@ function formatDate(value: string, locale: string): string {
     : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+/**
+ * Stable avatar hue for one skill, hashed from its package key so the same
+ * skill always renders in the same tint while different skills get
+ * independent tints; the glyph is the skill's own name initial.
+ */
+export function skillAvatarHue(seed: string): number {
+  let hash = 5381;
+  for (let index = 0; index < seed.length; index += 1) {
+    hash = ((hash << 5) + hash + seed.charCodeAt(index)) >>> 0;
+  }
+  return hash % 360;
+}
+
+/** One skill's independent identity tile beside its name. */
+export function SkillAvatar({ skillPackage }: {
+  readonly skillPackage: Pick<EnterpriseSkillPackage, 'packageKey' | 'code' | 'name'>;
+}) {
+  const style = { '--ea-skill-avatar-hue': String(skillAvatarHue(`${skillPackage.packageKey}:${skillPackage.code}`)) } as CSSProperties;
+  const initial = Array.from(skillPackage.name.trim())[0];
+  return (
+    <span className="ea-skills-avatar" data-skill-package-key={skillPackage.packageKey} style={style} aria-hidden="true">
+      <span className="ea-skills-avatar-glyph">{initial === undefined ? '?' : initial.toUpperCase()}</span>
+    </span>
+  );
+}
+
 function useDialogFocus(
   open: boolean,
   onClose: () => void,
@@ -163,6 +199,21 @@ function useDialogFocus(
   }, [dialogRef, initialFocusRef, open]);
 }
 
+/**
+ * Top-level skill-management surfaces, mirroring the documented console IA:
+ * client preview, the skill list, featured skills, categories,
+ * distribution policies, and member custom skills.
+ */
+type SkillsTopTab = 'preview' | 'list' | 'featured' | 'categories' | 'policies' | 'memberCustom';
+const SKILLS_TOP_TABS: readonly SkillsTopTab[] = [
+  'preview',
+  'list',
+  'featured',
+  'categories',
+  'policies',
+  'memberCustom',
+];
+
 type SkillsNotice =
   | 'enabledSuccess'
   | 'disabledSuccess'
@@ -175,7 +226,14 @@ type SkillsNotice =
   | 'createdShelfSuccess'
   | 'updatedShelfSuccess'
   | 'deletedShelfSuccess'
-  | 'visibilitySavedSuccess';
+  | 'visibilitySavedSuccess'
+  | 'removedFeaturedSuccess'
+  | 'addedFeaturedSuccess'
+  | 'reorderedFeaturedSuccess'
+  | 'createdCategorySuccess'
+  | 'updatedCategorySuccess'
+  | 'deletedCategorySuccess'
+  | 'movedCategorySuccess';
 
 type PackageDialogState =
   | { readonly kind: 'create' }
@@ -197,10 +255,48 @@ type ShelfDialogState =
 
 type BulkConfirmState =
   | { readonly target: 'packages'; readonly status: 'active' | 'disabled' }
+  | { readonly target: 'categories'; readonly status: 'active' | 'disabled' }
+  | null;
+
+type CategoryDialogState =
+  | { readonly kind: 'create' }
+  | { readonly kind: 'edit'; readonly category: EnterpriseSkillCategory }
   | null;
 
 function parseListInput(value: string): readonly string[] {
   return value.split(/[,;\n]/u).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+}
+
+/** Parses the `key=value; key=value` attributes field; malformed segments are dropped. */
+function parseCategoryAttributes(value: string): Record<string, string> | undefined {
+  const attributes: Record<string, string> = {};
+  for (const segment of value.split(';')) {
+    const trimmed = segment.trim();
+    if (trimmed.length === 0) continue;
+    const separator = trimmed.indexOf('=');
+    if (separator <= 0) continue;
+    const key = trimmed.slice(0, separator).trim();
+    const entry = trimmed.slice(separator + 1).trim();
+    if (key.length > 0 && entry.length > 0) attributes[key] = entry;
+  }
+  return Object.keys(attributes).length > 0 ? attributes : undefined;
+}
+
+const CATEGORY_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
+
+interface CategoryFormValues {
+  readonly code: string;
+  readonly name: string;
+  readonly categoryType: EnterpriseSkillCategoryType;
+  readonly description: string;
+  readonly parentId: string;
+  readonly sortWeight: string;
+  readonly iconRef: string;
+  readonly tags: string;
+  readonly permissionCode: string;
+  readonly attributes: string;
+  readonly visible: boolean;
+  readonly active: boolean;
 }
 
 
@@ -219,7 +315,10 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
   const [notice, setNotice] = useState<SkillsNotice | null>(null);
   const [revision, setRevision] = useState(0);
   const [categories, setCategories] = useState<readonly EnterpriseSkillCategory[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState<SkillsMessageIssue | null>(null);
+  const [categoryDialog, setCategoryDialog] = useState<CategoryDialogState>(null);
+  const [pendingCategoryDelete, setPendingCategoryDelete] = useState<EnterpriseSkillCategory | null>(null);
   const [categoryRevision, setCategoryRevision] = useState(0);
   const [detailPackage, setDetailPackage] = useState<EnterpriseSkillPackage | null>(null);
   const [pendingDelete, setPendingDelete] = useState<EnterpriseSkillPackage | null>(null);
@@ -234,6 +333,19 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState<SkillsMessageIssue | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
+  const [activeTopTab, setActiveTopTab] = useState<SkillsTopTab>('list');
+  const [featuredShelves, setFeaturedShelves] = useState<readonly EnterpriseFeaturedShelf[]>([]);
+  const [featuredShelvesLoading, setFeaturedShelvesLoading] = useState(false);
+  const [featuredShelvesError, setFeaturedShelvesError] = useState<SkillsMessageIssue | null>(null);
+  const [featuredRevision, setFeaturedRevision] = useState(0);
+  const [featuredPickerOpen, setFeaturedPickerOpen] = useState(false);
+  const [pendingFeaturedRemove, setPendingFeaturedRemove] = useState<{
+    readonly shelf: EnterpriseFeaturedShelf;
+    readonly member: EnterpriseFeaturedShelfMember;
+    readonly label: string;
+  } | null>(null);
+  const [skillOptions, setSkillOptions] = useState<readonly EnterpriseSkillPackage[] | null>(null);
+  const [skillOptionsError, setSkillOptionsError] = useState<SkillsMessageIssue | null>(null);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
   const noticeMessage = notice === null ? '' : messages[notice];
@@ -245,10 +357,53 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
     [categories],
   );
   const categoryName = useCallback(
-    (code: string): string => (code ? activeCategories.find((category) => category.code === code)?.name ?? code : messages.uncategorized),
-    [activeCategories, messages.uncategorized],
+    (code: string): string => (code ? categories.find((category) => category.code === code)?.name ?? code : messages.uncategorized),
+    [categories, messages.uncategorized],
   );
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
+  const reloadFeaturedShelves = useCallback((): void => setFeaturedRevision((value) => value + 1), []);
+  // The featured strip is the first collection shelf by presentation order;
+  // item shelves and later collections stay managed through the shelf manager.
+  const primaryFeaturedShelf = useMemo(
+    () => [...featuredShelves]
+      .filter((shelf) => shelf.kind === 'collection')
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.shelfCode.localeCompare(b.shelfCode))[0] ?? null,
+    [featuredShelves],
+  );
+  const skillByPackageKey = useMemo(
+    () => new Map((skillOptions ?? []).map((entry) => [entry.packageKey, entry] as const)),
+    [skillOptions],
+  );
+
+  /** WAI-ARIA tab strip: arrows move focus and selection together, roving tabindex. */
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const current = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+    if (current < 0) return;
+    const next = event.key === 'ArrowRight' ? (current + 1) % tabs.length
+      : event.key === 'ArrowLeft' ? (current - 1 + tabs.length) % tabs.length
+        : event.key === 'Home' ? 0 : tabs.length - 1;
+    tabs[next]?.focus();
+    tabs[next]?.click();
+  };
+
+  const loadSkillOptions = useCallback(async (): Promise<void> => {
+    if (skillOptions !== null) return;
+    setSkillOptionsError(null);
+    try {
+      const collected: EnterpriseSkillPackage[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const next = await service.listPackages({ page, pageSize: 200 });
+        collected.push(...next.items);
+        if (collected.length >= next.total || next.items.length === 0) break;
+      }
+      setSkillOptions(collected);
+    } catch (reason) {
+      setSkillOptionsError({ reason });
+      setSkillOptions(null);
+    }
+  }, [service, skillOptions]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -261,17 +416,43 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
+    setCategoriesLoading(true);
     setCategoriesError(null);
     void service.listCategories(controller.signal).then((next) => {
       if (current) setCategories(next);
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setCategoriesError({ reason });
+    }).finally(() => {
+      if (current && !controller.signal.aborted) setCategoriesLoading(false);
     });
     return () => {
       current = false;
       controller.abort();
     };
   }, [categoryRevision, service]);
+
+  // Featured shelves feed both the client preview and the featured tab, so
+  // they load lazily the first time either surface is shown (and reload
+  // after every shelf mutation through featuredRevision).
+  useEffect(() => {
+    if (activeTopTab !== 'preview' && activeTopTab !== 'featured') return;
+    void loadSkillOptions();
+    const controller = new AbortController();
+    let current = true;
+    setFeaturedShelvesLoading(true);
+    setFeaturedShelvesError(null);
+    void service.listFeaturedShelves(controller.signal).then((next) => {
+      if (current && !controller.signal.aborted) setFeaturedShelves(next);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setFeaturedShelvesError({ reason });
+    }).finally(() => {
+      if (current && !controller.signal.aborted) setFeaturedShelvesLoading(false);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [activeTopTab, featuredRevision, loadSkillOptions, service]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -340,11 +521,15 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
       setPackageDialog(null);
       setCapabilityDialog(null);
       setShelfDialog(null);
+      setCategoryDialog(null);
+      setPendingCategoryDelete(null);
       setVisibilityOpen(false);
       setPendingBulk(null);
       setArtifactFor(null);
       setNotice(success);
       after?.();
+      // A created/renamed skill must be pickable (and resolvable) right away.
+      setSkillOptions(null);
       refresh();
       setCategoryRevision((value) => value + 1);
     } catch (reason) {
@@ -416,11 +601,182 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
     );
   };
 
+  const runFeaturedMutation = async (action: () => Promise<void>, success: SkillsNotice): Promise<void> => {
+    if (formBusy) return;
+    setFormBusy(true);
+    setFormError(null);
+    try {
+      await action();
+      setFeaturedPickerOpen(false);
+      setPendingFeaturedRemove(null);
+      setNotice(success);
+      reloadFeaturedShelves();
+    } catch (reason) {
+      setFormError({ reason });
+    } finally {
+      setFormBusy(false);
+    }
+  };
+
+  const shelfUpsertFromMembers = (
+    shelf: EnterpriseFeaturedShelf,
+    members: readonly EnterpriseFeaturedShelfMemberCommand[],
+  ): EnterpriseFeaturedShelfUpsertCommand => ({
+    shelfCode: shelf.shelfCode,
+    kind: shelf.kind,
+    title: shelf.title,
+    ...(shelf.description.length > 0 ? { description: shelf.description } : {}),
+    ...(shelf.artworkUrl !== null ? { artworkUrl: shelf.artworkUrl } : {}),
+    sortOrder: shelf.sortOrder,
+    visibility: shelf.visibility,
+    allowedRoleCodes: shelf.allowedRoleCodes,
+    members,
+  });
+
+  const memberCommand = (
+    member: EnterpriseFeaturedShelfMember,
+    sortOrder: number,
+  ): EnterpriseFeaturedShelfMemberCommand => ({
+    itemKey: member.itemKey,
+    sortOrder,
+    installWithCollection: member.installWithCollection,
+    ...(member.displayName !== null ? { displayName: member.displayName } : {}),
+    ...(member.displayDescription !== null ? { displayDescription: member.displayDescription } : {}),
+  });
+
+  const sortedMembers = (shelf: EnterpriseFeaturedShelf): readonly EnterpriseFeaturedShelfMember[] =>
+    [...shelf.items].sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const submitFeaturedPicker = (selectedPackageKeys: readonly string[]): void => {
+    const selected = new Set(selectedPackageKeys);
+    const additions = (skillOptions ?? [])
+      .filter((entry) => selected.has(entry.packageKey) && entry.packageKey.length > 0)
+      .map((entry) => entry.packageKey);
+    if (primaryFeaturedShelf === null) {
+      void runFeaturedMutation(
+        () => service.upsertFeaturedShelf({
+          shelfCode: 'featured-skills',
+          kind: 'collection',
+          title: messages.previewFeaturedTitle,
+          visibility: 'organization',
+          members: additions.map((itemKey, index) => ({ itemKey, sortOrder: index, installWithCollection: true })),
+        }).then(() => undefined),
+        'addedFeaturedSuccess',
+      );
+      return;
+    }
+    const shelf = primaryFeaturedShelf;
+    const members = [
+      ...sortedMembers(shelf).map((member, index) => memberCommand(member, index)),
+      ...additions.map((itemKey, index) => ({
+        itemKey,
+        sortOrder: shelf.items.length + index,
+        installWithCollection: true,
+      })),
+    ];
+    void runFeaturedMutation(
+      () => service.upsertFeaturedShelf(shelfUpsertFromMembers(shelf, members)).then(() => undefined),
+      'addedFeaturedSuccess',
+    );
+  };
+
+  const removeFeaturedMember = (): void => {
+    if (pendingFeaturedRemove === null) return;
+    const { shelf, member } = pendingFeaturedRemove;
+    if (shelf.items.length <= 1) {
+      void runFeaturedMutation(() => service.deleteFeaturedShelf(shelf.shelfCode), 'removedFeaturedSuccess');
+      return;
+    }
+    const members = sortedMembers(shelf)
+      .filter((entry) => entry.itemKey !== member.itemKey)
+      .map((entry, index) => memberCommand(entry, index));
+    void runFeaturedMutation(
+      () => service.upsertFeaturedShelf(shelfUpsertFromMembers(shelf, members)).then(() => undefined),
+      'removedFeaturedSuccess',
+    );
+  };
+
+  const moveFeaturedMember = (shelf: EnterpriseFeaturedShelf, itemKey: string, direction: -1 | 1): void => {
+    const members = sortedMembers(shelf);
+    const from = members.findIndex((entry) => entry.itemKey === itemKey);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= members.length) return;
+    const reordered = [...members];
+    const [moved] = reordered.splice(from, 1);
+    if (moved === undefined) return;
+    reordered.splice(to, 0, moved);
+    void runFeaturedMutation(
+      () => service.upsertFeaturedShelf(
+        shelfUpsertFromMembers(shelf, reordered.map((entry, index) => memberCommand(entry, index))),
+      ).then(() => undefined),
+      'reorderedFeaturedSuccess',
+    );
+  };
+
+  const submitCategoryForm = (values: CategoryFormValues): void => {
+    if (categoryDialog === null) return;
+    const sortWeight = values.sortWeight.trim().length > 0 ? Number(values.sortWeight.trim()) : undefined;
+    const attributes = parseCategoryAttributes(values.attributes);
+    if (categoryDialog.kind === 'create') {
+      const command: EnterpriseSkillCategoryCreateCommand = {
+        code: values.code.trim(),
+        name: values.name.trim(),
+        categoryType: values.categoryType,
+        tags: parseListInput(values.tags),
+        visible: values.visible,
+        status: values.active ? 1 : 0,
+        ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
+        ...(values.parentId.length > 0 ? { parentId: values.parentId } : {}),
+        ...(sortWeight !== undefined ? { sortWeight } : {}),
+        ...(values.iconRef.trim().length > 0 ? { iconRef: values.iconRef.trim() } : {}),
+        ...(values.permissionCode.trim().length > 0 ? { permissionCode: values.permissionCode.trim() } : {}),
+        ...(attributes !== undefined ? { attributes } : {}),
+      };
+      void runFormMutation(() => service.createCategory(command).then(() => undefined), 'createdCategorySuccess');
+      return;
+    }
+    const target = categoryDialog.category;
+    const command: EnterpriseSkillCategoryUpdateCommand = {
+      name: values.name.trim(),
+      tags: parseListInput(values.tags),
+      visible: values.visible,
+      status: values.active ? 1 : 0,
+      parentId: values.parentId.length > 0 ? values.parentId : null,
+      iconRef: values.iconRef.trim().length > 0 ? values.iconRef.trim() : null,
+      ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
+      ...(sortWeight !== undefined ? { sortWeight } : {}),
+      ...(values.permissionCode.trim().length > 0 ? { permissionCode: values.permissionCode.trim() } : {}),
+      ...(attributes !== undefined ? { attributes } : {}),
+    };
+    void runFormMutation(() => service.updateCategory(target.id, command).then(() => undefined), 'updatedCategorySuccess');
+  };
+
+  const runCategoryMove = (category: EnterpriseSkillCategory, direction: EnterpriseSkillCategoryMoveDirection): void => {
+    setFormError(null);
+    void runFormMutation(() => service.moveCategory(category.id, direction), 'movedCategorySuccess');
+  };
+
+  const runCategoryToggleStatus = (category: EnterpriseSkillCategory): void => {
+    setFormError(null);
+    void runFormMutation(
+      () => service.updateCategory(category.id, { status: category.active ? 0 : 1 }).then(() => undefined),
+      'updatedCategorySuccess',
+    );
+  };
+
+  const viewSkillsInCategory = (code: string): void => {
+    setCategoryCode(code);
+    setPage(1);
+    setActiveTopTab('list');
+  };
+
   const runBulkConfirm = (): void => {
     if (pendingBulk === null) return;
     const target = pendingBulk;
     void runFormMutation(async () => {
-      const result = await service.setPackagesStatus(target.status);
+      const result = target.target === 'packages'
+        ? await service.setPackagesStatus(target.status)
+        : await service.setCategoriesStatus(target.status);
       setBulkNotice(formatMessage(messages.bulkResult, {
         count: formatNumber(result.updatedCount),
         source: result.sourceStatus,
@@ -478,16 +834,20 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
     }
   };
 
-  const metrics = [
-    { label: messages.total, value: result?.total ?? 0 },
-    { label: messages.activeOnPage, value: packages.filter((item) => item.status === 'active').length },
-    { label: messages.disabledOnPage, value: packages.filter((item) => item.status === 'disabled').length },
-    { label: messages.featuredOnPage, value: packages.filter((item) => item.featured).length },
-  ];
+  const topTabLabel = (tab: SkillsTopTab): string => {
+    switch (tab) {
+      case 'preview': return messages.clientPreviewTab;
+      case 'list': return messages.skillListTab;
+      case 'featured': return messages.featuredTab;
+      case 'categories': return messages.categoriesTab;
+      case 'policies': return messages.distributionPoliciesTab;
+      case 'memberCustom': return messages.memberCustomSkillsTab;
+    }
+  };
   const filtersActive = debouncedKeyword.length > 0 || categoryCode.length > 0;
 
   return (
-    <div className="ea-page-stack">
+    <div className="ea-page-stack ea-skills-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
       {errorMessage ? (
         <div className="ea-message is-error" role="alert">
@@ -508,16 +868,41 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
           <button className="ea-text-button" type="button" onClick={() => setBulkNotice('')}>{messages.close}</button>
         </div>
       ) : null}
-      <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
-        {metrics.map((metric) => (
-          <article className="ea-metric-card" key={metric.label}>
-            <span>{metric.label}</span>
-            <strong>{formatNumber(metric.value)}</strong>
-            <small>{messages.currentPageHint}</small>
-          </article>
+      {formError !== null && packageDialog === null && capabilityDialog === null && shelfDialog === null
+        && categoryDialog === null && pendingCategoryDelete === null && pendingBulk === null
+        && !visibilityOpen && artifactFor === null && !featuredPickerOpen && pendingFeaturedRemove === null ? (
+        <div className="ea-message is-error" role="alert">
+          <strong>{messages.operationFailed}</strong>
+          <p>{issueMessage(formError, messages)}</p>
+          <button className="ea-text-button" type="button" onClick={() => setFormError(null)}>{messages.close}</button>
+        </div>
+      ) : null}
+      <div className="ea-tabs" role="tablist" aria-label={messages.title} onKeyDown={handleTabKeyDown}>
+        {SKILLS_TOP_TABS.map((tab) => (
+          <button
+            key={tab}
+            id={`ea-skills-toptab-${tab}`}
+            className={`ea-tab${activeTopTab === tab ? ' is-active' : ''}`}
+            type="button"
+            role="tab"
+            tabIndex={activeTopTab === tab ? 0 : -1}
+            aria-selected={activeTopTab === tab}
+            aria-controls={`ea-skills-toppanel-${tab}`}
+            onClick={() => setActiveTopTab(tab)}
+          >
+            {topTabLabel(tab)}
+          </button>
         ))}
-      </section>
-      <section className="ea-panel ea-table-panel">
+        <div className="ea-tabs-actions">
+          {activeTopTab === 'list' ? (
+            <button className="ea-button is-primary" type="button" onClick={() => openPackageDialog({ kind: 'create' })}>+ {messages.createPackage}</button>
+          ) : null}
+        </div>
+      </div>
+      {activeTopTab === 'list' ? (
+      <>
+      <section id="ea-skills-toppanel-list" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-list">
+        <p className="ea-skills-manage-intro">{messages.skillsManageIntro}</p>
         <div className="ea-table-toolbar">
           <label className="ea-search-field">
             <input
@@ -549,8 +934,6 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
           </label>
           <span className="ea-toolbar-spacer" />
           <button className="ea-button" type="button" onClick={() => openCapabilityDialog({ kind: 'manage' })}>{messages.manageCapabilities}</button>
-          <button className="ea-button" type="button" onClick={() => openShelfDialog({ kind: 'manage' })}>{messages.manageFeaturedShelves}</button>
-          <button className="ea-button" type="button" onClick={() => { setFormError(null); setVisibilityOpen(true); }}>{messages.visibilityPolicy}</button>
           {categoriesErrorMessage ? (
             <button className="ea-button" type="button" onClick={() => setCategoryRevision((value) => value + 1)}>
               {messages.retryCategories}
@@ -559,7 +942,6 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
           <button className="ea-button" type="button" disabled={loading} onClick={() => { setFormError(null); setPendingBulk({ target: 'packages', status: 'active' }); }}>{messages.bulkEnablePackages}</button>
           <button className="ea-button" type="button" disabled={loading} onClick={() => { setFormError(null); setPendingBulk({ target: 'packages', status: 'disabled' }); }}>{messages.bulkDisablePackages}</button>
           <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.refresh}</button>
-          <button className="ea-button is-primary" type="button" onClick={() => openPackageDialog({ kind: 'create' })}>+ {messages.createPackage}</button>
         </div>
         <div className="ea-table-scroll">
           <table className="ea-table">
@@ -590,11 +972,14 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
               ) : packages.length > 0 ? packages.map((skillPackage) => (
                 <tr key={skillPackage.id}>
                   <td>
-                    <span className="ea-table-title">
-                      <button className="ea-text-button" type="button" onClick={() => setDetailPackage(skillPackage)}>
-                        <strong>{skillPackage.name}</strong>
-                      </button>
-                      <small title={skillPackage.code}>{messages.code} {skillPackage.code}</small>
+                    <span className="ea-skills-identity">
+                      <SkillAvatar skillPackage={skillPackage} />
+                      <span className="ea-skills-name">
+                        <button className="ea-text-button" type="button" onClick={() => setDetailPackage(skillPackage)}>
+                          <strong>{skillPackage.name}</strong>
+                        </button>
+                        <small title={skillPackage.code}>{messages.code} {skillPackage.code}</small>
+                      </span>
                     </span>
                   </td>
                   <td>
@@ -673,11 +1058,81 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
           onPageSize={(size) => { setPageSize(size); setPage(1); }}
         />
       </section>
+      </>
+      ) : null}
+      {activeTopTab === 'preview' ? (
+        <section id="ea-skills-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-preview">
+          <SkillsClientPreviewPanel
+            service={service}
+            categories={activeCategories}
+            shelf={primaryFeaturedShelf}
+            shelvesLoading={featuredShelvesLoading}
+            shelvesError={featuredShelvesError !== null ? issueMessage(featuredShelvesError, messages) : ''}
+            onRetryShelves={reloadFeaturedShelves}
+            skillByPackageKey={skillByPackageKey}
+            messages={messages}
+            onOpenPackage={setDetailPackage}
+          />
+        </section>
+      ) : null}
+      {activeTopTab === 'featured' ? (
+        <section id="ea-skills-toppanel-featured" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-featured">
+          <FeaturedSkillsPanel
+            shelf={primaryFeaturedShelf}
+            skillByPackageKey={skillByPackageKey}
+            categoryName={categoryName}
+            loading={featuredShelvesLoading}
+            error={featuredShelvesError !== null ? issueMessage(featuredShelvesError, messages) : ''}
+            messages={messages}
+            busy={formBusy}
+            onRetry={reloadFeaturedShelves}
+            onAdd={() => { setFormError(null); setFeaturedPickerOpen(true); void loadSkillOptions(); }}
+            onManageShelves={() => openShelfDialog({ kind: 'manage' })}
+            onRemove={(shelf, member, label) => { setFormError(null); setPendingFeaturedRemove({ shelf, member, label }); }}
+            onMove={moveFeaturedMember}
+          />
+        </section>
+      ) : null}
+      {activeTopTab === 'categories' ? (
+        <section id="ea-skills-toppanel-categories" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-categories">
+          <SkillsCategoriesPanel
+            categories={[...categories].sort((a, b) => a.sortOrder - b.sortOrder)}
+            loading={categoriesLoading}
+            error={categoriesErrorMessage}
+            messages={messages}
+            locale={locale}
+            busy={formBusy}
+            onRetry={() => setCategoryRevision((value) => value + 1)}
+            onCreate={() => { setFormError(null); setCategoryDialog({ kind: 'create' }); }}
+            onEdit={(category) => { setFormError(null); setCategoryDialog({ kind: 'edit', category }); }}
+            onDelete={(category) => { setFormError(null); setPendingCategoryDelete(category); }}
+            onMove={runCategoryMove}
+            onToggleStatus={runCategoryToggleStatus}
+            onViewSkills={viewSkillsInCategory}
+            onBulkEnable={() => { setFormError(null); setPendingBulk({ target: 'categories', status: 'active' }); }}
+            onBulkDisable={() => { setFormError(null); setPendingBulk({ target: 'categories', status: 'disabled' }); }}
+          />
+        </section>
+      ) : null}
+      {activeTopTab === 'policies' ? (
+        <section id="ea-skills-toppanel-policies" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-policies">
+          <SkillsDistributionPoliciesPanel
+            messages={messages}
+            onOpenVisibilityPolicy={() => { setFormError(null); setVisibilityOpen(true); }}
+          />
+        </section>
+      ) : null}
+      {activeTopTab === 'memberCustom' ? (
+        <section id="ea-skills-toppanel-memberCustom" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-memberCustom">
+          <SkillsMemberCustomPanel messages={messages} />
+        </section>
+      ) : null}
       {detailPackage ? (
         <PackageDetailDrawer
           key={`${detailPackage.id}-${detailRevision}`}
           skillPackage={detailPackage}
           service={service}
+          categoryName={categoryName}
           messages={messages}
           locale={locale}
           onClose={() => setDetailPackage(null)}
@@ -764,6 +1219,52 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
           }}
         />
       ) : null}
+      {categoryDialog !== null ? (
+        <SkillCategoryFormDialog
+          category={categoryDialog.kind === 'edit' ? categoryDialog.category : null}
+          categories={[...categories].sort((a, b) => a.sortOrder - b.sortOrder)}
+          messages={messages}
+          busy={formBusy}
+          error={issueMessage(formError, messages)}
+          onClose={() => { if (!formBusy) setCategoryDialog(null); }}
+          onSubmit={submitCategoryForm}
+        />
+      ) : null}
+      {pendingCategoryDelete ? (
+        <DeleteSkillCategoryDialog
+          category={pendingCategoryDelete}
+          busy={formBusy}
+          messages={messages}
+          error={issueMessage(formError, messages)}
+          onClose={() => { if (!formBusy) setPendingCategoryDelete(null); }}
+          onConfirm={() => {
+            const target = pendingCategoryDelete;
+            void runFormMutation(() => service.deleteCategory(target.id), 'deletedCategorySuccess');
+          }}
+        />
+      ) : null}
+      {featuredPickerOpen ? (
+        <FeaturedSkillPickerDialog
+          shelf={primaryFeaturedShelf}
+          skillOptions={skillOptions}
+          skillOptionsError={skillOptionsError !== null ? issueMessage(skillOptionsError, messages) : ''}
+          messages={messages}
+          busy={formBusy}
+          error={issueMessage(formError, messages)}
+          onClose={() => { if (!formBusy) setFeaturedPickerOpen(false); }}
+          onSubmit={submitFeaturedPicker}
+        />
+      ) : null}
+      {pendingFeaturedRemove !== null ? (
+        <RemoveFeaturedSkillDialog
+          label={pendingFeaturedRemove.label}
+          messages={messages}
+          busy={formBusy}
+          error={issueMessage(formError, messages)}
+          onClose={() => { if (!formBusy) setPendingFeaturedRemove(null); }}
+          onConfirm={removeFeaturedMember}
+        />
+      ) : null}
       {visibilityOpen ? (
         <SkillVisibilityPolicyDialog
           service={service}
@@ -782,7 +1283,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
       {pendingBulk !== null ? (
         <BulkStatusConfirmDialog
           title={messages.bulkConfirmTitle}
-          hint={messages.bulkConfirmPackagesHint}
+          hint={pendingBulk.target === 'packages' ? messages.bulkConfirmPackagesHint : messages.bulkConfirmCategoriesHint}
           busy={formBusy}
           error={issueMessage(formError, messages)}
           messages={messages}
@@ -884,9 +1385,889 @@ function Pagination({ page, pageSize, total, totalPages, loading, messages, loca
   );
 }
 
-function PackageDetailDrawer({ skillPackage, service, messages, locale, onClose, onEdit, onAddArtifact }: {
+/** Resolved display values for one featured-shelf member. */
+function featuredMemberLabel(
+  member: EnterpriseFeaturedShelfMember,
+  skillByPackageKey: ReadonlyMap<string, EnterpriseSkillPackage>,
+): string {
+  return member.displayName ?? skillByPackageKey.get(member.itemKey)?.name ?? member.itemKey;
+}
+
+function featuredMemberDescription(
+  member: EnterpriseFeaturedShelfMember,
+  skillByPackageKey: ReadonlyMap<string, EnterpriseSkillPackage>,
+): string {
+  if (member.displayDescription !== null && member.displayDescription.length > 0) return member.displayDescription;
+  const resolved = skillByPackageKey.get(member.itemKey);
+  return resolved?.summary ?? resolved?.description ?? '';
+}
+
+function FeaturedMemberCards({ shelf, skillByPackageKey, messages, onOpenPackage }: {
+  readonly shelf: EnterpriseFeaturedShelf;
+  readonly skillByPackageKey: ReadonlyMap<string, EnterpriseSkillPackage>;
+  readonly messages: SkillsMessages;
+  readonly onOpenPackage?: (skillPackage: EnterpriseSkillPackage) => void;
+}) {
+  const members = [...shelf.items].sort((a, b) => a.sortOrder - b.sortOrder);
+  return (
+    <div className="ea-skills-preview-cards">
+      {members.map((member) => {
+        const resolved = skillByPackageKey.get(member.itemKey);
+        const label = featuredMemberLabel(member, skillByPackageKey);
+        return (
+          <article className="ea-skills-preview-card" key={member.itemKey}>
+            <div className="ea-skills-preview-card-head">
+              <SkillAvatar skillPackage={resolved ?? { packageKey: member.itemKey, code: member.itemKey, name: label }} />
+              {resolved !== undefined && onOpenPackage !== undefined ? (
+                <button className="ea-text-button" type="button" onClick={() => onOpenPackage(resolved)}><strong>{label}</strong></button>
+              ) : (
+                <strong>{label}</strong>
+              )}
+              <span className="ea-skills-tag-chip">{messages.skillTag}</span>
+            </div>
+            <p>{featuredMemberDescription(member, skillByPackageKey) || messages.notProvided}</p>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Client-effect preview: the featured strip on top, then the member-side
+ * category chips driving a live slice of the skill catalog.
+ */
+function SkillsClientPreviewPanel({ service, categories, shelf, shelvesLoading, shelvesError, onRetryShelves, skillByPackageKey, messages, onOpenPackage }: {
+  readonly service: EnterpriseAdminSkillsService;
+  readonly categories: readonly EnterpriseSkillCategory[];
+  readonly shelf: EnterpriseFeaturedShelf | null;
+  readonly shelvesLoading: boolean;
+  readonly shelvesError: string;
+  readonly onRetryShelves: () => void;
+  readonly skillByPackageKey: ReadonlyMap<string, EnterpriseSkillPackage>;
+  readonly messages: SkillsMessages;
+  readonly onOpenPackage: (skillPackage: EnterpriseSkillPackage) => void;
+}) {
+  const [selectedCode, setSelectedCode] = useState('');
+  const [items, setItems] = useState<readonly EnterpriseSkillPackage[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<SkillsMessageIssue | null>(null);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (selectedCode.length === 0 && categories.length > 0) {
+      setSelectedCode(categories[0]?.code ?? '');
+    }
+  }, [categories, selectedCode]);
+
+  useEffect(() => {
+    if (selectedCode.length === 0) return;
+    const controller = new AbortController();
+    let current = true;
+    setLoading(true);
+    setError(null);
+    void service.listPackages({ page: 1, pageSize: 12, categoryCode: selectedCode, signal: controller.signal }).then((next) => {
+      if (current && !controller.signal.aborted) setItems(next.items);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setError({ reason });
+    }).finally(() => {
+      if (current && !controller.signal.aborted) setLoading(false);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [revision, selectedCode, service]);
+
+  return (
+    <div className="ea-skills-panel-body">
+      <p className="ea-skills-manage-intro">{messages.previewHint}</p>
+      {shelvesLoading ? (
+        <p className="ea-panel-muted" role="status">{messages.loading}</p>
+      ) : shelvesError.length > 0 ? (
+        <div className="ea-message is-error" role="alert">
+          <p>{messages.loadFailed} {shelvesError}</p>
+          <button className="ea-text-button" type="button" onClick={onRetryShelves}>{messages.retry}</button>
+        </div>
+      ) : shelf !== null && shelf.items.length > 0 ? (
+        <>
+          <h3 className="ea-skills-section-title">{messages.previewFeaturedTitle}</h3>
+          <FeaturedMemberCards shelf={shelf} skillByPackageKey={skillByPackageKey} messages={messages} onOpenPackage={onOpenPackage} />
+        </>
+      ) : null}
+      <div className="ea-skills-preview-chips" role="group" aria-label={messages.category}>
+        {categories.map((category) => (
+          <button
+            key={category.id}
+            type="button"
+            aria-pressed={selectedCode === category.code}
+            className={`ea-skills-preview-chip${selectedCode === category.code ? ' is-active' : ''}`}
+            onClick={() => setSelectedCode(category.code)}
+          >
+            {category.name}
+          </button>
+        ))}
+      </div>
+      {loading ? (
+        <div className="ea-skills-state"><p role="status">{messages.loading}</p></div>
+      ) : error !== null ? (
+        <div className="ea-skills-state is-error" role="alert">
+          <p>{messages.loadFailed} {issueMessage(error, messages)}</p>
+          <button className="ea-text-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="ea-skills-state"><p>{messages.previewEmpty}</p></div>
+      ) : (
+        <div className="ea-skills-preview-grid">
+          {items.map((skillPackage) => (
+            <article className="ea-skills-client-card" key={skillPackage.id}>
+              <span className="ea-skills-identity">
+                <SkillAvatar skillPackage={skillPackage} />
+                <button className="ea-text-button" type="button" onClick={() => onOpenPackage(skillPackage)}>
+                  <strong>{skillPackage.name}</strong>
+                </button>
+              </span>
+              <p>{skillPackage.summary || skillPackage.description || messages.notProvided}</p>
+              <small>{skillPackage.tags.join(', ') || messages.notProvided}</small>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type FeaturedStatusFilter = 'all' | 'active' | 'disabled';
+
+/**
+ * Featured-skill management surface: a client-effect preview strip of the
+ * primary collection shelf plus its ordered member table. Adding goes
+ * through the bounded enabled-only picker; removing and reordering write
+ * the shelf back through `featuredShelves.update`.
+ */
+function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, loading, error, messages, busy, onRetry, onAdd, onManageShelves, onRemove, onMove }: {
+  readonly shelf: EnterpriseFeaturedShelf | null;
+  readonly skillByPackageKey: ReadonlyMap<string, EnterpriseSkillPackage>;
+  readonly categoryName: (code: string) => string;
+  readonly loading: boolean;
+  readonly error: string;
+  readonly messages: SkillsMessages;
+  readonly busy: boolean;
+  readonly onRetry: () => void;
+  readonly onAdd: () => void;
+  readonly onManageShelves: () => void;
+  readonly onRemove: (shelf: EnterpriseFeaturedShelf, member: EnterpriseFeaturedShelfMember, label: string) => void;
+  readonly onMove: (shelf: EnterpriseFeaturedShelf, itemKey: string, direction: -1 | 1) => void;
+}) {
+  const [keyword, setKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState<FeaturedStatusFilter>('all');
+  const members = shelf === null ? [] : [...shelf.items].sort((a, b) => a.sortOrder - b.sortOrder);
+  const atCap = members.length >= ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS;
+  const matchesSearch = (member: EnterpriseFeaturedShelfMember): boolean => {
+    const needle = keyword.trim().toLowerCase();
+    if (needle.length === 0) return true;
+    const resolved = skillByPackageKey.get(member.itemKey);
+    const haystack = [
+      featuredMemberLabel(member, skillByPackageKey),
+      member.itemKey,
+      resolved?.code ?? '',
+    ].join(' ').toLowerCase();
+    return haystack.includes(needle);
+  };
+  const matchesStatus = (member: EnterpriseFeaturedShelfMember): boolean => {
+    if (statusFilter === 'all') return true;
+    const resolved = skillByPackageKey.get(member.itemKey);
+    if (resolved === undefined) return false;
+    return statusFilter === 'active' ? resolved.status === 'active' : resolved.status !== 'active';
+  };
+  const visibleMembers = members.filter((member) => matchesSearch(member) && matchesStatus(member));
+  const isMemberVisible = (skillPackage: EnterpriseSkillPackage | undefined): boolean | null =>
+    skillPackage === undefined ? null : skillPackage.status === 'active' && skillPackage.visibility !== 'private';
+
+  return (
+    <div className="ea-skills-panel-body">
+      <div className="ea-table-toolbar">
+        <div className="ea-skills-panel-title">
+          <h3>{messages.featuredTab}</h3>
+          <p>{messages.featuredHint}</p>
+        </div>
+      </div>
+      {loading ? (
+        <div className="ea-skills-state"><p role="status">{messages.loading}</p></div>
+      ) : error.length > 0 ? (
+        <div className="ea-skills-state is-error" role="alert">
+          <p>{messages.loadFailed} {error}</p>
+          <button className="ea-text-button" type="button" onClick={onRetry}>{messages.retry}</button>
+        </div>
+      ) : (
+        <>
+          <div className="ea-skills-featured-preview">
+            <div className="ea-skills-featured-preview-head">
+              <h3>{messages.featuredPreviewTitle}</h3>
+              <span className="ea-toolbar-spacer" />
+              <span className="ea-skills-featured-count">
+                {messages.featuredCountLabel} <strong>{members.length}</strong>
+              </span>
+            </div>
+            {shelf !== null && members.length > 0 ? (
+              <FeaturedMemberCards shelf={shelf} skillByPackageKey={skillByPackageKey} messages={messages} />
+            ) : (
+              <p className="ea-panel-muted">{messages.featuredEmpty}</p>
+            )}
+          </div>
+          <div className="ea-skills-featured-toolbar">
+            <label className="ea-search-field">
+              <input
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+                placeholder={messages.featuredSearch}
+                aria-label={messages.featuredSearch}
+              />
+              {keyword ? (
+                <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+              ) : null}
+            </label>
+            <div className="ea-segmented-control" role="group" aria-label={messages.status}>
+              {(['all', 'active', 'disabled'] as const).map((filter) => (
+                <button
+                  key={filter}
+                  type="button"
+                  aria-pressed={statusFilter === filter}
+                  className={statusFilter === filter ? 'is-selected' : ''}
+                  onClick={() => setStatusFilter(filter)}
+                >
+                  {filter === 'all' ? messages.filterAll : filter === 'active' ? messages.filterEnabled : messages.filterDisabled}
+                </button>
+              ))}
+            </div>
+            <span className="ea-toolbar-spacer" />
+            <button className="ea-button" type="button" disabled={busy} onClick={onManageShelves}>{messages.manageFeaturedShelves}</button>
+            <button className="ea-button is-primary" type="button" disabled={busy || atCap} onClick={onAdd}>+ {messages.addFeaturedSkill}</button>
+          </div>
+          {shelf === null || members.length === 0 ? (
+            <div className="ea-skills-state"><p>{messages.featuredEmpty}</p></div>
+          ) : visibleMembers.length === 0 ? (
+            <div className="ea-skills-state"><p>{messages.noResults}</p></div>
+          ) : (
+            <div className="ea-table-scroll">
+              <table className="ea-table">
+                <thead>
+                  <tr>
+                    <th>{messages.featuredIndex}</th>
+                    <th>{messages.name}</th>
+                    <th>{messages.category}</th>
+                    <th>{messages.featuredSource}</th>
+                    <th>{messages.featuredIsVisible}</th>
+                    <th>{messages.visibility}</th>
+                    <th className="ea-action-cell">{messages.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleMembers.map((member, index) => {
+                    const resolved = skillByPackageKey.get(member.itemKey);
+                    const label = featuredMemberLabel(member, skillByPackageKey);
+                    const visible = isMemberVisible(resolved);
+                    const memberIndex = members.findIndex((entry) => entry.itemKey === member.itemKey);
+                    return (
+                      <tr key={member.itemKey}>
+                        <td className="ea-skills-index-cell">{String(index + 1).padStart(2, '0')}</td>
+                        <td>
+                          <span className="ea-skills-identity">
+                            <SkillAvatar skillPackage={resolved ?? { packageKey: member.itemKey, code: member.itemKey, name: label }} />
+                            <span className="ea-skills-name">
+                              <strong>{label}</strong>
+                              <small>{member.itemKey}</small>
+                            </span>
+                          </span>
+                        </td>
+                        <td>
+                          {resolved !== undefined && resolved.categories.length > 0
+                            ? resolved.categories.map(categoryName).join(', ')
+                            : messages.uncategorized}
+                        </td>
+                        <td>{resolved !== undefined ? messages.sourceEnterprise : messages.notProvided}</td>
+                        <td>
+                          {visible === null ? messages.notProvided : (
+                            <span className={`ea-status-badge is-${visible ? 'active' : 'inactive'}`}>
+                              <i />{visible ? messages.visibleYes : messages.visibleNo}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {resolved === undefined
+                            ? messages.notProvided
+                            : resolved.allowedRoleCodes.length === 0
+                              ? messages.allMembersVisible
+                              : visibilityLabel(resolved.visibility, messages)}
+                        </td>
+                        <td className="ea-action-cell">
+                          <div className="ea-skills-row-actions">
+                            <button
+                              type="button"
+                              disabled={busy || memberIndex <= 0}
+                              onClick={() => onMove(shelf, member.itemKey, -1)}
+                            >{messages.moveUp}</button>
+                            <button
+                              type="button"
+                              disabled={busy || memberIndex < 0 || memberIndex >= members.length - 1}
+                              onClick={() => onMove(shelf, member.itemKey, 1)}
+                            >{messages.moveDown}</button>
+                            <button
+                              type="button"
+                              className="is-danger"
+                              disabled={busy}
+                              onClick={() => onRemove(shelf, member, label)}
+                            >{messages.removeFeatured}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Bounded featured picker: candidates are the enabled live packages, the
+ * total is capped at the documented 20-card ceiling, and already-featured
+ * skills are listed disabled so they cannot be added twice.
+ */
+function FeaturedSkillPickerDialog({ shelf, skillOptions, skillOptionsError, messages, busy, error, onClose, onSubmit }: {
+  readonly shelf: EnterpriseFeaturedShelf | null;
+  readonly skillOptions: readonly EnterpriseSkillPackage[] | null;
+  readonly skillOptionsError: string;
+  readonly messages: SkillsMessages;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly onSubmit: (selectedPackageKeys: readonly string[]) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [selectedKeys, setSelectedKeys] = useState<readonly string[]>([]);
+  const [formError, setFormError] = useState<string | null>(null);
+  const existingKeys = new Set((shelf?.items ?? []).map((member) => member.itemKey));
+  const existingCount = existingKeys.size;
+  const atCap = existingCount + selectedKeys.length >= ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS;
+
+  const toggle = (packageKey: string, checked: boolean): void => {
+    setFormError(null);
+    setSelectedKeys((current) => {
+      if (checked) {
+        return current.includes(packageKey) || existingCount + current.length >= ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS
+          ? current
+          : [...current, packageKey];
+      }
+      return current.filter((entry) => entry !== packageKey);
+    });
+  };
+
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (selectedKeys.length === 0) { setFormError(messages.requiredShelfMember); return; }
+    onSubmit(selectedKeys);
+  };
+
+  const candidates = (skillOptions ?? []).filter((entry) => entry.status === 'active');
+  const combinedError = formError ?? error;
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer ea-skills-drawer-wide" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.featuredPickerTitle}</h2>
+            <p>{formatMessage(messages.featuredSelectedCount, { count: existingCount + selectedKeys.length })}</p>
+            <p>{messages.featuredPickerHint}</p>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            {skillOptions === null ? (
+              <p className="ea-panel-muted">{skillOptionsError.length > 0 ? skillOptionsError : messages.shelfMembersLoading}</p>
+            ) : candidates.length === 0 ? (
+              <p className="ea-panel-muted">{messages.featuredNoCandidates}</p>
+            ) : (
+              <div className="ea-skills-picker-list" role="group" aria-label={messages.shelfMembers}>
+                {candidates.map((skillPackage) => {
+                  const alreadyFeatured = existingKeys.has(skillPackage.packageKey);
+                  const checked = alreadyFeatured || selectedKeys.includes(skillPackage.packageKey);
+                  return (
+                    <label className={`ea-skills-picker-row${alreadyFeatured ? ' is-disabled' : ''}`} key={skillPackage.packageKey}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={busy || alreadyFeatured || (!checked && atCap)}
+                        onChange={(event) => toggle(skillPackage.packageKey, event.currentTarget.checked)}
+                      />
+                      <SkillAvatar skillPackage={skillPackage} />
+                      <span>
+                        <strong>{skillPackage.name}</strong>
+                        <small>{skillPackage.packageKey}</small>
+                      </span>
+                      {alreadyFeatured ? <span className="ea-skills-picker-state">{messages.featuredAlreadyAdded}</span> : null}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function RemoveFeaturedSkillDialog({ label, messages, busy, error, onClose, onConfirm }: {
+  readonly label: string;
+  readonly messages: SkillsMessages;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, () => { if (!busy) onClose(); }, dialogRef, cancelRef);
+  return (
+    <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}>
+        <h2 id={titleId}>{messages.removeFeaturedTitle}</h2>
+        <p><strong>{label}</strong></p>
+        <p>{formatMessage(messages.removeFeaturedHint, { name: label })}</p>
+        {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
+        <div className="ea-drawer-footer">
+          <button ref={cancelRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+          <button className="ea-button is-danger" type="button" disabled={busy} onClick={onConfirm}>{busy ? messages.saving : messages.removeFeatured}</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Category management surface over the tenant taxonomy the owning skills
+ * module serves — mirroring the plugins categories panel: search/filter
+ * the live category list, create and edit categories, reorder siblings,
+ * jump to the category-filtered skill list, delete categories, and flip
+ * every category tenant-wide.
+ */
+function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
+  readonly categories: readonly EnterpriseSkillCategory[];
+  readonly loading: boolean;
+  readonly error: string;
+  readonly messages: SkillsMessages;
+  readonly locale: SkillsLocale;
+  readonly busy: boolean;
+  readonly onRetry: () => void;
+  readonly onCreate: () => void;
+  readonly onEdit: (category: EnterpriseSkillCategory) => void;
+  readonly onDelete: (category: EnterpriseSkillCategory) => void;
+  readonly onMove: (category: EnterpriseSkillCategory, direction: EnterpriseSkillCategoryMoveDirection) => void;
+  readonly onToggleStatus: (category: EnterpriseSkillCategory) => void;
+  readonly onViewSkills: (categoryCode: string) => void;
+  readonly onBulkEnable: () => void;
+  readonly onBulkDisable: () => void;
+}) {
+  const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
+  const [keyword, setKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const needle = keyword.trim().toLowerCase();
+  const parentNameOf = (category: EnterpriseSkillCategory): string => {
+    if (category.parentId === null) return messages.categoryTopLevel;
+    const parent = categories.find((entry) => entry.id === category.parentId);
+    return parent === undefined ? messages.notProvided : parent.name;
+  };
+  const visible = categories.filter((category) => {
+    if (statusFilter === 'active' && !category.active) return false;
+    if (statusFilter === 'disabled' && category.active) return false;
+    if (needle.length === 0) return true;
+    const haystack = [
+      category.name,
+      category.code,
+      category.description,
+      parentNameOf(category),
+      ...category.tags,
+    ].join(' ').toLowerCase();
+    return haystack.includes(needle);
+  });
+  const siblingIndex = (category: EnterpriseSkillCategory): { readonly index: number; readonly count: number } => {
+    const siblings = categories.filter((entry) => entry.parentId === category.parentId);
+    return { index: siblings.findIndex((entry) => entry.id === category.id), count: siblings.length };
+  };
+
+  return (
+    <div className="ea-skills-panel-body">
+      <div className="ea-table-toolbar">
+        <div className="ea-skills-panel-title">
+          <h3>{messages.categoriesTab}</h3>
+          <p>{messages.categoriesHint}</p>
+        </div>
+      </div>
+      <div className="ea-table-toolbar">
+        <label className="ea-search-field">
+          <input
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            placeholder={messages.categoriesSearch}
+            aria-label={messages.categoriesSearch}
+          />
+          {keyword ? (
+            <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
+          ) : null}
+        </label>
+        <label className="ea-select-field">
+          <span>{messages.status}</span>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">{messages.allStatuses}</option>
+            <option value="active">{messages.statusActive}</option>
+            <option value="disabled">{messages.statusDisabled}</option>
+          </select>
+        </label>
+        <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
+        <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
+        <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>
+      </div>
+      {loading ? (
+        <div className="ea-skills-state"><p role="status">{messages.loading}</p></div>
+      ) : error.length > 0 ? (
+        <div className="ea-skills-state is-error" role="alert">
+          <p>{messages.categoriesFailed} {error}</p>
+          <button className="ea-text-button" type="button" onClick={onRetry}>{messages.retry}</button>
+        </div>
+      ) : categories.length === 0 ? (
+        <div className="ea-skills-state"><p>{messages.noCategoriesAvailable}</p></div>
+      ) : visible.length === 0 ? (
+        <div className="ea-skills-state"><p>{messages.noResults}</p></div>
+      ) : (
+        <div className="ea-table-scroll">
+          <table className="ea-table ea-skills-categories-table">
+            <thead>
+              <tr>
+                <th>{messages.categories}</th>
+                <th>{messages.categoryParent}</th>
+                <th>{messages.categoryDescription}</th>
+                <th>{messages.categoryTypeLabel}</th>
+                <th>{messages.tags}</th>
+                <th>{messages.sortWeightField}</th>
+                <th>{messages.status}</th>
+                <th>{messages.categoryClientVisible}</th>
+                <th className="ea-action-cell">{messages.actions}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((category) => {
+                const siblings = siblingIndex(category);
+                return (
+                  <tr key={category.id}>
+                    <td>
+                      <span className="ea-table-title">
+                        <strong>{category.name}</strong>
+                        <small title={category.code}>{category.code}</small>
+                      </span>
+                    </td>
+                    <td>{parentNameOf(category)}</td>
+                    <td>{category.description.length > 0 ? category.description : messages.notProvided}</td>
+                    <td>{category.categoryType === 'skills_collection' ? messages.categoryTypeCollection : messages.categoryTypeMarket}</td>
+                    <td>{category.tags.length > 0 ? category.tags.join(', ') : messages.notProvided}</td>
+                    <td>{formatNumber(category.sortOrder)}</td>
+                    <td>
+                      <span className={`ea-status-badge is-${category.active ? 'active' : 'inactive'}`}>
+                        <i />{category.active ? messages.statusActive : messages.statusDisabled}
+                      </span>
+                    </td>
+                    <td>{category.visible && category.active ? messages.visibleYes : messages.visibleNo}</td>
+                    <td className="ea-action-cell">
+                      <div className="ea-skills-row-actions">
+                        <button type="button" disabled={busy} onClick={() => onViewSkills(category.code)}>{messages.viewSkillsInCategory}</button>
+                        <button type="button" disabled={busy} onClick={() => onEdit(category)}>{messages.edit}</button>
+                        <button type="button" disabled={busy} onClick={() => onToggleStatus(category)}>{category.active ? messages.disableCategory : messages.enableCategory}</button>
+                        <button
+                          type="button"
+                          disabled={busy || siblings.index <= 0}
+                          onClick={() => onMove(category, 'up')}
+                        >{messages.moveCategoryUp}</button>
+                        <button
+                          type="button"
+                          disabled={busy || siblings.index < 0 || siblings.index >= siblings.count - 1}
+                          onClick={() => onMove(category, 'down')}
+                        >{messages.moveCategoryDown}</button>
+                        <button type="button" className="is-danger" disabled={busy} onClick={() => onDelete(category)}>{messages.delete}</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Category ids that cannot become the parent of `category`: itself and every descendant. */
+function categoryDescendantIds(
+  categories: readonly EnterpriseSkillCategory[],
+  category: EnterpriseSkillCategory,
+): ReadonlySet<string> {
+  const excluded = new Set<string>([category.id]);
+  let frontier = [category.id];
+  while (frontier.length > 0) {
+    const next: string[] = [];
+    for (const entry of categories) {
+      if (!excluded.has(entry.id) && entry.parentId !== null && frontier.includes(entry.parentId)) {
+        excluded.add(entry.id);
+        next.push(entry.id);
+      }
+    }
+    frontier = next;
+  }
+  return excluded;
+}
+
+function SkillCategoryFormDialog({ category, categories, messages, busy, error, onClose, onSubmit }: {
+  readonly category: EnterpriseSkillCategory | null;
+  readonly categories: readonly EnterpriseSkillCategory[];
+  readonly messages: SkillsMessages;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly onSubmit: (values: CategoryFormValues) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const editing = category !== null;
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [values, setValues] = useState<CategoryFormValues>(() => ({
+    code: category?.code ?? '',
+    name: category?.name ?? '',
+    categoryType: category?.categoryType ?? 'skill_market',
+    description: category?.description ?? '',
+    parentId: category?.parentId ?? '',
+    sortWeight: category !== null ? String(category.sortOrder) : '',
+    iconRef: category?.iconRef ?? '',
+    tags: category?.tags.join(', ') ?? '',
+    permissionCode: category?.permissionCode ?? '',
+    attributes: category !== null
+      ? Object.entries(category.attributes).map(([key, entry]) => `${key}=${entry}`).join('; ')
+      : '',
+    visible: category?.visible ?? true,
+    active: category?.active ?? true,
+  }));
+  const [formError, setFormError] = useState<string | null>(null);
+  const update = (patch: Partial<CategoryFormValues>): void => {
+    setFormError(null);
+    setValues((current) => ({ ...current, ...patch }));
+  };
+  const excludedIds = category === null ? new Set<string>() : categoryDescendantIds(categories, category);
+  const parentOptions = categories.filter((entry) => !excludedIds.has(entry.id));
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (!editing) {
+      const code = values.code.trim();
+      if (code.length === 0) { setFormError(messages.requiredCategoryCode); return; }
+      if (!CATEGORY_CODE_PATTERN.test(code)) { setFormError(messages.invalidCategoryCode); return; }
+    }
+    if (values.name.trim().length === 0) { setFormError(messages.requiredCategoryName); return; }
+    if (values.sortWeight.trim().length > 0) {
+      const sortWeight = Number(values.sortWeight.trim());
+      if (!Number.isSafeInteger(sortWeight) || sortWeight < 0) { setFormError(messages.invalidSortOrder); return; }
+    }
+    const iconRef = values.iconRef.trim();
+    if (iconRef.length > 0 && !DRIVE_URI_PATTERN.test(iconRef)) { setFormError(messages.invalidIconRef); return; }
+    const attributesText = values.attributes.trim();
+    if (attributesText.length > 0 && parseCategoryAttributes(attributesText) === undefined) {
+      setFormError(messages.invalidCategoryAttributes);
+      return;
+    }
+    onSubmit(values);
+  };
+  const combinedError = formError ?? error;
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{editing ? messages.editCategory : messages.createCategory}</h2>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.categoryFormHint}</p>
+            {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            {!editing ? (
+              <>
+                <label className="ea-form-field">
+                  <span>{messages.categoryCodeField}</span>
+                  <input value={values.code} disabled={busy} onChange={(event) => update({ code: event.target.value })} />
+                  <small>{messages.shelfCodeHint}</small>
+                </label>
+                <label className="ea-form-field">
+                  <span>{messages.categoryTypeLabel}</span>
+                  <select value={values.categoryType} disabled={busy} onChange={(event) => update({ categoryType: event.target.value as EnterpriseSkillCategoryType })}>
+                    <option value="skill_market">{messages.categoryTypeMarket}</option>
+                    <option value="skills_collection">{messages.categoryTypeCollection}</option>
+                  </select>
+                </label>
+              </>
+            ) : null}
+            <label className="ea-form-field">
+              <span>{messages.displayNameField}</span>
+              <input value={values.name} disabled={busy} onChange={(event) => update({ name: event.target.value })} />
+            </label>
+            <label className="ea-form-field">
+              <span>{messages.descriptionField}</span>
+              <textarea value={values.description} rows={3} disabled={busy} onChange={(event) => update({ description: event.target.value })} />
+            </label>
+            <div className="ea-form-grid">
+              <label className="ea-form-field">
+                <span>{messages.categoryParent}</span>
+                <select value={values.parentId} disabled={busy} onChange={(event) => update({ parentId: event.target.value })}>
+                  <option value="">{messages.categoryTopLevel}</option>
+                  {parentOptions.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.parentId === null ? entry.name : `— ${entry.name}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="ea-form-field">
+                <span>{messages.sortWeightField}</span>
+                <input value={values.sortWeight} inputMode="numeric" disabled={busy} onChange={(event) => update({ sortWeight: event.target.value })} />
+              </label>
+            </div>
+            <div className="ea-form-grid">
+              <label className="ea-form-field">
+                <span>{messages.tags}</span>
+                <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} />
+              </label>
+              <label className="ea-form-field">
+                <span>{messages.categoryIconRef}</span>
+                <input value={values.iconRef} disabled={busy} onChange={(event) => update({ iconRef: event.target.value })} />
+              </label>
+            </div>
+            <div className="ea-form-grid">
+              <label className="ea-form-field">
+                <span>{messages.categoryPermissionCode}</span>
+                <input value={values.permissionCode} disabled={busy} onChange={(event) => update({ permissionCode: event.target.value })} />
+              </label>
+              <label className="ea-form-field">
+                <span>{messages.categoryAttributes}</span>
+                <input value={values.attributes} disabled={busy} onChange={(event) => update({ attributes: event.target.value })} />
+                <small>{messages.categoryAttributesHint}</small>
+              </label>
+            </div>
+            <div className="ea-form-grid">
+              <label className="ea-form-field">
+                <span>{messages.status}</span>
+                <select value={values.active ? 'active' : 'disabled'} disabled={busy} onChange={(event) => update({ active: event.target.value === 'active' })}>
+                  <option value="active">{messages.statusActive}</option>
+                  <option value="disabled">{messages.statusDisabled}</option>
+                </select>
+              </label>
+              <label className="ea-form-check">
+                <input type="checkbox" checked={values.visible} disabled={busy} onChange={(event) => update({ visible: event.currentTarget.checked })} /> <span>{messages.categoryClientVisible}</span>
+              </label>
+            </div>
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function DeleteSkillCategoryDialog({ category, busy, messages, error, onClose, onConfirm }: {
+  readonly category: EnterpriseSkillCategory;
+  readonly busy: boolean;
+  readonly messages: SkillsMessages;
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, () => { if (!busy) onClose(); }, dialogRef, cancelRef);
+  return (
+    <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}>
+        <h2 id={titleId}>{messages.deleteCategoryTitle}</h2>
+        <p><strong>{category.name}</strong> · {category.code}</p>
+        <p>{formatMessage(messages.deleteCategoryHint, { name: category.name })}</p>
+        {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
+        <div className="ea-drawer-footer">
+          <button ref={cancelRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+          <button className="ea-button is-danger" type="button" disabled={busy} onClick={onConfirm}>{busy ? messages.deleting : messages.delete}</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Honest unavailable surface for skill distribution policies: the owning
+ * skills backend publishes no allowlist/blocklist policy or permission
+ * query operation, so no policy data is presented or fabricated here. The
+ * live role-restriction visibility policy remains reachable from here.
+ */
+function SkillsDistributionPoliciesPanel({ messages, onOpenVisibilityPolicy }: {
+  readonly messages: SkillsMessages;
+  readonly onOpenVisibilityPolicy: () => void;
+}) {
+  return (
+    <div className="ea-skills-state">
+      <h3>{messages.policiesUnavailableTitle}</h3>
+      <p>{messages.policiesUnavailableHint}</p>
+      <p>{messages.policiesAlternativeHint}</p>
+      <p>
+        <button className="ea-button" type="button" onClick={onOpenVisibilityPolicy}>{messages.visibilityPolicy}</button>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Honest unavailable surface for member custom skills: the owning skills
+ * backend publishes no member-custom-skill policy operation, so no policy
+ * state is presented or fabricated here.
+ */
+function SkillsMemberCustomPanel({ messages }: { readonly messages: SkillsMessages }) {
+  return (
+    <div className="ea-skills-state">
+      <h3>{messages.memberCustomUnavailableTitle}</h3>
+      <p>{messages.memberCustomUnavailableHint}</p>
+      <p>{messages.memberCustomOptionsHint}</p>
+      <p>{messages.memberCustomSecurityHint}</p>
+    </div>
+  );
+}
+
+function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact }: {
   readonly skillPackage: EnterpriseSkillPackage;
   readonly service: EnterpriseAdminSkillsService;
+  readonly categoryName: (code: string) => string;
   readonly messages: SkillsMessages;
   readonly locale: SkillsLocale;
   readonly onClose: () => void;
@@ -899,7 +2280,42 @@ function PackageDetailDrawer({ skillPackage, service, messages, locale, onClose,
   const [artifacts, setArtifacts] = useState<readonly EnterpriseSkillArtifact[] | null>(null);
   const [artifactsError, setArtifactsError] = useState<SkillsMessageIssue | null>(null);
   const [artifactsRevision, setArtifactsRevision] = useState(0);
+  const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
   useDialogFocus(true, onClose, dialogRef, closeRef);
+
+  const artifactBaseId = titleId.replace(/[^a-zA-Z0-9_-]+/gu, '');
+  const artifactPanelId = `${artifactBaseId}-artifact-panel`;
+  const artifactTabId = (artifact: EnterpriseSkillArtifact): string =>
+    `${artifactBaseId}-artifact-tab-${artifact.id.replace(/[^a-zA-Z0-9_-]+/gu, '-')}`;
+  // Each artifact is one tab so operators switch versions/kinds in one click
+  // instead of scanning a table; the first artifact stays selected by default
+  // and a stale selection falls back to it after a refresh.
+  const selectedArtifact = artifacts?.find((artifact) => artifact.id === selectedArtifactId) ?? artifacts?.[0] ?? null;
+  const duplicateVersionLabels = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const artifact of artifacts ?? []) {
+      counts.set(artifact.versionLabel, (counts.get(artifact.versionLabel) ?? 0) + 1);
+    }
+    return new Set([...counts].filter(([, count]) => count > 1).map(([label]) => label));
+  }, [artifacts]);
+  const artifactTabLabel = (artifact: EnterpriseSkillArtifact): string =>
+    duplicateVersionLabels.has(artifact.versionLabel)
+      ? `${artifact.versionLabel} · ${invocationLabel(artifact.invocationKind, messages)}`
+      : artifact.versionLabel;
+
+  /** WAI-ARIA tab strip: arrows move focus and selection together, roving tabindex. */
+  const handleArtifactTabKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const current = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+    if (current < 0 || tabs.length === 0) return;
+    event.preventDefault();
+    const next = event.key === 'ArrowRight' ? (current + 1) % tabs.length
+      : event.key === 'ArrowLeft' ? (current - 1 + tabs.length) % tabs.length
+        : event.key === 'Home' ? 0 : tabs.length - 1;
+    tabs[next]?.focus();
+    tabs[next]?.click();
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -927,8 +2343,11 @@ function PackageDetailDrawer({ skillPackage, service, messages, locale, onClose,
     >
       <aside ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
-          <div>
-            <h2 id={titleId}>{skillPackage.name}</h2>
+          <div className="ea-skills-identity">
+            <SkillAvatar skillPackage={skillPackage} />
+            <div>
+              <h2 id={titleId}>{skillPackage.name}</h2>
+            </div>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
         </header>
@@ -943,7 +2362,7 @@ function PackageDetailDrawer({ skillPackage, service, messages, locale, onClose,
               <dt>{messages.categories}</dt>
               <dd>
                 {skillPackage.categories.length > 0
-                  ? skillPackage.categories.join(', ')
+                  ? skillPackage.categories.map(categoryName).join(', ')
                   : messages.uncategorized}
               </dd>
             </div>
@@ -971,38 +2390,62 @@ function PackageDetailDrawer({ skillPackage, service, messages, locale, onClose,
             <p className="ea-panel-muted">{messages.artifactsLoading}</p>
           ) : artifacts.length === 0 ? (
             <p className="ea-panel-muted">{messages.artifactsEmpty}</p>
-          ) : (
-            <div className="ea-table-scroll">
-              <table className="ea-table">
-                <thead>
-                  <tr>
-                    <th>{messages.artifactVersion}</th>
-                    <th>{messages.artifactStatus}</th>
-                    <th>{messages.artifactInvocation}</th>
-                    <th>{messages.artifactEntrypoint}</th>
-                    <th>{messages.artifactCapabilities}</th>
-                    <th>{messages.artifactPublishedAt}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {artifacts.map((artifact) => (
-                    <tr key={artifact.id}>
-                      <td>{artifact.versionLabel}</td>
-                      <td>{artifactStatusLabel(artifact.status, messages)}</td>
-                      <td>{invocationLabel(artifact.invocationKind, messages)}</td>
-                      <td>{artifact.entrypoint}</td>
-                      <td>{artifact.capabilityKeys.length > 0 ? artifact.capabilityKeys.join(', ') : messages.notProvided}</td>
-                      <td>
-                        {artifact.publishedAt === null
-                          ? messages.notProvided
-                          : <time dateTime={artifact.publishedAt}>{formatDate(artifact.publishedAt, locale)}</time>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          ) : selectedArtifact !== null ? (
+            <>
+              <div
+                className="ea-tabs ea-skill-artifact-tabs"
+                role="tablist"
+                aria-label={messages.artifacts}
+                onKeyDown={handleArtifactTabKeyDown}
+              >
+                {artifacts.map((artifact) => {
+                  const selected = artifact.id === selectedArtifact.id;
+                  return (
+                    <button
+                      key={artifact.id}
+                      id={artifactTabId(artifact)}
+                      className={`ea-tab${selected ? ' is-active' : ''}`}
+                      type="button"
+                      role="tab"
+                      tabIndex={selected ? 0 : -1}
+                      aria-selected={selected}
+                      aria-controls={artifactPanelId}
+                      aria-label={`${artifact.versionLabel} · ${invocationLabel(artifact.invocationKind, messages)} · ${artifactStatusLabel(artifact.status, messages)}`}
+                      onClick={() => setSelectedArtifactId(artifact.id)}
+                    >
+                      {artifactTabLabel(artifact)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                id={artifactPanelId}
+                role="tabpanel"
+                aria-labelledby={artifactTabId(selectedArtifact)}
+                tabIndex={0}
+              >
+                <dl className="ea-detail-list">
+                  <div><dt>{messages.artifactVersion}</dt><dd>{selectedArtifact.versionLabel}</dd></div>
+                  <div><dt>{messages.artifactStatus}</dt><dd>{artifactStatusLabel(selectedArtifact.status, messages)}</dd></div>
+                  <div><dt>{messages.artifactInvocation}</dt><dd>{invocationLabel(selectedArtifact.invocationKind, messages)}</dd></div>
+                  <div><dt>{messages.artifactEntrypoint}</dt><dd>{selectedArtifact.entrypoint}</dd></div>
+                  <div>
+                    <dt>{messages.artifactCapabilities}</dt>
+                    <dd>{selectedArtifact.capabilityKeys.length > 0 ? selectedArtifact.capabilityKeys.join(', ') : messages.notProvided}</dd>
+                  </div>
+                  <div>
+                    <dt>{messages.artifactPublishedAt}</dt>
+                    <dd>
+                      {selectedArtifact.publishedAt === null
+                        ? messages.notProvided
+                        : <time dateTime={selectedArtifact.publishedAt}>{formatDate(selectedArtifact.publishedAt, locale)}</time>}
+                    </dd>
+                  </div>
+                  <div><dt>{messages.createdAt}</dt><dd>{formatDate(selectedArtifact.createdAt, locale)}</dd></div>
+                </dl>
+              </div>
+            </>
+          ) : null}
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>

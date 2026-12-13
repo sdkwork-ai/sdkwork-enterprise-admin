@@ -30,12 +30,13 @@
   ],
   "contracts": {
     "layerRole": "frontend-feature",
-    "publicExports": [".", "./knowledge-bases", "./memories"],
+    "publicExports": [".", "./knowledge-bases", "./memories", "./memory-detail"],
     "providedPorts": [
       { "name": "enterprise-admin-knowledge-service", "export": "." },
       { "name": "enterprise-admin-memory-service", "export": "." },
       { "name": "enterprise-admin-knowledge-bases-page", "export": "./knowledge-bases" },
-      { "name": "enterprise-admin-memories-page", "export": "./memories" }
+      { "name": "enterprise-admin-memories-page", "export": "./memories" },
+      { "name": "enterprise-admin-memory-detail-page", "export": "./memory-detail" }
     ],
     "requiredPorts": [
       { "name": "knowledgebase-backend-sdk", "export": "@sdkwork/knowledgebase-backend-sdk", "provider": "@sdkwork/knowledgebase-backend-sdk" },

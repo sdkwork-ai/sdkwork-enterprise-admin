@@ -105,7 +105,7 @@
   },
   "integration": {
     "authority": "The sdkwork-skills backend API and generated @sdkwork/skills-backend-sdk remain authoritative.",
-    "dependencyPolicy": "Inject the generated skills backend SDK at the composition boundary; this package owns console projection of skill packages, read-only platform categories, and artifacts plus the skills administration page. Category taxonomy is platform-owned: the console lists/retrieves categories for filtering and assignment only and exposes no category administration.",
+    "dependencyPolicy": "Inject the generated skills backend SDK at the composition boundary; this package owns console projection of skill packages, tenant categories, featured shelves, and artifacts plus the skills administration page under the client preview / skill list / featured skills / categories / distribution policies / member custom skills tabs. The categories tab manages tenant skill categories in full (create/update/delete/move/bulk-status, mirroring the plugins categories panel) because the owning module scopes skill categories to the caller's tenant. Featured-shelf membership is capped at 20 in the service; distribution-policy and member-custom-skill surfaces render the honest unavailable state because the owning module publishes no such operations.",
     "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Package lists retain server-side pagination and search; status changes use the versioned update command."
   },
   "verification": {

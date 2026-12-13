@@ -22,10 +22,14 @@ import { resolveConsoleBrandName, type ConsoleBrandIdentity } from './brand.js';
 interface EnterpriseAdminShellProps {
   readonly activePage: ConsolePageId;
   readonly onNavigate: (pageId: ConsolePageId) => void;
-  readonly backendApiConfigured: boolean;
-  readonly sessionAuthenticated: boolean;
   readonly account: EnterpriseAdminAccount;
   readonly density: WorkspaceDensity;
+  /**
+   * Identity of the current route, including sub-routes that keep the same
+   * page id (for example the agent editor). The content pane scrolls back
+   * to the top whenever this key changes; defaults to the active page id.
+   */
+  readonly routeKey?: string;
   readonly brand?: ConsoleBrandIdentity;
   /** Effective menu-visibility policy; defaults to locked-visible. */
   readonly menuVisibilityPolicy?: ConsoleMenuVisibilityPolicy;
@@ -35,10 +39,9 @@ interface EnterpriseAdminShellProps {
 export function EnterpriseAdminShell({
   activePage,
   onNavigate,
-  backendApiConfigured,
-  sessionAuthenticated,
   account,
   density,
+  routeKey,
   brand,
   menuVisibilityPolicy,
   children,
@@ -62,20 +65,28 @@ export function EnterpriseAdminShell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
-  const sessionLabel = backendApiConfigured
-    ? sessionAuthenticated ? messages.enterpriseSession : messages.backendSignedOut
-    : common.backendSessionUnavailable;
+  const userSubtext = account.status === 'loading'
+    ? messages.accountLoading
+    : account.user?.username || account.user?.email || null;
+  const organizationLabel = account.organization?.name ?? account.organization?.id ?? messages.organizationUnavailable;
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(
     () => new Set([navigation.group.id]),
   );
 
   useEffect(() => {
     setExpandedGroups((current) => new Set(current).add(navigation.group.id));
+  }, [navigation.group.id]);
+
+  // The right-hand pane is the scroll container, so every route change —
+  // including pages within the group already expanded and sub-routes such
+  // as the agent editor — starts scrolled to the top of the new page.
+  const scrollResetKey = routeKey ?? activePage;
+  useEffect(() => {
     setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
     const mainContent = document.getElementById('main-content');
     if (mainContent !== null) mainContent.scrollTop = 0;
-  }, [navigation.group.id]);
+  }, [scrollResetKey]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent): void => {
@@ -138,9 +149,9 @@ export function EnterpriseAdminShell({
           </button>
         </div>
         <div className="ea-header-context">
-          <div className="ea-workspace-switcher" aria-label={messages.currentOrganization}>
-            <span className="ea-org-logo" aria-hidden="true">{[...(account.organization?.name ?? account.organization?.id ?? messages.organizationUnavailable)][0] ?? '·'}</span>
-            <span className="ea-org-copy"><strong>{account.organization?.name ?? account.organization?.id ?? messages.organizationUnavailable}</strong><small>{messages.enterpriseManagement}</small></span>
+          <div className="ea-workspace-switcher" aria-label={messages.currentOrganization} title={organizationLabel}>
+            <span className="ea-org-logo" aria-hidden="true">{[...organizationLabel][0] ?? '·'}</span>
+            <span className="ea-org-copy"><strong>{organizationLabel}</strong><small>{messages.enterpriseManagement}</small></span>
           </div>
           <span className="ea-header-divider" aria-hidden="true" />
           <details className="ea-module-menu">
@@ -178,21 +189,6 @@ export function EnterpriseAdminShell({
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
             <span>{messages.search}</span><kbd>⌘ K</kbd>
           </button>
-          <label className="ea-language-switch">
-            <span className="ea-sr-only">{messages.language}</span>
-            <select
-              value={locale}
-              onChange={(event) => {
-                const nextLocale = CONSOLE_LOCALES.find((candidate) => candidate === event.target.value);
-                if (nextLocale !== undefined) setLocale(nextLocale);
-              }}
-              aria-label={messages.language}
-            >
-              <option value="zh-CN">{messages.languageZhCn}</option>
-              <option value="en-US">{messages.languageEnglish}</option>
-            </select>
-          </label>
-          <span className="ea-session-badge">{sessionLabel}</span>
           <button className="ea-icon-button" type="button" aria-label={theme.resolvedMode === 'light' ? messages.switchDark : messages.switchLight} onClick={theme.toggleTheme}>
             {theme.resolvedMode === 'light' ? (
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z" /></svg>
@@ -205,17 +201,39 @@ export function EnterpriseAdminShell({
               <AccountAvatar account={account} />
               <span className="ea-user-copy">
                 <strong>{account.user?.displayName || messages.accountUnavailable}</strong>
-                <small>{account.status === 'loading' ? messages.accountLoading : account.user?.username || account.user?.email || messages.enterpriseSession}</small>
+                {userSubtext !== null ? <small>{userSubtext}</small> : null}
               </span>
+              <svg className="ea-user-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
             </summary>
             <div className="ea-popover ea-user-popover" aria-live="polite">
-              <strong>{account.user?.displayName || messages.accountUnavailable}</strong>
-              {account.user ? <p>{account.user.email || account.user.username}</p> : null}
+              <div className="ea-user-menu-head">
+                <AccountAvatar account={account} />
+                <span className="ea-user-menu-head-copy">
+                  <strong>{account.user?.displayName || messages.accountUnavailable}</strong>
+                  {account.user ? <p>{account.user.email || account.user.username}</p> : null}
+                </span>
+              </div>
               {account.status === 'loading' ? <p>{messages.accountLoading}</p> : null}
               {account.status === 'error' ? <p className="ea-account-error">{messages.accountLoadFailed}</p> : null}
               {account.status === 'error' ? <button type="button" onClick={account.retry}>{messages.retry}</button> : null}
-              <button type="button" onClick={() => navigate('appearance')}>{messages.themeAppearance}</button>
-              <button type="button" onClick={() => navigate('company-info')}>{messages.companyAccountSettings}</button>
+              <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); navigate('appearance'); }}>{messages.themeAppearance}</button>
+              <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); navigate('company-info'); }}>{messages.companyAccountSettings}</button>
+              <span className="ea-menu-divider" aria-hidden="true" />
+              <label className="ea-language-switch">
+                <span>{messages.language}</span>
+                <select
+                  value={locale}
+                  onChange={(event) => {
+                    const nextLocale = CONSOLE_LOCALES.find((candidate) => candidate === event.target.value);
+                    if (nextLocale !== undefined) setLocale(nextLocale);
+                  }}
+                  aria-label={messages.language}
+                >
+                  <option value="zh-CN">{messages.languageZhCn}</option>
+                  <option value="en-US">{messages.languageEnglish}</option>
+                </select>
+              </label>
+              <span className="ea-menu-divider" aria-hidden="true" />
               <button className="ea-account-signout" type="button" disabled={account.isSigningOut} onClick={() => { void account.signOut().catch(() => undefined); }}>
                 {account.isSigningOut ? messages.signingOut : messages.signOut}
               </button>
@@ -226,7 +244,6 @@ export function EnterpriseAdminShell({
 
       <aside className="ea-sidebar" aria-label={messages.navigation}>
         <nav className="ea-nav">
-          <p className="ea-nav-label">{messages.workspace}</p>
           {groups.map((resolvedGroup) => (
             <NavigationGroup
               key={resolvedGroup.group.id}

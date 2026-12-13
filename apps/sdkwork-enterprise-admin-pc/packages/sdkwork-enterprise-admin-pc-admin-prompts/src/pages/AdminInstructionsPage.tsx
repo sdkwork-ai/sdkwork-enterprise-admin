@@ -80,6 +80,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   const [result, setResult] = useState<EnterpriseAdminPromptPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<InstructionsMessageIssue | null>(null);
+  const [operationError, setOperationError] = useState<InstructionsMessageIssue | null>(null);
   const [notice, setNotice] = useState<InstructionsNotice | null>(null);
   const [revision, setRevision] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
@@ -88,6 +89,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
+  const operationErrorMessage = issueMessage(operationError, messages);
   const noticeMessage = notice === null ? '' : notice === 'created' ? messages.createdSuccess : messages.publishSuccess;
   const definitions = result?.items ?? [];
   const currentPage = result?.page ?? page;
@@ -129,7 +131,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   const publish = async (definition: EnterpriseAdminPromptDefinition, versionId: string): Promise<void> => {
     if (publishingId !== null) return;
     setPublishingId(versionId);
-    setError(null);
+    setOperationError(null);
     setNotice(null);
     try {
       const published = await service.publishVersion(definition.id, versionId);
@@ -140,7 +142,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
       setNotice('published');
       refresh();
     } catch (reason) {
-      setError({ reason });
+      setOperationError({ reason });
     } finally {
       setPublishingId(null);
     }
@@ -150,11 +152,11 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
     <div className="ea-page-stack">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
-      {errorMessage ? (
+      {operationErrorMessage ? (
         <div className="ea-message is-error" role="alert">
           <strong>{messages.operationFailed}</strong>
-          <p>{errorMessage}</p>
-          <button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button>
+          <p>{operationErrorMessage}</p>
+          <button className="ea-text-button" type="button" onClick={() => setOperationError(null)}>{messages.close}</button>
         </div>
       ) : null}
       {noticeMessage ? (
@@ -197,7 +199,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
               {loading ? (
                 <tr><td colSpan={5}><TableState title={messages.loading} loading /></td></tr>
               ) : errorMessage ? (
-                <tr><td colSpan={5}><TableState alert title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
+                <tr><td colSpan={5}><TableState alert title={messages.loadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
               ) : definitions.length > 0 ? definitions.map((definition) => {
                 const latestVersionId = definition.latestVersionId;
                 return (

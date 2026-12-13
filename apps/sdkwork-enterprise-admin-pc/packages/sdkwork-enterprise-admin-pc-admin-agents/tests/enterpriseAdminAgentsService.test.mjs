@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import {
   createEnterpriseAdminAgentsService,
+  ENTERPRISE_LOCAL_AGENT_ENGINES,
   EnterpriseAdminAgentsServiceError,
   EnterpriseAdminAgentsValidationError,
 } from '../src/services/enterpriseAdminAgentsService.ts';
@@ -737,7 +738,9 @@ test('agents listCategories loads every page and projects category DTOs', async 
     description: '',
     parentId: null,
     sortOrder: 0,
+    iconRef: null,
     tags: [],
+    attributes: {},
     status: 'active',
     active: true,
     version: '1',
@@ -749,7 +752,9 @@ test('agents listCategories loads every page and projects category DTOs', async 
     description: '',
     parentId: 'category-0',
     sortOrder: 999,
+    iconRef: null,
     tags: [],
+    attributes: {},
     status: 'disabled',
     active: false,
     version: '1',
@@ -758,6 +763,64 @@ test('agents listCategories loads every page and projects category DTOs', async 
     ['categories.list', { page: 1, pageSize: 200 }, { signal: controller.signal }],
     ['categories.list', { page: 2, pageSize: 200 }, { signal: controller.signal }],
   ]);
+});
+
+test('agents category CRUD, move, and bulk flips dispatch through agentCategories', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  const created = await service.createCategory('education-k12', {
+    name: 'K12 education',
+    description: 'Compulsory education agents',
+    parentId: null,
+    sortOrder: 10,
+    tags: ['school'],
+    attributes: { level: 'basic' },
+    status: 'active',
+  });
+  assert.equal(created.code, 'education-k12');
+  assert.deepEqual(calls[0].slice(0, 3), ['categories.update', 'education-k12', {
+    name: 'K12 education',
+    description: 'Compulsory education agents',
+    parentId: null,
+    sortOrder: 10,
+    tags: ['school'],
+    attributes: { level: 'basic' },
+    status: 'active',
+  }]);
+
+  const updated = await service.updateCategory('education-k12', {
+    name: 'K12 education',
+    sortOrder: 20,
+    status: 'disabled',
+    expectedVersion: '2',
+  });
+  assert.equal(updated.code, 'education-k12');
+  assert.deepEqual(calls[1].slice(0, 3), ['categories.update', 'education-k12', {
+    name: 'K12 education',
+    sortOrder: 20,
+    status: 'disabled',
+    expectedVersion: '2',
+  }]);
+
+  await service.moveCategory('education-k12', 'down');
+  assert.deepEqual(calls[2].slice(0, 3), ['categories.move', 'education-k12', { direction: 'down' }]);
+
+  const flipped = await service.setCategoriesStatus('disabled');
+  assert.deepEqual(flipped, { updatedCount: 2, sourceStatus: 'active', targetStatus: 'disabled' });
+  assert.deepEqual(calls[3].slice(0, 2), ['categories.bulkStatus.update', { targetStatus: 'disabled' }]);
+
+  await service.deleteCategory('education-k12');
+  assert.deepEqual(calls[4].slice(0, 2), ['categories.delete', 'education-k12']);
+
+  await assert.rejects(
+    () => service.createCategory('Bad Code', { name: 'Bad' }),
+    /category code/,
+  );
+  await assert.rejects(
+    () => service.moveCategory('education-k12', 'sideways'),
+    /direction/,
+  );
 });
 
 test('agents uploadLocalPackage returns canonical Drive identity, SHA256, and ZIP metadata', async () => {
@@ -1181,15 +1244,16 @@ test('agents bulkSetStatus rejects malformed outcome counts', async () => {
   );
 });
 
-test('agent categories are read-only: no enterprise category administration surface', async () => {
+test('agent categories expose the full enterprise administration surface', async () => {
   const { apis } = createAgentsApis();
   const service = createEnterpriseAdminAgentsService(apis);
 
   assert.equal(typeof service.listCategories, 'function');
-  assert.equal(typeof service.upsertCategory, 'undefined');
-  assert.equal(typeof service.deleteCategory, 'undefined');
-  assert.equal(typeof service.moveCategory, 'undefined');
-  assert.equal(typeof service.setCategoriesStatus, 'undefined');
+  assert.equal(typeof service.createCategory, 'function');
+  assert.equal(typeof service.updateCategory, 'function');
+  assert.equal(typeof service.deleteCategory, 'function');
+  assert.equal(typeof service.moveCategory, 'function');
+  assert.equal(typeof service.setCategoriesStatus, 'function');
 });
 
 test('agents create uses the chosen local engine runtime and archive descriptor', async () => {
@@ -1203,6 +1267,24 @@ test('agents create uses the chosen local engine runtime and archive descriptor'
   assert.equal(body.manifest.runtime.implementation_kind, 'protocol-adapter');
   assert.equal(body.manifest.distribution.archiveRef, 'archive.sdkwork.codex-cli');
   assert.equal(body.manifest.distribution.entrypoint, 'codex/manifest.json');
+  assert.equal(body.implementationKind, 'protocol-adapter');
+});
+
+test('agents create uses the DeepSeek Harness engine runtime and archive descriptor', async () => {
+  const engine = ENTERPRISE_LOCAL_AGENT_ENGINES.find((candidate) => candidate.id === 'deepseek-harness');
+  assert.ok(engine, 'the local engine catalog must offer DeepSeek Harness');
+  assert.equal(engine.label, 'DeepSeek Harness');
+
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+
+  await service.create({ name: 'DeepSeek 助手', kind: 'local-execution', categoryCode: 'local-execution', runtimeEngine: 'deepseek-harness' });
+
+  const body = calls[0][1];
+  assert.equal(body.manifest.runtime.engine, 'deepseek-harness');
+  assert.equal(body.manifest.runtime.implementation_kind, 'protocol-adapter');
+  assert.equal(body.manifest.distribution.archiveRef, 'archive.sdkwork.deepseek-harness');
+  assert.equal(body.manifest.distribution.entrypoint, 'deepseek-harness/manifest.json');
   assert.equal(body.implementationKind, 'protocol-adapter');
 });
 

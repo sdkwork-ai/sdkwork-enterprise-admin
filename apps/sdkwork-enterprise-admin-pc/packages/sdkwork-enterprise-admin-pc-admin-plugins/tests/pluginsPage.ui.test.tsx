@@ -17,12 +17,26 @@ const category: EnterprisePluginCategory = {
   categoryCode: 'productivity',
   name: 'Productivity',
   description: 'Productivity plugins.',
+  nameLocales: {},
+  descriptionLocales: {},
   parentId: '0',
   sortOrder: 5,
   iconRef: null,
   tags: ['work'],
   lifecycleStatus: 'active',
   version: '2',
+  createdAt: '2026-11-01T09:00:00.000Z',
+  updatedAt: '2026-11-20T10:00:00.000Z',
+};
+
+const childCategory: EnterprisePluginCategory = {
+  ...category,
+  id: '4',
+  uuid: 'cat-uuid-4',
+  categoryCode: 'developer-tools',
+  name: 'Developer tools',
+  description: 'Developer tooling.',
+  sortOrder: 9,
 };
 
 const plugin: EnterprisePlugin = {
@@ -54,7 +68,12 @@ function toPage(items: readonly EnterprisePlugin[]): EnterpriseAdminPluginsPage 
 
 function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   const listPlugins = vi.fn(async (): Promise<EnterpriseAdminPluginsPage> => toPage(initialItems));
-  const listCategories = vi.fn(async (): Promise<readonly EnterprisePluginCategory[]> => [category]);
+  const listCategories = vi.fn(async (): Promise<readonly EnterprisePluginCategory[]> => [category, childCategory]);
+  const createCategory = vi.fn(async (_command: Parameters<EnterpriseAdminPluginsService['createCategory']>[0]): Promise<EnterprisePluginCategory> => ({ ...category, id: '5', categoryCode: 'automation', name: 'Automation' }));
+  const updateCategory = vi.fn(async (_categoryCode: string, _command: Parameters<EnterpriseAdminPluginsService['updateCategory']>[1]): Promise<EnterprisePluginCategory> => category);
+  const deleteCategory = vi.fn(async (_categoryCode: string): Promise<void> => undefined);
+  const moveCategory = vi.fn(async (_categoryCode: string, _direction: Parameters<EnterpriseAdminPluginsService['moveCategory']>[1]): Promise<void> => undefined);
+  const setCategoriesStatus = vi.fn(async (): Promise<{ updatedCount: number; sourceStatus: string; targetStatus: string }> => ({ updatedCount: 2, sourceStatus: 'active', targetStatus: 'disabled' }));
   const createPlugin = vi.fn(async (_command: Parameters<EnterpriseAdminPluginsService['createPlugin']>[0]): Promise<EnterprisePlugin> => ({ ...plugin, id: 'plugin-2' }));
   const updatePlugin = vi.fn(async (_pluginKey: string, _command: Parameters<EnterpriseAdminPluginsService['updatePlugin']>[1]): Promise<EnterprisePlugin> => plugin);
   const deletePlugin = vi.fn(async (_pluginKey: string): Promise<void> => undefined);
@@ -98,6 +117,11 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     updatePlugin,
     deletePlugin,
     listCategories,
+    createCategory,
+    updateCategory,
+    deleteCategory,
+    moveCategory,
+    setCategoriesStatus,
     setPluginsStatus,
     listFeaturedShelves,
     upsertFeaturedShelf,
@@ -112,6 +136,11 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     createPlugin,
     updatePlugin,
     deletePlugin,
+    createCategory,
+    updateCategory,
+    deleteCategory,
+    moveCategory,
+    setCategoriesStatus,
     setPluginsStatus,
     upsertFeaturedShelf,
     updateVisibilityPolicy,
@@ -127,9 +156,26 @@ describe('plugins page', () => {
 
     expect(await screen.findByText('Workflow assistant')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Plugins' })).toBeTruthy();
-    expect(screen.getByText('workflow-assistant · Version 1.0.0')).toBeTruthy();
+    const subtitle = screen.getByText('workflow-assistant · Version 1.0.0');
+    expect(subtitle).toBeTruthy();
+    // Name cell mirrors the experts page identity cell: an enlarged
+    // per-plugin avatar beside the name button and key/version line.
+    expect(subtitle.closest('.ea-plugins-name')).toBeTruthy();
+    expect(subtitle.getAttribute('title')).toBe('workflow-assistant');
+    expect(document.querySelector('[data-plugin-key="workflow-assistant"]')).toBeTruthy();
     expect(screen.getAllByText('Enabled').length).toBeGreaterThan(0);
     expect(listCategories).toHaveBeenCalled();
+  });
+
+  it('renders catalog plugins with an empty version label without a failure banner', async () => {
+    // Registry catalog rows may carry versionLabel: ''; the row must render
+    // (with the not-provided placeholder) instead of the operation-failed state.
+    const { service } = createService([{ ...plugin, versionLabel: '' }]);
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+
+    expect(await screen.findByText('Workflow assistant')).toBeTruthy();
+    expect(screen.getByText('workflow-assistant · Not provided')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('debounces keyword search into the server query', async () => {
@@ -210,25 +256,26 @@ describe('plugins page', () => {
     listPlugins.mockRejectedValueOnce(new Error('unavailable'));
     render(<AdminPluginsPage service={service} locale="en-US" />);
 
-    expect(await screen.findByRole('alert')).toHaveProperty(
-      'textContent',
-      expect.stringContaining('Operation failed'),
-    );
+    // The banner and the table load-failed state both announce as alerts, so
+    // assert over the alert set instead of a single ambiguous role query.
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((alert) => alert.textContent.includes('Operation failed'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(await screen.findByText('Workflow assistant')).toBeTruthy();
   });
 
-  it('creates a featured shelf with a plugin member through the service', async () => {
+  it('manages featured shelves from the featured tab with a plugin member through the service', async () => {
     const { service, upsertFeaturedShelf } = createService();
     render(<AdminPluginsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Featured shelves' }));
-    const manager = await screen.findByRole('dialog', { name: /Featured shelves/u });
-    expect(await within(manager).findByText('Featured main')).toBeTruthy();
+    // The featured tab mirrors the experts featured surface: shelf cards
+    // preview on top of the shelf table, then create/edit/delete dialogs.
+    fireEvent.click(screen.getByRole('tab', { name: 'Featured plugins' }));
+    expect((await screen.findAllByText('Featured main')).length).toBeGreaterThan(0);
 
-    fireEvent.click(within(manager).getByRole('button', { name: /New shelf/u }));
+    fireEvent.click(screen.getByRole('button', { name: /New shelf/u }));
     const form = await screen.findByRole('dialog', { name: /New shelf/u });
     fireEvent.change(within(form).getByLabelText(/Shelf code/u), { target: { value: 'featured-main' } });
     fireEvent.change(within(form).getByLabelText(/Shelf title/u), { target: { value: 'Featured main' } });
@@ -240,17 +287,24 @@ describe('plugins page', () => {
     expect(await screen.findByText('Featured shelf created.')).toBeTruthy();
   });
 
-  it('saves the visibility policy and confirms the tenant-wide bulk enable', async () => {
-    const { service, updateVisibilityPolicy, setPluginsStatus } = createService();
+  it('saves the distribution visibility policy from the policies tab', async () => {
+    const { service, updateVisibilityPolicy } = createService();
     render(<AdminPluginsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Visibility policy' }));
-    const dialog = await screen.findByRole('dialog', { name: /Plugin visibility policy/u });
-    fireEvent.click(await within(dialog).findByLabelText(/Enable role restriction/u));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Distribution policies' }));
+    const panel = await screen.findByRole('tabpanel', { name: 'Distribution policies' });
+    fireEvent.click(await within(panel).findByLabelText(/Enable role restriction/u));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateVisibilityPolicy).toHaveBeenCalledWith(true));
     expect(await screen.findByText('Visibility policy saved.')).toBeTruthy();
+    expect(within(panel).getByText('admin-1')).toBeTruthy();
+  });
+
+  it('confirms the tenant-wide bulk enable from the plugin list tab', async () => {
+    const { service, setPluginsStatus } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
 
     const bulkEnable = screen.getByRole('button', { name: 'Enable all disabled plugins' });
     await waitFor(() => expect(bulkEnable.hasAttribute('disabled')).toBe(false));
@@ -261,18 +315,98 @@ describe('plugins page', () => {
     expect(await screen.findByText('Updated 4 records (disabled → active)')).toBeTruthy();
   });
 
-  it('offers platform categories read-only: filter options without a category manager', async () => {
+  it('filters the plugin list by category and jumps from a category row to its plugins', async () => {
     const { service, listPlugins } = createService();
     render(<AdminPluginsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
-
-    // Categories are platform-owned taxonomy: the enterprise page lists them
-    // for filtering/selection but exposes no category administration.
-    expect(screen.queryByRole('button', { name: 'Manage categories' })).toBeNull();
     expect(screen.getByRole('option', { name: 'Productivity' })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText(/Plugin category/u), { target: { value: 'productivity' } });
     await waitFor(() => expect(listPlugins).toHaveBeenLastCalledWith(expect.objectContaining({ categoryCode: 'productivity' })));
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Category management/u }));
+    expect(await screen.findByText('Developer tools')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'View plugins' })[0] as HTMLElement);
+    await waitFor(() => expect(listPlugins).toHaveBeenLastCalledWith(expect.objectContaining({ categoryCode: 'productivity' })));
+    expect(screen.getByRole('tab', { name: /Plugin list/u }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('creates a category from the category management tab through the service', async () => {
+    const { service, createCategory } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Category management/u }));
+    fireEvent.click(await screen.findByRole('button', { name: /New category/u }));
+    const dialog = await screen.findByRole('dialog', { name: /New category/u });
+    fireEvent.change(within(dialog).getByLabelText(/Category code/u), { target: { value: 'automation' } });
+    fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'Automation' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1));
+    expect(createCategory.mock.calls[0]?.[0]).toMatchObject({ categoryCode: 'automation', name: 'Automation' });
+    expect(await screen.findByText('Category created.')).toBeTruthy();
+  });
+
+  it('reorders, deletes, and bulk-disables categories from the category tab', async () => {
+    const { service, moveCategory, deleteCategory, setCategoriesStatus, updateCategory } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Category management/u }));
+    expect(await screen.findByText('Developer tools')).toBeTruthy();
+
+    // Per-row disable flips only this category through the update command.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Disable category' })[0] as HTMLElement);
+    await waitFor(() => expect(updateCategory).toHaveBeenCalledWith('productivity', { lifecycleStatus: 'disabled' }));
+    expect(await screen.findByText('Category updated.')).toBeTruthy();
+
+    // The second sibling can move up; the first row cannot.
+    const moveUps = screen.getAllByRole('button', { name: 'Move up' });
+    expect((moveUps[0] as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(moveUps[1] as HTMLElement);
+    await waitFor(() => expect(moveCategory).toHaveBeenCalledWith('developer-tools', 'up'));
+    expect(await screen.findByText('Category reordered.')).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0] as HTMLElement);
+    const confirmDelete = await screen.findByRole('alertdialog');
+    expect(within(confirmDelete).getByRole('heading', { name: 'Delete category' })).toBeTruthy();
+    fireEvent.click(within(confirmDelete).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deleteCategory).toHaveBeenCalledWith('productivity'));
+    expect(await screen.findByText('Category deleted.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disable all active categories' }));
+    const confirmBulk = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirmBulk).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setCategoriesStatus).toHaveBeenCalledWith('disabled'));
+    expect(await screen.findByText('Updated 2 records (active → disabled)')).toBeTruthy();
+  });
+
+  it('previews the member-facing catalog from the client preview tab', async () => {
+    const { service, listPlugins } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
+    expect(await screen.findByText('Featured now')).toBeTruthy();
+    expect((await screen.findAllByText('Featured main')).length).toBeGreaterThan(0);
+    await waitFor(() => expect(listPlugins).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 12 })));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Productivity' }));
+    await waitFor(() => expect(listPlugins).toHaveBeenLastCalledWith(expect.objectContaining({ categoryCode: 'productivity' })));
+    expect((await screen.findAllByText('Workflow assistant')).length).toBeGreaterThan(0);
+  });
+
+  it('ranks loaded plugin usage from the usage statistics tab', async () => {
+    const { service } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Usage statistics' }));
+    expect(await screen.findByText('Loaded 1 of 1 catalog plugins.')).toBeTruthy();
+    expect(screen.getByText('Total usage (loaded)')).toBeTruthy();
+    expect((await screen.findAllByText('Workflow assistant')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('12').length).toBeGreaterThan(0);
   });
 
   it('renders the empty state when the service has no plugins', async () => {

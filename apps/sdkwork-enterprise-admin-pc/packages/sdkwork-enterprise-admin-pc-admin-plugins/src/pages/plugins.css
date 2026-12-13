@@ -1,0 +1,133 @@
+/*
+ * Plugins page layout (page-scoped; shell .ea-* primitives stay untouched).
+ * Mirrors the experts page IA surfaces: identity avatar cells, client
+ * preview cards/chips, featured shelf cards, and category row actions.
+ */
+.ea-plugins-page .ea-panel-muted {
+  display: block;
+  background: transparent;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+/* Padded loading / empty / failed block for the padding-less table panels. */
+.ea-plugins-state {
+  padding: 22px 18px;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+.ea-plugins-state p { margin: 0; }
+.ea-plugins-state.is-error { display: flex; align-items: center; gap: 10px; color: var(--ea-error); font-size: 12px; font-weight: 600; }
+.ea-plugins-state.is-error::before { display: grid; width: 22px; height: 22px; flex: 0 0 22px; place-items: center; border-radius: 50%; background: var(--ea-error-soft); content: "!"; font-size: 12px; font-weight: 800; line-height: 1; }
+
+/* Panel heading used inside .ea-table-toolbar (title + hint on the left). */
+.ea-plugins-panel-title { min-width: 0; }
+.ea-plugins-panel-title h3 { margin: 0 0 4px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
+.ea-plugins-panel-title p { margin: 0; color: var(--ea-muted); font-size: 10px; line-height: 1.6; }
+
+/* Plugin cell: one independent enlarged avatar per plugin beside its name
+   button and key/version line. The avatar shows the plugin's own served
+   icon when the catalog publishes one, else its name initial in a tint
+   hashed from the plugin key (--ea-plugin-avatar-hue, set inline). */
+.ea-plugins-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ea-plugins-avatar {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, hsl(var(--ea-plugin-avatar-hue, 220) 70% 55%) 38%, var(--ea-line));
+  border-radius: 50%;
+  background: color-mix(in srgb, hsl(var(--ea-plugin-avatar-hue, 220) 75% 60%) 16%, var(--ea-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, hsl(var(--ea-plugin-avatar-hue, 220) 75% 60%) 8%, transparent);
+}
+.ea-plugins-avatar.is-large { width: 88px; height: 88px; flex-basis: 88px; }
+.ea-plugins-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.ea-plugins-avatar-glyph { line-height: 1; white-space: nowrap; }
+.ea-plugins-avatar-glyph.is-initials {
+  color: color-mix(in srgb, hsl(var(--ea-plugin-avatar-hue, 220) 70% 45%) 72%, var(--ea-text));
+  font-size: 20px;
+  font-weight: 750;
+}
+.ea-plugins-avatar.is-large .ea-plugins-avatar-glyph.is-initials { font-size: 32px; }
+.ea-plugins-detail-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
+
+/* Plugin name: name button over its key/version line, ellipsis-safe. */
+.ea-plugins-name { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ea-plugins-name .ea-text-button { text-align: left; }
+.ea-plugins-name .ea-text-button strong { font-size: 11px; font-weight: 650; }
+.ea-plugins-name small {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--ea-muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Category rows carry several actions, so the action column is wider. */
+.ea-plugins-categories-table .ea-action-cell { width: 304px; }
+.ea-plugins-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.ea-plugins-row-actions button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ea-accent-strong);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ea-plugins-row-actions button:hover { text-decoration: underline; }
+.ea-plugins-row-actions button.is-danger { color: var(--ea-error); }
+.ea-plugins-row-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Long drawers (shelf forms) get more room than the 480px detail drawer. */
+.ea-plugins-drawer-wide { width: min(640px, 100%); }
+
+/* One shelf member per bordered group. */
+.ea-plugins-member-row {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 16px;
+  border: 1px solid var(--ea-line);
+  border-radius: 10px;
+  background: var(--ea-surface-soft);
+}
+.ea-plugins-member-row .ea-form-field { margin-bottom: 0; }
+.ea-plugins-member-remove { justify-self: start; }
+
+/* Documented IA: intro line, preview/featured/stats surfaces. */
+.ea-plugins-manage-intro { margin: 0 0 14px; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
+.ea-plugins-panel-body { padding: 18px; }
+.ea-plugins-panel-body .ea-table-toolbar { padding: 0 0 14px; }
+.ea-plugins-section-title { margin: 4px 0 10px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
+.ea-plugins-shelf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.ea-plugins-shelf-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--ea-line); border-radius: 10px; background: var(--ea-surface-soft); }
+.ea-plugins-shelf-card strong { font-size: 12px; font-weight: 650; }
+.ea-plugins-shelf-card p { margin: 0; color: var(--ea-muted); font-size: 10px; line-height: 1.55; }
+.ea-plugins-shelf-card small { color: var(--ea-accent-strong); font-size: 10px; font-weight: 600; }
+.ea-plugins-preview-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.ea-plugins-preview-chip {
+  padding: 5px 12px;
+  border: 1px solid var(--ea-line);
+  border-radius: 999px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ea-plugins-preview-chip:hover { border-color: var(--ea-accent); color: var(--ea-accent); }
+.ea-plugins-preview-chip.is-active { border-color: var(--ea-accent); background: var(--ea-accent-soft); color: var(--ea-accent-strong); }
+.ea-plugins-preview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.ea-plugins-preview-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--ea-line); border-radius: 10px; background: var(--ea-surface-soft); }
+.ea-plugins-preview-card p { margin: 0; color: var(--ea-text-secondary); font-size: 11px; line-height: 1.55; }
+.ea-plugins-preview-card small { color: var(--ea-muted); font-size: 10px; }
+
+@media (max-width: 720px) {
+  .ea-plugins-categories-table .ea-action-cell { width: 220px; }
+}

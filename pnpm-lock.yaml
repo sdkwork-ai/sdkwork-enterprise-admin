@@ -1673,6 +1673,9 @@ importers:
 
   apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-models:
     dependencies:
+      '@sdkwork/cloudrouter-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-cloudrouter/sdks/cloudrouter-backend-sdk/cloudrouter-backend-sdk-typescript
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core

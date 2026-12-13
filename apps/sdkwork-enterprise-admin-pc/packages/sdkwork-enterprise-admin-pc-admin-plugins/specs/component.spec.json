@@ -105,7 +105,7 @@
   },
   "integration": {
     "authority": "The sdkwork-plugins backend API and generated @sdkwork/plugins-backend-sdk remain authoritative.",
-    "dependencyPolicy": "Inject the generated plugins backend SDK at the composition boundary; this package owns console projection of plugins and read-only platform categories plus the plugins administration page. Category taxonomy is platform-owned: the console lists categories for filtering and assignment only and exposes no category administration.",
+    "dependencyPolicy": "Inject the generated plugins backend SDK at the composition boundary; this package owns console projection of plugins and tenant plugin categories plus the plugins administration page. Plugin categories are scoped to the caller's tenant by the owning module, so the console category-management tab administers them (create/update/delete/move/bulk) per the 2026-12-13 owner decision recorded in the page/SDK matrix; the page otherwise mirrors the experts IA (client preview, featured shelves, live visibility policy, bounded usage ranking).",
     "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Plugin lists retain server-side pagination and search."
   },
   "verification": {

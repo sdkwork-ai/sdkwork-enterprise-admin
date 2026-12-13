@@ -95,13 +95,6 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
   return (
     <div className="ea-page-stack">
       <h2 className="ea-sr-only">{title}</h2>
-      {error !== null ? (
-        <div className="ea-message is-error" role="alert">
-          <strong>{messages.loadFailed}</strong>
-          <p>{errorMessage}</p>
-          <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
-        </div>
-      ) : null}
       <UsageMetricGrid metrics={metrics} ariaLabel={messages.summaryAriaLabel} />
       <section className="ea-panel ea-table-panel" aria-label={title}>
         <UsageFilterBar

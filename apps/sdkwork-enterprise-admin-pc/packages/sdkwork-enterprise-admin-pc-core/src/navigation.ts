@@ -148,7 +148,6 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
     icon: 'ai-resources',
     children: [
       item('models', 'Model management', 'Connect, test and distribute enterprise models', 'model', 'provider', 'API'),
-      item('playbooks', 'Automations', 'Scheduled agent tasks and run history', 'automation', 'schedule', 'task', 'workflow'),
       item('skills', 'Skill management', 'Upload and distribute enterprise skills', 'skill'),
       item('plugins', 'Plugin management', 'Create and distribute enterprise plugins', 'plugin'),
       item('suites', 'Suite management', 'Combine and distribute capability suites', 'suite', 'plugin'),
@@ -157,7 +156,8 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
       item('connectors', 'Connector management', 'Securely connect external services and MCP', 'connector', 'MCP', 'OAuth'),
       item('knowledge-bases', 'Knowledge bases', 'Govern enterprise knowledge spaces, sources and members', 'knowledge', 'space', 'source', 'OKF'),
       item('memories', 'Memories', 'Review enterprise memory spaces and records', 'memory', 'record', 'space'),
-      item('buddy-apps', 'Buddy apps', 'Manage partner application visibility', 'application', 'Buddy'),
+      item('buddy-apps', 'Application management', 'Manage published storefront applications and visibility', 'application', 'published', 'storefront', 'listing'),
+      item('playbooks', 'Automations', 'Scheduled agent tasks and run history', 'automation', 'schedule', 'task', 'workflow'),
     ],
   },
   {
@@ -316,6 +316,10 @@ export function isConsolePageId(value: string): value is ConsolePageId {
 export interface ConsoleRoute {
   readonly pageId: ConsolePageId;
   readonly agentId?: string;
+  /** Memory-space segment of a memory detail route (`/memories/{spaceId}/{memoryId}`). */
+  readonly memorySpaceId?: string;
+  /** Memory-record segment of a memory detail route (`/memories/{spaceId}/{memoryId}`). */
+  readonly memoryId?: string;
 }
 
 export function parseConsolePath(path: string): ConsolePageId {
@@ -328,14 +332,31 @@ export function parseConsoleRoute(path: string): ConsoleRoute {
   const rawPath = routePath.split(/[?#]/u)[0] ?? '';
   const segments = rawPath.split('/').filter((segment) => segment.length > 0);
   const pageId = segments[0] ?? '';
-  const normalizedAgentId = segments[1]?.trim() ?? '';
   if (!isConsolePageId(pageId)) return { pageId: defaultConsolePage };
-  if (pageId !== 'agents' || normalizedAgentId.length === 0) return { pageId };
-  try {
-    return { pageId, agentId: decodeURIComponent(normalizedAgentId) };
-  } catch {
-    return { pageId: defaultConsolePage };
+  if (pageId === 'agents') {
+    const normalizedAgentId = segments[1]?.trim() ?? '';
+    if (normalizedAgentId.length === 0) return { pageId };
+    try {
+      return { pageId, agentId: decodeURIComponent(normalizedAgentId) };
+    } catch {
+      return { pageId: defaultConsolePage };
+    }
   }
+  if (pageId === 'memories') {
+    const memorySpaceId = segments[1]?.trim() ?? '';
+    const memoryId = segments[2]?.trim() ?? '';
+    if (memorySpaceId.length === 0 || memoryId.length === 0) return { pageId };
+    try {
+      return {
+        pageId,
+        memorySpaceId: decodeURIComponent(memorySpaceId),
+        memoryId: decodeURIComponent(memoryId),
+      };
+    } catch {
+      return { pageId: defaultConsolePage };
+    }
+  }
+  return { pageId };
 }
 
 export function createConsolePath(pageId: ConsolePageId): string {
@@ -344,4 +365,8 @@ export function createConsolePath(pageId: ConsolePageId): string {
 
 export function createAgentEditorPath(agentId: string): string {
   return `/agents/${encodeURIComponent(agentId)}`;
+}
+
+export function createMemoryDetailPath(spaceId: string, memoryId: string): string {
+  return `/memories/${encodeURIComponent(spaceId)}/${encodeURIComponent(memoryId)}`;
 }

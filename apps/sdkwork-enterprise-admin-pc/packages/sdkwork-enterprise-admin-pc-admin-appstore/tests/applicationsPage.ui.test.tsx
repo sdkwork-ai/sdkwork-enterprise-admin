@@ -1,0 +1,287 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AdminApplicationsPage } from '../src/pages/AdminApplicationsPage.tsx';
+import { applicationsMessagesFor } from '../src/i18n.ts';
+import type {
+  ApplicationPage,
+  EnterpriseAdminApplicationsService,
+  PublishedApplication,
+} from '../src/services/enterpriseAdminApplicationsService.ts';
+import {
+  EnterpriseAdminApplicationsServiceError,
+} from '../src/services/enterpriseAdminApplicationsService.ts';
+
+const en = applicationsMessagesFor('en-US');
+const zh = applicationsMessagesFor('zh-CN');
+
+const pageInfo = { mode: 'cursor' as const, pageSize: 20, totalItems: 1, hasMore: false, nextCursor: null };
+
+const application: PublishedApplication = {
+  id: 'listing-1',
+  appId: 'app-1',
+  appKey: 'notes-app',
+  listingNo: 'LST-2026-001',
+  listingSlug: 'notes-app',
+  displayName: 'Notes App',
+  iconMediaResourceId: 'media-icon-1',
+  listingType: 'app',
+  pricingModel: 'free',
+  listingStatus: 'active',
+  storefrontVisibility: 'visible',
+  reviewStatus: 'approved',
+  publisherId: 'publisher-1',
+  primaryCategoryId: 'category-1',
+  categories: [{ categoryId: 'category-1', categoryCode: 'productivity', displayName: 'Productivity', isPrimary: true }],
+  defaultLocale: 'en-US',
+  ageRatingCode: '12+',
+  officialWebsiteUrl: 'https://example.com/notes',
+  supportUrl: null,
+  privacyPolicyUrl: null,
+  currentReleaseId: 'release-1',
+  platforms: ['web'],
+  accessUrl: null,
+  remixable: false,
+  featuredScore: 42,
+  downloadCount: '123',
+  averageRating: '4.8',
+  ratingCount: 31,
+  submittedAt: '2026-11-01T08:00:00Z',
+  publishedAt: '2026-11-05T08:00:00Z',
+  delistedAt: null,
+  createdAt: '2026-10-28T08:00:00Z',
+  updatedAt: '2026-11-20T08:00:00Z',
+};
+
+const pageOf = (items: readonly PublishedApplication[]): ApplicationPage => ({ items, pageInfo });
+
+function createService(overrides: Partial<EnterpriseAdminApplicationsService> = {}): EnterpriseAdminApplicationsService {
+  return {
+    listApplications: vi.fn(async () => pageOf([application])),
+    retrieveApplication: vi.fn(async () => application),
+    updateApplicationVisibility: vi.fn(async () => undefined),
+    updateApplicationStatus: vi.fn(async () => undefined),
+    listCategories: vi.fn(async () => ({
+      items: [{
+        id: 'category-1',
+        categoryCode: 'productivity',
+        parentCategoryId: null,
+        categoryLevel: 1,
+        status: 'active' as const,
+        sortOrder: 10,
+        iconMediaResourceId: null,
+        localizations: [
+          { locale: 'zh-CN', displayName: '效率工具', description: null },
+          { locale: 'en-US', displayName: 'Productivity', description: null },
+        ],
+        createdAt: '2026-10-01T08:00:00Z',
+        updatedAt: '2026-11-01T08:00:00Z',
+      }],
+      pageInfo,
+    })),
+    createCategory: vi.fn(async () => undefined),
+    updateCategory: vi.fn(async () => undefined),
+    listFeaturedSlots: vi.fn(async () => []),
+    upsertFeaturedSlot: vi.fn(async () => undefined),
+    listCollections: vi.fn(async () => ({ items: [], pageInfo })),
+    createCollection: vi.fn(async () => undefined),
+    updateCollection: vi.fn(async () => undefined),
+    updateCollectionItems: vi.fn(async () => undefined),
+    listListingReleases: vi.fn(async () => ({
+      items: [{
+        id: 'release-1',
+        releaseNo: 'REL-2026-001',
+        listingId: 'listing-1',
+        channelId: 'channel-stable',
+        versionName: '2.4.0',
+        versionCode: '240',
+        buildNumber: '2401',
+        releaseStatus: 'published' as const,
+        minimumOsVersion: '10.0',
+        submittedAt: null,
+        approvedAt: null,
+        publishedAt: '2026-11-20T08:00:00Z',
+        retiredAt: null,
+        createdAt: '2026-11-17T08:00:00Z',
+        updatedAt: '2026-11-20T08:00:00Z',
+      }],
+      pageInfo,
+    })),
+    listReleaseArtifacts: vi.fn(async () => ({
+      items: [{
+        id: 'artifact-1',
+        artifactNo: 'ART-0001',
+        releaseId: 'release-1',
+        platform: 'windows',
+        architecture: 'x86_64',
+        packageFormat: 'msi',
+        artifactStatus: 'verified',
+        fileSizeBytes: '1048576',
+        contentType: 'application/octet-stream',
+        checksumSha256: 'abc123',
+        minOsVersion: null,
+        createdAt: '2026-11-17T08:00:00Z',
+        updatedAt: '2026-11-17T08:00:00Z',
+      }],
+      pageInfo,
+    })),
+    createDownloadGrant: vi.fn(async () => ({
+      id: 'grant-1',
+      grantNo: 'DLG-0001',
+      listingId: 'listing-1',
+      releaseId: 'release-1',
+      artifactId: 'artifact-1',
+      grantStatus: 'active',
+      grantReason: 'admin',
+      expiresAt: '2026-11-29T08:05:00Z',
+      consumedAt: null,
+      downloadCount: 0,
+      maxDownloadCount: 1,
+      delivery: {
+        downloadUrl: 'https://downloads.example.com/signed/artifact-1',
+        downloadUrlExpiresAt: '2026-11-29T08:05:00Z',
+        platform: 'windows',
+        architecture: 'x86_64',
+        packageFormat: 'msi',
+        fileSizeBytes: '1048576',
+        checksumSha256: 'abc123',
+      },
+    })),
+    retrieveListingMetrics: vi.fn(async () => [{
+      listingId: 'listing-1',
+      snapshotDate: '2026-11-20',
+      impressionCount: 100,
+      detailViewCount: 40,
+      installCount: 12,
+      uninstallCount: 1,
+      updateCount: 3,
+      conversionRate: '0.12',
+    }]),
+    retrieveOperatorDashboard: vi.fn(async () => ({ listingCount: 88, publisherCount: 12, pendingReviewCount: 4 })),
+    ...overrides,
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('AdminApplicationsPage', () => {
+  it('renders the published inventory from the injected service', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Notes App')).toBeTruthy();
+    expect(screen.getByText(en.manageIntro)).toBeTruthy();
+    expect(screen.getByRole('button', { name: en.open })).toBeTruthy();
+    expect(service.listApplications).toHaveBeenCalledWith(expect.objectContaining({ pageSize: 20 }));
+  });
+
+  it('renders the honest empty state when no applications are published', async () => {
+    const service = createService({ listApplications: vi.fn(async () => pageOf([])) });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    expect(await screen.findByText(en.empty)).toBeTruthy();
+    expect(screen.getByText(en.emptyHint)).toBeTruthy();
+  });
+
+  it('renders a typed load failure with retry instead of fabricated rows', async () => {
+    const failure = new EnterpriseAdminApplicationsServiceError('NETWORK_FAILED', 'unreachable', new Error('down'));
+    const service = createService({ listApplications: vi.fn(async () => { throw failure; }) });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    expect(await screen.findByText(en.loadFailed)).toBeTruthy();
+    expect(screen.getAllByText(en.networkFailed).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: en.retry })).toBeTruthy();
+    expect(screen.queryByText('Notes App')).toBeNull();
+  });
+
+  it('forwards the listing-status filter to the service', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    await screen.findByText('Notes App');
+    const select = screen.getByLabelText(en.statusFilter);
+    fireEvent.change(select, { target: { value: 'suspended' } });
+    await waitFor(() => {
+      expect(service.listApplications).toHaveBeenCalledWith(expect.objectContaining({ status: 'suspended' }));
+    });
+  });
+
+  it('opens the detail drawer with releases, artifacts, and a server-issued download grant', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.open }));
+    expect(await screen.findByText('media-icon-1')).toBeTruthy();
+    expect(await screen.findByText(/2\.4\.0/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: en.download }));
+    const link = await screen.findByRole('link', { name: 'https://downloads.example.com/signed/artifact-1' });
+    expect(link.getAttribute('href')).toBe('https://downloads.example.com/signed/artifact-1');
+    expect(service.createDownloadGrant).toHaveBeenCalledWith({ artifactId: 'artifact-1' });
+  });
+
+  it('blocks a suspend without a reason and submits with one', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.statusAction }));
+    const dialog = await screen.findByRole('dialog');
+    const statusSelect = within(dialog).getByLabelText(/target status/iu);
+    fireEvent.change(statusSelect, { target: { value: 'suspended' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
+    expect(await within(dialog).findByText(en.reasonRequired)).toBeTruthy();
+    expect(service.updateApplicationStatus).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByPlaceholderText(en.reasonDetailPlaceholder), { target: { value: 'Policy review' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
+    await waitFor(() => {
+      expect(service.updateApplicationStatus).toHaveBeenCalledWith({
+        listingId: 'listing-1',
+        status: 'suspended',
+        reasonDetail: 'Policy review',
+      });
+    });
+  });
+
+  it('applies a visibility change through the service', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.visibilityAction }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(new RegExp(en.visibilityField, 'iu')), { target: { value: 'hidden' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
+    await waitFor(() => {
+      expect(service.updateApplicationVisibility).toHaveBeenCalledWith({
+        listingId: 'listing-1',
+        visibility: 'hidden',
+      });
+    });
+  });
+
+  it('renders the zh-CN title and honest unavailable distribution policies', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="zh-CN" />);
+    expect(await screen.findByText('Notes App')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: zh.previewTab }));
+    expect(await screen.findByText(zh.previewHint)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: zh.policiesTab }));
+    expect(await screen.findByText(zh.policiesUnavailableTitle)).toBeTruthy();
+    expect(screen.getByText(zh.policiesAlternativeHint)).toBeTruthy();
+  });
+
+  it('renders operator categories and toggles/deletes them from the categories tab', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    await screen.findByText('Notes App');
+    fireEvent.click(screen.getByRole('tab', { name: en.categoriesTab }));
+    expect(await screen.findByText('Productivity', { selector: 'strong' })).toBeTruthy();
+    expect(service.listCategories).toHaveBeenCalled();
+
+    // Per-row disable flips this category through the update status field.
+    fireEvent.click(screen.getByRole('button', { name: en.disableCategory }));
+    await waitFor(() => expect(service.updateCategory).toHaveBeenCalledWith({ categoryId: 'category-1', status: 'inactive' }));
+    expect(await screen.findByText(en.updatedCategorySuccess)).toBeTruthy();
+
+    // Delete asks for confirmation, then soft-deletes through the same field.
+    fireEvent.click(screen.getByRole('button', { name: en.deleteCategory }));
+    const dialog = await screen.findByRole('dialog', { name: new RegExp(en.deleteCategoryTitle, 'u') });
+    fireEvent.click(within(dialog).getByRole('button', { name: en.deleteCategory }));
+    await waitFor(() => expect(service.updateCategory).toHaveBeenCalledWith({ categoryId: 'category-1', status: 'deleted' }));
+    expect(await screen.findByText(en.deletedCategorySuccess)).toBeTruthy();
+  });
+});

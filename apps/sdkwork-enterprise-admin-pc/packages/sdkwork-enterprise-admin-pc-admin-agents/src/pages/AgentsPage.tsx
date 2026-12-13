@@ -8,6 +8,9 @@ import {
   type EnterpriseAdminMediaTool,
   type EnterpriseAgent,
   type EnterpriseAgentCategory,
+  type EnterpriseAgentCategoryLifecycleStatus,
+  type EnterpriseAgentCategoryMoveDirection,
+  type EnterpriseAgentCategoryUpsertCommand,
   type EnterpriseAgentKind,
   type EnterpriseAgentListQuery,
   type EnterpriseAgentLocalPackage,
@@ -29,10 +32,10 @@ export interface AgentsPageProps {
 }
 
 type ArchiveAction = 'archive' | 'restore';
-type AgentsNotice = 'enabledSuccess' | 'disabledSuccess' | 'archivedSuccess' | 'restoredSuccess' | 'createdDraftSuccess' | 'visibilitySavedSuccess';
+type AgentsNotice = 'enabledSuccess' | 'disabledSuccess' | 'archivedSuccess' | 'restoredSuccess' | 'createdDraftSuccess' | 'visibilitySavedSuccess' | 'categoryCreatedSuccess' | 'categoryUpdatedSuccess' | 'categoryDeletedSuccess' | 'categoryMovedSuccess';
 export type AgentsMessageIssue = { readonly key: keyof AgentsMessages } | { readonly reason: unknown };
-export type AgentsView = 'agents' | 'mediaTools';
-const AGENTS_VIEWS: readonly AgentsView[] = ['agents', 'mediaTools'];
+export type AgentsView = 'agents' | 'mediaTools' | 'categories';
+const AGENTS_VIEWS: readonly AgentsView[] = ['agents', 'mediaTools', 'categories'];
 const PAGE_SIZES = [10, 20, 50, 100] as const;
 
 export function agentIssueMessage(issue: AgentsMessageIssue | null, messages: AgentsMessages): string {
@@ -131,6 +134,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   const [result, setResult] = useState<EnterpriseAgentPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AgentsMessageIssue | null>(null);
+  const [operationError, setOperationError] = useState<AgentsMessageIssue | null>(null);
   const [notice, setNotice] = useState<AgentsNotice | null>(null);
   const [revision, setRevision] = useState(0);
   const [categories, setCategories] = useState<readonly EnterpriseAgentCategory[]>([]);
@@ -138,6 +142,11 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   const [categoriesError, setCategoriesError] = useState<AgentsMessageIssue | null>(null);
   const [categoryRevision, setCategoryRevision] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
+  const [categoryDialog, setCategoryDialog] = useState<{ readonly kind: 'create' } | { readonly kind: 'edit'; readonly category: EnterpriseAgentCategory } | null>(null);
+  const [pendingCategoryDelete, setPendingCategoryDelete] = useState<EnterpriseAgentCategory | null>(null);
+  const [pendingCategoryBulk, setPendingCategoryBulk] = useState<'active' | 'disabled' | null>(null);
+  const [categoryBusy, setCategoryBusy] = useState(false);
+  const [categoryFormError, setCategoryFormError] = useState<AgentsMessageIssue | null>(null);
   const [pendingAction, setPendingAction] = useState<{ agent: EnterpriseAgent; action: ArchiveAction } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [view, setView] = useState<AgentsView>('agents');
@@ -151,6 +160,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   const requestRevision = useRef(0);
   const viewTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const errorMessage = agentIssueMessage(error, messages);
+  const operationErrorMessage = agentIssueMessage(operationError, messages);
   const noticeMessage = notice === null ? '' : messages[notice];
   const categoriesErrorMessage = agentIssueMessage(categoriesError, messages);
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
@@ -237,14 +247,14 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   const runStatus = async (agent: EnterpriseAgent, status: 'active' | 'disabled'): Promise<void> => {
     if (actionBusy) return;
     setActionBusy(true);
-    setError(null);
+    setOperationError(null);
     setNotice(null);
     try {
       await service.setStatus(agent.agentId, status, agent.version);
       setNotice(status === 'active' ? 'enabledSuccess' : 'disabledSuccess');
       refresh();
     } catch (reason) {
-      setError({ reason });
+      setOperationError({ reason });
     } finally {
       setActionBusy(false);
     }
@@ -254,7 +264,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
     if (pendingAction === null || actionBusy) return;
     const { agent, action } = pendingAction;
     setActionBusy(true);
-    setError(null);
+    setOperationError(null);
     try {
       if (action === 'archive') await service.archive(agent.agentId, agent.version);
       else await service.restore(agent.agentId, agent.version);
@@ -262,7 +272,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
       setPendingAction(null);
       refresh();
     } catch (reason) {
-      setError({ reason });
+      setOperationError({ reason });
       setPendingAction(null);
     } finally {
       setActionBusy(false);
@@ -273,7 +283,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
     if (bulkPending === null || bulkBusy) return;
     const targetStatus = bulkPending;
     setBulkBusy(true);
-    setError(null);
+    setOperationError(null);
     setNotice(null);
     setBulkNotice('');
     try {
@@ -288,11 +298,109 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
       setBulkPending(null);
       refresh();
     } catch (reason) {
-      setError({ reason });
+      setOperationError({ reason });
       setBulkPending(null);
     } finally {
       setBulkBusy(false);
     }
+  };
+
+  const runCategoryMutation = async (action: () => Promise<void>, success: AgentsNotice, after?: () => void): Promise<void> => {
+    if (categoryBusy) return;
+    setCategoryBusy(true);
+    setCategoryFormError(null);
+    setNotice(null);
+    setBulkNotice('');
+    try {
+      await action();
+      setCategoryDialog(null);
+      setPendingCategoryDelete(null);
+      setPendingCategoryBulk(null);
+      setNotice(success);
+      after?.();
+      setCategoryRevision((value) => value + 1);
+      refresh();
+    } catch (reason) {
+      setCategoryFormError({ reason });
+    } finally {
+      setCategoryBusy(false);
+    }
+  };
+
+  const categoryUpsertFromRow = (category: EnterpriseAgentCategory, overrides: Partial<EnterpriseAgentCategoryUpsertCommand> = {}): EnterpriseAgentCategoryUpsertCommand => ({
+    name: category.name,
+    description: category.description,
+    parentId: category.parentId,
+    sortOrder: category.sortOrder,
+    iconRef: category.iconRef,
+    tags: category.tags,
+    attributes: category.attributes,
+    status: category.status === 'deleted' ? 'active' : category.status,
+    expectedVersion: category.version,
+    ...overrides,
+  });
+
+  const submitCategoryForm = (values: CategoryFormValues): void => {
+    if (categoryDialog === null) return;
+    const sortOrder = values.sortOrder.trim().length > 0 ? Number(values.sortOrder.trim()) : 0;
+    const attributes = parseCategoryAttributes(values.attributes);
+    if (categoryDialog.kind === 'create') {
+      const command: EnterpriseAgentCategoryUpsertCommand = {
+        name: values.name.trim(),
+        description: values.description.trim(),
+        parentId: values.parentId.length > 0 ? values.parentId : null,
+        sortOrder,
+        ...(values.iconRef.trim().length > 0 ? { iconRef: values.iconRef.trim() } : {}),
+        tags: parseCategoryTags(values.tags),
+        ...(attributes !== undefined ? { attributes } : {}),
+        status: values.status,
+      };
+      const code = values.code.trim();
+      void runCategoryMutation(() => service.createCategory(code, command).then(() => undefined), 'categoryCreatedSuccess');
+      return;
+    }
+    const target = categoryDialog.category;
+    const command = categoryUpsertFromRow(target, {
+      name: values.name.trim(),
+      description: values.description.trim(),
+      parentId: values.parentId.length > 0 ? values.parentId : null,
+      sortOrder,
+      iconRef: values.iconRef.trim().length > 0 ? values.iconRef.trim() : null,
+      tags: parseCategoryTags(values.tags),
+      ...(attributes !== undefined ? { attributes } : {}),
+      status: values.status,
+    });
+    void runCategoryMutation(() => service.updateCategory(target.code, command).then(() => undefined), 'categoryUpdatedSuccess');
+  };
+
+  const runCategoryToggleStatus = (category: EnterpriseAgentCategory): void => {
+    const command = categoryUpsertFromRow(category, {
+      status: category.status === 'active' ? 'disabled' : 'active',
+    });
+    void runCategoryMutation(() => service.updateCategory(category.code, command).then(() => undefined), 'categoryUpdatedSuccess');
+  };
+
+  const runCategoryMove = (category: EnterpriseAgentCategory, direction: EnterpriseAgentCategoryMoveDirection): void => {
+    void runCategoryMutation(() => service.moveCategory(category.code, direction), 'categoryMovedSuccess');
+  };
+
+  const runCategoryBulkConfirm = (): void => {
+    if (pendingCategoryBulk === null) return;
+    const targetStatus = pendingCategoryBulk;
+    void runCategoryMutation(async () => {
+      const outcome = await service.setCategoriesStatus(targetStatus);
+      setBulkNotice(formatMessage(messages.categoryBulkResult, {
+        count: formatNumber(outcome.updatedCount),
+        source: outcome.sourceStatus,
+        target: outcome.targetStatus,
+      }));
+    }, 'categoryUpdatedSuccess');
+  };
+
+  const viewAgentsInCategory = (code: string): void => {
+    setCategoryCode(code);
+    setPage(1);
+    setView('agents');
   };
 
   const agents = result?.items ?? [];
@@ -353,16 +461,20 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   return (
     <div className="ea-page-stack ea-agents-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
-      {errorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{errorMessage}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
+      {operationErrorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{operationErrorMessage}</p><button className="ea-text-button" type="button" onClick={() => setOperationError(null)}>{messages.close}</button></div> : null}
       {noticeMessage ? <div className="ea-message is-success" role="status">{noticeMessage}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
       {bulkNotice ? <div className="ea-message is-success" role="status">{bulkNotice}<button className="ea-text-button" type="button" onClick={() => setBulkNotice('')}>{messages.close}</button></div> : null}
       <div className="ea-tabs" role="tablist" aria-label={messages.views}>
-        {AGENTS_VIEWS.map((id, index) => <button ref={(node) => { viewTabRefs.current[index] = node; }} key={id} id={`ea-agents-tab-${id}`} className={`ea-tab${view === id ? ' is-active' : ''}`} type="button" role="tab" tabIndex={view === id ? 0 : -1} aria-selected={view === id} aria-controls={`ea-agents-panel-${id}`} onClick={() => changeView(id, index)} onKeyDown={(event) => handleViewKey(event, index)}>{id === 'agents' ? messages.agentsTab : messages.mediaToolsTab}</button>)}
+        {AGENTS_VIEWS.map((id, index) => <button ref={(node) => { viewTabRefs.current[index] = node; }} key={id} id={`ea-agents-tab-${id}`} className={`ea-tab${view === id ? ' is-active' : ''}`} type="button" role="tab" tabIndex={view === id ? 0 : -1} aria-selected={view === id} aria-controls={`ea-agents-panel-${id}`} onClick={() => changeView(id, index)} onKeyDown={(event) => handleViewKey(event, index)}>{id === 'agents' ? messages.agentsTab : id === 'mediaTools' ? messages.mediaToolsTab : messages.categoriesTab}</button>)}
         <div className="ea-tabs-actions">
           <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => { setVisibilityError(null); setVisibilityOpen(true); }}>{messages.visibilityPolicy}</button>
           <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('active')}>{messages.bulkEnableAll}</button>
           <button className="ea-button" type="button" disabled={bulkBusy} onClick={() => setBulkPending('disabled')}>{messages.bulkDisableAll}</button>
-          <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button>
+          {view === 'categories' ? (
+            <button className="ea-button is-primary" type="button" onClick={() => { setCategoryFormError(null); setCategoryDialog({ kind: 'create' }); }}>+ {messages.createCategory}</button>
+          ) : (
+            <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button>
+          )}
         </div>
       </div>
       <div id="ea-agents-panel-agents" className="ea-agents-view" role="tabpanel" aria-labelledby="ea-agents-tab-agents" hidden={view !== 'agents'}>
@@ -382,7 +494,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
             <table className="ea-table ea-agents-table">
               <thead><tr><th>{messages.name}</th><th>{messages.code}</th><th>{messages.kind}</th><th>{messages.category}</th><th>{messages.visibility}</th><th>{messages.status}</th><th>{messages.updatedAt}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={8}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={8}><TableState alert title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
+                {loading ? <tr><td colSpan={8}><TableState title={messages.loading} loading /></td></tr> : errorMessage ? <tr><td colSpan={8}><TableState alert title={messages.loadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr> : agents.length > 0 ? agents.map((agent) => (
                   <tr key={agent.agentId}>
                     <td><div className="ea-agents-name-cell"><AgentThumbnail agent={agent} {...(uploadPort === undefined ? {} : { uploadPort })} /><button className="ea-agents-name-button" type="button" onClick={() => onOpenEditor(agent.agentId)}><strong>{agent.name}</strong><small>{agent.agentId}{agent.config.screenshots.length > 0 ? ` · ${formatMessage(messages.screenshotsCount, { count: agent.config.screenshots.length })}` : ''}</small></button></div></td>
                     <td><code className="ea-agents-code">{agent.code}</code></td>
@@ -439,6 +551,25 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
           </table>
         </div>
       </section>
+      <section id="ea-agents-panel-categories" className="ea-panel ea-table-panel ea-agents-categories-panel" role="tabpanel" aria-labelledby="ea-agents-tab-categories" hidden={view !== 'categories'}>
+        <CategoriesPanel
+          categories={categories}
+          loading={categoriesLoading}
+          error={categoriesError}
+          busy={categoryBusy}
+          messages={messages}
+          locale={locale}
+          onRetry={() => setCategoryRevision((value) => value + 1)}
+          onCreate={() => { setCategoryFormError(null); setCategoryDialog({ kind: 'create' }); }}
+          onEdit={(category) => { setCategoryFormError(null); setCategoryDialog({ kind: 'edit', category }); }}
+          onDelete={(category) => { setCategoryFormError(null); setPendingCategoryDelete(category); }}
+          onMove={runCategoryMove}
+          onToggleStatus={runCategoryToggleStatus}
+          onViewAgents={viewAgentsInCategory}
+          onBulkEnable={() => { setCategoryFormError(null); setPendingCategoryBulk('active'); }}
+          onBulkDisable={() => { setCategoryFormError(null); setPendingCategoryBulk('disabled'); }}
+        />
+      </section>
       {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} onCompletedAsDraft={() => { setCreateOpen(false); setNotice('createdDraftSuccess'); refresh(); }} /> : null}
       {pendingAction ? <ArchiveDialog agent={pendingAction.agent} action={pendingAction.action} busy={actionBusy} messages={messages} onClose={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void runArchiveAction()} /> : null}
       {bulkPending !== null ? <BulkStatusDialog targetStatus={bulkPending} scopeLabel={categoryCode ? formatMessage(messages.bulkScopeCategory, { name: categoryName(categoryCode) }) : messages.bulkScopeAll} busy={bulkBusy} messages={messages} onClose={() => { if (!bulkBusy) setBulkPending(null); }} onConfirm={() => void runBulkStatus()} /> : null}
@@ -452,6 +583,9 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
           setVisibilityError({ reason });
         }).finally(() => setVisibilityBusy(false));
       }} /> : null}
+      {categoryDialog !== null ? <CategoryFormDialog category={categoryDialog.kind === 'edit' ? categoryDialog.category : null} categories={categories} busy={categoryBusy} error={agentIssueMessage(categoryFormError, messages)} messages={messages} onClose={() => { if (!categoryBusy) setCategoryDialog(null); }} onSubmit={submitCategoryForm} /> : null}
+      {pendingCategoryDelete !== null ? <DeleteCategoryDialog category={pendingCategoryDelete} busy={categoryBusy} error={agentIssueMessage(categoryFormError, messages)} messages={messages} onClose={() => { if (!categoryBusy) setPendingCategoryDelete(null); }} onConfirm={() => void runCategoryMutation(() => service.deleteCategory(pendingCategoryDelete.code), 'categoryDeletedSuccess')} /> : null}
+      {pendingCategoryBulk !== null ? <BulkCategoriesDialog targetStatus={pendingCategoryBulk} busy={categoryBusy} messages={messages} onClose={() => { if (!categoryBusy) setPendingCategoryBulk(null); }} onConfirm={runCategoryBulkConfirm} /> : null}
     </div>
   );
 }
@@ -486,6 +620,7 @@ const ENGINE_DESCRIPTION_KEYS: Readonly<Record<string, keyof AgentsMessages>> = 
   'gemini-cli': 'engineDescGeminiCli',
   opencode: 'engineDescOpencode',
   hermes: 'engineDescHermes',
+  'deepseek-harness': 'engineDescDeepseekHarness',
 };
 
 function CreateAgentDialog({ service, uploadPort, categories, loading, error, messages, onClose, onCreated, onCompletedAsDraft }: { readonly service: EnterpriseAdminAgentsService; readonly uploadPort?: DriveUploadPort; readonly categories: readonly EnterpriseAgentCategory[]; readonly loading: boolean; readonly error: string; readonly messages: AgentsMessages; readonly onClose: () => void; readonly onCreated: (agent: EnterpriseAgent) => void; readonly onCompletedAsDraft: () => void }) {
@@ -756,6 +891,269 @@ function ArchiveDialog({ agent, action, busy, messages, onClose, onConfirm }: { 
   const cancelRef = useRef<HTMLButtonElement>(null);
   useDialogFocus(true, () => { if (!busy) onClose(); }, dialogRef, cancelRef);
   return <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}><section ref={dialogRef} className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}><h2 id={titleId}>{action === 'archive' ? messages.archiveTitle : messages.restoreTitle}</h2><p><strong>{agent.name}</strong></p><p>{action === 'archive' ? messages.archiveHint : messages.restoreHint}</p><div className="ea-drawer-footer"><button ref={cancelRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className={`ea-button${action === 'archive' ? ' is-danger' : ' is-primary'}`} type="button" disabled={busy} onClick={onConfirm}>{busy ? action === 'archive' ? messages.archiving : messages.restoring : action === 'archive' ? messages.archive : messages.restore}</button></div></section></div>;
+}
+
+interface CategoryFormValues {
+  readonly code: string;
+  readonly name: string;
+  readonly description: string;
+  readonly parentId: string;
+  readonly sortOrder: string;
+  readonly iconRef: string;
+  readonly tags: string;
+  readonly attributes: string;
+  readonly status: EnterpriseAgentCategoryLifecycleStatus;
+}
+
+const CATEGORY_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,127}$/u;
+const CATEGORY_LIFECYCLES: readonly EnterpriseAgentCategoryLifecycleStatus[] = ['draft', 'active', 'disabled', 'archived'];
+
+function parseCategoryTags(value: string): readonly string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const entry of value.split(/[,，\n]/u)) {
+    const tag = entry.trim();
+    if (tag.length === 0 || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    tags.push(tag);
+  }
+  return tags;
+}
+
+function parseCategoryAttributes(value: string): Readonly<Record<string, string>> | undefined {
+  const record: Record<string, string> = {};
+  for (const line of value.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    const separator = trimmed.indexOf('=');
+    if (separator <= 0) return undefined;
+    const key = trimmed.slice(0, separator).trim();
+    if (key.length === 0) return undefined;
+    record[key] = trimmed.slice(separator + 1).trim();
+  }
+  return record;
+}
+
+function formatCategoryAttributes(attributes: Readonly<Record<string, string>>): string {
+  return Object.entries(attributes).map(([key, value]) => `${key}=${value}`).join('\n');
+}
+
+/** Category ids that cannot become the parent of `category`: itself and every descendant. */
+function categoryDescendantIds(
+  categories: readonly EnterpriseAgentCategory[],
+  category: EnterpriseAgentCategory,
+): ReadonlySet<string> {
+  const excluded = new Set<string>([category.id]);
+  let frontier = [category.id];
+  while (frontier.length > 0) {
+    const next: string[] = [];
+    for (const entry of categories) {
+      if (!excluded.has(entry.id) && entry.parentId !== null && frontier.includes(entry.parentId)) {
+        excluded.add(entry.id);
+        next.push(entry.id);
+      }
+    }
+    frontier = next;
+  }
+  return excluded;
+}
+
+function CategoriesPanel({ categories, loading, error, busy, messages, locale, onRetry, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewAgents, onBulkEnable, onBulkDisable }: {
+  readonly categories: readonly EnterpriseAgentCategory[];
+  readonly loading: boolean;
+  readonly error: AgentsMessageIssue | null;
+  readonly busy: boolean;
+  readonly messages: AgentsMessages;
+  readonly locale: AgentsLocale;
+  readonly onRetry: () => void;
+  readonly onCreate: () => void;
+  readonly onEdit: (category: EnterpriseAgentCategory) => void;
+  readonly onDelete: (category: EnterpriseAgentCategory) => void;
+  readonly onMove: (category: EnterpriseAgentCategory, direction: EnterpriseAgentCategoryMoveDirection) => void;
+  readonly onToggleStatus: (category: EnterpriseAgentCategory) => void;
+  readonly onViewAgents: (code: string) => void;
+  readonly onBulkEnable: () => void;
+  readonly onBulkDisable: () => void;
+}) {
+  const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
+  const [keyword, setKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const needle = keyword.trim().toLowerCase();
+  const parentName = (category: EnterpriseAgentCategory): string => {
+    if (category.parentId === null) return messages.categoryTopLevel;
+    return categories.find((entry) => entry.id === category.parentId)?.name ?? messages.uncategorized;
+  };
+  const visible = categories.filter((category) => {
+    if (statusFilter.length > 0 && category.status !== statusFilter) return false;
+    if (needle.length === 0) return true;
+    const haystack = [category.name, category.code, category.description, parentName(category), ...category.tags].join(' ').toLowerCase();
+    return haystack.includes(needle);
+  });
+  const siblingIndex = (category: EnterpriseAgentCategory): { readonly index: number; readonly count: number } => {
+    const siblings = categories.filter((entry) => entry.parentId === category.parentId);
+    return { index: siblings.findIndex((entry) => entry.id === category.id), count: siblings.length };
+  };
+  const errorMessage = agentIssueMessage(error, messages);
+  return (
+    <>
+      <div className="ea-table-toolbar ea-agents-toolbar">
+        <div className="ea-agents-media-tools-heading"><strong>{messages.categoriesTab}</strong><p>{messages.categoriesHint}</p></div>
+        <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
+        <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
+        <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>
+      </div>
+      <div className="ea-table-toolbar ea-agents-toolbar">
+        <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.categoriesSearch} aria-label={messages.categoriesSearch} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}</label>
+        <label className="ea-select-field"><span>{messages.status}</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">{messages.allStatuses}</option>{CATEGORY_LIFECYCLES.map((status) => <option key={status} value={status}>{statusLabel(status, messages)}</option>)}</select></label>
+      </div>
+      <div className="ea-table-scroll">
+        <table className="ea-table ea-agents-categories-table">
+          <thead><tr><th>{messages.industry}</th><th>{messages.parentCategory}</th><th>{messages.description}</th><th>{messages.tags}</th><th>{messages.categorySortOrder}</th><th>{messages.status}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
+          <tbody>
+            {loading ? <tr><td colSpan={7}><TableState title={messages.loading} loading /></td></tr>
+              : error !== null ? <tr><td colSpan={7}><TableState alert title={messages.loadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={onRetry}>{messages.retry}</button>} /></td></tr>
+              : categories.length === 0 ? <tr><td colSpan={7}><TableState title={messages.categoriesEmpty} /></td></tr>
+              : visible.length === 0 ? <tr><td colSpan={7}><TableState title={messages.noResults} action={<button className="ea-button" type="button" onClick={() => { setKeyword(''); setStatusFilter(''); }}>{messages.resetFilters}</button>} /></td></tr>
+              : visible.map((category) => {
+                const siblings = siblingIndex(category);
+                return (
+                  <tr key={category.id}>
+                    <td><span className="ea-table-title"><strong>{category.name}</strong><small title={category.code}>{category.code}</small></span></td>
+                    <td>{parentName(category)}</td>
+                    <td>{category.description.length > 0 ? category.description : messages.uncategorized}</td>
+                    <td>{category.tags.length > 0 ? category.tags.join(', ') : messages.uncategorized}</td>
+                    <td>{formatNumber(category.sortOrder)}</td>
+                    <td><span className={`ea-status-badge is-${category.status === 'active' ? 'active' : 'inactive'}`}><i />{statusLabel(category.status, messages)}</span></td>
+                    <td className="ea-action-cell"><div className="ea-agents-row-actions">
+                      <button type="button" disabled={busy} onClick={() => onViewAgents(category.code)}>{messages.viewAgentsInCategory}</button>
+                      <button type="button" disabled={busy} onClick={() => onEdit(category)}>{messages.edit}</button>
+                      <button type="button" disabled={busy} onClick={() => onToggleStatus(category)}>{category.status === 'active' ? messages.disable : messages.enable}</button>
+                      <button type="button" disabled={busy || siblings.index <= 0} onClick={() => onMove(category, 'up')}>{messages.moveCategoryUp}</button>
+                      <button type="button" disabled={busy || siblings.index < 0 || siblings.index >= siblings.count - 1} onClick={() => onMove(category, 'down')}>{messages.moveCategoryDown}</button>
+                      <button type="button" className="is-danger" disabled={busy} onClick={() => onDelete(category)}>{messages.delete}</button>
+                    </div></td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function CategoryFormDialog({ category, categories, busy, error, messages, onClose, onSubmit }: {
+  readonly category: EnterpriseAgentCategory | null;
+  readonly categories: readonly EnterpriseAgentCategory[];
+  readonly busy: boolean;
+  readonly error: string;
+  readonly messages: AgentsMessages;
+  readonly onClose: () => void;
+  readonly onSubmit: (values: CategoryFormValues) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, () => { if (!busy) onClose(); }, dialogRef, closeRef);
+  const editing = category !== null;
+  const [values, setValues] = useState<CategoryFormValues>(() => ({
+    code: category?.code ?? '',
+    name: category?.name ?? '',
+    description: category?.description ?? '',
+    parentId: category?.parentId ?? '',
+    sortOrder: String(category?.sortOrder ?? 0),
+    iconRef: category?.iconRef ?? '',
+    tags: category?.tags.join(', ') ?? '',
+    attributes: category === null ? '' : formatCategoryAttributes(category.attributes),
+    status: category !== null && CATEGORY_LIFECYCLES.includes(category.status as EnterpriseAgentCategoryLifecycleStatus)
+      ? (category.status as EnterpriseAgentCategoryLifecycleStatus)
+      : 'active',
+  }));
+  const [localError, setLocalError] = useState('');
+  const update = (patch: Partial<CategoryFormValues>): void => {
+    setLocalError('');
+    setValues((current) => ({ ...current, ...patch }));
+  };
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (!editing) {
+      const code = values.code.trim();
+      if (code.length === 0) { setLocalError(messages.requiredCategoryCode); return; }
+      if (!CATEGORY_CODE_PATTERN.test(code)) { setLocalError(messages.invalidCategoryCode); return; }
+    }
+    if (values.name.trim().length === 0) { setLocalError(messages.nameRequired); return; }
+    const sortOrder = values.sortOrder.trim();
+    if (sortOrder.length > 0 && !/^[0-9]+$/u.test(sortOrder)) { setLocalError(messages.invalidCategorySortOrder); return; }
+    if (parseCategoryAttributes(values.attributes) === undefined && values.attributes.trim().length > 0) {
+      setLocalError(messages.invalidCategoryAttributes);
+      return;
+    }
+    onSubmit(values);
+  };
+  const excluded = editing ? categoryDescendantIds(categories, category) : new Set<string>();
+  const parentOptions = categories.filter((entry) => !excluded.has(entry.id));
+  const combinedError = localError.length > 0 ? localError : error;
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div><h2 id={titleId}>{editing ? messages.editCategory : messages.createCategory}</h2></div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.categoryFormHint}</p>
+            {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            {!editing ? (
+              <label className="ea-form-field"><span>{messages.code}</span><input value={values.code} maxLength={128} required disabled={busy} onChange={(event) => update({ code: event.target.value })} /></label>
+            ) : null}
+            <label className="ea-form-field"><span>{messages.name}</span><input value={values.name} maxLength={255} required disabled={busy} onChange={(event) => update({ name: event.target.value })} /></label>
+            <label className="ea-form-field"><span>{messages.description}</span><textarea value={values.description} rows={3} maxLength={2000} disabled={busy} onChange={(event) => update({ description: event.target.value })} /></label>
+            <label className="ea-form-field"><span>{messages.parentCategory}</span><select value={values.parentId} disabled={busy} onChange={(event) => update({ parentId: event.target.value })}><option value="">{messages.categoryTopLevel}</option>{parentOptions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.code})</option>)}</select></label>
+            <label className="ea-form-field"><span>{messages.status}</span><select value={values.status} disabled={busy} onChange={(event) => update({ status: event.target.value as EnterpriseAgentCategoryLifecycleStatus })}>{CATEGORY_LIFECYCLES.map((status) => <option key={status} value={status}>{statusLabel(status, messages)}</option>)}</select></label>
+            <label className="ea-form-field"><span>{messages.categorySortOrder}</span><input type="number" min={0} step={1} inputMode="numeric" value={values.sortOrder} disabled={busy} onChange={(event) => update({ sortOrder: event.target.value })} /></label>
+            <label className="ea-form-field"><span>{messages.categoryIconRef}</span><input value={values.iconRef} maxLength={512} disabled={busy} onChange={(event) => update({ iconRef: event.target.value })} /></label>
+            <label className="ea-form-field"><span>{messages.tags}</span><input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} /></label>
+            <label className="ea-form-field"><span>{messages.categoryAttributes}</span><textarea value={values.attributes} rows={3} disabled={busy} onChange={(event) => update({ attributes: event.target.value })} /></label>
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.loading : editing ? messages.editCategory : messages.createCategory}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function DeleteCategoryDialog({ category, busy, error, messages, onClose, onConfirm }: {
+  readonly category: EnterpriseAgentCategory;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly messages: AgentsMessages;
+  readonly onClose: () => void;
+  readonly onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, () => { if (!busy) onClose(); }, dialogRef, cancelRef);
+  return <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}><section ref={dialogRef} className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}><h2 id={titleId}>{messages.deleteCategoryTitle}</h2><p><strong>{category.name}</strong> <small>{category.code}</small></p><p>{messages.deleteCategoryHint}</p>{error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}<div className="ea-drawer-footer"><button ref={cancelRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-danger" type="button" disabled={busy} onClick={onConfirm}>{busy ? messages.loading : messages.delete}</button></div></section></div>;
+}
+
+function BulkCategoriesDialog({ targetStatus, busy, messages, onClose, onConfirm }: {
+  readonly targetStatus: 'active' | 'disabled';
+  readonly busy: boolean;
+  readonly messages: AgentsMessages;
+  readonly onClose: () => void;
+  readonly onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, () => { if (!busy) onClose(); }, dialogRef, cancelRef);
+  return <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}><section ref={dialogRef} className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}><h2 id={titleId}>{messages.bulkConfirmTitle}</h2><p>{targetStatus === 'active' ? messages.bulkEnableCategoriesHint : messages.bulkDisableCategoriesHint}</p><div className="ea-drawer-footer"><button ref={cancelRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="button" disabled={busy} onClick={onConfirm}>{busy ? messages.loading : targetStatus === 'active' ? messages.bulkEnableCategories : messages.bulkDisableCategories}</button></div></section></div>;
 }
 
 function Avatar({ preview, name, label }: { readonly preview: string; readonly name: string; readonly label: string }) {

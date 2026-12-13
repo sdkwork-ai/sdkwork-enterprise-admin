@@ -54,6 +54,7 @@ vi.mock('../src/composition/enterpriseAdminRuntime.ts', () => ({
     agentsSessionService: null,
     connectorsService: null,
     modelsService: null,
+    modelGroupsService: null,
     skillsService: null,
     promptsService: null,
     observabilityService: null,

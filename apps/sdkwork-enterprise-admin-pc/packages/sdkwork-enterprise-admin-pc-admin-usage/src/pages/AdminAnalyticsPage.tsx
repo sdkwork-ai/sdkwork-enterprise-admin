@@ -71,13 +71,6 @@ export function AdminAnalyticsPage({ service, locale }: AdminAnalyticsPageProps)
   return (
     <div className="ea-page-stack">
       <h2 className="ea-sr-only">{messages.analyticsTitle}</h2>
-      {error !== null ? (
-        <div className="ea-message is-error" role="alert">
-          <strong>{messages.loadFailed}</strong>
-          <p>{errorMessage}</p>
-          <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
-        </div>
-      ) : null}
       <UsageMetricGrid metrics={metrics} ariaLabel={messages.summaryAriaLabel} />
       <section className="ea-panel ea-table-panel" aria-label={messages.analyticsTitle}>
         <UsageFilterBar

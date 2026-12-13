@@ -75,10 +75,12 @@
   ],
   "contracts": {
     "layerRole": "frontend-feature",
-    "publicExports": [".", "./page"],
+    "publicExports": [".", "./page", "./applications"],
     "providedPorts": [
       { "name": "enterprise-admin-client-downloads-service", "export": "." },
-      { "name": "enterprise-admin-client-downloads-page", "export": "./page" }
+      { "name": "enterprise-admin-client-downloads-page", "export": "./page" },
+      { "name": "enterprise-admin-applications-service", "export": "." },
+      { "name": "enterprise-admin-applications-page", "export": "./applications" }
     ],
     "requiredPorts": [
       {
@@ -109,9 +111,34 @@
     "configKeys": ["package.json#sdkwork"]
   },
   "integration": {
-    "authority": "The sdkwork-appstore backend API and generated backend SDK remain authoritative for release, artifact, market distribution, and download-grant data.",
-    "dependencyPolicy": "Inject the appstore backend client release, artifact, market release/channel, and download-grant slices at the composition boundary. Downloads use the server-issued short-lived grant; the console never constructs download URLs.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, generated transport imports, app-surface SDK imports, mock services, or local business persistence are allowed. Release, artifact, and market lists keep the generated cursor pagination and server-side filters."
+    "authority": "The sdkwork-appstore backend API and generated backend SDK remain authoritative for published listing inventory, catalog curation (categories, collections, featured slots), listing metrics, operator analytics, release/artifact inventory, market distribution, and download-grant data.",
+    "dependencyPolicy": "Inject the appstore backend client listing, catalog, metrics, analytics, release, artifact, market release/channel, and download-grant slices at the composition boundary. Downloads use the server-issued short-lived grant; the console never constructs download URLs. Tenant scope is resolved by the owning server from the verified credential.",
+    "dependencyApiSurfaces": [
+      {
+        "capability": "published applications (buddy-apps page, displayed as Application management)",
+        "operations": [
+          "appstore.listings.admin.list",
+          "appstore.listings.admin.retrieve",
+          "appstore.listings.admin.visibility.update",
+          "appstore.listings.admin.status.update",
+          "appstore.catalog.admin.categories.list",
+          "appstore.catalog.categories.create",
+          "appstore.catalog.categories.update",
+          "appstore.catalog.admin.featured.list",
+          "appstore.catalog.featured.update",
+          "appstore.catalog.admin.collections.list",
+          "appstore.catalog.collections.create",
+          "appstore.catalog.collections.update",
+          "appstore.catalog.collections.items.update",
+          "appstore.metrics.listings.retrieve",
+          "appstore.analytics.operator.dashboard.retrieve",
+          "appstore.releases.list",
+          "appstore.releases.artifacts.list",
+          "appstore.downloadGrants.create"
+        ]
+      }
+    ],
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, generated transport imports, app-surface SDK imports, mock services, or local business persistence are allowed. Listing, catalog, and market lists keep the generated cursor pagination and server-side filters."
   },
   "verification": {
     "commands": [

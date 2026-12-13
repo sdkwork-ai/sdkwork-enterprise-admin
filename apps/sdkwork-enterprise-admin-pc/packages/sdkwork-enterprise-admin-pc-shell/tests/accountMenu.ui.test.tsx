@@ -14,10 +14,8 @@ function renderAccountMenu(account: EnterpriseAdminAccount) {
         <EnterpriseAdminShell
           activePage="overview"
           account={account}
-          backendApiConfigured
           density="comfortable"
           onNavigate={vi.fn()}
-          sessionAuthenticated
         >
           <p>Console content</p>
         </EnterpriseAdminShell>
@@ -82,6 +80,23 @@ describe('enterprise admin account menu', () => {
     expect(account.retry).toHaveBeenCalledTimes(1);
   });
 
+  it('switches the console language from the user menu instead of the top bar', async () => {
+    const { container } = renderAccountMenu(createAccount());
+    expect(container.querySelector('.ea-topbar-actions > .ea-language-switch')).toBeNull();
+    expect(container.querySelector('.ea-popover-host .ea-language-switch')).not.toBeNull();
+
+    fireEvent.click(screen.getByLabelText('User menu'));
+    const languageSelect = screen.getByLabelText('Interface language');
+    expect(languageSelect).toBeInstanceOf(HTMLSelectElement);
+    expect((languageSelect as HTMLSelectElement).value).toBe('en-US');
+
+    fireEvent.change(languageSelect, { target: { value: 'zh-CN' } });
+
+    expect(await screen.findByLabelText('用户菜单')).toBeTruthy();
+    expect(screen.getByLabelText('界面语言')).toBeTruthy();
+    expect((screen.getByLabelText('界面语言') as HTMLSelectElement).value).toBe('zh-CN');
+  });
+
   it('invokes the injected sign-out action and disables it while busy', () => {
     const account = createAccount();
     const { rerender } = renderAccountMenu(account);
@@ -95,10 +110,8 @@ describe('enterprise admin account menu', () => {
           <EnterpriseAdminShell
             activePage="overview"
             account={{ ...account, isSigningOut: true }}
-            backendApiConfigured
             density="comfortable"
             onNavigate={vi.fn()}
-            sessionAuthenticated
           >
             <p>Console content</p>
           </EnterpriseAdminShell>

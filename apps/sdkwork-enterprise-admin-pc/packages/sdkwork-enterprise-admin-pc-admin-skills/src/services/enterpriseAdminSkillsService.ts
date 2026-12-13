@@ -1,11 +1,15 @@
 import type {
   CreateSkillArtifactCommand,
   CreateSkillCapabilityCommand,
+  CreateSkillCategoryCommand,
   CreateSkillPackageCommand,
+  MoveSkillCategoryCommand,
   SdkworkBackendClient,
+  SetSkillCategoriesStatusCommand,
   SetSkillPackagesStatusCommand,
   SkillArtifactSource,
   UpdateSkillCapabilityCommand,
+  UpdateSkillCategoryCommand,
   UpdateSkillPackageCommand,
   UpdateVisibilityPolicyCommand,
   UpsertFeaturedShelfCommand,
@@ -39,7 +43,7 @@ export interface EnterpriseSkillPackage {
   readonly updatedAt: string;
 }
 
-/** Console projection of a skill category used to filter the package list. */
+/** Console projection of a tenant skill category managed on the categories tab. */
 export interface EnterpriseSkillCategory {
   readonly id: string;
   readonly code: string;
@@ -48,12 +52,52 @@ export interface EnterpriseSkillCategory {
   readonly categoryType: EnterpriseSkillCategoryType;
   readonly parentId: string | null;
   readonly sortOrder: number;
+  readonly iconRef: string | null;
   readonly tags: readonly string[];
+  /** Extension attributes keyed by name, as served by the owning module. */
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly permissionCode: string;
   readonly visible: boolean;
   readonly active: boolean;
   /** Optimistic-concurrency version the owning module requires on update. */
   readonly version: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
 }
+
+/** Console command for `skillCategories.create`. */
+export interface EnterpriseSkillCategoryCreateCommand {
+  readonly code: string;
+  readonly name: string;
+  readonly categoryType?: EnterpriseSkillCategoryType;
+  readonly description?: string;
+  readonly parentId?: string | null;
+  readonly sortWeight?: number;
+  readonly iconRef?: string;
+  readonly tags?: readonly string[];
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly permissionCode?: string;
+  readonly visible?: boolean;
+  readonly status?: 0 | 1;
+}
+
+/** Console command for `skillCategories.update`; the service supplies the current version itself. */
+export interface EnterpriseSkillCategoryUpdateCommand {
+  readonly name?: string;
+  readonly description?: string;
+  /** Parent category id; `null` moves the category to the top level. */
+  readonly parentId?: string | null;
+  readonly sortWeight?: number;
+  readonly iconRef?: string | null;
+  readonly tags?: readonly string[];
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly permissionCode?: string;
+  readonly visible?: boolean;
+  readonly status?: 0 | 1;
+}
+
+/** Neighbour direction for `skillCategories.move`. */
+export type EnterpriseSkillCategoryMoveDirection = 'up' | 'down';
 
 export type EnterpriseSkillCapabilityRiskLevel = 'standard' | 'sensitive' | 'privileged';
 
@@ -239,8 +283,10 @@ export interface EnterpriseAdminSkillsApis {
   };
   readonly categories: Pick<
     SdkworkBackendClient['skills']['skillCategories'],
-    'list' | 'retrieve'
-  >;
+    'list' | 'retrieve' | 'create' | 'update' | 'delete' | 'move'
+  > & {
+    readonly bulkStatus: Pick<SdkworkBackendClient['skills']['skillCategories']['bulkStatus'], 'update'>;
+  };
   readonly capabilities: Pick<
     SdkworkBackendClient['skills']['skillCapabilities'],
     'list' | 'retrieve' | 'create' | 'update'
@@ -261,12 +307,18 @@ export interface EnterpriseAdminSkillsService {
   createPackage(command: EnterpriseSkillPackageCreateCommand): Promise<EnterpriseSkillPackage>;
   updatePackage(packageId: string, command: EnterpriseSkillPackageUpdateCommand): Promise<EnterpriseSkillPackage>;
   /**
-   * Platform-owned skill categories, read-only: enterprise administrators
-   * select an existing category for their own packages but never administer
-   * the taxonomy itself (no create/update/delete/move/bulk surface here).
+   * Tenant skill categories managed on the categories tab (mirroring the
+   * plugins page): the owning module scopes categories to the caller's
+   * tenant and publishes create/update/delete/move/bulk-status.
    */
   listCategories(signal?: AbortSignal): Promise<readonly EnterpriseSkillCategory[]>;
   retrieveCategory(categoryId: string, signal?: AbortSignal): Promise<EnterpriseSkillCategory>;
+  createCategory(command: EnterpriseSkillCategoryCreateCommand): Promise<EnterpriseSkillCategory>;
+  updateCategory(categoryId: string, command: EnterpriseSkillCategoryUpdateCommand): Promise<EnterpriseSkillCategory>;
+  deleteCategory(categoryId: string): Promise<void>;
+  moveCategory(categoryId: string, direction: EnterpriseSkillCategoryMoveDirection): Promise<void>;
+  /** Tenant-wide flip: `active` enables every disabled category; `disabled` disables every active one. */
+  setCategoriesStatus(status: 'active' | 'disabled', categoryType?: EnterpriseSkillCategoryType): Promise<EnterpriseBulkSetStatusResult>;
   listCapabilities(signal?: AbortSignal): Promise<readonly EnterpriseSkillCapability[]>;
   retrieveCapability(capabilityId: string, signal?: AbortSignal): Promise<EnterpriseSkillCapability>;
   createCapability(command: EnterpriseSkillCapabilityCreateCommand): Promise<EnterpriseSkillCapability>;
@@ -486,6 +538,15 @@ export function parseEnterpriseSkillPackage(value: unknown): EnterpriseSkillPack
   };
 }
 
+function categoryAttributes(value: unknown): Readonly<Record<string, string>> {
+  if (!isObject(value)) return {};
+  const attributes: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (key.trim().length > 0 && typeof entry === 'string') attributes[key] = entry;
+  }
+  return attributes;
+}
+
 function parseEnterpriseSkillCategory(value: unknown): EnterpriseSkillCategory {
   if (!isObject(value)) {
     throw new EnterpriseAdminSkillsValidationError('The skill category response is not an object.');
@@ -496,12 +557,17 @@ function parseEnterpriseSkillCategory(value: unknown): EnterpriseSkillCategory {
     name: requiredText(value.name, 'name'),
     description: optionalText(value.description),
     categoryType: categoryTypeValue(value.categoryType),
-    parentId: typeof value.parentId === 'string' ? value.parentId : null,
+    parentId: typeof value.parentId === 'string' && value.parentId.trim().length > 0 ? value.parentId : null,
     sortOrder: optionalNumber(value.sortWeight, 0),
+    iconRef: typeof value.iconRef === 'string' && value.iconRef.trim().length > 0 ? value.iconRef : null,
     tags: stringList(value.tags),
+    attributes: categoryAttributes(value.attributes),
+    permissionCode: optionalText(value.permissionCode),
     visible: optionalBoolean(value.visible, true),
     active: value.status === 1,
     version: requiredText(value.version, 'version'),
+    createdAt: requiredText(value.createdAt, 'createdAt'),
+    updatedAt: requiredText(value.updatedAt, 'updatedAt'),
   };
 }
 
@@ -823,6 +889,123 @@ function capabilityUpdateCommand(version: string, command: EnterpriseSkillCapabi
   return body;
 }
 
+const CATEGORY_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
+const CATEGORY_ICON_PATTERN = /^drive:\/\/spaces\/[^/]+\/nodes\/[^/]+$/u;
+const CATEGORY_PARENT_PATTERN = /^[0-9]+$/u;
+
+function validatedCategoryCode(value: string): string {
+  const code = requiredCommandText(value, 'code');
+  if (!CATEGORY_CODE_PATTERN.test(code)) {
+    throw new EnterpriseAdminSkillsValidationError('The category code format is invalid.');
+  }
+  return code;
+}
+
+function categorySortWeightCommand(value: number | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new EnterpriseAdminSkillsValidationError('The sortWeight must be a non-negative integer.');
+  }
+  return value;
+}
+
+function categoryAttributesCommand(
+  value: Readonly<Record<string, string>> | undefined,
+): Record<string, string> | undefined {
+  if (value === undefined) return undefined;
+  const attributes: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const attributeKey = key.trim();
+    const text = commandText(entry);
+    if (attributeKey.length > 0 && text !== undefined) attributes[attributeKey] = text;
+  }
+  return Object.keys(attributes).length > 0 ? attributes : undefined;
+}
+
+function categoryIconRefCommand(value: string | undefined): string | undefined {
+  const iconRef = commandText(value);
+  if (iconRef === undefined) return undefined;
+  if (!CATEGORY_ICON_PATTERN.test(iconRef)) {
+    throw new EnterpriseAdminSkillsValidationError('The iconRef must be a drive://spaces/{spaceId}/nodes/{nodeId} reference.');
+  }
+  return iconRef;
+}
+
+function categoryParentValue(value: string): string {
+  if (!CATEGORY_PARENT_PATTERN.test(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The parentId must be a decimal category id.');
+  }
+  return value;
+}
+
+function categoryStatusCommand(value: 0 | 1 | undefined): 0 | 1 | undefined {
+  if (value === undefined) return undefined;
+  if (value !== 0 && value !== 1) {
+    throw new EnterpriseAdminSkillsValidationError('The category status must be 0 or 1.');
+  }
+  return value;
+}
+
+function categoryCreateCommand(command: EnterpriseSkillCategoryCreateCommand): CreateSkillCategoryCommand {
+  const body: CreateSkillCategoryCommand = {
+    code: validatedCategoryCode(command.code),
+    name: requiredCommandText(command.name, 'name'),
+  };
+  if (command.categoryType !== undefined) body.categoryType = categoryTypeValue(command.categoryType);
+  const description = commandText(command.description);
+  if (description !== undefined) body.description = description;
+  if (command.parentId !== undefined && command.parentId !== null) {
+    body.parentId = categoryParentValue(requiredCommandText(command.parentId, 'parentId'));
+  }
+  const sortWeight = categorySortWeightCommand(command.sortWeight);
+  if (sortWeight !== undefined) body.sortWeight = sortWeight;
+  const iconRef = categoryIconRefCommand(command.iconRef);
+  if (iconRef !== undefined) body.iconRef = iconRef;
+  const tags = stringListCommand(command.tags);
+  if (tags !== undefined) body.tags = [...tags];
+  const attributes = categoryAttributesCommand(command.attributes);
+  if (attributes !== undefined) body.attributes = attributes;
+  const permissionCode = commandText(command.permissionCode);
+  if (permissionCode !== undefined) body.permissionCode = permissionCode;
+  if (command.visible !== undefined) body.visible = command.visible;
+  const status = categoryStatusCommand(command.status);
+  if (status !== undefined) body.status = status;
+  return body;
+}
+
+function categoryUpdateCommand(version: string, command: EnterpriseSkillCategoryUpdateCommand): UpdateSkillCategoryCommand {
+  const body: UpdateSkillCategoryCommand = { version };
+  const name = commandText(command.name);
+  if (name !== undefined) body.name = name;
+  const description = commandText(command.description);
+  if (description !== undefined) body.description = description;
+  if (command.parentId !== undefined) {
+    const parentId = command.parentId === null ? undefined : commandText(command.parentId);
+    body.parentId = parentId === undefined ? null : categoryParentValue(parentId);
+  }
+  const sortWeight = categorySortWeightCommand(command.sortWeight);
+  if (sortWeight !== undefined) body.sortWeight = sortWeight;
+  if (command.iconRef !== undefined) {
+    body.iconRef = command.iconRef === null ? null : categoryIconRefCommand(command.iconRef) ?? null;
+  }
+  const tags = stringListCommand(command.tags);
+  if (tags !== undefined) body.tags = [...tags];
+  const attributes = categoryAttributesCommand(command.attributes);
+  if (attributes !== undefined) body.attributes = attributes;
+  const permissionCode = commandText(command.permissionCode);
+  if (permissionCode !== undefined) body.permissionCode = permissionCode;
+  if (command.visible !== undefined) body.visible = command.visible;
+  const status = categoryStatusCommand(command.status);
+  if (status !== undefined) body.status = status;
+  if (Object.keys(body).length === 1) {
+    throw new EnterpriseAdminSkillsValidationError('No category fields were provided to save.');
+  }
+  return body;
+}
+
+/** Upper bound of skills one featured shelf presents in the client (mirrors the documented 20-card cap). */
+export const ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS = 20;
+
 const SHELF_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
 
 function featuredShelfUpsertCommand(command: EnterpriseFeaturedShelfUpsertCommand): UpsertFeaturedShelfCommand {
@@ -847,6 +1030,9 @@ function featuredShelfUpsertCommand(command: EnterpriseFeaturedShelfUpsertComman
   });
   if (members.length === 0) {
     throw new EnterpriseAdminSkillsValidationError('The featured shelf must contain at least one member.');
+  }
+  if (members.length > ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS) {
+    throw new EnterpriseAdminSkillsValidationError(`A featured shelf cannot contain more than ${ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS} members.`);
   }
   if (command.kind === 'item' && members.length !== 1) {
     throw new EnterpriseAdminSkillsValidationError('An item shelf must contain exactly one member.');
@@ -932,6 +1118,48 @@ export function createEnterpriseAdminSkillsService(
       return requestSkills(async () => {
         const id = requiredText(categoryId, 'categoryId').trim();
         return parseEnterpriseSkillCategory(await apis.categories.retrieve(id, requestOptions(signal)));
+      });
+    },
+
+    async createCategory(command) {
+      return requestSkills(async () => parseEnterpriseSkillCategory(await apis.categories.create(categoryCreateCommand(command))));
+    },
+
+    async updateCategory(categoryId, command) {
+      return requestSkills(async () => {
+        const id = requiredText(categoryId, 'categoryId').trim();
+        const current = parseEnterpriseSkillCategory(await apis.categories.retrieve(id));
+        const updated = await apis.categories.update(id, categoryUpdateCommand(current.version, command));
+        return parseEnterpriseSkillCategory(updated);
+      });
+    },
+
+    async deleteCategory(categoryId) {
+      await requestSkills(async () => {
+        await apis.categories.delete(requiredText(categoryId, 'categoryId').trim());
+      });
+    },
+
+    async moveCategory(categoryId, direction) {
+      await requestSkills(async () => {
+        if (direction !== 'up' && direction !== 'down') {
+          throw new EnterpriseAdminSkillsValidationError('The category move direction is not supported.');
+        }
+        const body: MoveSkillCategoryCommand = { direction };
+        await apis.categories.move(requiredText(categoryId, 'categoryId').trim(), body);
+      });
+    },
+
+    async setCategoriesStatus(status, categoryType) {
+      return requestSkills(async () => {
+        if (status !== 'active' && status !== 'disabled') {
+          throw new EnterpriseAdminSkillsValidationError('The bulk category target status is not supported.');
+        }
+        const body: SetSkillCategoriesStatusCommand = {
+          status: status === 'active' ? 1 : 0,
+          ...(categoryType !== undefined ? { categoryType: categoryTypeValue(categoryType) } : {}),
+        };
+        return parseEnterpriseBulkSetStatusResult(await apis.categories.bulkStatus.update(body));
       });
     },
 

@@ -7,9 +7,18 @@ Backend-admin enterprise skill package service and page for the Enterprise Admin
 - Consumes the independent `sdkwork-skills` generated SDK through the injected
   `EnterpriseAdminSkillsApis` port; it never constructs an HTTP client or auth header.
 - Projects `SkillPackageRecord`, `SkillCategoryRecord`, and `SkillArtifactRecord` into console views.
-- Owns the `skills` console page: server-paginated package list, keyword search, category filter,
-  status badge, enable/disable toggle, delete confirmation, and a detail drawer with the package
-  artifact versions.
+- Owns the `skills` console page under the documented IA tabs (client preview / skill list /
+  featured skills / categories / distribution policies / member custom skills), mirroring the
+  experts page: server-paginated package list, keyword search, category filter, status badge,
+  enable/disable toggle, delete confirmation, and a detail drawer whose artifacts are presented
+  as one tab per artifact version for quick switching (arrow-key navigable). Featured skills
+  manage the primary collection shelf (preview strip, ordered member table with move/remove,
+  enabled-only picker capped at 20 members, enforced in the service); the categories tab fully
+  manages tenant categories mirroring the plugins panel (search/status filter, create/edit dialog
+  with parent descendant exclusion, sibling move, delete confirmation, tenant-wide bulk flips,
+  jump-to-filtered-list) over `skillCategories.create/update/delete/move` + `bulkStatus.update`;
+  distribution-policy / member-custom-skill surfaces render the honest unavailable state because
+  the owning module publishes no such operations.
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.
 
 ## Exports

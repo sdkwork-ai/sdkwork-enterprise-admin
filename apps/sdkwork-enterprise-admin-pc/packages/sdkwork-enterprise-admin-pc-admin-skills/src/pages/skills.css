@@ -1,0 +1,204 @@
+/* Skills page layout (page-scoped; shell .ea-* primitives stay untouched).
+   The shared .ea-panel-muted is a banner flex bar, so inside this page the
+   muted status lines render as plain text instead of full-width strips. */
+.ea-skills-page .ea-panel-muted {
+  display: block;
+  background: transparent;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+/* Artifact tabs in the package detail drawer: one tab per artifact, so a
+   long artifact list scrolls horizontally instead of wrapping or clipping. */
+.ea-skill-artifact-tabs { overflow-x: auto; scrollbar-width: none; }
+.ea-skill-artifact-tabs::-webkit-scrollbar { display: none; }
+.ea-skill-artifact-tabs .ea-tab { flex: 0 0 auto; }
+
+/* Padded loading / empty / failed block for the padding-less table panels. */
+.ea-skills-state {
+  padding: 22px 18px;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+.ea-skills-state p { margin: 0; max-width: 880px; }
+.ea-skills-state h3 { margin: 0 0 8px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
+.ea-skills-state p + p { margin-top: 8px; }
+.ea-skills-state.is-error { display: flex; align-items: center; gap: 10px; color: var(--ea-error); font-size: 12px; font-weight: 600; }
+.ea-skills-state.is-error::before { display: grid; width: 22px; height: 22px; flex: 0 0 22px; place-items: center; border-radius: 50%; background: var(--ea-error-soft); content: "!"; font-size: 12px; font-weight: 800; line-height: 1; }
+
+/* Panel heading used inside .ea-table-toolbar (title + hint on the left). */
+.ea-skills-panel-title { min-width: 0; }
+.ea-skills-panel-title h3 { margin: 0 0 4px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
+.ea-skills-panel-title p { margin: 0; color: var(--ea-muted); font-size: 10px; line-height: 1.6; }
+
+/* Documented IA: intro line, preview/featured surfaces, segmented filter.
+   The intro sits directly inside .ea-table-panel (padding: 0, overflow:
+   hidden), so it must carry its own inset — otherwise the first glyphs hug
+   the panel border and clip against the rounded corner. */
+.ea-skills-manage-intro { margin: 0; padding: 16px 18px 0; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
+.ea-skills-panel-body { padding: 18px; }
+.ea-skills-panel-body .ea-table-toolbar { padding: 0 0 14px; }
+.ea-skills-section-title { margin: 4px 0 10px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
+.ea-skills-featured-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.ea-skills-featured-toolbar .ea-search-field { flex: 1 1 240px; max-width: 340px; }
+.ea-skills-featured-preview {
+  padding: 16px;
+  margin-bottom: 18px;
+  border-radius: 10px;
+  background: var(--ea-surface-soft);
+}
+.ea-skills-featured-preview-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+.ea-skills-featured-preview-head h3 { margin: 0; font-size: 12px; font-weight: 680; }
+.ea-skills-featured-preview-head .ea-toolbar-spacer { flex: 1; }
+.ea-skills-featured-count { color: var(--ea-muted); font-size: 11px; }
+.ea-skills-featured-count strong { color: var(--ea-text); font-size: 12px; }
+.ea-skills-preview-cards { display: flex; flex-wrap: wrap; gap: 12px; }
+/* Directly under the panel body (client preview) the strip needs breathing
+   room before the category chips; inside the featured preview box the box
+   padding already provides it. */
+.ea-skills-panel-body > .ea-skills-preview-cards { margin-bottom: 18px; }
+.ea-skills-preview-card {
+  display: flex;
+  width: 196px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--ea-line);
+  border-radius: 10px;
+  background: var(--ea-surface);
+}
+.ea-skills-preview-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ea-skills-preview-card-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The name is a button in the client preview; the button itself must be the
+   shrinking flex item (and its label a block) or long names push the tag
+   chip out of the card instead of truncating. */
+.ea-skills-preview-card-head .ea-text-button { flex: 1 1 auto; min-width: 0; overflow: hidden; text-align: left; }
+.ea-skills-preview-card-head .ea-text-button strong { display: block; }
+.ea-skills-preview-card p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ea-muted);
+  font-size: 10px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ea-skills-tag-chip {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, hsl(215 80% 60%) 14%, var(--ea-surface));
+  color: hsl(215 70% 45%);
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+.ea-skills-preview-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.ea-skills-preview-chip {
+  padding: 5px 12px;
+  border: 1px solid var(--ea-line);
+  border-radius: 999px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ea-skills-preview-chip:hover { border-color: var(--ea-accent); color: var(--ea-accent); }
+.ea-skills-preview-chip.is-active { border-color: var(--ea-accent); background: var(--ea-accent-soft); color: var(--ea-accent-strong); }
+.ea-skills-preview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.ea-skills-client-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--ea-line); border-radius: 10px; background: var(--ea-surface-soft); }
+.ea-skills-client-card p { margin: 0; color: var(--ea-text-secondary); font-size: 11px; line-height: 1.55; }
+.ea-skills-client-card small { color: var(--ea-muted); font-size: 10px; }
+
+/* Skill identity cell: one independent initial tile per skill beside its name
+   button and code line; the tint is hashed per skill key so skills never
+   share one generic identity. */
+.ea-skills-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ea-skills-avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, hsl(var(--ea-skill-avatar-hue, 220) 70% 55%) 38%, var(--ea-line));
+  border-radius: 10px;
+  background: color-mix(in srgb, hsl(var(--ea-skill-avatar-hue, 220) 75% 60%) 16%, var(--ea-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, hsl(var(--ea-skill-avatar-hue, 220) 75% 60%) 8%, transparent);
+}
+.ea-skills-avatar-glyph {
+  color: color-mix(in srgb, hsl(var(--ea-skill-avatar-hue, 220) 70% 45%) 72%, var(--ea-text));
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+}
+.ea-skills-name { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ea-skills-name .ea-text-button { text-align: left; }
+.ea-skills-name .ea-text-button strong { font-size: 11px; font-weight: 650; }
+.ea-skills-name small {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--ea-muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Featured table carries move + remove actions, so its action column is wider. */
+.ea-skills-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.ea-skills-row-actions button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ea-accent-strong);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ea-skills-row-actions button:hover { text-decoration: underline; }
+.ea-skills-row-actions button.is-danger { color: var(--ea-error); }
+.ea-skills-row-actions button:disabled { opacity: 0.45; cursor: not-allowed; text-decoration: none; }
+.ea-skills-index-cell { color: var(--ea-muted); font-variant-numeric: tabular-nums; }
+
+/* Featured picker: bounded checkbox candidate list (启用技能 only). */
+.ea-skills-picker-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+.ea-skills-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--ea-line);
+  border-radius: 10px;
+  background: var(--ea-surface-soft);
+  cursor: pointer;
+}
+.ea-skills-picker-row.is-disabled { opacity: 0.55; cursor: not-allowed; }
+.ea-skills-picker-row span { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.ea-skills-picker-row strong { font-size: 11px; font-weight: 650; }
+.ea-skills-picker-row small { color: var(--ea-muted); font-size: 9px; }
+.ea-skills-picker-row .ea-skills-picker-state { margin-left: auto; color: var(--ea-accent-strong); font-size: 9px; font-weight: 650; }
+
+/* Categories table carries five row actions, so its action column is wider
+   (mirrors the plugins categories table width). */
+.ea-skills-categories-table .ea-action-cell { width: 304px; }
+
+/* Long drawers (shelf forms / featured picker) get more room than the 480px detail drawer. */
+.ea-skills-drawer-wide { width: min(640px, 100%); }
+
+@media (max-width: 720px) {
+  .ea-skills-preview-card { width: 100%; }
+  .ea-skills-categories-table .ea-action-cell { width: 220px; }
+}

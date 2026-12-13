@@ -19,6 +19,11 @@
       "types": "./src/pages/MemoriesPage.tsx",
       "import": "./src/pages/MemoriesPage.tsx",
       "default": "./src/pages/MemoriesPage.tsx"
+    },
+    "./memory-detail": {
+      "types": "./src/pages/MemoryDetailPage.tsx",
+      "import": "./src/pages/MemoryDetailPage.tsx",
+      "default": "./src/pages/MemoryDetailPage.tsx"
     }
   },
   "files": ["src", "specs"],

@@ -1,0 +1,193 @@
+/*
+ * Memory governance pages (/memories list + /memories/{spaceId}/{memoryId}
+ * detail): one tenant-wide memory list classified by ownership (user /
+ * agent / organization), retention (long-term / short-term) and content
+ * type; the owning space is a per-record property, never a selector. The
+ * detail page is a standalone reading layout. Scoped to the memory pages
+ * so the shared shell stylesheet stays untouched.
+ */
+
+.ea-memory-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ea-memory-page-head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+
+.ea-memory-page-head p {
+  max-width: 640px;
+  margin: 6px 0 0;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.ea-memory-facetbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 18px;
+}
+
+.ea-memory-owner-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ea-memory-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--ea-muted);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.ea-memory-filter-field select {
+  min-height: 34px;
+  padding: 6px 28px 6px 10px;
+  border: 1px solid var(--ea-line);
+  border-radius: 7px;
+  background: var(--ea-surface);
+  color: var(--ea-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ea-memory-filter-field select:focus-visible {
+  border-color: var(--ea-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ea-accent) 14%, transparent);
+}
+
+.ea-memory-search-field {
+  margin-left: auto;
+}
+
+.ea-memory-records-panel {
+  min-width: 0;
+}
+
+.ea-memory-record-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 360px;
+}
+
+.ea-memory-record-title .ea-text-button {
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0;
+  color: var(--ea-text);
+  font-size: 11px;
+  font-weight: 650;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ea-memory-record-title .ea-text-button:hover {
+  color: var(--ea-accent-strong);
+}
+
+.ea-memory-record-title strong {
+  overflow: hidden;
+  color: var(--ea-text);
+  font-size: 11px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ea-memory-record-title small {
+  overflow: hidden;
+  color: var(--ea-muted);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 9px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.ea-memory-category-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ea-memory-detail-back {
+  align-self: flex-start;
+}
+
+.ea-memory-detail-title {
+  max-width: 860px;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ea-memory-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ea-memory-facts {
+  display: grid;
+  margin: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.ea-memory-facts dt {
+  color: var(--ea-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ea-memory-facts dd {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--ea-text);
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.ea-memory-body h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 680;
+}
+
+.ea-memory-body p {
+  margin: 0;
+  color: var(--ea-text-secondary);
+  font-size: 13px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 1100px) {
+  .ea-memory-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ea-memory-search-field {
+    margin-left: 0;
+    width: 100%;
+  }
+}

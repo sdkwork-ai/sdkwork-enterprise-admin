@@ -15,7 +15,9 @@ const category = {
   description: '',
   parentId: null,
   sortOrder: 1,
+  iconRef: null,
   tags: [],
+  attributes: {},
   status: 'active' as const,
   active: true,
   version: '1',
@@ -27,7 +29,9 @@ const childCategory = {
   description: '',
   parentId: 'cat-support',
   sortOrder: 1,
+  iconRef: null,
   tags: [],
+  attributes: {},
   status: 'active' as const,
   active: true,
   version: '1',
@@ -107,6 +111,11 @@ function makeService(overrides: Partial<EnterpriseAdminAgentsService> = {}): Ent
     retrieveVisibilityPolicy: vi.fn(async () => ({ roleRestrictionEnabled: false, version: '1', updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'admin-1' })),
     updateVisibilityPolicy: vi.fn(async () => ({ roleRestrictionEnabled: true, version: '2', updatedAt: '2026-12-02T09:00:00.000Z', updatedBy: 'admin-1' })),
     listCategories: vi.fn(async () => [category, childCategory]),
+    createCategory: vi.fn(async () => category),
+    updateCategory: vi.fn(async () => category),
+    deleteCategory: vi.fn(async () => undefined),
+    moveCategory: vi.fn(async () => undefined),
+    setCategoriesStatus: vi.fn(async () => ({ updatedCount: 1, sourceStatus: 'active' as const, targetStatus: 'disabled' as const })),
     listMediaTools: vi.fn(async () => []),
     updateMediaTool: vi.fn(),
     listAuditEvents: vi.fn(async () => ({ items: [], nextCursor: null, total: 0 })),
@@ -138,12 +147,52 @@ describe('agents management page', () => {
     render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
 
     expect(await screen.findByText('Enterprise assistant')).toBeTruthy();
-    const statusSelect = screen.getByLabelText(/^Status$/);
+    const agentsPanel = document.getElementById('ea-agents-panel-agents') as HTMLElement;
+    const statusSelect = within(agentsPanel).getByLabelText(/^Status$/);
     fireEvent.change(statusSelect, { target: { value: 'draft' } });
 
     await waitFor(() => {
       expect(service.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft' }));
     });
+  });
+
+  it('fully manages agent categories on the categories tab', async () => {
+    const service = makeService();
+    render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
+    expect(await screen.findByText('Enterprise assistant')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
+    const panel = document.getElementById('ea-agents-panel-categories') as HTMLElement;
+    expect((await within(panel).findAllByText('Customer service')).length).toBeGreaterThan(0);
+
+    // Per-row disable round-trips the whole upsert command.
+    fireEvent.click(within(panel).getAllByRole('button', { name: 'Disable' })[0] as HTMLElement);
+    await waitFor(() => expect(service.updateCategory).toHaveBeenCalledWith('customer-service', expect.objectContaining({
+      name: 'Customer service',
+      status: 'disabled',
+      expectedVersion: '1',
+    })));
+    expect(await screen.findByText('Category updated.')).toBeTruthy();
+
+    // Create through the drawer form (wait for the busy flag to clear first).
+    const createButton = within(panel).getByRole('button', { name: /New category/u });
+    await waitFor(() => expect(createButton).toHaveProperty('disabled', false));
+    fireEvent.click(createButton);
+    const form = await screen.findByRole('dialog', { name: /New category/u });
+    fireEvent.change(within(form).getByLabelText(/^Code$/u), { target: { value: 'education-k12' } });
+    fireEvent.change(within(form).getByLabelText(/^Agent$/u), { target: { value: 'K12 education' } });
+    fireEvent.click(within(form).getByRole('button', { name: /New category/u }));
+    await waitFor(() => expect(service.createCategory).toHaveBeenCalledWith('education-k12', expect.objectContaining({ name: 'K12 education' })));
+    expect(await screen.findByText('Category created.')).toBeTruthy();
+
+    // Delete through the confirmation dialog (wait for the busy flag to clear first).
+    const deleteButton = within(panel).getAllByRole('button', { name: 'Delete' })[0] as HTMLElement;
+    await waitFor(() => expect(deleteButton).toHaveProperty('disabled', false));
+    fireEvent.click(deleteButton);
+    const confirm = await screen.findByRole('alertdialog', { name: /Delete category/u });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(service.deleteCategory).toHaveBeenCalledWith('customer-service'));
+    expect(await screen.findByText('Category deleted.')).toBeTruthy();
   });
 
   it('runs the bulk enable confirmation through the bulk status operation', async () => {

@@ -11,7 +11,6 @@ export const shellNavigationZhCn = {
     seats: { label: '席位管理', items: { seats: ['席位管理', '分配、回收与审计企业席位', '许可证 许可 分配'] } },
     'ai-resources': { label: 'AI 资源管理', items: {
       models: ['模型管理', '统一接入、测试和分发企业模型', '模型 供应商 API'],
-      playbooks: ['自动化', '智能体定时任务与运行历史', '自动化 定时 任务 工作流'],
       skills: ['技能管理', '上传和下发企业技能', '技能'],
       plugins: ['插件管理', '创建和下发企业插件', '插件'],
       suites: ['套件管理', '组合并统一分发能力套件', '套件 插件'],
@@ -20,7 +19,8 @@ export const shellNavigationZhCn = {
       connectors: ['连接器管理', '安全连接外部服务与 MCP', '连接器 MCP OAuth'],
       'knowledge-bases': ['知识库', '治理企业知识空间、来源与成员', '知识库 空间 来源 OKF'],
       memories: ['记忆空间', '审阅企业记忆空间与记录', '记忆 记录 空间'],
-      'buddy-apps': ['Buddy 应用管理', '管理合作伙伴应用的可见范围', '应用 Buddy'],
+      'buddy-apps': ['应用管理', '管理已发布应用与客户端商店可见范围', '应用 已发布 上架 商店'],
+      playbooks: ['自动化', '智能体定时任务与运行历史', '自动化 定时 任务 工作流'],
     } },
     agents: { label: '企业智能体', items: { agents: ['企业智能体', '创建、发布和运营企业智能体', 'Agent 智能体 Runtime'] } },
     observability: { label: '可观测中心', items: { observability: ['可观测中心', '追踪调用、性能、质量与成本', '监控 Trace 指标'] } },

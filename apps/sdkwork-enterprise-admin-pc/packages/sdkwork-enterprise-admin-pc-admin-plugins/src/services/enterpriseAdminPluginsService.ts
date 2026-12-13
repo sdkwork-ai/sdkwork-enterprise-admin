@@ -1,7 +1,11 @@
 import type {
+  CreatePluginCategoryCommand,
   CreatePluginCommand,
+  MovePluginCategoryCommand,
   SdkworkBackendClient,
+  SetPluginCategoriesStatusCommand,
   SetPluginsStatusCommand,
+  UpdatePluginCategoryCommand,
   UpdatePluginCommand,
   UpdateVisibilityPolicyCommand,
   UpsertFeaturedShelfCommand,
@@ -51,6 +55,10 @@ export interface EnterprisePluginCategory {
   readonly categoryCode: string;
   readonly name: string;
   readonly description: string;
+  /** Localized display names keyed by BCP-47 locale, as served by the owning module. */
+  readonly nameLocales: Readonly<Record<string, string>>;
+  /** Localized descriptions keyed by BCP-47 locale, as served by the owning module. */
+  readonly descriptionLocales: Readonly<Record<string, string>>;
   /** Parent category id; `0` is the top-level sentinel. */
   readonly parentId: string;
   readonly sortOrder: number;
@@ -58,7 +66,44 @@ export interface EnterprisePluginCategory {
   readonly tags: readonly string[];
   readonly lifecycleStatus: EnterprisePluginLifecycleStatus;
   readonly version: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
 }
+
+/** Writable lifecycle values for a plugin category (`deleted` has its own operation). */
+export type EnterprisePluginCategoryLifecycleStatus = Exclude<EnterprisePluginLifecycleStatus, 'deleted'>;
+
+/** Console command for `pluginsAdmin.createCategory`. */
+export interface EnterprisePluginCategoryCreateCommand {
+  readonly categoryCode: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly nameLocales?: Readonly<Record<string, string>>;
+  readonly descriptionLocales?: Readonly<Record<string, string>>;
+  /** Parent category id; omitted or `0` creates a top-level category. */
+  readonly parentId?: string;
+  readonly sortOrder?: number;
+  readonly iconRef?: string;
+  readonly tags?: readonly string[];
+  readonly lifecycleStatus?: EnterprisePluginCategoryLifecycleStatus;
+}
+
+/** Console command for `pluginsAdmin.updateCategory`. */
+export interface EnterprisePluginCategoryUpdateCommand {
+  readonly name?: string;
+  readonly description?: string;
+  readonly nameLocales?: Readonly<Record<string, string>>;
+  readonly descriptionLocales?: Readonly<Record<string, string>>;
+  /** Parent category id; `0` moves the category to the top level. */
+  readonly parentId?: string;
+  readonly sortOrder?: number;
+  readonly iconRef?: string | null;
+  readonly tags?: readonly string[];
+  readonly lifecycleStatus?: EnterprisePluginCategoryLifecycleStatus;
+}
+
+/** Neighbour direction for `pluginsAdmin.moveCategory`. */
+export type EnterprisePluginCategoryMoveDirection = 'up' | 'down';
 
 /** Console command for `pluginsAdmin.createPlugin`. */
 export interface EnterprisePluginCreateCommand {
@@ -179,6 +224,11 @@ export interface EnterpriseAdminPluginsApis {
     | 'updatePlugin'
     | 'deletePlugin'
     | 'listCategories'
+    | 'createCategory'
+    | 'updateCategory'
+    | 'deleteCategory'
+    | 'moveCategory'
+    | 'setCategoriesStatus'
     | 'setPluginsStatus'
     | 'getVisibilityPolicy'
     | 'updateVisibilityPolicy'
@@ -195,11 +245,20 @@ export interface EnterpriseAdminPluginsService {
   updatePlugin(pluginKey: string, command: EnterprisePluginUpdateCommand): Promise<EnterprisePlugin>;
   deletePlugin(pluginKey: string): Promise<void>;
   /**
-   * Platform-owned plugin categories, read-only: enterprise administrators
-   * select an existing category for their own plugins but never administer
-   * the taxonomy itself (no create/update/delete/move/bulk surface here).
+   * Plugin categories of the caller's tenant. The owning `sdkwork-plugins`
+   * backend publishes category administration (`createCategory` /
+   * `updateCategory` / `deleteCategory` / `moveCategory` /
+   * `setCategoriesStatus`), and the console category-management tab mirrors
+   * the experts page category surface on top of those operations.
    */
   listCategories(signal?: AbortSignal): Promise<readonly EnterprisePluginCategory[]>;
+  createCategory(command: EnterprisePluginCategoryCreateCommand): Promise<EnterprisePluginCategory>;
+  updateCategory(categoryCode: string, command: EnterprisePluginCategoryUpdateCommand): Promise<EnterprisePluginCategory>;
+  deleteCategory(categoryCode: string): Promise<void>;
+  /** Swaps the category with its previous (`up`) or next (`down`) sibling. */
+  moveCategory(categoryCode: string, direction: EnterprisePluginCategoryMoveDirection): Promise<void>;
+  /** Tenant-wide category flip: `active` enables every disabled category; `disabled` disables every active one. */
+  setCategoriesStatus(status: 'active' | 'disabled'): Promise<EnterpriseBulkSetStatusResult>;
   /** Tenant-wide flip: `active` enables every disabled plugin; `disabled` disables every active one. */
   setPluginsStatus(status: 'active' | 'disabled', categoryCode?: string): Promise<EnterpriseBulkSetStatusResult>;
   listFeaturedShelves(signal?: AbortSignal): Promise<readonly EnterpriseFeaturedShelf[]>;
@@ -273,6 +332,15 @@ function stringList(value: unknown): readonly string[] {
   return Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
     : [];
+}
+
+function stringRecord(value: unknown): Readonly<Record<string, string>> {
+  if (!isObject(value)) return {};
+  const record: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string' && entry.trim().length > 0) record[key] = entry;
+  }
+  return record;
 }
 
 function errorProperty(reason: unknown, key: string): unknown {
@@ -384,7 +452,10 @@ export function parseEnterprisePlugin(value: unknown): EnterprisePlugin {
     description: optionalText(value.description),
     categoryId: nullableText(value.categoryId),
     categoryCode: nullableText(value.categoryCode),
-    versionLabel: requiredText(value.versionLabel, 'versionLabel'),
+    // Catalog rows legitimately carry an empty version label (the dsh-market
+    // seed inserts '' when the registry publishes no version), so the label
+    // is display-only projection, never a required field.
+    versionLabel: optionalText(value.versionLabel),
     provider: optionalText(value.provider),
     implementationType: requiredText(value.implementationType, 'implementationType'),
     visibility: visibilityValue(value.visibility),
@@ -410,12 +481,16 @@ export function parseEnterprisePluginCategory(value: unknown): EnterprisePluginC
     categoryCode: requiredText(value.categoryCode, 'categoryCode'),
     name: requiredText(value.name, 'name'),
     description: optionalText(value.description),
+    nameLocales: stringRecord(value.nameLocales),
+    descriptionLocales: stringRecord(value.descriptionLocales),
     parentId: typeof value.parentId === 'string' && value.parentId.length > 0 ? value.parentId : '0',
     sortOrder: optionalNumber(value.sortOrder, 0),
     iconRef: nullableText(value.iconRef),
     tags: stringList(value.tags),
     lifecycleStatus: lifecycleStatusValue(value.lifecycleStatus),
     version: requiredText(value.version, 'version'),
+    createdAt: optionalText(value.createdAt),
+    updatedAt: optionalText(value.updatedAt),
   };
 }
 
@@ -691,6 +766,92 @@ function featuredShelfUpsertCommand(command: EnterpriseFeaturedShelfUpsertComman
   return body;
 }
 
+const CATEGORY_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
+
+function validatedCategoryCode(value: string): string {
+  const categoryCode = requiredCommandText(value, 'categoryCode');
+  if (!CATEGORY_CODE_PATTERN.test(categoryCode)) {
+    throw new EnterpriseAdminPluginsValidationError('The categoryCode format is invalid.');
+  }
+  return categoryCode;
+}
+
+function localesCommand(
+  value: Readonly<Record<string, string>> | undefined,
+): Record<string, string> | undefined {
+  if (value === undefined) return undefined;
+  const record: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const localeKey = key.trim();
+    const text = commandText(entry);
+    if (localeKey.length > 0 && text !== undefined) record[localeKey] = text;
+  }
+  return Object.keys(record).length > 0 ? record : undefined;
+}
+
+function sortOrderCommand(value: number | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new EnterpriseAdminPluginsValidationError('The sortOrder must be a non-negative integer.');
+  }
+  return value;
+}
+
+function categoryCreateCommand(command: EnterprisePluginCategoryCreateCommand): CreatePluginCategoryCommand {
+  const body: CreatePluginCategoryCommand = {
+    categoryCode: validatedCategoryCode(command.categoryCode),
+    name: requiredCommandText(command.name, 'name'),
+  };
+  const description = commandText(command.description);
+  const nameLocales = localesCommand(command.nameLocales);
+  const descriptionLocales = localesCommand(command.descriptionLocales);
+  const parentId = commandText(command.parentId);
+  const iconRef = commandText(command.iconRef);
+  const tags = stringListCommand(command.tags);
+  if (description !== undefined) body.description = description;
+  if (nameLocales !== undefined) body.nameLocales = nameLocales;
+  if (descriptionLocales !== undefined) body.descriptionLocales = descriptionLocales;
+  if (parentId !== undefined) body.parentId = parentId;
+  const sortOrder = sortOrderCommand(command.sortOrder);
+  if (sortOrder !== undefined) body.sortOrder = sortOrder;
+  if (iconRef !== undefined) body.iconRef = iconRef;
+  if (tags !== undefined) body.tags = [...tags];
+  if (command.lifecycleStatus !== undefined) {
+    const lifecycle = writableLifecycle(command.lifecycleStatus);
+    if (lifecycle !== undefined) body.lifecycleStatus = lifecycle;
+  }
+  return body;
+}
+
+function categoryUpdateCommand(command: EnterprisePluginCategoryUpdateCommand): UpdatePluginCategoryCommand {
+  const body: UpdatePluginCategoryCommand = {};
+  const name = commandText(command.name);
+  const description = commandText(command.description);
+  const nameLocales = localesCommand(command.nameLocales);
+  const descriptionLocales = localesCommand(command.descriptionLocales);
+  const parentId = command.parentId === undefined ? undefined : commandText(command.parentId) ?? '0';
+  if (name !== undefined) body.name = name;
+  if (description !== undefined) body.description = description;
+  if (nameLocales !== undefined) body.nameLocales = nameLocales;
+  if (descriptionLocales !== undefined) body.descriptionLocales = descriptionLocales;
+  if (parentId !== undefined) body.parentId = parentId;
+  const sortOrder = sortOrderCommand(command.sortOrder);
+  if (sortOrder !== undefined) body.sortOrder = sortOrder;
+  if (command.iconRef !== undefined) {
+    body.iconRef = command.iconRef === null ? null : commandText(command.iconRef) ?? null;
+  }
+  const tags = stringListCommand(command.tags);
+  if (tags !== undefined) body.tags = [...tags];
+  if (command.lifecycleStatus !== undefined) {
+    const lifecycle = writableLifecycle(command.lifecycleStatus);
+    if (lifecycle !== undefined) body.lifecycleStatus = lifecycle;
+  }
+  if (Object.keys(body).length === 0) {
+    throw new EnterpriseAdminPluginsValidationError('No category fields were provided to save.');
+  }
+  return body;
+}
+
 export function createEnterpriseAdminPluginsService(
   apis: EnterpriseAdminPluginsApis,
 ): EnterpriseAdminPluginsService {
@@ -746,6 +907,43 @@ export function createEnterpriseAdminPluginsService(
           }
         }
         throw new EnterpriseAdminPluginsValidationError('The plugin category response exceeds the supported page limit.');
+      });
+    },
+
+    async createCategory(command) {
+      return requestPlugins(async () => parseEnterprisePluginCategory(await apis.pluginsAdmin.createCategory(categoryCreateCommand(command))));
+    },
+
+    async updateCategory(categoryCode, command) {
+      return requestPlugins(async () => {
+        const code = validatedCategoryCode(categoryCode);
+        return parseEnterprisePluginCategory(await apis.pluginsAdmin.updateCategory(code, categoryUpdateCommand(command)));
+      });
+    },
+
+    async deleteCategory(categoryCode) {
+      await requestPlugins(async () => {
+        await apis.pluginsAdmin.deleteCategory(validatedCategoryCode(categoryCode));
+      });
+    },
+
+    async moveCategory(categoryCode, direction) {
+      await requestPlugins(async () => {
+        if (direction !== 'up' && direction !== 'down') {
+          throw new EnterpriseAdminPluginsValidationError('The category move direction is not supported.');
+        }
+        const body: MovePluginCategoryCommand = { direction };
+        await apis.pluginsAdmin.moveCategory(validatedCategoryCode(categoryCode), body);
+      });
+    },
+
+    async setCategoriesStatus(status) {
+      return requestPlugins(async () => {
+        if (status !== 'active' && status !== 'disabled') {
+          throw new EnterpriseAdminPluginsValidationError('The bulk category target status is not supported.');
+        }
+        const body: SetPluginCategoriesStatusCommand = { lifecycleStatus: status };
+        return parseEnterpriseBulkSetStatusResult(await apis.pluginsAdmin.setCategoriesStatus(body));
       });
     },
 

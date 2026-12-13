@@ -101,7 +101,6 @@ function renderApp(pageRenderers: PageRenderers): void {
     <EnterpriseAdminApp
       runtime={RUNTIME}
       uploadPort={null}
-      sessionAuthenticated={false}
       account={ACCOUNT}
       preferences={PREFERENCES}
       consolePort={createConsolePort()}
@@ -156,6 +155,7 @@ describe('console page renderer injection contract', () => {
     expect(context.route.agentId).toBeUndefined();
     expect(typeof context.onNavigate).toBe('function');
     expect(typeof context.onOpenAgent).toBe('function');
+    expect(typeof context.onOpenMemory).toBe('function');
   });
 
   it('falls back to the generic registry page for a route without an injected renderer', async () => {
@@ -232,5 +232,52 @@ describe('console page renderer injection contract', () => {
 
     expect(await findText('AGENTS:agent-7')).toBeTruthy();
     expect(window.location.pathname).toBe('/agents/agent-7');
+  });
+
+  it('forwards the memory detail route ids to the memories renderer', async () => {
+    pushRoute('/memories/mspace-1/mem-42');
+    const contexts: ConsolePageRenderContext[] = [];
+    renderApp({
+      memories: (context) => {
+        contexts.push(context);
+        return <p>{`MEMORY:${context.route.memorySpaceId ?? ''}:${context.route.memoryId ?? 'list'}`}</p>;
+      },
+    });
+
+    expect(await findText('MEMORY:mspace-1:mem-42')).toBeTruthy();
+    expect(window.location.pathname).toBe('/memories/mspace-1/mem-42');
+    expect(contexts.at(-1)?.route).toEqual({ pageId: 'memories', memorySpaceId: 'mspace-1', memoryId: 'mem-42' });
+  });
+
+  it('keeps the memory ids undefined on the memories list route', async () => {
+    pushRoute('/memories');
+    const contexts: ConsolePageRenderContext[] = [];
+    renderApp({
+      memories: (context) => {
+        contexts.push(context);
+        return <p>{`MEMORY:${context.route.memoryId ?? 'list'}`}</p>;
+      },
+    });
+
+    expect(await findText('MEMORY:list')).toBeTruthy();
+    expect(contexts.at(-1)?.route).toEqual({ pageId: 'memories' });
+    expect(contexts.at(-1)?.route.memoryId).toBeUndefined();
+  });
+
+  it('routes onOpenMemory() calls from a renderer to the memory detail renderer', async () => {
+    pushRoute('/overview');
+    renderApp({
+      overview: (context) => (
+        <button type="button" onClick={() => context.onOpenMemory('mspace-1', 'mem-7')}>
+          OPEN:MEM-7
+        </button>
+      ),
+      memories: (context) => <p>{`MEMORY:${context.route.memorySpaceId ?? ''}:${context.route.memoryId ?? 'list'}`}</p>,
+    });
+
+    fireEvent.click(await findText('OPEN:MEM-7'));
+
+    expect(await findText('MEMORY:mspace-1:mem-7')).toBeTruthy();
+    expect(window.location.pathname).toBe('/memories/mspace-1/mem-7');
   });
 });

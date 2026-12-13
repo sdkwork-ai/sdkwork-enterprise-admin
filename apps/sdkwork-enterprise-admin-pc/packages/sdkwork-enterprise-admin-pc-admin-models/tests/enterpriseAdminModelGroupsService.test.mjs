@@ -1,0 +1,369 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  createEnterpriseAdminModelGroupsService,
+  EnterpriseAdminModelGroupsServiceError,
+  EnterpriseAdminModelGroupsValidationError,
+} from '../src/services/enterpriseAdminModelGroupsService.ts';
+
+const pageInfo = {
+  mode: 'offset',
+  page: 1,
+  pageSize: 20,
+  totalItems: '1',
+  totalPages: 1,
+  hasMore: false,
+};
+
+const supplierItem = {
+  id: 'sup-1',
+  supplierCode: 'openai-official',
+  supplierName: 'OpenAI Official',
+  displayName: 'OpenAI',
+  supplierType: 'official',
+  adapterCode: 'openai',
+  defaultBaseUrl: 'https://api.openai.com/v1',
+  defaultVendorCode: 'openai',
+  supportedVendorCodes: ['openai'],
+  description: 'Official OpenAI access',
+  regionCode: 'us',
+  websiteUrl: 'https://openai.com',
+  docsUrl: null,
+  environment: 1,
+  sortOrder: 3,
+  status: 1,
+  healthStatus: 1,
+  balanceAmount: '120.50',
+  balanceCurrency: 'USD',
+  protocols: [
+    { protocolCode: 'openai_chat_completions', baseUrl: 'https://api.openai.com/v1' },
+    { protocolCode: 'unknown_protocol', baseUrl: 'https://example.invalid' },
+  ],
+  modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+  modelBlacklist: [],
+  version: '7',
+};
+
+const groupItem = {
+  id: 'grp-1',
+  groupCode: 'flagship-chat',
+  groupName: 'Flagship Chat',
+  groupType: 'llm',
+  modalities: ['text', 'bogus-modality'],
+  supportedVendors: ['openai', 'anthropic'],
+  supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+  modelWhitelist: [],
+  modelBlacklist: [{ vendorCode: 'bad-vendor', models: [] }],
+  routingStrategy: 'weighted',
+  fallbackMode: 'same_supplier',
+  priority: 5,
+  saleMultiplier: '1.20',
+  tags: ['official', 'stable'],
+  status: 1,
+  isDefault: true,
+  description: 'Flagship group',
+  version: '11',
+};
+
+const accountItem = {
+  id: 'acc-1',
+  accountCode: 'openai-main',
+  accountName: 'OpenAI Main',
+  supplierCode: 'openai-official',
+  supplierId: 'sup-1',
+  authMethodCode: 'api_key',
+  regionCode: 'us',
+  status: 1,
+  healthStatus: 1,
+  version: '3',
+};
+
+const memberItem = {
+  id: 'mem-1',
+  accountId: 'acc-1',
+  accountCode: 'openai-main',
+  accountName: 'OpenAI Main',
+  enabled: true,
+  priority: 2,
+  routingWeight: 80,
+  status: 1,
+};
+
+function createApis() {
+  const calls = [];
+  const apis = {
+    suppliers: {
+      async list(params) {
+        calls.push(['suppliers.list', params]);
+        return { items: [supplierItem], pageInfo };
+      },
+      async create(body, params) {
+        calls.push(['suppliers.create', body, params]);
+        return { ...supplierItem, ...body, version: '8' };
+      },
+      async update(id, body, params) {
+        calls.push(['suppliers.update', id, body, params]);
+        return { ...supplierItem, ...body, id };
+      },
+      async delete(id, params) {
+        calls.push(['suppliers.delete', id, params]);
+        return undefined;
+      },
+    },
+    accountGroups: {
+      async list(params) {
+        calls.push(['accountGroups.list', params]);
+        return { items: [groupItem], pageInfo };
+      },
+      async create(body, params) {
+        calls.push(['accountGroups.create', body, params]);
+        return { ...groupItem, ...body, id: 'grp-2', version: '1' };
+      },
+      async update(id, body, params) {
+        calls.push(['accountGroups.update', id, body, params]);
+        return { ...groupItem, ...body, id };
+      },
+      async delete(id, params) {
+        calls.push(['accountGroups.delete', id, params]);
+        return undefined;
+      },
+    },
+    accounts: {
+      async list(params) {
+        calls.push(['accounts.list', params]);
+        return { items: [accountItem], pageInfo };
+      },
+    },
+    members: {
+      async list(groupId) {
+        calls.push(['members.list', groupId]);
+        return { items: [memberItem], pageInfo };
+      },
+      async update(groupId, body, params) {
+        calls.push(['members.update', groupId, body, params]);
+        return { id: groupId, items: [memberItem] };
+      },
+    },
+  };
+  return { apis, calls };
+}
+
+test('listSuppliers forwards pagination/search and maps official suppliers', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const result = await service.listSuppliers({ page: 1, pageSize: 20, keyword: '  openai  ' });
+
+  assert.deepEqual(calls, [['suppliers.list', { page: 1, pageSize: 20, q: 'openai' }]]);
+  const [supplier] = result.items;
+  assert.equal(supplier.supplierType, 'official');
+  assert.deepEqual(supplier.supportedVendorCodes, ['openai']);
+  assert.equal(supplier.status, 'active');
+  assert.equal(supplier.version, '7');
+  // Unknown protocol codes are dropped instead of fabricated into the port.
+  assert.deepEqual(supplier.protocols, [
+    { protocolCode: 'openai_chat_completions', baseUrl: 'https://api.openai.com/v1' },
+  ]);
+  assert.deepEqual(supplier.modelWhitelist, [{ vendorCode: 'openai', models: ['gpt-4o'] }]);
+});
+
+test('createSupplier sends an idempotency key and a typed relay command', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const created = await service.createSupplier({
+    supplierName: 'Relay One',
+    supplierType: 'relay',
+    adapterCode: 'openai-compatible',
+    protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://relay.example/v1' }],
+    defaultVendorCode: 'openai',
+    supportedVendorCodes: [' OpenAI ', 'anthropic', 'openai'],
+  });
+
+  assert.equal(calls.length, 1);
+  const [name, body, params] = calls[0];
+  assert.equal(name, 'suppliers.create');
+  assert.match(String(params.idempotencyKey), /^create-upstream-supplier-/u);
+  assert.equal(body.supplierType, 'relay');
+  assert.equal(body.defaultVendorCode, 'openai');
+  // Relay declarations normalize (trimmed, lowercased, deduplicated).
+  assert.deepEqual(body.supportedVendorCodes, ['openai', 'anthropic']);
+  assert.equal(created.supplierName, 'Relay One');
+});
+
+test('createSupplier derives the official supported vendors and rejects mismatches', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await service.createSupplier({
+    supplierName: 'OpenAI Official',
+    supplierType: 'official',
+    adapterCode: 'openai',
+    protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://api.openai.com/v1' }],
+    defaultVendorCode: 'openai',
+  });
+  assert.deepEqual(calls[0][1].supportedVendorCodes, ['openai']);
+  calls.length = 0;
+
+  await assert.rejects(service.createSupplier({
+    supplierName: 'Wrong Official',
+    supplierType: 'official',
+    adapterCode: 'openai',
+    protocols: [{ protocolCode: 'anthropic_messages', baseUrl: 'https://api.anthropic.com' }],
+    defaultVendorCode: 'openai',
+    supportedVendorCodes: ['anthropic'],
+  }), EnterpriseAdminModelGroupsValidationError);
+  assert.deepEqual(calls, []);
+});
+
+test('createSupplier rejects missing names, adapters, and protocols before dispatch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await assert.rejects(service.createSupplier({
+    supplierType: 'official',
+    adapterCode: 'openai',
+    protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://api.example/v1' }],
+  }), EnterpriseAdminModelGroupsValidationError);
+  await assert.rejects(service.createSupplier({
+    supplierName: 'No Protocol',
+    supplierType: 'relay',
+    adapterCode: 'openai',
+    protocols: [],
+  }), EnterpriseAdminModelGroupsValidationError);
+  // Official suppliers must name their vendor (mirrors the backend rule).
+  await assert.rejects(service.createSupplier({
+    supplierName: 'Orphan Official',
+    supplierType: 'official',
+    adapterCode: 'openai',
+    protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://api.example/v1' }],
+  }), EnterpriseAdminModelGroupsValidationError);
+  assert.deepEqual(calls, []);
+});
+
+test('updateSupplier and deleteSupplier send If-Match with the loaded version', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await service.updateSupplier('sup-1', '7', { supplierName: 'Renamed', status: 'inactive' });
+  await service.deleteSupplier('sup-1', '7');
+  await assert.rejects(service.updateSupplier('sup-1', '7', {}), EnterpriseAdminModelGroupsValidationError);
+
+  assert.deepEqual(calls, [
+    ['suppliers.update', 'sup-1', { supplierName: 'Renamed', status: 0 }, { ifMatch: '7' }],
+    ['suppliers.delete', 'sup-1', { ifMatch: '7' }],
+  ]);
+});
+
+test('listAccountGroups maps capability declarations and drops unknown modalities', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const result = await service.listAccountGroups({ page: 1, pageSize: 100 });
+
+  assert.deepEqual(calls, [['accountGroups.list', { page: 1, pageSize: 100 }]]);
+  const [group] = result.items;
+  assert.equal(group.groupType, 'llm');
+  assert.deepEqual(group.modalities, ['text']);
+  assert.deepEqual(group.supportedVendors, ['openai', 'anthropic']);
+  assert.equal(group.isDefault, true);
+  assert.equal(group.version, '11');
+});
+
+test('createAccountGroup sends idempotency and normalized capability fields', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await service.createAccountGroup({
+    groupName: 'Image Group',
+    groupCode: 'image-group',
+    groupType: 'image',
+    modalities: ['image'],
+    supportedVendors: [' OpenAI ', 'openai', ''],
+    supportedModels: [{ vendorCode: 'openai', models: ['gpt-image-1'] }],
+    routingStrategy: 'least_cost',
+    saleMultiplier: '0.90',
+  });
+
+  const [name, body, params] = calls[0];
+  assert.equal(name, 'accountGroups.create');
+  assert.match(String(params.idempotencyKey), /^create-upstream-account-group-/u);
+  assert.deepEqual(body.supportedVendors, ['openai']);
+  assert.deepEqual(body.supportedModels, [{ vendorCode: 'openai', models: ['gpt-image-1'] }]);
+  assert.equal(body.saleMultiplier, '0.90');
+});
+
+test('updateAccountGroup sends If-Match and rejects empty commands', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await service.updateAccountGroup('grp-1', '11', { groupName: 'Renamed Group', isDefault: true });
+  await assert.rejects(service.updateAccountGroup('grp-1', '11', {}), EnterpriseAdminModelGroupsValidationError);
+  await assert.rejects(service.updateAccountGroup('grp-1', '11', { saleMultiplier: 'not-a-number' }), EnterpriseAdminModelGroupsValidationError);
+
+  assert.deepEqual(calls, [
+    ['accountGroups.update', 'grp-1', { groupName: 'Renamed Group', isDefault: true }, { ifMatch: '11' }],
+  ]);
+});
+
+test('listAccounts and listMembers map pool candidates and members', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const accounts = await service.listAccounts({ page: 1, pageSize: 100, keyword: 'openai' });
+  const members = await service.listMembers('grp-1');
+
+  assert.equal(accounts.items[0].supplierCode, 'openai-official');
+  assert.equal(members[0].accountId, 'acc-1');
+  assert.equal(members[0].routingWeight, 80);
+  assert.deepEqual(calls, [
+    ['accounts.list', { page: 1, pageSize: 100, q: 'openai' }],
+    ['members.list', 'grp-1'],
+  ]);
+});
+
+test('replaceMembers sends the full pool with If-Match and validates numbers', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const members = await service.replaceMembers('grp-1', '11', [
+    { accountId: 'acc-1', enabled: true, priority: 2, routingWeight: 80 },
+    { accountId: 'acc-2', enabled: false },
+  ]);
+
+  assert.equal(members[0].accountCode, 'openai-main');
+  assert.deepEqual(calls, [
+    ['members.update', 'grp-1', {
+      items: [
+        { accountId: 'acc-1', enabled: true, priority: 2, routingWeight: 80 },
+        { accountId: 'acc-2', enabled: false },
+      ],
+    }, { ifMatch: '11' }],
+  ]);
+
+  await assert.rejects(
+    service.replaceMembers('grp-1', '11', [{ accountId: 'acc-1', priority: -1 }]),
+    EnterpriseAdminModelGroupsValidationError,
+  );
+  assert.equal(calls.length, 1);
+});
+
+test('maps upstream failures into typed service error codes', async () => {
+  const cases = [
+    [Object.assign(new Error('denied'), { code: 'FORBIDDEN' }), 'PERMISSION_DENIED'],
+    [Object.assign(new Error('stale'), { httpStatus: 412 }), 'VALIDATION_FAILED'],
+    [Object.assign(new Error('conflict'), { httpStatus: 409 }), 'CONFLICT'],
+    [Object.assign(new Error('missing'), { httpStatus: 404 }), 'NOT_FOUND'],
+    [new Error('unexpected upstream failure'), 'SERVER_FAILED'],
+  ];
+  for (const [reason, expected] of cases) {
+    const { apis } = createApis();
+    apis.suppliers.list = async () => { throw reason; };
+    const service = createEnterpriseAdminModelGroupsService(apis);
+    await assert.rejects(service.listSuppliers({ page: 1, pageSize: 20 }), (error) => {
+      assert.ok(error instanceof EnterpriseAdminModelGroupsServiceError);
+      assert.equal(error.code, expected);
+      return true;
+    });
+  }
+});

@@ -30,7 +30,6 @@ const collectionPages: Readonly<Partial<Record<ConsolePageId, ConsoleCollectionI
 export const CONFIRMED_NO_OWNER_PAGES: ReadonlySet<ConsolePageId> = new Set<ConsolePageId>([
   'account-egress',
   'suites',
-  'buddy-apps',
 ]);
 
 export function ConsolePage({ pageId, port }: ConsolePageProps) {

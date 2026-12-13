@@ -1,0 +1,191 @@
+import { useState } from 'react';
+import type {
+  McpServerCategory,
+  McpServerCategoryMoveDirection,
+} from '../services/enterpriseAdminConnectorsService.ts';
+import { formatConnectorsMessage, type ConnectorsLocale, type ConnectorsMessages } from '../i18n.ts';
+import {
+  formatConnectorsNumber,
+  lifecycleLabel,
+  lifecycleTone,
+} from '../connectorsView.ts';
+
+interface CategoriesPanelProps {
+  readonly categories: readonly McpServerCategory[];
+  readonly loading: boolean;
+  readonly errorText: string;
+  readonly locale: ConnectorsLocale;
+  readonly messages: ConnectorsMessages;
+  readonly busy: boolean;
+  readonly onRetry: () => void;
+  readonly onCreate: () => void;
+  readonly onEdit: (category: McpServerCategory) => void;
+  readonly onDelete: (category: McpServerCategory) => void;
+  readonly onMove: (category: McpServerCategory, direction: McpServerCategoryMoveDirection) => void;
+  readonly onToggleStatus: (category: McpServerCategory) => void;
+  readonly onViewServers: (categoryCode: string) => void;
+  readonly onBulkEnable: () => void;
+  readonly onBulkDisable: () => void;
+}
+
+/**
+ * Full tenant category administration over `mcpAdmin` category operations:
+ * search/status filtering over the fully loaded taxonomy, create/edit,
+ * per-row enable/disable, sibling move, delete, tenant-wide bulk flips, and
+ * jump-to-category-filtered server list.
+ */
+export function CategoriesPanel({
+  categories,
+  loading,
+  errorText,
+  locale,
+  messages,
+  busy,
+  onRetry,
+  onCreate,
+  onEdit,
+  onDelete,
+  onMove,
+  onToggleStatus,
+  onViewServers,
+  onBulkEnable,
+  onBulkDisable,
+}: CategoriesPanelProps) {
+  const [keyword, setKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const needle = keyword.trim().toLowerCase();
+  const parentName = (category: McpServerCategory): string => {
+    if (category.parentId === null) return messages.categoryTopLevel;
+    const parent = categories.find((entry) => entry.id === category.parentId);
+    return parent === undefined
+      ? formatConnectorsMessage(messages.unknownValue, { value: category.parentId })
+      : parent.name;
+  };
+  const visible = categories.filter((category) => {
+    if (statusFilter.length > 0 && category.lifecycleStatus !== statusFilter) return false;
+    if (needle.length === 0) return true;
+    const haystack = [
+      category.name,
+      category.categoryCode,
+      category.description ?? '',
+      parentName(category),
+      ...category.tags,
+    ].join(' ').toLowerCase();
+    return haystack.includes(needle);
+  });
+  const siblingIndex = (category: McpServerCategory): { readonly index: number; readonly count: number } => {
+    const siblings = categories.filter((entry) => entry.parentId === category.parentId);
+    return { index: siblings.findIndex((entry) => entry.id === category.id), count: siblings.length };
+  };
+
+  return (
+    <>
+      <div className="ea-table-toolbar">
+        <label className="ea-search-field">
+          <input
+            value={keyword}
+            placeholder={messages.categoriesSearch}
+            aria-label={messages.categoriesSearch}
+            onChange={(event) => setKeyword(event.target.value)}
+          />
+          {keyword ? (
+            <button type="button" aria-label={messages.categoryFilter} onClick={() => setKeyword('')}>×</button>
+          ) : null}
+        </label>
+        <label className="ea-select-field">
+          <span>{messages.lifecycleStatus}</span>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">{messages.allStatuses}</option>
+            {(['draft', 'active', 'disabled', 'archived'] as const).map((status) => (
+              <option key={status} value={status}>{lifecycleLabel(status, messages)}</option>
+            ))}
+          </select>
+        </label>
+        <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
+        <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
+        <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>
+      </div>
+      <div className="ea-table-scroll">
+        <table className="ea-table" aria-label={messages.categoriesTab}>
+          <thead>
+            <tr>
+              <th>{messages.category}</th>
+              <th>{messages.categoryParent}</th>
+              <th>{messages.descriptionField}</th>
+              <th>{messages.tags}</th>
+              <th>{messages.sortWeightField}</th>
+              <th>{messages.lifecycleStatus}</th>
+              <th className="ea-action-cell">{messages.actions}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={7}><div className="ea-table-state" role="status"><strong>{messages.loading}</strong></div></td></tr>
+            ) : errorText.length > 0 ? (
+              <tr>
+                <td colSpan={7}>
+                  <div className="ea-table-state" role="alert">
+                    <strong>{messages.loadFailed}</strong>
+                    <p>{errorText}</p>
+                    <button className="ea-text-button" type="button" onClick={onRetry}>{messages.retry}</button>
+                  </div>
+                </td>
+              </tr>
+            ) : categories.length === 0 ? (
+              <tr><td colSpan={7}><div className="ea-table-state"><strong>{messages.emptyCategories}</strong></div></td></tr>
+            ) : visible.length === 0 ? (
+              <tr><td colSpan={7}><div className="ea-table-state"><strong>{messages.noResults}</strong><p>{messages.noResultsHint}</p></div></td></tr>
+            ) : visible.map((category) => {
+              const siblings = siblingIndex(category);
+              const tone = lifecycleTone(category.lifecycleStatus);
+              return (
+                <tr key={category.id}>
+                  <td>
+                    <span className="ea-table-title">
+                      <strong>{category.name}</strong>
+                      <small title={category.categoryCode}>{category.categoryCode}</small>
+                    </span>
+                  </td>
+                  <td>{parentName(category)}</td>
+                  <td>{category.description ?? messages.categoryNone}</td>
+                  <td>{category.tags.length > 0 ? category.tags.join(', ') : messages.categoryNone}</td>
+                  <td>{category.sortOrder === null ? messages.categoryNone : formatConnectorsNumber(category.sortOrder, locale)}</td>
+                  <td><span className={`ea-status-badge is-${tone}`}><i aria-hidden="true" />{lifecycleLabel(category.lifecycleStatus, messages)}</span></td>
+                  <td className="ea-action-cell">
+                    <div className="ea-connectors-row-actions">
+                      <button className="ea-text-button" type="button" disabled={busy} aria-label={`${messages.viewServersInCategory} ${category.name}`} onClick={() => onViewServers(category.categoryCode)}>{messages.viewServersInCategory}</button>
+                      <button className="ea-text-button" type="button" disabled={busy} aria-label={`${messages.editCategory} ${category.name}`} onClick={() => onEdit(category)}>{messages.edit}</button>
+                      <button
+                        className="ea-text-button"
+                        type="button"
+                        disabled={busy}
+                        aria-label={`${category.lifecycleStatus === 'active' ? messages.disableCategory : messages.enableCategory} ${category.name}`}
+                        onClick={() => onToggleStatus(category)}
+                      >{category.lifecycleStatus === 'active' ? messages.disableCategory : messages.enableCategory}</button>
+                      <button
+                        className="ea-text-button"
+                        type="button"
+                        disabled={busy || siblings.index <= 0}
+                        aria-label={`${messages.moveCategoryUp} ${category.name}`}
+                        onClick={() => onMove(category, 'up')}
+                      >{messages.moveCategoryUp}</button>
+                      <button
+                        className="ea-text-button"
+                        type="button"
+                        disabled={busy || siblings.index < 0 || siblings.index >= siblings.count - 1}
+                        aria-label={`${messages.moveCategoryDown} ${category.name}`}
+                        onClick={() => onMove(category, 'down')}
+                      >{messages.moveCategoryDown}</button>
+                      <button className="ea-text-button" type="button" disabled={busy} aria-label={`${messages.deleteCategoryTitle} ${category.name}`} onClick={() => onDelete(category)}>{messages.delete}</button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}

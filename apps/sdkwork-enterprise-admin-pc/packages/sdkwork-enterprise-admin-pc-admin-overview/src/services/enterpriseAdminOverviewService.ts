@@ -22,6 +22,7 @@ export type EnterpriseAdminOverviewSource =
   | 'ai.agents.list'
   | 'iam.auditEvents.list'
   | 'ai.agents.usage.summary.retrieve'
+  | 'ai.agents.usage.records.list'
   | 'log.requestLogs.statusSummary.retrieve'
   | 'skills.skillPackages.list'
   | 'plugins.pluginsAdmin.listPlugins'
@@ -55,6 +56,8 @@ export type EnterpriseAdminOverviewLimitationCode =
   | 'entitlementsPartial'
   | 'publisherSalesUnavailable'
   | 'publisherSalesPartial'
+  | 'modelRankingUnavailable'
+  | 'modelRankingPartial'
   | 'usageTrendUnavailable'
   | 'usageTrendPartial'
   | 'ordersTrendUnavailable'
@@ -72,11 +75,28 @@ export interface EnterpriseAdminOverviewListQuery {
   readonly signal?: AbortSignal;
 }
 
+/** One per-model usage total from the console usage service analytics snapshot. */
+export interface EnterpriseAdminOverviewModelUsageEntry {
+  readonly key: string;
+  readonly label: string;
+  readonly turns: number;
+  readonly tokens: {
+    readonly input: number;
+    readonly output: number;
+    readonly cached: number | null;
+    readonly total: number;
+  };
+}
+
 /**
  * AI usage summary port. The composition root passes the console usage service
  * (`@sdkwork/enterprise-admin-pc-admin-usage`), whose `retrieveSummary` already
  * projects `agents.usage.summary.retrieve` into these exact fields; this package
  * defines the shape structurally so it does not import that package.
+ *
+ * `buildAnalytics` is optional: when present, its `topModels` leaderboard
+ * (aggregated by the usage service from `agents.usage.records.list`) powers the
+ * homepage model ranking. Absent yields a limitation, never a fabricated ranking.
  */
 export interface EnterpriseAdminOverviewUsagePort {
   retrieveSummary(query: {
@@ -92,6 +112,13 @@ export interface EnterpriseAdminOverviewUsagePort {
       readonly total: number;
     };
     readonly cost: number | null;
+  }>;
+  buildAnalytics?(query: {
+    readonly from?: string;
+    readonly to?: string;
+  }): Promise<{
+    readonly topModels: readonly EnterpriseAdminOverviewModelUsageEntry[];
+    readonly truncated: boolean;
   }>;
 }
 
@@ -138,10 +165,21 @@ export interface EnterpriseAdminOverviewConnectorsPort {
   }>;
 }
 
-/** Model catalog port (console models service over `ai.models.list`). */
+/**
+ * Model catalog port (console models service over `ai.models.list`). The
+ * optional identity fields let the overview resolve usage-record model keys
+ * to catalog display names for the ranking panel; the counter only needs
+ * `status`, so they stay optional.
+ */
 export interface EnterpriseAdminOverviewModelsPort {
   listModels(query: EnterpriseAdminOverviewListQuery): Promise<{
-    readonly items: readonly { readonly status: string }[];
+    readonly items: readonly {
+      readonly status: string;
+      readonly id?: string;
+      readonly model?: string;
+      readonly displayName?: string;
+      readonly name?: string;
+    }[];
     readonly total: number;
   }>;
 }
@@ -297,6 +335,32 @@ export interface EnterpriseAdminOverviewAssetSummary {
   readonly source: EnterpriseAdminOverviewSource;
 }
 
+/** Homepage model ranking size; mirrors the usage leaderboard bound. */
+export const ENTERPRISE_ADMIN_OVERVIEW_MODEL_RANKING_LIMIT = 5;
+
+/** One ranked model in the current organization's usage window. */
+export interface EnterpriseAdminOverviewModelRankingEntry {
+  readonly key: string;
+  /** Catalog display name when resolved through `ai.models.list`, else the usage key. */
+  readonly label: string;
+  readonly turns: number;
+  readonly totalTokens: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+}
+
+/**
+ * Per-model token usage ranking for the signed-in organization, aggregated by
+ * the console usage service from `agents.usage.records.list`. `truncated`
+ * states whether the bounded record window covered every record; entries are
+ * sorted by total tokens descending, then turns descending.
+ */
+export interface EnterpriseAdminOverviewModelRanking {
+  readonly entries: readonly EnterpriseAdminOverviewModelRankingEntry[];
+  readonly truncated: boolean;
+  readonly source: EnterpriseAdminOverviewSource;
+}
+
 /** Per-currency commerce sums in integer minor units, exactly as published by Order/Payment. */
 export interface EnterpriseAdminOverviewCurrencyFinance {
   readonly currency: string;
@@ -433,6 +497,8 @@ export interface EnterpriseAdminOverview {
   readonly entitlements: EnterpriseAdminOverviewOrderPortfolio | null;
   /** Orders this tenant published (income-side count/seats, no money amount published); `null` when unavailable. */
   readonly publisherSales: EnterpriseAdminOverviewOrderPortfolio | null;
+  /** Top models by token usage in the current organization; `null` when unavailable. */
+  readonly modelRanking: EnterpriseAdminOverviewModelRanking | null;
   readonly limitations: readonly EnterpriseAdminOverviewLimitation[];
 }
 
@@ -917,6 +983,58 @@ export function createEnterpriseAdminOverviewService(
     };
   };
 
+  /**
+   * Loads the per-model usage ranking through the usage port analytics
+   * snapshot and resolves catalog display names best-effort through the
+   * models port. A models lookup failure only falls back to usage keys; the
+   * ranking itself is never fabricated.
+   */
+  const loadModelRanking = async (signal: AbortSignal | undefined): Promise<EnterpriseAdminOverviewModelRanking> => {
+    const usage = apis.usage;
+    if (usage?.buildAnalytics === undefined) {
+      throw new EnterpriseAdminOverviewValidationError('The AI usage analytics port is not wired.');
+    }
+    const snapshot = await usage.buildAnalytics({});
+    const names = new Map<string, string>();
+    const modelsPort = apis.models;
+    if (modelsPort !== undefined) {
+      try {
+        const catalog = await modelsPort.listModels(listQuery(signal));
+        for (const item of catalog.items) {
+          const label = item.displayName ?? item.name ?? item.model;
+          if (label === undefined || label.trim().length === 0) continue;
+          if (typeof item.id === 'string' && item.id.trim().length > 0) names.set(item.id, label);
+          if (typeof item.model === 'string' && item.model.trim().length > 0) names.set(item.model, label);
+        }
+      } catch {
+        // Display-name resolution is decorative; usage keys remain the label.
+      }
+    }
+    const entries: EnterpriseAdminOverviewModelRankingEntry[] = [];
+    for (const entry of snapshot.topModels) {
+      if (!Number.isSafeInteger(entry.turns) || entry.turns < 0
+        || !Number.isSafeInteger(entry.tokens.total) || entry.tokens.total < 0
+        || !Number.isSafeInteger(entry.tokens.input) || entry.tokens.input < 0
+        || !Number.isSafeInteger(entry.tokens.output) || entry.tokens.output < 0) {
+        continue;
+      }
+      entries.push({
+        key: entry.key,
+        label: names.get(entry.key) ?? (entry.label.trim().length > 0 ? entry.label : entry.key),
+        turns: entry.turns,
+        totalTokens: entry.tokens.total,
+        inputTokens: entry.tokens.input,
+        outputTokens: entry.tokens.output,
+      });
+    }
+    entries.sort((left, right) => right.totalTokens - left.totalTokens || right.turns - left.turns);
+    return {
+      entries: entries.slice(0, ENTERPRISE_ADMIN_OVERVIEW_MODEL_RANKING_LIMIT),
+      truncated: snapshot.truncated === true,
+      source: 'ai.agents.usage.records.list',
+    };
+  };
+
   const minorAmount = (value: string | undefined): bigint => {
     if (value === undefined) return 0n;
     if (!/^[0-9]+$/u.test(value)) {
@@ -1185,11 +1303,14 @@ export function createEnterpriseAdminOverviewService(
       const financeMetric = apis.commerce === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewFinance>>({ kind: 'absent' })
         : settleOptional(() => loadFinance(signal));
+      const modelRankingMetric = apis.usage?.buildAnalytics === undefined
+        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewModelRanking>>({ kind: 'absent' })
+        : settleOptional(() => loadModelRanking(signal));
 
       const [
         organizationRaw, agentRows, auditEvents, membersResult, ordersResult,
         entitlementsResult, publisherResult, usageResult, requestsResult,
-        skillsResult, pluginsResult, connectorsResult, modelsResult, financeResult,
+        skillsResult, pluginsResult, connectorsResult, modelsResult, financeResult, modelRankingResult,
       ] = await Promise.all([
         requestOverview(() => apis.organization.retrieve(
           organizationId,
@@ -1208,6 +1329,7 @@ export function createEnterpriseAdminOverviewService(
         connectorsMetric,
         modelsMetric,
         financeMetric,
+        modelRankingMetric,
       ]);
 
       // Seat totals need an enterprise order. Prefer the explicitly injected order;
@@ -1322,6 +1444,13 @@ export function createEnterpriseAdminOverviewService(
         limitations.push({ code: 'publisherSalesPartial', source: 'iam.publisherEnterpriseOrders.list' });
       }
 
+      const modelRanking = modelRankingResult.kind === 'ok' ? modelRankingResult.value : null;
+      if (modelRanking === null) {
+        limitations.push({ code: 'modelRankingUnavailable', source: 'ai.agents.usage.records.list' });
+      } else if (modelRanking.truncated) {
+        limitations.push({ code: 'modelRankingPartial', source: 'ai.agents.usage.records.list' });
+      }
+
       return {
         organization,
         members,
@@ -1343,6 +1472,7 @@ export function createEnterpriseAdminOverviewService(
         finance,
         entitlements,
         publisherSales,
+        modelRanking,
         limitations,
       };
     },

@@ -11,7 +11,6 @@ export const shellNavigationEnUs = {
     seats: { label: 'Seat management', items: { seats: ['Seat management', 'Assign, reclaim and audit enterprise seats', 'license licence allocation'] } },
     'ai-resources': { label: 'AI resources', items: {
       models: ['Model management', 'Connect, test and distribute enterprise models', 'model provider API'],
-      playbooks: ['Automations', 'Scheduled agent tasks and run history', 'automation schedule task workflow'],
       skills: ['Skill management', 'Upload and distribute enterprise skills', 'skill'],
       plugins: ['Plugin management', 'Create and distribute enterprise plugins', 'plugin'],
       suites: ['Suite management', 'Combine and distribute capability suites', 'suite plugin'],
@@ -20,7 +19,8 @@ export const shellNavigationEnUs = {
       connectors: ['Connector management', 'Securely connect external services and MCP', 'connector MCP OAuth'],
       'knowledge-bases': ['Knowledge bases', 'Govern enterprise knowledge spaces, sources and members', 'knowledge space source OKF'],
       memories: ['Memories', 'Review enterprise memory spaces and records', 'memory record space'],
-      'buddy-apps': ['Buddy apps', 'Manage partner application visibility', 'application Buddy'],
+      'buddy-apps': ['Application management', 'Manage published applications and storefront visibility', 'application published storefront listing'],
+      playbooks: ['Automations', 'Scheduled agent tasks and run history', 'automation schedule task workflow'],
     } },
     agents: { label: 'Enterprise agents', items: { agents: ['Enterprise agents', 'Create, publish and operate enterprise agents', 'Agent Runtime'] } },
     observability: { label: 'Observability', items: { observability: ['Observability center', 'Track calls, performance, quality and cost', 'monitoring Trace metrics'] } },

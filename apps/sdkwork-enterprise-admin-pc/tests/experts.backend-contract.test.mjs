@@ -186,6 +186,17 @@ test('the generated backend SDK maps the expert paths and query parameters', () 
   assert.match(experts, /sdkworkUnwrapKind: 'page'/u, 'the expert list must unwrap the page envelope');
   assert.match(experts, /sdkworkUnwrapKind: 'item'/u, 'the expert detail must unwrap the item envelope');
 
+  // Expert call statistics ride the turn-usage summary/export operations:
+  // application groups joined to catalog agents, department groups per
+  // expert, and the bounded audited CSV export.
+  const usageSummary = classBlock('AiAgentsUsageSummaryApi');
+  for (const query of ['agent_id', 'application_id', 'from', 'to', 'group_by']) {
+    assert.ok(usageSummary.includes(`name: '${query}'`), `AiAgentsUsageSummaryApi must send ${query}`);
+  }
+  assert.match(sdkApi, /groupBy\?: 'user' \| 'department' \| 'application'/u);
+  const usageExports = classBlock('AiAgentsUsageExportsApi');
+  assert.ok(usageExports.includes('backendApiPath(`/ai/usage/exports`)'), 'usage exports must map the exports path');
+
   for (const [className, queries] of [
     ['AiAgentsExpertsDivisionsApi', ['page', 'page_size', 'q']],
     ['AiAgentsExpertTeamsApi', ['page', 'page_size', 'q', 'locale']],
@@ -202,15 +213,18 @@ test('the generated backend SDK maps the expert paths and query parameters', () 
 
 test('the generated DTOs carry every field the console parsers read', () => {
   assertProperties('expert-record.ts', [
-    'slug', 'agentId', 'name', 'description', 'emoji', 'divisionCode',
+    'slug', 'agentId', 'name', 'nameEn', 'description', 'descriptionEn', 'emoji', 'divisionCode',
     'tags', 'usageCount', 'badgeCode', 'sortOrder', 'publishedAt',
   ]);
   assertProperties('expert-detail-record.ts', [
-    'slug', 'agentId', 'name', 'description', 'emoji', 'divisionCode',
+    'slug', 'agentId', 'name', 'nameEn', 'description', 'descriptionEn', 'emoji', 'divisionCode',
     'tags', 'usageCount', 'badgeCode', 'sortOrder', 'publishedAt',
     'persona', 'personaLocale', 'personaLocales', 'contentSha256',
   ]);
-  assertProperties('expert-division-record.ts', ['code', 'name', 'sortOrder', 'expertCount']);
+  assertProperties('expert-division-record.ts', ['code', 'name', 'nameEn', 'sortOrder', 'expertCount']);
+  assertProperties('backend-agent-usage-summary.ts', ['turnCount', 'sessionCount', 'groups']);
+  assertProperties('backend-agent-usage-group.ts', ['key', 'label', 'turnCount', 'sessionCount']);
+  assertProperties('backend-agent-usage-export.ts', ['csv', 'rowCount', 'truncated']);
   assertProperties('expert-team-record.ts', [
     'teamId', 'name', 'description', 'tags', 'goal', 'constraints', 'deliveryRequirements',
     'examples', 'coordinatorMode', 'coordinatorTemplateId', 'coordinatorPrompt', 'locale', 'members',
@@ -236,6 +250,8 @@ test('the console service calls the generated expert namespaces with the aligned
     'apis.expertTeamRoles.update(',
     'apis.expertPersonas.list(',
     'apis.expertCollections.list(',
+    'apis.usage.summary.retrieve(',
+    'apis.usage.exports.create(',
   ]) {
     assert.ok(serviceSource.includes(call), `the experts service must call ${call}`);
   }
@@ -247,7 +263,9 @@ test('parsers project a DTO built from the owning module schema without inventin
     slug: 'design-ui',
     agentId: 'agent.expert.design-ui',
     name: 'Interface designer',
+    nameEn: 'Interface designer',
     description: 'Designs interfaces.',
+    descriptionEn: 'Designs interfaces.',
     emoji: '🎨',
     divisionCode: 'design',
     tags: ['ui', 'ux'],
@@ -267,7 +285,7 @@ test('parsers project a DTO built from the owning module schema without inventin
   };
   assert.deepEqual(parseEnterpriseExpertDetail(detailRecord), detailRecord);
 
-  const divisionRecord = { code: 'expert-design', name: 'Design', sortOrder: 1, expertCount: 2 };
+  const divisionRecord = { code: 'expert-design', name: 'Design', nameEn: 'Design', sortOrder: 1, expertCount: 2 };
   assert.deepEqual(parseEnterpriseExpertDivision(divisionRecord), divisionRecord);
 
   const teamRecord = {

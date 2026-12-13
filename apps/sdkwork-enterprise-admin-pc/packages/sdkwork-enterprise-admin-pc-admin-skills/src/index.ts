@@ -2,6 +2,7 @@ export { messagesFor } from './i18n/manifest.ts';
 export type { SkillsLocale, SkillsMessages } from './i18n/manifest.ts';
 export {
   createEnterpriseAdminSkillsService,
+  ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS,
   EnterpriseAdminSkillsServiceError,
   EnterpriseAdminSkillsValidationError,
   parseEnterpriseBulkSetStatusResult,
@@ -18,7 +19,10 @@ export type {
   EnterpriseSkillArtifact,
   EnterpriseSkillArtifactStatus,
   EnterpriseSkillCategory,
+  EnterpriseSkillCategoryCreateCommand,
+  EnterpriseSkillCategoryMoveDirection,
   EnterpriseSkillCategoryType,
+  EnterpriseSkillCategoryUpdateCommand,
   EnterpriseSkillInvocationKind,
   EnterpriseSkillPackage,
   EnterpriseSkillPackageStatus,

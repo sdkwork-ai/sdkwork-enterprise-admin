@@ -129,7 +129,9 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
   const loadPermissions = useCallback(async (afterSave = false): Promise<boolean> => {
     if (savingRef.current && !afterSave) return false;
     const current = ++permissionRequestId.current;
-    setPermissionData(null);
+    // A post-save reload keeps the last known rows on screen while it runs;
+    // only a fresh navigation clears them.
+    if (!afterSave) setPermissionData(null);
     setPermissionsFailed(false);
     setPermissionsError(null);
     setConfirming(false);
@@ -160,9 +162,18 @@ export function RoleResourcesPanel({ role, service, locale, permissions, authori
       return true;
     } catch (reason: unknown) {
       if (current === permissionRequestId.current) {
-        setPermissionData(null);
-        setPermissionsFailed(true);
-        setPermissionsError(reason);
+        if (afterSave) {
+          // The save already landed server-side, so an honest failure here is
+          // "actual grants unknown", not "panel broken": keep the last known
+          // rows, discard the pending selection back to the assigned set
+          // (Save stays disabled with no pending changes), and let the caller
+          // report the refresh failure through onError.
+          setPermissionData((currentData) => currentData === null ? null : { ...currentData, selectedIds: currentData.assignedIds });
+        } else {
+          setPermissionData(null);
+          setPermissionsFailed(true);
+          setPermissionsError(reason);
+        }
       }
       return false;
     } finally {

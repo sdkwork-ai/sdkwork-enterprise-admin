@@ -49,7 +49,7 @@ const runtimeStatus = {
 };
 
 describe('ownerless pages', () => {
-  it('labels an unconfigured backend as unavailable in both locales', () => {
+  it('does not render a session badge in the top bar in either locale', () => {
     setConsoleLocale('en-US');
     const view = render(
       <ConsoleLocaleProvider>
@@ -58,8 +58,6 @@ describe('ownerless pages', () => {
             activePage="overview"
             density="comfortable"
             onNavigate={vi.fn()}
-            backendApiConfigured={false}
-            sessionAuthenticated={false}
             account={{ status: 'ready', error: false, isSigningOut: false, authorization: { revision: 'test', permissionScopes: ['*'] }, organization: null, user: null, retry: vi.fn(), signOut: vi.fn().mockResolvedValue(undefined) }}
           >
             <div>Console content</div>
@@ -68,10 +66,16 @@ describe('ownerless pages', () => {
       </ConsoleLocaleProvider>,
     );
 
-    expect(screen.getByText('Backend administration is not configured')).toBeTruthy();
+    expect(view.container.querySelector('.ea-session-badge')).toBeNull();
+    expect(screen.queryByText('Enterprise session')).toBeNull();
+    expect(screen.queryByText('Backend API · Signed out')).toBeNull();
+    expect(screen.queryByText('Backend administration is not configured')).toBeNull();
     expect(screen.queryByText('Local preview')).toBeNull();
     act(() => setConsoleLocale('zh-CN'));
-    expect(screen.getByText('后台管理未配置')).toBeTruthy();
+    expect(view.container.querySelector('.ea-session-badge')).toBeNull();
+    expect(screen.queryByText('企业会话')).toBeNull();
+    expect(screen.queryByText('后端 API · 未登录')).toBeNull();
+    expect(screen.queryByText('后台管理未配置')).toBeNull();
     expect(screen.queryByText('本地预览')).toBeNull();
     view.unmount();
   });

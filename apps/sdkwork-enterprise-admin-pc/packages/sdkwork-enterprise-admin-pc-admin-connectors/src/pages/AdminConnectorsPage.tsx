@@ -17,6 +17,8 @@ import type {
   McpConnectorUpsertCommand,
   McpServer,
   McpServerCategory,
+  McpServerCategoryCreateCommand,
+  McpServerCategoryUpdateCommand,
   McpServerCreateCommand,
   McpServerUpdateCommand,
 } from '../services/enterpriseAdminConnectorsService.ts';
@@ -32,18 +34,27 @@ import {
 } from '../components/FeaturedShelvesDialog.tsx';
 import { DeleteConfirmDialog } from '../components/DeleteConfirmDialog.tsx';
 import { ServerDetailDrawer } from '../components/ServerDetailDrawer.tsx';
+import { CategoriesPanel } from '../components/CategoriesPanel.tsx';
+import {
+  CategoryFormDialog,
+  parseCategoryAttributesInput,
+  type CategoryFormValues,
+} from '../components/CategoryFormDialog.tsx';
 
 export interface AdminConnectorsPageProps {
   readonly service: EnterpriseAdminConnectorsService;
   readonly locale: ConnectorsLocale;
 }
 
-type ConnectorsView = 'servers' | 'connectors';
+type ConnectorsView = 'servers' | 'connectors' | 'categories';
 
 type ConnectorsDialog =
   | { readonly kind: 'createServer' }
   | { readonly kind: 'editServer'; readonly server: McpServer }
   | { readonly kind: 'deleteServer'; readonly server: McpServer }
+  | { readonly kind: 'createCategory' }
+  | { readonly kind: 'editCategory'; readonly category: McpServerCategory }
+  | { readonly kind: 'deleteCategory'; readonly category: McpServerCategory }
   | { readonly kind: 'createConnector'; readonly server: McpServer }
   | { readonly kind: 'editConnector'; readonly server: McpServer; readonly connector: McpConnector }
   | { readonly kind: 'deleteConnector'; readonly server: McpServer; readonly connector: McpConnector }
@@ -54,10 +65,11 @@ type ConnectorsDialog =
   | { readonly kind: 'deleteShelf'; readonly shelf: McpFeaturedShelf }
   | { readonly kind: 'visibility' }
   | { readonly kind: 'bulkServers'; readonly status: 'active' | 'disabled' }
+  | { readonly kind: 'bulkCategories'; readonly status: 'active' | 'disabled' }
   | null;
 
 const DEFAULT_PAGE_SIZE = 20;
-const VIEWS: readonly ConnectorsView[] = ['servers', 'connectors'];
+const VIEWS: readonly ConnectorsView[] = ['servers', 'connectors', 'categories'];
 
 function serverCreateCommandFromValues(values: ServerFormValues): McpServerCreateCommand {
   return {
@@ -82,6 +94,37 @@ function serverUpdateCommandFromValues(values: ServerFormValues): McpServerUpdat
     allowedRoleCodes: parseListInput(values.allowedRoleCodes),
     ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
     ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
+  };
+}
+
+function categoryCreateCommandFromValues(values: CategoryFormValues): McpServerCategoryCreateCommand {
+  const sortOrder = values.sortOrder.trim();
+  const attributes = parseCategoryAttributesInput(values.attributes) ?? undefined;
+  return {
+    categoryCode: values.categoryCode.trim(),
+    name: values.name.trim(),
+    lifecycleStatus: values.lifecycleStatus,
+    tags: parseListInput(values.tags),
+    ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
+    ...(values.parentId.length > 0 ? { parentId: values.parentId } : {}),
+    ...(sortOrder.length > 0 ? { sortOrder: Number(sortOrder) } : {}),
+    ...(values.iconRef.trim().length > 0 ? { iconRef: values.iconRef.trim() } : {}),
+    ...(attributes !== undefined && Object.keys(attributes).length > 0 ? { attributes } : {}),
+  };
+}
+
+function categoryUpdateCommandFromValues(values: CategoryFormValues): McpServerCategoryUpdateCommand {
+  const sortOrder = values.sortOrder.trim();
+  const attributes = parseCategoryAttributesInput(values.attributes) ?? undefined;
+  return {
+    name: values.name.trim(),
+    lifecycleStatus: values.lifecycleStatus,
+    tags: parseListInput(values.tags),
+    ...(values.description.trim().length > 0 ? { description: values.description.trim() } : { description: null }),
+    ...(values.parentId.length > 0 ? { parentId: values.parentId } : {}),
+    ...(sortOrder.length > 0 ? { sortOrder: Number(sortOrder) } : {}),
+    ...(values.iconRef.trim().length > 0 ? { iconRef: values.iconRef.trim() } : { iconRef: null }),
+    ...(attributes !== undefined ? { attributes } : {}),
   };
 }
 
@@ -119,7 +162,9 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
   const [serversRevision, setServersRevision] = useState(0);
 
   const [categories, setCategories] = useState<readonly McpServerCategory[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState<unknown | null>(null);
+  const [categoriesRevision, setCategoriesRevision] = useState(0);
 
   const [selectedServer, setSelectedServer] = useState<McpServer | null>(null);
   const [connectorKeyword, setConnectorKeyword] = useState('');
@@ -139,14 +184,21 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
 
   useEffect(() => {
     let current = true;
+    setCategoriesLoading(true);
     setCategoriesError(null);
     void service.listCategories().then((next) => {
       if (current) setCategories(next);
     }).catch((reason: unknown) => {
       if (current) setCategoriesError(reason);
+    }).finally(() => {
+      if (current) setCategoriesLoading(false);
     });
     return () => { current = false; };
-  }, [service]);
+  }, [categoriesRevision, service]);
+
+  const reloadCategories = useCallback((): void => {
+    setCategoriesRevision((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -255,6 +307,39 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
     }, 'updatedServer');
   };
 
+  const runBulkCategoriesConfirm = (): void => {
+    if (dialog === null || dialog.kind !== 'bulkCategories') return;
+    const status = dialog.status;
+    void runMutation(async () => {
+      const result = await service.setCategoriesStatus(status);
+      setBulkNotice(formatConnectorsMessage(messages.bulkResult, {
+        count: result.updatedCount,
+        source: result.sourceStatus,
+        target: result.targetStatus,
+      }));
+    }, 'updatedCategorySuccess', reloadCategories);
+  };
+
+  const runCategoryToggleStatus = (category: McpServerCategory): void => {
+    void runMutation(async () => {
+      await service.updateCategory(category.categoryCode, {
+        lifecycleStatus: category.lifecycleStatus === 'active' ? 'disabled' : 'active',
+      });
+    }, 'updatedCategorySuccess', reloadCategories);
+  };
+
+  const runCategoryMove = (category: McpServerCategory, direction: 'up' | 'down'): void => {
+    void runMutation(async () => {
+      await service.moveCategory(category.categoryCode, direction);
+    }, 'movedCategorySuccess', reloadCategories);
+  };
+
+  const viewServersInCategory = (categoryCode: string): void => {
+    setServerCategory(categoryCode);
+    setServerPage(1);
+    setView('servers');
+  };
+
   const serverOptions: readonly McpServer[] = selectedServer !== null
     && !(servers?.items ?? []).some((server) => server.id === selectedServer.id)
     ? [selectedServer, ...(servers?.items ?? [])]
@@ -322,7 +407,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
             onClick={() => setView(id)}
             onKeyDown={(event) => handleTabKey(event, id)}
           >
-            {id === 'servers' ? messages.serversTab : messages.connectorsTab}
+            {id === 'servers' ? messages.serversTab : id === 'connectors' ? messages.connectorsTab : messages.categoriesTab}
           </button>
         ))}
         <div className="ea-tabs-actions">
@@ -330,6 +415,8 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
           <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'visibility' })}>{messages.visibilityPolicy}</button>
           {view === 'servers' ? (
             <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createServer' })}>+ {messages.createServer}</button>
+          ) : view === 'categories' ? (
+            <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createCategory' })}>+ {messages.createCategory}</button>
           ) : (
             <button className="ea-button is-primary" type="button" disabled={selectedServer === null} onClick={() => { if (selectedServer !== null) openDialog({ kind: 'createConnector', server: selectedServer }); }}>+ {messages.createConnector}</button>
           )}
@@ -352,7 +439,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
                 onChange={(event) => { setServerKeyword(event.target.value); setServerPage(1); }}
               />
             </label>
-            <label className="ea-form-field ea-connectors-filter">
+            <label className="ea-select-field">
               <span>{messages.categoryFilter}</span>
               <select value={serverCategory} aria-label={messages.categoryFilter} onChange={(event) => { setServerCategory(event.target.value); setServerPage(1); }}>
                 <option value="">{messages.allCategories}</option>
@@ -378,7 +465,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
             onDelete={(server) => openDialog({ kind: 'deleteServer', server })}
           />
         </section>
-      ) : (
+      ) : view === 'connectors' ? (
         <section
           id="ea-connectors-panel-connectors"
           className="ea-panel ea-table-panel"
@@ -386,7 +473,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
           aria-labelledby="ea-connectors-tab-connectors"
         >
           <div className="ea-table-toolbar">
-            <label className="ea-form-field ea-connectors-filter">
+            <label className="ea-select-field">
               <span>{messages.serverSelectLabel}</span>
               <select
                 value={selectedServer?.id ?? ''}
@@ -432,6 +519,32 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
               onDelete={(connector) => openDialog({ kind: 'deleteConnector', server: selectedServer, connector })}
             />
           )}
+        </section>
+      ) : (
+        <section
+          id="ea-connectors-panel-categories"
+          className="ea-panel ea-table-panel"
+          role="tabpanel"
+          aria-labelledby="ea-connectors-tab-categories"
+        >
+          <p className="ea-connectors-manage-intro">{messages.categoriesHint}</p>
+          <CategoriesPanel
+            categories={categories}
+            loading={categoriesLoading}
+            errorText={categoriesErrorText}
+            locale={locale}
+            messages={messages}
+            busy={dialogBusy}
+            onRetry={reloadCategories}
+            onCreate={() => openDialog({ kind: 'createCategory' })}
+            onEdit={(category) => openDialog({ kind: 'editCategory', category })}
+            onDelete={(category) => openDialog({ kind: 'deleteCategory', category })}
+            onMove={runCategoryMove}
+            onToggleStatus={runCategoryToggleStatus}
+            onViewServers={viewServersInCategory}
+            onBulkEnable={() => openDialog({ kind: 'bulkCategories', status: 'active' })}
+            onBulkDisable={() => openDialog({ kind: 'bulkCategories', status: 'disabled' })}
+          />
         </section>
       )}
 
@@ -569,6 +682,51 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
           messages={messages}
           onClose={closeDialog}
           onConfirm={runBulkConfirm}
+        />
+      ) : null}
+      {dialog?.kind === 'createCategory' ? (
+        <CategoryFormDialog
+          category={null}
+          categories={categories}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onSubmit={(values) => { void runMutation(async () => { await service.createCategory(categoryCreateCommandFromValues(values)); }, 'createdCategorySuccess', reloadCategories); }}
+        />
+      ) : null}
+      {dialog?.kind === 'editCategory' ? (
+        <CategoryFormDialog
+          category={dialog.category}
+          categories={categories}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onSubmit={(values) => { void runMutation(async () => { await service.updateCategory(dialog.category.categoryCode, categoryUpdateCommandFromValues(values)); }, 'updatedCategorySuccess', reloadCategories); }}
+        />
+      ) : null}
+      {dialog?.kind === 'deleteCategory' ? (
+        <DeleteConfirmDialog
+          title={messages.deleteCategoryTitle}
+          hint={messages.deleteCategoryHint}
+          confirmationValue={dialog.category.categoryCode}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onConfirm={() => { void runMutation(async () => { await service.deleteCategory(dialog.category.categoryCode); }, 'deletedCategorySuccess', reloadCategories); }}
+        />
+      ) : null}
+      {dialog?.kind === 'bulkCategories' ? (
+        <McpBulkConfirmDialog
+          title={messages.bulkConfirmTitle}
+          hint={messages.bulkConfirmCategoriesHint}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          messages={messages}
+          onClose={closeDialog}
+          onConfirm={runBulkCategoriesConfirm}
         />
       ) : null}
     </div>

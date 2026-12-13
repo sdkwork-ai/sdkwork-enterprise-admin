@@ -1,13 +1,17 @@
 import type {
   CreateMcpServerCommand,
+  MoveMcpServerCategoryCommand,
   PageInfo,
   SdkworkBackendClient,
+  SetMcpCategoriesStatusCommand,
   SetMcpServersStatusCommand,
+  UpdateMcpServerCategoryCommand,
   UpdateMcpServerCommand,
   UpdateVisibilityPolicyCommand,
   UpsertFeaturedShelfCommand,
   UpsertMcpConnectorCommand,
   UpsertMcpPromptCommand,
+  UpsertMcpServerCategoryCommand,
   UpsertMcpResourceCommand,
   UpsertMcpToolCommand,
 } from '@sdkwork/mcp-backend-sdk';
@@ -123,8 +127,38 @@ export interface McpServerCategory {
   readonly sortOrder: number | null;
   readonly iconRef: string | null;
   readonly tags: readonly string[];
+  /** Free-form taxonomy attributes keyed by operator-defined names. */
+  readonly attributes: Readonly<Record<string, string>>;
   readonly lifecycleStatus: string;
 }
+
+/** Console command for `mcpAdmin.upsertCategory`. */
+export interface McpServerCategoryCreateCommand {
+  readonly categoryCode: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly parentId?: string;
+  readonly sortOrder?: number;
+  readonly iconRef?: string;
+  readonly tags?: readonly string[];
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly lifecycleStatus?: McpWritableLifecycleStatus;
+}
+
+/** Console command for `mcpAdmin.updateCategory`. */
+export interface McpServerCategoryUpdateCommand {
+  readonly name?: string;
+  readonly description?: string | null;
+  readonly parentId?: string;
+  readonly sortOrder?: number;
+  readonly iconRef?: string | null;
+  readonly tags?: readonly string[];
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly lifecycleStatus?: McpWritableLifecycleStatus;
+}
+
+/** Neighbour direction for `mcpAdmin.moveCategory`. */
+export type McpServerCategoryMoveDirection = 'up' | 'down';
 
 export interface McpInvocation {
   readonly id: string;
@@ -317,12 +351,23 @@ export interface McpBulkSetStatusResult {
 export interface EnterpriseAdminConnectorsService {
   listServers(query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpServer>>;
   /**
-   * Platform-owned MCP categories, read-only: enterprise administrators select
-   * an existing category for their own servers but never administer the
-   * taxonomy itself (no create/update/delete/move/bulk surface here).
+   * Tenant MCP categories, fully administered on the categories tab:
+   * enterprise administrators create/edit/delete/move categories, toggle a
+   * single category between active/disabled, and flip every category of the
+   * caller's tenant in one `setCategoriesStatus` command.
    */
   listCategories(): Promise<readonly McpServerCategory[]>;
   getCategory(categoryCode: string): Promise<McpServerCategory>;
+  /** Creates one category through `mcpAdmin.upsertCategory`. */
+  createCategory(command: McpServerCategoryCreateCommand): Promise<McpServerCategory>;
+  /** Edits one category through `mcpAdmin.updateCategory`. */
+  updateCategory(categoryCode: string, command: McpServerCategoryUpdateCommand): Promise<McpServerCategory>;
+  /** Soft-deletes one category through `mcpAdmin.deleteCategory`. */
+  deleteCategory(categoryCode: string): Promise<void>;
+  /** Swaps one category with its previous/next sibling through `mcpAdmin.moveCategory`. */
+  moveCategory(categoryCode: string, direction: McpServerCategoryMoveDirection): Promise<void>;
+  /** Tenant-wide flip: `active` enables every disabled category; `disabled` disables every active one. */
+  setCategoriesStatus(status: 'active' | 'disabled'): Promise<McpBulkSetStatusResult>;
   createServer(command: McpServerCreateCommand): Promise<McpServer>;
   updateServer(serverKey: string, command: McpServerUpdateCommand): Promise<McpServer>;
   deleteServer(serverKey: string): Promise<void>;
@@ -382,6 +427,11 @@ export interface EnterpriseAdminConnectorsApis {
     | 'deleteConnector'
     | 'listCategories'
     | 'getCategory'
+    | 'upsertCategory'
+    | 'updateCategory'
+    | 'deleteCategory'
+    | 'moveCategory'
+    | 'setCategoriesStatus'
     | 'setServersStatus'
     | 'listFeaturedShelves'
     | 'upsertFeaturedShelf'
@@ -499,11 +549,26 @@ function optionalStringList(value: unknown): readonly string[] {
   return value.filter((entry): entry is string => typeof entry === 'string');
 }
 
+function optionalStringRecord(value: unknown): Readonly<Record<string, string>> {
+  if (!isObject(value)) return {};
+  const record: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string') record[key] = entry;
+  }
+  return record;
+}
+
 /** Identity fields are decimal strings in the generated SDK and may arrive as JSON numbers. */
 function identifierText(value: unknown, field: string): string {
   if (typeof value === 'string' && value.trim().length > 0) return value;
   if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
   throw new EnterpriseAdminConnectorsValidationError(`MCP response is missing a valid ${field}.`);
+}
+
+function optionalIdentifierText(value: unknown): string | null {
+  if (typeof value === 'string' && value.trim().length > 0) return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  return null;
 }
 
 function requiredBoolean(value: unknown, field: string): boolean {
@@ -516,7 +581,7 @@ function requiredBoolean(value: unknown, field: string): boolean {
 export function parseMcpServer(value: unknown): McpServer {
   if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP server response is not an object.');
   return {
-    id: requiredText(value.id, 'server id'),
+    id: identifierText(value.id, 'server id'),
     uuid: requiredText(value.uuid, 'server uuid'),
     serverKey: requiredText(value.server_key, 'server_key'),
     name: requiredText(value.name, 'name'),
@@ -537,9 +602,9 @@ export function parseMcpServer(value: unknown): McpServer {
 export function parseMcpConnector(value: unknown): McpConnector {
   if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP connector response is not an object.');
   return {
-    id: requiredText(value.id, 'connector id'),
+    id: identifierText(value.id, 'connector id'),
     uuid: requiredText(value.uuid, 'connector uuid'),
-    serverId: requiredText(value.server_id, 'server_id'),
+    serverId: identifierText(value.server_id, 'server_id'),
     connectorKey: requiredText(value.connector_key, 'connector_key'),
     transport: requiredText(value.transport, 'transport'),
     publishStatus: requiredText(value.publish_status, 'publish_status'),
@@ -598,15 +663,16 @@ export function parseMcpPrompt(value: unknown): McpPrompt {
 export function parseMcpServerCategory(value: unknown): McpServerCategory {
   if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP category response is not an object.');
   return {
-    id: requiredText(value.id, 'category id'),
+    id: identifierText(value.id, 'category id'),
     uuid: requiredText(value.uuid, 'category uuid'),
     categoryCode: requiredText(value.category_code, 'category_code'),
     name: requiredText(value.name, 'name'),
     description: optionalText(value.description),
-    parentId: optionalText(value.parent_id),
+    parentId: optionalIdentifierText(value.parent_id),
     sortOrder: optionalInteger(value.sort_order),
     iconRef: optionalText(value.icon_ref),
     tags: optionalStringList(value.tags),
+    attributes: optionalStringRecord(value.attributes),
     lifecycleStatus: requiredText(value.lifecycle_status, 'lifecycle_status'),
   };
 }
@@ -614,9 +680,9 @@ export function parseMcpServerCategory(value: unknown): McpServerCategory {
 export function parseMcpInvocation(value: unknown): McpInvocation {
   if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP invocation response is not an object.');
   return {
-    id: requiredText(value.id, 'invocation id'),
+    id: identifierText(value.id, 'invocation id'),
     uuid: requiredText(value.uuid, 'invocation uuid'),
-    serverId: requiredText(value.server_id, 'server_id'),
+    serverId: identifierText(value.server_id, 'server_id'),
     invocationKind: requiredText(value.invocation_kind, 'invocation_kind'),
     targetKey: requiredText(value.target_key, 'target_key'),
     requestId: optionalText(value.request_id),
@@ -917,6 +983,77 @@ function serverUpdateCommand(command: McpServerUpdateCommand): UpdateMcpServerCo
   return body;
 }
 
+function commandAttributes(
+  value: Readonly<Record<string, string>> | undefined,
+): Record<string, string> | undefined {
+  if (value === undefined) return undefined;
+  const normalized: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const name = key.trim();
+    if (name.length === 0 || typeof entry !== 'string') {
+      throw new EnterpriseAdminConnectorsValidationError('Category attributes require a non-empty name and a text value.');
+    }
+    normalized[name] = entry;
+  }
+  return normalized;
+}
+
+function commandCategorySortOrder(value: number | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new EnterpriseAdminConnectorsValidationError('sort_order must be a non-negative whole number.');
+  }
+  return value;
+}
+
+function categoryCreateCommand(command: McpServerCategoryCreateCommand): UpsertMcpServerCategoryCommand {
+  const body: UpsertMcpServerCategoryCommand = {
+    category_code: requiredMatchedText(command.categoryCode, ENTITY_KEY_PATTERN, 'category_code'),
+    name: requiredCommandText(command.name, 'name'),
+  };
+  const description = optionalCommandText(command.description);
+  const parentId = optionalCommandPattern(command.parentId, INTEGER_ID_PATTERN, 'parent_id');
+  const sortOrder = commandCategorySortOrder(command.sortOrder);
+  const iconRef = optionalCommandText(command.iconRef);
+  const tags = commandTags(command.tags);
+  const attributes = commandAttributes(command.attributes);
+  const lifecycleStatus = commandLifecycleStatus(command.lifecycleStatus);
+  if (description !== undefined) body.description = description;
+  if (parentId !== undefined) body.parent_id = parentId;
+  if (sortOrder !== undefined) body.sort_order = sortOrder;
+  if (iconRef !== undefined) body.icon_ref = iconRef;
+  if (tags !== undefined) body.tags = [...tags];
+  if (attributes !== undefined) body.attributes = attributes;
+  if (lifecycleStatus !== undefined) body.lifecycle_status = lifecycleStatus;
+  return body;
+}
+
+function categoryUpdateCommand(command: McpServerCategoryUpdateCommand): UpdateMcpServerCategoryCommand {
+  const body: UpdateMcpServerCategoryCommand = {};
+  const name = optionalCommandText(command.name);
+  const parentId = optionalCommandPattern(command.parentId, INTEGER_ID_PATTERN, 'parent_id');
+  const sortOrder = commandCategorySortOrder(command.sortOrder);
+  const tags = commandTags(command.tags);
+  const attributes = commandAttributes(command.attributes);
+  const lifecycleStatus = commandLifecycleStatus(command.lifecycleStatus);
+  if (name !== undefined) body.name = name;
+  if (command.description !== undefined) {
+    body.description = command.description === null ? null : optionalCommandText(command.description) ?? null;
+  }
+  if (parentId !== undefined) body.parent_id = parentId;
+  if (sortOrder !== undefined) body.sort_order = sortOrder;
+  if (command.iconRef !== undefined) {
+    body.icon_ref = command.iconRef === null ? null : optionalCommandText(command.iconRef) ?? null;
+  }
+  if (tags !== undefined) body.tags = [...tags];
+  if (attributes !== undefined) body.attributes = attributes;
+  if (lifecycleStatus !== undefined) body.lifecycle_status = lifecycleStatus;
+  if (Object.keys(body).length === 0) {
+    throw new EnterpriseAdminConnectorsValidationError('No MCP category fields were provided to save.');
+  }
+  return body;
+}
+
 function connectorUpsertCommand(command: McpConnectorUpsertCommand): UpsertMcpConnectorCommand {
   const connectorKey = requiredMatchedText(command.connectorKey, ENTITY_KEY_PATTERN, 'connector_key');
   const transport = commandTransport(command.transport);
@@ -1094,6 +1231,40 @@ export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConn
       return requestConnectors(async () => {
         const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
         return parseMcpServerCategory(await apis.mcpAdmin.getCategory(code));
+      });
+    },
+    async createCategory(command) {
+      return requestConnectors(async () => parseMcpServerCategory(await apis.mcpAdmin.upsertCategory(categoryCreateCommand(command))));
+    },
+    async updateCategory(categoryCode, command) {
+      return requestConnectors(async () => {
+        const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
+        return parseMcpServerCategory(await apis.mcpAdmin.updateCategory(code, categoryUpdateCommand(command)));
+      });
+    },
+    async deleteCategory(categoryCode) {
+      await requestConnectors(async () => {
+        const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
+        await apis.mcpAdmin.deleteCategory(code);
+      });
+    },
+    async moveCategory(categoryCode, direction) {
+      await requestConnectors(async () => {
+        const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
+        if (direction !== 'up' && direction !== 'down') {
+          throw new EnterpriseAdminConnectorsValidationError('The category move direction is not supported.');
+        }
+        const body: MoveMcpServerCategoryCommand = { direction };
+        await apis.mcpAdmin.moveCategory(code, body);
+      });
+    },
+    async setCategoriesStatus(status) {
+      return requestConnectors(async () => {
+        if (status !== 'active' && status !== 'disabled') {
+          throw new EnterpriseAdminConnectorsValidationError('The bulk category target status is not supported.');
+        }
+        const body: SetMcpCategoriesStatusCommand = { lifecycle_status: status };
+        return parseMcpBulkSetStatusResult(await apis.mcpAdmin.setCategoriesStatus(body));
       });
     },
     async createServer(command) {

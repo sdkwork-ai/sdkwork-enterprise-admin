@@ -1,0 +1,867 @@
+import type {
+  CreateUpstreamAccountGroupRequest,
+  CreateUpstreamSupplierRequest,
+  LlmProtocolConfig,
+  SdkworkBackendClient,
+  UpdateUpstreamAccountGroupRequest,
+  UpdateUpstreamSupplierRequest,
+  UpstreamAccountGroupModelListEntry,
+} from '@sdkwork/cloudrouter-backend-sdk';
+import type { ConsoleListResult } from '@sdkwork/enterprise-admin-pc-core';
+
+/**
+ * Console port over the cloudrouter upstream domain (sdkwork-cloudrouter):
+ * suppliers (official / relay), account groups, accounts and the per-group
+ * account pool. This package never constructs an SDK client; the
+ * composition root injects `Pick` slices of the generated backend client.
+ *
+ * Optimistic concurrency follows the generated contract: creates carry an
+ * `Idempotency-Key`, updates/deletes/member replacements carry `If-Match`
+ * with the entity `version` the operator loaded.
+ */
+
+export type EnterpriseAdminSupplierType = CreateUpstreamSupplierRequest['supplierType'];
+export type EnterpriseAdminSupplierProtocolCode = LlmProtocolConfig['protocolCode'];
+export type EnterpriseAdminAccountGroupType = NonNullable<CreateUpstreamAccountGroupRequest['groupType']>;
+export type EnterpriseAdminAccountGroupModality = NonNullable<CreateUpstreamAccountGroupRequest['modalities']>[number];
+export type EnterpriseAdminAccountGroupRoutingStrategy = NonNullable<CreateUpstreamAccountGroupRequest['routingStrategy']>;
+export type EnterpriseAdminAccountGroupFallbackMode = NonNullable<CreateUpstreamAccountGroupRequest['fallbackMode']>;
+export type EnterpriseAdminAccountGroupTag = NonNullable<CreateUpstreamAccountGroupRequest['tags']>[number];
+
+export const ENTERPRISE_ADMIN_SUPPLIER_TYPES = ['official', 'relay'] as const satisfies readonly EnterpriseAdminSupplierType[];
+/** Upper bound of the supplier-level supported-vendor declaration; mirrors the backend rule. */
+export const ENTERPRISE_ADMIN_MAX_SUPPORTED_VENDOR_CODES = 50;
+export const ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS = [
+  'openai_chat_completions',
+  'openai_responses',
+  'anthropic_messages',
+] as const satisfies readonly EnterpriseAdminSupplierProtocolCode[];
+export const ENTERPRISE_ADMIN_ACCOUNT_GROUP_TYPES = [
+  'mixed', 'llm', 'image', 'video', 'audio', 'music', 'other',
+] as const satisfies readonly EnterpriseAdminAccountGroupType[];
+export const ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES = [
+  'text', 'audio', 'image', 'video', 'music',
+] as const satisfies readonly EnterpriseAdminAccountGroupModality[];
+export const ENTERPRISE_ADMIN_ACCOUNT_GROUP_ROUTING_STRATEGIES = [
+  'weighted', 'round_robin', 'least_latency', 'least_cost', 'quality_first', 'failover',
+] as const satisfies readonly EnterpriseAdminAccountGroupRoutingStrategy[];
+export const ENTERPRISE_ADMIN_ACCOUNT_GROUP_FALLBACK_MODES = [
+  'none', 'sequential', 'same_supplier', 'cross_supplier',
+] as const satisfies readonly EnterpriseAdminAccountGroupFallbackMode[];
+export const ENTERPRISE_ADMIN_ACCOUNT_GROUP_TAGS = [
+  'stable', 'hot', 'recommended', 'promotion', 'new', 'premium', 'high_value', 'official', 'beta', 'limited',
+] as const satisfies readonly EnterpriseAdminAccountGroupTag[];
+
+export type EnterpriseAdminUpstreamStatus = 'active' | 'inactive';
+
+export interface EnterpriseAdminSupplierProtocol {
+  readonly protocolCode: EnterpriseAdminSupplierProtocolCode;
+  readonly baseUrl: string;
+}
+
+export interface EnterpriseAdminSupplierModelEntry {
+  readonly vendorCode: string;
+  readonly models: readonly string[];
+}
+
+export interface EnterpriseAdminUpstreamSupplier {
+  readonly id: string;
+  readonly supplierCode: string;
+  readonly supplierName: string;
+  readonly displayName: string;
+  readonly supplierType: EnterpriseAdminSupplierType;
+  readonly adapterCode: string;
+  readonly defaultBaseUrl: string | null;
+  readonly defaultVendorCode: string | null;
+  /**
+   * Declared vendors this supplier can serve. An official supplier declares
+   * exactly its default vendor; a relay supplier declares every vendor it
+   * relays for (multi-select). Empty means "not declared" on legacy rows.
+   */
+  readonly supportedVendorCodes: readonly string[];
+  readonly description: string;
+  readonly regionCode: string | null;
+  readonly websiteUrl: string | null;
+  readonly docsUrl: string | null;
+  readonly environment: number;
+  readonly sortOrder: number;
+  readonly status: EnterpriseAdminUpstreamStatus;
+  readonly healthStatus: number;
+  readonly balanceAmount: string | null;
+  readonly balanceCurrency: string | null;
+  readonly protocols: readonly EnterpriseAdminSupplierProtocol[];
+  readonly modelWhitelist: readonly EnterpriseAdminSupplierModelEntry[];
+  readonly modelBlacklist: readonly EnterpriseAdminSupplierModelEntry[];
+  readonly version: string;
+}
+
+export interface EnterpriseAdminUpstreamAccountGroup {
+  readonly id: string;
+  readonly groupCode: string;
+  readonly groupName: string;
+  readonly groupType: EnterpriseAdminAccountGroupType;
+  readonly modalities: readonly EnterpriseAdminAccountGroupModality[];
+  readonly supportedVendors: readonly string[];
+  readonly supportedModels: readonly EnterpriseAdminSupplierModelEntry[];
+  readonly modelWhitelist: readonly EnterpriseAdminSupplierModelEntry[];
+  readonly modelBlacklist: readonly EnterpriseAdminSupplierModelEntry[];
+  readonly routingStrategy: EnterpriseAdminAccountGroupRoutingStrategy;
+  readonly fallbackMode: EnterpriseAdminAccountGroupFallbackMode;
+  readonly priority: number;
+  readonly saleMultiplier: string;
+  readonly tags: readonly string[];
+  readonly status: EnterpriseAdminUpstreamStatus;
+  readonly isDefault: boolean;
+  readonly description: string | null;
+  readonly version: string;
+}
+
+export interface EnterpriseAdminUpstreamAccount {
+  readonly id: string;
+  readonly accountCode: string;
+  readonly accountName: string;
+  readonly supplierCode: string;
+  readonly supplierId: string;
+  readonly authMethodCode: string;
+  readonly regionCode: string | null;
+  readonly status: EnterpriseAdminUpstreamStatus;
+  readonly healthStatus: number;
+  readonly version: string;
+}
+
+export interface EnterpriseAdminAccountGroupMember {
+  readonly id: string;
+  readonly accountId: string;
+  readonly accountCode: string;
+  readonly accountName: string;
+  readonly enabled: boolean;
+  readonly priority: number;
+  readonly routingWeight: number;
+  readonly status: number;
+}
+
+export interface EnterpriseAdminUpstreamSuppliersPage extends Omit<ConsoleListResult, 'items'> {
+  readonly items: readonly EnterpriseAdminUpstreamSupplier[];
+}
+
+export interface EnterpriseAdminAccountGroupsPage extends Omit<ConsoleListResult, 'items'> {
+  readonly items: readonly EnterpriseAdminUpstreamAccountGroup[];
+}
+
+export interface EnterpriseAdminUpstreamAccountsPage extends Omit<ConsoleListResult, 'items'> {
+  readonly items: readonly EnterpriseAdminUpstreamAccount[];
+}
+
+export interface EnterpriseAdminUpstreamListQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface EnterpriseAdminSupplierCommand {
+  readonly supplierName?: string;
+  readonly supplierType?: EnterpriseAdminSupplierType;
+  readonly adapterCode?: string;
+  readonly protocols?: readonly EnterpriseAdminSupplierProtocol[];
+  readonly supplierCode?: string;
+  readonly displayName?: string;
+  readonly defaultBaseUrl?: string | null;
+  readonly defaultVendorCode?: string | null;
+  /**
+   * Declared vendors this supplier can serve. For official suppliers the
+   * service derives exactly `[defaultVendorCode]` and rejects a mismatching
+   * declaration; for relay suppliers the normalized list is sent as given
+   * (an explicit empty list clears the declaration).
+   */
+  readonly supportedVendorCodes?: readonly string[];
+  readonly description?: string | null;
+  readonly regionCode?: string | null;
+  readonly websiteUrl?: string | null;
+  readonly docsUrl?: string | null;
+  readonly sortOrder?: number;
+  readonly status?: EnterpriseAdminUpstreamStatus;
+  readonly environment?: number;
+}
+
+export interface EnterpriseAdminAccountGroupCommand {
+  readonly groupName?: string;
+  readonly groupCode?: string;
+  readonly groupType?: EnterpriseAdminAccountGroupType;
+  readonly modalities?: readonly EnterpriseAdminAccountGroupModality[];
+  readonly supportedVendors?: readonly string[];
+  readonly supportedModels?: readonly EnterpriseAdminSupplierModelEntry[];
+  readonly modelWhitelist?: readonly EnterpriseAdminSupplierModelEntry[];
+  readonly modelBlacklist?: readonly EnterpriseAdminSupplierModelEntry[];
+  readonly routingStrategy?: EnterpriseAdminAccountGroupRoutingStrategy;
+  readonly fallbackMode?: EnterpriseAdminAccountGroupFallbackMode;
+  readonly priority?: number;
+  readonly saleMultiplier?: string;
+  readonly tags?: readonly string[];
+  readonly description?: string | null;
+  readonly status?: EnterpriseAdminUpstreamStatus;
+  readonly isDefault?: boolean;
+}
+
+export interface EnterpriseAdminAccountGroupMemberCommand {
+  readonly accountId: string;
+  readonly enabled?: boolean;
+  readonly priority?: number;
+  readonly routingWeight?: number;
+}
+
+export interface EnterpriseAdminModelGroupsApis {
+  readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'update' | 'delete'>;
+  readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete'>;
+  readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list'>;
+  readonly members: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['members'], 'list' | 'update'>;
+}
+
+export interface EnterpriseAdminModelGroupsService {
+  listSuppliers(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminUpstreamSuppliersPage>;
+  createSupplier(command: EnterpriseAdminSupplierCommand): Promise<EnterpriseAdminUpstreamSupplier>;
+  updateSupplier(id: string, version: string, command: EnterpriseAdminSupplierCommand): Promise<EnterpriseAdminUpstreamSupplier>;
+  deleteSupplier(id: string, version: string): Promise<void>;
+  listAccountGroups(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminAccountGroupsPage>;
+  createAccountGroup(command: EnterpriseAdminAccountGroupCommand): Promise<EnterpriseAdminUpstreamAccountGroup>;
+  updateAccountGroup(id: string, version: string, command: EnterpriseAdminAccountGroupCommand): Promise<EnterpriseAdminUpstreamAccountGroup>;
+  deleteAccountGroup(id: string, version: string): Promise<void>;
+  listAccounts(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminUpstreamAccountsPage>;
+  listMembers(groupId: string, signal?: AbortSignal): Promise<readonly EnterpriseAdminAccountGroupMember[]>;
+  replaceMembers(groupId: string, version: string, members: readonly EnterpriseAdminAccountGroupMemberCommand[]): Promise<readonly EnterpriseAdminAccountGroupMember[]>;
+}
+
+export type EnterpriseAdminModelGroupsServiceErrorCode =
+  | 'AUTH_REQUIRED'
+  | 'PERMISSION_DENIED'
+  | 'NOT_FOUND'
+  | 'VALIDATION_FAILED'
+  | 'CONFLICT'
+  | 'NETWORK_FAILED'
+  | 'TIMEOUT'
+  | 'SERVER_FAILED';
+
+export class EnterpriseAdminModelGroupsValidationError extends Error {
+  readonly code = 'ENTERPRISE_ADMIN_MODEL_GROUPS_VALIDATION_ERROR' as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'EnterpriseAdminModelGroupsValidationError';
+  }
+}
+
+export class EnterpriseAdminModelGroupsServiceError extends Error {
+  readonly code: EnterpriseAdminModelGroupsServiceErrorCode;
+
+  constructor(code: EnterpriseAdminModelGroupsServiceErrorCode, message: string, cause: unknown) {
+    super(message, { cause });
+    this.name = 'EnterpriseAdminModelGroupsServiceError';
+    this.code = code;
+  }
+}
+
+function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function errorProperty(reason: unknown, key: string): unknown {
+  return typeof reason === 'object' && reason !== null && key in reason
+    ? Reflect.get(reason, key)
+    : undefined;
+}
+
+function toGroupsServiceError(reason: unknown): EnterpriseAdminModelGroupsValidationError | EnterpriseAdminModelGroupsServiceError {
+  if (reason instanceof EnterpriseAdminModelGroupsValidationError || reason instanceof EnterpriseAdminModelGroupsServiceError) return reason;
+  const sdkCode = errorProperty(reason, 'code');
+  const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const message = reason instanceof Error ? reason.message : '';
+  if (message.includes('requires Access-Token before request dispatch')
+    || sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID' || httpStatus === 401) {
+    return new EnterpriseAdminModelGroupsServiceError('AUTH_REQUIRED', 'The current session has no valid access token.', reason);
+  }
+  if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
+    return new EnterpriseAdminModelGroupsServiceError('PERMISSION_DENIED', 'The current account cannot manage model groups and suppliers.', reason);
+  }
+  if (sdkCode === 'NOT_FOUND' || httpStatus === 404) {
+    return new EnterpriseAdminModelGroupsServiceError('NOT_FOUND', 'The supplier, account group, or account no longer exists.', reason);
+  }
+  if (sdkCode === 'VALIDATION_ERROR' || httpStatus === 400 || httpStatus === 412 || httpStatus === 422) {
+    return new EnterpriseAdminModelGroupsServiceError('VALIDATION_FAILED', 'The supplier or account group request is invalid.', reason);
+  }
+  if (sdkCode === 'CONFLICT' || httpStatus === 409) {
+    return new EnterpriseAdminModelGroupsServiceError('CONFLICT', 'The record changed since it was loaded. Reload and retry.', reason);
+  }
+  if (sdkCode === 'NETWORK_ERROR') {
+    return new EnterpriseAdminModelGroupsServiceError('NETWORK_FAILED', 'The upstream service could not be reached.', reason);
+  }
+  if (sdkCode === 'TIMEOUT') {
+    return new EnterpriseAdminModelGroupsServiceError('TIMEOUT', 'The upstream service timed out.', reason);
+  }
+  return new EnterpriseAdminModelGroupsServiceError('SERVER_FAILED', 'The upstream service is temporarily unavailable.', reason);
+}
+
+async function requestGroups<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (reason) {
+    throw toGroupsServiceError(reason);
+  }
+}
+
+function requiredText(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new EnterpriseAdminModelGroupsValidationError(`The upstream response is missing the field: ${field}.`);
+  }
+  return value;
+}
+
+function optionalText(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function nullableText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+function textList(value: unknown): readonly string[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+    : [];
+}
+
+function optionalInteger(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
+  if (typeof value === 'string' && /^-?[0-9]+$/u.test(value.trim())) {
+    const parsed = Number(value.trim());
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function upstreamStatus(value: unknown): EnterpriseAdminUpstreamStatus {
+  return optionalInteger(value) === 1 ? 'active' : 'inactive';
+}
+
+function statusCode(status: EnterpriseAdminUpstreamStatus): number {
+  return status === 'active' ? 1 : 0;
+}
+
+function parseModelEntry(value: unknown): EnterpriseAdminSupplierModelEntry {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response contains an invalid vendor/model entry.');
+  }
+  return {
+    vendorCode: requiredText(value.vendorCode, 'modelEntry.vendorCode'),
+    models: textList(value.models),
+  };
+}
+
+function parseModelEntries(value: unknown): readonly EnterpriseAdminSupplierModelEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(parseModelEntry);
+}
+
+function parseProtocols(value: unknown): readonly EnterpriseAdminSupplierProtocol[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!isObject(entry)) return [];
+    const protocolCode = entry.protocolCode;
+    const baseUrl = entry.baseUrl;
+    if (typeof protocolCode !== 'string' || typeof baseUrl !== 'string') return [];
+    if (!(ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS as readonly string[]).includes(protocolCode)) return [];
+    return [{ protocolCode: protocolCode as EnterpriseAdminSupplierProtocolCode, baseUrl }];
+  });
+}
+
+function supplierType(value: unknown): EnterpriseAdminSupplierType {
+  if (value === 'official' || value === 'relay') return value;
+  throw new EnterpriseAdminModelGroupsValidationError('The upstream response contains an unsupported supplier type.');
+}
+
+export function parseEnterpriseAdminUpstreamSupplier(value: unknown): EnterpriseAdminUpstreamSupplier {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response has an invalid supplier entry.');
+  }
+  return {
+    id: requiredText(value.id, 'id'),
+    supplierCode: requiredText(value.supplierCode, 'supplierCode'),
+    supplierName: requiredText(value.supplierName, 'supplierName'),
+    displayName: optionalText(value.displayName),
+    supplierType: supplierType(value.supplierType),
+    adapterCode: requiredText(value.adapterCode, 'adapterCode'),
+    defaultBaseUrl: nullableText(value.defaultBaseUrl),
+    defaultVendorCode: nullableText(value.defaultVendorCode),
+    supportedVendorCodes: textList(value.supportedVendorCodes),
+    description: optionalText(value.description),
+    regionCode: nullableText(value.regionCode),
+    websiteUrl: nullableText(value.websiteUrl),
+    docsUrl: nullableText(value.docsUrl),
+    environment: optionalInteger(value.environment) ?? 0,
+    sortOrder: optionalInteger(value.sortOrder) ?? 0,
+    status: upstreamStatus(value.status),
+    healthStatus: optionalInteger(value.healthStatus) ?? 0,
+    balanceAmount: nullableText(value.balanceAmount),
+    balanceCurrency: nullableText(value.balanceCurrency),
+    protocols: parseProtocols(value.protocols),
+    modelWhitelist: parseModelEntries(value.modelWhitelist),
+    modelBlacklist: parseModelEntries(value.modelBlacklist),
+    version: requiredText(value.version, 'version'),
+  };
+}
+
+function groupType(value: unknown): EnterpriseAdminAccountGroupType {
+  if (typeof value === 'string' && (ENTERPRISE_ADMIN_ACCOUNT_GROUP_TYPES as readonly string[]).includes(value)) {
+    return value as EnterpriseAdminAccountGroupType;
+  }
+  throw new EnterpriseAdminModelGroupsValidationError('The upstream response contains an unsupported account group type.');
+}
+
+function groupModalities(value: unknown): readonly EnterpriseAdminAccountGroupModality[] {
+  return textList(value).filter((entry): entry is EnterpriseAdminAccountGroupModality =>
+    (ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES as readonly string[]).includes(entry));
+}
+
+function routingStrategy(value: unknown): EnterpriseAdminAccountGroupRoutingStrategy {
+  if (typeof value === 'string' && (ENTERPRISE_ADMIN_ACCOUNT_GROUP_ROUTING_STRATEGIES as readonly string[]).includes(value)) {
+    return value as EnterpriseAdminAccountGroupRoutingStrategy;
+  }
+  return 'weighted';
+}
+
+function fallbackMode(value: unknown): EnterpriseAdminAccountGroupFallbackMode {
+  if (typeof value === 'string' && (ENTERPRISE_ADMIN_ACCOUNT_GROUP_FALLBACK_MODES as readonly string[]).includes(value)) {
+    return value as EnterpriseAdminAccountGroupFallbackMode;
+  }
+  return 'none';
+}
+
+export function parseEnterpriseAdminAccountGroup(value: unknown): EnterpriseAdminUpstreamAccountGroup {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response has an invalid account group entry.');
+  }
+  return {
+    id: requiredText(value.id, 'id'),
+    groupCode: requiredText(value.groupCode, 'groupCode'),
+    groupName: requiredText(value.groupName, 'groupName'),
+    groupType: groupType(value.groupType),
+    modalities: groupModalities(value.modalities),
+    supportedVendors: textList(value.supportedVendors),
+    supportedModels: parseModelEntries(value.supportedModels),
+    modelWhitelist: parseModelEntries(value.modelWhitelist),
+    modelBlacklist: parseModelEntries(value.modelBlacklist),
+    routingStrategy: routingStrategy(value.routingStrategy),
+    fallbackMode: fallbackMode(value.fallbackMode),
+    priority: optionalInteger(value.priority) ?? 0,
+    saleMultiplier: optionalText(value.saleMultiplier),
+    tags: textList(value.tags),
+    status: upstreamStatus(value.status),
+    isDefault: value.isDefault === true,
+    description: nullableText(value.description),
+    version: requiredText(value.version, 'version'),
+  };
+}
+
+export function parseEnterpriseAdminUpstreamAccount(value: unknown): EnterpriseAdminUpstreamAccount {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response has an invalid account entry.');
+  }
+  return {
+    id: requiredText(value.id, 'id'),
+    accountCode: requiredText(value.accountCode, 'accountCode'),
+    accountName: requiredText(value.accountName, 'accountName'),
+    supplierCode: requiredText(value.supplierCode, 'supplierCode'),
+    supplierId: requiredText(value.supplierId, 'supplierId'),
+    authMethodCode: optionalText(value.authMethodCode),
+    regionCode: nullableText(value.regionCode),
+    status: upstreamStatus(value.status),
+    healthStatus: optionalInteger(value.healthStatus) ?? 0,
+    version: requiredText(value.version, 'version'),
+  };
+}
+
+export function parseEnterpriseAdminAccountGroupMember(value: unknown): EnterpriseAdminAccountGroupMember {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response has an invalid account group member entry.');
+  }
+  return {
+    id: requiredText(value.id, 'id'),
+    accountId: requiredText(value.accountId, 'accountId'),
+    accountCode: requiredText(value.accountCode, 'accountCode'),
+    accountName: requiredText(value.accountName, 'accountName'),
+    enabled: value.enabled === true,
+    priority: optionalInteger(value.priority) ?? 0,
+    routingWeight: optionalInteger(value.routingWeight) ?? 0,
+    status: optionalInteger(value.status) ?? 0,
+  };
+}
+
+interface ParsedPageInfo {
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+function parsePageInfo(value: unknown, query: EnterpriseAdminUpstreamListQuery): ParsedPageInfo {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response is missing pagination metadata.');
+  }
+  if (value.mode !== undefined && value.mode !== 'offset') {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response uses an unsupported pagination mode.');
+  }
+  const totalRaw = optionalInteger(value.totalItems);
+  const total = totalRaw === null || totalRaw < 0
+    ? (() => { throw new EnterpriseAdminModelGroupsValidationError('The upstream response has an invalid pagination total.'); })()
+    : totalRaw;
+  const page = typeof value.page === 'number' && Number.isSafeInteger(value.page) && value.page >= 1
+    ? value.page
+    : query.page;
+  const pageSize = typeof value.pageSize === 'number' && Number.isSafeInteger(value.pageSize) && value.pageSize >= 1
+    ? Math.min(200, value.pageSize)
+    : query.pageSize;
+  return { total, page, pageSize };
+}
+
+function requiredCommandText(value: string | undefined, field: string): string {
+  if (value === undefined || value.trim().length === 0) {
+    throw new EnterpriseAdminModelGroupsValidationError(`Enter the ${field}.`);
+  }
+  return value.trim();
+}
+
+function optionalCommandText(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function nonNegativeCommandInteger(value: number | undefined, field: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new EnterpriseAdminModelGroupsValidationError(`Enter a non-negative integer for the ${field}.`);
+  }
+  return value;
+}
+
+function decimalText(value: string | undefined, field: string): string | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
+  if (!/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/u.test(trimmed)) {
+    throw new EnterpriseAdminModelGroupsValidationError(`Enter a valid decimal number for the ${field}.`);
+  }
+  return trimmed;
+}
+
+function modelEntriesBody(entries: readonly EnterpriseAdminSupplierModelEntry[] | undefined): UpstreamAccountGroupModelListEntry[] | undefined {
+  if (entries === undefined) return undefined;
+  return entries.map((entry) => ({
+    vendorCode: requiredCommandText(entry.vendorCode, 'vendor code'),
+    models: entry.models.map((model) => model.trim()).filter((model) => model.length > 0),
+  }));
+}
+
+/**
+ * Normalizes a supported-vendor declaration the way the backend resolves
+ * it: trimmed, lowercased, deduplicated, and bounded. Blank entries are
+ * rejected instead of silently dropped so a broken multi-select cannot
+ * submit a declaration that differs from what the operator picked.
+ */
+function supportedVendorCodesBody(
+  values: readonly string[] | undefined,
+): readonly string[] | undefined {
+  if (values === undefined) return undefined;
+  if (values.length > ENTERPRISE_ADMIN_MAX_SUPPORTED_VENDOR_CODES) {
+    throw new EnterpriseAdminModelGroupsValidationError(
+      `Choose at most ${ENTERPRISE_ADMIN_MAX_SUPPORTED_VENDOR_CODES} supported vendors.`,
+    );
+  }
+  const normalized: string[] = [];
+  for (const value of values) {
+    const code = value.trim().toLowerCase();
+    if (code.length === 0) {
+      throw new EnterpriseAdminModelGroupsValidationError('Supported vendor codes must not be blank.');
+    }
+    if (!normalized.includes(code)) normalized.push(code);
+  }
+  return normalized;
+}
+
+function supplierBody(command: EnterpriseAdminSupplierCommand, partial: boolean): CreateUpstreamSupplierRequest | UpdateUpstreamSupplierRequest {
+  const body: Record<string, unknown> = {};
+  const supplierName = command.supplierName === undefined ? undefined : requiredCommandText(command.supplierName, 'supplier name');
+  if (supplierName !== undefined) body.supplierName = supplierName;
+  else if (!partial) throw new EnterpriseAdminModelGroupsValidationError('Enter the supplier name.');
+  if (command.supplierType !== undefined) {
+    if (!(ENTERPRISE_ADMIN_SUPPLIER_TYPES as readonly string[]).includes(command.supplierType)) {
+      throw new EnterpriseAdminModelGroupsValidationError('Choose a supported supplier type.');
+    }
+    body.supplierType = command.supplierType;
+  } else if (!partial) throw new EnterpriseAdminModelGroupsValidationError('Choose a supplier type.');
+  const adapterCode = command.adapterCode === undefined ? undefined : requiredCommandText(command.adapterCode, 'adapter code');
+  if (adapterCode !== undefined) body.adapterCode = adapterCode;
+  else if (!partial) throw new EnterpriseAdminModelGroupsValidationError('Enter the adapter code.');
+  if (command.protocols !== undefined) {
+    if (command.protocols.length === 0) {
+      throw new EnterpriseAdminModelGroupsValidationError('Configure at least one protocol.');
+    }
+    body.protocols = command.protocols.map((protocol) => ({
+      protocolCode: protocol.protocolCode,
+      baseUrl: requiredCommandText(protocol.baseUrl, 'protocol base URL'),
+    }));
+  } else if (!partial) throw new EnterpriseAdminModelGroupsValidationError('Configure at least one protocol.');
+  if (!partial) {
+    const supplierCode = optionalCommandText(command.supplierCode);
+    if (supplierCode !== undefined && supplierCode !== null) body.supplierCode = supplierCode;
+  }
+  const displayName = optionalCommandText(command.displayName);
+  if (displayName !== undefined) body.displayName = displayName;
+  const defaultBaseUrl = optionalCommandText(command.defaultBaseUrl);
+  if (defaultBaseUrl !== undefined) body.defaultBaseUrl = defaultBaseUrl;
+  const defaultVendorCode = optionalCommandText(command.defaultVendorCode);
+  if (defaultVendorCode !== undefined) body.defaultVendorCode = defaultVendorCode;
+  // The cloudrouter backend requires the official vendor on official suppliers;
+  // reject here so the dialog can correct the selection before dispatch.
+  if (!partial && command.supplierType === 'official' && (defaultVendorCode === undefined || defaultVendorCode === null)) {
+    throw new EnterpriseAdminModelGroupsValidationError('Select an official vendor for an official supplier.');
+  }
+  const supportedVendorCodes = supportedVendorCodesBody(command.supportedVendorCodes);
+  if (command.supplierType === 'official' && defaultVendorCode !== undefined && defaultVendorCode !== null) {
+    // An official supplier serves exactly its own vendor; derive the
+    // declaration and reject a mismatching one before dispatch.
+    const expected = [defaultVendorCode.toLowerCase()];
+    if (supportedVendorCodes !== undefined
+      && (supportedVendorCodes.length !== expected.length || supportedVendorCodes[0] !== expected[0])) {
+      throw new EnterpriseAdminModelGroupsValidationError(
+        'An official supplier can only declare its default vendor as supported.',
+      );
+    }
+    body.supportedVendorCodes = expected;
+  } else if (supportedVendorCodes !== undefined) {
+    body.supportedVendorCodes = supportedVendorCodes;
+  }
+  const description = optionalCommandText(command.description);
+  if (description !== undefined) body.description = description;
+  const regionCode = optionalCommandText(command.regionCode);
+  if (regionCode !== undefined) body.regionCode = regionCode;
+  const websiteUrl = optionalCommandText(command.websiteUrl);
+  if (websiteUrl !== undefined) body.websiteUrl = websiteUrl;
+  const docsUrl = optionalCommandText(command.docsUrl);
+  if (docsUrl !== undefined) body.docsUrl = docsUrl;
+  const sortOrder = nonNegativeCommandInteger(command.sortOrder, 'sort order');
+  if (sortOrder !== undefined) body.sortOrder = sortOrder;
+  if (command.status !== undefined) body.status = statusCode(command.status);
+  const environment = nonNegativeCommandInteger(command.environment, 'environment');
+  if (environment !== undefined) body.environment = environment;
+  return body as unknown as CreateUpstreamSupplierRequest;
+}
+
+function accountGroupBody(command: EnterpriseAdminAccountGroupCommand, partial: boolean): CreateUpstreamAccountGroupRequest | UpdateUpstreamAccountGroupRequest {
+  const body: Record<string, unknown> = {};
+  const groupName = command.groupName === undefined ? undefined : requiredCommandText(command.groupName, 'group name');
+  if (groupName !== undefined) body.groupName = groupName;
+  else if (!partial) throw new EnterpriseAdminModelGroupsValidationError('Enter the group name.');
+  if (!partial) {
+    const groupCode = optionalCommandText(command.groupCode);
+    if (groupCode !== undefined && groupCode !== null) body.groupCode = groupCode;
+  }
+  if (command.groupType !== undefined) {
+    if (!(ENTERPRISE_ADMIN_ACCOUNT_GROUP_TYPES as readonly string[]).includes(command.groupType)) {
+      throw new EnterpriseAdminModelGroupsValidationError('Choose a supported group type.');
+    }
+    body.groupType = command.groupType;
+  }
+  if (command.modalities !== undefined) {
+    for (const modality of command.modalities) {
+      if (!(ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES as readonly string[]).includes(modality)) {
+        throw new EnterpriseAdminModelGroupsValidationError('Choose a supported modality.');
+      }
+    }
+    body.modalities = [...command.modalities];
+  }
+  if (command.supportedVendors !== undefined) {
+    const seen = new Set<string>();
+    body.supportedVendors = command.supportedVendors.flatMap((vendor) => {
+      const normalized = vendor.trim().toLowerCase();
+      if (normalized.length === 0 || seen.has(normalized)) return [];
+      seen.add(normalized);
+      return [normalized];
+    });
+  }
+  const supportedModels = modelEntriesBody(command.supportedModels);
+  if (supportedModels !== undefined) body.supportedModels = supportedModels;
+  const modelWhitelist = modelEntriesBody(command.modelWhitelist);
+  if (modelWhitelist !== undefined) body.modelWhitelist = modelWhitelist;
+  const modelBlacklist = modelEntriesBody(command.modelBlacklist);
+  if (modelBlacklist !== undefined) body.modelBlacklist = modelBlacklist;
+  if (command.routingStrategy !== undefined) {
+    if (!(ENTERPRISE_ADMIN_ACCOUNT_GROUP_ROUTING_STRATEGIES as readonly string[]).includes(command.routingStrategy)) {
+      throw new EnterpriseAdminModelGroupsValidationError('Choose a supported routing strategy.');
+    }
+    body.routingStrategy = command.routingStrategy;
+  }
+  if (command.fallbackMode !== undefined) {
+    if (!(ENTERPRISE_ADMIN_ACCOUNT_GROUP_FALLBACK_MODES as readonly string[]).includes(command.fallbackMode)) {
+      throw new EnterpriseAdminModelGroupsValidationError('Choose a supported fallback mode.');
+    }
+    body.fallbackMode = command.fallbackMode;
+  }
+  const priority = nonNegativeCommandInteger(command.priority, 'priority');
+  if (priority !== undefined) body.priority = priority;
+  const saleMultiplier = decimalText(command.saleMultiplier, 'sale multiplier');
+  if (saleMultiplier !== undefined) body.saleMultiplier = saleMultiplier;
+  if (command.tags !== undefined) {
+    for (const tag of command.tags) {
+      if (!(ENTERPRISE_ADMIN_ACCOUNT_GROUP_TAGS as readonly string[]).includes(tag)) {
+        throw new EnterpriseAdminModelGroupsValidationError('Choose a supported tag.');
+      }
+    }
+    body.tags = [...command.tags];
+  }
+  const description = optionalCommandText(command.description);
+  if (description !== undefined) body.description = description;
+  if (command.status !== undefined) body.status = statusCode(command.status);
+  if (partial && command.isDefault !== undefined) body.isDefault = command.isDefault;
+  return body as unknown as CreateUpstreamAccountGroupRequest;
+}
+
+function createIdempotencyKey(scope: string): string {
+  return `${scope}-${globalThis.crypto.randomUUID()}`;
+}
+
+function listParams(query: EnterpriseAdminUpstreamListQuery): { page: number; pageSize: number; q?: string } {
+  const keyword = query.keyword?.trim();
+  return {
+    page: query.page,
+    pageSize: query.pageSize,
+    ...(keyword !== undefined && keyword.length > 0 ? { q: keyword } : {}),
+  };
+}
+
+function parseListPage<T>(
+  page: unknown,
+  query: EnterpriseAdminUpstreamListQuery,
+  parseItem: (value: unknown) => T,
+): { readonly items: readonly T[]; readonly total: number; readonly page: number; readonly pageSize: number } {
+  if (!isObject(page) || !Array.isArray(page.items)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream list response is invalid.');
+  }
+  const pageInfo = parsePageInfo(page.pageInfo, query);
+  return {
+    items: page.items.map(parseItem),
+    total: pageInfo.total,
+    page: pageInfo.page,
+    pageSize: pageInfo.pageSize,
+  };
+}
+
+export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminModelGroupsApis): EnterpriseAdminModelGroupsService {
+  return {
+    async listSuppliers(query) {
+      return requestGroups(async () => {
+        const page = await apis.suppliers.list(listParams(query), query.signal === undefined ? undefined : { signal: query.signal });
+        return parseListPage(page, query, parseEnterpriseAdminUpstreamSupplier);
+      });
+    },
+
+    async createSupplier(command) {
+      return requestGroups(async () => {
+        const body = supplierBody(command, false) as CreateUpstreamSupplierRequest;
+        return parseEnterpriseAdminUpstreamSupplier(await apis.suppliers.create(body, { idempotencyKey: createIdempotencyKey('create-upstream-supplier') }));
+      });
+    },
+
+    async updateSupplier(id, version, command) {
+      return requestGroups(async () => {
+        const supplierId = requiredCommandText(id, 'supplier id');
+        const ifMatch = requiredCommandText(version, 'supplier version');
+        const body = supplierBody(command, true) as UpdateUpstreamSupplierRequest;
+        if (Object.keys(body).length === 0) {
+          throw new EnterpriseAdminModelGroupsValidationError('There are no supplier fields to save.');
+        }
+        return parseEnterpriseAdminUpstreamSupplier(await apis.suppliers.update(supplierId, body, { ifMatch }));
+      });
+    },
+
+    async deleteSupplier(id, version) {
+      await requestGroups(async () => {
+        const supplierId = requiredCommandText(id, 'supplier id');
+        const ifMatch = requiredCommandText(version, 'supplier version');
+        await apis.suppliers.delete(supplierId, { ifMatch });
+      });
+    },
+
+    async listAccountGroups(query) {
+      return requestGroups(async () => {
+        const page = await apis.accountGroups.list(listParams(query), query.signal === undefined ? undefined : { signal: query.signal });
+        return parseListPage(page, query, parseEnterpriseAdminAccountGroup);
+      });
+    },
+
+    async createAccountGroup(command) {
+      return requestGroups(async () => {
+        const body = accountGroupBody(command, false) as CreateUpstreamAccountGroupRequest;
+        return parseEnterpriseAdminAccountGroup(await apis.accountGroups.create(body, { idempotencyKey: createIdempotencyKey('create-upstream-account-group') }));
+      });
+    },
+
+    async updateAccountGroup(id, version, command) {
+      return requestGroups(async () => {
+        const groupId = requiredCommandText(id, 'account group id');
+        const ifMatch = requiredCommandText(version, 'account group version');
+        const body = accountGroupBody(command, true) as UpdateUpstreamAccountGroupRequest;
+        if (Object.keys(body).length === 0) {
+          throw new EnterpriseAdminModelGroupsValidationError('There are no account group fields to save.');
+        }
+        return parseEnterpriseAdminAccountGroup(await apis.accountGroups.update(groupId, body, { ifMatch }));
+      });
+    },
+
+    async deleteAccountGroup(id, version) {
+      await requestGroups(async () => {
+        const groupId = requiredCommandText(id, 'account group id');
+        const ifMatch = requiredCommandText(version, 'account group version');
+        await apis.accountGroups.delete(groupId, { ifMatch });
+      });
+    },
+
+    async listAccounts(query) {
+      return requestGroups(async () => {
+        const page = await apis.accounts.list(listParams(query), query.signal === undefined ? undefined : { signal: query.signal });
+        return parseListPage(page, query, parseEnterpriseAdminUpstreamAccount);
+      });
+    },
+
+    async listMembers(groupId, signal) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(groupId, 'account group id');
+        const response: unknown = await apis.members.list(id, signal === undefined ? undefined : { signal });
+        if (!isObject(response) || !Array.isArray(response.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream member list response is invalid.');
+        }
+        return response.items.map(parseEnterpriseAdminAccountGroupMember);
+      });
+    },
+
+    async replaceMembers(groupId, version, members) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(groupId, 'account group id');
+        const ifMatch = requiredCommandText(version, 'account group version');
+        const items = members.map((member) => ({
+          accountId: requiredCommandText(member.accountId, 'account id'),
+          ...(member.enabled !== undefined ? { enabled: member.enabled } : {}),
+          ...(nonNegativeCommandInteger(member.priority, 'member priority') !== undefined
+            ? { priority: member.priority }
+            : {}),
+          ...(nonNegativeCommandInteger(member.routingWeight, 'routing weight') !== undefined
+            ? { routingWeight: member.routingWeight }
+            : {}),
+        }));
+        const response: unknown = await apis.members.update(id, { items }, { ifMatch });
+        if (!isObject(response) || !Array.isArray(response.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream member update response is invalid.');
+        }
+        return response.items.map(parseEnterpriseAdminAccountGroupMember);
+      });
+    },
+  };
+}

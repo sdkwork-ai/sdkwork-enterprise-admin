@@ -65,7 +65,6 @@ interface OverviewMetricCardModel {
   readonly label: string;
   readonly hint: string;
   readonly value: string | null;
-  readonly source: string;
 }
 
 const ZERO_EXPONENT_CURRENCIES = new Set([
@@ -143,12 +142,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
     };
   }, [service, trendGranularity, trendsRevision, trendsCache]);
 
-  const refreshOverview = (): void => {
-    setRevision((value) => value + 1);
-    setTrendsCache({});
-    setTrendsRevision((value) => value + 1);
-  };
-
   const onTrendTabKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') {
       return;
@@ -174,6 +167,9 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
 
   const usage = overview?.aiUsage ?? null;
   const requests = overview?.requests ?? null;
+  const modelRanking = overview?.modelRanking ?? null;
+  const modelRankingTotal = modelRanking?.entries.reduce((sum, entry) => sum + entry.totalTokens, 0) ?? 0;
+  const modelRankingMax = modelRanking?.entries[0]?.totalTokens ?? 0;
   const errorRate = requests !== null && requests.total > 0
     ? (requests.counts['4xx'] + requests.counts['5xx']) / requests.total
     : null;
@@ -191,7 +187,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
         cached: cachedLabel,
       }),
       value: usage === null ? null : formatCompact(usage.totalTokens),
-      source: sourceLabel('ai.agents.usage.summary.retrieve', messages),
     },
     {
       key: 'cost',
@@ -200,7 +195,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
       value: usage?.cost === null || usage === null
         ? null
         : new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usage.cost),
-      source: sourceLabel('ai.agents.usage.summary.retrieve', messages),
     },
     {
       key: 'requests',
@@ -209,7 +203,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
         ? messages.notReported
         : formatOverviewMessage(messages.requestsMetricHint, { rate: formatPercent(errorRate, locale) }),
       value: requests === null ? null : formatCompact(requests.total),
-      source: sourceLabel('log.requestLogs.statusSummary.retrieve', messages),
     },
     {
       key: 'turns',
@@ -220,7 +213,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
           sessions: usage.sessionCount === null ? messages.notReported : formatNumber(usage.sessionCount),
         }),
       value: usage === null ? null : formatCompact(usage.turns),
-      source: sourceLabel('ai.agents.usage.summary.retrieve', messages),
     },
   ];
 
@@ -238,28 +230,24 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
       label: messages.membersMetric,
       hint: messages.membersMetricHint,
       value: membersValue,
-      source: sourceLabel(overview?.members?.source ?? 'iam.organizationMemberships.roster.list', messages),
     },
     {
       key: 'seats',
       label: messages.seatsMetric,
       hint: messages.seatsMetricHint,
       value: seatsValue,
-      source: sourceLabel(overview?.seats?.source ?? 'iam.enterpriseSeats.list', messages),
     },
     {
       key: 'agents',
       label: messages.agentsMetric,
       hint: messages.agentsMetricHint,
       value: agentsValue,
-      source: sourceLabel(overview?.agents.source ?? 'ai.agents.list', messages),
     },
     {
       key: 'audit',
       label: messages.auditMetric,
       hint: messages.auditMetricHint,
       value: auditValue,
-      source: sourceLabel(overview?.auditActivity.source ?? 'iam.auditEvents.list', messages),
     },
   ];
 
@@ -366,21 +354,20 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
     let totalMinor = 0n;
     let peakMinor: bigint | null = null;
     let peakIndex = -1;
-    minors.forEach((minor, index) => {
-      const parsed = BigInt(minor);
+    for (let index = 0; index < minors.length; index += 1) {
+      const parsed = BigInt(minors[index] ?? '0');
       totalMinor += parsed;
       if (peakMinor === null || parsed > peakMinor) {
         peakMinor = parsed;
         peakIndex = index;
       }
-    });
-    const resolvedPeakMinor: bigint | null = peakMinor;
+    }
     return {
       points,
       totalDisplay: formatMoneyMinor(totalMinor.toString(), currency, locale),
       averageDisplay: formatMoneyMinor((totalMinor / BigInt(minors.length)).toString(), currency, locale),
-      peak: peakIndex >= 0 && resolvedPeakMinor !== null ? {
-        display: formatMoneyMinor(resolvedPeakMinor.toString(), currency, locale),
+      peak: peakIndex >= 0 && peakMinor !== null ? {
+        display: formatMoneyMinor(peakMinor.toString(), currency, locale),
         label: bucketLabel(activeTrends.buckets[peakIndex]?.start ?? '', true),
       } : null,
       available: true,
@@ -414,32 +401,8 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
   };
 
   return (
-    <div className="ea-page-stack">
-      <section className="ea-panel" aria-label={messages.title}>
-        <div className="ea-panel-heading">
-          <div>
-            <p className="ea-eyebrow">{messages.eyebrow}</p>
-            <h2>{overview?.organization.name ?? messages.title}</h2>
-            <p>{messages.description}</p>
-          </div>
-          <div className="ea-page-actions">
-            {overview?.organization.status !== null && overview?.organization.status !== undefined ? (
-              <span className={`ea-status-badge ${organizationStatusClass(overview.organization.status)}`}>
-                <i />
-                {overview.organization.status}
-              </span>
-            ) : null}
-            <button
-              className="ea-button"
-              type="button"
-              disabled={loading}
-              onClick={refreshOverview}
-            >
-              {messages.refresh}
-            </button>
-          </div>
-        </div>
-      </section>
+    <div className="ea-page-stack ea-overview-page">
+      <h2 className="ea-sr-only">{messages.title}</h2>
 
       {failure !== null ? (
         <div className="ea-message is-error" role="alert">
@@ -638,6 +601,44 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
         </div>
       </section>
 
+      <section className="ea-panel ea-model-ranking" aria-label={messages.modelsRankingTitle}>
+        <div className="ea-panel-heading">
+          <div>
+            <h3>{messages.modelsRankingTitle}</h3>
+            <p>{messages.modelsRankingHint}</p>
+          </div>
+        </div>
+        {modelRanking === null ? (
+          <p className="ea-muted">{messages.metricUnavailable}</p>
+        ) : modelRanking.entries.length === 0 ? (
+          <p className="ea-muted">{messages.modelsRankingEmpty}</p>
+        ) : (
+          <ol className="ea-ranking-list">
+            {modelRanking.entries.map((entry, index) => {
+              const share = modelRankingTotal > 0 ? entry.totalTokens / modelRankingTotal : 0;
+              const barPercent = modelRankingMax > 0 ? Math.round((entry.totalTokens / modelRankingMax) * 100) : 0;
+              return (
+                <li className="ea-ranking-row" key={entry.key}>
+                  <span className={`ea-ranking-rank${index < 3 ? ` is-${index + 1}` : ''}`} aria-hidden="true">{index + 1}</span>
+                  <span className="ea-ranking-model">
+                    <strong>{entry.label}</strong>
+                    <small>{formatOverviewMessage(messages.modelsRankingTurns, { count: formatNumber(entry.turns) })}</small>
+                  </span>
+                  <span className="ea-ranking-bar" role="presentation">
+                    <span style={{ width: `${barPercent}%` }} />
+                  </span>
+                  <span className="ea-ranking-value">
+                    <strong>{formatCompact(entry.totalTokens)}</strong>
+                    <small>{`${messages.modelsRankingShare} ${formatPercent(share, locale)}`}</small>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {modelRanking?.truncated ? <p className="ea-muted">{messages.partialDataHint}</p> : null}
+      </section>
+
       {overview !== null ? (
         <div className="ea-overview-grid">
           <div className="ea-page-stack">
@@ -647,7 +648,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                   <h3>{messages.usagePanelTitle}</h3>
                   <p>{messages.usagePanelHint}</p>
                 </div>
-                <span className="ea-source-badge">{messages.sourceUsage}</span>
               </div>
               {usage !== null ? (
                 <table className="ea-table">
@@ -705,7 +705,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                   <h3>{messages.requestsPanelTitle}</h3>
                   <p>{messages.requestsPanelHint}</p>
                 </div>
-                <span className="ea-source-badge">{messages.sourceRequests}</span>
               </div>
               {requests !== null ? (
                 <>
@@ -758,10 +757,7 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                   <h3>{messages.financePanelTitle}</h3>
                   <p>{messages.financePanelHint}</p>
                 </div>
-                <div className="ea-page-actions">
-                  <span className="ea-source-badge">{messages.sourceFinanceOrders}</span>
-                  <span className="ea-source-badge">{messages.sourceFinanceRefunds}</span>
-                </div>
+
               </div>
               {overview.finance !== null ? (
                 <>
@@ -859,7 +855,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                   <h3>{messages.agentStatusTitle}</h3>
                   <p>{messages.agentStatusHint}</p>
                 </div>
-                <span className="ea-source-badge">{messages.sourceAgents}</span>
               </div>
               <table className="ea-table">
                 <tbody>
@@ -885,7 +880,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                   <h3>{messages.subscriptionTitle}</h3>
                   <p>{messages.subscriptionHint}</p>
                 </div>
-                <span className="ea-source-badge">{messages.sourceOrders}</span>
               </div>
               {overview.entitlements !== null ? (
                 <>
@@ -933,7 +927,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                   <h3>{messages.publisherTitle}</h3>
                   <p>{messages.publisherHint}</p>
                 </div>
-                <span className="ea-source-badge">{messages.sourcePublisherOrders}</span>
               </div>
               {overview.publisherSales !== null ? (
                 <table className="ea-table">
@@ -970,7 +963,6 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
               <h3>{messages.recentAuditTitle}</h3>
               <p>{formatOverviewMessage(messages.recentAuditHint, { limit: overview.auditActivity.value })}</p>
             </div>
-            <span className="ea-source-badge">{messages.sourceAuditEvents}</span>
           </div>
           <div className="ea-table-scroll">
             <table className="ea-table">
@@ -1036,7 +1028,6 @@ function MetricCard({ metric, messages }: { readonly metric: OverviewMetricCardM
       <span>{metric.label}</span>
       <strong>{metric.value ?? '—'}</strong>
       <small>{metric.value === null ? messages.metricUnavailable : metric.hint}</small>
-      <span className="ea-source-badge">{metric.source}</span>
     </article>
   );
 }
@@ -1073,6 +1064,7 @@ function sourceLabel(source: EnterpriseAdminOverviewSource, messages: OverviewMe
     'ai.agents.list': messages.sourceAgents,
     'iam.auditEvents.list': messages.sourceAuditEvents,
     'ai.agents.usage.summary.retrieve': messages.sourceUsage,
+    'ai.agents.usage.records.list': messages.sourceUsageRecords,
     'log.requestLogs.statusSummary.retrieve': messages.sourceRequests,
     'skills.skillPackages.list': messages.sourceSkills,
     'plugins.pluginsAdmin.listPlugins': messages.sourcePlugins,
@@ -1130,6 +1122,8 @@ function limitationMessage(code: EnterpriseAdminOverviewLimitationCode, messages
     entitlementsPartial: messages.limitationEntitlementsPartial,
     publisherSalesUnavailable: messages.limitationPublisherSalesUnavailable,
     publisherSalesPartial: messages.limitationPublisherSalesPartial,
+    modelRankingUnavailable: messages.limitationModelRankingUnavailable,
+    modelRankingPartial: messages.limitationModelRankingPartial,
     usageTrendUnavailable: messages.limitationUsageTrendUnavailable,
     usageTrendPartial: messages.limitationUsageTrendPartial,
     ordersTrendUnavailable: messages.limitationOrdersTrendUnavailable,
@@ -1155,10 +1149,6 @@ function overviewErrorMessage(reason: unknown, messages: OverviewMessages): stri
   return messages.operationFailed;
 }
 
-function organizationStatusClass(status: string): string {
-  return status === 'active' || status === 'enabled' ? 'is-active' : 'is-inactive';
-}
-
 function formatPercent(value: number, locale: OverviewLocale): string {
   return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(value);
 }
@@ -1168,7 +1158,9 @@ function formatDuration(
   formatNumber: (value: number) => string,
   messages: OverviewMessages,
 ): string {
-  return value === null ? messages.notReported : `${formatNumber(Math.round(value))} ms`;
+  return value === null
+    ? messages.notReported
+    : formatOverviewMessage(messages.durationMilliseconds, { value: formatNumber(Math.round(value)) });
 }
 
 function currencyExponent(currency: string): number {
@@ -1199,7 +1191,29 @@ function formatMoneyMinor(minor: string, currency: string, locale: OverviewLocal
   const value = BigInt(digits);
   const whole = (value / divisor).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, group);
   const fraction = exponent === 0 ? '' : decimal + (value % divisor).toString().padStart(exponent, '0');
-  return `${negative ? '-' : ''}${currency} ${whole}${fraction}`;
+  const amount = `${whole}${fraction}`;
+  const sign = negative ? '-' : '';
+  // Keep the exact minor-unit digits, but take the currency symbol and its
+  // placement from the active locale so e.g. USD renders as "$200.00" in
+  // en-US and "US$200.00" in zh-CN instead of a raw code prefix in both.
+  try {
+    const currencyParts = new Intl.NumberFormat(locale, { style: 'currency', currency }).formatToParts(0);
+    const isAmountPart = (part: Intl.NumberFormatPart): boolean =>
+      part.type === 'integer' || part.type === 'group' || part.type === 'decimal' || part.type === 'fraction';
+    const firstAmountIndex = currencyParts.findIndex(isAmountPart);
+    let lastAmountIndex = -1;
+    currencyParts.forEach((part, index) => {
+      if (isAmountPart(part)) lastAmountIndex = index;
+    });
+    if (firstAmountIndex < 0 || lastAmountIndex < 0) throw new RangeError('No amount pattern for currency.');
+    const affix = (slice: readonly Intl.NumberFormatPart[]): string =>
+      slice.filter((part) => part.type === 'currency' || part.type === 'literal').map((part) => part.value).join('');
+    const prefix = affix(currencyParts.slice(0, firstAmountIndex));
+    const suffix = affix(currencyParts.slice(lastAmountIndex + 1));
+    return `${sign}${prefix}${amount}${suffix}`;
+  } catch {
+    return `${sign}${currency} ${amount}`;
+  }
 }
 
 function formatAuditTime(value: string | null, locale: OverviewLocale): string {

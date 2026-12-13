@@ -1,6 +1,5 @@
 export const shellCommonZhCn = {
   appName: '企业管理控制台',
-  backendSessionUnavailable: '后台管理未配置',
   skipToContent: '跳到主要内容',
   searchPlaceholder: '搜索功能、成员或设置…',
   searchLabel: '搜索控制台',

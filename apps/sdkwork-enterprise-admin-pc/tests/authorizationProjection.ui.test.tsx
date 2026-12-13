@@ -70,7 +70,6 @@ function renderApp(
   return render(<EnterpriseAdminApp
     runtime={runtime}
     uploadPort={null}
-    sessionAuthenticated
     account={account(permissionScopes)}
     preferences={preferenceController}
     consolePort={consolePort}
@@ -116,7 +115,6 @@ describe('authorization projection', () => {
     const app = (permissionScopes: readonly string[], revision: string) => <EnterpriseAdminApp
       runtime={runtime}
       uploadPort={null}
-      sessionAuthenticated
       account={{ ...account(permissionScopes), authorization: { revision, permissionScopes } }}
       preferences={preferences()}
       consolePort={consolePort}

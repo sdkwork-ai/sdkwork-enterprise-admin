@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
 import {
   ENTERPRISE_ADMIN_H5_ROUTES,
@@ -36,6 +36,14 @@ export function EnterpriseAdminShell({ config, filesPort, sessionService, upload
     return () => routeController.disconnect();
   }, [routeController]);
 
+  const pageViewportRef = useRef<HTMLElement | null>(null);
+
+  // The page viewport is the scroll container; a tab switch mounts a new
+  // page in the same element, so start it scrolled to the top.
+  useEffect(() => {
+    if (pageViewportRef.current !== null) pageViewportRef.current.scrollTop = 0;
+  }, [tab]);
+
   const brandName = resolveH5BrandNameForLanguages(
     config,
     typeof navigator === 'undefined'
@@ -67,7 +75,7 @@ export function EnterpriseAdminShell({ config, filesPort, sessionService, upload
           {h5Message('enterprise.admin.h5.auth.signout')}
         </button>
       </header>
-      <main className="page-viewport">
+      <main className="page-viewport" ref={pageViewportRef}>
         {tab === 'overview' ? <OverviewPage config={config} session={sessionService.current()} /> : null}
         {tab === 'components' ? <ComponentsPage /> : null}
         {tab === 'files' ? <FilesPage uploadPort={uploadPort} filesPort={filesPort} /> : null}

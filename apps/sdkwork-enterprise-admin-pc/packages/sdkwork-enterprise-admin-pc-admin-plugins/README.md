@@ -6,10 +6,17 @@ Backend-admin enterprise plugin service and page for the Enterprise Admin PC sur
 
 - Consumes the independent `sdkwork-plugins` generated SDK through the injected
   `EnterpriseAdminPluginsApis` port; it never constructs an HTTP client or auth header.
-- Projects `PluginRecord` and `PluginCategoryRecord` into console views.
-- Owns the `plugins` console page: server-paginated plugin list, keyword search, read-only
-  platform category filter, and create/edit/delete dialogs. Category taxonomy is platform-owned:
-  this package lists categories read-only and never administers them.
+- Projects `PluginRecord` and `PluginCategoryRecord` (including localized `nameLocales`) into
+  console views.
+- Owns the `plugins` console page under the experts-page IA tabs: client preview (featured
+  shelf cards, category chips, preview cards), the server-paginated plugin list with
+  per-plugin avatar identity cells (served `iconUrl` or name initial), featured-plugin
+  management, full tenant category management (create/edit/delete/move/bulk through
+  `pluginsAdmin.createCategory/updateCategory/deleteCategory/moveCategory/setCategoriesStatus`),
+  the live visibility distribution policy, and bounded usage statistics ranked by the served
+  `usageCount`. Plugin categories are tenant taxonomy in the owning module, so — unlike
+  skills/connectors/agents — the enterprise console administers them (owner decision
+  2026-12-13, recorded in the page/SDK matrix).
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.
 
 ## Exports

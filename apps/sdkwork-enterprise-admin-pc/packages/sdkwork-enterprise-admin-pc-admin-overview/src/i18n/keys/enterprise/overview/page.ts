@@ -8,9 +8,7 @@ export type OverviewLocale = 'zh-CN' | 'en-US';
  * audit rows always come from the injected IAM and Agents services.
  */
 export interface OverviewMessages {
-  readonly eyebrow: string;
   readonly title: string;
-  readonly description: string;
   readonly loading: string;
   readonly loadFailed: string;
   readonly operationFailed: string;
@@ -71,7 +69,6 @@ export interface OverviewMessages {
   readonly limitationOrdersUnavailable: string;
   readonly limitationOrdersPartial: string;
   readonly limitationAgentsPartial: string;
-  readonly refresh: string;
   readonly tokensMetric: string;
   readonly tokensMetricHint: string;
   readonly costMetric: string;
@@ -82,6 +79,7 @@ export interface OverviewMessages {
   readonly turnsMetricHint: string;
   readonly notReported: string;
   readonly sourceUsage: string;
+  readonly sourceUsageRecords: string;
   readonly sourceRequests: string;
   readonly sourceSkills: string;
   readonly sourcePlugins: string;
@@ -108,6 +106,11 @@ export interface OverviewMessages {
   readonly usageTotalTokens: string;
   readonly usageCost: string;
   readonly usageAvgTokensPerTurn: string;
+  readonly modelsRankingTitle: string;
+  readonly modelsRankingHint: string;
+  readonly modelsRankingEmpty: string;
+  readonly modelsRankingTurns: string;
+  readonly modelsRankingShare: string;
   readonly requestsPanelTitle: string;
   readonly requestsPanelHint: string;
   readonly requestsTotal: string;
@@ -116,6 +119,7 @@ export interface OverviewMessages {
   readonly requestsAvgDuration: string;
   readonly requestsP95Duration: string;
   readonly requestsMaxDuration: string;
+  readonly durationMilliseconds: string;
   readonly status2xx: string;
   readonly status3xx: string;
   readonly status4xx: string;
@@ -168,6 +172,8 @@ export interface OverviewMessages {
   readonly limitationEntitlementsPartial: string;
   readonly limitationPublisherSalesUnavailable: string;
   readonly limitationPublisherSalesPartial: string;
+  readonly limitationModelRankingUnavailable: string;
+  readonly limitationModelRankingPartial: string;
   readonly trendsTitle: string;
   readonly trendsHint: string;
   readonly trendsMetricTabsLabel: string;

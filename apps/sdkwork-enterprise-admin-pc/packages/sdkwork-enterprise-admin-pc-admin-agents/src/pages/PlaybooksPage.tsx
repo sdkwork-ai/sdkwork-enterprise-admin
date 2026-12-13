@@ -398,7 +398,7 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
           </div>
         ) : null}
       </section>
-      {sessionsError ? <p role="alert">{sessionsError}</p> : null}
+      {sessionsError && !createOpen ? <p role="alert">{sessionsError}</p> : null}
       {runsTask !== null ? (
         <section className="ea-panel ea-table-panel" aria-label={messages.runsTitle}>
           <div className="ea-table-toolbar">

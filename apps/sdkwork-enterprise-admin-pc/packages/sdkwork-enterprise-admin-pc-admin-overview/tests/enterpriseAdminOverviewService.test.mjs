@@ -140,6 +140,16 @@ function createApis(overrides = {}) {
           cost: 1.5,
         };
       },
+      async buildAnalytics(query) {
+        calls.push(['usage.buildAnalytics', query]);
+        return {
+          topModels: [
+            { key: 'model-b', label: 'model-b', turns: 2, tokens: { input: 30, output: 20, cached: null, total: 50 } },
+            { key: 'model-a', label: 'model-a', turns: 10, tokens: { input: 100, output: 50, cached: 5, total: 150 } },
+          ],
+          truncated: false,
+        };
+      },
     },
     requests: {
       async summarizeRequests(query) {
@@ -172,7 +182,13 @@ function createApis(overrides = {}) {
     models: {
       async listModels(query) {
         calls.push(['models.listModels', query]);
-        return { items: [{ status: 'active' }, { status: 'inactive' }], total: 2, page: 1, pageSize: 100 };
+        return {
+          items: [
+            { status: 'active', id: 'model-a', model: 'model-a', displayName: 'Model A' },
+            { status: 'inactive', id: 'model-b', displayName: 'Model B' },
+          ],
+          total: 2, page: 1, pageSize: 100,
+        };
       },
     },
     commerce: {
@@ -253,6 +269,14 @@ test('maps organization, member, seat, order and agent totals from live SDK oper
   assert.deepEqual(overview.publisherSales, {
     total: 1, active: 1, seatsPurchased: 100, seatsInUse: 80, complete: true, source: 'iam.publisherEnterpriseOrders.list',
   });
+  assert.deepEqual(overview.modelRanking, {
+    entries: [
+      { key: 'model-a', label: 'Model A', turns: 10, totalTokens: 150, inputTokens: 100, outputTokens: 50 },
+      { key: 'model-b', label: 'Model B', turns: 2, totalTokens: 50, inputTokens: 30, outputTokens: 20 },
+    ],
+    truncated: false,
+    source: 'ai.agents.usage.records.list',
+  });
   assert.deepEqual(overview.limitations, []);
   assert.deepEqual(ENTERPRISE_ADMIN_OVERVIEW_AGENT_STATUSES, ['draft', 'active', 'disabled', 'archived', 'deleted']);
 
@@ -276,7 +300,7 @@ test('forwards the caller abort signal to every SDK operation', async () => {
   for (const call of calls) {
     // The usage port contract carries no abort signal (the console usage service
     // signature has none); every other port receives the caller's signal.
-    if (call[0] === 'usage.retrieveSummary') continue;
+    if (call[0] === 'usage.retrieveSummary' || call[0] === 'usage.buildAnalytics') continue;
     const requestOptions = call[call.length - 1];
     assert.equal(requestOptions?.signal, controller.signal, call[0]);
   }
@@ -495,11 +519,12 @@ test('reports extension sections unavailable instead of fabricated zeros when po
   assert.equal(overview.finance, null);
   assert.equal(overview.entitlements, null);
   assert.equal(overview.publisherSales, null);
+  assert.equal(overview.modelRanking, null);
   const codes = overview.limitations.map((limitation) => limitation.code);
   for (const code of [
     'usageUnavailable', 'requestsUnavailable', 'skillsUnavailable', 'pluginsUnavailable',
     'connectorsUnavailable', 'modelsUnavailable', 'financeUnavailable',
-    'entitlementsUnavailable', 'publisherSalesUnavailable',
+    'entitlementsUnavailable', 'publisherSalesUnavailable', 'modelRankingUnavailable',
   ]) {
     assert.ok(codes.includes(code), code);
   }
@@ -526,6 +551,42 @@ test('marks finance sums partial when the bounded window does not cover the ledg
   assert.equal(overview.finance.ordersTotal, 500);
   assert.equal(overview.finance.loadedOrders, 1);
   assert.ok(overview.limitations.some((limitation) => limitation.code === 'financePartial'));
+});
+
+test('marks the model ranking partial when the analytics window is truncated and unavailable when it fails', async () => {
+  const summaryStub = async () => ({
+    turns: 10, sessionCount: 3,
+    tokens: { input: 100, output: 50, cached: 5, total: 150 },
+    cost: 1.5,
+  });
+  const entry = { key: 'model-a', label: 'model-a', turns: 10, tokens: { input: 100, output: 50, cached: 5, total: 150 } };
+
+  const partialApis = createApis({
+    usage: {
+      retrieveSummary: summaryStub,
+      async buildAnalytics() {
+        return { topModels: [entry], truncated: true };
+      },
+    },
+  }).apis;
+  const partialOverview = await createEnterpriseAdminOverviewService(partialApis, context).loadOverview();
+  assert.equal(partialOverview.modelRanking?.truncated, true);
+  assert.equal(partialOverview.modelRanking?.entries[0]?.label, 'Model A');
+  assert.ok(partialOverview.limitations.some((limitation) => limitation.code === 'modelRankingPartial'));
+
+  const failingApis = createApis({
+    usage: {
+      retrieveSummary: summaryStub,
+      async buildAnalytics() {
+        throw new Error('analytics down');
+      },
+    },
+  }).apis;
+  const failingOverview = await createEnterpriseAdminOverviewService(failingApis, context).loadOverview();
+  assert.equal(failingOverview.modelRanking, null);
+  assert.ok(failingOverview.limitations.some((limitation) => limitation.code === 'modelRankingUnavailable'));
+  // The summary section still renders from its own operation.
+  assert.equal(failingOverview.aiUsage?.totalTokens, 150);
 });
 
 test('production sources stay inside generated SDK entrypoints and away from raw HTTP or local persistence', async () => {

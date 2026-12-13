@@ -1,5 +1,8 @@
 import type {
   AgentAuditEvent,
+  AgentCategoryBulkStatusRequest,
+  AgentCategoryMoveRequest,
+  AgentCategoryUpsertRequest,
   AgentCompositionSlotKind,
   AgentCompositionSlotRecord,
   AgentCompositionTargetModule,
@@ -32,11 +35,45 @@ export interface EnterpriseAgentCategory {
   readonly description: string;
   readonly parentId: string | null;
   readonly sortOrder: number;
+  readonly iconRef: string | null;
   readonly tags: readonly string[];
+  /** Free-form taxonomy attributes keyed by operator-defined names. */
+  readonly attributes: Readonly<Record<string, string>>;
   readonly status: EnterpriseAgentStatus;
   readonly active: boolean;
   /** Optimistic-concurrency version the owning module requires on upsert. */
   readonly version: string;
+}
+
+/** Lifecycle values a category command may write; `deleted` is server-owned. */
+export type EnterpriseAgentCategoryLifecycleStatus = Exclude<EnterpriseAgentStatus, 'deleted'>;
+
+/**
+ * Console command for `agentCategories.update` (the owning module's PUT
+ * upsert): the same operation creates a new category and replaces an
+ * existing one, so `name` is always required and omitted collection fields
+ * clear the stored value. Callers round-trip the current row for toggles.
+ */
+export interface EnterpriseAgentCategoryUpsertCommand {
+  readonly name: string;
+  readonly description?: string;
+  readonly parentId?: string | null;
+  readonly sortOrder?: number;
+  readonly iconRef?: string | null;
+  readonly tags?: readonly string[];
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly status?: EnterpriseAgentCategoryLifecycleStatus;
+  readonly expectedVersion?: string | null;
+}
+
+/** Neighbour direction for `agentCategories.move`. */
+export type EnterpriseAgentCategoryMoveDirection = 'up' | 'down';
+
+/** Outcome of `agentCategories.bulkStatus.update`. */
+export interface EnterpriseAgentCategoryBulkStatusResult {
+  readonly updatedCount: number;
+  readonly sourceStatus: EnterpriseAgentStatus;
+  readonly targetStatus: EnterpriseAgentStatus;
 }
 
 export interface EnterpriseAgentAdvancedConfig {
@@ -245,7 +282,9 @@ export interface EnterpriseAdminAgentsApis {
     readonly sessions: Pick<SdkworkBackendClient['ai']['agents']['sessions'], 'create'>;
     readonly turns: Pick<SdkworkBackendClient['ai']['agents']['turns'], 'stream'>;
   };
-  readonly categories: Pick<SdkworkBackendClient['ai']['agentCategories'], 'list'>;
+  readonly categories: Pick<SdkworkBackendClient['ai']['agentCategories'], 'list' | 'update' | 'delete' | 'move'> & {
+    readonly bulkStatus: Pick<SdkworkBackendClient['ai']['agentCategories']['bulkStatus'], 'update'>;
+  };
   readonly tools: Pick<SdkworkBackendClient['ai']['agents']['tools'], 'list' | 'update'>;
   readonly auditEvents: Pick<SdkworkBackendClient['ai']['agents']['auditEvents'], 'list'>;
   /**
@@ -269,11 +308,22 @@ export interface EnterpriseAdminAgentsService {
   retrieveVisibilityPolicy(signal?: AbortSignal): Promise<EnterpriseAgentVisibilityPolicy>;
   updateVisibilityPolicy(roleRestrictionEnabled: boolean): Promise<EnterpriseAgentVisibilityPolicy>;
   /**
-   * Platform-owned agent categories, read-only: enterprise administrators
-   * select an existing (leaf) category for their own agents but never
-   * administer the taxonomy itself (no upsert/delete/move/bulk surface here).
+   * Tenant agent categories, fully administered on the categories tab:
+   * create/edit through the owning module's upsert, soft-delete, sibling
+   * move, per-row enable/disable (upsert round-trip), and tenant-wide bulk
+   * flips through `agentCategories.bulkStatus.update`.
    */
   listCategories(signal?: AbortSignal): Promise<readonly EnterpriseAgentCategory[]>;
+  /** Creates one category through the `agentCategories.update` upsert. */
+  createCategory(categoryCode: string, command: EnterpriseAgentCategoryUpsertCommand): Promise<EnterpriseAgentCategory>;
+  /** Replaces one category through the `agentCategories.update` upsert. */
+  updateCategory(categoryCode: string, command: EnterpriseAgentCategoryUpsertCommand): Promise<EnterpriseAgentCategory>;
+  /** Soft-deletes one category through `agentCategories.delete`. */
+  deleteCategory(categoryCode: string): Promise<void>;
+  /** Swaps one category with its previous/next sibling through `agentCategories.move`. */
+  moveCategory(categoryCode: string, direction: EnterpriseAgentCategoryMoveDirection): Promise<void>;
+  /** Tenant-wide flip: `active` enables every disabled category; `disabled` disables every active one. */
+  setCategoriesStatus(status: 'active' | 'disabled'): Promise<EnterpriseAgentCategoryBulkStatusResult>;
   /** Lists the global admin media-tool directory with the current tenant configuration applied. */
   listMediaTools(signal?: AbortSignal): Promise<readonly EnterpriseAdminMediaTool[]>;
   /** Updates one media tool tenant configuration and returns the replaced directory entry. */
@@ -367,6 +417,78 @@ function stringList(value: unknown): readonly string[] {
   return Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
     : [];
+}
+
+function stringRecord(value: unknown): Readonly<Record<string, string>> {
+  if (!isObject(value)) return {};
+  const record: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string') record[key] = entry;
+  }
+  return record;
+}
+
+const AGENT_CATEGORY_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,127}$/u;
+const AGENT_CATEGORY_LIFECYCLES: readonly EnterpriseAgentCategoryLifecycleStatus[] = ['draft', 'active', 'disabled', 'archived'];
+
+function validatedCategoryCode(value: string): string {
+  const code = typeof value === 'string' ? value.trim() : '';
+  if (!AGENT_CATEGORY_CODE_PATTERN.test(code)) {
+    throw new EnterpriseAdminAgentsValidationError('The agent category code has an invalid format.');
+  }
+  return code;
+}
+
+function categoryUpsertCommand(command: EnterpriseAgentCategoryUpsertCommand): AgentCategoryUpsertRequest {
+  const name = typeof command.name === 'string' ? command.name.trim() : '';
+  if (name.length === 0) {
+    throw new EnterpriseAdminAgentsValidationError('The agent category name is required.');
+  }
+  const body: AgentCategoryUpsertRequest = { name };
+  if (command.description !== undefined) body.description = command.description;
+  if (command.parentId !== undefined) {
+    body.parentId = command.parentId === null ? null : requiredText(command.parentId, 'parentId').trim();
+  }
+  // The owning HTTP contract requires sortOrder on every upsert.
+  const sortOrder = command.sortOrder ?? 0;
+  if (!Number.isSafeInteger(sortOrder) || sortOrder < 0) {
+    throw new EnterpriseAdminAgentsValidationError('The agent category sort order must be a non-negative whole number.');
+  }
+  body.sortOrder = sortOrder;
+  if (command.iconRef !== undefined && command.iconRef !== null) body.iconRef = command.iconRef;
+  if (command.tags !== undefined) body.tags = [...command.tags];
+  if (command.attributes !== undefined) {
+    const attributes: Record<string, string> = {};
+    for (const [key, entry] of Object.entries(command.attributes)) {
+      const attributeName = key.trim();
+      if (attributeName.length === 0 || typeof entry !== 'string') {
+        throw new EnterpriseAdminAgentsValidationError('Agent category attributes require a non-empty name and a text value.');
+      }
+      attributes[attributeName] = entry;
+    }
+    body.attributes = attributes;
+  }
+  if (command.status !== undefined) {
+    if (!AGENT_CATEGORY_LIFECYCLES.includes(command.status)) {
+      throw new EnterpriseAdminAgentsValidationError('The agent category status is not supported.');
+    }
+    body.status = command.status;
+  }
+  if (command.expectedVersion !== undefined) body.expectedVersion = command.expectedVersion;
+  return body;
+}
+
+export function parseAgentCategoryBulkStatusResult(value: unknown): EnterpriseAgentCategoryBulkStatusResult {
+  if (!isObject(value)) throw new EnterpriseAdminAgentsValidationError('The agent category bulk status response is not a valid object.');
+  const updatedCount = value.updatedCount;
+  if (typeof updatedCount !== 'number' || !Number.isSafeInteger(updatedCount) || updatedCount < 0) {
+    throw new EnterpriseAdminAgentsValidationError('The agent category bulk status count is invalid.');
+  }
+  return {
+    updatedCount,
+    sourceStatus: categoryStatusValue(value.sourceStatus),
+    targetStatus: categoryStatusValue(value.targetStatus),
+  };
 }
 
 function errorProperty(reason: unknown, key: string): unknown {
@@ -572,7 +694,9 @@ export function parseAgentCategory(value: unknown): EnterpriseAgentCategory {
     description: optionalText(value.description),
     parentId: typeof value.parentId === 'string' ? value.parentId : null,
     sortOrder: optionalNumber(value.sortOrder, 0),
+    iconRef: nullableText(value.iconRef),
     tags: stringList(value.tags),
+    attributes: stringRecord(value.attributes),
     status,
     active: status === 'active',
     version: requiredText(value.version, 'version'),
@@ -715,6 +839,7 @@ export const ENTERPRISE_LOCAL_AGENT_ENGINES: readonly EnterpriseLocalAgentEngine
   { id: 'gemini-cli', label: 'Gemini CLI', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.gemini-cli', entrypoint: 'gemini-cli/manifest.json' },
   { id: 'opencode', label: 'OpenCode', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.opencode', entrypoint: 'opencode/manifest.json' },
   { id: 'hermes', label: 'Hermes', implementationKind: 'process-adapter', archiveRef: 'archive.sdkwork.hermes-agent', entrypoint: 'hermes-agent/manifest.json' },
+  { id: 'deepseek-harness', label: 'DeepSeek Harness', implementationKind: 'protocol-adapter', archiveRef: 'archive.sdkwork.deepseek-harness', entrypoint: 'deepseek-harness/manifest.json' },
 ];
 
 export const ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID = 'openclaw';
@@ -1243,6 +1368,41 @@ export function createEnterpriseAdminAgentsService(
           if (page >= Math.max(1, Math.ceil(total / 200))) return categories;
         }
         throw new EnterpriseAdminAgentsValidationError('Agent categories exceed the supported page limit.');
+      });
+    },
+
+    async createCategory(categoryCode, command) {
+      return requestAgents(async () => parseCategory(await apis.categories.update(validatedCategoryCode(categoryCode), categoryUpsertCommand(command))));
+    },
+
+    async updateCategory(categoryCode, command) {
+      return requestAgents(async () => parseCategory(await apis.categories.update(validatedCategoryCode(categoryCode), categoryUpsertCommand(command))));
+    },
+
+    async deleteCategory(categoryCode) {
+      await requestAgents(async () => {
+        await apis.categories.delete(validatedCategoryCode(categoryCode));
+      });
+    },
+
+    async moveCategory(categoryCode, direction) {
+      await requestAgents(async () => {
+        const code = validatedCategoryCode(categoryCode);
+        if (direction !== 'up' && direction !== 'down') {
+          throw new EnterpriseAdminAgentsValidationError('The agent category move direction is not supported.');
+        }
+        const body: AgentCategoryMoveRequest = { direction };
+        await apis.categories.move(code, body);
+      });
+    },
+
+    async setCategoriesStatus(status) {
+      return requestAgents(async () => {
+        if (status !== 'active' && status !== 'disabled') {
+          throw new EnterpriseAdminAgentsValidationError('The agent category bulk target status is not supported.');
+        }
+        const body: AgentCategoryBulkStatusRequest = { targetStatus: status };
+        return parseAgentCategoryBulkStatusResult(await apis.categories.bulkStatus.update(body));
       });
     },
 

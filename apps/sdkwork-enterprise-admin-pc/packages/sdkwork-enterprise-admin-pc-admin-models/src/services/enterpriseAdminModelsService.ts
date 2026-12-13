@@ -8,6 +8,24 @@ import type { ConsoleListResult } from '@sdkwork/enterprise-admin-pc-core';
 export type EnterpriseAdminModelType = 'chat' | 'image' | 'audio' | 'embedding' | 'music' | 'sound-effect' | 'video';
 
 /**
+ * Model types the catalog page exposes as modality tabs, in tab order.
+ *
+ * These are exactly the published read-label types: `rerank` and
+ * `moderation` create types read back as `embedding` / `chat`, so they have
+ * no dedicated tab. The list is pinned to the generated SDK's
+ * `AiModelsListParams.modelType` union by the `satisfies` clause.
+ */
+export const ENTERPRISE_ADMIN_MODEL_TYPES = [
+  'chat',
+  'image',
+  'audio',
+  'video',
+  'embedding',
+  'music',
+  'sound-effect',
+] as const satisfies readonly EnterpriseAdminModelType[];
+
+/**
  * Model types the create dialog offers.
  *
  * Pinned to the generated backend SDK's `AdminAiModelCreateRequest.type`
@@ -83,6 +101,8 @@ export interface EnterpriseAdminModelsListQuery {
   readonly page: number;
   readonly pageSize: number;
   readonly keyword?: string;
+  /** Modality (published read type) filter; omitted lists every type. */
+  readonly type?: EnterpriseAdminModelType;
   readonly signal?: AbortSignal;
 }
 
@@ -256,10 +276,14 @@ function parseRegionPrice(value: unknown): EnterpriseAdminModelRegionPrice {
   return {
     regionCode: requiredText(value.regionCode, 'regionPrices.regionCode'),
     currency: requiredText(value.currency, 'regionPrices.currency'),
-    priceIn: requiredText(value.priceIn, 'regionPrices.priceIn'),
-    priceOut: requiredText(value.priceOut, 'regionPrices.priceOut'),
-    cacheReadPrice: requiredText(value.cacheReadPrice, 'regionPrices.cacheReadPrice'),
-    cacheWritePrice: requiredText(value.cacheWritePrice, 'regionPrices.cacheWritePrice'),
+    // Amount sides are optional per meter: the backend groups billing meters
+    // per region and serializes a side with no meter row (e.g. output price
+    // for embedding models, cache prices without cache meters) as ''. Empty
+    // amounts project as-is; only the region identity fields are required.
+    priceIn: optionalText(value.priceIn),
+    priceOut: optionalText(value.priceOut),
+    cacheReadPrice: optionalText(value.cacheReadPrice),
+    cacheWritePrice: optionalText(value.cacheWritePrice),
   };
 }
 
@@ -388,6 +412,7 @@ export function createEnterpriseAdminModelsService(apis: EnterpriseAdminModelsAp
           page: query.page,
           pageSize: query.pageSize,
           ...(keyword && keyword.length > 0 ? { q: keyword } : {}),
+          ...(query.type !== undefined ? { modelType: query.type } : {}),
         }, query.signal === undefined ? undefined : { signal: query.signal });
         if (!isObject(page) || !Array.isArray(page.items)) {
           throw new EnterpriseAdminModelsValidationError('The model catalog list response is invalid.');

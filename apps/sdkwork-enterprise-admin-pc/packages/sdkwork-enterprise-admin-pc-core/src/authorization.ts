@@ -52,7 +52,7 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   // `knowledge.platform.manage`.
   'knowledge-bases': { anyOfPermissions: ['knowledge.spaces.read', 'knowledge.platform.manage'] },
   memories: { allOfPermissions: ['memory.backend.spaces.read', 'memory.backend.records.read'] },
-  'buddy-apps': { requiredPermission: 'iam:self' },
+  'buddy-apps': { requiredPermission: 'appstore.listings.admin.read' },
   agents: { requiredPermission: 'agent.business.list' },
   observability: { requiredPermission: 'log.tenant.read' },
   'client-capabilities': { requiredPermission: 'iam:self' },

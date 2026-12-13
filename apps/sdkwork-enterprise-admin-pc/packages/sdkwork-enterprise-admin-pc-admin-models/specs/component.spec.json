@@ -82,6 +82,11 @@
         "provider": "@sdkwork/models-backend-sdk"
       },
       {
+        "name": "cloudrouter-backend-sdk",
+        "export": "@sdkwork/cloudrouter-backend-sdk",
+        "provider": "@sdkwork/cloudrouter-backend-sdk"
+      },
+      {
         "name": "enterprise-admin-pc-core",
         "export": "@sdkwork/enterprise-admin-pc-core",
         "provider": "@sdkwork/enterprise-admin-pc-core"
@@ -98,21 +103,29 @@
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/models-backend-sdk",
         "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-cloudrouter-backend-sdk",
+        "permissionModuleId": "cloudrouter",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/cloudrouter-backend-sdk",
+        "architecture": "pc"
       }
     ],
     "events": [],
     "configKeys": ["package.json#sdkwork"]
   },
   "integration": {
-    "authority": "sdkwork-models owns the AI model catalog contract; the generated backend SDK remains authoritative.",
-    "dependencyPolicy": "Inject client.ai.models and client.ai.modelVendors at the composition boundary. This package owns console projection, typed catalog commands, and the model catalog page; it never constructs SDK clients itself.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Model lists keep server-side q/page/pageSize pagination. The generated modelVendors response type wraps entries once while the live backend returns a flat item list; the service normalizes both published shapes without fabricating data."
+    "authority": "sdkwork-models owns the AI model catalog contract; sdkwork-cloudrouter owns upstream suppliers, account groups, accounts, and account pools. Both generated backend SDKs remain authoritative.",
+    "dependencyPolicy": "Inject client.ai.models and client.ai.modelVendors (sdkwork-models) plus client.ai.upstreamSuppliers, client.ai.upstreamAccountGroups (+members), and client.ai.upstreamAccounts (sdkwork-cloudrouter) at the composition boundary. This package owns console projection, typed catalog/group/supplier commands, and the model management page; it never constructs SDK clients itself.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Model lists keep server-side q/page/pageSize/model_type pagination: the modality tabs map each published read type to the generated modelType filter, and the owning sdkwork-models backend matches rows by their published read label. Account-group tabs, supplier CRUD (official/relay), capability configuration, and account-pool replacement go through the generated cloudrouter contract with Idempotency-Key on creates and If-Match (loaded entity version) on updates, deletes, and member replacement. The supplier dialog leads with an official/relay radio group; official creation selects the vendor from modelVendors.list and auto-fills adapter/vendor/name fields plus protocol rows whose base URLs default from the generated sdkwork-models vendor catalog matrix (scripts/generate-enterprise-admin-vendor-catalog.mjs --write/--check) while operator-edited base URLs are preserved across vendor/region changes; relay creation checks protocols manually with operator-entered base URLs and multi-selects the supplier-level supportedVendorCodes declaration (official declarations derive from the selected vendor in the service). The generated modelVendors response type wraps entries once while the live backend returns a flat item list; the service normalizes both published shapes without fabricating data."
   },
   "verification": {
     "commands": [
       "pnpm --filter @sdkwork/enterprise-admin-pc-admin-models typecheck",
       "pnpm --filter @sdkwork/enterprise-admin-pc-admin-models test",
-      "cd apps/sdkwork-enterprise-admin-pc && pnpm exec vitest run packages/sdkwork-enterprise-admin-pc-admin-models/tests/modelsPage.ui.test.tsx"
+      "cd apps/sdkwork-enterprise-admin-pc && pnpm exec vitest run packages/sdkwork-enterprise-admin-pc-admin-models/tests/modelsPage.ui.test.tsx packages/sdkwork-enterprise-admin-pc-admin-models/tests/modelGroupsPage.ui.test.tsx"
     ]
   },
   "metadata": { "standardVersion": "2026-11-28" }

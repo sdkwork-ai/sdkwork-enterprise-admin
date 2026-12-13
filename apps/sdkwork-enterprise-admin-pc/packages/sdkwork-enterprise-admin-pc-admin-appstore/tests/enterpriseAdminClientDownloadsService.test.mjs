@@ -685,6 +685,7 @@ test('package publishes the documented page export and declares its SDK dependen
   assert.equal(manifest.name, '@sdkwork/enterprise-admin-pc-admin-appstore');
   assert.ok(manifest.exports['.']);
   assert.equal(manifest.exports['./page'].import, './src/pages/AdminClientDownloadsPage.tsx');
+  assert.equal(manifest.exports['./applications'].import, './src/pages/AdminApplicationsPage.tsx');
   assert.equal(manifest.dependencies['@sdkwork/appstore-backend-sdk'], 'workspace:*');
   assert.equal(manifest.sdkwork.capability, 'admin-appstore');
   assert.equal(manifest.sdkwork.surface, 'backend-admin');
@@ -699,5 +700,5 @@ test('package publishes the documented page export and declares its SDK dependen
     packageName: '@sdkwork/appstore-backend-sdk',
     architecture: 'pc',
   }]);
-  assert.deepEqual(spec.contracts.publicExports, ['.', './page']);
+  assert.deepEqual(spec.contracts.publicExports, ['.', './page', './applications']);
 });

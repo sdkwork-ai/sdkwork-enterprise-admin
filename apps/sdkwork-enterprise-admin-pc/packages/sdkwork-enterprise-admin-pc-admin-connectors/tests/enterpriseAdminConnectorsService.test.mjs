@@ -317,6 +317,28 @@ test('server list omits blank filters and defaults invalid pagination input safe
   assert.deepEqual(calls, [['listServers', { page: 1, pageSize: 20 }]]);
 });
 
+test('server and connector lists parse numeric ids from the backend wire shape', async () => {
+  // The sdkwork-mcp OpenAPI types the server/connector identity fields as
+  // integers (Rust u64), so a successful 200 response carries JSON numbers
+  // even though the generated SDK types them as strings. A strict string-only
+  // parse turned that success into a page-level validation failure.
+  const { apis } = createApis({
+    async listServers() {
+      return { items: [{ ...serverRecord, id: 11, category_id: 3 }], pageInfo };
+    },
+    async listConnectors() {
+      return { items: [{ ...connectorRecord, id: 21, server_id: 11 }], pageInfo };
+    },
+  });
+  const service = createEnterpriseAdminConnectorsService(apis);
+  const servers = await service.listServers({ page: 1, pageSize: 20 });
+  assert.equal(servers.items[0].id, '11');
+  assert.equal(servers.items[0].categoryId, '3');
+  const connectors = await service.listConnectors('11', { page: 1, pageSize: 20 });
+  assert.equal(connectors.items[0].id, '21');
+  assert.equal(connectors.items[0].serverId, '11');
+});
+
 test('categories collect every server-side page', async () => {
   const { apis, calls } = createApis({
     async listCategories(params) {
@@ -705,6 +727,12 @@ test('invalid SDK record shapes fail with a typed validation error', () => {
   assert.throws(() => parseMcpInvocation({ ...invocationRecord, invoked_at: '' }), EnterpriseAdminConnectorsValidationError);
   assert.throws(() => parseMcpTool({ ...toolRecord, tool_key: '' }), EnterpriseAdminConnectorsValidationError);
   assert.throws(() => parseMcpTool({ ...toolRecord, enabled: 'yes' }), EnterpriseAdminConnectorsValidationError);
+  assert.equal(parseMcpServer({ ...serverRecord, id: 11 }).id, '11');
+  assert.equal(parseMcpConnector({ ...connectorRecord, id: 21, server_id: 11 }).serverId, '11');
+  assert.equal(parseMcpServerCategory({ ...categoryRecord, id: 3, parent_id: 0 }).id, '3');
+  assert.equal(parseMcpServerCategory({ ...categoryRecord, id: 3, parent_id: 0 }).parentId, '0');
+  assert.equal(parseMcpInvocation({ ...invocationRecord, id: 31, server_id: 11 }).serverId, '11');
+  assert.throws(() => parseMcpServer({ ...serverRecord, id: 11.5 }), EnterpriseAdminConnectorsValidationError);
   assert.equal(parseMcpTool({ ...toolRecord, id: 41 }).id, '41');
   assert.throws(() => parseMcpResource({ ...resourceRecord, resource_key: '' }), EnterpriseAdminConnectorsValidationError);
   assert.throws(() => parseMcpResource({ ...resourceRecord, uri: '' }), EnterpriseAdminConnectorsValidationError);
@@ -835,18 +863,60 @@ test('production source has no raw transport, manual credentials, generated impo
   }
 });
 
-test('category get dispatches through mcpAdmin read-only (no enterprise category administration)', async () => {
+test('category CRUD, move, and bulk flips dispatch through mcpAdmin', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminConnectorsService(apis);
 
   const fetched = await service.getCategory('productivity');
   assert.equal(fetched.categoryCode, 'productivity');
   assert.deepEqual(calls[0], ['getCategory', 'productivity']);
-  assert.equal(typeof service.upsertCategory, 'undefined');
-  assert.equal(typeof service.updateCategory, 'undefined');
-  assert.equal(typeof service.deleteCategory, 'undefined');
-  assert.equal(typeof service.moveCategory, 'undefined');
-  assert.equal(typeof service.setCategoriesStatus, 'undefined');
+
+  const created = await service.createCategory({
+    categoryCode: 'automation',
+    name: 'Automation',
+    description: 'Automated workflows',
+    parentId: '3',
+    sortOrder: 5,
+    iconRef: 'drive://spaces/alpha/nodes/icon',
+    tags: ['flows', 'bots'],
+    attributes: { team: 'ops' },
+    lifecycleStatus: 'active',
+  });
+  assert.equal(created.categoryCode, 'automation');
+  assert.deepEqual(calls[1], ['upsertCategory', {
+    category_code: 'automation',
+    name: 'Automation',
+    description: 'Automated workflows',
+    parent_id: '3',
+    sort_order: 5,
+    icon_ref: 'drive://spaces/alpha/nodes/icon',
+    tags: ['flows', 'bots'],
+    attributes: { team: 'ops' },
+    lifecycle_status: 'active',
+  }]);
+
+  const updated = await service.updateCategory('productivity', { lifecycleStatus: 'disabled' });
+  assert.equal(updated.categoryCode, 'productivity');
+  assert.deepEqual(calls[2], ['updateCategory', 'productivity', { lifecycle_status: 'disabled' }]);
+
+  await service.moveCategory('productivity', 'down');
+  assert.deepEqual(calls[3], ['moveCategory', 'productivity', { direction: 'down' }]);
+
+  const flipped = await service.setCategoriesStatus('disabled');
+  assert.deepEqual(flipped, { updatedCount: 2, sourceStatus: 'active', targetStatus: 'disabled' });
+  assert.deepEqual(calls[4], ['setCategoriesStatus', { lifecycle_status: 'disabled' }]);
+
+  await service.deleteCategory('productivity');
+  assert.deepEqual(calls[5], ['deleteCategory', 'productivity']);
+
+  await assert.rejects(
+    () => service.createCategory({ categoryCode: 'Bad Code', name: 'Bad' }),
+    /category_code/,
+  );
+  await assert.rejects(
+    () => service.moveCategory('productivity', 'sideways'),
+    /direction/,
+  );
 });
 
 test('tool, resource, and prompt get/upsert/delete dispatch with dotted capability keys', async () => {

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   createEnterpriseAdminExpertsService,
+  ENTERPRISE_EXPERT_LOCAL_ENGINES,
   EnterpriseAdminExpertsServiceError,
   EnterpriseAdminExpertsValidationError,
 } from '../src/index.ts';
@@ -17,7 +18,9 @@ function createExpertRecord(overrides = {}) {
     slug: 'design-ui',
     agentId: 'agent.expert.design-ui',
     name: '界面设计师',
+    nameEn: 'Interface designer',
     description: '设计界面与视觉系统。',
+    descriptionEn: 'Designs interfaces and visual systems.',
     emoji: '🎨',
     divisionCode: 'design',
     tags: ['界面', '视觉'],
@@ -33,8 +36,31 @@ function createDivisionRecord(overrides = {}) {
   return {
     code: 'expert-design',
     name: '设计',
+    nameEn: 'Design',
     sortOrder: 10,
     expertCount: 2,
+    ...overrides,
+  };
+}
+
+function createDivisionCategoryRecord(overrides = {}) {
+  return {
+    id: '9001',
+    uuid: 'uuid-category-9001',
+    tenantId: '100001',
+    organizationId: '200001',
+    categoryCode: 'expert-design',
+    name: '设计',
+    description: null,
+    parentId: null,
+    sortOrder: 10,
+    iconRef: null,
+    tags: [],
+    attributes: {},
+    lifecycleStatus: 'active',
+    version: '3',
+    createdAt: '2026-12-01T09:00:00.000Z',
+    updatedAt: '2026-12-01T09:00:00.000Z',
     ...overrides,
   };
 }
@@ -166,6 +192,24 @@ function createExpertsApis(handlers = {}) {
         },
       },
     },
+    agentCategories: {
+      async list(params, options) {
+        call('agentCategories.list', params, options);
+        return handlers.listAgentCategories
+          ? handlers.listAgentCategories(params, options)
+          : createPage([], { page: params.page, pageSize: params.pageSize, totalItems: '0' });
+      },
+      async update(categoryCode, body, options) {
+        call('agentCategories.update', categoryCode, body, options);
+        return handlers.upsertAgentCategory
+          ? handlers.upsertAgentCategory(categoryCode, body, options)
+          : createDivisionCategoryRecord({ categoryCode, name: body.name, sortOrder: body.sortOrder ?? 0, lifecycleStatus: body.status ?? 'active', version: '4' });
+      },
+      async delete(categoryCode, options) {
+        call('agentCategories.delete', categoryCode, options);
+        return handlers.deleteAgentCategory ? handlers.deleteAgentCategory(categoryCode, options) : undefined;
+      },
+    },
     expertTeams: {
       async list(params, options) {
         call('expertTeams.list', params, options);
@@ -262,6 +306,33 @@ function createExpertsApis(handlers = {}) {
         },
       },
     },
+    usage: {
+      summary: {
+        async retrieve(params, options) {
+          call('usage.summary.retrieve', params, options);
+          if (handlers.usageSummary) return handlers.usageSummary(params, options);
+          return {
+            turnCount: '50',
+            sessionCount: '9',
+            inputTokens: '100',
+            outputTokens: '40',
+            cachedTokens: '0',
+            totalTokens: '140',
+            groups: [
+              { key: 'agent.expert.design-ui', label: 'agent.expert.design-ui', turnCount: '42', sessionCount: '7', inputTokens: '90', outputTokens: '30', cachedTokens: '0', totalTokens: '120' },
+              { key: 'agent.other-thing', label: 'agent.other-thing', turnCount: '8', sessionCount: '2', inputTokens: '10', outputTokens: '10', cachedTokens: '0', totalTokens: '20' },
+            ],
+          };
+        },
+      },
+      exports: {
+        async create(body, options) {
+          call('usage.exports.create', body, options);
+          if (handlers.usageExport) return handlers.usageExport(body, options);
+          return { csv: 'turn_id,agent_id\nturn-1,agent.expert.design-ui\n', rowCount: '42', truncated: false };
+        },
+      },
+    },
   };
 
   return { apis, calls };
@@ -303,7 +374,9 @@ test('listExperts maps keyword, division, abort signal, and server pagination', 
     slug: 'design-ui',
     agentId: 'agent.expert.design-ui',
     name: '界面设计师',
+    nameEn: 'Interface designer',
     description: '设计界面与视觉系统。',
+    descriptionEn: 'Designs interfaces and visual systems.',
     emoji: '🎨',
     divisionCode: 'design',
     tags: ['界面', '视觉'],
@@ -316,7 +389,9 @@ test('listExperts maps keyword, division, abort signal, and server pagination', 
     slug: 'engineering-api',
     agentId: 'agent.expert.engineering-api',
     name: '接口工程师',
+    nameEn: 'Interface designer',
     description: '设计界面与视觉系统。',
+    descriptionEn: 'Designs interfaces and visual systems.',
     emoji: '🎨',
     divisionCode: 'engineering',
     tags: [],
@@ -360,12 +435,14 @@ test('listDivisions walks every server page and projects the console division vi
   assert.deepEqual(result[0], {
     code: 'expert-division-0',
     name: 'Division 0',
+    nameEn: 'Design',
     sortOrder: 10,
     expertCount: 2,
   });
   assert.deepEqual(result[200], {
     code: 'expert-data',
     name: '数据',
+    nameEn: 'Design',
     sortOrder: 30,
     expertCount: 9,
   });
@@ -373,6 +450,87 @@ test('listDivisions walks every server page and projects the console division vi
     ['experts.divisions.list', { page: 1, pageSize: 200 }, { signal: controller.signal }],
     ['experts.divisions.list', { page: 2, pageSize: 200 }, { signal: controller.signal }],
   ]);
+});
+
+test('listDivisionCategories merges catalog divisions with tenant expert-* categories', async () => {
+  const { apis, calls } = createExpertsApis({
+    listAgentCategories: async (params) => createPage([
+      createDivisionCategoryRecord({ categoryCode: 'expert-design', name: '设计（企业）', version: '7' }),
+      createDivisionCategoryRecord({ id: '9002', categoryCode: 'expert-growth', name: '成长', lifecycleStatus: 'disabled', sortOrder: 20, version: '2' }),
+      createDivisionCategoryRecord({ id: '9003', categoryCode: 'support-only', name: 'Support', sortOrder: 30 }),
+    ], { page: params.page, pageSize: params.pageSize, totalItems: '3' }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const result = await service.listDivisionCategories();
+
+  assert.equal(calls[0][0], 'experts.divisions.list');
+  assert.equal(calls[1][0], 'agentCategories.list');
+  assert.equal(result.length, 2);
+  const design = result.find((row) => row.code === 'design');
+  assert.equal(design.source, 'tenant');
+  assert.equal(design.name, '设计');
+  assert.equal(design.nameEn, 'Design');
+  assert.equal(design.expertCount, 2);
+  assert.equal(design.version, '7');
+  assert.equal(design.status, 'active');
+  const growth = result.find((row) => row.code === 'growth');
+  assert.equal(growth.source, 'tenant');
+  assert.equal(growth.status, 'disabled');
+  assert.equal(growth.nameEn, '成长');
+  assert.equal(growth.expertCount, null);
+});
+
+test('division create, toggle update, and deletes dispatch through agentCategories', async () => {
+  const { apis, calls } = createExpertsApis({
+    listAgentCategories: async (params) => createPage([createDivisionCategoryRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const created = await service.createDivisionCategory({ code: 'growth', name: '成长', sortOrder: 20, status: 'active' });
+  assert.equal(created.categoryCode, 'expert-growth');
+  assert.deepEqual(calls[0].slice(0, 3), ['agentCategories.update', 'expert-growth', { name: '成长', sortOrder: 20, status: 'active' }]);
+
+  const updated = await service.updateDivisionCategory('design', {
+    name: '设计',
+    sortOrder: 10,
+    status: 'disabled',
+    expectedVersion: '3',
+  });
+  assert.equal(updated.code, 'design');
+  assert.deepEqual(calls[1].slice(0, 3), ['agentCategories.update', 'expert-design', { name: '设计', sortOrder: 10, status: 'disabled', expectedVersion: '3' }]);
+
+  await service.deleteDivisionCategory('design');
+  const deleteCall = calls.find((entry) => entry[0] === 'agentCategories.delete');
+  assert.deepEqual(deleteCall.slice(0, 2), ['agentCategories.delete', 'expert-design']);
+});
+
+test('deleting a platform-only division writes the tenant archived override', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await service.deleteDivisionCategory('design');
+
+  const upsert = calls.find((entry) => entry[0] === 'agentCategories.update');
+  assert.deepEqual(upsert.slice(0, 3), ['agentCategories.update', 'expert-design', { name: '设计', sortOrder: 10, status: 'archived' }]);
+  assert.equal(calls.some((entry) => entry[0] === 'agentCategories.delete'), false);
+});
+
+test('moving a division swaps sort orders through category upserts', async () => {
+  const { apis, calls } = createExpertsApis({
+    listDivisions: async (params) => createPage([
+      createDivisionRecord(),
+      createDivisionRecord({ code: 'expert-data', name: '数据', nameEn: 'Data', sortOrder: 30, expertCount: 4 }),
+    ], { page: params.page, pageSize: params.pageSize, totalItems: '2' }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await service.moveDivisionCategory('design', 'down');
+
+  const upserts = calls.filter((entry) => entry[0] === 'agentCategories.update');
+  assert.equal(upserts.length, 2);
+  assert.deepEqual(upserts[0].slice(0, 3), ['agentCategories.update', 'expert-design', { name: '设计', parentId: null, sortOrder: 30, tags: [], attributes: {}, status: 'active' }]);
+  assert.deepEqual(upserts[1].slice(0, 3), ['agentCategories.update', 'expert-data', { name: '数据', parentId: null, sortOrder: 10, tags: [], attributes: {}, status: 'active' }]);
 });
 
 test('listTeams forwards the locale and projects ordered members', async () => {
@@ -900,6 +1058,28 @@ test('createExpert binds the harness runtime and catalog archive for local-execu
   assert.equal(body.implementationType, 'custom');
 });
 
+test('createExpert binds the DeepSeek Harness runtime and catalog archive for deepseek-harness experts', async () => {
+  const engine = ENTERPRISE_EXPERT_LOCAL_ENGINES.find((candidate) => candidate.id === 'deepseek-harness');
+  assert.ok(engine, 'the local engine catalog must offer DeepSeek Harness');
+  assert.equal(engine.label, 'DeepSeek Harness');
+
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await service.createExpert({
+    name: 'DeepSeek expert',
+    kind: 'local-execution',
+    divisionCode: 'engineering',
+    runtimeEngine: 'deepseek-harness',
+  });
+
+  const body = calls.find(([operation]) => operation === 'agents.create')[1];
+  assert.equal(body.manifest.runtime.engine, 'deepseek-harness');
+  assert.equal(body.manifest.runtime.implementation_kind, 'protocol-adapter');
+  assert.equal(body.manifest.distribution.archiveRef, 'archive.sdkwork.deepseek-harness');
+  assert.equal(body.manifest.distribution.entrypoint, 'deepseek-harness/manifest.json');
+});
+
 test('updateExpertAvatar read-modify-writes the management profile without touching governance', async () => {
   const { apis, calls } = createExpertsApis();
   const service = createEnterpriseAdminExpertsService(apis);
@@ -938,6 +1118,139 @@ test('uploadExpertPackage uploads through the Drive port; attachExpertPackage re
   assert.ok(updateCall, 'attachExpertPackage must dispatch agents.update');
   assert.equal(updateCall[2].manifest.distribution.driveUri, 'drive://spaces/space-1/nodes/node-1');
   assert.equal(updateCall[2].manifest.domain, 'experts');
+});
+
+test('createExpert stamps the operator slug, quick prompts, and visible roles', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const created = await service.createExpert({
+    name: 'Growth expert',
+    kind: 'conversation',
+    divisionCode: 'design',
+    slug: 'growth-expert',
+    quickPrompts: ['  Grow activation  ', '', 'Review the funnel'],
+    allowedRoleCodes: ['org_admin', 'team_lead'],
+  });
+
+  const body = calls.find(([operation]) => operation === 'agents.create')[1];
+  assert.equal(body.agentId, 'agent.expert.growth-expert');
+  assert.equal(body.manifest.expert.slug, 'growth-expert');
+  assert.equal(created.slug, 'growth-expert');
+  assert.deepEqual(body.managementProfile.suggestedPrompts, ['Grow activation', 'Review the funnel']);
+  assert.deepEqual(body.allowedRoleCodes, ['org_admin', 'team_lead']);
+});
+
+test('createExpert rejects a malformed operator slug before dispatch', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await assert.rejects(
+    () => service.createExpert({ name: 'Growth expert', kind: 'conversation', divisionCode: 'design', slug: 'Growth Expert!' }),
+    EnterpriseAdminExpertsValidationError,
+  );
+  assert.equal(calls.some(([operation]) => operation === 'agents.create'), false);
+});
+
+test('upsertFeaturedShelf rejects more than twenty members before dispatch', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+  const members = Array.from({ length: 21 }, (_, index) => ({ itemKey: `agent.expert.expert-${index}` }));
+
+  await assert.rejects(
+    () => service.upsertFeaturedShelf({ shelfCode: 'featured-main', kind: 'collection', title: 'Featured', members }),
+    EnterpriseAdminExpertsValidationError,
+  );
+  assert.equal(calls.some(([operation]) => operation === 'featuredShelves.update'), false);
+});
+
+test('retrieveExpertUsage groups by application and keeps only catalog expert agents', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+  const controller = new AbortController();
+  const window = { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T00:00:00.000Z' };
+
+  const result = await service.retrieveExpertUsage(window, ['agent.expert.design-ui'], controller.signal);
+
+  assert.deepEqual(calls[0], [
+    'usage.summary.retrieve',
+    { from_: window.from, to: window.to, groupBy: 'application' },
+    { signal: controller.signal },
+  ]);
+  assert.deepEqual(result, {
+    totalTurns: 42,
+    totalSessions: 7,
+    rows: [{ agentId: 'agent.expert.design-ui', turns: 42, sessions: 7 }],
+  });
+
+  const empty = await service.retrieveExpertUsage(window, []);
+  assert.deepEqual(empty, { totalTurns: 0, totalSessions: 0, rows: [] });
+  assert.equal(calls.length, 1, 'an empty expert set must not dispatch a usage read');
+});
+
+test('retrieveExpertDepartmentUsage and exportExpertUsage dispatch through the usage namespace', async () => {
+  const { apis, calls } = createExpertsApis({
+    usageSummary: async () => ({
+      turnCount: '42',
+      sessionCount: '7',
+      inputTokens: '0',
+      outputTokens: '0',
+      cachedTokens: '0',
+      totalTokens: '0',
+      groups: [
+        { key: 'dept-1', label: 'dept-1', turnCount: '30', sessionCount: '5', inputTokens: '0', outputTokens: '0', cachedTokens: '0', totalTokens: '0' },
+        { key: 'unattributed', label: 'unattributed', turnCount: '12', sessionCount: '2', inputTokens: '0', outputTokens: '0', cachedTokens: '0', totalTokens: '0' },
+      ],
+    }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+  const window = { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T00:00:00.000Z' };
+
+  const rows = await service.retrieveExpertDepartmentUsage('agent.expert.design-ui', window);
+  assert.deepEqual(calls[0], [
+    'usage.summary.retrieve',
+    { applicationId: 'agent.expert.design-ui', from_: window.from, to: window.to, groupBy: 'department' },
+    undefined,
+  ]);
+  assert.deepEqual(rows, [
+    { departmentKey: 'dept-1', turns: 30, sessions: 5 },
+    { departmentKey: 'unattributed', turns: 12, sessions: 2 },
+  ]);
+
+  const exported = await service.exportExpertUsage('agent.expert.design-ui', window);
+  assert.deepEqual(calls[1], [
+    'usage.exports.create',
+    { applicationId: 'agent.expert.design-ui', from: window.from, to: window.to },
+    undefined,
+  ]);
+  assert.equal(exported.rowCount, 42);
+  assert.equal(exported.truncated, false);
+  assert.match(exported.csv, /turn-1/u);
+});
+
+test('malformed expert usage counters fail with a typed validation error', async () => {
+  const { apis } = createExpertsApis({
+    usageSummary: async () => ({
+      turnCount: 'x',
+      sessionCount: '1',
+      inputTokens: '0',
+      outputTokens: '0',
+      cachedTokens: '0',
+      totalTokens: '0',
+      groups: [{ key: 'agent.expert.design-ui', label: 'x', turnCount: 'not-a-number', sessionCount: '1', inputTokens: '0', outputTokens: '0', cachedTokens: '0', totalTokens: '0' }],
+    }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+  const window = { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T00:00:00.000Z' };
+
+  await assert.rejects(
+    () => service.retrieveExpertUsage(window, ['agent.expert.design-ui']),
+    EnterpriseAdminExpertsValidationError,
+  );
+  await assert.rejects(
+    () => service.retrieveExpertUsage({ from: window.to, to: window.from }, ['agent.expert.design-ui']),
+    EnterpriseAdminExpertsValidationError,
+  );
 });
 
 test('production source consumes only the generated agents backend SDK entrypoint', () => {

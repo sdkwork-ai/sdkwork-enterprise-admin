@@ -1,5 +1,6 @@
 export {
   createEnterpriseAdminModelsService,
+  ENTERPRISE_ADMIN_MODEL_TYPES,
   EnterpriseAdminModelsServiceError,
   EnterpriseAdminModelsValidationError,
   parseEnterpriseAdminModel,
@@ -19,6 +20,66 @@ export type {
   EnterpriseAdminModelsService,
   EnterpriseAdminModelsServiceErrorCode,
 } from './services/enterpriseAdminModelsService.ts';
+export {
+  createEnterpriseAdminModelGroupsService,
+  ENTERPRISE_ADMIN_ACCOUNT_GROUP_FALLBACK_MODES,
+  ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES,
+  ENTERPRISE_ADMIN_ACCOUNT_GROUP_ROUTING_STRATEGIES,
+  ENTERPRISE_ADMIN_ACCOUNT_GROUP_TAGS,
+  ENTERPRISE_ADMIN_ACCOUNT_GROUP_TYPES,
+  ENTERPRISE_ADMIN_MAX_SUPPORTED_VENDOR_CODES,
+  ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS,
+  ENTERPRISE_ADMIN_SUPPLIER_TYPES,
+  EnterpriseAdminModelGroupsServiceError,
+  EnterpriseAdminModelGroupsValidationError,
+  parseEnterpriseAdminAccountGroup,
+  parseEnterpriseAdminUpstreamAccount,
+  parseEnterpriseAdminUpstreamSupplier,
+} from './services/enterpriseAdminModelGroupsService.ts';
+export type {
+  EnterpriseAdminAccountGroupCommand,
+  EnterpriseAdminAccountGroupFallbackMode,
+  EnterpriseAdminAccountGroupMember,
+  EnterpriseAdminAccountGroupMemberCommand,
+  EnterpriseAdminAccountGroupModality,
+  EnterpriseAdminAccountGroupRoutingStrategy,
+  EnterpriseAdminAccountGroupTag,
+  EnterpriseAdminAccountGroupType,
+  EnterpriseAdminAccountGroupsPage,
+  EnterpriseAdminModelGroupsApis,
+  EnterpriseAdminModelGroupsService,
+  EnterpriseAdminModelGroupsServiceErrorCode,
+  EnterpriseAdminSupplierCommand,
+  EnterpriseAdminSupplierModelEntry,
+  EnterpriseAdminSupplierProtocol,
+  EnterpriseAdminSupplierProtocolCode,
+  EnterpriseAdminSupplierType,
+  EnterpriseAdminUpstreamAccount,
+  EnterpriseAdminUpstreamAccountGroup,
+  EnterpriseAdminUpstreamAccountsPage,
+  EnterpriseAdminUpstreamListQuery,
+  EnterpriseAdminUpstreamStatus,
+  EnterpriseAdminUpstreamSupplier,
+  EnterpriseAdminUpstreamSuppliersPage,
+} from './services/enterpriseAdminModelGroupsService.ts';
+export {
+  enterpriseAdminVendorCatalogEntry,
+  enterpriseAdminVendorDefaultBaseUrl,
+  enterpriseAdminVendorNativeBaseUrl,
+  enterpriseAdminVendorRegionLinks,
+  enterpriseAdminVendorSupportedProtocols,
+  mapEnterpriseAdminCatalogProtocol,
+  normalizeEnterpriseAdminVendorRegion,
+  resolveEnterpriseAdminVendorProtocolDefaultUrl,
+} from './services/enterpriseAdminVendorCatalog.ts';
+export type {
+  EnterpriseAdminVendorCatalogEntry,
+  EnterpriseAdminVendorCatalogMatrix,
+  EnterpriseAdminVendorCatalogProtocolCode,
+  EnterpriseAdminVendorCatalogRegionCode,
+  EnterpriseAdminVendorCatalogRegionEntry,
+  EnterpriseAdminVendorProtocolDefaultUrl,
+} from './services/enterpriseAdminVendorCatalog.ts';
 export { AdminModelsPage } from './pages/AdminModelsPage.tsx';
 export { modelsMessagesFor } from './i18n/index.ts';
 export type { ModelsLocale, ModelsPageMessages } from './i18n/index.ts';

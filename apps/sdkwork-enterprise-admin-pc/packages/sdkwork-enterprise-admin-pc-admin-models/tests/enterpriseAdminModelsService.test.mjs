@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   createEnterpriseAdminModelsService,
   ENTERPRISE_ADMIN_MODEL_CREATE_TYPES,
+  ENTERPRISE_ADMIN_MODEL_TYPES,
   EnterpriseAdminModelsServiceError,
   EnterpriseAdminModelsValidationError,
 } from '../src/services/enterpriseAdminModelsService.ts';
@@ -147,6 +148,62 @@ test('listModels omits blank keywords and passes the abort signal to the SDK', a
   assert.equal(result.page, 1);
 });
 
+test('listModels forwards the modality tab type as the generated modelType filter', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelsService(apis);
+
+  await service.listModels({ page: 1, pageSize: 20, type: 'sound-effect' });
+  await service.listModels({ page: 1, pageSize: 20, type: 'chat' });
+  await service.listModels({ page: 1, pageSize: 20 });
+
+  assert.deepEqual(calls, [
+    ['models.list', { page: 1, pageSize: 20, modelType: 'sound-effect' }],
+    ['models.list', { page: 1, pageSize: 20, modelType: 'chat' }],
+    ['models.list', { page: 1, pageSize: 20 }],
+  ]);
+});
+
+test('listModels accepts region prices with empty amount sides instead of failing the page', async () => {
+  // The backend groups billing meters per region: a side with no meter row
+  // (output price for embedding models, cache prices for models without
+  // cache meters) is serialized as ''. The parser must project those empty
+  // amounts as-is, not reject the whole list as a validation error.
+  const { apis } = createApis();
+  apis.models.list = async () => ({
+    items: [
+      {
+        ...modelItem,
+        id: '21',
+        model: 'text-embedding-3-small',
+        type: 'Embedding',
+        regionPrices: [{
+          regionCode: 'global', currency: 'USD', priceIn: '0.02', priceOut: '', cacheReadPrice: '', cacheWritePrice: '',
+        }],
+      },
+      {
+        ...modelItem,
+        id: '22',
+        model: 'no-cache-chat',
+        regionPrices: [{
+          regionCode: 'cn', currency: 'CNY', priceIn: '1.0', priceOut: '2.0', cacheReadPrice: '', cacheWritePrice: '',
+        }],
+      },
+    ],
+    pageInfo: { ...pageInfo, totalItems: '2' },
+  });
+  const service = createEnterpriseAdminModelsService(apis);
+
+  const result = await service.listModels({ page: 1, pageSize: 20 });
+
+  assert.equal(result.items.length, 2);
+  assert.deepEqual(result.items[0].regionPrices, [{
+    regionCode: 'global', currency: 'USD', priceIn: '0.02', priceOut: '', cacheReadPrice: '', cacheWritePrice: '',
+  }]);
+  assert.deepEqual(result.items[1].regionPrices, [{
+    regionCode: 'cn', currency: 'CNY', priceIn: '1.0', priceOut: '2.0', cacheReadPrice: '', cacheWritePrice: '',
+  }]);
+});
+
 test('listVendors maps flat vendor entries and tolerates the published nested wrapper', async () => {
   const { apis } = createApis();
   const service = createEnterpriseAdminModelsService(apis);
@@ -245,6 +302,26 @@ test('creatable model types are exactly the generated SDK wire enum', () => {
     [...ENTERPRISE_ADMIN_MODEL_CREATE_TYPES],
     generatedTypes,
     'the create dialog must offer exactly the generated SDK model-type enum, in order',
+  );
+});
+
+test('modality tab types are exactly the generated SDK list filter enum', () => {
+  const generatedAiFile = path.join(
+    SRC_ROOT,
+    '../node_modules/@sdkwork/models-backend-sdk/generated/server-openapi/src/api/ai.ts',
+  );
+  const generated = fs.readFileSync(generatedAiFile, 'utf8');
+  const union = generated.match(/modelType\?:\s*([^;]+);/u)?.[1] ?? '';
+  const generatedTypes = [...union.matchAll(/'([a-z-]+)'/gu)].map((match) => match[1]);
+  assert.ok(generatedTypes.length > 0, 'generated AiModelsListParams must declare modelType values');
+  assert.deepEqual(
+    [...ENTERPRISE_ADMIN_MODEL_TYPES].sort(),
+    [...generatedTypes].sort(),
+    'the modality tabs must cover exactly the generated modelType filter values',
+  );
+  assert.deepEqual(
+    [...ENTERPRISE_ADMIN_MODEL_TYPES],
+    ['chat', 'image', 'audio', 'video', 'embedding', 'music', 'sound-effect'],
   );
 });
 
