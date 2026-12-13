@@ -24,8 +24,8 @@
   "environments": {
     "development": {
       "apiBaseUrl": "https://api-dev.aidaxuesheng.com",
-      "deployBaseUrl": "https://deploy-dev.aidaxuesheng.com",
-      "iamBaseUrl": "https://iam-dev.aidaxuesheng.com",
+      "deployBaseUrl": "https://api-dev.aidaxuesheng.com",
+      "iamBaseUrl": "https://api-dev.aidaxuesheng.com",
       "tenantId": "100001",
       "organizationId": "0",
       "publicHosts": [
@@ -34,8 +34,8 @@
     },
     "test": {
       "apiBaseUrl": "https://api-test.aidaxuesheng.com",
-      "deployBaseUrl": "https://deploy-test.aidaxuesheng.com",
-      "iamBaseUrl": "https://iam-test.aidaxuesheng.com",
+      "deployBaseUrl": "https://api-test.aidaxuesheng.com",
+      "iamBaseUrl": "https://api-test.aidaxuesheng.com",
       "tenantId": "100001",
       "organizationId": "0",
       "publicHosts": [
@@ -44,8 +44,8 @@
     },
     "staging": {
       "apiBaseUrl": "https://api-staging.aidaxuesheng.com",
-      "deployBaseUrl": "https://deploy-staging.aidaxuesheng.com",
-      "iamBaseUrl": "https://iam-staging.aidaxuesheng.com",
+      "deployBaseUrl": "https://api-staging.aidaxuesheng.com",
+      "iamBaseUrl": "https://api-staging.aidaxuesheng.com",
       "tenantId": "100001",
       "organizationId": "0",
       "publicHosts": [
@@ -54,8 +54,8 @@
     },
     "demo": {
       "apiBaseUrl": "https://api-demo.aidaxuesheng.com",
-      "deployBaseUrl": "https://deploy-demo.aidaxuesheng.com",
-      "iamBaseUrl": "https://iam-demo.aidaxuesheng.com",
+      "deployBaseUrl": "https://api-demo.aidaxuesheng.com",
+      "iamBaseUrl": "https://api-demo.aidaxuesheng.com",
       "tenantId": "100001",
       "organizationId": "0",
       "publicHosts": [
@@ -64,8 +64,8 @@
     },
     "production": {
       "apiBaseUrl": "https://api.aidaxuesheng.com",
-      "deployBaseUrl": "https://deploy.aidaxuesheng.com",
-      "iamBaseUrl": "https://iam.aidaxuesheng.com",
+      "deployBaseUrl": "https://api.aidaxuesheng.com",
+      "iamBaseUrl": "https://api.aidaxuesheng.com",
       "tenantId": "100001",
       "organizationId": "0",
       "publicHosts": [
