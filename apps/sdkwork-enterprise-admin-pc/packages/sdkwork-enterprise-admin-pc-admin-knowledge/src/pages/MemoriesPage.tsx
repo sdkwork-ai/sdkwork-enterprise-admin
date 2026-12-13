@@ -373,7 +373,7 @@ export function MemoriesPage({ service, locale, onOpenMemory }: MemoriesPageProp
         {recordsState.status === 'ready' && records.length === 0 ? <TableState title={messages.noMemories} /> : null}
         {recordsState.status === 'ready' && records.length > 0 ? (
           <div className="ea-table-scroll">
-            <table className="ea-table" aria-label={messages.memories}>
+            <table className="ea-table ea-memories-table" aria-label={messages.memories}>
               <thead><tr>
                 <th scope="col">{messages.summary}</th>
                 <th scope="col">{messages.category}</th>

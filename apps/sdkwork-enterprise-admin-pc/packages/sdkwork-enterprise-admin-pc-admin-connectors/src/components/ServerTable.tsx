@@ -55,7 +55,7 @@ export function ServerTable({
       ) : null}
       {errorText.length === 0 && rows.length > 0 ? (
         <div className="ea-table-scroll">
-          <table className="ea-table" aria-label={messages.serversPanelTitle}>
+          <table className="ea-table ea-connectors-servers-table" aria-label={messages.serversPanelTitle}>
             <thead>
               <tr>
                 <th scope="col">{messages.name}</th>

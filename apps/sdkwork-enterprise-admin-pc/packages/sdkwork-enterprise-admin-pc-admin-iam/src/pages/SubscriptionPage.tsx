@@ -169,7 +169,7 @@ export function SubscriptionPage({ service, locale }: SubscriptionPageProps) {
 
         {grantItems.length > 0 ? (
           <div className="ea-table-scroll">
-            <table className="ea-table" aria-label={messages.grantsTitle}>
+            <table className="ea-table ea-subscription-table" aria-label={messages.grantsTitle}>
               <thead>
                 <tr>
                   <th scope="col">{messages.orderNo}</th>

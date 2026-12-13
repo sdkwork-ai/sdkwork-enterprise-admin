@@ -368,7 +368,7 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-activity-item p { margin: 3px 0 0; color: var(--ea-muted); font-size: 9px; }
 .ea-activity-item time { color: var(--ea-muted); font-size: 8px; white-space: nowrap; }
 
-.ea-table-panel { padding: 0; overflow: hidden; }
+.ea-table-panel { min-width: 0; padding: 0; overflow: hidden; }
 .ea-table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 16px 18px; border-bottom: 1px solid var(--ea-line); }
 .ea-search-field { display: flex; width: 260px; height: 34px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--ea-line); border-radius: 7px; background: var(--ea-surface); color: var(--ea-muted); }
 .ea-search-field:focus-within { border-color: var(--ea-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ea-accent) 12%, transparent); }
@@ -383,8 +383,8 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-selection-bar button + button { margin-left: 0; }
 .ea-selection-bar .is-danger { color: var(--ea-error); }
 .ea-table-panel > .ea-message { margin: 14px 18px 18px; }
-.ea-table-scroll { width: 100%; overflow-x: auto; }
-.ea-table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
+.ea-table-scroll { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-gutter: stable; -webkit-overflow-scrolling: touch; }
+.ea-table { width: 100%; min-width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
 .ea-table th { padding: 11px 14px; border-bottom: 1px solid var(--ea-line); background: var(--ea-surface-soft); color: var(--ea-muted); font-size: 9px; font-weight: 650; letter-spacing: 0.02em; }
 .ea-table td { padding: 13px 14px; border-bottom: 1px solid var(--ea-line); color: var(--ea-text-secondary); font-size: 10px; vertical-align: middle; }
 .ea-table tbody tr:last-child td { border-bottom: 0; }
@@ -398,6 +398,12 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-table-title small { max-width: 260px; overflow: hidden; color: var(--ea-muted); font-size: 9px; font-weight: 400; text-overflow: ellipsis; }
 .ea-table-title .ea-text-button { align-self: flex-start; text-align: left; }
 .ea-meta-cell { display: block; max-width: 280px; overflow: hidden; color: var(--ea-muted); text-overflow: ellipsis; }
+/* Cell-level adaptation helpers. A cell that wraps keeps long names, tags, and
+   identifiers readable inside a narrow scrollport instead of forcing the whole
+   row wider; a truncating cell keeps a fixed reading width and ellipsises. */
+.ea-table .ea-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
+.ea-table .ea-cell-truncate { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.ea-table .ea-cell-clamp { display: block; max-width: 320px; overflow-wrap: anywhere; white-space: normal; }
 .ea-status-badge { display: inline-flex; min-height: 22px; align-items: center; gap: 5px; padding: 4px 7px; border-radius: 999px; background: var(--ea-surface-soft); color: var(--ea-muted); font-size: 9px; font-weight: 650; white-space: nowrap; }
 .ea-status-badge i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .ea-status-badge.is-active { background: var(--ea-success-soft); color: var(--ea-success); }
@@ -920,7 +926,7 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-org-members-panel > .ea-table-scroll { min-height: 0; flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .ea-org-members-panel .ea-table thead { position: sticky; top: 0; z-index: 2; }
 .ea-org-members-panel .ea-table th { box-shadow: inset 0 -1px var(--ea-line); }
-.ea-org-member-table { min-width: 880px; }
+.ea-org-member-table { min-width: 860px; }
 .ea-member-identity { display: inline-flex; align-items: center; gap: 9px; }
 .ea-member-avatar { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border-radius: 50%; background: var(--ea-accent-soft); color: var(--ea-accent-strong); font-size: 10px; font-weight: 700; }
 .ea-member-identity > span:last-child { display: flex; flex-direction: column; gap: 3px; }
@@ -1061,7 +1067,7 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-role-member-picker-row input { width: 14px; height: 14px; flex: 0 0 14px; accent-color: var(--ea-accent); }
 .ea-role-member-picker-row > .ea-member-identity { min-width: 0; flex: 1; }
 .ea-role-member-picker-row > .ea-muted { font-size: 10px; }
-.ea-role-table { min-width: 900px; }
+.ea-role-table { min-width: 860px; }
 .ea-role-table .ea-action-cell { width: 230px; white-space: nowrap; }
 .ea-role-description { display: flex; max-width: 300px; flex-direction: column; gap: 5px; line-height: 1.55; }
 .ea-role-description strong { color: var(--ea-text); font-size: 11px; font-weight: 650; }
@@ -1181,7 +1187,7 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-seat-empty { padding: 8px 0; }
 .ea-seat-empty h3 { margin: 0; font-size: 14px; }
 .ea-seat-empty p { margin: 8px 0 0; color: var(--ea-muted); font-size: 11px; line-height: 1.7; }
-.ea-seat-table { min-width: 820px; }
+.ea-seat-table { min-width: 940px; }
 .ea-seat-release-time { display: block; margin-top: 4px; color: var(--ea-muted); font-size: 9px; }
 .ea-seat-muted { color: var(--ea-muted); font-size: 11px; }
 .ea-loading-dot { width: 18px; height: 18px; border: 2px solid var(--ea-line); border-top-color: var(--ea-accent); border-radius: 50%; animation: ea-spin 0.8s linear infinite; }
@@ -1256,7 +1262,7 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-commerce-tabs .ea-tab { flex: 0 0 auto; }
 .ea-seat-toolbar .ea-select-field { min-width: 128px; }
 .ea-seat-selection { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 18px; border-bottom: 1px solid var(--ea-line); background: var(--ea-accent-soft); color: var(--ea-accent); font-size: 10px; }
-.ea-seat-table { min-width: 980px; }
+.ea-seat-table { min-width: 940px; }
 .ea-seat-table .ea-check-cell { width: 42px; padding-right: 4px; text-align: center; }
 .ea-seat-table .ea-action-cell { width: 190px; }
 .ea-seat-table td > strong, .ea-seat-table td > small, .ea-seat-table td > .ea-status-badge { display: block; }
@@ -1454,6 +1460,120 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
   .ea-seat-picker .ea-drawer-footer { padding: 12px 16px; }
   .ea-seat-tabs { gap: 18px; overflow-x: auto; }
   .ea-tab { flex: 0 0 auto; }
+}
+
+/* Table family widths (shell-owned pages).
+
+   Each data table declares the width below which its columns stop being
+   readable; `.ea-table-scroll` then scrolls instead of squashing the columns.
+   Packages that own their CSS file (agents, appstore, experts, plugins, skills,
+   connectors, knowledge, iam sub-pages) declare the same rule beside their page
+   styles, so the console reads as one table system. Values follow the column
+   count: 3 columns 520px, 4 columns 620px, 5 columns 700px, 6 columns 780px,
+   7 columns 860px, 8 columns 940px, 9+ columns 1040px. Tables living inside a
+   split pane keep the pane width instead of this scale, because the pane is
+   already narrower than any floor (role permissions, role resources). */
+.ea-collection-table { min-width: 860px; }
+.ea-overview-assets-table { min-width: 520px; }
+.ea-overview-finance-table { min-width: 780px; }
+.ea-overview-audit-table { min-width: 620px; }
+.ea-commerce-orders-table { min-width: 940px; }
+.ea-commerce-attempts-table { min-width: 1040px; }
+.ea-commerce-refunds-table { min-width: 1040px; }
+.ea-commerce-refund-requests-table { min-width: 1040px; }
+.ea-commerce-subscriptions-table { min-width: 940px; }
+.ea-commerce-plans-table { min-width: 700px; }
+.ea-commerce-campaigns-table { min-width: 940px; }
+.ea-commerce-offers-table { min-width: 860px; }
+.ea-connectors-servers-table { min-width: 780px; }
+.ea-connectors-catalog-table { min-width: 700px; }
+.ea-connectors-categories-table { min-width: 860px; }
+.ea-connectors-featured-shelves-table { min-width: 620px; }
+.ea-connectors-tool-table { min-width: 860px; }
+.ea-connectors-resource-table { min-width: 780px; }
+.ea-connectors-prompt-table { min-width: 700px; }
+.ea-connectors-invocation-table { min-width: 620px; }
+.ea-iam-clients-table { min-width: 860px; }
+.ea-iam-keys-table { min-width: 700px; }
+.ea-iam-installations-table { min-width: 940px; }
+.ea-orders-table { min-width: 860px; }
+.ea-subscription-table { min-width: 860px; }
+.ea-seat-policy-table { min-width: 620px; }
+.ea-seat-blacklist-table { min-width: 520px; }
+.ea-knowledge-bases-table { min-width: 700px; }
+.ea-memories-table { min-width: 860px; }
+.ea-models-table { min-width: 780px; }
+.ea-models-suppliers-table { min-width: 860px; }
+.ea-models-pool-table { min-width: 620px; }
+.ea-observability-requests-table { min-width: 940px; }
+.ea-instructions-table { min-width: 700px; }
+.ea-instruction-versions-table { min-width: 700px; }
+.ea-usage-dimension-table { min-width: 620px; }
+.ea-usage-series-table { min-width: 520px; }
+.ea-usage-details-table { min-width: 940px; }
+
+/* Request paths are long identifiers: they get a bounded reading width and
+   ellipsise instead of widening the whole request table. */
+.ea-observability-path { min-width: 220px; max-width: 420px; }
+.ea-observability-path strong { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Table adaptive baseline (shared by every page and component).
+
+   Every data table renders inside `.ea-table-scroll`, so a table wider than its
+   panel scrolls inside the panel instead of widening the page or clipping
+   columns. These rules keep that contract consistent across packages:
+
+   - the scrollport never exceeds its panel (`min-width: 0` / `max-width: 100%`),
+     so grid and flex parents cannot turn one wide table into page overflow;
+   - cells stay `nowrap` by default for dense numeric columns, while text-heavy
+     cells opt into wrapping through `.ea-cell-wrap` (or the existing
+     `.ea-table-title` / `.ea-meta-cell` helpers);
+   - padding and type scale step down at 1180px / 920px / 720px / 520px, matching
+     the shell layout breakpoints, so a table keeps its reading density on a
+     laptop, a split view, and a tablet instead of collapsing into unreadable
+     columns. */
+.ea-table-scroll > .ea-table { border-radius: inherit; }
+.ea-table-scroll:focus-visible { outline: 2px solid var(--ea-accent); outline-offset: -2px; }
+.ea-table th.ea-cell-wrap, .ea-table th.ea-cell-clamp { white-space: normal; }
+
+@media (max-width: 1180px) {
+  .ea-table th { padding: 10px 12px; }
+  .ea-table td { padding: 12px; }
+  .ea-table .ea-check-cell { padding-left: 14px !important; }
+  .ea-table .ea-meta-cell, .ea-table .ea-cell-truncate { max-width: 220px; }
+}
+
+@media (max-width: 920px) {
+  .ea-table th { padding: 9px 10px; }
+  .ea-table td { padding: 11px 10px; }
+  .ea-table .ea-table-title small { max-width: 200px; }
+  .ea-table .ea-meta-cell, .ea-table .ea-cell-truncate { max-width: 190px; }
+  .ea-table .ea-cell-clamp { max-width: 260px; }
+}
+
+@media (max-width: 720px) {
+  /* Below this width the desktop column floor no longer fits any panel, so the
+     table returns to its content width: a naturally narrow table stops
+     scrolling, and a genuinely wide one still scrolls inside the scrollport.
+     `table.ea-table` outranks a two-class page family rule, so a page-owned
+     floor cannot pin the table wider than the panel on a small screen. */
+  .ea-table-scroll > table.ea-table { min-width: 0; }
+  .ea-table th { padding: 8px 9px; }
+  .ea-table td { padding: 10px 9px; }
+  .ea-table .ea-table-title small { max-width: 160px; }
+  .ea-table .ea-meta-cell, .ea-table .ea-cell-truncate { max-width: 160px; }
+  .ea-table .ea-cell-clamp { max-width: 220px; }
+  .ea-table .ea-action-cell { width: auto; padding-right: 12px; }
+  .ea-table .ea-action-cell button + button { margin-left: 8px; }
+  .ea-table-state { min-height: 160px; padding: 26px 20px; }
+  .ea-table-state p { font-size: 10px; }
+}
+
+@media (max-width: 520px) {
+  .ea-table th { padding: 8px; }
+  .ea-table td { padding: 9px 8px; }
+  .ea-table .ea-table-title { font-size: 10px; }
+  .ea-table .ea-table-title small { max-width: 140px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

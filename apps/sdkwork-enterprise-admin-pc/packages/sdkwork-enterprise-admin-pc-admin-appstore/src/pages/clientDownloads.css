@@ -69,3 +69,10 @@
 .ea-client-downloads-drawer .ea-message code {
   overflow-wrap: anywhere;
 }
+
+/* Table widths on the shared console density scale (7 columns 860px, 8 columns
+   940px, 9+ columns 1040px). The release, artifact, and market tables stay
+   readable and scroll inside .ea-table-scroll instead of compressing columns. */
+.ea-client-downloads-releases-table { min-width: 860px; }
+.ea-client-downloads-artifacts-table { min-width: 1040px; }
+.ea-client-downloads-market-table { min-width: 940px; }

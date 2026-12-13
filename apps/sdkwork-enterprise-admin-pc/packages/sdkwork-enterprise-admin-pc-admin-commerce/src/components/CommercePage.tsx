@@ -227,27 +227,27 @@ export function CommercePage({ service, locale }: CommercePageProps) {
         {state.status === 'loading' ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div> : null}
         {state.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{failureCode === 'VALIDATION_FAILED' ? messages.validation : failureCode === 'INVALID_RESPONSE' ? messages.invalid : messages.error}</strong><button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button></div> : null}
         {state.status === 'ready' && currentPage?.items.length === 0 ? <div className="ea-table-state"><strong>{messages.empty}</strong></div> : null}
-        {state.status === 'ready' && currentPage !== null && currentPage.items.length > 0 ? <div className="ea-table-scroll">
+        {state.status === 'ready' && currentPage !== null && currentPage.items.length > 0 ? <>
           {tab === 'orders' ? <OrderTable rows={orders?.items ?? []} messages={messages} locale={locale} onSelect={setSelected} /> : null}
           {tab === 'attempts' ? <AttemptTable rows={attempts?.items ?? []} messages={messages} locale={locale} /> : null}
           {tab === 'refunds' ? <RefundTable rows={refunds?.items ?? []} messages={messages} locale={locale} /> : null}
           {tab === 'refundRequests' ? <OrderRefundRequestTable rows={refundRequests?.items ?? []} messages={messages} onReview={(request, action) => { setReviewNotice(false); setReview({ request, action }); }} /> : null}
           {tab === 'memberships' ? <TeamSubscriptionTable rows={subscriptions?.items ?? []} messages={messages} /> : null}
           {tab === 'promotions' ? <CampaignTable rows={campaigns?.items ?? []} messages={messages} onEdit={(campaign) => setCampaignDialog({ campaign })} onDelete={setDeleteTarget} /> : null}
-        </div> : null}
+        </> : null}
         {tab === 'memberships' ? <section aria-label={messages.membershipPlans}>
           <h3>{messages.membershipPlans}</h3>
           {plansState.status === 'loading' ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div> : null}
           {plansState.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{messages.error}</strong><button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button></div> : null}
           {plansState.status === 'ready' && (plans?.items.length ?? 0) === 0 ? <div className="ea-table-state"><strong>{messages.empty}</strong></div> : null}
-          {plansState.status === 'ready' && plans !== null && plans.items.length > 0 ? <div className="ea-table-scroll"><MembershipPlanTable rows={plans.items} messages={messages} /></div> : null}
+          {plansState.status === 'ready' && plans !== null && plans.items.length > 0 ? <MembershipPlanTable rows={plans.items} messages={messages} /> : null}
         </section> : null}
         {tab === 'promotions' ? <section aria-label={messages.offers}>
           <h3>{messages.offers}</h3>
           {offersState.status === 'loading' ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div> : null}
           {offersState.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{messages.error}</strong><button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button></div> : null}
           {offersState.status === 'ready' && (offers?.items.length ?? 0) === 0 ? <div className="ea-table-state"><strong>{messages.empty}</strong></div> : null}
-          {offersState.status === 'ready' && offers !== null && offers.items.length > 0 ? <div className="ea-table-scroll"><OfferTable rows={offers.items} messages={messages} /></div> : null}
+          {offersState.status === 'ready' && offers !== null && offers.items.length > 0 ? <OfferTable rows={offers.items} messages={messages} /> : null}
         </section> : null}
         <div className="ea-pagination"><span>{formatCommerceText(messages.total, { total: currentPage?.total ?? 0 })}</span><div className="ea-pagination-controls"><label className="ea-page-size-field"><select aria-label={messages.perPage} value={pageSize} disabled={state.status === 'loading'} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size} {messages.perPage}</option>)}</select></label><button className="ea-button" type="button" disabled={page <= 1 || state.status === 'loading'} onClick={() => setPage((value) => value - 1)}>{messages.previous}</button><div className="ea-pagination-pages">{mainPages.map((value, index) => <span key={value} className="ea-pagination-page-wrap">{index > 0 && value - (mainPages[index - 1] ?? value) > 1 ? <i className="ea-pagination-ellipsis">…</i> : null}<button className={`ea-page-number${value === page ? ' is-active' : ''}`} type="button" aria-current={value === page ? 'page' : undefined} disabled={state.status === 'loading'} onClick={() => setPage(value)}>{value}</button></span>)}</div><span>{formatCommerceText(messages.page, { page, totalPages })}</span><button className="ea-button" type="button" disabled={page >= totalPages || state.status === 'loading'} onClick={() => setPage((value) => value + 1)}>{messages.next}</button><form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(new FormData(event.currentTarget).get('page')); if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) setPage(target); event.currentTarget.reset(); }}><input name="page" aria-label={messages.jumpToPage} inputMode="numeric" disabled={state.status === 'loading'} /><button className="ea-button" type="submit" disabled={state.status === 'loading'}>{messages.goToPage}</button></form></div></div>
       </section>
@@ -327,15 +327,15 @@ function formatMoney(amount: string | undefined, currency: string | undefined, l
 }
 
 function OrderTable({ rows, messages, locale, onSelect }: { readonly rows: readonly OrderSummary[]; readonly messages: Messages; readonly locale: ConsoleLocale; readonly onSelect: (row: OrderSummary) => void }) {
-  return <table className="ea-table" aria-label={messages.orders}><thead><tr>{[messages.orderNo, messages.subject, messages.scene, messages.amount, messages.paid, messages.status, messages.createdAt, messages.detail].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.orderId}><td>{row.orderSn}</td><td>{row.subject}</td><td>{row.scene}</td><td>{formatMoney(row.totalAmount, row.currencyCode, locale, messages.minorUnits)}</td><td>{formatMoney(row.paidAmount, row.currencyCode, locale, messages.minorUnits)}</td><td>{row.statusName}</td><td>{row.createdAt}</td><td><button type="button" className="ea-text-button" onClick={() => onSelect(row)}>{messages.detail}</button></td></tr>)}</tbody></table>;
+  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-orders-table" aria-label={messages.orders}><thead><tr>{[messages.orderNo, messages.subject, messages.scene, messages.amount, messages.paid, messages.status, messages.createdAt, messages.detail].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.orderId}><td>{row.orderSn}</td><td>{row.subject}</td><td>{row.scene}</td><td>{formatMoney(row.totalAmount, row.currencyCode, locale, messages.minorUnits)}</td><td>{formatMoney(row.paidAmount, row.currencyCode, locale, messages.minorUnits)}</td><td>{row.statusName}</td><td>{row.createdAt}</td><td><button type="button" className="ea-text-button" onClick={() => onSelect(row)}>{messages.detail}</button></td></tr>)}</tbody></table></div>;
 }
 
 function AttemptTable({ rows, messages, locale }: { readonly rows: readonly PaymentAttempt[]; readonly messages: Messages; readonly locale: ConsoleLocale }) {
-  return <table className="ea-table" aria-label={messages.attempts}><thead><tr>{[messages.attemptNo, messages.paymentIntent, messages.provider, messages.providerAccount, messages.amount, messages.currency, messages.status, messages.transactionId, messages.paidAt].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.id ?? row.paymentIntentId ?? index}><td>{row.attemptNo ?? '—'}</td><td>{row.paymentIntentId ?? messages.unavailableId}</td><td>{row.providerCode ?? '—'}</td><td>{row.channelId ?? '—'}</td><td>{formatMoney(row.amount, row.currencyCode, locale, messages.minorUnits)}</td><td>{row.currencyCode ?? '—'}</td><td>{row.status ?? '—'}</td><td>{row.providerTransactionId ?? '—'}</td><td>{row.paidAt ?? '—'}</td></tr>)}</tbody></table>;
+  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-attempts-table" aria-label={messages.attempts}><thead><tr>{[messages.attemptNo, messages.paymentIntent, messages.provider, messages.providerAccount, messages.amount, messages.currency, messages.status, messages.transactionId, messages.paidAt].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.id ?? row.paymentIntentId ?? index}><td>{row.attemptNo ?? '—'}</td><td className="ea-cell-wrap">{row.paymentIntentId ?? messages.unavailableId}</td><td>{row.providerCode ?? '—'}</td><td>{row.channelId ?? '—'}</td><td>{formatMoney(row.amount, row.currencyCode, locale, messages.minorUnits)}</td><td>{row.currencyCode ?? '—'}</td><td>{row.status ?? '—'}</td><td className="ea-cell-wrap">{row.providerTransactionId ?? '—'}</td><td>{row.paidAt ?? '—'}</td></tr>)}</tbody></table></div>;
 }
 
 function RefundTable({ rows, messages, locale }: { readonly rows: readonly Refund[]; readonly messages: Messages; readonly locale: ConsoleLocale }) {
-  return <table className="ea-table" aria-label={messages.refunds}><thead><tr>{[messages.refundNo, messages.orderNo, messages.refundAmount, messages.currency, messages.status, messages.provider, messages.reason, messages.requestedBy, messages.createdAt].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.refundNo}</td><td>{row.orderId}</td><td>{formatMoney(row.amount, row.currencyCode, locale, messages.minorUnits)}</td><td>{row.currencyCode}</td><td>{row.status}</td><td>{row.providerCode}</td><td>{row.reasonCode ?? '—'}</td><td>{row.requestedByType}{row.requestedBy ? ` (${row.requestedBy})` : ''}</td><td>{row.createdAt}</td></tr>)}</tbody></table>;
+  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-refunds-table" aria-label={messages.refunds}><thead><tr>{[messages.refundNo, messages.orderNo, messages.refundAmount, messages.currency, messages.status, messages.provider, messages.reason, messages.requestedBy, messages.createdAt].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td className="ea-cell-wrap">{row.refundNo}</td><td className="ea-cell-wrap">{row.orderId}</td><td>{formatMoney(row.amount, row.currencyCode, locale, messages.minorUnits)}</td><td>{row.currencyCode}</td><td>{row.status}</td><td>{row.providerCode}</td><td>{row.reasonCode ?? '—'}</td><td>{row.requestedByType}{row.requestedBy ? ` (${row.requestedBy})` : ''}</td><td>{row.createdAt}</td></tr>)}</tbody></table></div>;
 }
 
 function formatOrderRefundStatus(status: string, messages: Messages): string {
@@ -349,7 +349,7 @@ function OrderRefundRequestTable({ rows, messages, onReview }: {
   readonly onReview: (request: OrderRefundRequest, action: OrderRefundReviewAction) => void;
 }) {
   const headers = [messages.requestNo, messages.originalOrderId, messages.ownerUserId, messages.targetAsset, messages.assetQuantity, messages.status, messages.providerReference, messages.createdAt, messages.actions];
-  return <table className="ea-table" aria-label={messages.refundRequests}>
+  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-refund-requests-table" aria-label={messages.refundRequests}>
     <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
     <tbody>{rows.map((row) => {
       const actions = REVIEWABLE_REQUEST_STATUSES[row.status] ?? [];
@@ -367,7 +367,7 @@ function OrderRefundRequestTable({ rows, messages, onReview }: {
         </div></td>
       </tr>;
     })}</tbody>
-  </table>;
+  </table></div>;
 }
 
 function RefundReviewDialog({ request, action, messages, service, onClose, onSuccess }: {
@@ -444,7 +444,7 @@ function RefundReviewDialog({ request, action, messages, service, onClose, onSuc
 
 function TeamSubscriptionTable({ rows, messages }: { readonly rows: readonly AdminTeamSubscriptionItem[]; readonly messages: Messages }) {
   const headers = [messages.organizationId, messages.plan, messages.status, messages.seatsPurchased, messages.seatsUsed, messages.seatsAvailable, messages.seatPolicy, messages.expiresAt];
-  return <table className="ea-table" aria-label={messages.teamSubscriptions}>
+  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-subscriptions-table" aria-label={messages.teamSubscriptions}>
     <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.subscriptionId}>
       <td>{row.organizationId}</td>
@@ -454,12 +454,12 @@ function TeamSubscriptionTable({ rows, messages }: { readonly rows: readonly Adm
       <td>{row.seatPolicy === 'strict' ? messages.strict : messages.flexOverflow}</td>
       <td>{row.expiresAt}</td>
     </tr>)}</tbody>
-  </table>;
+  </table></div>;
 }
 
 function MembershipPlanTable({ rows, messages }: { readonly rows: readonly AdminMembershipPlanItem[]; readonly messages: Messages }) {
   const headers = [messages.displayName, messages.plan, messages.status, messages.packagesCount, messages.updatedAt];
-  return <table className="ea-table" aria-label={messages.membershipPlans}>
+  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-plans-table" aria-label={messages.membershipPlans}>
     <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id}>
       <td>{row.name}<small>{row.code}</small></td>
@@ -468,7 +468,7 @@ function MembershipPlanTable({ rows, messages }: { readonly rows: readonly Admin
       <td>{row.packageCount}</td>
       <td>{row.updatedAt ?? '—'}</td>
     </tr>)}</tbody>
-  </table>;
+  </table></div>;
 }
 
 function CampaignTable({ rows, messages, onEdit, onDelete }: {
@@ -478,7 +478,7 @@ function CampaignTable({ rows, messages, onEdit, onDelete }: {
   readonly onDelete: (campaign: PromotionCampaign) => void;
 }) {
   const headers = [messages.campaignNo, messages.displayName, messages.channelScope, messages.audienceScope, messages.status, messages.startsAt, messages.updatedAt, messages.actions];
-  return <table className="ea-table" aria-label={messages.campaigns}>
+  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-campaigns-table" aria-label={messages.campaigns}>
     <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id}>
       <td>{row.campaignNo}</td><td>{row.displayName}</td><td>{row.channelScope}</td><td>{row.audienceScope}</td>
@@ -488,19 +488,19 @@ function CampaignTable({ rows, messages, onEdit, onDelete }: {
         <button className="ea-text-button" type="button" onClick={() => onDelete(row)}>{messages.deleteCampaign}</button>
       </div></td>
     </tr>)}</tbody>
-  </table>;
+  </table></div>;
 }
 
 function OfferTable({ rows, messages }: { readonly rows: readonly PromotionOffer[]; readonly messages: Messages }) {
   const headers = [messages.offerNo, messages.displayName, messages.discount, messages.status, messages.priority, messages.startsAt, messages.updatedAt];
-  return <table className="ea-table" aria-label={messages.offers}>
+  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-offers-table" aria-label={messages.offers}>
     <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id}>
       <td>{row.offerNo}</td><td>{row.displayName}</td>
       <td>{row.discountType && row.discountValue ? `${row.discountType} ${row.discountValue}${row.currencyCode ? ` ${row.currencyCode}` : ''}` : '—'}</td>
       <td>{row.status}</td><td>{row.priority}</td><td>{row.startsAt}</td><td>{row.updatedAt}</td>
     </tr>)}</tbody>
-  </table>;
+  </table></div>;
 }
 
 function CampaignDialog({ campaign, messages, service, onClose, onSuccess }: {

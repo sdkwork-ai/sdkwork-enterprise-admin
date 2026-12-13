@@ -65,7 +65,7 @@ export function FeaturedShelvesDialog({ service, messages, busy, onClose, onCrea
           <p className="ea-connectors-muted">{messages.emptyShelves}</p>
         ) : (
           <div className="ea-table-scroll">
-            <table className="ea-table" aria-label={messages.manageFeaturedShelves}>
+            <table className="ea-table ea-connectors-featured-shelves-table" aria-label={messages.manageFeaturedShelves}>
               <thead>
                 <tr>
                   <th scope="col">{messages.shelfTitle}</th>

@@ -107,7 +107,7 @@ export function CategoriesPanel({
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>
       </div>
       <div className="ea-table-scroll">
-        <table className="ea-table" aria-label={messages.categoriesTab}>
+        <table className="ea-table ea-connectors-categories-table" aria-label={messages.categoriesTab}>
           <thead>
             <tr>
               <th>{messages.category}</th>

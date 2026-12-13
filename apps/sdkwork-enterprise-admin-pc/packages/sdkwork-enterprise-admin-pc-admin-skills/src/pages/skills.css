@@ -195,6 +195,16 @@
    (mirrors the plugins categories table width). */
 .ea-skills-categories-table .ea-action-cell { width: 304px; }
 
+/* Table widths. Each table declares the width below which its columns stop
+   being readable; .ea-table-scroll then scrolls instead of squashing them.
+   Values follow the shared console density scale (4 columns 620px, 6 columns
+   780px, 7 columns 860px, 9+ columns 1040px). */
+.ea-skills-table { min-width: 780px; }
+.ea-skills-featured-table { min-width: 860px; }
+.ea-skills-categories-table { min-width: 1040px; }
+.ea-skills-capabilities-table { min-width: 620px; }
+.ea-skills-shelves-table { min-width: 620px; }
+
 /* Long drawers (shelf forms / featured picker) get more room than the 480px detail drawer. */
 .ea-skills-drawer-wide { width: min(640px, 100%); }
 

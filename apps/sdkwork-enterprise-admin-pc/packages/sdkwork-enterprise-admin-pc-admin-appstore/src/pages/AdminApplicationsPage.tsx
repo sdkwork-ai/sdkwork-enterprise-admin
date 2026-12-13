@@ -537,7 +537,7 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
             <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.refresh}</button>
           </div>
           <div className="ea-table-scroll">
-            <table className="ea-table">
+            <table className="ea-table ea-applications-table">
               <caption className="ea-sr-only">{messages.title}</caption>
               <thead>
                 <tr>
@@ -1082,7 +1082,7 @@ function FeaturedPanel({ messages, locale, slots, collections, loading, error, l
             <TableState title={messages.featuredEmpty} />
           ) : (
             <div className="ea-table-scroll">
-              <table className="ea-table">
+              <table className="ea-table ea-applications-featured-table">
                 <thead>
                   <tr>
                     <th>{messages.featuredSlotTitle}</th>
@@ -1117,7 +1117,7 @@ function FeaturedPanel({ messages, locale, slots, collections, loading, error, l
             <TableState title={messages.collectionEmpty} />
           ) : (
             <div className="ea-table-scroll">
-              <table className="ea-table">
+              <table className="ea-table ea-applications-collections-table">
                 <thead>
                   <tr>
                     <th>{messages.collectionsTitle}</th>
@@ -1245,7 +1245,7 @@ function CategoriesPanel({ service, messages, locale, revision, busy, onAdd, onE
         </label>
       </div>
       <div className="ea-table-scroll">
-        <table className="ea-table">
+        <table className="ea-table ea-applications-categories-table">
           <thead>
             <tr>
               <th>{messages.category}</th>
@@ -1443,7 +1443,7 @@ function StatsPanel({ service, messages, locale, listingOptions, listingOptionsE
           <TableState title={messages.metricsEmpty} />
         ) : (
           <div className="ea-table-scroll">
-            <table className="ea-table">
+            <table className="ea-table ea-applications-metrics-table">
               <thead>
                 <tr>
                   <th>{messages.snapshotDate}</th>
@@ -1696,11 +1696,11 @@ function ApplicationDetailDialog({ service, messages, locale, application, revis
           ) : artifacts === null || artifacts.items.length === 0 ? (
             <p>{messages.artifactsEmpty}</p>
           ) : (
-            <div className="ea-table-scroll">
-              <table className="ea-table">
-                <thead>
-                  <tr>
-                    <th>{messages.artifactPlatform}</th>
+          <div className="ea-table-scroll">
+            <table className="ea-table ea-applications-artifacts-table">
+              <thead>
+                <tr>
+                  <th>{messages.artifactPlatform}</th>
                     <th>{messages.artifactFormat}</th>
                     <th>{messages.artifactSize}</th>
                     <th>{messages.artifactChecksum}</th>

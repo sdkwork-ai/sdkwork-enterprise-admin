@@ -706,7 +706,7 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
               <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.refresh}</button>
             </div>
             <div className="ea-table-scroll">
-              <table className="ea-table">
+              <table className="ea-table ea-plugins-table">
                 <caption className="ea-sr-only">{messages.title}</caption>
                 <thead>
                   <tr>
@@ -1203,7 +1203,7 @@ function FeaturedPluginsPanel({ shelves, loading, error, messages, onRetry, onCr
             ))}
           </div>
           <div className="ea-table-scroll">
-            <table className="ea-table">
+            <table className="ea-table ea-plugins-shelves-table">
               <thead>
                 <tr>
                   <th>{messages.shelfTitle}</th>
@@ -1600,7 +1600,7 @@ function UsageStatsPanel({ service, categories, messages, locale, onOpenPlugin }
         <div className="ea-plugins-state"><p>{messages.statsEmpty}</p></div>
       ) : (
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-plugins-usage-table">
             <thead>
               <tr>
                 <th>{messages.name}</th>

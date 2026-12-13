@@ -52,7 +52,7 @@ export function ConnectorTable({
       ) : null}
       {errorText.length === 0 && rows.length > 0 ? (
         <div className="ea-table-scroll">
-          <table className="ea-table" aria-label={messages.connectorsPanelTitle}>
+          <table className="ea-table ea-connectors-catalog-table" aria-label={messages.connectorsPanelTitle}>
             <thead>
               <tr>
                 <th scope="col">{messages.connectorKey}</th>

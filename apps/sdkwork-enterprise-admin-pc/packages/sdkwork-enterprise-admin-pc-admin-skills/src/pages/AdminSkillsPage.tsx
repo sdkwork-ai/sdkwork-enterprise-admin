@@ -944,7 +944,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
           <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.refresh}</button>
         </div>
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-skills-table">
             <caption className="ea-sr-only">{messages.title}</caption>
             <thead>
               <tr>
@@ -1650,7 +1650,7 @@ function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, loading, 
             <div className="ea-skills-state"><p>{messages.noResults}</p></div>
           ) : (
             <div className="ea-table-scroll">
-              <table className="ea-table">
+              <table className="ea-table ea-skills-featured-table">
                 <thead>
                   <tr>
                     <th>{messages.featuredIndex}</th>
@@ -3060,7 +3060,7 @@ function SkillCapabilitiesDialog({ service, messages, busy, onClose, onCreate, o
             <p className="ea-panel-muted">{messages.capabilitiesEmpty}</p>
           ) : (
             <div className="ea-table-scroll">
-              <table className="ea-table">
+              <table className="ea-table ea-skills-capabilities-table">
                 <thead>
                   <tr>
                     <th>{messages.displayNameField}</th>
@@ -3260,7 +3260,7 @@ function SkillFeaturedShelvesDialog({ service, messages, busy, onClose, onCreate
             <p className="ea-panel-muted">{messages.emptyShelves}</p>
           ) : (
             <div className="ea-table-scroll">
-              <table className="ea-table">
+              <table className="ea-table ea-skills-shelves-table">
                 <thead>
                   <tr>
                     <th>{messages.shelfTitle}</th>

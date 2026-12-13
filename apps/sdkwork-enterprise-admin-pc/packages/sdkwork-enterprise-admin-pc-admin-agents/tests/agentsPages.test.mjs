@@ -345,6 +345,7 @@ test('package styles stay scoped, theme-aware, dense, and responsive', () => {
     'var(--ea-surface)', 'var(--ea-line)', 'var(--ea-accent)', 'var(--ea-text)',
     '.ea-agents-editor-grid', 'grid-template-columns: minmax(240px, 0.85fr) minmax(390px, 1.5fr) minmax(300px, 1fr)',
     '@media (max-width: 900px)', '.ea-agents-table { min-width: 940px; }',
+    '.ea-agents-media-tools-table { min-width: 860px; }',
   ]);
   excludesAll(styles, [':root', '.ea-app {', '.ea-sidebar {']);
   assert.doesNotMatch(styles, /(?:^|\n)\s*body\s*\{/u);

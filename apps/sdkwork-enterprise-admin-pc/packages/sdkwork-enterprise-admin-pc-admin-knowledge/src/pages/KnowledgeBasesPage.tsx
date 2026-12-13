@@ -164,7 +164,7 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
         {spacesState.status === 'ready' && (spaces?.length ?? 0) === 0 ? <TableState title={messages.empty} /> : null}
         {spacesState.status === 'ready' && spaces !== null && spaces.length > 0 ? (
           <div className="ea-table-scroll">
-            <table className="ea-table" aria-label={scopeLabel(scope, messages)}>
+            <table className="ea-table ea-knowledge-bases-table" aria-label={scopeLabel(scope, messages)}>
               <thead><tr>
                 <th scope="col">{messages.spaceId}</th>
                 <th scope="col">{messages.spaceName}</th>

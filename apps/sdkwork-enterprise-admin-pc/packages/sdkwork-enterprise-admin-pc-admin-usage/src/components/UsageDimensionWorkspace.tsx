@@ -126,7 +126,7 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
           <p className="ea-message" role="status">{messages.departmentDirectoryUnavailable}</p>
         ) : null}
         <div className="ea-table-scroll">
-          <table className="ea-table" aria-label={title}>
+          <table className="ea-table ea-usage-dimension-table" aria-label={title}>
             <thead>
               <tr>
                 <th scope="col">{columnLabel}</th>

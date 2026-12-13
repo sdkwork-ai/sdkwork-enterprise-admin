@@ -253,7 +253,7 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
         {notice ? <div className="ea-message is-success" role="status"><strong>{messages.operationSuccess}</strong><p>{noticeText}</p><button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.dismiss}</button></div> : null}
 
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-collection-table">
             <thead><tr>{capabilities.canRemove ? <th className="ea-check-cell"><input type="checkbox" aria-label={messages.selectAll} checked={allSelected} onChange={toggleAll} /></th> : null}{definition.columns.map((column) => <th key={column.id} style={{ width: column.width }}>{column.label}</th>)}<th className="ea-action-cell">{messages.actions}</th></tr></thead>
             <tbody>
               {loading ? <tr><td colSpan={tableColumnCount}><TableLoading /></td></tr> : loadFailed ? <tr><td colSpan={tableColumnCount}><TableUnavailable onRetry={() => void load()} /></td></tr> : result !== null && result.items.length > 0 ? result.items.map((entry) => (

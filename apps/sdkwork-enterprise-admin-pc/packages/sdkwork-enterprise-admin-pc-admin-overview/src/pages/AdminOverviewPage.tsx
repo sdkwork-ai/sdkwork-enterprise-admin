@@ -650,52 +650,54 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                 </div>
               </div>
               {usage !== null ? (
-                <table className="ea-table">
-                  <tbody>
-                    <tr>
-                      <td>{messages.usageTotalTokens}</td>
-                      <td><strong>{formatNumber(usage.totalTokens)}</strong></td>
-                    </tr>
-                    <tr>
-                      <td>{messages.usageInputTokens}</td>
-                      <td><strong>{formatNumber(usage.inputTokens)}</strong></td>
-                    </tr>
-                    <tr>
-                      <td>{messages.usageOutputTokens}</td>
-                      <td><strong>{formatNumber(usage.outputTokens)}</strong></td>
-                    </tr>
-                    <tr>
-                      <td>{messages.usageCachedTokens}</td>
-                      <td><strong>{usage.cachedTokens === null ? messages.notReported : formatNumber(usage.cachedTokens)}</strong></td>
-                    </tr>
-                    <tr>
-                      <td>{messages.turnsMetric}</td>
-                      <td><strong>{formatNumber(usage.turns)}</strong></td>
-                    </tr>
-                    <tr>
-                      <td>{messages.usageSessions}</td>
-                      <td><strong>{usage.sessionCount === null ? messages.notReported : formatNumber(usage.sessionCount)}</strong></td>
-                    </tr>
-                    <tr>
-                      <td>{messages.usageAvgTokensPerTurn}</td>
-                      <td>
-                        <strong>
-                          {usage.turns > 0 ? formatNumber(Math.round(usage.totalTokens / usage.turns)) : messages.notReported}
-                        </strong>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>{messages.usageCost}</td>
-                      <td>
-                        <strong>
-                          {usage.cost === null
-                            ? messages.notReported
-                            : new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usage.cost)}
-                        </strong>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div className="ea-table-scroll">
+                  <table className="ea-table">
+                    <tbody>
+                      <tr>
+                        <td>{messages.usageTotalTokens}</td>
+                        <td><strong>{formatNumber(usage.totalTokens)}</strong></td>
+                      </tr>
+                      <tr>
+                        <td>{messages.usageInputTokens}</td>
+                        <td><strong>{formatNumber(usage.inputTokens)}</strong></td>
+                      </tr>
+                      <tr>
+                        <td>{messages.usageOutputTokens}</td>
+                        <td><strong>{formatNumber(usage.outputTokens)}</strong></td>
+                      </tr>
+                      <tr>
+                        <td>{messages.usageCachedTokens}</td>
+                        <td><strong>{usage.cachedTokens === null ? messages.notReported : formatNumber(usage.cachedTokens)}</strong></td>
+                      </tr>
+                      <tr>
+                        <td>{messages.turnsMetric}</td>
+                        <td><strong>{formatNumber(usage.turns)}</strong></td>
+                      </tr>
+                      <tr>
+                        <td>{messages.usageSessions}</td>
+                        <td><strong>{usage.sessionCount === null ? messages.notReported : formatNumber(usage.sessionCount)}</strong></td>
+                      </tr>
+                      <tr>
+                        <td>{messages.usageAvgTokensPerTurn}</td>
+                        <td>
+                          <strong>
+                            {usage.turns > 0 ? formatNumber(Math.round(usage.totalTokens / usage.turns)) : messages.notReported}
+                          </strong>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>{messages.usageCost}</td>
+                        <td>
+                          <strong>
+                            {usage.cost === null
+                              ? messages.notReported
+                              : new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usage.cost)}
+                          </strong>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               ) : <p className="ea-muted">{messages.metricUnavailable}</p>}
             </section>
 
@@ -708,45 +710,47 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
               </div>
               {requests !== null ? (
                 <>
-                  <table className="ea-table">
-                    <tbody>
-                      <tr>
-                        <td>{messages.requestsTotal}</td>
-                        <td><strong>{formatNumber(requests.total)}</strong></td>
-                      </tr>
-                      <tr>
-                        <td>{messages.requestsErrorRate}</td>
-                        <td><strong>{errorRate === null ? messages.notReported : formatPercent(errorRate, locale)}</strong></td>
-                      </tr>
-                      {ENTERPRISE_ADMIN_OVERVIEW_REQUEST_STATUS_CLASSES.map((statusClass) => (
-                        <tr key={statusClass}>
-                          <td>{statusClassLabel(statusClass, messages)}</td>
-                          <td>
-                            <strong>{formatNumber(requests.counts[statusClass])}</strong>
-                            {requests.total > 0 ? (
-                              <span className="ea-muted">{` · ${formatPercent(requests.counts[statusClass] / requests.total, locale)}`}</span>
-                            ) : null}
-                          </td>
+                  <div className="ea-table-scroll">
+                    <table className="ea-table">
+                      <tbody>
+                        <tr>
+                          <td>{messages.requestsTotal}</td>
+                          <td><strong>{formatNumber(requests.total)}</strong></td>
                         </tr>
-                      ))}
-                      <tr>
-                        <td>{messages.requestsUnclassified}</td>
-                        <td><strong>{formatNumber(requests.unclassified)}</strong></td>
-                      </tr>
-                      <tr>
-                        <td>{messages.requestsAvgDuration}</td>
-                        <td><strong>{formatDuration(requests.duration?.avgDurationMs ?? null, formatNumber, messages)}</strong></td>
-                      </tr>
-                      <tr>
-                        <td>{messages.requestsP95Duration}</td>
-                        <td><strong>{formatDuration(requests.duration?.p95DurationMs ?? null, formatNumber, messages)}</strong></td>
-                      </tr>
-                      <tr>
-                        <td>{messages.requestsMaxDuration}</td>
-                        <td><strong>{formatDuration(requests.duration?.maxDurationMs ?? null, formatNumber, messages)}</strong></td>
-                      </tr>
-                    </tbody>
-                  </table>
+                        <tr>
+                          <td>{messages.requestsErrorRate}</td>
+                          <td><strong>{errorRate === null ? messages.notReported : formatPercent(errorRate, locale)}</strong></td>
+                        </tr>
+                        {ENTERPRISE_ADMIN_OVERVIEW_REQUEST_STATUS_CLASSES.map((statusClass) => (
+                          <tr key={statusClass}>
+                            <td>{statusClassLabel(statusClass, messages)}</td>
+                            <td>
+                              <strong>{formatNumber(requests.counts[statusClass])}</strong>
+                              {requests.total > 0 ? (
+                                <span className="ea-muted">{` · ${formatPercent(requests.counts[statusClass] / requests.total, locale)}`}</span>
+                              ) : null}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr>
+                          <td>{messages.requestsUnclassified}</td>
+                          <td><strong>{formatNumber(requests.unclassified)}</strong></td>
+                        </tr>
+                        <tr>
+                          <td>{messages.requestsAvgDuration}</td>
+                          <td><strong>{formatDuration(requests.duration?.avgDurationMs ?? null, formatNumber, messages)}</strong></td>
+                        </tr>
+                        <tr>
+                          <td>{messages.requestsP95Duration}</td>
+                          <td><strong>{formatDuration(requests.duration?.p95DurationMs ?? null, formatNumber, messages)}</strong></td>
+                        </tr>
+                        <tr>
+                          <td>{messages.requestsMaxDuration}</td>
+                          <td><strong>{formatDuration(requests.duration?.maxDurationMs ?? null, formatNumber, messages)}</strong></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </>
               ) : <p className="ea-muted">{messages.metricUnavailable}</p>}
             </section>
@@ -764,25 +768,27 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                   <p className="ea-muted">
                     {messages.financeRevenueNote}
                   </p>
-                  <table className="ea-table">
-                    <tbody>
-                      <tr>
-                        <td>{messages.financeOrdersTotal}</td>
-                        <td>
-                          <strong>{`${formatNumber(overview.finance.loadedOrders)} / ${formatNumber(overview.finance.ordersTotal)}`}</strong>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td>{messages.financeRefundsTotal}</td>
-                        <td>
-                          <strong>{`${formatNumber(overview.finance.loadedRefunds)} / ${formatNumber(overview.finance.refundsTotal)}`}</strong>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <div className="ea-table-scroll">
+                    <table className="ea-table">
+                      <tbody>
+                        <tr>
+                          <td>{messages.financeOrdersTotal}</td>
+                          <td>
+                            <strong>{`${formatNumber(overview.finance.loadedOrders)} / ${formatNumber(overview.finance.ordersTotal)}`}</strong>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td>{messages.financeRefundsTotal}</td>
+                          <td>
+                            <strong>{`${formatNumber(overview.finance.loadedRefunds)} / ${formatNumber(overview.finance.refundsTotal)}`}</strong>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                   {overview.finance.currencies.length > 0 ? (
                     <div className="ea-table-scroll">
-                      <table className="ea-table">
+                      <table className="ea-table ea-overview-finance-table">
                         <thead>
                           <tr>
                             <th scope="col">{messages.financeCurrency}</th>
@@ -830,47 +836,51 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                   <p>{messages.assetsPanelHint}</p>
                 </div>
               </div>
-              <table className="ea-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{messages.assetName}</th>
-                    <th scope="col">{messages.assetTotal}</th>
-                    <th scope="col">{messages.assetActive}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>{messages.agentsMetric}</td>
-                    <td><strong>{formatNumber(overview.agents.total)}</strong></td>
-                    <td><strong>{formatNumber(overview.agents.countsByStatus.active)}</strong></td>
-                  </tr>
-                  <AssetRow label={messages.skillsMetric} asset={overview.skills} formatNumber={formatNumber} messages={messages} />
-                  <AssetRow label={messages.pluginsMetric} asset={overview.plugins} formatNumber={formatNumber} messages={messages} />
-                  <AssetRow label={messages.connectorsMetric} asset={overview.connectors} formatNumber={formatNumber} messages={messages} />
-                  <AssetRow label={messages.modelsMetric} asset={overview.models} formatNumber={formatNumber} messages={messages} />
-                </tbody>
-              </table>
+              <div className="ea-table-scroll">
+                <table className="ea-table ea-overview-assets-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{messages.assetName}</th>
+                      <th scope="col">{messages.assetTotal}</th>
+                      <th scope="col">{messages.assetActive}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>{messages.agentsMetric}</td>
+                      <td><strong>{formatNumber(overview.agents.total)}</strong></td>
+                      <td><strong>{formatNumber(overview.agents.countsByStatus.active)}</strong></td>
+                    </tr>
+                    <AssetRow label={messages.skillsMetric} asset={overview.skills} formatNumber={formatNumber} messages={messages} />
+                    <AssetRow label={messages.pluginsMetric} asset={overview.plugins} formatNumber={formatNumber} messages={messages} />
+                    <AssetRow label={messages.connectorsMetric} asset={overview.connectors} formatNumber={formatNumber} messages={messages} />
+                    <AssetRow label={messages.modelsMetric} asset={overview.models} formatNumber={formatNumber} messages={messages} />
+                  </tbody>
+                </table>
+              </div>
               <div className="ea-panel-heading">
                 <div>
                   <h3>{messages.agentStatusTitle}</h3>
                   <p>{messages.agentStatusHint}</p>
                 </div>
               </div>
-              <table className="ea-table">
-                <tbody>
-                  {ENTERPRISE_ADMIN_OVERVIEW_AGENT_STATUSES.map((status) => (
-                    <tr key={status}>
-                      <td>
-                        <span className={`ea-status-badge${status === 'active' ? ' is-active' : ''}`}>
-                          <i />
-                          {agentStatusLabel(status, messages)}
-                        </span>
-                      </td>
-                      <td><strong>{formatNumber(overview.agents.countsByStatus[status])}</strong></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="ea-table-scroll">
+                <table className="ea-table">
+                  <tbody>
+                    {ENTERPRISE_ADMIN_OVERVIEW_AGENT_STATUSES.map((status) => (
+                      <tr key={status}>
+                        <td>
+                          <span className={`ea-status-badge${status === 'active' ? ' is-active' : ''}`}>
+                            <i />
+                            {agentStatusLabel(status, messages)}
+                          </span>
+                        </td>
+                        <td><strong>{formatNumber(overview.agents.countsByStatus[status])}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               {!overview.agents.complete ? <p className="ea-muted">{messages.partialDataHint}</p> : null}
             </section>
 
@@ -883,41 +893,45 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
               </div>
               {overview.entitlements !== null ? (
                 <>
-                  <table className="ea-table">
-                    <tbody>
-                      <tr>
-                        <td>{messages.entitlementsActive}</td>
-                        <td>
-                          <strong>{`${formatNumber(overview.entitlements.active)} / ${formatNumber(overview.entitlements.total)}`}</strong>
-                          <small className="ea-muted">{` ${messages.sourceGrants}`}</small>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td>{messages.seatsPurchased}</td>
-                        <td><strong>{formatNumber(overview.entitlements.seatsPurchased)}</strong></td>
-                      </tr>
-                      <tr>
-                        <td>{messages.seatsInUse}</td>
-                        <td><strong>{formatNumber(overview.entitlements.seatsInUse)}</strong></td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <div className="ea-table-scroll">
+                    <table className="ea-table">
+                      <tbody>
+                        <tr>
+                          <td>{messages.entitlementsActive}</td>
+                          <td>
+                            <strong>{`${formatNumber(overview.entitlements.active)} / ${formatNumber(overview.entitlements.total)}`}</strong>
+                            <small className="ea-muted">{` ${messages.sourceGrants}`}</small>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td>{messages.seatsPurchased}</td>
+                          <td><strong>{formatNumber(overview.entitlements.seatsPurchased)}</strong></td>
+                        </tr>
+                        <tr>
+                          <td>{messages.seatsInUse}</td>
+                          <td><strong>{formatNumber(overview.entitlements.seatsInUse)}</strong></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                   {!overview.entitlements.complete ? <p className="ea-muted">{messages.partialDataHint}</p> : null}
                 </>
               ) : overview.orders !== null ? (
                 <>
-                  <table className="ea-table">
-                    <tbody>
-                      <tr>
-                        <td>{messages.ordersTotal}</td>
-                        <td><strong>{formatNumber(overview.orders.total)}</strong></td>
-                      </tr>
-                      <tr>
-                        <td>{messages.ordersActive}</td>
-                        <td><strong>{formatNumber(overview.orders.active)}</strong></td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <div className="ea-table-scroll">
+                    <table className="ea-table">
+                      <tbody>
+                        <tr>
+                          <td>{messages.ordersTotal}</td>
+                          <td><strong>{formatNumber(overview.orders.total)}</strong></td>
+                        </tr>
+                        <tr>
+                          <td>{messages.ordersActive}</td>
+                          <td><strong>{formatNumber(overview.orders.active)}</strong></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                   {!overview.orders.complete ? <p className="ea-muted">{messages.partialDataHint}</p> : null}
                 </>
               ) : <p className="ea-muted">{messages.metricUnavailable}</p>}
@@ -929,24 +943,26 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
                 </div>
               </div>
               {overview.publisherSales !== null ? (
-                <table className="ea-table">
-                  <tbody>
-                    <tr>
-                      <td>{messages.publisherActive}</td>
-                      <td>
-                        <strong>{`${formatNumber(overview.publisherSales.active)} / ${formatNumber(overview.publisherSales.total)}`}</strong>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>{messages.publisherSeatsSold}</td>
-                      <td><strong>{formatNumber(overview.publisherSales.seatsPurchased)}</strong></td>
-                    </tr>
-                    <tr>
-                      <td>{messages.publisherSeatsInUse}</td>
-                      <td><strong>{formatNumber(overview.publisherSales.seatsInUse)}</strong></td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div className="ea-table-scroll">
+                  <table className="ea-table">
+                    <tbody>
+                      <tr>
+                        <td>{messages.publisherActive}</td>
+                        <td>
+                          <strong>{`${formatNumber(overview.publisherSales.active)} / ${formatNumber(overview.publisherSales.total)}`}</strong>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>{messages.publisherSeatsSold}</td>
+                        <td><strong>{formatNumber(overview.publisherSales.seatsPurchased)}</strong></td>
+                      </tr>
+                      <tr>
+                        <td>{messages.publisherSeatsInUse}</td>
+                        <td><strong>{formatNumber(overview.publisherSales.seatsInUse)}</strong></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               ) : <p className="ea-muted">{messages.metricUnavailable}</p>}
               {overview.publisherSales !== null && !overview.publisherSales.complete ? (
                 <p className="ea-muted">{messages.partialDataHint}</p>
@@ -965,7 +981,7 @@ export function AdminOverviewPage({ service, locale, onNavigate }: AdminOverview
             </div>
           </div>
           <div className="ea-table-scroll">
-            <table className="ea-table">
+            <table className="ea-table ea-overview-audit-table">
               <thead>
                 <tr>
                   <th scope="col">{messages.auditTime}</th>

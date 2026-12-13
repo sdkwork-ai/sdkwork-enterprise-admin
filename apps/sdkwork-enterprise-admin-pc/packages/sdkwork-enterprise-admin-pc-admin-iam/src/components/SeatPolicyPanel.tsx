@@ -43,7 +43,7 @@ export function SeatPolicyPanel(props: SeatPolicyPanelProps) {
         <button className="ea-button" type="button" disabled={!canManage || selectedPolicyIds.size === 0} onClick={props.onBatchDelete}>{messages.batchDeletePolicies}</button>
         <button className="ea-button is-primary" type="button" disabled={!canManage || addDisabled} onClick={props.onAdd}>{messages.addPolicy}</button>
       </div>
-      <div className="ea-table-scroll"><table className="ea-table"><thead><tr>
+      <div className="ea-table-scroll"><table className="ea-table ea-seat-policy-table"><thead><tr>
         {canManage ? <th className="ea-check-cell"><input type="checkbox" aria-label={messages.selectAll} checked={allSelected} disabled={loading || items.length === 0} onChange={(event) => props.onTogglePagePolicies(event.target.checked)} /></th> : null}
         <th>{messages.policyDepartment}</th>
         <th><span className="ea-seat-method-filter"><span>{messages.policyType}</span><select aria-label={messages.policyType} value={typeFilter} onChange={(event) => props.onTypeFilter(event.target.value === 'auto' || event.target.value === 'login' ? event.target.value : 'all')}><option value="all">{messages.policyTypeAll}</option><option value="auto">{messages.policyAuto}</option><option value="login">{messages.policyLogin}</option></select></span></th>

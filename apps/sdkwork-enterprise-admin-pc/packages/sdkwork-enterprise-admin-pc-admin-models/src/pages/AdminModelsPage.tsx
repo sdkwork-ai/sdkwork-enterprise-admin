@@ -553,7 +553,7 @@ function ModelCatalogView({ service, locale }: {
           <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
         </div>
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-models-table">
             <thead>
               <tr>
                 <th>{messages.name}</th>
@@ -1703,7 +1703,7 @@ function SuppliersPanel({
         <button className="ea-button is-primary" type="button" onClick={() => setDialog('create')}>+ {messages.createSupplier}</button>
       </div>
       <div className="ea-table-scroll">
-        <table className="ea-table">
+        <table className="ea-table ea-models-suppliers-table">
           <thead>
             <tr>
               <th>{messages.supplierNameLabel}</th>
@@ -2208,7 +2208,7 @@ function AccountPoolPanel({
         <button className="ea-button is-primary" type="button" disabled={loading} onClick={() => setEditing(true)}>+ {messages.poolAddAccount}</button>
       </div>
       <div className="ea-table-scroll">
-        <table className="ea-table">
+        <table className="ea-table ea-models-pool-table">
           <thead>
             <tr>
               <th>{messages.poolAccountLabel}</th>

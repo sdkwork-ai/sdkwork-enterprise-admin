@@ -40,7 +40,7 @@ export function SeatBlacklistPanel(props: SeatBlacklistPanelProps) {
         <button className="ea-button" type="button" disabled={!canExport || exporting} onClick={props.onExport}>{exporting ? messages.exporting : messages.export}</button>
         <button className="ea-button is-primary" type="button" disabled={!canManage} onClick={props.onAdd}>{messages.addBlacklist}</button>
       </div>
-      <div className="ea-table-scroll"><table className="ea-table"><thead><tr>
+      <div className="ea-table-scroll"><table className="ea-table ea-seat-blacklist-table"><thead><tr>
         {canManage ? <th className="ea-check-cell"><input type="checkbox" aria-label={messages.selectAll} checked={allSelected} disabled={loading || items.length === 0} onChange={(event) => props.onTogglePageEntries(event.target.checked)} /></th> : null}
         <th>{messages.member}</th><th>{messages.oneId}</th><th>{messages.joinedAt}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead><tbody>
         {loading ? <tr><td colSpan={columns}><div className="ea-table-state"><span className="ea-loading-dot" /><strong>{messages.loading}</strong></div></td></tr> : error ? <tr><td colSpan={columns}><div className="ea-table-state" role="alert"><strong>{messages.loadFailed}</strong><button className="ea-button" type="button" onClick={props.onRetry}>{messages.retry}</button></div></td></tr> : items.length ? items.map((entry) => <tr key={entry.id}>

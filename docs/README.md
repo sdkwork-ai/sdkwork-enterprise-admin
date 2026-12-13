@@ -9,6 +9,7 @@ Canon documentation for `sdkwork-enterprise-admin`.
 - [Component integration](components/README.md)
 - [Page → Owning Module → SDK matrix](engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md)
 - [Page-by-page SDK completeness audit](engineering/reviews/REVIEW-20261129-enterprise-admin-sdk-completeness.md)
+- [Table adaptivity review](engineering/reviews/REVIEW-20261213-enterprise-admin-table-adaptive.md)
 - [Application registration and access token review](engineering/reviews/REVIEW-20261129-enterprise-admin-app-registration.md)
 - [Application access token initialization](runbooks/access-token-initialization.md)
 - [Experts backend alignment](runbooks/experts-backend-alignment.md)

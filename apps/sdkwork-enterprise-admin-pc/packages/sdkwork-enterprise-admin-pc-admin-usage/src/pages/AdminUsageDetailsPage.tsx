@@ -157,7 +157,7 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
           )}
         />
         <div className="ea-table-scroll">
-          <table className="ea-table" aria-label={messages.usageDetailsTitle}>
+          <table className="ea-table ea-usage-details-table" aria-label={messages.usageDetailsTitle}>
             <thead>
               <tr>
                 <th scope="col">{messages.occurredAt}</th>

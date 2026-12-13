@@ -185,7 +185,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
           <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.create}</button>
         </div>
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-instructions-table">
             <thead>
               <tr>
                 <th>{messages.name}</th>
@@ -542,7 +542,7 @@ function InstructionDetailDrawer({ definition, service, locale, revision, publis
             <TableState title={messages.versionsEmpty} />
           ) : (
             <div className="ea-table-scroll">
-              <table className="ea-table">
+              <table className="ea-table ea-instruction-versions-table">
                 <thead>
                   <tr>
                     <th>{messages.versionNumber}</th>

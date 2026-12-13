@@ -665,7 +665,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
           </button>
         </div>
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-experts-table">
             <caption className="ea-sr-only">{messages.title}</caption>
             <thead>
               <tr>
@@ -2102,7 +2102,7 @@ function FeaturedExpertsPanel({ shelves, loading, error, messages, onRetry, onAd
             ))}
           </div>
           <div className="ea-table-scroll">
-            <table className="ea-table">
+            <table className="ea-table ea-experts-shelves-table">
               <thead>
                 <tr>
                   <th>{messages.shelfTitle}</th>
@@ -2437,7 +2437,7 @@ function CategoriesPanel({ service, messages, locale, onChanged, onViewExperts }
         <div className="ea-experts-state"><p>{messages.noResults}</p></div>
       ) : (
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-experts-categories-table">
             <thead>
               <tr>
                 <th>{messages.division}</th>
@@ -2761,7 +2761,7 @@ function UsageStatsPanel({ service, divisions, expertOptions, expertOptionsError
         <div className="ea-experts-state"><p>{messages.statsEmpty}</p></div>
       ) : (
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-experts-usage-table">
             <thead>
               <tr>
                 <th>{messages.expert}</th>
@@ -2891,24 +2891,26 @@ function ExpertUsageDetailDrawer({ expert, window, service, messages, locale, on
           ) : rows === null || rows.length === 0 ? (
             <p className="ea-panel-muted">{messages.statsEmpty}</p>
           ) : (
-            <table className="ea-table">
-              <thead>
-                <tr>
-                  <th>{messages.departmentDistribution}</th>
-                  <th>{messages.usageTurns}</th>
-                  <th>{messages.usageSessions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.departmentKey}>
-                    <td>{row.departmentKey === 'unattributed' ? messages.departmentUnattributed : row.departmentKey}</td>
-                    <td>{formatNumber(row.turns)}</td>
-                    <td>{formatNumber(row.sessions)}</td>
+            <div className="ea-table-scroll">
+              <table className="ea-table ea-experts-department-table">
+                <thead>
+                  <tr>
+                    <th>{messages.departmentDistribution}</th>
+                    <th>{messages.usageTurns}</th>
+                    <th>{messages.usageSessions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.departmentKey}>
+                      <td className="ea-cell-wrap">{row.departmentKey === 'unattributed' ? messages.departmentUnattributed : row.departmentKey}</td>
+                      <td>{formatNumber(row.turns)}</td>
+                      <td>{formatNumber(row.sessions)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           {exportError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{exportError}</p></div> : null}
           {truncated ? <div className="ea-message" role="status"><p>{messages.exportTruncated}</p></div> : null}

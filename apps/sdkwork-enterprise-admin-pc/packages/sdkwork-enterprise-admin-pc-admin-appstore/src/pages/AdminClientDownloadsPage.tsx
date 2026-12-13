@@ -396,7 +396,7 @@ function ClientReleasesPanel({ service, locale, messages }: PanelProps) {
 
         {result !== null && items.length > 0 ? (
           <div className="ea-table-scroll">
-            <table className="ea-table" aria-label={messages.clientReleasesTitle}>
+            <table className="ea-table ea-client-downloads-releases-table" aria-label={messages.clientReleasesTitle}>
               <thead>
                 <tr>
                   <th scope="col">{messages.versionName}</th>
@@ -636,7 +636,7 @@ function ReleaseDetailDrawer({
         {artifacts.items.length > 0 ? (
           <>
             <div className="ea-table-scroll">
-              <table className="ea-table" aria-label={messages.artifactsTitle}>
+              <table className="ea-table ea-client-downloads-artifacts-table" aria-label={messages.artifactsTitle}>
                 <thead>
                   <tr>
                     <th scope="col">{messages.artifactName}</th>
@@ -925,7 +925,7 @@ function MarketDistributionPanel({ service, locale, messages }: PanelProps) {
 
         {result !== null && items.length > 0 ? (
           <div className="ea-table-scroll">
-            <table className="ea-table" aria-label={messages.marketDistributionTitle}>
+            <table className="ea-table ea-client-downloads-market-table" aria-label={messages.marketDistributionTitle}>
               <thead>
                 <tr>
                   <th scope="col">{messages.marketReleaseNo}</th>

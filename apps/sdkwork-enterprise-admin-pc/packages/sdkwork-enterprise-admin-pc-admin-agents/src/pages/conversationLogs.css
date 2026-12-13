@@ -4,7 +4,7 @@
 .ea-conversation-logs-agent-field { width: 280px; }
 .ea-conversation-logs-toolbar > .ea-search-field { min-width: min(240px, 100%); }
 .ea-conversation-logs-toolbar .ea-text-button { white-space: nowrap; }
-.ea-conversation-logs-table { min-width: 980px; }
+.ea-conversation-logs-table { min-width: 940px; }
 .ea-conversation-logs-table th { white-space: nowrap; }
 .ea-conversation-logs-table td { vertical-align: middle; }
 .ea-conversation-logs-session { display: flex; min-width: 190px; max-width: 300px; flex-direction: column; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--ea-text); text-align: left; }

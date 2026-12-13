@@ -333,7 +333,7 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
           </button>
         </div>
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-playbooks-tasks-table">
             <thead>
               <tr>
                 <th>{messages.taskTitle}</th>
@@ -407,7 +407,7 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
             <button className="ea-button" type="button" onClick={() => { setRunsTask(null); setRuns(null); }}>{messages.close}</button>
           </div>
           <div className="ea-table-scroll">
-            <table className="ea-table">
+            <table className="ea-table ea-playbooks-runs-table">
               <thead>
                 <tr>
                   <th>{messages.status}</th>

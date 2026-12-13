@@ -4,6 +4,12 @@
 .ea-agents-table { min-width: 940px; }
 .ea-agents-table th { white-space: nowrap; }
 .ea-agents-table td { vertical-align: middle; }
+.ea-agents-categories-table { min-width: 860px; }
+.ea-agents-categories-table td { vertical-align: middle; }
+.ea-playbooks-tasks-table { min-width: 780px; }
+.ea-playbooks-tasks-table td { vertical-align: middle; }
+.ea-playbooks-runs-table { min-width: 700px; }
+.ea-playbooks-runs-table td { vertical-align: middle; }
 .ea-agents-name-button { display: flex; min-width: 180px; flex-direction: column; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--ea-text); text-align: left; }
 .ea-agents-name-button strong { font-size: 12px; font-weight: 650; }
 .ea-agents-name-button small { max-width: 260px; overflow: hidden; color: var(--ea-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
@@ -125,7 +131,7 @@
 .ea-agents-media-tools-heading { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .ea-agents-media-tools-heading strong { font-size: 12px; font-weight: 650; }
 .ea-agents-media-tools-heading p { max-width: 560px; margin: 0; color: var(--ea-muted); font-size: 10px; line-height: 1.55; }
-.ea-agents-media-tools-table { min-width: 900px; }
+.ea-agents-media-tools-table { min-width: 860px; }
 .ea-agents-media-tool-name { font-size: 12px; font-weight: 650; }
 .ea-agents-media-tool-id { display: block; max-width: 240px; overflow: hidden; color: var(--ea-text-secondary); font-family: var(--ea-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .ea-agents-media-tool-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--ea-text-secondary); font-size: 10px; }

@@ -496,26 +496,28 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
           ) : (invocations?.items.length ?? 0) === 0 ? (
             <p className="ea-connectors-muted">{messages.invocationsEmpty}</p>
           ) : (
-            <table className="ea-table ea-connectors-invocation-table" aria-label={messages.invocationsTitle}>
-              <thead>
-                <tr>
-                  <th scope="col">{messages.invocationKind}</th>
-                  <th scope="col">{messages.invocationTarget}</th>
-                  <th scope="col">{messages.invocationStatus}</th>
-                  <th scope="col">{messages.invocationAt}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(invocations?.items ?? []).map((invocation) => (
-                  <tr key={invocation.id}>
-                    <td>{invocation.invocationKind}</td>
-                    <td>{invocation.targetKey}</td>
-                    <td><ServerBadge tone={invocationTone(invocation.status)} label={invocation.status} /></td>
-                    <td>{formatConnectorsDate(invocation.invokedAt, locale)}</td>
+            <div className="ea-table-scroll">
+              <table className="ea-table ea-connectors-invocation-table" aria-label={messages.invocationsTitle}>
+                <thead>
+                  <tr>
+                    <th scope="col">{messages.invocationKind}</th>
+                    <th scope="col">{messages.invocationTarget}</th>
+                    <th scope="col">{messages.invocationStatus}</th>
+                    <th scope="col">{messages.invocationAt}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {(invocations?.items ?? []).map((invocation) => (
+                    <tr key={invocation.id}>
+                      <td>{invocation.invocationKind}</td>
+                      <td className="ea-cell-wrap">{invocation.targetKey}</td>
+                      <td><ServerBadge tone={invocationTone(invocation.status)} label={invocation.status} /></td>
+                      <td>{formatConnectorsDate(invocation.invokedAt, locale)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </div>

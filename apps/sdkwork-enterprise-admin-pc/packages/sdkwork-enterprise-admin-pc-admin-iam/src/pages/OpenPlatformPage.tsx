@@ -273,7 +273,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
           {!clientsLoading && clients !== null && clientItems.length === 0 ? <div className="ea-table-state"><strong>{messages.noClients}</strong><p>{messages.noClientsHint}</p></div> : null}
           {clientItems.length > 0 ? (
             <div className="ea-table-scroll">
-              <table className="ea-table" aria-label={messages.clientsTableLabel}>
+              <table className="ea-table ea-iam-clients-table" aria-label={messages.clientsTableLabel}>
                 <thead>
                   <tr>
                     <th scope="col">{messages.displayName}</th>
@@ -289,9 +289,9 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
                   {clientItems.map((client) => (
                     <tr key={client.id}>
                       <td><strong>{client.displayName}</strong></td>
-                      <td>{client.clientCode}</td>
+                      <td className="ea-cell-wrap">{client.clientCode}</td>
                       <td>{client.providerCode}</td>
-                      <td>{client.providerClientId}</td>
+                      <td className="ea-cell-wrap">{client.providerClientId}</td>
                       <td><span className="ea-status-badge"><i />{client.status}</span></td>
                       <td>{formatCommerceDateTime(client.createdAt, locale)}</td>
                       <td className="ea-action-cell"><button className="ea-text-button" type="button" onClick={() => openDialog({ kind: 'deleteClient', client })}>{messages.deleteClient}</button></td>
@@ -316,7 +316,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
           {!keysLoading && keys !== null && keyItems.length === 0 ? <div className="ea-table-state"><strong>{messages.noKeys}</strong><p>{messages.noKeysHint}</p></div> : null}
           {keyItems.length > 0 ? (
             <div className="ea-table-scroll">
-              <table className="ea-table" aria-label={messages.keysTableLabel}>
+              <table className="ea-table ea-iam-keys-table" aria-label={messages.keysTableLabel}>
                 <thead>
                   <tr>
                     <th scope="col">{messages.keyName}</th>
@@ -358,7 +358,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
           {!installationsLoading && installations !== null && installationItems.length === 0 ? <div className="ea-table-state"><strong>{messages.noInstallations}</strong><p>{messages.noInstallationsHint}</p></div> : null}
           {installationItems.length > 0 ? (
             <div className="ea-table-scroll">
-              <table className="ea-table" aria-label={messages.installationsTableLabel}>
+              <table className="ea-table ea-iam-installations-table" aria-label={messages.installationsTableLabel}>
                 <thead>
                   <tr>
                     <th scope="col">{messages.installationName}</th>
@@ -375,12 +375,12 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
                   {installationItems.map((installation) => (
                     <tr key={installation.id}>
                       <td><strong>{installation.displayName}</strong></td>
-                      <td>{installation.id}</td>
-                      <td>{installation.appId}</td>
+                      <td className="ea-cell-wrap">{installation.id}</td>
+                      <td className="ea-cell-wrap">{installation.appId}</td>
                       <td>{installation.applicationType ?? '—'}</td>
                       <td>{installation.environment.length > 0 ? installation.environment : '—'}</td>
                       <td><span className="ea-status-badge">{installation.status}</span></td>
-                      <td>{installation.primaryDomain ?? '—'}</td>
+                      <td className="ea-cell-wrap">{installation.primaryDomain ?? '—'}</td>
                       <td>{formatCommerceDateTime(installation.updatedAt, locale)}</td>
                     </tr>
                   ))}

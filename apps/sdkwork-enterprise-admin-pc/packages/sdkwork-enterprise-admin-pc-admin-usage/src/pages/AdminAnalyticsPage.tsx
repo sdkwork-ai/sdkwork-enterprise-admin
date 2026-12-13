@@ -105,7 +105,7 @@ export function AdminAnalyticsPage({ service, locale }: AdminAnalyticsPageProps)
           <UsageTableState title={messages.noSeries} />
         ) : (
           <div className="ea-table-scroll">
-            <table className="ea-table" aria-label={messages.dailySeries}>
+            <table className="ea-table ea-usage-series-table" aria-label={messages.dailySeries}>
               <thead>
                 <tr>
                   <th scope="col">{messages.dailyDate}</th>
@@ -170,7 +170,7 @@ function LeaderboardPanel({ title, messages, emptyLabel, entries, locale }: Lead
         <UsageTableState title={emptyLabel} />
       ) : (
         <div className="ea-table-scroll">
-          <table className="ea-table" aria-label={title}>
+          <table className="ea-table ea-usage-series-table" aria-label={title}>
             <thead>
               <tr>
                 <th scope="col">{title}</th>

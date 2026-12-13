@@ -518,7 +518,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
           </button>
         </div>
         <div className="ea-table-scroll">
-          <table className="ea-table">
+          <table className="ea-table ea-observability-requests-table">
             <thead>
               <tr>
                 <th>{messages.columnTime}</th>
@@ -555,7 +555,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
                     <td><time dateTime={row.createdAt}>{formatTimestamp(row.createdAt, locale)}</time></td>
                     <td>{row.method}</td>
                     <td>
-                      <span className="ea-table-title">
+                      <span className="ea-table-title ea-observability-path" title={row.path}>
                         <strong>{row.path}</strong>
                         {row.operationId === null ? null : <small>{row.operationId}</small>}
                       </span>
