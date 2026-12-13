@@ -69,15 +69,41 @@ direct evidence:
 
 Until the gateway is deployed, the served bundles stay the honest
 default-brand build above (provenance `SDKWORK_OEM=sdkwork` in
-`runtime-env.json`). Runtime note: the canonical cloud resolver
-(`@sdkwork/sdk-common` `resolveBaseUrl`, APP_RUNTIME_ENV §4) derives the
-API host from the page host in cloud mode — on `admin/h5.aidaxuesheng.com`
-the auth/appbase runtime calls `https://api.aidaxuesheng.com`
-(derived-from-host; verified against the resolver), while direct SDK
-clients keep the baked default-brand origin until the OEM build lands.
-Deployment-time patching of dist `runtime-env.json` was deliberately
+`runtime-env.json`), and **all** API traffic currently goes to
+`https://api.sdkwork.com`. Verified 2026-12-14 by code trace (an earlier
+note here claimed the auth runtime derives `api.aidaxuesheng.com` from
+the page host — that was wrong for this app's wiring):
+
+1. Build materialization bakes the selected (default `sdkwork`) binding
+   origin into the bundles: the generated `.env` feeds
+   `import.meta.env.VITE_SDKWORK_API_BASE_URL` (Vite `define`), and
+   `readAppRuntimeEnvironment` (PC) / H5 `config.ts` pass that literal
+   verbatim as `baseUrl` to every generated SDK client. The served
+   `runtime-env.json` likewise declares `api.sdkwork.com` everywhere.
+2. The page-host derivation path in `@sdkwork/sdk-common`
+   (`resolveBaseUrl`, APP_RUNTIME_ENV §4) never activates here: the auth
+   runtime's shared resolver requires the `SDKWORK_API_BASE_URL`
+   runtime-env key, but this app never populates the
+   `SDKWORK_RUNTIME_ENV` bridge (no browser-runtime-env Vite plugin and
+   no `runtime-env.json` fetch in PC/H5 `vite.config.ts`/`src`), and the
+   dynamic runtime-env lookup cannot see Vite `define`s in the browser.
+   It therefore returns `undefined` and every client falls back to the
+   baked `api.sdkwork.com`.
+3. Nginx is not the cause: this vhost serves static bundles only and
+   never rewrites API origins; the browser calls the baked host
+   cross-origin exactly as built.
+
+So the API origin can only change through the build input — i.e. the
+OEM promotion above (`--oem aidaxuesheng` after registration), which
+rewrites every `*ApiBaseUrl` key and every Vite define to the binding
+origin and re-mints the credential-entry bootstrap under the
+aidaxuesheng anchors. Deployment-time patching of dist was deliberately
 **not** used: it would fake OEM provenance (PC `AGENTS.md`: do not
-hand-edit build output; OEM_DEPLOYMENT_SPEC §5/§8).
+hand-edit build output; OEM_DEPLOYMENT_SPEC §5/§8) and would still carry
+sdkwork anchors that the aidaxuesheng gateway must reject. Note the
+ordering constraint: rebuilding onto `api.aidaxuesheng.com` before the
+gateway listens on 3913 would make the console's API calls `502` — the
+promotion must land together with (or after) the gateway deployment.
 
 Unblock sequence (manual, in order):
 
