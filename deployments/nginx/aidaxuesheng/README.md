@@ -47,6 +47,60 @@ listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
   (`api[-dev|-test|-staging|-demo].aidaxuesheng.com`), matching the
   `sdkwork` binding pattern.
 
+### Strict-OEM promotion status (2026-12-14 recheck)
+
+A compliant `--oem aidaxuesheng` build (API origin
+`https://api.aidaxuesheng.com` from the binding, aidaxuesheng anchors in
+the credential-entry bootstrap) is currently **blocked upstream**, with
+direct evidence:
+
+- Build refusal: `build-browser-client.mjs --oem aidaxuesheng` →
+  `OEM binding aidaxuesheng is staged (release.enabled=false) and cannot
+  build; complete registration and set release.enabled=true`.
+- Registration prerequisite missing: the binding's Deploy/IAM origin
+  `https://api.aidaxuesheng.com` answers `502` — nginx has the `api.*`
+  vhost + LE certificate, but no gateway listens on `127.0.0.1:3913`
+  yet (no containers running). Anchors can only be minted by that
+  gateway, so registration (`register-module.mjs --oem aidaxuesheng
+  --auth operator ...`) cannot succeed until it is deployed.
+- No operator credential for this brand is available to the build host
+  (no `~/.sdkwork/iam-bootstrap/` profile, no bootstrap env), and
+  credentials/anchors must never be borrowed from another OEM.
+
+Until the gateway is deployed, the served bundles stay the honest
+default-brand build above (provenance `SDKWORK_OEM=sdkwork` in
+`runtime-env.json`). Runtime note: the canonical cloud resolver
+(`@sdkwork/sdk-common` `resolveBaseUrl`, APP_RUNTIME_ENV §4) derives the
+API host from the page host in cloud mode — on `admin/h5.aidaxuesheng.com`
+the auth/appbase runtime calls `https://api.aidaxuesheng.com`
+(derived-from-host; verified against the resolver), while direct SDK
+clients keep the baked default-brand origin until the OEM build lands.
+Deployment-time patching of dist `runtime-env.json` was deliberately
+**not** used: it would fake OEM provenance (PC `AGENTS.md`: do not
+hand-edit build output; OEM_DEPLOYMENT_SPEC §5/§8).
+
+Unblock sequence (manual, in order):
+
+```bash
+# 1) Deploy sdkwork-api-cloud-gateway on this host listening on 3913
+#    (that module's bin/docker-image.sh + bin/docker-deploy.sh
+#    --environment production), then verify:
+curl -s https://api.aidaxuesheng.com/healthz
+# 2) Append this console's origins to the gateway CORS allowlist and restart it:
+#    SDKWORK_CORS_ALLOWED_ORIGINS+=,https://admin.aidaxuesheng.com,http://admin.aidaxuesheng.com,https://h5.aidaxuesheng.com,http://h5.aidaxuesheng.com
+# 3) Register deploy applications with THIS brand's operator credential
+#    (writes anchors into etc/oem/aidaxuesheng/oem.json):
+node ../sdkwork-specs/tools/register-module.mjs --module-root . \
+  --workspace /opt/source/sdkwork-space --oem aidaxuesheng \
+  --environment production --deployment-profile cloud --auth operator \
+  --username '<aidaxuesheng-operator>' --password '<secret>'
+# 4) Set release.enabled=true in the binding, add the anchors to the
+#    gateway GATEWAY_IAM_ALLOWED_AUDIENCES, then rebuild + redeploy the
+#    same static roots (nginx unchanged):
+pnpm build:pc:prod:cloud -- --oem aidaxuesheng   # via direct node invocation if pnpm pass-through mangles --oem
+pnpm build:h5:prod:cloud -- --oem aidaxuesheng
+```
+
 ## Host / surface contract
 
 | Hosts | Surface |
@@ -134,6 +188,41 @@ sudo nginx -t && sudo systemctl reload nginx
 
 Wildcard issuance requires DNS-01. With `--manual` certbot prints the exact
 `_acme-challenge.aidaxuesheng.com` TXT values to publish by hand (step 1):
+
+**Session started 2026-12-14** in tmux session `ea-wildcard` on the server
+(`certbot certonly --manual --preferred-challenges dns -d '*.aidaxuesheng.com'
+-d aidaxuesheng.com --cert-name aidaxuesheng-com-wildcard`), currently
+paused at the first challenge prompt. First TXT value (for
+`_acme-challenge.aidaxuesheng.com`, wildcard authorization):
+
+```text
+gY-N-eXuUl6a9oCF_xACQPMgNxjXzzwe3CeB16ktbcw
+```
+
+Note: certbot presents the two authorizations (wildcard, apex) in
+sequence with separate prompts; after adding the first TXT and pressing
+Enter for it, a **second, different** TXT value for the apex
+authorization will be printed — add that one too, then press Enter again.
+The session waits indefinitely at the prompt (until the order expires,
+~7 days, or the host reboots; restart with the command above if it dies —
+values change per attempt). Verify propagation with
+`dig @1.1.1.1 TXT _acme-challenge.aidaxuesheng.com`. To complete from a
+new terminal once TXT is live:
+
+```bash
+tmux attach -t ea-wildcard   # press Enter at each prompt (two prompts)
+# issuance writes /etc/letsencrypt/live/aidaxuesheng-com-wildcard/, then publish:
+sudo /usr/local/bin/sdkwork-publish-aidaxuesheng-cert.sh \
+  /etc/letsencrypt/live/aidaxuesheng-com-wildcard
+```
+
+Caveat (shared edge): the coverage-key directory `aidaxuesheng.com`
+currently holds this deployment's SAN generation. Publishing the
+wildcard generation there would replace the SAN pair for
+`admin`/`h5` vhosts (they reference the same directory) — the wildcard
+covers both names, so service continues, but coordinate with the other
+deployments on this edge (platform/chat/api) before flipping, per
+CERTIFICATE_SPEC §3.5.
 
 ```bash
 sudo certbot certonly --manual --preferred-challenges dns \
