@@ -66,6 +66,20 @@
 pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck   # own=0
 pnpm --dir apps/sdkwork-enterprise-admin-pc test        # tableAdaptive.contract + 现有页面测试
 pnpm --dir apps/sdkwork-enterprise-admin-pc build       # 构建产物
+pnpm check                                              # typecheck + standards gates
 ```
 
 契约测试逐条守护第 1 节的五条规则：滚动容器归属、多列表格的族宽度、shell 滚动容器与断点基线、密度刻度、分栏例外。
+
+### 实测（headless Chromium，真实 CSS + 真实表格标记）
+
+以 9 列表（应用商店）、7 列表（审计日志）、分栏资源表（430px 下限）、两列键值表、9 列分类表同时渲染，逐宽度测量 `documentElement` 与 `.ea-content` 的横向溢出，以及每个滚动容器的 `scrollWidth`/`clientWidth`：
+
+| 视口 | 页面横向溢出 | 内容区横向溢出 | 宽表行为 | 窄表行为 |
+| --- | --- | --- | --- | --- |
+| 1440 | 0 | 0 | 全部贴合面板宽度，无滚动 | 贴合 |
+| 1024 | 0 | 0 | 在面板内出现横向滚动条 | 贴合 |
+| 760 | 0 | 0 | 在面板内滚动；工具条换行 | 分栏表按 430px 下限滚动 |
+| 720 / 640 / 512 | 0 | 0 | 列宽下限解除后按内容宽度滚动 | 2–4 列表贴合面板（412–598px），不再强制滚动 |
+
+结论：任何宽度下页面与内容区都没有横向溢出；宽表只在自身面板内滚动，窄表在 ≤720px 回到内容宽度贴合面板，文本无重叠（截图见 `.tmp/table-preview/shot-*.png`，仅本地验证产物，不入库）。
