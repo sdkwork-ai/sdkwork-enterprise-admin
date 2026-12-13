@@ -3,6 +3,7 @@ import {
   getConsoleLocale,
   setConsoleLocale,
   subscribeConsoleLocale,
+  watchConsoleLocaleEnvironment,
   type ConsoleLocale,
 } from '@sdkwork/enterprise-admin-pc-core';
 import { shellCommonZhCn } from '../i18n/zh-CN/enterprise/shell/common.js';
@@ -20,6 +21,11 @@ const ConsoleLocaleContext = createContext<ConsoleLocaleController | null>(null)
 export function ConsoleLocaleProvider({ children }: { readonly children: ReactNode }) {
   const locale = useSyncExternalStore(subscribeConsoleLocale, getConsoleLocale, getConsoleLocale);
   const messages = locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs;
+
+  // Adaptive default: while no explicit choice is stored, a browser/OS language
+  // change renegotiates the locale and re-renders the shell with the new
+  // catalogs. A stored choice short-circuits the re-detection in the core.
+  useEffect(() => watchConsoleLocaleEnvironment(), []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
