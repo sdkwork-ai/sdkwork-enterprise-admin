@@ -11,9 +11,13 @@ export type { KnowledgeSpaceScope };
  * backend-admin surface (`knowledge.spaces.list`). Spaces are classified by
  * the owning server's `scope` (personal/team/public/enterprise) and the list
  * filter is applied server-side; tenant and organization scope are resolved
- * by the owning server from the verified credential (Postgres RLS), and the
- * console never supplies tenant or organization identity. No mutation is
- * exposed in this slice: space lifecycle writes remain owning-module
+ * by the owning server from the verified credential, and the returned rows
+ * are scoped to the caller's own organization lane — an enterprise
+ * administrator only ever sees spaces created by members of their enterprise.
+ * The console never supplies tenant or organization identity. Access runs on
+ * the read tier (`knowledge.spaces.read` for enterprise administrators, or
+ * `knowledge.platform.manage` for platform operators); no mutation is
+ * exposed in this slice, and space lifecycle writes remain owning-module
  * operations behind `knowledge.platform.manage`.
  */
 

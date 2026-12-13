@@ -70,6 +70,12 @@ test('memories navigation requires both space and record read permissions', () =
   );
 });
 
+test('knowledge-bases accepts the enterprise read permission or the platform manage permission', () => {
+  assert.equal(isConsolePageAuthorized(projection('knowledge.spaces.read'), 'knowledge-bases'), true);
+  assert.equal(isConsolePageAuthorized(projection('knowledge.platform.manage'), 'knowledge-bases'), true);
+  assert.equal(isConsolePageAuthorized(projection('knowledge.spaces.write'), 'knowledge-bases'), false);
+});
+
 test('account-value read permission exposes the commerce review workspace', () => {
   assert.equal(isConsolePageAuthorized(projection('commerce.accountValue.read'), 'commerce'), true);
   assert.equal(isConsolePageAuthorized(projection('commerce.accountValue.review'), 'commerce'), false);

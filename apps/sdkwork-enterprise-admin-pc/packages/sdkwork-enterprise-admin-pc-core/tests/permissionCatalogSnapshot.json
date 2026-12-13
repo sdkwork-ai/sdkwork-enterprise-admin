@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-11",
+  "reviewedAt": "2026-12-13",
   "authority": "Federated IAM permission catalog (sdkwork-iam iam/modules/*/iam.module.manifest.json) and owning-module backend contracts where federation is pending. Codes are exact permission strings; `iam:self` is the bootstrap session scope and is intentionally absent.",
   "permissions": [
     { "code": "agent.business.list", "source": "federated:iam/modules/agents" },
@@ -21,6 +21,7 @@
     { "code": "iam.roles.read", "source": "federated:iam/modules/iam-kernel" },
     { "code": "intelligence.models.read", "source": "federated:iam/modules/intelligence-catalog" },
     { "code": "knowledge.platform.manage", "source": "federated:iam/modules/knowledge" },
+    { "code": "knowledge.spaces.read", "source": "federated:iam/modules/knowledge" },
     { "code": "log.tenant.read", "source": "owning-contract:sdkwork-log routes.manifest.json (pending IAM federation)" },
     { "code": "mcp.admin.marketplace.read", "source": "federated:iam/modules/mcp" },
     { "code": "memory.backend.records.read", "source": "federated:iam/modules/memory" },

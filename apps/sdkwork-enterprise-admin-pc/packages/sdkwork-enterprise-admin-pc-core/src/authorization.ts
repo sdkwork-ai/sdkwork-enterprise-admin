@@ -46,7 +46,11 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   experts: { requiredPermission: 'ai.agents.read' },
   instructions: { requiredPermission: 'prompts.admin.templates.read' },
   connectors: { requiredPermission: 'mcp.admin.marketplace.read' },
-  'knowledge-bases': { requiredPermission: 'knowledge.platform.manage' },
+  // Read-only enterprise lane listing: enterprise administrators hold the
+  // fine-grained `knowledge.spaces.read` permission (the backend scopes rows
+  // to the caller's organization), while platform operators keep access via
+  // `knowledge.platform.manage`.
+  'knowledge-bases': { anyOfPermissions: ['knowledge.spaces.read', 'knowledge.platform.manage'] },
   memories: { allOfPermissions: ['memory.backend.spaces.read', 'memory.backend.records.read'] },
   'buddy-apps': { requiredPermission: 'iam:self' },
   agents: { requiredPermission: 'agent.business.list' },
