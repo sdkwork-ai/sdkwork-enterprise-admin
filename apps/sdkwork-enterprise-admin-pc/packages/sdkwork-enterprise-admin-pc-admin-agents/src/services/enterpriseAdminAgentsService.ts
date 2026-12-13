@@ -69,7 +69,7 @@ export interface EnterpriseAgentCategoryUpsertCommand {
 /** Neighbour direction for `agentCategories.move`. */
 export type EnterpriseAgentCategoryMoveDirection = 'up' | 'down';
 
-/** Outcome of `agentCategories.bulkStatus.update`. */
+/** Outcome of `agentCategories.bulkStatus`. */
 export interface EnterpriseAgentCategoryBulkStatusResult {
   readonly updatedCount: number;
   readonly sourceStatus: EnterpriseAgentStatus;
@@ -185,7 +185,7 @@ export interface EnterpriseAgentCreateCommand {
   readonly visibility?: EnterpriseAgentVisibility;
 }
 
-/** Tenant-wide (optionally category-scoped) status flip over `agents.bulkStatus.update`. */
+/** Tenant-wide (optionally category-scoped) status flip over `agents.bulkStatus`. */
 export interface EnterpriseAgentBulkStatusCommand {
   readonly targetStatus: EnterpriseAgentStatus;
   readonly categoryCode?: string;
@@ -277,13 +277,13 @@ export interface EnterpriseAdminAgentAuditQuery {
 export interface EnterpriseAdminAgentsApis {
   readonly agents: Pick<SdkworkBackendClient['ai']['agents'], 'list' | 'create' | 'retrieve' | 'update' | 'restore'> & {
     readonly status: Pick<SdkworkBackendClient['ai']['agents']['status'], 'create'>;
-    readonly bulkStatus: Pick<SdkworkBackendClient['ai']['agents']['bulkStatus'], 'update'>;
+    readonly bulkStatus: SdkworkBackendClient['ai']['agents']['bulkStatus'];
     readonly visibilityPolicy: Pick<SdkworkBackendClient['ai']['agents']['visibilityPolicy'], 'retrieve' | 'update'>;
     readonly sessions: Pick<SdkworkBackendClient['ai']['agents']['sessions'], 'create'>;
     readonly turns: Pick<SdkworkBackendClient['ai']['agents']['turns'], 'stream'>;
   };
   readonly categories: Pick<SdkworkBackendClient['ai']['agentCategories'], 'list' | 'update' | 'delete' | 'move'> & {
-    readonly bulkStatus: Pick<SdkworkBackendClient['ai']['agentCategories']['bulkStatus'], 'update'>;
+    readonly bulkStatus: SdkworkBackendClient['ai']['agentCategories']['bulkStatus'];
   };
   readonly tools: Pick<SdkworkBackendClient['ai']['agents']['tools'], 'list' | 'update'>;
   readonly auditEvents: Pick<SdkworkBackendClient['ai']['agents']['auditEvents'], 'list'>;
@@ -311,7 +311,7 @@ export interface EnterpriseAdminAgentsService {
    * Tenant agent categories, fully administered on the categories tab:
    * create/edit through the owning module's upsert, soft-delete, sibling
    * move, per-row enable/disable (upsert round-trip), and tenant-wide bulk
-   * flips through `agentCategories.bulkStatus.update`.
+   * flips through `agentCategories.bulkStatus`.
    */
   listCategories(signal?: AbortSignal): Promise<readonly EnterpriseAgentCategory[]>;
   /** Creates one category through the `agentCategories.update` upsert. */
@@ -1328,7 +1328,7 @@ export function createEnterpriseAdminAgentsService(
           ...(command.categoryCode?.trim() ? { categoryCode: command.categoryCode.trim() } : {}),
           requestedAt: nowIso(),
         };
-        const result = await apis.agents.bulkStatus.update(body);
+        const result = await apis.agents.bulkStatus(body);
         const total = Number(result.total);
         const succeeded = Number(result.succeeded);
         const failed = Number(result.failed);
@@ -1402,7 +1402,7 @@ export function createEnterpriseAdminAgentsService(
           throw new EnterpriseAdminAgentsValidationError('The agent category bulk target status is not supported.');
         }
         const body: AgentCategoryBulkStatusRequest = { targetStatus: status };
-        return parseAgentCategoryBulkStatusResult(await apis.categories.bulkStatus.update(body));
+        return parseAgentCategoryBulkStatusResult(await apis.categories.bulkStatus(body));
       });
     },
 

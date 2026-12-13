@@ -255,13 +255,11 @@ function createAgentsApis(handlers = {}) {
             : createAgentRecord({ ...record, status: body.targetStatus, version: '4' });
         },
       },
-      bulkStatus: {
-        async update(body) {
-          call('agents.bulkStatus.update', body);
-          return handlers.bulkStatus
-            ? handlers.bulkStatus(body)
-            : { items: [], total: 3, succeeded: 2, failed: 1 };
-        },
+      async bulkStatus(body) {
+        call('agents.bulkStatus', body);
+        return handlers.bulkStatus
+          ? handlers.bulkStatus(body)
+          : { items: [], total: 3, succeeded: 2, failed: 1 };
       },
       visibilityPolicy: {
         async retrieve(options) {
@@ -318,13 +316,11 @@ function createAgentsApis(handlers = {}) {
         call('categories.move', categoryCode, body, options);
         return handlers.moveCategory ? handlers.moveCategory(categoryCode, body, options) : { accepted: true };
       },
-      bulkStatus: {
-        async update(body, options) {
-          call('categories.bulkStatus.update', body, options);
-          return handlers.setCategoriesStatus
-            ? handlers.setCategoriesStatus(body, options)
-            : { updatedCount: 2, sourceStatus: body.targetStatus === 'active' ? 'disabled' : 'active', targetStatus: body.targetStatus };
-        },
+      async bulkStatus(body, options) {
+        call('categories.bulkStatus', body, options);
+        return handlers.setCategoriesStatus
+          ? handlers.setCategoriesStatus(body, options)
+          : { updatedCount: 2, sourceStatus: body.targetStatus === 'active' ? 'disabled' : 'active', targetStatus: body.targetStatus };
       },
     },
     tools: {
@@ -808,7 +804,7 @@ test('agents category CRUD, move, and bulk flips dispatch through agentCategorie
 
   const flipped = await service.setCategoriesStatus('disabled');
   assert.deepEqual(flipped, { updatedCount: 2, sourceStatus: 'active', targetStatus: 'disabled' });
-  assert.deepEqual(calls[3].slice(0, 2), ['categories.bulkStatus.update', { targetStatus: 'disabled' }]);
+  assert.deepEqual(calls[3].slice(0, 2), ['categories.bulkStatus', { targetStatus: 'disabled' }]);
 
   await service.deleteCategory('education-k12');
   assert.deepEqual(calls[4].slice(0, 2), ['categories.delete', 'education-k12']);
@@ -1207,7 +1203,7 @@ test('agents bulkSetStatus scopes by category and parses outcome counts', async 
   const result = await service.bulkSetStatus({ targetStatus: 'disabled', categoryCode: 'customer-service' });
 
   assert.deepEqual(result, { total: 3, succeeded: 2, failed: 1 });
-  assert.equal(calls[0][0], 'agents.bulkStatus.update');
+  assert.equal(calls[0][0], 'agents.bulkStatus');
   assert.equal(calls[0][1].targetStatus, 'disabled');
   assert.equal(calls[0][1].categoryCode, 'customer-service');
   assertIsoTimestamp(calls[0][1].requestedAt);
