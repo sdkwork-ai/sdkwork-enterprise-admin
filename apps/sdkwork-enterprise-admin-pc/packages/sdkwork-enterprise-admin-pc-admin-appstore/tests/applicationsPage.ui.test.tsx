@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminApplicationsPage } from '../src/pages/AdminApplicationsPage.tsx';
 import { applicationsMessagesFor } from '../src/i18n.ts';
 import type {
+  ApplicationListQuery,
   ApplicationPage,
   EnterpriseAdminApplicationsService,
   PublishedApplication,
@@ -270,8 +271,8 @@ describe('AdminApplicationsPage', () => {
         status: 'active',
         audienceScope: 'public',
         platformScope: 'all',
-        startsAt: '2026-11-01T08:00:00Z',
-        endsAt: '2026-12-01T08:00:00Z',
+        startsAt: '2026-01-01T08:00:00Z',
+        endsAt: '2027-12-01T08:00:00Z',
       }]),
       listCollections: vi.fn(async () => ({
         items: [{
@@ -299,6 +300,66 @@ describe('AdminApplicationsPage', () => {
 
     const collections = await screen.findByRole('region', { name: en.previewCollectionsTitle });
     expect(within(collections).getByText('Editors picks')).toBeTruthy();
+    expect(within(collections).getByRole('button', { name: 'Notes App' })).toBeTruthy();
+
+    fireEvent.click(within(featured).getByRole('button', { name: en.open }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(service.retrieveApplication).toHaveBeenCalledWith('listing-1', expect.any(AbortSignal));
+  });
+
+  it('resolves featured members outside the preview window and hides non-client slots', async () => {
+    const inWindow = { startsAt: '2026-01-01T00:00:00Z', endsAt: '2027-01-01T00:00:00Z' };
+    const service = createService({
+      // Only the bounded options walk (pageSize 200) carries the featured
+      // application; the list page and the 50-row preview window are empty.
+      listApplications: vi.fn(async (query: ApplicationListQuery) =>
+        pageOf(query.pageSize === 200 ? [application] : [])),
+      listFeaturedSlots: vi.fn(async () => [
+        {
+          id: 'slot-1',
+          slotCode: 'home-hero',
+          listingId: 'listing-1',
+          status: 'active',
+          audienceScope: 'public',
+          platformScope: 'all',
+          ...inWindow,
+        },
+        {
+          id: 'slot-2',
+          slotCode: 'paused-slot',
+          listingId: 'listing-1',
+          status: 'paused',
+          audienceScope: 'public',
+          platformScope: 'all',
+          ...inWindow,
+        },
+      ]),
+      listCollections: vi.fn(async () => ({
+        items: [{
+          id: 'collection-1',
+          collectionCode: 'editors-picks',
+          collectionType: 'editorial',
+          status: 'published',
+          audienceScope: 'public',
+          sortOrder: 10,
+          localizations: [{ locale: 'en-US', displayName: 'Editors picks', description: null }],
+          items: [{ listingId: 'listing-1', sortOrder: 0 }],
+          createdAt: '2026-11-01T08:00:00Z',
+          updatedAt: '2026-11-02T08:00:00Z',
+        }],
+        pageInfo,
+      })),
+    });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    fireEvent.click(screen.getByRole('tab', { name: en.previewTab }));
+
+    const featured = await screen.findByRole('region', { name: en.previewFeaturedTitle });
+    expect(await within(featured).findByText('Notes App')).toBeTruthy();
+    expect(within(featured).queryByText('paused-slot')).toBeNull();
+    expect(within(featured).queryByText('listing-1')).toBeNull();
+    expect(service.listApplications).toHaveBeenCalledWith(expect.objectContaining({ pageSize: 200 }));
+
+    const collections = await screen.findByRole('region', { name: en.previewCollectionsTitle });
     expect(within(collections).getByRole('button', { name: 'Notes App' })).toBeTruthy();
 
     fireEvent.click(within(featured).getByRole('button', { name: en.open }));
