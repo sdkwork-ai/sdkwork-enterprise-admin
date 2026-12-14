@@ -1,0 +1,14 @@
+/* Row operations on the servers / connectors / categories tables.
+   The buttons are ea-text-buttons with no horizontal padding or margin of
+   their own, so without this flex gap their labels touch. Mirrors the
+   ea-plugins/experts/skills row-actions layout; margin-left is reset so
+   the gap is the only spacing (the shell .ea-action-cell button margin
+   would otherwise double it on tables that use that cell). */
+.ea-connectors-row-actions { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.ea-connectors-row-actions button { margin-left: 0; }
+.ea-connectors-row-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Categories-tab intro: direct child of the padding-less .ea-table-panel,
+   so it carries its own inset (mirrors .ea-skills-manage-intro); without it
+   the hint text hugs the panel border and clips against the rounded corner. */
+.ea-connectors-manage-intro { margin: 0; padding: 16px 18px 0; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }

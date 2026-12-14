@@ -11,7 +11,7 @@ import {
   parseEnterpriseExpertDivision,
   parseEnterpriseExpertPersona,
   parseEnterpriseExpertTeam,
-} from '../packages/sdkwork-enterprise-admin-pc-admin-experts/src/index.ts';
+} from '../packages/sdkwork-enterprise-admin-pc-admin-experts/src/services/enterpriseAdminExpertsService.ts';
 
 /**
  * Frontend/backend alignment for the expert catalog (`sdkwork-agents`).

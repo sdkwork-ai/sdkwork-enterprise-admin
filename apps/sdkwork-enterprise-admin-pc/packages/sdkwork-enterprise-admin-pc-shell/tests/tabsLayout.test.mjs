@@ -29,8 +29,8 @@ test('commerce tabs scroll horizontally instead of wrapping or clipping at narro
   );
 });
 
-test('tabs actions sit in the right area of the tabs row instead of hugging the left', () => {
-  assert.equal(stylesSource.match(/\.ea-tabs-actions \{/gu)?.length, 1);
+test('desktop tabs actions sit trailing and the mobile override stacks them below the tabs', () => {
+  assert.equal(stylesSource.match(/\.ea-tabs-actions \{/gu)?.length, 2);
   assert.match(
     stylesSource,
     /\.ea-tabs-actions \{[^}]*display: flex;[^}]*margin-left: auto;/us,
@@ -38,5 +38,9 @@ test('tabs actions sit in the right area of the tabs row instead of hugging the 
   assert.match(
     stylesSource,
     /\.ea-tabs-actions \{[^}]*justify-content: flex-end;/us,
+  );
+  assert.match(
+    stylesSource,
+    /\.ea-tabs-actions \{ width: 100%; margin-left: 0; justify-content: flex-start; padding-bottom: 10px; \}/us,
   );
 });

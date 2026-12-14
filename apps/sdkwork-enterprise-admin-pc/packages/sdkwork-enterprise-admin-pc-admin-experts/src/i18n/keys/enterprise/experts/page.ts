@@ -269,6 +269,10 @@ export interface ExpertsMessages {
   readonly addFeaturedExpert: string;
   readonly featuredPickerTitle: string;
   readonly featuredSelectedCount: string;
+  readonly featuredSearch: string;
+  readonly featuredNoCandidates: string;
+  readonly pickerSelectedCount: string;
+  readonly pickerLoadFailed: string;
   readonly categoriesHint: string;
   readonly categoryEnglishName: string;
   readonly categorySource: string;

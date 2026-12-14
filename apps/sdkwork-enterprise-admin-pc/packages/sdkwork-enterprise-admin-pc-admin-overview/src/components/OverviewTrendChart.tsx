@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import './overviewTrendChart.css';
 
 /** Chart families the overview trend panel can render for one metric series. */
@@ -23,13 +23,12 @@ export interface OverviewTrendChartProps {
   readonly seriesLabel: string;
 }
 
-const CHART_WIDTH = 720;
 const CHART_HEIGHT = 300;
-const PAD_LEFT = 58;
-const PAD_RIGHT = 14;
+const MIN_CHART_WIDTH = 280;
+const PAD_LEFT = 64;
+const PAD_RIGHT = 18;
 const PAD_TOP = 16;
 const PAD_BOTTOM = 30;
-const PLOT_WIDTH = CHART_WIDTH - PAD_LEFT - PAD_RIGHT;
 const PLOT_HEIGHT = CHART_HEIGHT - PAD_TOP - PAD_BOTTOM;
 const BASELINE_Y = PAD_TOP + PLOT_HEIGHT;
 const MAX_X_LABELS = 12;
@@ -61,6 +60,26 @@ interface ChartCoordinate {
  */
 export function OverviewTrendChart({ points, kind, formatTick, seriesLabel }: OverviewTrendChartProps) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(720);
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (container === null) return;
+    const measure = (): void => {
+      const width = Math.round(container.clientWidth);
+      setChartWidth(Math.max(MIN_CHART_WIDTH, width || 720));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    if (typeof ResizeObserver === 'undefined') return () => window.removeEventListener('resize', measure);
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [points.length]);
 
   if (points.length === 0) return null;
 
@@ -74,16 +93,20 @@ export function OverviewTrendChart({ points, kind, formatTick, seriesLabel }: Ov
     }
   });
   const { axisMax, ticks } = niceScale(maxValue);
+  const plotWidth = chartWidth - PAD_LEFT - PAD_RIGHT;
   const yFor = (value: number): number => PAD_TOP + PLOT_HEIGHT * (1 - value / axisMax);
-  const slotWidth = PLOT_WIDTH / count;
+  const slotWidth = plotWidth / count;
   const xFor = (index: number): number => (
     kind === 'bar'
       ? PAD_LEFT + (index + 0.5) * slotWidth
       : count === 1
-        ? PAD_LEFT + PLOT_WIDTH / 2
-        : PAD_LEFT + (index * PLOT_WIDTH) / (count - 1)
+        ? PAD_LEFT + plotWidth / 2
+        : PAD_LEFT + (index * plotWidth) / (count - 1)
   );
-  const labelStride = Math.max(1, Math.ceil(count / MAX_X_LABELS));
+  // Use the measured pixel width so SVG text keeps its real font size instead
+  // of scaling down with a fixed viewBox (and becoming unreadable on phones).
+  const labelBudget = Math.max(2, Math.min(MAX_X_LABELS, Math.floor(chartWidth / 76)));
+  const labelStride = Math.max(1, Math.ceil(count / labelBudget));
 
   const segments: ChartCoordinate[][] = [];
   if (kind === 'line') {
@@ -117,13 +140,13 @@ export function OverviewTrendChart({ points, kind, formatTick, seriesLabel }: Ov
   const hoverY = hoveredPoint?.value == null || hoverIndex === null
     ? BASELINE_Y
     : yFor(hoveredPoint.value);
-  const tooltipLeft = Math.min(92, Math.max(8, (hoverX / CHART_WIDTH) * 100));
+  const tooltipLeft = Math.min(92, Math.max(8, (hoverX / chartWidth) * 100));
   const tooltipTop = (hoverY / CHART_HEIGHT) * 100;
 
   return (
-    <div className="ea-trend-chart" data-chart-kind={kind}>
+    <div ref={containerRef} className="ea-trend-chart" data-chart-kind={kind}>
       <svg
-        viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+        viewBox={`0 0 ${chartWidth} ${CHART_HEIGHT}`}
         role="img"
         aria-label={seriesLabel}
         onMouseLeave={() => setHoverIndex(null)}
@@ -134,7 +157,7 @@ export function OverviewTrendChart({ points, kind, formatTick, seriesLabel }: Ov
             <line
               className={tick === 0 ? 'ea-trend-baseline' : 'ea-trend-gridline'}
               x1={PAD_LEFT}
-              x2={CHART_WIDTH - PAD_RIGHT}
+              x2={chartWidth - PAD_RIGHT}
               y1={yFor(tick)}
               y2={yFor(tick)}
             />
@@ -206,19 +229,25 @@ export function OverviewTrendChart({ points, kind, formatTick, seriesLabel }: Ov
             />
           );
         })}
-        {points.map((point, index) => (
-          index % labelStride === 0 || index === count - 1 ? (
+        {points.map((point, index) => {
+          if (index % labelStride !== 0 && index !== count - 1) return null;
+          // A centred label at the plot edge spills past the SVG viewBox and
+          // loses its last character. Pin line-chart edges to the plot bounds.
+          const textAnchor = kind === 'line' && count > 1
+            ? index === 0 ? 'start' : index === count - 1 ? 'end' : 'middle'
+            : 'middle';
+          return (
             <text
               key={`label-${index}`}
               className="ea-trend-axis-label"
               x={xFor(index)}
               y={CHART_HEIGHT - 8}
-              textAnchor="middle"
+              textAnchor={textAnchor}
             >
               {point.label}
             </text>
-          ) : null
-        ))}
+          );
+        })}
       </svg>
       {hoveredPoint !== null ? (
         <div

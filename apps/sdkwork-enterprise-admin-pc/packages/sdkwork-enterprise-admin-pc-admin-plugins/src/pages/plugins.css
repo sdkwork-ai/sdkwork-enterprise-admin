@@ -7,7 +7,7 @@
   display: block;
   background: transparent;
   color: var(--ea-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.65;
 }
 
@@ -15,7 +15,7 @@
 .ea-plugins-state {
   padding: 22px 18px;
   color: var(--ea-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.65;
 }
 .ea-plugins-state p { margin: 0; }
@@ -25,7 +25,7 @@
 /* Panel heading used inside .ea-table-toolbar (title + hint on the left). */
 .ea-plugins-panel-title { min-width: 0; }
 .ea-plugins-panel-title h3 { margin: 0 0 4px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
-.ea-plugins-panel-title p { margin: 0; color: var(--ea-muted); font-size: 10px; line-height: 1.6; }
+.ea-plugins-panel-title p { margin: 0; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
 
 /* Plugin cell: one independent enlarged avatar per plugin beside its name
    button and key/version line. The avatar shows the plugin's own served
@@ -58,12 +58,12 @@
 /* Plugin name: name button over its key/version line, ellipsis-safe. */
 .ea-plugins-name { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
 .ea-plugins-name .ea-text-button { text-align: left; }
-.ea-plugins-name .ea-text-button strong { font-size: 11px; font-weight: 650; }
+.ea-plugins-name .ea-text-button strong { font-size: 12px; font-weight: 650; }
 .ea-plugins-name small {
   max-width: 280px;
   overflow: hidden;
   color: var(--ea-muted);
-  font-size: 9px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -79,13 +79,13 @@
 .ea-plugins-shelves-table { min-width: 620px; }
 .ea-plugins-categories-table { min-width: 860px; }
 .ea-plugins-usage-table { min-width: 700px; }
-.ea-plugins-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.ea-plugins-row-actions { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
 .ea-plugins-row-actions button {
   padding: 2px 0;
   border: 0;
   background: transparent;
   color: var(--ea-accent-strong);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -110,7 +110,11 @@
 .ea-plugins-member-remove { justify-self: start; }
 
 /* Documented IA: intro line, preview/featured/stats surfaces. */
-.ea-plugins-manage-intro { margin: 0 0 14px; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
+.ea-plugins-manage-intro { margin: 0 0 14px; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
+/* The manage-tab intro sits directly inside .ea-table-panel (padding: 0,
+   overflow: hidden), so it must carry its own inset — otherwise its first
+   glyphs hug the panel border. Mirrors .ea-skills-manage-intro. */
+.ea-table-panel > .ea-plugins-manage-intro { margin: 0; padding: 16px 18px 0; }
 .ea-plugins-panel-body { padding: 18px; }
 .ea-plugins-panel-body .ea-table-toolbar { padding: 0 0 14px; }
 /* Client preview: the member market's catalog anatomy at the embedded

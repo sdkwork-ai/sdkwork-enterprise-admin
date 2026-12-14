@@ -1,5 +1,11 @@
 export { messagesFor } from './i18n/manifest.ts';
 export type { ExpertsLocale, ExpertsMessages } from './i18n/manifest.ts';
+export { ExpertPickerDialog } from './components/ExpertPickerDialog.tsx';
+export type {
+  ExpertPickerDialogProps,
+  ExpertPickerItem,
+  ExpertPickerLabels,
+} from './components/ExpertPickerDialog.tsx';
 export {
   createEnterpriseAdminExpertsService,
   ENTERPRISE_EXPERT_ARCHIVE_MAX_BYTES,

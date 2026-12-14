@@ -56,7 +56,7 @@
 
 .ea-trend-axis-label {
   fill: var(--ea-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .ea-trend-area {
@@ -110,7 +110,7 @@
   background: var(--ea-surface);
   box-shadow: 0 6px 18px rgb(15 23 42 / 0.14);
   color: var(--ea-text);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   transform: translate(-50%, -135%);
@@ -119,7 +119,7 @@
 
 .ea-trend-tooltip span {
   color: var(--ea-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .ea-trend-stats {
@@ -140,7 +140,7 @@
 
 .ea-trend-stat span {
   color: var(--ea-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -154,7 +154,7 @@
 
 .ea-trend-stat small {
   color: var(--ea-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .ea-trend-notes {
@@ -165,7 +165,19 @@
 
 .ea-trend-notes p {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  /* Four metric tabs cannot stay on one row at phone widths (4 × 96px plus
+     chrome is wider than the panel). Use a 2 × 2 grid so the controls fit
+     inside the panel instead of widening the whole page. */
+  .ea-trend-metric-tabs {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ea-trend-metric-tabs button { min-width: 0; width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

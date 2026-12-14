@@ -1,0 +1,46 @@
+/* Generic centered expert picker (single or multi select). The overlay keeps
+   the modal in the viewport center instead of the shell's top-12vh anchor, so
+   the component carries its own styles wherever it is reused. */
+.ea-overlay.ea-expert-picker-overlay { align-items: center; justify-content: center; padding: 24px; }
+.ea-modal.ea-expert-picker-dialog { align-self: center; max-height: calc(100dvh - 48px); }
+.ea-expert-picker-body { display: flex; min-height: 0; flex-direction: column; gap: 12px; }
+.ea-expert-picker-search { flex: 0 0 auto; width: 100%; }
+.ea-expert-picker-summary { color: var(--ea-muted); font-size: 12px; }
+.ea-expert-picker-status { padding: 22px 18px; color: var(--ea-muted); font-size: 12px; line-height: 1.65; }
+.ea-expert-picker-status p { margin: 0; max-width: 880px; }
+.ea-expert-picker-status.is-error { color: var(--ea-error); }
+.ea-expert-picker-status .ea-text-button { display: block; margin-top: 8px; }
+.ea-expert-picker-list {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.ea-expert-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--ea-line);
+  border-radius: 10px;
+  background: var(--ea-surface-soft);
+  cursor: pointer;
+}
+.ea-expert-picker-row.is-selected { border-color: var(--ea-accent); background: var(--ea-accent-soft); }
+.ea-expert-picker-row.is-disabled { opacity: 0.55; cursor: not-allowed; }
+.ea-expert-picker-row input { flex: 0 0 auto; accent-color: var(--ea-accent); }
+.ea-expert-picker-row .ea-experts-avatar { width: 40px; height: 40px; flex-basis: 40px; }
+.ea-expert-picker-row .ea-experts-avatar-glyph.is-emoji { font-size: 22px; }
+.ea-expert-picker-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.ea-expert-picker-copy strong { font-size: 12px; font-weight: 650; }
+.ea-expert-picker-copy small { overflow: hidden; color: var(--ea-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.ea-expert-picker-row .ea-expert-picker-state { margin-left: auto; color: var(--ea-accent-strong); font-size: 11px; font-weight: 650; }
+
+@media (max-width: 720px) {
+  .ea-overlay.ea-expert-picker-overlay { padding: 12px; }
+  .ea-modal.ea-expert-picker-dialog { max-height: calc(100dvh - 24px); }
+  .ea-expert-picker-list { max-height: min(56vh, 420px); }
+}

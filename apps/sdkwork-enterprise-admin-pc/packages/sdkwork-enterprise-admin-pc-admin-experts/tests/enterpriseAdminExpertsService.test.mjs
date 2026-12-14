@@ -9,7 +9,7 @@ import {
   ENTERPRISE_EXPERT_LOCAL_ENGINES,
   EnterpriseAdminExpertsServiceError,
   EnterpriseAdminExpertsValidationError,
-} from '../src/index.ts';
+} from '../src/services/enterpriseAdminExpertsService.ts';
 
 const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 

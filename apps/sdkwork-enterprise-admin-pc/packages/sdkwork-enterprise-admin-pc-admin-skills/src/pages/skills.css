@@ -5,7 +5,7 @@
   display: block;
   background: transparent;
   color: var(--ea-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.65;
 }
 
@@ -19,7 +19,7 @@
 .ea-skills-state {
   padding: 22px 18px;
   color: var(--ea-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.65;
 }
 .ea-skills-state p { margin: 0; max-width: 880px; }
@@ -31,13 +31,13 @@
 /* Panel heading used inside .ea-table-toolbar (title + hint on the left). */
 .ea-skills-panel-title { min-width: 0; }
 .ea-skills-panel-title h3 { margin: 0 0 4px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
-.ea-skills-panel-title p { margin: 0; color: var(--ea-muted); font-size: 10px; line-height: 1.6; }
+.ea-skills-panel-title p { margin: 0; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
 
 /* Documented IA: intro line, preview/featured surfaces, segmented filter.
    The intro sits directly inside .ea-table-panel (padding: 0, overflow:
    hidden), so it must carry its own inset — otherwise the first glyphs hug
    the panel border and clip against the rounded corner. */
-.ea-skills-manage-intro { margin: 0; padding: 16px 18px 0; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
+.ea-skills-manage-intro { margin: 0; padding: 16px 18px 0; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
 .ea-skills-panel-body { padding: 18px; }
 .ea-skills-panel-body .ea-table-toolbar { padding: 0 0 14px; }
 .ea-skills-section-title { margin: 4px 0 10px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
@@ -50,7 +50,7 @@
 .ea-skills-featured-preview-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
 .ea-skills-featured-preview-head h3 { margin: 0; font-size: 12px; font-weight: 680; }
 .ea-skills-featured-preview-head .ea-toolbar-spacer { flex: 1; }
-.ea-skills-featured-count { color: var(--ea-muted); font-size: 11px; }
+.ea-skills-featured-count { color: var(--ea-muted); font-size: 12px; }
 .ea-skills-featured-count strong { color: var(--ea-text); font-size: 12px; }
 
 /* Client storefront preview: the member client's skills catalog anatomy —
@@ -233,13 +233,14 @@
 /* The curated shelf a featured card belongs to; only featured cards carry it. */
 .ea-skills-storefront-badge {
   display: inline-block;
+  align-self: flex-start;
   max-width: 100%;
   padding: 2px 6px;
   overflow: hidden;
   border-radius: 6px;
   background: var(--ea-surface-hover);
   color: var(--ea-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -346,7 +347,7 @@
   .ea-skills-storefront-sort-tab { flex: 1; }
 }
 @container (max-width: 560px) {
-  .ea-skills-storefront-grid { grid-template-columns: 1fr; gap: 12px; }
+  .ea-skills-storefront-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ea-skills-storefront-card { transition: none; }
@@ -379,24 +380,24 @@
 }
 .ea-skills-name { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
 .ea-skills-name .ea-text-button { text-align: left; }
-.ea-skills-name .ea-text-button strong { font-size: 11px; font-weight: 650; }
+.ea-skills-name .ea-text-button strong { font-size: 12px; font-weight: 650; }
 .ea-skills-name small {
   max-width: 280px;
   overflow: hidden;
   color: var(--ea-muted);
-  font-size: 9px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* Featured table carries move + remove actions, so its action column is wider. */
-.ea-skills-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.ea-skills-row-actions { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
 .ea-skills-row-actions button {
   padding: 2px 0;
   border: 0;
   background: transparent;
   color: var(--ea-accent-strong);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }

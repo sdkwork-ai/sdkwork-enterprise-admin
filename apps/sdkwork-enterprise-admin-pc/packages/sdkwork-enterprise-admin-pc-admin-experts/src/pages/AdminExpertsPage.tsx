@@ -9,7 +9,6 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import {
   mergeRoleVisibilityOptions,
@@ -42,6 +41,7 @@ import {
   type EnterpriseExpertDivisionStatus,
   type EnterpriseExpertKind,
   type EnterpriseExpertShelf,
+  type EnterpriseExpertShelfMemberCommand,
   type EnterpriseExpertShelfUpsertCommand,
   type EnterpriseExpertDepartmentUsageRow,
   type EnterpriseExpertTeam,
@@ -53,7 +53,12 @@ import {
   type EnterpriseExpertUsageWindow,
 } from '../services/enterpriseAdminExpertsService.ts';
 import { messagesFor, type ExpertsLocale, type ExpertsMessages } from '../i18n/manifest.ts';
+import { formatMessage } from '../i18n/format.ts';
+import { ExpertPickerDialog, type ExpertPickerItem } from '../components/ExpertPickerDialog.tsx';
+import { useDialogFocus } from '../components/useDialogFocus.ts';
 import './experts.css';
+
+export { formatMessage } from '../i18n/format.ts';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -110,10 +115,6 @@ interface ExpertDetailTarget {
 }
 
 export type ExpertsMessageIssue = { readonly key: keyof ExpertsMessages } | { readonly reason: unknown };
-
-export function formatMessage(template: string, values: Readonly<Record<string, string | number>>): string {
-  return Object.entries(values).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), template);
-}
 
 export function expertsFailure(reason: unknown, messages: ExpertsMessages): string {
   if (reason instanceof EnterpriseAdminExpertsServiceError) {
@@ -325,52 +326,6 @@ function formatDate(value: string, locale: string): string {
     : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
 }
 
-function useDialogFocus(
-  open: boolean,
-  onClose: () => void,
-  dialogRef: RefObject<HTMLElement | null>,
-  initialFocusRef: RefObject<HTMLElement | null>,
-): void {
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  useEffect(() => {
-    if (!open) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    initialFocusRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeRef.current();
-        return;
-      }
-      if (event.key !== 'Tab' || dialogRef.current === null) return;
-      const focusable = [
-        ...dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled):not([tabindex="-1"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-        ),
-      ];
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (first === undefined || last === undefined) return;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [dialogRef, initialFocusRef, open]);
-}
-
 export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort }: AdminExpertsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
@@ -410,7 +365,9 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
   const [formError, setFormError] = useState<ExpertsMessageIssue | null>(null);
   const [notice, setNotice] = useState<string>('');
   const [expertOptions, setExpertOptions] = useState<readonly EnterpriseExpert[] | null>(null);
+  const [expertOptionsLoading, setExpertOptionsLoading] = useState(false);
   const [expertOptionsError, setExpertOptionsError] = useState<ExpertsMessageIssue | null>(null);
+  const expertOptionsRequest = useRef(0);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
   const catalogErrorMessage = issueMessage(catalogError, messages);
@@ -421,6 +378,12 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
     [divisions],
   );
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
+  /** Drops the pickable-expert catalogue and cancels any read already in flight. */
+  const invalidateExpertOptions = useCallback((): void => {
+    expertOptionsRequest.current += 1;
+    setExpertOptions(null);
+    setExpertOptionsLoading(false);
+  }, []);
   const retryCatalog = useCallback((): void => setCatalogRevision((value) => value + 1), []);
 
   /** WAI-ARIA tab strip: arrows move focus and selection together, roving tabindex. */
@@ -440,7 +403,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
     setCreateExpertOpen(false);
     setNotice(formatMessage(messages.createdExpertSuccess, { name: created.name }));
     // The new expert must be pickable for teams right away.
-    setExpertOptions(null);
+    invalidateExpertOptions();
     refresh();
   };
 
@@ -550,8 +513,15 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
   const openExpertDetail = (expert: EnterpriseExpert): void => {
     setDetailTarget({ slug: expert.slug, label: expert.name, expert });
   };
-  const loadExpertOptions = useCallback(async (): Promise<void> => {
-    if (expertOptions !== null) return;
+  /**
+   * Loads the whole pickable-expert catalogue once per picker activation.
+   * `force` re-reads the server when the featured picker opens so experts
+   * created since the last read are reflected.
+   */
+  const loadExpertOptions = useCallback(async (force = false): Promise<void> => {
+    if (!force && expertOptions !== null) return;
+    const request = ++expertOptionsRequest.current;
+    setExpertOptionsLoading(true);
     setExpertOptionsError(null);
     try {
       const collected: EnterpriseExpert[] = [];
@@ -560,10 +530,14 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
         collected.push(...next.items);
         if (collected.length >= next.total || next.items.length === 0) break;
       }
-      setExpertOptions(collected);
+      if (request === expertOptionsRequest.current) setExpertOptions(collected);
     } catch (reason) {
-      setExpertOptionsError({ reason });
-      setExpertOptions(null);
+      if (request === expertOptionsRequest.current) {
+        setExpertOptionsError({ reason });
+        setExpertOptions(null);
+      }
+    } finally {
+      if (request === expertOptionsRequest.current) setExpertOptionsLoading(false);
     }
   }, [expertOptions, service]);
 
@@ -600,7 +574,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
   const openFeaturedPicker = (): void => {
     setFormError(null);
     setFeaturedPickerOpen(true);
-    void loadExpertOptions();
+    void loadExpertOptions(true);
   };
 
   const reloadFeaturedShelves = useCallback((): void => setFeaturedRevision((value) => value + 1), []);
@@ -1041,12 +1015,14 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
       {featuredPickerOpen ? (
         <FeaturedExpertPickerDialog
           expertOptions={expertOptions}
+          expertOptionsLoading={expertOptionsLoading}
           expertOptionsError={expertOptionsError !== null ? issueMessage(expertOptionsError, messages) : ''}
           messages={messages}
           locale={locale}
           busy={formBusy}
           error={issueMessage(formError, messages)}
           onClose={() => { if (!formBusy) setFeaturedPickerOpen(false); }}
+          onRetry={() => { void loadExpertOptions(true); }}
           onSubmit={submitFeaturedPicker}
         />
       ) : null}
@@ -3046,57 +3022,47 @@ function FeaturedExpertsPanel({ shelves, loading, error, messages, onRetry, onAd
 }
 
 /**
- * Bounded featured picker: candidates are the live catalog experts, the
- * selection is capped at the documented 20-card ceiling, and confirming
- * writes one collection shelf through `agents.featuredShelves.update`.
+ * Featured-shelf picker: the generic centered expert picker in its default
+ * multi-select mode, carrying the new shelf's title/code fields. Selection
+ * is capped at the documented 20-card ceiling, and confirming writes one
+ * collection shelf through `agents.featuredShelves.update` with members in
+ * click order.
  */
-function FeaturedExpertPickerDialog({ expertOptions, expertOptionsError, messages, locale, busy, error, onClose, onSubmit }: {
+function FeaturedExpertPickerDialog({ expertOptions, expertOptionsLoading, expertOptionsError, messages, locale, busy, error, onClose, onRetry, onSubmit }: {
   readonly expertOptions: readonly EnterpriseExpert[] | null;
+  readonly expertOptionsLoading: boolean;
   readonly expertOptionsError: string;
   readonly messages: ExpertsMessages;
   readonly locale: ExpertsLocale;
   readonly busy: boolean;
   readonly error: string;
   readonly onClose: () => void;
+  readonly onRetry: () => void;
   readonly onSubmit: (command: EnterpriseExpertShelfUpsertCommand) => void;
 }) {
-  const titleId = useId();
-  const dialogRef = useRef<HTMLElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useDialogFocus(true, onClose, dialogRef, closeRef);
   const [shelfCode, setShelfCode] = useState('');
   const [title, setTitle] = useState('');
-  const [selectedAgentIds, setSelectedAgentIds] = useState<readonly string[]>([]);
-  const [formError, setFormError] = useState<string | null>(null);
-  const atCap = selectedAgentIds.length >= ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS;
+  const [localError, setLocalError] = useState<string | null>(null);
+  const expertByAgentId = new Map((expertOptions ?? []).map((expert) => [expert.agentId, expert] as const));
+  const items: readonly ExpertPickerItem[] = (expertOptions ?? []).map((expert) => ({
+    key: expert.agentId,
+    name: expertLocalizedName(expert, locale),
+    description: expert.slug,
+  }));
 
-  const toggle = (agentId: string, checked: boolean): void => {
-    setFormError(null);
-    setSelectedAgentIds((current) => {
-      if (checked) {
-        return current.includes(agentId) || current.length >= ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS
-          ? current
-          : [...current, agentId];
-      }
-      return current.filter((entry) => entry !== agentId);
-    });
-  };
-
-  const submit = (event: FormEvent): void => {
-    event.preventDefault();
+  const submit = (selectedAgentIds: readonly string[]): void => {
     const code = shelfCode.trim();
-    if (code.length === 0) { setFormError(messages.requiredShelfCode); return; }
-    if (!/^[a-z0-9][a-z0-9_-]{0,127}$/u.test(code)) { setFormError(messages.invalidShelfCode); return; }
-    if (title.trim().length === 0) { setFormError(messages.requiredShelfTitle); return; }
-    if (selectedAgentIds.length === 0) { setFormError(messages.requiredShelfMember); return; }
-    const selected = new Set(selectedAgentIds);
-    const members = (expertOptions ?? [])
-      .filter((expert) => selected.has(expert.agentId))
-      .map((expert, index) => ({
-        itemKey: expert.agentId,
-        sortOrder: index,
-        installWithCollection: true,
-      }));
+    if (code.length === 0) { setLocalError(messages.requiredShelfCode); return; }
+    if (!/^[a-z0-9][a-z0-9_-]{0,127}$/u.test(code)) { setLocalError(messages.invalidShelfCode); return; }
+    if (title.trim().length === 0) { setLocalError(messages.requiredShelfTitle); return; }
+    // Keep the operator's click order, drop anything no longer pickable.
+    const members: EnterpriseExpertShelfMemberCommand[] = [];
+    for (const agentId of selectedAgentIds) {
+      if (!expertByAgentId.has(agentId) || members.some((member) => member.itemKey === agentId)) continue;
+      members.push({ itemKey: agentId, sortOrder: members.length, installWithCollection: true });
+    }
+    if (members.length === 0) { setLocalError(messages.requiredShelfMember); return; }
+    setLocalError(null);
     onSubmit({
       shelfCode: code,
       kind: 'collection',
@@ -3106,63 +3072,35 @@ function FeaturedExpertPickerDialog({ expertOptions, expertOptionsError, message
     });
   };
 
-  const combinedError = formError ?? error;
   return (
-    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section ref={dialogRef} className="ea-drawer ea-experts-drawer-wide" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="ea-drawer-header">
-          <div>
-            <h2 id={titleId}>{messages.featuredPickerTitle}</h2>
-            <p>{formatMessage(messages.featuredSelectedCount, { count: selectedAgentIds.length })}</p>
-          </div>
-          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
-        </header>
-        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
-          <div className="ea-drawer-body">
-            {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            <label className="ea-form-field">
-              <span>{messages.shelfTitle}</span>
-              <input value={title} disabled={busy} onChange={(event) => { setFormError(null); setTitle(event.target.value); }} />
-            </label>
-            <label className="ea-form-field">
-              <span>{messages.shelfCode}</span>
-              <input value={shelfCode} disabled={busy} onChange={(event) => { setFormError(null); setShelfCode(event.target.value); }} />
-              <small>{messages.shelfCodeHint}</small>
-            </label>
-            {expertOptions === null ? (
-              <p className="ea-panel-muted">{expertOptionsError.length > 0 ? expertOptionsError : messages.expertOptionsLoading}</p>
-            ) : expertOptions.length === 0 ? (
-              <p className="ea-panel-muted">{messages.empty}</p>
-            ) : (
-              <div className="ea-experts-picker-list" role="group" aria-label={messages.shelfMembers}>
-                {expertOptions.map((expert) => {
-                  const checked = selectedAgentIds.includes(expert.agentId);
-                  return (
-                    <label className="ea-experts-picker-row" key={expert.agentId}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={busy || (!checked && atCap)}
-                        onChange={(event) => toggle(expert.agentId, event.currentTarget.checked)}
-                      />
-                      <ExpertAvatar expert={expert} />
-                      <span>
-                        <strong>{expertLocalizedName(expert, locale)}</strong>
-                        <small>{expert.slug}</small>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <footer className="ea-drawer-footer">
-            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
-            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
-          </footer>
-        </form>
-      </section>
-    </div>
+    <ExpertPickerDialog
+      title={messages.featuredPickerTitle}
+      items={expertOptions === null ? null : items}
+      labels={messages}
+      loading={expertOptionsLoading}
+      loadError={expertOptionsError}
+      error={localError ?? error}
+      busy={busy}
+      maxSelected={ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS}
+      summary={(count) => formatMessage(messages.featuredSelectedCount, { count })}
+      renderLeading={(item) => {
+        const expert = expertByAgentId.get(item.key);
+        return expert === undefined ? null : <ExpertAvatar expert={expert} />;
+      }}
+      onClose={onClose}
+      onRetry={onRetry}
+      onSubmit={submit}
+    >
+      <label className="ea-form-field">
+        <span>{messages.shelfTitle}</span>
+        <input value={title} disabled={busy} onChange={(event) => { setLocalError(null); setTitle(event.target.value); }} />
+      </label>
+      <label className="ea-form-field">
+        <span>{messages.shelfCode}</span>
+        <input value={shelfCode} disabled={busy} onChange={(event) => { setLocalError(null); setShelfCode(event.target.value); }} />
+        <small>{messages.shelfCodeHint}</small>
+      </label>
+    </ExpertPickerDialog>
   );
 }
 

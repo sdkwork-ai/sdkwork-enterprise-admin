@@ -18,7 +18,11 @@ Backend-admin expert catalog service and read-only page for the Enterprise Admin
   persona content SHA-256) and also lists the expert team membership from the Agents catalog. The
   seeded catalog itself stays read-only; tenant experts are created through the shared managed-agent
   flow (system-generated expert slug, visible roles), tenant teams and featured shelves are managed,
-  and call statistics present turn usage joined to catalog experts. Distribution policies render an
+  and call statistics present turn usage joined to catalog experts. The featured picker is the reusable
+  centered `ExpertPickerDialog` exported from the package entrypoint (multi-select by default,
+  `multiple={false}` for single-select, `children` slot for the new shelf's title/code fields, own
+  stylesheet): picks submit in click order, the catalogue is re-read every time the dialog opens, and
+  load failures render with a retry action. Distribution policies render an
   honest unavailable state: the owning backend publishes no such operation yet (see the page SDK
   matrix §8.2).
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.

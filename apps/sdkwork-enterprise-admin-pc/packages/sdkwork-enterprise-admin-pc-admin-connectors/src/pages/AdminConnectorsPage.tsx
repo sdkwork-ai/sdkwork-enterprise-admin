@@ -43,6 +43,7 @@ import {
   type CategoryFormValues,
 } from '../components/CategoryFormDialog.tsx';
 import { ClientPreviewPanel } from '../components/ClientPreviewPanel.tsx';
+import './connectors.css';
 import './connectors-preview.css';
 
 export interface AdminConnectorsPageProps {

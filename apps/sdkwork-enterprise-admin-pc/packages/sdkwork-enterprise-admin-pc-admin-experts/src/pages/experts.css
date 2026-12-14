@@ -7,7 +7,7 @@
   display: block;
   background: transparent;
   color: var(--ea-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.65;
 }
 
@@ -15,19 +15,19 @@
 .ea-experts-state {
   padding: 22px 18px;
   color: var(--ea-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.65;
 }
 .ea-experts-state p { margin: 0; }
 .ea-experts-state.is-error { display: flex; align-items: center; gap: 10px; color: var(--ea-error); font-size: 12px; font-weight: 600; }
 .ea-experts-state.is-error::before { display: grid; width: 22px; height: 22px; flex: 0 0 22px; place-items: center; border-radius: 50%; background: var(--ea-error-soft); content: "!"; font-size: 12px; font-weight: 800; line-height: 1; }
-.ea-form-field small.ea-experts-division-error { color: var(--ea-error); font-size: 11px; font-weight: 600; line-height: 1.6; }
-.ea-form-field small.ea-experts-division-error::before { display: inline-grid; width: 15px; height: 15px; margin-right: 6px; place-items: center; border-radius: 50%; background: var(--ea-error-soft); content: "!"; font-size: 9px; font-weight: 800; line-height: 1; vertical-align: -2px; }
+.ea-form-field small.ea-experts-division-error { color: var(--ea-error); font-size: 12px; font-weight: 600; line-height: 1.6; }
+.ea-form-field small.ea-experts-division-error::before { display: inline-grid; width: 15px; height: 15px; margin-right: 6px; place-items: center; border-radius: 50%; background: var(--ea-error-soft); content: "!"; font-size: 11px; font-weight: 800; line-height: 1; vertical-align: -2px; }
 
 /* Panel heading used inside .ea-table-toolbar (title + hint on the left). */
 .ea-experts-panel-title { min-width: 0; }
 .ea-experts-panel-title h3 { margin: 0 0 4px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
-.ea-experts-panel-title p { margin: 0; color: var(--ea-muted); font-size: 10px; line-height: 1.6; }
+.ea-experts-panel-title p { margin: 0; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
 
 /* Catalog expert cell: one independent enlarged avatar per expert beside its
    name button and slug/agent line. The avatar tint is hashed per expert
@@ -61,25 +61,25 @@
 /* Catalog expert name: name button over its slug/agent line, ellipsis-safe. */
 .ea-experts-name { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
 .ea-experts-name .ea-text-button { text-align: left; }
-.ea-experts-name .ea-text-button strong { font-size: 11px; font-weight: 650; }
+.ea-experts-name .ea-text-button strong { font-size: 12px; font-weight: 650; }
 .ea-experts-name small {
   max-width: 280px;
   overflow: hidden;
   color: var(--ea-muted);
-  font-size: 9px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* Teams table carries three row actions, so its action column is wider. */
 .ea-experts-teams-table .ea-action-cell { width: 216px; }
-.ea-experts-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.ea-experts-row-actions { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
 .ea-experts-row-actions button {
   padding: 2px 0;
   border: 0;
   background: transparent;
   color: var(--ea-accent-strong);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -103,7 +103,7 @@
 .ea-experts-division-retry { align-self: flex-start; }
 .ea-experts-dialog-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 22px 24px 18px; border-bottom: 1px solid var(--ea-line); }
 .ea-experts-dialog-header h2 { margin: 0; font-size: 19px; letter-spacing: -0.025em; }
-.ea-experts-dialog-header p { margin: 7px 0 0; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
+.ea-experts-dialog-header p { margin: 7px 0 0; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
 .ea-experts-dialog-body { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 24px; }
 .ea-experts-dialog-body .ea-message { margin-bottom: 18px; }
 .ea-experts-dialog-body .ea-form-field { margin-bottom: 18px; }
@@ -126,11 +126,11 @@
 .ea-experts-avatar-button:hover { border-color: var(--ea-accent); color: var(--ea-accent); }
 .ea-experts-avatar-button:disabled { opacity: 0.5; cursor: not-allowed; }
 .ea-experts-avatar-button img { width: 100%; height: 100%; object-fit: cover; }
-.ea-experts-avatar-field > span { color: var(--ea-text-secondary); font-size: 11px; }
-.ea-experts-avatar-field > small { max-width: 100%; overflow: hidden; color: var(--ea-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.ea-experts-avatar-field > span { color: var(--ea-text-secondary); font-size: 12px; }
+.ea-experts-avatar-field > small { max-width: 100%; overflow: hidden; color: var(--ea-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 
 .ea-experts-kind-fieldset { margin: 0 0 18px; padding: 0; border: 0; }
-.ea-experts-kind-fieldset legend { margin-bottom: 8px; color: var(--ea-text-secondary); font-size: 11px; font-weight: 600; }
+.ea-experts-kind-fieldset legend { margin-bottom: 8px; color: var(--ea-text-secondary); font-size: 12px; font-weight: 600; }
 .ea-experts-kind-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .ea-experts-kind-card {
   display: flex;
@@ -146,7 +146,7 @@
 }
 .ea-experts-kind-card svg { flex: 0 0 auto; margin-top: 1px; color: var(--ea-muted); }
 .ea-experts-kind-card strong { display: block; font-size: 12px; font-weight: 650; }
-.ea-experts-kind-card small { display: block; margin-top: 3px; color: var(--ea-muted); font-size: 10px; line-height: 1.5; }
+.ea-experts-kind-card small { display: block; margin-top: 3px; color: var(--ea-muted); font-size: 12px; line-height: 1.5; }
 .ea-experts-kind-card[data-kind='conversation'].is-selected { border-color: var(--ea-accent); background: var(--ea-accent-soft); }
 .ea-experts-kind-card[data-kind='conversation'].is-selected svg { color: var(--ea-accent); }
 .ea-experts-kind-card[data-kind='local-execution'].is-selected { border-color: var(--ea-success); background: var(--ea-success-soft); }
@@ -154,8 +154,8 @@
 .ea-experts-kind-card:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .ea-experts-package-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 18px; border: 1px dashed var(--ea-line-strong); border-radius: 10px; background: var(--ea-surface-soft); }
-.ea-experts-package-box > span { min-width: 0; overflow: hidden; color: var(--ea-text-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.ea-experts-package-box > small { flex-basis: 100%; color: var(--ea-muted); font-size: 10px; }
+.ea-experts-package-box > span { min-width: 0; overflow: hidden; color: var(--ea-text-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.ea-experts-package-box > small { flex-basis: 100%; color: var(--ea-muted); font-size: 12px; }
 .ea-experts-package-progress { display: block; flex-basis: 100%; height: 6px; overflow: hidden; border-radius: 999px; background: var(--ea-surface); }
 .ea-experts-package-progress i { display: block; height: 100%; border-radius: inherit; background: var(--ea-accent); transition: width 160ms ease; }
 .ea-experts-footer-spacer { flex: 1; }
@@ -181,7 +181,11 @@
 .ea-experts-member-remove { justify-self: start; }
 
 /* Documented IA: intro line, morphology sub-tabs, preview/featured/stats surfaces. */
-.ea-experts-manage-intro { margin: 0 0 14px; color: var(--ea-muted); font-size: 11px; line-height: 1.6; }
+.ea-experts-manage-intro { margin: 0 0 14px; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
+/* The experts-tab intro sits directly inside .ea-table-panel (padding: 0,
+   overflow: hidden), so it must carry its own inset — otherwise its first
+   glyphs hug the panel border. Mirrors .ea-skills-manage-intro. */
+.ea-table-panel > .ea-experts-manage-intro { margin: 0; padding: 16px 18px 0; }
 .ea-experts-subtabs { margin-bottom: 12px; }
 .ea-experts-panel-body { padding: 18px; }
 .ea-experts-panel-body .ea-table-toolbar { padding: 0 0 14px; }
@@ -189,20 +193,24 @@
 .ea-experts-shelf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .ea-experts-shelf-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--ea-line); border-radius: 10px; background: var(--ea-surface-soft); }
 .ea-experts-shelf-card strong { font-size: 12px; font-weight: 650; }
-.ea-experts-shelf-card p { margin: 0; color: var(--ea-muted); font-size: 10px; line-height: 1.55; }
-.ea-experts-shelf-card small { color: var(--ea-accent-strong); font-size: 10px; font-weight: 600; }
+.ea-experts-shelf-card p { margin: 0; color: var(--ea-muted); font-size: 12px; line-height: 1.55; }
+.ea-experts-shelf-card small { color: var(--ea-accent-strong); font-size: 12px; font-weight: 600; }
 /* Client preview: the member client's markets expert catalog rendered from
    the live Agents catalog — curated collection shelf, the experts/teams
    switch with the sort labels, the division chips, and the five-column
-   card grid. Metrics mirror the markets page (14px card radius, 16px
+   card grid. Metrics mirror the markets page (14px card radius, panel-body
    gutters, 36px division-tinted avatars, two-line descriptions); colours
    come from the console tokens so both themes keep the same silhouette. */
+/* The catalog renders inside .ea-experts-panel-body (padding: 18px), which
+   already provides the side inset every sibling preview uses; this rule
+   adds only the extra top breathing room and the bottom tail, so the sides
+   stay at 18px instead of stacking to 34px. */
 .ea-experts-preview-catalog {
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 8px 16px 40px;
+  padding: 8px 0 32px;
   color: var(--ea-text);
 }
 .ea-experts-preview-tools { display: flex; flex: none; justify-content: flex-end; margin-bottom: 12px; }
@@ -318,7 +326,7 @@
 .ea-experts-preview-collection-link:hover:not(:disabled) { background: var(--ea-surface-hover); color: var(--ea-text); }
 .ea-experts-preview-collection-link:disabled { opacity: 0.45; cursor: default; }
 .ea-experts-preview-collection-link > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ea-experts-preview-collection-arrow { flex: none; color: var(--ea-muted); font-size: 11px; }
+.ea-experts-preview-collection-arrow { flex: none; color: var(--ea-muted); font-size: 12px; }
 .ea-experts-preview-collection-rail-end { width: 0; flex: none; }
 
 /* Shelf edge bands: over the pointer, or with the keyboard inside it, an
@@ -548,7 +556,7 @@
   border-radius: 4px;
   background: var(--ea-surface-hover);
   color: var(--ea-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 16px;
   white-space: nowrap;
@@ -558,7 +566,7 @@
   margin-top: 10px;
   overflow: hidden;
   color: var(--ea-text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 19px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -569,7 +577,7 @@
   border-radius: 4px;
   background: var(--ea-surface-hover);
   color: var(--ea-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
   white-space: nowrap;
 }
@@ -585,7 +593,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--ea-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 17px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -669,7 +677,7 @@
   color: var(--ea-muted);
 }
 .ea-experts-preview-state-title { margin: 0; color: var(--ea-text); font-size: 14px; font-weight: 600; line-height: 22px; }
-.ea-experts-preview-state-description { margin: 0; color: var(--ea-text-secondary); font-size: 12.5px; line-height: 19px; }
+.ea-experts-preview-state-description { margin: 0; color: var(--ea-text-secondary); font-size: 13px; line-height: 19px; }
 .ea-experts-preview-skeleton-card {
   display: flex;
   min-height: 132px;
@@ -682,22 +690,6 @@
 .ea-experts-preview-skeleton-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--ea-surface-hover); }
 .ea-experts-preview-skeleton-line { height: 10px; border-radius: 4px; background: var(--ea-surface-hover); }
 .ea-experts-preview-skeleton-line.is-short { width: 55%; }
-.ea-experts-picker-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
-.ea-experts-picker-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--ea-line);
-  border-radius: 10px;
-  background: var(--ea-surface-soft);
-  cursor: pointer;
-}
-.ea-experts-picker-row .ea-experts-avatar { width: 40px; height: 40px; flex-basis: 40px; }
-.ea-experts-picker-row .ea-experts-avatar-glyph.is-emoji { font-size: 22px; }
-.ea-experts-picker-row span { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
-.ea-experts-picker-row strong { font-size: 11px; font-weight: 650; }
-.ea-experts-picker-row small { color: var(--ea-muted); font-size: 9px; }
 .ea-experts-window-switch { display: flex; gap: 8px; }
 
 /* Table widths. Each table declares the width below which its columns stop
@@ -712,9 +704,9 @@
 .ea-experts-department-table { min-width: 520px; }
 
 @media (max-width: 720px) {
-  .ea-experts-member-grid { grid-template-columns: 1fr; }
+  .ea-experts-member-grid { grid-template-columns: minmax(0, 1fr); }
   .ea-experts-teams-table .ea-action-cell { width: 180px; }
-  .ea-experts-kind-grid { grid-template-columns: 1fr; }
+  .ea-experts-kind-grid { grid-template-columns: minmax(0, 1fr); }
   .ea-experts-overlay { padding: 12px; }
   .ea-experts-create-dialog { max-height: calc(100dvh - 24px); }
 }

@@ -25,7 +25,7 @@
   max-width: 640px;
   margin: 6px 0 0;
   color: var(--ea-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.65;
 }
 
@@ -47,7 +47,7 @@
   flex-direction: column;
   gap: 5px;
   color: var(--ea-muted);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.02em;
 }
@@ -59,7 +59,7 @@
   border-radius: 7px;
   background: var(--ea-surface);
   color: var(--ea-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -89,7 +89,7 @@
   max-width: 100%;
   padding: 0;
   color: var(--ea-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   text-align: left;
   text-overflow: ellipsis;
@@ -103,7 +103,7 @@
 .ea-memory-record-title strong {
   overflow: hidden;
   color: var(--ea-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -113,7 +113,7 @@
   overflow: hidden;
   color: var(--ea-muted);
   font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 400;
   text-overflow: ellipsis;
 }
@@ -154,7 +154,7 @@
 
 .ea-memory-facts dt {
   color: var(--ea-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
