@@ -70,3 +70,6 @@ catalog:
   vite-plugin-dts: ^4.5.4
   vitest: ^3.2.0
   zod: ^3.25.0
+overrides:
+  react: 19.3.1
+  react-dom: 19.3.1
