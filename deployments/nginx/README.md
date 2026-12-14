@@ -52,89 +52,57 @@ redirect and no HSTS.
 
 ## Certificates
 
-Path contract (`NGINX_SPEC.md` §3): `/etc/sdkwork/certs/letsencrypt/<cert-name>/{fullchain,privkey}.pem`.
+Path contract (`NGINX_SPEC.md` §3, `CERTIFICATE_SPEC.md` §2): `birdcoder.com`,
+`sdkwork.com`, `birdcoder.cn` and `sdkwork.cn` use the canonical
+coverage-key inventory `/etc/sdkwork/certs/<coverage-key>/{fullchain,privkey}.pem`.
 
 | Cert name | Covers | State (2026-12-14) |
 | --- | --- | --- |
-| `enterprise-admin-birdcoder-com` | `admin`+`h5.birdcoder.com` | Let's Encrypt via HTTP-01 (webroot `/var/www/html`), expires 2027-03-13, auto-renews (`systemctl reload nginx` deploy-hook). On disk the spec path is a symlink to `/etc/letsencrypt/live/enterprise-admin-birdcoder-com/`. |
-| `enterprise-admin-cn` | `admin`+`h5.birdcoder.cn` | Let's Encrypt via HTTP-01, expires 2027-03-13, auto-renews. Spec path is a symlink to `/etc/letsencrypt/live/enterprise-admin-cn/`. |
-| `enterprise-admin-sdkwork-com` | `admin`+`h5.sdkwork.com` | Self-signed SAN pair (valid to 2029-03-17) until DNS below is fixed; browsers will warn. |
-| `enterprise-admin-sdkwork-cn` | `admin`+`h5.sdkwork.cn` | Self-signed SAN pair (valid to 2029-03-17) until DNS below is fixed; browsers will warn. |
+| `birdcoder.com` (coverage key) | `admin`+`h5.birdcoder.com` | Let's Encrypt wildcard `*.birdcoder.com` via DNS-01/DNSPod, host-worker renewed; the same certificate serves every `*.birdcoder.com` vhost on this edge (`CERTIFICATE_SPEC.md` §3.5). |
+| `birdcoder.cn` (coverage key) | `admin`+`h5.birdcoder.cn` | Let's Encrypt wildcard `*.birdcoder.cn` via DNS-01/DNSPod, host-worker renewed; the same certificate serves every `*.birdcoder.cn` vhost on this edge (`CERTIFICATE_SPEC.md` §3.5). |
+| `sdkwork.com` (coverage key) | `admin`+`h5.sdkwork.com` | Let's Encrypt wildcard `*.sdkwork.com` via DNS-01/DNSPod, host-worker renewed; the same certificate serves every `*.sdkwork.com` vhost on this edge (`CERTIFICATE_SPEC.md` §3.5). `admin.sdkwork.com` public DNS still points at another host (see step 1), so external browsers reach that host's edge, not this one. |
+| `sdkwork.cn` (coverage key) | `admin`+`h5.sdkwork.cn` | Let's Encrypt wildcard `*.sdkwork.cn` via DNS-01/DNSPod, host-worker renewed; the same certificate serves every `*.sdkwork.cn` vhost on this edge (`CERTIFICATE_SPEC.md` §3.5). |
 
-No wildcard certificate exists on this host for any base domain, and no
-DNS-01 plugin/credentials are installed, so wildcard issuance is a manual
-step (below). The SAN certificates above are the interim coverage.
+Wildcard certificates exist on this host for both `.com` base domains and
+for `birdcoder.cn` and `sdkwork.cn`, and renew through the host worker
+(`sdkwork-certificate-renew@<key>.timer`, `CERTIFICATE_SPEC.md` §6.8).
 
 ### Manual step 1 — fix DNS so HTTP-01 can complete
 
 Point these records **directly** at this server's public IP `49.233.93.219`
-(A records, CDN/proxy bypassed — the sdkwork.cn names currently answer from a
-CDN edge `43.174.x.x`, which breaks HTTP-01 and resets external TLS):
+(A records, CDN/proxy bypassed):
 
 ```text
 admin.sdkwork.com   A  49.233.93.219   (currently 49.233.195.66 — another host)
-admin.sdkwork.cn    A  49.233.93.219   (currently CDN edge externally)
-h5.sdkwork.cn       A  49.233.93.219   (currently CDN edge externally)
 ```
 
 Already correct: `admin.birdcoder.com`, `h5.birdcoder.com`, `h5.sdkwork.com`,
-`admin.birdcoder.cn`, `h5.birdcoder.cn` → `49.233.93.219`.
+`admin.birdcoder.cn`, `h5.birdcoder.cn`, `admin.sdkwork.cn`, `h5.sdkwork.cn`
+→ `49.233.93.219` (verified via recursive DNS, 2026-12-14).
 
 ### Manual step 2 — issue the remaining Let's Encrypt certificates
 
-Run on the server after step 1 (replaces the self-signed pair in place):
-
-```bash
-sudo certbot certonly --webroot -w /var/www/html \
-  -d admin.sdkwork.com -d h5.sdkwork.com \
-  --cert-name enterprise-admin-sdkwork-com \
-  --non-interactive --agree-tos --deploy-hook "systemctl reload nginx"
-sudo certbot certonly --webroot -w /var/www/html \
-  -d admin.sdkwork.cn -d h5.sdkwork.cn \
-  --cert-name enterprise-admin-sdkwork-cn \
-  --non-interactive --agree-tos --deploy-hook "systemctl reload nginx"
-# then point the spec paths at the issued pairs (same pattern as birdcoder):
-TS=$(date +%Y%m%d-%H%M%S)
-for n in enterprise-admin-sdkwork-com enterprise-admin-sdkwork-cn; do
-  sudo mv /etc/sdkwork/certs/letsencrypt/$n /etc/sdkwork/certs/letsencrypt/$n.selfsigned-$TS
-  sudo ln -s /etc/letsencrypt/live/$n /etc/sdkwork/certs/letsencrypt/$n
-done
-sudo nginx -t && sudo systemctl reload nginx
-```
+Done. `admin`+`h5.sdkwork.cn` need no per-app certificate: the shared
+`*.sdkwork.cn` wildcard (coverage key `sdkwork.cn`) was issued 2026-12-14
+through the host worker via DNS-01/DNSPod (`CERTIFICATE_SPEC.md` §5.2/§6.8),
+the vhost blocks above point at `/etc/sdkwork/certs/sdkwork.cn/`, and the
+retired self-signed pair was archived under `/etc/sdkwork/certs/_legacy/`.
 
 ### Manual step 3 (optional) — wildcard certificates via DNS-01
 
-Install a DNS plugin for your provider first (none is installed; only
-`nginx`/`webroot`/`standalone` exist), e.g. for Tencent Cloud DNSPod:
+Done for both `.com` bases, for `birdcoder.cn` and for `sdkwork.cn`
+through the SDKWork host worker (lego, not certbot — see
+`CERTIFICATE_SPEC.md` §5.2/§6.8); never issue a second per-application
+wildcard for a base that already has a coverage-key certificate (§3.5).
+On a host without the worker, install a DNS plugin for your provider
+first (none is installed; only `nginx`/`webroot`/`standalone` exist),
+e.g. `certbot-dns-tencentcloud` for Tencent Cloud DNSPod, and publish
+the issued pair under the canonical coverage-key directory
+`/etc/sdkwork/certs/<coverage-key>/` through the host worker
+(`CERTIFICATE_SPEC.md` §6.8), pointing the vhost blocks at that
+coverage key (one nginx change, then reload):
 
 ```bash
-sudo pip3 install certbot-dns-tencentcloud   # or your provider's plugin
-# place provider credentials per that plugin's docs, then for each base:
-sudo certbot certonly --authenticator dns-tencentcloud \
-  -d '*.birdcoder.com' -d birdcoder.com --cert-name enterprise-admin-birdcoder-com-wildcard \
-  --non-interactive --agree-tos --deploy-hook "systemctl reload nginx"
-sudo certbot certonly --authenticator dns-tencentcloud \
-  -d '*.sdkwork.com' -d sdkwork.com --cert-name enterprise-admin-sdkwork-com-wildcard \
-  --non-interactive --agree-tos --deploy-hook "systemctl reload nginx"
-sudo certbot certonly --authenticator dns-tencentcloud \
-  -d '*.birdcoder.cn' -d birdcoder.cn --cert-name enterprise-admin-cn-wildcard \
-  --non-interactive --agree-tos --deploy-hook "systemctl reload nginx"
-sudo certbot certonly --authenticator dns-tencentcloud \
-  -d '*.sdkwork.cn' -d sdkwork.cn --cert-name enterprise-admin-sdkwork-cn-wildcard \
-  --non-interactive --agree-tos --deploy-hook "systemctl reload nginx"
-```
-
-With `--manual --preferred-challenges dns` certbot instead prints the exact
-`_acme-challenge.<base>` TXT values to publish by hand. After issuance, copy
-or symlink each wildcard pair into the matching spec directory named in the
-table above (no nginx change needed):
-
-```bash
-sudo cp -aL /etc/letsencrypt/live/enterprise-admin-birdcoder-com-wildcard/fullchain.pem \
-  /etc/sdkwork/certs/letsencrypt/enterprise-admin-birdcoder-com/fullchain.pem
-sudo cp -aL /etc/letsencrypt/live/enterprise-admin-birdcoder-com-wildcard/privkey.pem \
-  /etc/sdkwork/certs/letsencrypt/enterprise-admin-birdcoder-com/privkey.pem
-# repeat per group, then:
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
