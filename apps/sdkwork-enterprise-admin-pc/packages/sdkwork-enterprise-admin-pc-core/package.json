@@ -20,6 +20,11 @@
       "import": "./src/navigation.ts",
       "default": "./src/navigation.ts"
     },
+    "./roleVisibility": {
+      "types": "./src/roleVisibility.ts",
+      "import": "./src/roleVisibility.ts",
+      "default": "./src/roleVisibility.ts"
+    },
     "./workspacePreferences": {
       "types": "./src/workspacePreferences.ts",
       "import": "./src/workspacePreferences.ts",
