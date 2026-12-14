@@ -384,6 +384,21 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
 
   const ensureListingOptions = useCallback((): void => { void loadListingOptions(); }, [loadListingOptions]);
 
+  // The client preview resolves featured slots and collection members by id;
+  // the bounded options walk (not the 50-row preview window) is their source,
+  // so a featured application outside that window still renders its name,
+  // avatar, and detail action instead of a raw listing id.
+  useEffect(() => {
+    if (activeTab === 'preview' || activeTab === 'featured') void loadListingOptions();
+  }, [activeTab, loadListingOptions]);
+
+  const listingById = useMemo(() => {
+    const map = new Map<string, PublishedApplication>();
+    for (const app of listingOptions ?? []) map.set(app.id, app);
+    for (const app of result?.items ?? []) map.set(app.id, app);
+    return map;
+  }, [listingOptions, result]);
+
   const listingNameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const app of listingOptions ?? []) map.set(app.id, app.displayName);
@@ -488,6 +503,7 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
             collections={collections}
             featuredLoading={featuredLoading}
             featuredError={featuredError}
+            appById={listingById}
             listingNameById={listingNameById}
             onRetryFeatured={reloadFeatured}
             onOpenApplication={setDetailTarget}
@@ -921,6 +937,21 @@ function collectionTypeLabel(value: string, messages: ApplicationsMessages): str
   }
 }
 
+/**
+ * Whether a featured slot belongs in the member-client preview: an `active`
+ * slot (when the backend stamps a status) inside its campaign window. The
+ * operator list returns every slot regardless of window; the preview mirrors
+ * what a member would actually see.
+ */
+function isClientVisibleSlot(slot: ApplicationFeaturedSlot, now: number): boolean {
+  if (slot.status.length > 0 && slot.status !== 'active') return false;
+  const startsAt = Date.parse(slot.startsAt);
+  if (Number.isFinite(startsAt) && now < startsAt) return false;
+  const endsAt = Date.parse(slot.endsAt);
+  if (Number.isFinite(endsAt) && now > endsAt) return false;
+  return true;
+}
+
 /** Stable cover tone for one collection card; the gradient is presentation only. */
 function collectionCoverTone(seed: string): number {
   let hash = 0;
@@ -930,7 +961,7 @@ function collectionCoverTone(seed: string): number {
   return hash % 6;
 }
 
-function PreviewPanel({ service, messages, locale, slots, collections, featuredLoading, featuredError, listingNameById, onRetryFeatured, onOpenApplication }: {
+function PreviewPanel({ service, messages, locale, slots, collections, featuredLoading, featuredError, appById, listingNameById, onRetryFeatured, onOpenApplication }: {
   readonly service: EnterpriseAdminApplicationsService;
   readonly messages: ApplicationsMessages;
   readonly locale: ApplicationsLocale;
@@ -938,6 +969,7 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
   readonly collections: readonly ApplicationCollection[];
   readonly featuredLoading: boolean;
   readonly featuredError: string;
+  readonly appById: ReadonlyMap<string, PublishedApplication>;
   readonly listingNameById: ReadonlyMap<string, string>;
   readonly onRetryFeatured: () => void;
   readonly onOpenApplication: (app: PublishedApplication) => void;
@@ -972,10 +1004,18 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
     return [...byCode.entries()].map(([code, name]) => ({ code, name }));
   }, [items]);
 
-  const itemsById = useMemo(() => new Map(items.map((app) => [app.id, app])), [items]);
+  // Featured slots and collection members resolve against the full loaded
+  // inventory (the parent's bounded options walk), with the fresh preview
+  // window winning on conflict — never against the 50-row window alone.
+  const resolvedById = useMemo(() => {
+    const map = new Map(appById);
+    for (const app of items) map.set(app.id, app);
+    return map;
+  }, [appById, items]);
   const visibleItems = selectedCode.length === 0
     ? items
     : items.filter((app) => app.categories.some((binding) => binding.categoryCode === selectedCode));
+  const visibleSlots = slots.filter((slot) => isClientVisibleSlot(slot, Date.now()));
   const publishedCollections = collections.filter((collection) => collection.status === 'published' || collection.status.length === 0);
 
   return (
@@ -988,12 +1028,12 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
           <p>{messages.loadFailed} {featuredError}</p>
           <button className="ea-text-button" type="button" onClick={onRetryFeatured}>{messages.retry}</button>
         </div>
-      ) : slots.length > 0 ? (
+      ) : visibleSlots.length > 0 ? (
         <section className="ea-applications-preview-section" aria-label={messages.previewFeaturedTitle}>
           <h3 className="ea-applications-section-title">{messages.previewFeaturedTitle}</h3>
           <div className="ea-applications-featured-row">
-            {slots.map((slot) => {
-              const resolved = itemsById.get(slot.listingId);
+            {visibleSlots.map((slot) => {
+              const resolved = resolvedById.get(slot.listingId);
               const name = resolved?.displayName ?? listingNameById.get(slot.listingId) ?? slot.listingId;
               const primary = resolved ? primaryCategoryOf(resolved) : undefined;
               const windowText = [formatDate(slot.startsAt, locale), formatDate(slot.endsAt, locale)]
@@ -1011,11 +1051,11 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
                   <span className="ea-applications-featured-body">
                     <span className="ea-applications-featured-eyebrow">{slot.slotCode}</span>
                     <strong className="ea-applications-featured-name">{name}</strong>
-                    <small className="ea-applications-featured-meta">
-                      {resolved
-                        ? [primary?.displayName, messages[TYPE_LABELS[resolved.listingType]], messages[PRICING_LABELS[resolved.pricingModel]]].filter(Boolean).join(' · ')
-                        : slot.listingId}
-                    </small>
+                    {resolved ? (
+                      <small className="ea-applications-featured-meta">
+                        {[primary?.displayName, messages[TYPE_LABELS[resolved.listingType]], messages[PRICING_LABELS[resolved.pricingModel]]].filter(Boolean).join(' · ')}
+                      </small>
+                    ) : null}
                     {windowText.length > 0 ? (
                       <small className="ea-applications-featured-window">{windowText}</small>
                     ) : null}
@@ -1059,7 +1099,7 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
                     {collection.items.length > 0 ? (
                       <ul className="ea-applications-collection-links">
                         {collection.items.slice(0, 4).map((item) => {
-                          const member = itemsById.get(item.listingId);
+                          const member = resolvedById.get(item.listingId);
                           const memberName = member?.displayName ?? listingNameById.get(item.listingId) ?? item.listingId;
                           return (
                             <li key={item.listingId}>
