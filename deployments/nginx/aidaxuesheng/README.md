@@ -29,6 +29,13 @@ listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
   `/usr/share/sdkwork/enterprise-admin/web/h5/`; previous bundles are retained
   under `web/{pc,h5}.legacy/assets/` and a full pre-deploy backup under
   `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-<stamp>/`.
+- Deployment record 2026-12-14 18:27 CST (stamp `20261214-182723`): fresh
+  `cloud.production` builds of current `main` (PC entry
+  `assets/index-Cfd-T_1A.js`, H5 entry `assets/index-DZmeUCf0.js`; 173 PC +
+  16 H5 web files) deployed to the roots above; regression
+  `DEPLOY_AND_REGRESSION_OK` (HTTP+HTTPS 200 on both hosts, adaptive
+  dispatch matrix, strict-TLS `/healthz` on admin/h5/api). Rollback snapshot:
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261214-182723/`.
 - The bundles are the release-enabled `sdkwork` OEM binding
   (`etc/oem/sdkwork/oem.json`); both materialize `https://api.sdkwork.com`
   as the SDK base URL (`runtime-env.json`: `deploymentProfile=cloud`,
@@ -47,30 +54,37 @@ listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
   (`api[-dev|-test|-staging|-demo].aidaxuesheng.com`), matching the
   `sdkwork` binding pattern.
 
-### Strict-OEM promotion status (2026-12-14 recheck)
+### Strict-OEM promotion status (2026-12-14 recheck, updated 18:27 CST)
 
 A compliant `--oem aidaxuesheng` build (API origin
 `https://api.aidaxuesheng.com` from the binding, aidaxuesheng anchors in
-the credential-entry bootstrap) is currently **blocked upstream**, with
-direct evidence:
+the credential-entry bootstrap) is currently **blocked on one manual
+prerequisite**, with direct evidence:
 
 - Build refusal: `build-browser-client.mjs --oem aidaxuesheng` →
   `OEM binding aidaxuesheng is staged (release.enabled=false) and cannot
   build; complete registration and set release.enabled=true`.
-- Registration prerequisite missing: the binding's Deploy/IAM origin
-  `https://api.aidaxuesheng.com` answers `502` — nginx has the `api.*`
-  vhost + LE certificate, but no gateway listens on `127.0.0.1:3913`
-  yet (no containers running). Anchors can only be minted by that
-  gateway, so registration (`register-module.mjs --oem aidaxuesheng
-  --auth operator ...`) cannot succeed until it is deployed.
-- No operator credential for this brand is available to the build host
-  (no `~/.sdkwork/iam-bootstrap/` profile, no bootstrap env), and
-  credentials/anchors must never be borrowed from another OEM.
+- Registration gateway prerequisite **now satisfied** (rechecked
+  2026-12-14 18:27 CST): `sdkwork-api-cloud-gateway` 0.1.235 runs healthy
+  on this host (`127.0.0.1:3913`, `/healthz` `{"status":"ok"}`,
+  `/readyz` ready); `https://api.aidaxuesheng.com/healthz` answers through
+  nginx; gateway CORS already allows `https://admin.aidaxuesheng.com` and
+  `https://h5.aidaxuesheng.com` (verified by OPTIONS preflight) and
+  `ALLOWED_HOSTS` includes `api.aidaxuesheng.com`. Anchors can now be
+  minted by this gateway once an operator credential is presented.
+- Remaining blocker: no operator credential for this brand is available
+  to the build host (no `~/.sdkwork/iam-bootstrap/` profile, no bootstrap
+  env; the gateway runs with `SEED_ON_START=false`, so no operator user
+  is seeded), and credentials/anchors must never be borrowed from
+  another OEM. The brand operator must create/supply an operator account
+  in the aidaxuesheng IAM (tenant `100001`), then run step 3 below.
 
-Until the gateway is deployed, the served bundles stay the honest
-default-brand build above (provenance `SDKWORK_OEM=sdkwork` in
-`runtime-env.json`), and **all** API traffic currently goes to
-`https://api.sdkwork.com`. Verified 2026-12-14 by code trace (an earlier
+Until the brand registration above completes, the served bundles stay
+the honest default-brand build above (provenance `SDKWORK_OEM=sdkwork`
+in `runtime-env.json`), and **all** API traffic currently goes to
+`https://api.sdkwork.com`, even though the aidaxuesheng gateway itself
+is now deployed and healthy on this host. Verified 2026-12-14 by code
+trace (an earlier
 note here claimed the auth runtime derives `api.aidaxuesheng.com` from
 the page host — that was wrong for this app's wiring):
 
@@ -101,19 +115,20 @@ aidaxuesheng anchors. Deployment-time patching of dist was deliberately
 **not** used: it would fake OEM provenance (PC `AGENTS.md`: do not
 hand-edit build output; OEM_DEPLOYMENT_SPEC §5/§8) and would still carry
 sdkwork anchors that the aidaxuesheng gateway must reject. Note the
-ordering constraint: rebuilding onto `api.aidaxuesheng.com` before the
-gateway listens on 3913 would make the console's API calls `502` — the
-promotion must land together with (or after) the gateway deployment.
+ordering constraint: the gateway now listens on 3913 (healthy), but a
+rebuild onto `api.aidaxuesheng.com` still requires the registered
+aidaxuesheng anchors to be added to the gateway's IAM audiences first —
+see step 4 below — otherwise the console's API calls fail closed.
 
-Unblock sequence (manual, in order):
+Unblock sequence (steps 1–2 done 2026-12-14; step 3 needs the brand
+operator credential — manual):
 
 ```bash
-# 1) Deploy sdkwork-api-cloud-gateway on this host listening on 3913
-#    (that module's bin/docker-image.sh + bin/docker-deploy.sh
-#    --environment production), then verify:
-curl -s https://api.aidaxuesheng.com/healthz
-# 2) Append this console's origins to the gateway CORS allowlist and restart it:
-#    SDKWORK_CORS_ALLOWED_ORIGINS+=,https://admin.aidaxuesheng.com,http://admin.aidaxuesheng.com,https://h5.aidaxuesheng.com,http://h5.aidaxuesheng.com
+# 1) DONE: sdkwork-api-cloud-gateway deployed on this host listening on 3913
+#    (healthy; verified: curl -s https://api.aidaxuesheng.com/healthz -> ok).
+# 2) DONE: gateway CORS already allows this console's origins
+#    (SDKWORK_CORS_ALLOWED_ORIGINS includes https://*.aidaxuesheng.com;
+#    verified by OPTIONS preflight for admin + h5 https origins).
 # 3) Register deploy applications with THIS brand's operator credential
 #    (writes anchors into etc/oem/aidaxuesheng/oem.json):
 node ../sdkwork-specs/tools/register-module.mjs --module-root . \
@@ -147,23 +162,31 @@ coverage key `aidaxuesheng.com` is the wildcard suffix of
 (`current -> versions/<gen>/` with `cert.pem`, `chain.pem`, `fullchain.pem`,
 `privkey.pem`).
 
-State deployed 2026-12-14: a Let's Encrypt SAN certificate covering
-`admin.aidaxuesheng.com`, `h5.aidaxuesheng.com` and `aidaxuesheng.com`
-(certbot name `enterprise-admin-aidaxuesheng-com`, issuer YE1, expires
-2027-03-13) was issued via HTTP-01 (webroot `/var/www/html`; DNS for
-`admin`/`h5` already resolves to this host) and published into the
-canonical layout as generation `20261213T195105Z-7c610b0e` by
-`publish-cert.sh` (installed on the host as
-`/usr/local/bin/sdkwork-publish-aidaxuesheng-cert.sh`, with a certbot
-deploy hook at `/etc/letsencrypt/renewal-hooks/deploy/sdkwork-aidaxuesheng-com.sh`
-republishing + reloading on renewal). The previous self-signed wildcard
-bootstrap generation is retained under `versions/`. No
-`*.aidaxuesheng.com` Let's Encrypt wildcard exists yet — step 3 below
-(DNS-01) remains the manual default target; publishing a wildcard
-generation into the same directory needs no nginx change. Note
-`chat.aidaxuesheng.com` still presents its own self-signed wildcard pair
-and `api.aidaxuesheng.com` its own Let's Encrypt single-host certificate
-(separate deployments on this edge).
+State deployed 2026-12-14 (wildcard unification): the shared Let's
+Encrypt wildcard certificate `*.aidaxuesheng.com` (plus the apex SAN
+`aidaxuesheng.com`; certbot name `aidaxuesheng-com-wildcard`, issuer
+YE2, ECDSA P-256, expires 2027-03-14) was issued via DNS-01 and
+published into the canonical layout as generation
+`20261214T070619Z-406e753e` by `publish-cert.sh` (installed on the host
+as `/usr/local/bin/sdkwork-publish-aidaxuesheng-cert.sh`). Per
+CERTIFICATE_SPEC §3.5 the wildcard is stored once under coverage key
+`aidaxuesheng.com` and reused by every vhost on this edge:
+`api.aidaxuesheng.com` (sdkwork-api-cloud-gateway), `admin`/`h5`
+(sdkwork-enterprise-admin), `chat` (sdkwork-agents), `platform`
+(sdkwork-cloudrouter) and the apex site. The previous SAN generation
+(`20261213T195105Z-7c610b0e`) and the self-signed bootstrap generation
+are retained as the two previous generations under `versions/`; the
+former per-app certificates (`agents-chat-aidaxuesheng`,
+`platform.aidaxuesheng.com`) are archived, unreferenced, under
+`/etc/sdkwork/certs/_legacy/` (20261214). Inventory directories are
+`0750 root:sdkwork` and `privkey.pem` is `0640 root:sdkwork` (§2.3;
+group `sdkwork` created on the host, `www-data` is a member). A certbot
+deploy hook at
+`/etc/letsencrypt/renewal-hooks/deploy/sdkwork-aidaxuesheng-wildcard.sh`
+republishes + reloads on renewal; back up of the pre-unification nginx
+configuration is at `/opt/deploy/cert-unification-20261214T070611Z/`.
+Verified 2026-12-14: `cert-verify --require-wildcard` passes and every
+host above presents the same wildcard fingerprint over SNI.
 
 ### Manual step 1 — DNS (operator manages DNS; copy-paste ready)
 
@@ -172,6 +195,11 @@ admin.aidaxuesheng.com   A  43.142.122.230
 h5.aidaxuesheng.com      A  43.142.122.230
 ; already correct: api.aidaxuesheng.com A 43.142.122.230
 ; wildcard TXT (step 3, DNS-01): _acme-challenge.aidaxuesheng.com TXT <values printed by certbot --manual>
+; DELETE the stale _acme-challenge TXT left by the abandoned 2026-12-14
+; manual session (value gY-N-eXuUl6a9oCF_xACQPMgNxjXzzwe3CeB16ktbcw) once
+; no renewal is in flight — the wildcard is already issued and published.
+; ADD CAA so only Let's Encrypt may issue (CERTIFICATE_SPEC.md §5.1):
+aidaxuesheng.com  CAA 0 issue "letsencrypt.org"
 ```
 
 ### Manual step 2 — interim Let's Encrypt SAN pair (HTTP-01, after step 1) — DONE 2026-12-14
@@ -203,7 +231,7 @@ sudo cp -aL /etc/letsencrypt/live/enterprise-admin-aidaxuesheng-com/chain.pem   
 sudo cp -aL /etc/letsencrypt/live/enterprise-admin-aidaxuesheng-com/fullchain.pem /etc/sdkwork/certs/aidaxuesheng.com/versions/$GEN/fullchain.pem
 sudo cp -aL /etc/letsencrypt/live/enterprise-admin-aidaxuesheng-com/privkey.pem /etc/sdkwork/certs/aidaxuesheng.com/versions/$GEN/privkey.pem
 sudo chmod 0644 /etc/sdkwork/certs/aidaxuesheng.com/versions/$GEN/{cert,chain,fullchain}.pem
-sudo chmod 0600 /etc/sdkwork/certs/aidaxuesheng.com/versions/$GEN/privkey.pem
+sudo chmod 0640 /etc/sdkwork/certs/aidaxuesheng.com/versions/$GEN/privkey.pem
 cd /etc/sdkwork/certs/aidaxuesheng.com
 sudo ln -sfn versions/$GEN current
 for f in cert.pem chain.pem fullchain.pem privkey.pem; do sudo ln -sfn current/$f $f; done
@@ -215,51 +243,52 @@ sudo nginx -t && sudo systemctl reload nginx
 Wildcard issuance requires DNS-01. With `--manual` certbot prints the exact
 `_acme-challenge.aidaxuesheng.com` TXT values to publish by hand (step 1):
 
-**Session started 2026-12-14** in tmux session `ea-wildcard` on the server
-(`certbot certonly --manual --preferred-challenges dns -d '*.aidaxuesheng.com'
--d aidaxuesheng.com --cert-name aidaxuesheng-com-wildcard`), currently
-paused at the first challenge prompt. First TXT value (for
-`_acme-challenge.aidaxuesheng.com`, wildcard authorization):
+**Issued 2026-12-14** via the manual auth hook
+`/usr/local/bin/sdkwork-acme-manual-auth.sh` (no interactive prompt):
+the hook records the expected `_acme-challenge.aidaxuesheng.com` TXT
+value in `/var/lib/sdkwork/acme-manual/expected.txt` and
+`/var/log/sdkwork-acme-manual.log`, then polls the authoritative
+DNSPod nameservers until the value is visible before certbot triggers
+validation. The wildcard authorization was satisfied by the TXT value
+published by the operator; issuance wrote
+`/etc/letsencrypt/live/aidaxuesheng-com-wildcard/` and
+`publish-cert.sh` published it as generation
+`20261214T070619Z-406e753e` (see above). Publishing the wildcard
+generation replaces the SAN pair for `admin`/`h5` and covers every
+other one-label host on this edge (§3.5) — coordinate flips across
+deployments, then delete the `_acme-challenge` TXT records.
 
-```text
-gY-N-eXuUl6a9oCF_xACQPMgNxjXzzwe3CeB16ktbcw
-```
-
-Note: certbot presents the two authorizations (wildcard, apex) in
-sequence with separate prompts; after adding the first TXT and pressing
-Enter for it, a **second, different** TXT value for the apex
-authorization will be printed — add that one too, then press Enter again.
-The session waits indefinitely at the prompt (until the order expires,
-~7 days, or the host reboots; restart with the command above if it dies —
-values change per attempt). Verify propagation with
-`dig @1.1.1.1 TXT _acme-challenge.aidaxuesheng.com`. To complete from a
-new terminal once TXT is live:
-
-```bash
-tmux attach -t ea-wildcard   # press Enter at each prompt (two prompts)
-# issuance writes /etc/letsencrypt/live/aidaxuesheng-com-wildcard/, then publish:
-sudo /usr/local/bin/sdkwork-publish-aidaxuesheng-cert.sh \
-  /etc/letsencrypt/live/aidaxuesheng-com-wildcard
-```
-
-Caveat (shared edge): the coverage-key directory `aidaxuesheng.com`
-currently holds this deployment's SAN generation. Publishing the
-wildcard generation there would replace the SAN pair for
-`admin`/`h5` vhosts (they reference the same directory) — the wildcard
-covers both names, so service continues, but coordinate with the other
-deployments on this edge (platform/chat/api) before flipping, per
-CERTIFICATE_SPEC §3.5.
+Renewal (manual DNS-01, ~30 days before expiry — `renewAfter` in
+`meta.json`): the certbot timer re-runs the auth hook, which waits up
+to 60 min per authorization for the operator to publish the **new**
+TXT value it logs (watch `/var/log/sdkwork-acme-manual.log` /
+`/var/lib/sdkwork/acme-manual/expected.txt`, verify with
+`dig @1.1.1.1 TXT _acme-challenge.aidaxuesheng.com`). On success the
+deploy hook above republishes a new generation and reloads nginx;
+remove the TXT records afterwards. The former SAN-lineage deploy hook
+(`sdkwork-aidaxuesheng-com.sh`) is disabled (backed up under
+`/opt/deploy/cert-unification-20261214T070611Z/inventory/`) so the old
+lineage can no longer flip `current` back to the non-wildcard SAN
+certificate. Fully automatic renewal requires
+provisioning DNSPod API credentials under
+`/etc/sdkwork/certs/_acme/dns/` and switching the lineage to a
+`dns-tencentcloud` authenticator (CERTIFICATE_SPEC §5.2). A CAA record
+authorizing Let's Encrypt (`aidaxuesheng.com CAA 0 issue
+"letsencrypt.org"`) should also be added at DNSPod (§5.1).
 
 ```bash
+# Manual reissue reference (the auth hook waits for the operator-published
+# TXT; the deploy hook republishes into the canonical inventory):
 sudo certbot certonly --manual --preferred-challenges dns \
+  --manual-auth-hook /usr/local/bin/sdkwork-acme-manual-auth.sh \
+  --manual-cleanup-hook /usr/local/bin/sdkwork-acme-manual-cleanup.sh \
   -d '*.aidaxuesheng.com' -d aidaxuesheng.com \
-  --cert-name enterprise-admin-aidaxuesheng-com-wildcard \
+  --cert-name aidaxuesheng-com-wildcard \
   --non-interactive --agree-tos
-# publish the printed TXT record(s), wait for propagation, then re-run the
-# same command (certbot pauses for confirmation); afterwards publish the
-# issued pair into /etc/sdkwork/certs/aidaxuesheng.com/versions/<gen>/
-# exactly as in step 2 (live dir: enterprise-admin-aidaxuesheng-com-wildcard)
-# and reload nginx. No nginx change is needed.
+# publish the TXT value logged by the hook, wait for propagation; the
+# renewal-hooks/deploy publisher then writes a new generation under
+# /etc/sdkwork/certs/aidaxuesheng.com/versions/<gen>/ and reloads nginx.
+# No nginx change is needed.
 ```
 
 With a DNS provider plugin (e.g. Tencent DNSPod), install it first and use

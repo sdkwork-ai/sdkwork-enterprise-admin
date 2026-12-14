@@ -22,13 +22,20 @@ TS=$(date -u +%Y%m%dT%H%M%SZ)
 GEN="${TS}-$(printf '%s' "$FP" | cut -c1-8)"
 DIR="$ROOT/versions/$GEN"
 
-install -d -m 0755 "$DIR"
+install -d -m 0755 "$ROOT/versions"
+install -d -m 0750 "$DIR"
 cp -aL "$LINEAGE/cert.pem" "$DIR/cert.pem"
 cp -aL "$LINEAGE/chain.pem" "$DIR/chain.pem"
 cp -aL "$LINEAGE/fullchain.pem" "$DIR/fullchain.pem"
 cp -aL "$LINEAGE/privkey.pem" "$DIR/privkey.pem"
 chmod 0644 "$DIR/cert.pem" "$DIR/chain.pem" "$DIR/fullchain.pem"
-chmod 0600 "$DIR/privkey.pem"
+chmod 0640 "$DIR/privkey.pem"
+# CERTIFICATE_SPEC.md §2.3: inventory is root:sdkwork (0750 dirs, 0640 key).
+if getent group sdkwork >/dev/null; then
+    chgrp sdkwork "$ROOT" "$ROOT/versions" "$DIR" \
+        "$DIR/cert.pem" "$DIR/chain.pem" "$DIR/fullchain.pem" "$DIR/privkey.pem"
+    chmod 0750 "$ROOT" "$ROOT/versions"
+fi
 
 python3 - "$ROOT" "$GEN" "$LINEAGE" "$FP" <<'PY'
 import subprocess, json, pathlib, datetime, sys
@@ -45,9 +52,9 @@ for line in out.splitlines():
 def iso(s):
     return datetime.datetime.strptime(s.strip(), "%b %d %H:%M:%S %Y %Z").replace(tzinfo=datetime.timezone.utc)
 nb, na = iso(fields["notBefore"]), iso(fields["notAfter"])
-keytype = subprocess.check_output(["openssl","pkey","-in",str(pathlib.Path(lineage)/"privkey.pem"),
-    "-text","-noout"], text=True, stderr=subprocess.DEVNULL).splitlines()[0]
-algo = "ecdsa-p256" if "EC" in keytype or "prime256" in keytype or "NIST" in keytype else "rsa-2048"
+keytext = subprocess.check_output(["openssl","pkey","-in",str(pathlib.Path(lineage)/"privkey.pem"),
+    "-text","-noout"], text=True, stderr=subprocess.DEVNULL)
+algo = "ecdsa-p256" if ("prime256v1" in keytext or "P-256" in keytext or "ASN1 OID" in keytext) else "rsa-2048"
 meta = {
     "schemaVersion": 1,
     "coverageKey": "aidaxuesheng.com",
@@ -55,15 +62,17 @@ meta = {
     "wildcards": [s for s in sans if s.startswith("*.")],
     "source": "acme",
     "ca": fields.get("issuer", "Let's Encrypt"),
+    "acmeProfile": "letsencrypt",
     "keyAlgorithm": algo,
-    "serial": fields.get("serial"),
+    "serial": (fields.get("serial") or "").lower() or None,
     "fingerprintSha256": fp,
     "notBefore": nb.strftime("%Y-%m-%dT%H:%M:%SZ"),
     "notAfter": na.strftime("%Y-%m-%dT%H:%M:%SZ"),
     "issuedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "generation": gen,
     "renewAfter": (na - datetime.timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    "owner": "sdkwork-enterprise-admin edge (aidaxuesheng.com)",
+    "owner": ("sdkwork shared wildcard edge (aidaxuesheng.com)" if "wildcard" in lineage
+              else "sdkwork-enterprise-admin edge (aidaxuesheng.com)"),
     "reloadHook": "systemctl reload nginx",
 }
 (root/"meta.json").write_text(json.dumps(meta, indent=2) + "\n")
