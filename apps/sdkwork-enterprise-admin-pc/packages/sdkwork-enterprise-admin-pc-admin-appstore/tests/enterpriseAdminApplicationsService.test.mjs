@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createEnterpriseAdminApplicationsService,
+  EnterpriseAdminApplicationsServiceError,
   EnterpriseAdminApplicationsValidationError,
   parseApplicationCategory,
   parseApplicationCollection,
   parseApplicationFeaturedSlot,
   parseApplicationMetricSnapshot,
   parseApplicationOperatorDashboard,
+  parseApplicationVisibilityPolicy,
   parsePublishedApplication,
 } from '../src/index.ts';
 import { applicationsZhCn } from '../src/i18n/zh-CN/enterprise/applications/page.ts';
@@ -59,6 +61,7 @@ const applicationRecord = {
     { categoryId: 'category-1', categoryCode: 'productivity', displayName: 'Productivity', isPrimary: true },
     { categoryId: 'category-2', categoryCode: 'utilities', displayName: 'Utilities', isPrimary: false },
   ],
+  allowedRoleCodes: ['org_admin', 'org_auditor'],
 };
 
 const categoryRecord = {
@@ -134,6 +137,16 @@ function createFakeApis() {
       retrieve: record('listings.retrieve', { item: applicationRecord }),
       visibility: { update: record('listings.visibility.update', {}) },
       status: { update: record('listings.status.update', {}) },
+      roleGrants: {
+        update: record('listings.roleGrants.update', (listingId, body) => ({
+          item: {
+            ...applicationRecord,
+            id: listingId,
+            version: body.expectedVersion + 1,
+            allowedRoleCodes: body.allowedRoleCodes,
+          },
+        })),
+      },
     },
     catalogAdmin: {
       categories: { list: record('catalog.categories.list', { items: [categoryRecord], pageInfo }) },
@@ -160,6 +173,20 @@ function createFakeApis() {
       items: { update: record('collections.items.update', {}) },
     },
     featured: { update: record('featured.update', {}) },
+    visibilityPolicy: {
+      retrieve: record('catalog.visibilityPolicy.retrieve', {
+        roleRestrictionEnabled: false,
+        version: '7',
+        updatedAt: '',
+        updatedBy: '0',
+      }),
+      update: record('catalog.visibilityPolicy.update', (body) => ({
+        roleRestrictionEnabled: body.roleRestrictionEnabled,
+        version: '8',
+        updatedAt: '2026-12-14T08:00:00Z',
+        updatedBy: 'admin-1',
+      })),
+    },
     metrics: {
       retrieve: record('metrics.retrieve', {
         items: [{
@@ -194,6 +221,11 @@ test('parsePublishedApplication normalizes Rust variant enums and keeps the disp
   assert.equal(app.listingType, 'app');
   assert.equal(app.pricingModel, 'free');
   assert.equal(app.downloadCount, '12345');
+  assert.equal(app.version, 3);
+  assert.deepEqual(app.allowedRoleCodes, ['org_admin', 'org_auditor']);
+  const legacy = parsePublishedApplication({ ...applicationRecord, version: undefined, allowedRoleCodes: undefined });
+  assert.equal(legacy.version, 0);
+  assert.deepEqual(legacy.allowedRoleCodes, []);
   // i64 wire values stay decimal strings even past Number.MAX_SAFE_INTEGER.
   assert.equal(
     parsePublishedApplication({ ...applicationRecord, downloadCount: '9007199254740993' }).downloadCount,
@@ -261,6 +293,96 @@ test('status update requires a reason to suspend/delist and sends an idempotency
   assert.ok(calls[0].args[2].idempotencyKey.length > 0);
   await service.updateApplicationStatus({ listingId: 'listing-1', status: 'active' });
   assert.deepEqual(calls[1].args[1], { listingStatus: 'active' });
+});
+
+test('role grant updates normalize codes, send the read listing version, and parse the returned listing', async () => {
+  const { apis, calls } = createFakeApis();
+  const service = createEnterpriseAdminApplicationsService(apis);
+  const updated = await service.updateApplicationRoleGrants(
+    ' listing-1 ',
+    [' org_admin ', 'ORG_ADMIN', 'org_auditor'],
+    3,
+  );
+  const call = calls.find((entry) => entry.name === 'listings.roleGrants.update');
+  assert.equal(call.args[0], 'listing-1');
+  assert.deepEqual(call.args[1], { allowedRoleCodes: ['org_admin', 'org_auditor'], expectedVersion: 3 });
+  assert.equal(updated.version, 4);
+  assert.deepEqual(updated.allowedRoleCodes, ['org_admin', 'org_auditor']);
+
+  const cleared = await service.updateApplicationRoleGrants('listing-1', [], 4);
+  assert.deepEqual(calls.at(-1).args[1], { allowedRoleCodes: [], expectedVersion: 4 });
+  assert.deepEqual(cleared.allowedRoleCodes, []);
+  assert.equal(cleared.version, 5);
+
+  const before = calls.length;
+  await assert.rejects(
+    () => service.updateApplicationRoleGrants('listing-1', ['Bad Code'], 5),
+    EnterpriseAdminApplicationsValidationError,
+  );
+  await assert.rejects(
+    () => service.updateApplicationRoleGrants('listing-1', ['org_admin'], -1),
+    EnterpriseAdminApplicationsValidationError,
+  );
+  await assert.rejects(
+    () => service.updateApplicationRoleGrants(' ', ['org_admin'], 5),
+    EnterpriseAdminApplicationsValidationError,
+  );
+  assert.equal(calls.length, before, 'invalid role grants must not dispatch');
+});
+
+test('visibility policy reads and writes with the string expected version', async () => {
+  const { apis, calls } = createFakeApis();
+  const service = createEnterpriseAdminApplicationsService(apis);
+  const current = await service.getVisibilityPolicy();
+  assert.deepEqual(current, {
+    roleRestrictionEnabled: false,
+    version: '7',
+    updatedAt: '',
+    updatedBy: '0',
+  });
+  const next = await service.updateVisibilityPolicy(true, ' 7 ');
+  assert.deepEqual(next, {
+    roleRestrictionEnabled: true,
+    version: '8',
+    updatedAt: '2026-12-14T08:00:00Z',
+    updatedBy: 'admin-1',
+  });
+  assert.deepEqual(calls.map((call) => call.name), [
+    'catalog.visibilityPolicy.retrieve',
+    'catalog.visibilityPolicy.update',
+  ]);
+  assert.deepEqual(calls[1].args[0], { roleRestrictionEnabled: true, expectedVersion: '7' });
+  assert.deepEqual(parseApplicationVisibilityPolicy({
+    roleRestrictionEnabled: false, version: '1', updatedAt: '', updatedBy: '',
+  }), {
+    roleRestrictionEnabled: false, version: '1', updatedAt: '', updatedBy: '',
+  });
+
+  const before = calls.length;
+  await assert.rejects(
+    () => service.updateVisibilityPolicy(true, '  '),
+    EnterpriseAdminApplicationsValidationError,
+  );
+  await assert.rejects(
+    () => service.updateVisibilityPolicy('yes', '7'),
+    EnterpriseAdminApplicationsValidationError,
+  );
+  assert.equal(calls.length, before, 'invalid visibility policy updates must not dispatch');
+});
+
+test('role grant and visibility policy conflicts map to the typed CONFLICT error', async () => {
+  const { apis } = createFakeApis();
+  apis.listings.roleGrants.update = async () => { throw { code: 'CONFLICT', httpStatus: 409 }; };
+  apis.visibilityPolicy.update = async () => { throw { httpStatus: 409 }; };
+  const service = createEnterpriseAdminApplicationsService(apis);
+  await assert.rejects(
+    () => service.updateApplicationRoleGrants('listing-1', ['org_admin'], 1),
+    (error) => error instanceof EnterpriseAdminApplicationsServiceError && error.code === 'CONFLICT',
+  );
+  await assert.rejects(
+    () => service.updateVisibilityPolicy(true, '1'),
+    (error) => error instanceof EnterpriseAdminApplicationsServiceError && error.code === 'CONFLICT',
+  );
 });
 
 test('category wrapper parses with localizations; create requires a display name', async () => {

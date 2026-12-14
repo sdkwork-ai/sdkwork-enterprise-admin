@@ -262,6 +262,7 @@ export function createEnterpriseAdminConsoleComposition({
     : createEnterpriseAdminApplicationsService({
         listings: appstoreBackendClient.listings.appstore.listings.admin,
         catalogAdmin: appstoreBackendClient.catalog.appstore.catalog.admin,
+        visibilityPolicy: appstoreBackendClient.catalog.appstore.catalog.visibilityPolicy,
         categories: appstoreBackendClient.catalog.appstore.catalog.categories,
         collections: appstoreBackendClient.catalog.appstore.catalog.collections,
         featured: appstoreBackendClient.catalog.appstore.catalog.featured,

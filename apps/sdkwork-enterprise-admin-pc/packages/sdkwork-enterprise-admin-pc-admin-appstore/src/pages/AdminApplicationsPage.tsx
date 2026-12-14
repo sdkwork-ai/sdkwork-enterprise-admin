@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import './applications.css';
+import {
+  mergeRoleVisibilityOptions,
+  normalizeRoleVisibilityCodes,
+  roleVisibilityCodesForMode,
+  roleVisibilityModeForCodes,
+  validateRoleVisibilitySelection,
+  type RoleOptionsPort,
+  type RoleVisibilityMode,
+  type RoleVisibilityOption,
+} from '@sdkwork/enterprise-admin-pc-core';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import {
@@ -24,6 +34,7 @@ import {
   type ApplicationReviewStatus,
   type ApplicationStatus,
   type ApplicationVisibility,
+  type ApplicationVisibilityPolicy,
   type EnterpriseAdminApplicationsService,
   type PublishedApplication,
 } from '../services/enterpriseAdminApplicationsService.ts';
@@ -37,6 +48,8 @@ import type {
 export interface AdminApplicationsPageProps {
   readonly service: EnterpriseAdminApplicationsService;
   readonly locale: ApplicationsLocale;
+  /** IAM role directory injected by the composition root; visibility grants are picked, never typed. */
+  readonly roleOptionsPort?: RoleOptionsPort;
 }
 
 type ApplicationsTab = 'preview' | 'list' | 'featured' | 'categories' | 'policies' | 'stats';
@@ -48,6 +61,12 @@ const OPTIONS_MAX_PAGES = 10;
 
 export function formatApplicationsMessage(template: string, values: Readonly<Record<string, string | number>>): string {
   return Object.entries(values).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), template);
+}
+
+function roleVisibilityBadgeLabel(codes: readonly string[], messages: ApplicationsMessages): string {
+  return codes.length === 0
+    ? messages.visibleToAllRoles
+    : formatApplicationsMessage(messages.roleVisibilityRestrictedCount, { count: codes.length });
 }
 
 /** Maps a typed service/validation failure to localized copy for this page. */
@@ -236,7 +255,7 @@ interface IssueState { readonly reason: unknown }
  * release inventory + download grants for the detail drawer. The page never
  * builds a URL, size, checksum, or tenant scope itself.
  */
-export function AdminApplicationsPage({ service, locale }: AdminApplicationsPageProps) {
+export function AdminApplicationsPage({ service, locale, roleOptionsPort }: AdminApplicationsPageProps) {
   const messages = applicationsMessagesFor(locale);
   const [activeTab, setActiveTab] = useState<ApplicationsTab>('list');
   const [keyword, setKeyword] = useState('');
@@ -426,6 +445,7 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
   const afterAppMutation = (appId: string): void => {
     setVisibilityTarget(null);
     setStatusTarget(null);
+    setRolesTarget(null);
     refresh();
     if (detailTarget?.id === appId) setDetailRevision((value) => value + 1);
   };
@@ -604,13 +624,17 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
                       <td>{messages[TYPE_LABELS[app.listingType]]} · {messages[PRICING_LABELS[app.pricingModel]]}</td>
                       <td><span className={`ea-status-badge ${LISTING_STATUS_TONES[app.listingStatus]}`}><i />{messages[LISTING_STATUS_LABELS[app.listingStatus]]}</span></td>
                       <td><span className={`ea-status-badge ${REVIEW_STATUS_TONES[app.reviewStatus]}`}><i />{messages[REVIEW_STATUS_LABELS[app.reviewStatus]]}</span></td>
-                      <td><span className={`ea-status-badge ${VISIBILITY_TONES[app.storefrontVisibility]}`}><i />{messages[VISIBILITY_LABELS[app.storefrontVisibility]]}</span></td>
+                      <td>
+                        <span className={`ea-status-badge ${VISIBILITY_TONES[app.storefrontVisibility]}`}><i />{messages[VISIBILITY_LABELS[app.storefrontVisibility]]}</span>
+                        <br />
+                        <small>{roleVisibilityBadgeLabel(app.allowedRoleCodes, messages)}</small>
+                      </td>
                       <td>{formatInt64(app.downloadCount, locale)}</td>
                       <td>{formatDate(app.updatedAt, locale)}</td>
                       <td className="ea-action-cell">
                         <button type="button" onClick={() => setDetailTarget(app)}>{messages.open}</button>
                         <button type="button" onClick={() => { setFormError(''); setVisibilityTarget(app); }}>{messages.visibilityAction}</button>
-                        <button type="button" onClick={() => setRolesTarget(app)}>{messages.setVisibleRoles}</button>
+                        <button type="button" onClick={() => { setFormError(''); setRolesTarget(app); }}>{messages.setVisibleRoles}</button>
                         <button type="button" onClick={() => { setFormError(''); setStatusTarget(app); }}>{messages.statusAction}</button>
                       </td>
                     </tr>
@@ -714,7 +738,12 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
 
       {activeTab === 'policies' ? (
         <section id="ea-applications-toppanel-policies" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-policies">
-          <PoliciesPanel messages={messages} />
+          <PoliciesPanel
+            service={service}
+            messages={messages}
+            locale={locale}
+            onSaved={() => setNotice(messages.visibilitySavedSuccess)}
+          />
         </section>
       ) : null}
 
@@ -741,15 +770,30 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
           onClose={() => setDetailTarget(null)}
           onEditVisibility={(app) => { setFormError(''); setVisibilityTarget(app); }}
           onEditStatus={(app) => { setFormError(''); setStatusTarget(app); }}
-          onSetRoles={(app) => setRolesTarget(app)}
+          onSetRoles={(app) => { setFormError(''); setRolesTarget(app); }}
         />
       ) : null}
 
       {rolesTarget !== null ? (
         <ApplicationVisibleRolesDialog
+          service={service}
           messages={messages}
           application={rolesTarget}
-          onClose={() => setRolesTarget(null)}
+          busy={formBusy}
+          error={formError}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+          onClose={() => { if (!formBusy) setRolesTarget(null); }}
+          onSubmit={(codes) => void runMutation(
+            async () => {
+              const updated = await service.updateApplicationRoleGrants(rolesTarget.id, codes, rolesTarget.version);
+              setListingOptions((current) => current === null
+                ? null
+                : current.map((item) => item.id === updated.id ? updated : item));
+              if (detailTarget?.id === updated.id) setDetailTarget(updated);
+            },
+            messages.updatedRolesSuccess,
+            () => afterAppMutation(rolesTarget.id),
+          )}
         />
       ) : null}
 
@@ -1459,14 +1503,94 @@ function CategoriesPanel({ service, messages, locale, revision, busy, onAdd, onE
   );
 }
 
-function PoliciesPanel({ messages }: { readonly messages: ApplicationsMessages }) {
+/**
+ * Live distribution-policy surface: the Appstore catalog role-visibility
+ * policy (`appstore.catalog.visibilityPolicy.retrieve/update`) that gates the
+ * per-application role grants. The version is sent back with every update so
+ * a concurrent change surfaces as a typed conflict instead of overwriting it.
+ */
+function PoliciesPanel({ service, messages, locale, onSaved }: {
+  readonly service: EnterpriseAdminApplicationsService;
+  readonly messages: ApplicationsMessages;
+  readonly locale: ApplicationsLocale;
+  readonly onSaved: () => void;
+}) {
+  const [policy, setPolicy] = useState<ApplicationVisibilityPolicy | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setLoading(true);
+    setLoadError('');
+    void service.getVisibilityPolicy(controller.signal).then((next) => {
+      if (current && !controller.signal.aborted) {
+        setPolicy(next);
+        setEnabled(next.roleRestrictionEnabled);
+      }
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setLoadError(applicationsErrorMessage(reason, messages));
+    }).finally(() => {
+      if (current && !controller.signal.aborted) setLoading(false);
+    });
+    return () => { current = false; controller.abort(); };
+  }, [messages, revision, service]);
+  const save = async (event: FormEvent): Promise<void> => {
+    event.preventDefault();
+    if (busy || policy === null) return;
+    setBusy(true);
+    setSaveError('');
+    try {
+      const next = await service.updateVisibilityPolicy(enabled, policy.version);
+      setPolicy(next);
+      setEnabled(next.roleRestrictionEnabled);
+      onSaved();
+    } catch (reason) {
+      setSaveError(applicationsErrorMessage(reason, messages));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="ea-applications-panel-body">
-      <h3 className="ea-applications-section-title">{messages.policiesUnavailableTitle}</h3>
-      <p className="ea-applications-manage-intro">{messages.policiesUnavailableHint}</p>
-      <div className="ea-message is-info" role="note">
-        <p>{messages.policiesAlternativeHint}</p>
-      </div>
+      <h3 className="ea-applications-section-title">{messages.visibilityPolicyTitle}</h3>
+      <p className="ea-applications-manage-intro">{messages.visibilityPolicyHint}</p>
+      {loading ? (
+        <p className="ea-applications-muted" role="status">{messages.visibilityLoading}</p>
+      ) : loadError.length > 0 ? (
+        <div className="ea-message is-error" role="alert">
+          <p>{messages.visibilityFailed} {loadError}</p>
+          <button className="ea-text-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>
+        </div>
+      ) : policy === null ? (
+        <p className="ea-applications-muted">{messages.notProvided}</p>
+      ) : (
+        <form onSubmit={(event) => { void save(event); }} aria-busy={busy}>
+          {saveError.length > 0 ? (
+            <div className="ea-message is-error" role="alert"><p>{saveError}</p></div>
+          ) : null}
+          <label className="ea-form-check">
+            <input
+              type="checkbox"
+              checked={enabled}
+              disabled={busy}
+              onChange={(event) => setEnabled(event.currentTarget.checked)}
+            /> <span>{messages.roleRestrictionEnabled}</span>
+          </label>
+          <dl className="ea-detail-list">
+            <div><dt>{messages.policyVersion}</dt><dd>{policy.version}</dd></div>
+            <div><dt>{messages.updatedAt}</dt><dd>{policy.updatedAt.length > 0 ? formatDateTime(policy.updatedAt, locale) : messages.notProvided}</dd></div>
+            <div><dt>{messages.policyUpdatedBy}</dt><dd>{policy.updatedBy.length > 0 ? policy.updatedBy : messages.notProvided}</dd></div>
+          </dl>
+          <div className="ea-applications-dialog-actions">
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
@@ -1655,29 +1779,138 @@ function DetailField({ label, children }: { readonly label: string; readonly chi
 }
 
 /**
- * Honest per-application visible-roles surface: `sdkwork-appstore` publishes
- * no allowlist/role-grant contract yet, so this operation explains the gap
- * instead of fabricating a picker. Closing the gap requires the backend
- * contract recorded in the role-visibility design review; storefront
- * visibility stays available through the Visibility action.
+ * Role-visibility picker shared by the row quick-edit and the detail drawer:
+ * pick "all roles" or tick roles from the injected IAM directory. Codes are
+ * never typed by hand; stored codes the directory no longer returns stay
+ * listed (checked) so they can be removed explicitly instead of disappearing.
  */
-function ApplicationVisibleRolesDialog({ messages, application, onClose }: {
+function RoleVisibilityField({ mode, codes, busy, messages, roleOptionsPort, onChange }: {
+  readonly mode: RoleVisibilityMode;
+  readonly codes: readonly string[];
+  readonly busy: boolean;
+  readonly messages: ApplicationsMessages;
+  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onChange: (mode: RoleVisibilityMode, codes: readonly string[]) => void;
+}) {
+  const radioName = useId();
+  const [options, setOptions] = useState<readonly RoleVisibilityOption[] | null>(null);
+  const [optionsFailed, setOptionsFailed] = useState(false);
+  useEffect(() => {
+    if (roleOptionsPort === undefined || mode !== 'restricted') return;
+    let current = true;
+    setOptions(null);
+    setOptionsFailed(false);
+    void roleOptionsPort.listRoleOptions().then((next) => {
+      if (current) setOptions(next);
+    }).catch(() => {
+      if (current) setOptionsFailed(true);
+    });
+    return () => { current = false; };
+  }, [mode, roleOptionsPort]);
+  const merged = mergeRoleVisibilityOptions(options ?? [], codes);
+  const selected = new Set(normalizeRoleVisibilityCodes(codes).map((code) => code.toLowerCase()));
+  const toggle = (code: string, checked: boolean): void => {
+    const next = checked
+      ? normalizeRoleVisibilityCodes([...codes, code])
+      : codes.filter((entry) => entry.toLowerCase() !== code.toLowerCase());
+    onChange('restricted', next);
+  };
+  return (
+    <fieldset className="ea-form-field ea-role-visibility-field">
+      <legend>{messages.visibleRoles}</legend>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'all'} disabled={busy} onChange={() => onChange('all', [])} /> <span>{messages.roleVisibilityAll}</span>
+      </label>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'restricted'} disabled={busy} onChange={() => onChange('restricted', codes)} /> <span>{messages.roleVisibilityRestricted}</span>
+      </label>
+      {mode === 'all' ? <small>{messages.roleVisibilityAllHint}</small> : (
+        <>
+          <small>{messages.roleVisibilityRestrictedHint}</small>
+          {roleOptionsPort !== undefined && options === null && !optionsFailed ? <small>{messages.roleVisibilityRolesLoading}</small> : null}
+          {optionsFailed ? <small>{messages.roleVisibilityRolesLoadFailed}</small> : null}
+          {roleOptionsPort === undefined && merged.length === 0 ? <small>{messages.roleVisibilityRolesUnavailable}</small> : null}
+          {merged.map((option) => (
+            <label className="ea-form-check" key={option.code}>
+              <input
+                type="checkbox"
+                checked={selected.has(option.code.toLowerCase())}
+                disabled={busy}
+                onChange={(event) => toggle(option.code, event.currentTarget.checked)}
+              /> <span>{option.label === option.code ? option.code : `${option.label} (${option.code})`}</span>
+            </label>
+          ))}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+/**
+ * Row-level visible-roles quick edit: the shared IAM picker plus the catalog
+ * policy state that decides whether the saved grants actually take effect
+ * (grants are stored either way; enforcement follows the tenant policy the
+ * operator controls under Distribution policies).
+ */
+function ApplicationVisibleRolesDialog({ service, messages, application, busy, error, roleOptionsPort, onClose, onSubmit }: {
+  readonly service: EnterpriseAdminApplicationsService;
   readonly messages: ApplicationsMessages;
   readonly application: PublishedApplication;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
+  readonly onSubmit: (codes: readonly string[]) => void;
 }) {
   const titleId = useId();
+  const [mode, setMode] = useState<RoleVisibilityMode>(() => roleVisibilityModeForCodes(application.allowedRoleCodes));
+  const [codes, setCodes] = useState<readonly string[]>(application.allowedRoleCodes);
+  const [localError, setLocalError] = useState('');
+  const [policyEnabled, setPolicyEnabled] = useState<boolean | null>(null);
+  const [policyFailed, setPolicyFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    void service.getVisibilityPolicy(controller.signal).then((policy) => {
+      if (current) setPolicyEnabled(policy.roleRestrictionEnabled);
+    }).catch(() => {
+      if (current && !controller.signal.aborted) setPolicyFailed(true);
+    });
+    return () => { current = false; controller.abort(); };
+  }, [service]);
   return (
-    <AccessibleDialog labelledBy={titleId} className="ea-applications-dialog" onClose={onClose}>
-      <div className="ea-applications-dialog-head">
-        <div>
-          <h3 id={titleId}>{messages.setVisibleRoles}</h3>
-          <p>{application.displayName} · {application.listingSlug}</p>
-        </div>
-        <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+    <DialogFormShell
+      titleId={titleId}
+      title={`${messages.setVisibleRoles} — ${application.displayName}`}
+      busy={busy}
+      error={localError.length > 0 ? localError : error}
+      onClose={onClose}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const validation = validateRoleVisibilitySelection(mode, codes);
+        if (validation === 'SELECTION_REQUIRED') { setLocalError(messages.roleVisibilitySelectRequired); return; }
+        if (validation === 'TOO_MANY_CODES') { setLocalError(messages.validationFailed); return; }
+        setLocalError('');
+        onSubmit(roleVisibilityCodesForMode(mode, codes));
+      }}
+    >
+      {policyEnabled === true ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyEnabled}</p> : null}
+      {policyEnabled === false ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyDisabled}</p> : null}
+      {policyEnabled === null && !policyFailed ? <p className="ea-drawer-hint">{messages.visibilityLoading}</p> : null}
+      {policyFailed ? <p className="ea-drawer-hint">{messages.visibilityFailed}</p> : null}
+      <RoleVisibilityField
+        mode={mode}
+        codes={codes}
+        busy={busy}
+        messages={messages}
+        {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+        onChange={(nextMode, nextCodes) => { setLocalError(''); setMode(nextMode); setCodes(nextCodes); }}
+      />
+      <div className="ea-applications-dialog-actions">
+        <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+        <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
       </div>
-      <p>{messages.visibleRolesUnavailable}</p>
-    </AccessibleDialog>
+    </DialogFormShell>
   );
 }
 
@@ -1828,7 +2061,11 @@ function ApplicationDetailDialog({ service, messages, locale, application, revis
         <DetailField label={messages.appId}>{current.appId}</DetailField>
         <DetailField label={messages.publisherId}>{current.publisherId}</DetailField>
         <DetailField label={messages.typePricing}>{messages[TYPE_LABELS[current.listingType]]} · {messages[PRICING_LABELS[current.pricingModel]]}</DetailField>
-        <DetailField label={messages.visibleRoles}>{messages.visibleRolesUnavailable}</DetailField>
+        <DetailField label={messages.visibleRoles}>
+          {current.allowedRoleCodes.length > 0
+            ? `${formatApplicationsMessage(messages.roleVisibilityRestrictedCount, { count: current.allowedRoleCodes.length })} (${current.allowedRoleCodes.join(', ')})`
+            : messages.visibleToAllRoles}
+        </DetailField>
         <DetailField label={messages.defaultLocale}>{current.defaultLocale}</DetailField>
         <DetailField label={messages.ageRating}>{current.ageRatingCode ?? messages.notProvided}</DetailField>
         <DetailField label={messages.currentRelease}>{current.currentReleaseId ?? messages.notProvided}</DetailField>

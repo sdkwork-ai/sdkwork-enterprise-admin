@@ -248,7 +248,11 @@ function EnterpriseAdminConsoleContent({
         }),
         ...(applicationsService === null ? {} : {
           'apps': ({ locale: pageLocale }) => (
-            <AdminApplicationsPage service={applicationsService} locale={pageLocale} />
+            <AdminApplicationsPage
+              service={applicationsService}
+              locale={pageLocale}
+              roleOptionsPort={composition.roleOptionsPort}
+            />
           ),
         }),
         ...(modelsService === null ? {} : {

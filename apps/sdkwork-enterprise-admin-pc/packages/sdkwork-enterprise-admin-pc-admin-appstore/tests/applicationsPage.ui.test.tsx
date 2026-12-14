@@ -31,6 +31,8 @@ const application: PublishedApplication = {
   listingStatus: 'active',
   storefrontVisibility: 'visible',
   reviewStatus: 'approved',
+  version: 3,
+  allowedRoleCodes: ['org_admin'],
   publisherId: 'publisher-1',
   primaryCategoryId: 'category-1',
   categories: [{ categoryId: 'category-1', categoryCode: 'productivity', displayName: 'Productivity', isPrimary: true }],
@@ -62,6 +64,23 @@ function createService(overrides: Partial<EnterpriseAdminApplicationsService> = 
     retrieveApplication: vi.fn(async () => application),
     updateApplicationVisibility: vi.fn(async () => undefined),
     updateApplicationStatus: vi.fn(async () => undefined),
+    updateApplicationRoleGrants: vi.fn(async (_listingId: string, allowedRoleCodes: readonly string[], expectedVersion: number) => ({
+      ...application,
+      allowedRoleCodes: [...allowedRoleCodes],
+      version: expectedVersion + 1,
+    })),
+    getVisibilityPolicy: vi.fn(async () => ({
+      roleRestrictionEnabled: false,
+      version: '7',
+      updatedAt: '',
+      updatedBy: '0',
+    })),
+    updateVisibilityPolicy: vi.fn(async (roleRestrictionEnabled: boolean, expectedVersion: string) => ({
+      roleRestrictionEnabled,
+      version: String(Number(expectedVersion) + 1),
+      updatedAt: '2026-12-14T08:00:00Z',
+      updatedBy: 'admin-1',
+    })),
     listCategories: vi.fn(async () => ({
       items: [{
         id: 'category-1',
@@ -254,12 +273,112 @@ describe('AdminApplicationsPage', () => {
     });
   });
 
-  it('renders the honest unavailable visible-roles dialog from the row operation', async () => {
+  it('picks IAM roles, switches from all roles to specific roles, and saves grants with the listing version', async () => {
+    const allRoles = { ...application, allowedRoleCodes: [], version: 12 };
+    const updateApplicationRoleGrants = vi.fn(
+      async (_listingId: string, allowedRoleCodes: readonly string[], expectedVersion: number) => ({
+        ...allRoles,
+        allowedRoleCodes: [...allowedRoleCodes],
+        version: expectedVersion + 1,
+      }),
+    );
+    const listApplications = vi.fn(async () => pageOf([allRoles]));
+    const service = createService({ listApplications, updateApplicationRoleGrants });
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+        { code: 'org_auditor', label: 'Organization auditor' },
+      ]),
+    };
+    render(<AdminApplicationsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Notes App');
+    expect(screen.getByText(en.visibleToAllRoles)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: en.setVisibleRoles }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    expect(await within(dialog).findByText(/Catalog role restriction is not enabled yet/u)).toBeTruthy();
+    fireEvent.click(within(dialog).getByLabelText(new RegExp(en.roleVisibilityRestricted, 'u')));
+    expect(await within(dialog).findByLabelText(/Organization auditor \(org_auditor\)/u)).toBeTruthy();
+    expect(roleOptionsPort.listRoleOptions).toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
+
+    await waitFor(() => expect(updateApplicationRoleGrants).toHaveBeenCalledWith('listing-1', ['org_auditor'], 12));
+    expect(await screen.findByText(en.updatedRolesSuccess)).toBeTruthy();
+    await waitFor(() => expect(listApplications.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('blocks saving restricted mode with no role selected', async () => {
+    const service = createService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+      ]),
+    };
+    render(<AdminApplicationsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Notes App');
+
+    fireEvent.click(screen.getByRole('button', { name: en.setVisibleRoles }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    const adminRole = await within(dialog).findByLabelText(/Organization admin \(org_admin\)/u);
+    fireEvent.click(adminRole);
+    fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
+
+    expect(await within(dialog).findByText(en.roleVisibilitySelectRequired)).toBeTruthy();
+    expect(service.updateApplicationRoleGrants).not.toHaveBeenCalled();
+  });
+
+  it('clears grants when switching a restricted application back to all roles', async () => {
+    const service = createService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+      ]),
+    };
+    render(<AdminApplicationsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Notes App');
+
+    fireEvent.click(screen.getByRole('button', { name: en.setVisibleRoles }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    await within(dialog).findByLabelText(/Organization admin \(org_admin\)/u);
+    fireEvent.click(within(dialog).getByLabelText(new RegExp(`^${en.roleVisibilityAll}$`, 'u')));
+    fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
+
+    await waitFor(() => expect(service.updateApplicationRoleGrants).toHaveBeenCalledWith('listing-1', [], 3));
+  });
+
+  it('surfaces a role-grant conflict inside the visible-roles dialog', async () => {
+    const failure = new EnterpriseAdminApplicationsServiceError('CONFLICT', 'listing changed', new Error('conflict'));
+    const service = createService({
+      updateApplicationRoleGrants: vi.fn(async () => { throw failure; }),
+    });
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+      ]),
+    };
+    render(<AdminApplicationsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Notes App');
+
+    fireEvent.click(screen.getByRole('button', { name: en.setVisibleRoles }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    await within(dialog).findByLabelText(/Organization admin \(org_admin\)/u);
+    fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
+
+    expect(await within(dialog).findByText(en.conflict)).toBeTruthy();
+    expect(screen.queryByText(en.updatedRolesSuccess)).toBeNull();
+  });
+
+  it('renders the role visibility badge and the detail role codes', async () => {
     const service = createService();
     render(<AdminApplicationsPage service={service} locale="en-US" />);
-    fireEvent.click(await screen.findByRole('button', { name: en.setVisibleRoles }));
-    const dialog = await screen.findByRole('dialog', { name: new RegExp(en.setVisibleRoles, 'u') });
-    expect(within(dialog).getByText(en.visibleRolesUnavailable)).toBeTruthy();
+    await screen.findByText('Notes App');
+    expect(screen.getByText('Specific roles · 1')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: en.open }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Specific roles · 1 (org_admin)')).toBeTruthy();
   });
 
   it('renders the client preview as app-store shelves and catalogue cards', async () => {
@@ -367,15 +486,94 @@ describe('AdminApplicationsPage', () => {
     expect(service.retrieveApplication).toHaveBeenCalledWith('listing-1', expect.any(AbortSignal));
   });
 
-  it('renders the zh-CN title and honest unavailable distribution policies', async () => {
+  it('reads and saves the visibility policy with its string version and reflects each toggle immediately', async () => {
+    const getVisibilityPolicy = vi.fn(async () => ({
+      roleRestrictionEnabled: false,
+      version: '3',
+      updatedAt: '',
+      updatedBy: '0',
+    }));
+    const updateVisibilityPolicy = vi.fn(async (roleRestrictionEnabled: boolean, expectedVersion: string) => ({
+      roleRestrictionEnabled,
+      version: String(Number(expectedVersion) + 1),
+      updatedAt: '2026-12-14T08:00:00Z',
+      updatedBy: 'admin-1',
+    }));
+    const service = createService({ getVisibilityPolicy, updateVisibilityPolicy });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    await screen.findByText('Notes App');
+
+    fireEvent.click(screen.getByRole('tab', { name: en.policiesTab }));
+    const panel = await screen.findByRole('tabpanel', { name: en.policiesTab });
+    expect(within(panel).getByText(en.visibilityPolicyHint)).toBeTruthy();
+    const checkbox = await within(panel).findByLabelText(new RegExp(en.roleRestrictionEnabled, 'u')) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+
+    fireEvent.click(checkbox);
+    fireEvent.click(within(panel).getByRole('button', { name: en.save }));
+    await waitFor(() => expect(updateVisibilityPolicy).toHaveBeenCalledWith(true, '3'));
+    await waitFor(() => expect(checkbox.checked).toBe(true));
+    expect(await screen.findByText(en.visibilitySavedSuccess)).toBeTruthy();
+    expect(within(panel).getByText('4')).toBeTruthy();
+    expect(within(panel).getByText('admin-1')).toBeTruthy();
+
+    // Turning it off again must use the version returned by the previous update.
+    fireEvent.click(checkbox);
+    fireEvent.click(within(panel).getByRole('button', { name: en.save }));
+    await waitFor(() => expect(updateVisibilityPolicy).toHaveBeenLastCalledWith(false, '4'));
+    await waitFor(() => expect(checkbox.checked).toBe(false));
+    expect(within(panel).getByText('5')).toBeTruthy();
+  });
+
+  it('shows a visibility policy conflict inside the policies panel', async () => {
+    const failure = new EnterpriseAdminApplicationsServiceError('CONFLICT', 'policy changed', new Error('conflict'));
+    const service = createService({
+      updateVisibilityPolicy: vi.fn(async () => { throw failure; }),
+    });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    await screen.findByText('Notes App');
+
+    fireEvent.click(screen.getByRole('tab', { name: en.policiesTab }));
+    const panel = await screen.findByRole('tabpanel', { name: en.policiesTab });
+    const checkbox = await within(panel).findByLabelText(new RegExp(en.roleRestrictionEnabled, 'u')) as HTMLInputElement;
+    fireEvent.click(checkbox);
+    fireEvent.click(within(panel).getByRole('button', { name: en.save }));
+    expect(await within(panel).findByText(en.conflict)).toBeTruthy();
+    expect(screen.queryByText(en.visibilitySavedSuccess)).toBeNull();
+  });
+
+  it('shows a visibility policy load failure and retries', async () => {
+    const failure = new EnterpriseAdminApplicationsServiceError('NETWORK_FAILED', 'unreachable', new Error('down'));
+    const getVisibilityPolicy = vi.fn()
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce({
+        roleRestrictionEnabled: true,
+        version: '2',
+        updatedAt: '2026-12-14T08:00:00Z',
+        updatedBy: 'admin-1',
+      });
+    const service = createService({ getVisibilityPolicy });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    await screen.findByText('Notes App');
+
+    fireEvent.click(screen.getByRole('tab', { name: en.policiesTab }));
+    const panel = await screen.findByRole('tabpanel', { name: en.policiesTab });
+    expect(await within(panel).findByText(new RegExp(en.visibilityFailed, 'u'))).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: en.retry }));
+    const checkbox = await within(panel).findByLabelText(new RegExp(en.roleRestrictionEnabled, 'u')) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+  });
+
+  it('renders the zh-CN title and live distribution policy surface', async () => {
     const service = createService();
     render(<AdminApplicationsPage service={service} locale="zh-CN" />);
     expect(await screen.findByText('Notes App')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: zh.previewTab }));
     expect(await screen.findByText(zh.previewHint)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: zh.policiesTab }));
-    expect(await screen.findByText(zh.policiesUnavailableTitle)).toBeTruthy();
-    expect(screen.getByText(zh.policiesAlternativeHint)).toBeTruthy();
+    expect(await screen.findByText(zh.visibilityPolicyTitle)).toBeTruthy();
+    expect(screen.getByText(zh.visibilityPolicyHint)).toBeTruthy();
+    expect(await screen.findByLabelText(new RegExp(zh.roleRestrictionEnabled, 'u'))).toBeTruthy();
   });
 
   it('renders operator categories and toggles/deletes them from the categories tab', async () => {

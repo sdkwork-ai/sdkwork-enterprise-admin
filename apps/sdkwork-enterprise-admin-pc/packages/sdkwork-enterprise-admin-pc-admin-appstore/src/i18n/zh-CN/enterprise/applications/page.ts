@@ -79,7 +79,6 @@ export interface ApplicationsMessages {
   readonly visibilityAction: string;
   readonly setVisibleRoles: string;
   readonly visibleRoles: string;
-  readonly visibleRolesUnavailable: string;
   readonly statusAction: string;
   readonly previewHint: string;
   readonly previewFeaturedTitle: string;
@@ -231,9 +230,6 @@ export interface ApplicationsMessages {
   readonly reasonDetailPlaceholder: string;
   readonly reasonRequired: string;
   readonly updatedStatusSuccess: string;
-  readonly policiesUnavailableTitle: string;
-  readonly policiesUnavailableHint: string;
-  readonly policiesAlternativeHint: string;
   readonly statsHint: string;
   readonly dashboardTitle: string;
   readonly listingCount: string;
@@ -254,6 +250,28 @@ export interface ApplicationsMessages {
   readonly dateFrom: string;
   readonly dateTo: string;
   readonly statsEmpty: string;
+  readonly visibleToAllRoles: string;
+  readonly roleVisibilityAll: string;
+  readonly roleVisibilityAllHint: string;
+  readonly roleVisibilityRestricted: string;
+  readonly roleVisibilityRestrictedHint: string;
+  readonly roleVisibilitySelectRequired: string;
+  readonly roleVisibilityPolicyEnabled: string;
+  readonly roleVisibilityPolicyDisabled: string;
+  readonly roleVisibilityRolesLoading: string;
+  readonly roleVisibilityRolesLoadFailed: string;
+  readonly roleVisibilityRolesUnavailable: string;
+  readonly roleVisibilityRestrictedCount: string;
+  readonly updatedRolesSuccess: string;
+  readonly visibilityPolicy: string;
+  readonly visibilityPolicyTitle: string;
+  readonly visibilityPolicyHint: string;
+  readonly roleRestrictionEnabled: string;
+  readonly visibilitySavedSuccess: string;
+  readonly visibilityLoading: string;
+  readonly visibilityFailed: string;
+  readonly policyVersion: string;
+  readonly policyUpdatedBy: string;
 }
 
 export const applicationsZhCn: ApplicationsMessages = {
@@ -337,7 +355,6 @@ export const applicationsZhCn: ApplicationsMessages = {
   visibilityAction: '可见范围',
   setVisibleRoles: '设置可见角色',
   visibleRoles: '可见角色',
-  visibleRolesUnavailable: '应用可见角色暂不可用：sdkwork-appstore 尚未发布按角色下发的契约。当前仅可通过“可见范围”控制应用在商店的展示（显示/隐藏/精选），不同角色看到的成员端目录仍待后端契约支持后开放。',
   statusAction: '状态管理',
   previewHint: '按当前已发布库存渲染客户端：精选位与编辑合集展示在顶部，分类即成员端筛选标签。',
   previewFeaturedTitle: '精选应用',
@@ -489,9 +506,6 @@ export const applicationsZhCn: ApplicationsMessages = {
   reasonDetailPlaceholder: '暂停或下架必须填写原因',
   reasonRequired: '暂停或下架应用时必须填写变更原因。',
   updatedStatusSuccess: '应用状态已更新。',
-  policiesUnavailableTitle: '下发策略暂不可用',
-  policiesUnavailableHint: 'Appstore 后台尚未提供按企业、成员或部门配置应用准入/屏蔽名单的接口。此处不展示任何策略数据，不会以本地数据替代。',
-  policiesAlternativeHint: '当前可用收窄方式：逐个应用设置商店可见范围（隐藏即不对成员展示）；暂停或下架应用将从商店移除。租户级名单策略需待后端接口就绪后接入。',
   statsHint: '运营概览来自 Appstore 运营统计；单应用指标为每日快照（曝光、详情查看、安装、卸载、更新与转化率），合计为快照求和。',
   dashboardTitle: '运营概览',
   listingCount: '上架应用',
@@ -512,4 +526,26 @@ export const applicationsZhCn: ApplicationsMessages = {
   dateFrom: '开始日期',
   dateTo: '结束日期',
   statsEmpty: '暂无运营统计数据。',
+  visibleToAllRoles: '全部角色',
+  roleVisibilityAll: '所有角色可看',
+  roleVisibilityAllHint: '所有成员均可看到该应用，包括未分配任何角色的成员。',
+  roleVisibilityRestricted: '指定角色可看',
+  roleVisibilityRestrictedHint: '仅持有已选角色的成员可看到该应用。',
+  roleVisibilitySelectRequired: '指定角色模式至少选择一个角色。',
+  roleVisibilityPolicyEnabled: '目录角色限制已启用：受限应用仅已选角色成员可见。',
+  roleVisibilityPolicyDisabled: '目录角色限制尚未启用：设置会保存但暂不生效，请先在下发策略中启用。',
+  roleVisibilityRolesLoading: '正在加载角色…',
+  roleVisibilityRolesLoadFailed: '角色列表加载失败，仅可管理该应用已设置的角色。',
+  roleVisibilityRolesUnavailable: '当前组合未提供角色目录。',
+  roleVisibilityRestrictedCount: '指定角色 · {count}',
+  updatedRolesSuccess: '可见角色已保存。',
+  visibilityPolicy: '可见性策略',
+  visibilityPolicyTitle: '应用可见性策略',
+  visibilityPolicyHint: '开启后，仅持有对应角色的成员能看到设置了角色限制的应用；保存的可见角色授予仅在策略开启时生效。',
+  roleRestrictionEnabled: '启用角色限制',
+  visibilitySavedSuccess: '可见性策略已保存。',
+  visibilityLoading: '正在加载可见性策略',
+  visibilityFailed: '可见性策略加载失败。',
+  policyVersion: '策略版本',
+  policyUpdatedBy: '更新人',
 };

@@ -64,6 +64,10 @@ export interface PublishedApplication {
   readonly listingStatus: ApplicationStatus;
   readonly storefrontVisibility: ApplicationVisibility;
   readonly reviewStatus: ApplicationReviewStatus;
+  /** Optimistic-concurrency listing version; required by the role-grant replace operation. */
+  readonly version: number;
+  /** Canonical IAM role codes granted to this listing; empty means open to every role. */
+  readonly allowedRoleCodes: readonly string[];
   readonly publisherId: string;
   readonly primaryCategoryId: string | null;
   readonly categories: readonly ApplicationCategoryBinding[];
@@ -86,6 +90,14 @@ export interface PublishedApplication {
   readonly delistedAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+/** Console projection of the Appstore catalog role-visibility policy. */
+export interface ApplicationVisibilityPolicy {
+  readonly roleRestrictionEnabled: boolean;
+  readonly version: string;
+  readonly updatedAt: string;
+  readonly updatedBy: string;
 }
 
 export interface ApplicationPageInfo {
@@ -290,11 +302,15 @@ export interface ApplicationDateRangeQuery {
 export interface EnterpriseAdminApplicationsApis {
   readonly listings: Pick<
     SdkworkBackendClient['listings']['appstore']['listings']['admin'],
-    'list' | 'retrieve' | 'visibility' | 'status'
+    'list' | 'retrieve' | 'visibility' | 'status' | 'roleGrants'
   >;
   readonly catalogAdmin: Pick<
     SdkworkBackendClient['catalog']['appstore']['catalog']['admin'],
     'categories' | 'collections' | 'featured'
+  >;
+  readonly visibilityPolicy: Pick<
+    SdkworkBackendClient['catalog']['appstore']['catalog']['visibilityPolicy'],
+    'retrieve' | 'update'
   >;
   readonly categories: Pick<
     SdkworkBackendClient['catalog']['appstore']['catalog']['categories'],
@@ -335,6 +351,25 @@ export interface EnterpriseAdminApplicationsService {
   updateApplicationVisibility(command: ApplicationVisibilityCommand): Promise<void>;
   /** Operator lifecycle transition (`appstore.listings.admin.status.update`). */
   updateApplicationStatus(command: ApplicationStatusCommand): Promise<void>;
+  /**
+   * Replace one listing's IAM role grants (`appstore.listings.admin.roleGrants.update`).
+   * An empty list clears all grants (open to every role); `409` means the
+   * listing version changed since the caller read it.
+   */
+  updateApplicationRoleGrants(
+    listingId: string,
+    allowedRoleCodes: readonly string[],
+    expectedVersion: number,
+    signal?: AbortSignal,
+  ): Promise<PublishedApplication>;
+  /** Tenant catalog role-visibility policy (`appstore.catalog.visibilityPolicy.retrieve`). */
+  getVisibilityPolicy(signal?: AbortSignal): Promise<ApplicationVisibilityPolicy>;
+  /** Update the tenant role-visibility policy (`appstore.catalog.visibilityPolicy.update`). */
+  updateVisibilityPolicy(
+    roleRestrictionEnabled: boolean,
+    expectedVersion: string,
+    signal?: AbortSignal,
+  ): Promise<ApplicationVisibilityPolicy>;
   /** Operator categories, every non-deleted status (`appstore.catalog.admin.categories.list`). */
   listCategories(query?: ApplicationCategoryListQuery): Promise<ApplicationCategoryPage>;
   createCategory(command: ApplicationCategoryCreateCommand): Promise<void>;
@@ -422,6 +457,8 @@ type ArtifactsListParams = NonNullable<
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 200;
+const MAX_ALLOWED_ROLE_CODES = 64;
+const ROLE_CODE_PATTERN = /^[a-z][a-z0-9_.-]{0,127}$/u;
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -492,6 +529,29 @@ function stringList(value: unknown): readonly string[] {
     throw new EnterpriseAdminApplicationsValidationError('The Appstore response field is not a string array.');
   }
   return value.filter((item): item is string => typeof item === 'string');
+}
+
+/** Trims, drops empties, and de-duplicates role codes case-insensitively (first casing wins). */
+function roleCodesCommand(value: readonly string[]): readonly string[] {
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const entry of value) {
+    const trimmed = entry.trim();
+    if (trimmed.length === 0) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalized.push(trimmed);
+  }
+  if (normalized.length > MAX_ALLOWED_ROLE_CODES) {
+    throw new EnterpriseAdminApplicationsValidationError(`allowedRoleCodes cannot contain more than ${MAX_ALLOWED_ROLE_CODES} entries.`);
+  }
+  for (const code of normalized) {
+    if (!ROLE_CODE_PATTERN.test(code)) {
+      throw new EnterpriseAdminApplicationsValidationError(`Invalid allowed role code: ${code}.`);
+    }
+  }
+  return normalized;
 }
 
 function loweredToken(value: unknown, field: string): string {
@@ -579,6 +639,8 @@ export function parsePublishedApplication(value: unknown): PublishedApplication 
       notsubmitted: 'not_submitted',
       inreview: 'in_review',
     }),
+    version: optionalInteger(record.version) ?? 0,
+    allowedRoleCodes: stringList(record.allowedRoleCodes ?? record.allowed_role_codes),
     publisherId: requiredText(record.publisherId ?? record.publisher_id, 'publisherId'),
     primaryCategoryId: optionalText(record.primaryCategoryId ?? record.primary_category_id),
     categories: Array.isArray(categoriesRaw) ? categoriesRaw.map(parseApplicationCategoryBinding) : [],
@@ -600,6 +662,20 @@ export function parsePublishedApplication(value: unknown): PublishedApplication 
     delistedAt: optionalText(record.delistedAt ?? record.delisted_at),
     createdAt: requiredText(record.createdAt ?? record.created_at, 'createdAt'),
     updatedAt: requiredText(record.updatedAt ?? record.updated_at, 'updatedAt'),
+  };
+}
+
+/** Projects the tenant Appstore catalog role-visibility policy. */
+export function parseApplicationVisibilityPolicy(value: unknown): ApplicationVisibilityPolicy {
+  const record = recordOf(value, 'visibility policy');
+  if (typeof record.roleRestrictionEnabled !== 'boolean') {
+    throw new EnterpriseAdminApplicationsValidationError('The visibility policy role restriction flag is missing.');
+  }
+  return {
+    roleRestrictionEnabled: record.roleRestrictionEnabled,
+    version: requiredText(record.version, 'version'),
+    updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt.trim() : '',
+    updatedBy: typeof record.updatedBy === 'string' ? record.updatedBy.trim() : '',
   };
 }
 
@@ -825,10 +901,12 @@ function dateRangeParams(query: ApplicationDateRangeQuery | undefined): { dateFr
  *
  * Reads: `appstore.listings.admin.list/retrieve`, `appstore.catalog.admin.categories/collections/featured.list`,
  * `appstore.metrics.listings.retrieve`, `appstore.analytics.operator.dashboard.retrieve`, and the
- * storefront release inventory (`appstore.releases.list/artifacts.list`) for one listing.
+ * storefront release inventory (`appstore.releases.list/artifacts.list`) for one listing, plus the
+ * tenant `appstore.catalog.visibilityPolicy.retrieve` role-restriction policy.
  * Writes: listing visibility/status transitions, category create/update, featured-slot upsert,
- * collection create/update/items, and server-issued download grants. Tenant/organization scope is
- * resolved by the owning server from the verified credential; this service never sends it.
+ * collection create/update/items, listing role grants, the visibility policy, and server-issued
+ * download grants. Tenant/organization scope is resolved by the owning server from the verified
+ * credential; this service never sends it.
  */
 export function createEnterpriseAdminApplicationsService(
   apis: EnterpriseAdminApplicationsApis,
@@ -896,6 +974,40 @@ export function createEnterpriseAdminApplicationsService(
           },
           { idempotencyKey: normalizeIdempotencyKey(command.idempotencyKey) },
           command.signal === undefined ? undefined : { signal: command.signal },
+        );
+      });
+    },
+    async updateApplicationRoleGrants(listingId, allowedRoleCodes, expectedVersion, signal) {
+      return request(async () => {
+        const id = commandText(listingId, 'listingId');
+        const codes = roleCodesCommand(allowedRoleCodes);
+        if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) {
+          throw new EnterpriseAdminApplicationsValidationError('The expectedVersion must be a non-negative integer.');
+        }
+        const updated = await apis.listings.roleGrants.update(
+          id,
+          { allowedRoleCodes: [...codes], expectedVersion },
+          signal === undefined ? undefined : { signal },
+        );
+        return parsePublishedApplication(singleRecordOf(updated));
+      });
+    },
+    async getVisibilityPolicy(signal) {
+      return request(async () => parseApplicationVisibilityPolicy(
+        await apis.visibilityPolicy.retrieve(signal === undefined ? undefined : { signal }),
+      ));
+    },
+    async updateVisibilityPolicy(roleRestrictionEnabled, expectedVersion, signal) {
+      return request(async () => {
+        if (typeof roleRestrictionEnabled !== 'boolean') {
+          throw new EnterpriseAdminApplicationsValidationError('The role restriction flag must be a boolean.');
+        }
+        const version = commandText(expectedVersion, 'expectedVersion');
+        return parseApplicationVisibilityPolicy(
+          await apis.visibilityPolicy.update(
+            { roleRestrictionEnabled, expectedVersion: version },
+            signal === undefined ? undefined : { signal },
+          ),
         );
       });
     },

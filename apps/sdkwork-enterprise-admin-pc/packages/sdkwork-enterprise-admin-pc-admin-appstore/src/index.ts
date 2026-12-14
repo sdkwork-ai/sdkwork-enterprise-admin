@@ -51,6 +51,7 @@ export {
   parseApplicationFeaturedSlot,
   parseApplicationMetricSnapshot,
   parseApplicationOperatorDashboard,
+  parseApplicationVisibilityPolicy,
   parsePublishedApplication,
 } from './services/enterpriseAdminApplicationsService.ts';
 export type {
@@ -86,6 +87,7 @@ export type {
   ApplicationType,
   ApplicationVisibility,
   ApplicationVisibilityCommand,
+  ApplicationVisibilityPolicy,
   EnterpriseAdminApplicationsApis,
   EnterpriseAdminApplicationsService,
   EnterpriseAdminApplicationsServiceErrorCode,
