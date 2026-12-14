@@ -33,6 +33,9 @@ const cssByName = new Map(cssFiles.map((file) => [file, read(file)]));
 const allCss = [...cssByName.values()].join('\n');
 const shellCss = cssByName.get(path.join(PACKAGES_ROOT, 'sdkwork-enterprise-admin-pc-shell', 'src', 'styles.css')) ?? '';
 const skillsCss = cssByName.get(path.join(PACKAGES_ROOT, 'sdkwork-enterprise-admin-pc-admin-skills', 'src', 'pages', 'skills.css')) ?? '';
+const expertsCss = cssByName.get(path.join(PACKAGES_ROOT, 'sdkwork-enterprise-admin-pc-admin-experts', 'src', 'pages', 'experts.css')) ?? '';
+const applicationsCss = cssByName.get(path.join(PACKAGES_ROOT, 'sdkwork-enterprise-admin-pc-admin-appstore', 'src', 'pages', 'applications.css')) ?? '';
+const connectorPreviewCss = cssByName.get(path.join(PACKAGES_ROOT, 'sdkwork-enterprise-admin-pc-admin-connectors', 'src', 'pages', 'connectors-preview.css')) ?? '';
 
 test('console typography keeps functional copy at 11px or larger', () => {
   const belowFloor = [...allCss.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/gu)]
@@ -88,4 +91,42 @@ test('storefront and row-action trailing content keeps its intrinsic width', () 
     ));
     assert.equal(found, true, `.${className} must keep row actions inline; tables scroll instead of stacking actions`);
   }
+});
+
+test('fill-page preview grids keep short card rows at the top instead of stretching cards', () => {
+  assert.ok(
+    shellCss.includes('.ea-fill-page .ea-skills-preview-grid, .ea-fill-page .ea-experts-preview-grid, .ea-fill-page .ea-plugins-preview-grid, .ea-fill-page .ea-applications-preview-grid { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; align-content: start; }'),
+    'preview card grids must align rows to the top while remaining scrollable',
+  );
+});
+
+test('mobile navigation does not render the desktop collapse handle over the logo', () => {
+  assert.ok(
+    shellCss.includes('.ea-collapse-button, .ea-app.is-collapsed .ea-collapse-button { display: none; }'),
+    'the desktop sidebar collapse control must stay hidden on narrow screens',
+  );
+});
+
+test('flat pagination rows stay horizontal on mobile while grouped pagination stacks', () => {
+  const flatRule = '.ea-pagination:not(:has(.ea-pagination-controls, .ea-pagination-summary)) {';
+  const flatIndex = shellCss.indexOf(flatRule);
+  const mobileIndex = shellCss.indexOf('@media (max-width: 720px)');
+  assert.ok(flatIndex > mobileIndex, 'the flat pagination rule belongs to the mobile block');
+  assert.ok(shellCss.includes('flex-direction: row;\n    flex-wrap: wrap;'), 'flat pagination controls must fit on one wrapped row');
+  assert.ok(shellCss.includes('.ea-pagination:not(:has(.ea-pagination-controls, .ea-pagination-summary)) > span:first-child { flex-basis: 100%; }'));
+});
+
+test('toolbar select fields can shrink to the panel width', () => {
+  assert.ok(shellCss.includes('.ea-select-field { display: flex; min-width: 0; max-width: 100%;'), 'select wrappers must cap at the toolbar width');
+  assert.ok(shellCss.includes('.ea-select-field select { min-width: 0; height: 100%;'), 'native selects must declare a shrinkable minimum');
+});
+
+test('catalogue cards clamp two-line titles and keep connector actions on their own row', () => {
+  for (const [name, source] of [['experts', expertsCss], ['applications', applicationsCss]]) {
+    assert.ok(source.includes('-webkit-line-clamp: 2;'), `${name} card names must allow a readable two-line title`);
+    assert.ok(source.includes('display: -webkit-box;'), `${name} card names must use a line clamp container`);
+  }
+  assert.ok(connectorPreviewCss.includes('flex-wrap: wrap;'), 'connector cards must wrap their action row');
+  assert.ok(connectorPreviewCss.includes('.ea-connectors-preview-actions {\n  display: flex;\n  width: 100%;'), 'connector actions must own the card width instead of squeezing the title');
+  assert.ok(connectorPreviewCss.includes('.ea-connectors-preview-name {\n  min-width: 0;\n  flex: 0 1 auto;'), 'connector titles must be shrinkable inside the name row');
 });

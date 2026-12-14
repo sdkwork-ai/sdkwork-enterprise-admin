@@ -200,6 +200,7 @@
 .ea-applications-preview-card .ea-applications-avatar.is-large { width: 52px; height: 52px; flex-basis: 52px; border-radius: 13px; box-shadow: var(--ea-shadow-sm); font-size: 21px; }
 .ea-applications-preview-card-title { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
 .ea-applications-preview-card-name {
+  display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
   padding: 0;
@@ -208,9 +209,10 @@
   color: var(--ea-text);
   font-size: 13px;
   font-weight: 650;
+  line-height: 18px;
   text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   cursor: pointer;
 }
 .ea-applications-preview-card-name:hover { color: var(--ea-accent-strong); }

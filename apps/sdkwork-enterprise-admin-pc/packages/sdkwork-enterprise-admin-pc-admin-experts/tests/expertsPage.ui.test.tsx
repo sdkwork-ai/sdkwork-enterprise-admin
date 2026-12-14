@@ -289,6 +289,19 @@ function deferred<T>() {
 afterEach(cleanup);
 
 describe('expert catalog page', () => {
+  it('renders an empty badge code as not provided instead of an empty status badge', async () => {
+    const { service } = createService({ experts: [{ ...expert, badgeCode: '' }] });
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+
+    const name = await screen.findByText('Interface designer');
+    const row = name.closest('tr');
+    expect(row).not.toBeNull();
+    if (row !== null) {
+      expect(row.querySelectorAll('.ea-status-badge')).toHaveLength(0);
+      expect(within(row).getByText('Not provided')).toBeTruthy();
+    }
+  });
+
   it('renders live experts from the injected read-only service', async () => {
     const { service, listDivisions, listTeams } = createService();
     render(<AdminExpertsPage service={service} locale="en-US" />);

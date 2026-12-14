@@ -387,8 +387,10 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-search-field:focus-within { border-color: var(--ea-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ea-accent) 12%, transparent); }
 .ea-search-field input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--ea-text); font-size: 12px; }
 .ea-search-field button { padding: 0; border: 0; background: transparent; color: var(--ea-muted); font-size: 17px; }
-.ea-select-field { display: flex; height: 34px; align-items: center; gap: 6px; padding-left: 10px; border: 1px solid var(--ea-line); border-radius: 7px; background: var(--ea-surface); color: var(--ea-muted); font-size: 12px; }
-.ea-select-field select { height: 100%; padding: 0 8px; border: 0; outline: 0; background: transparent; color: var(--ea-text-secondary); font-size: 12px; }
+/* A flex-item select can grow past its toolbar: long option labels are
+   content-sized by the browser unless the wrapper and control can shrink. */
+.ea-select-field { display: flex; min-width: 0; max-width: 100%; height: 34px; align-items: center; gap: 6px; padding-left: 10px; border: 1px solid var(--ea-line); border-radius: 7px; background: var(--ea-surface); color: var(--ea-muted); font-size: 12px; }
+.ea-select-field select { min-width: 0; height: 100%; padding: 0 8px; border: 0; outline: 0; background: transparent; color: var(--ea-text-secondary); font-size: 12px; text-overflow: ellipsis; }
 .ea-toolbar-spacer { flex: 1; }
 .ea-result-count { color: var(--ea-muted); font-size: 12px; white-space: nowrap; }
 .ea-selection-bar { display: flex; align-items: center; gap: 14px; padding: 10px 18px; border-bottom: 1px solid color-mix(in srgb, var(--ea-accent) 20%, var(--ea-line)); background: var(--ea-accent-soft); color: var(--ea-accent-strong); font-size: 12px; }
@@ -818,7 +820,10 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
   .ea-sidebar-backdrop { position: fixed; inset: var(--ea-header-height) 0 0; z-index: 70; display: block; border: 0; background: rgba(5, 15, 35, 0.48); }
   .ea-app.is-collapsed .ea-brand-copy, .ea-app.is-collapsed .ea-nav-item-copy, .ea-app.is-collapsed .ea-sidebar-footer > span:last-child { display: flex; }
   .ea-app.is-collapsed .ea-header-brand { padding-inline: 8px; }
-  .ea-app.is-collapsed .ea-collapse-button { display: none; }
+  /* Mobile navigation is owned by the topbar hamburger; the desktop
+     collapse handle would otherwise sit as a second circular arrow/close
+     control over the logo and workspace trigger. */
+  .ea-collapse-button, .ea-app.is-collapsed .ea-collapse-button { display: none; }
   .ea-app.is-collapsed .ea-chevron { display: block; }
   .ea-app.is-collapsed .ea-nav { padding-left: var(--ea-sidebar-gutter); }
   .ea-app.is-collapsed .ea-nav-children { display: flex; }
@@ -854,6 +859,18 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
   .ea-result-count { margin-left: auto; }
   .ea-pagination, .ea-pagination.is-compact { align-items: flex-start; flex-direction: column; padding: 12px; }
   .ea-pagination-summary { width: 100%; justify-content: space-between; }
+  /* Flat pagination rows without the grouped controls (Applications and the
+     generic table panels) are children of .ea-pagination itself. Keep them
+     horizontal after the mobile column switch so the summary takes a row and
+     the size/previous/next controls share the next one instead of each
+     becoming a full-width stacked line. */
+  .ea-pagination:not(:has(.ea-pagination-controls, .ea-pagination-summary)) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+  }
+  .ea-pagination:not(:has(.ea-pagination-controls, .ea-pagination-summary)) > span:first-child { flex-basis: 100%; }
   .ea-pagination-pages { display: none; }
   /* With the page numbers hidden, grouping the arrows beside the page-size
      control and pinning Jump to the trailing edge is more compact than
@@ -934,7 +951,7 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-fill-page .ea-models-tabpanel { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .ea-fill-page .ea-models-tabpanel > .ea-page-stack { min-height: 0; flex: 1; }
 .ea-fill-page .ea-table-panel > .ea-skills-panel-body, .ea-fill-page .ea-table-panel > .ea-plugins-panel-body, .ea-fill-page .ea-table-panel > .ea-experts-panel-body, .ea-fill-page .ea-table-panel > .ea-applications-panel-body { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
-.ea-fill-page .ea-skills-preview-grid, .ea-fill-page .ea-experts-preview-grid, .ea-fill-page .ea-plugins-preview-grid, .ea-fill-page .ea-applications-preview-grid { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.ea-fill-page .ea-skills-preview-grid, .ea-fill-page .ea-experts-preview-grid, .ea-fill-page .ea-plugins-preview-grid, .ea-fill-page .ea-applications-preview-grid { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
 .ea-fill-page .ea-seat-tabcard { min-height: 0; flex: 1; }
 .ea-fill-page .ea-seat-tabcard > [role="tabpanel"] { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 @media (max-width: 960px) {

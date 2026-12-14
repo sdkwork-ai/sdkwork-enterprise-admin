@@ -775,7 +775,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
                   <td>{expertDivisionLabel(expert.divisionCode, divisions, messages, locale)}</td>
                   <td>{expert.tags.length > 0 ? <span className="ea-meta-cell" title={expert.tags.join(', ')}>{expert.tags.join(', ')}</span> : messages.notProvided}</td>
                   <td>
-                    {expert.badgeCode === null
+                    {expert.badgeCode === null || expert.badgeCode.trim().length === 0
                       ? messages.notProvided
                       : <span className="ea-status-badge is-active"><i />{expertBadgeLabel(expert.badgeCode, messages)}</span>}
                   </td>
@@ -1614,7 +1614,7 @@ function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, t
               <div><dt>{messages.tags}</dt><dd>{summary.tags.length > 0 ? summary.tags.join(', ') : messages.notProvided}</dd></div>
               <div>
                 <dt>{messages.badge}</dt>
-                <dd>{summary.badgeCode === null ? messages.notProvided : expertBadgeLabel(summary.badgeCode, messages)}</dd>
+                <dd>{summary.badgeCode === null || summary.badgeCode.trim().length === 0 ? messages.notProvided : expertBadgeLabel(summary.badgeCode, messages)}</dd>
               </div>
               <div><dt>{messages.usageCount}</dt><dd>{new Intl.NumberFormat(locale).format(summary.usageCount)}</dd></div>
               <div><dt>{messages.sortOrder}</dt><dd>{new Intl.NumberFormat(locale).format(summary.sortOrder)}</dd></div>
