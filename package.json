@@ -89,5 +89,11 @@
     "check:baseline": "node ../sdkwork-specs/tools/audit-repository-baseline.mjs --root .",
     "check:pnpm-script-standard": "node ../sdkwork-specs/tools/check-pnpm-script-standard.mjs --root .",
     "check:manifest": "node ../sdkwork-specs/tools/check-app-manifest-standard.mjs --root ."
+  },
+  "pnpm": {
+    "overrides": {
+      "react": "19.3.1",
+      "react-dom": "19.3.1"
+    }
   }
 }
