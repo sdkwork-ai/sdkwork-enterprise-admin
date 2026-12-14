@@ -29,13 +29,16 @@ listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
   `/usr/share/sdkwork/enterprise-admin/web/h5/`; previous bundles are retained
   under `web/{pc,h5}.legacy/assets/` and a full pre-deploy backup under
   `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-<stamp>/`.
-- Deployment record 2026-12-14 18:27 CST (stamp `20261214-182723`): fresh
-  `cloud.production` builds of current `main` (PC entry
-  `assets/index-Cfd-T_1A.js`, H5 entry `assets/index-DZmeUCf0.js`; 173 PC +
-  16 H5 web files) deployed to the roots above; regression
-  `DEPLOY_AND_REGRESSION_OK` (HTTP+HTTPS 200 on both hosts, adaptive
-  dispatch matrix, strict-TLS `/healthz` on admin/h5/api). Rollback snapshot:
-  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261214-182723/`.
+- Deployment record 2026-12-14 18:29 CST (stamp `20261214-182945`): fresh
+  `cloud.production` builds of current `main` after merging remote
+  `ff838f3` (PC entry `assets/index-DWZsLt6-.js`, H5 entry
+  `assets/index-DZmeUCf0.js`; 173 PC + 16 H5 web files) deployed to the
+  roots above; regression `DEPLOY_AND_REGRESSION_OK` (HTTP+HTTPS 200 on
+  both hosts, adaptive dispatch matrix, strict-TLS `/healthz` on
+  admin/h5/api). Rollback snapshot:
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261214-182945/`.
+  (An intermediate build at stamp `20261214-182723`, before the
+  `ff838f3` merge, was immediately superseded by this one.)
 - The bundles are the release-enabled `sdkwork` OEM binding
   (`etc/oem/sdkwork/oem.json`); both materialize `https://api.sdkwork.com`
   as the SDK base URL (`runtime-env.json`: `deploymentProfile=cloud`,
