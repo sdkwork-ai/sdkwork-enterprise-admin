@@ -10,7 +10,8 @@
     "vendorName": "爱大学生",
     "primaryDomain": "aidaxuesheng.com",
     "domainSuffix": "aidaxuesheng.com",
-    "domainPattern": "{slug}.{env}.{suffix}"
+    "domainPattern": "{slug}.{env}.{suffix}",
+    "domainClass": "customer-managed"
   },
   "cluster": {
     "id": "aidaxuesheng-cloud-production",

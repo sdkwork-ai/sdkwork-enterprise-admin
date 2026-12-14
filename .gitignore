@@ -98,3 +98,4 @@ temp/
 
 # Local agent/IDE workspace metadata (never committed)
 .trae/
+**/public/runtime-env.json
