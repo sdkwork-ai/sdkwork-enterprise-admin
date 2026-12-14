@@ -44,6 +44,10 @@ export interface EnterprisePlugin {
   readonly featuredOrder: number;
   readonly iconUrl: string | null;
   readonly usageCount: string;
+  /** Served registry facts the client preview card prints (repository link, stars, downloads). */
+  readonly repositoryUrl: string | null;
+  readonly starsCount: string;
+  readonly downloadsCount: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -466,6 +470,9 @@ export function parseEnterprisePlugin(value: unknown): EnterprisePlugin {
     featuredOrder: optionalNumber(value.featuredOrder, 0),
     iconUrl: nullableText(value.iconUrl),
     usageCount: typeof value.usageCount === 'string' ? value.usageCount : '0',
+    repositoryUrl: nullableText(value.repositoryUrl),
+    starsCount: typeof value.starsCount === 'string' ? value.starsCount : '0',
+    downloadsCount: typeof value.downloadsCount === 'string' ? value.downloadsCount : '0',
     createdAt: requiredText(value.createdAt, 'createdAt'),
     updatedAt: requiredText(value.updatedAt, 'updatedAt'),
   };

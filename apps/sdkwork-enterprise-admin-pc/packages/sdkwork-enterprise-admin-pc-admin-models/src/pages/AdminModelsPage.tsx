@@ -2659,11 +2659,12 @@ export function AdminModelsPage({ service, groupsService, locale }: {
     ]),
   ];
 
-  // The groups view fills the content pane height (see
-  // .ea-models-groups-page in the shell styles); catalog/suppliers keep
-  // the base scrolling pane.
+  // Every view fills the content pane height: the groups view uses the
+  // master-detail workspace (.ea-models-groups-page), the catalog and
+  // suppliers table views use the shared fill-page table layout
+  // (.ea-fill-page) in the shell styles.
   return (
-    <div className={activeView === 'groups' ? 'ea-page-stack ea-models-groups-page' : 'ea-page-stack'}>
+    <div className={activeView === 'groups' ? 'ea-page-stack ea-models-groups-page' : 'ea-page-stack ea-fill-page'}>
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       {errorMessage.length > 0 ? (

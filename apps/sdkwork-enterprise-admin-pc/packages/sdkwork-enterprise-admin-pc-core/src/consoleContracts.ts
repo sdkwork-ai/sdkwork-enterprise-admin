@@ -11,7 +11,7 @@ export type ConsoleCollectionId =
   | 'experts'
   | 'instructions'
   | 'connectors'
-  | 'buddy-apps'
+  | 'apps'
   | 'agents'
   | 'usage'
   | 'admin-logs'

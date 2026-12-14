@@ -126,7 +126,7 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
   };
 
   return (
-    <div className="ea-page-stack ea-knowledge-page">
+    <div className="ea-page-stack ea-knowledge-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.kbTitle}</h2>
       <div className="ea-tabs" role="tablist" aria-label={messages.kbTitle}>
         {KNOWLEDGE_SCOPES.map((value, index) => (

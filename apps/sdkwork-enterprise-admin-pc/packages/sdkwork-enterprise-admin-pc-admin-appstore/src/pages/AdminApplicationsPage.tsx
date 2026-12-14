@@ -259,6 +259,7 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
   const [detailTarget, setDetailTarget] = useState<PublishedApplication | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
   const [visibilityTarget, setVisibilityTarget] = useState<PublishedApplication | null>(null);
+  const [rolesTarget, setRolesTarget] = useState<PublishedApplication | null>(null);
   const [statusTarget, setStatusTarget] = useState<PublishedApplication | null>(null);
   const [slotDialog, setSlotDialog] = useState<{ readonly slot: ApplicationFeaturedSlot | null } | null>(null);
   const [collectionDialog, setCollectionDialog] = useState<
@@ -443,7 +444,7 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
   const canGoNext = (result?.pageInfo.hasMore ?? false) && result?.pageInfo.nextCursor != null && !loading;
 
   return (
-    <div className="ea-page-stack ea-applications-page">
+    <div className="ea-page-stack ea-applications-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
       {errorText ? (
         <div className="ea-message is-error" role="alert">
@@ -593,6 +594,7 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
                       <td className="ea-action-cell">
                         <button type="button" onClick={() => setDetailTarget(app)}>{messages.open}</button>
                         <button type="button" onClick={() => { setFormError(''); setVisibilityTarget(app); }}>{messages.visibilityAction}</button>
+                        <button type="button" onClick={() => setRolesTarget(app)}>{messages.setVisibleRoles}</button>
                         <button type="button" onClick={() => { setFormError(''); setStatusTarget(app); }}>{messages.statusAction}</button>
                       </td>
                     </tr>
@@ -723,6 +725,15 @@ export function AdminApplicationsPage({ service, locale }: AdminApplicationsPage
           onClose={() => setDetailTarget(null)}
           onEditVisibility={(app) => { setFormError(''); setVisibilityTarget(app); }}
           onEditStatus={(app) => { setFormError(''); setStatusTarget(app); }}
+          onSetRoles={(app) => setRolesTarget(app)}
+        />
+      ) : null}
+
+      {rolesTarget !== null ? (
+        <ApplicationVisibleRolesDialog
+          messages={messages}
+          application={rolesTarget}
+          onClose={() => setRolesTarget(null)}
         />
       ) : null}
 
@@ -901,6 +912,24 @@ function DeleteCategoryDialog({ category, messages, locale, busy, error, onClose
   );
 }
 
+function collectionTypeLabel(value: string, messages: ApplicationsMessages): string {
+  switch (value) {
+    case 'editorial': return messages.typeEditorial;
+    case 'algorithmic': return messages.typeAlgorithmic;
+    case 'thematic': return messages.typeThematic;
+    default: return value;
+  }
+}
+
+/** Stable cover tone for one collection card; the gradient is presentation only. */
+function collectionCoverTone(seed: string): number {
+  let hash = 0;
+  for (let index = 0; index < seed.length; index += 1) {
+    hash = (hash * 31 + seed.charCodeAt(index)) >>> 0;
+  }
+  return hash % 6;
+}
+
 function PreviewPanel({ service, messages, locale, slots, collections, featuredLoading, featuredError, listingNameById, onRetryFeatured, onOpenApplication }: {
   readonly service: EnterpriseAdminApplicationsService;
   readonly messages: ApplicationsMessages;
@@ -943,12 +972,14 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
     return [...byCode.entries()].map(([code, name]) => ({ code, name }));
   }, [items]);
 
+  const itemsById = useMemo(() => new Map(items.map((app) => [app.id, app])), [items]);
   const visibleItems = selectedCode.length === 0
     ? items
     : items.filter((app) => app.categories.some((binding) => binding.categoryCode === selectedCode));
+  const publishedCollections = collections.filter((collection) => collection.status === 'published' || collection.status.length === 0);
 
   return (
-    <div className="ea-applications-panel-body">
+    <div className="ea-applications-panel-body ea-applications-preview">
       <p className="ea-applications-manage-intro">{messages.previewHint}</p>
       {featuredLoading ? (
         <p className="ea-applications-muted" role="status">{messages.loading}</p>
@@ -958,40 +989,99 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
           <button className="ea-text-button" type="button" onClick={onRetryFeatured}>{messages.retry}</button>
         </div>
       ) : slots.length > 0 ? (
-        <>
+        <section className="ea-applications-preview-section" aria-label={messages.previewFeaturedTitle}>
           <h3 className="ea-applications-section-title">{messages.previewFeaturedTitle}</h3>
-          <div className="ea-applications-shelf-cards">
+          <div className="ea-applications-featured-row">
             {slots.map((slot) => {
-              const resolved = items.find((app) => app.id === slot.listingId);
+              const resolved = itemsById.get(slot.listingId);
               const name = resolved?.displayName ?? listingNameById.get(slot.listingId) ?? slot.listingId;
+              const primary = resolved ? primaryCategoryOf(resolved) : undefined;
+              const windowText = [formatDate(slot.startsAt, locale), formatDate(slot.endsAt, locale)]
+                .filter((part) => part.length > 0)
+                .join(' – ');
               return (
-                <article className="ea-applications-shelf-card" key={`${slot.slotCode}:${slot.listingId}`}>
-                  <strong>{name}</strong>
-                  <small>{slot.slotCode} · {slot.listingId}</small>
-                  {resolved ? (
-                    <button className="ea-text-button" type="button" onClick={() => onOpenApplication(resolved)}>{messages.open}</button>
-                  ) : null}
+                <article className="ea-applications-featured-card" key={`${slot.slotCode}:${slot.listingId}`}>
+                  <span className="ea-applications-featured-art" aria-hidden="true">
+                    {resolved ? (
+                      <ApplicationAvatar app={resolved} large />
+                    ) : (
+                      <span className="ea-applications-avatar is-large">?</span>
+                    )}
+                  </span>
+                  <span className="ea-applications-featured-body">
+                    <span className="ea-applications-featured-eyebrow">{slot.slotCode}</span>
+                    <strong className="ea-applications-featured-name">{name}</strong>
+                    <small className="ea-applications-featured-meta">
+                      {resolved
+                        ? [primary?.displayName, messages[TYPE_LABELS[resolved.listingType]], messages[PRICING_LABELS[resolved.pricingModel]]].filter(Boolean).join(' · ')
+                        : slot.listingId}
+                    </small>
+                    {windowText.length > 0 ? (
+                      <small className="ea-applications-featured-window">{windowText}</small>
+                    ) : null}
+                    {resolved ? (
+                      <span className="ea-applications-featured-footer">
+                        <span className="ea-applications-preview-metric">
+                          <span aria-hidden="true">↓</span> {formatInt64(resolved.downloadCount, locale)} {messages.downloads}
+                        </span>
+                        <button className="ea-applications-card-action" type="button" onClick={() => onOpenApplication(resolved)}>
+                          {messages.open}
+                        </button>
+                      </span>
+                    ) : null}
+                  </span>
                 </article>
               );
             })}
           </div>
-        </>
+        </section>
       ) : null}
-      {!featuredLoading && collections.length > 0 ? (
-        <>
+      {!featuredLoading && featuredError.length === 0 && publishedCollections.length > 0 ? (
+        <section className="ea-applications-preview-section" aria-label={messages.previewCollectionsTitle}>
           <h3 className="ea-applications-section-title">{messages.previewCollectionsTitle}</h3>
-          <div className="ea-applications-shelf-cards">
-            {collections
-              .filter((collection) => collection.status === 'published' || collection.status.length === 0)
-              .map((collection) => (
-                <article className="ea-applications-shelf-card" key={collection.id}>
-                  <strong>{collectionDisplayName(collection, locale)}</strong>
-                  <p>{collection.collectionCode} · {collection.collectionType}</p>
-                  <small>{formatApplicationsMessage(messages.itemCount, { count: formatNumber(collection.items.length, locale) })}</small>
+          <div className="ea-applications-collection-grid">
+            {publishedCollections.map((collection) => {
+              const collectionName = collectionDisplayName(collection, locale);
+              const initial = [...collectionName.trim()][0] ?? '?';
+              return (
+                <article className="ea-applications-collection-card" data-cover={collectionCoverTone(collection.id)} key={collection.id}>
+                  <span className="ea-applications-collection-cover" aria-hidden="true">
+                    <span className="ea-applications-collection-glyph">{initial.toUpperCase()}</span>
+                    <span className="ea-applications-collection-cover-meta">
+                      {collectionTypeLabel(collection.collectionType, messages)}
+                    </span>
+                  </span>
+                  <div className="ea-applications-collection-body">
+                    <strong className="ea-applications-collection-name">{collectionName}</strong>
+                    <small className="ea-applications-collection-meta">
+                      {formatApplicationsMessage(messages.itemCount, { count: formatNumber(collection.items.length, locale) })}
+                    </small>
+                    {collection.items.length > 0 ? (
+                      <ul className="ea-applications-collection-links">
+                        {collection.items.slice(0, 4).map((item) => {
+                          const member = itemsById.get(item.listingId);
+                          const memberName = member?.displayName ?? listingNameById.get(item.listingId) ?? item.listingId;
+                          return (
+                            <li key={item.listingId}>
+                              {member ? (
+                                <button className="ea-applications-collection-link" type="button" onClick={() => onOpenApplication(member)}>
+                                  <span>{memberName}</span>
+                                  <span aria-hidden="true">↗</span>
+                                </button>
+                              ) : (
+                                <span className="ea-applications-collection-link is-static">{memberName}</span>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
+                  </div>
                 </article>
-              ))}
+              );
+            })}
           </div>
-        </>
+        </section>
       ) : null}
       <div className="ea-applications-preview-chips" role="group" aria-label={messages.category}>
         <button
@@ -1014,7 +1104,9 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
           </button>
         ))}
       </div>
-      <p className="ea-applications-muted">{formatApplicationsMessage(messages.previewLoadedCount, { count: formatNumber(visibleItems.length, locale) })}</p>
+      <div className="ea-applications-preview-count-row">
+        <p className="ea-applications-muted">{formatApplicationsMessage(messages.previewLoadedCount, { count: formatNumber(visibleItems.length, locale) })}</p>
+      </div>
       {loading ? (
         <TableState title={messages.loading} loading />
       ) : error !== null ? (
@@ -1023,19 +1115,47 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
         <TableState title={messages.previewEmpty} />
       ) : (
         <div className="ea-applications-preview-grid">
-          {visibleItems.map((app) => (
-            <article className="ea-applications-preview-card" key={app.id}>
-              <span className="ea-applications-identity">
-                <ApplicationAvatar app={app} />
-                <button className="ea-text-button" type="button" onClick={() => onOpenApplication(app)}>
-                  <strong>{app.displayName}</strong>
-                </button>
-              </span>
-              <p>{app.listingSlug} · {app.appKey}</p>
-              <small>{[primaryCategoryOf(app)?.displayName, messages[TYPE_LABELS[app.listingType]], messages[PRICING_LABELS[app.pricingModel]]].filter(Boolean).join(' · ')}</small>
-              <small>{formatInt64(app.downloadCount, locale)} {messages.downloads}</small>
-            </article>
-          ))}
+          {visibleItems.map((app) => {
+            const primary = primaryCategoryOf(app);
+            return (
+              <article className="ea-applications-preview-card" key={app.id}>
+                <div className="ea-applications-preview-card-head">
+                  <ApplicationAvatar app={app} large />
+                  <div className="ea-applications-preview-card-title">
+                    <button className="ea-applications-preview-card-name" type="button" onClick={() => onOpenApplication(app)}>
+                      {app.displayName}
+                    </button>
+                    <span className="ea-applications-preview-card-slug">{app.listingSlug}</span>
+                  </div>
+                  <button className="ea-applications-card-action" type="button" onClick={() => onOpenApplication(app)}>
+                    {messages.open}
+                  </button>
+                </div>
+                <div className="ea-applications-preview-card-tags">
+                  <span>{primary?.displayName ?? messages.unknownCategory}</span>
+                  <span>{messages[TYPE_LABELS[app.listingType]]}</span>
+                  <span>{messages[PRICING_LABELS[app.pricingModel]]}</span>
+                </div>
+                <div className="ea-applications-preview-card-footer">
+                  <span className="ea-applications-preview-rating">
+                    {app.averageRating !== null ? (
+                      <>
+                        <span aria-hidden="true">★</span> {app.averageRating}
+                        <span className="ea-applications-preview-rating-count">
+                          {formatApplicationsMessage(messages.ratingCountValue, { count: formatNumber(app.ratingCount, locale) })}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="ea-applications-muted">{messages.notProvided}</span>
+                    )}
+                  </span>
+                  <span className="ea-applications-preview-metric">
+                    <span aria-hidden="true">↓</span> {formatInt64(app.downloadCount, locale)} {messages.downloads}
+                  </span>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1494,7 +1614,34 @@ function DetailField({ label, children }: { readonly label: string; readonly chi
   );
 }
 
-function ApplicationDetailDialog({ service, messages, locale, application, revision, onClose, onEditVisibility, onEditStatus }: {
+/**
+ * Honest per-application visible-roles surface: `sdkwork-appstore` publishes
+ * no allowlist/role-grant contract yet, so this operation explains the gap
+ * instead of fabricating a picker. Closing the gap requires the backend
+ * contract recorded in the role-visibility design review; storefront
+ * visibility stays available through the Visibility action.
+ */
+function ApplicationVisibleRolesDialog({ messages, application, onClose }: {
+  readonly messages: ApplicationsMessages;
+  readonly application: PublishedApplication;
+  readonly onClose: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <AccessibleDialog labelledBy={titleId} className="ea-applications-dialog" onClose={onClose}>
+      <div className="ea-applications-dialog-head">
+        <div>
+          <h3 id={titleId}>{messages.setVisibleRoles}</h3>
+          <p>{application.displayName} · {application.listingSlug}</p>
+        </div>
+        <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+      </div>
+      <p>{messages.visibleRolesUnavailable}</p>
+    </AccessibleDialog>
+  );
+}
+
+function ApplicationDetailDialog({ service, messages, locale, application, revision, onClose, onEditVisibility, onEditStatus, onSetRoles }: {
   readonly service: EnterpriseAdminApplicationsService;
   readonly messages: ApplicationsMessages;
   readonly locale: ApplicationsLocale;
@@ -1503,6 +1650,7 @@ function ApplicationDetailDialog({ service, messages, locale, application, revis
   readonly onClose: () => void;
   readonly onEditVisibility: (app: PublishedApplication) => void;
   readonly onEditStatus: (app: PublishedApplication) => void;
+  readonly onSetRoles: (app: PublishedApplication) => void;
 }) {
   const titleId = useId();
   const [current, setCurrent] = useState(application);
@@ -1629,6 +1777,7 @@ function ApplicationDetailDialog({ service, messages, locale, application, revis
       <div className="ea-applications-detail-actions">
         <button className="ea-button" type="button" onClick={() => onEditVisibility(current)}>{messages.visibilityAction}</button>
         <button className="ea-button" type="button" onClick={() => onEditStatus(current)}>{messages.statusAction}</button>
+        <button className="ea-button" type="button" onClick={() => onSetRoles(current)}>{messages.setVisibleRoles}</button>
       </div>
 
       <dl className="ea-applications-detail-grid">
@@ -1639,6 +1788,7 @@ function ApplicationDetailDialog({ service, messages, locale, application, revis
         <DetailField label={messages.appId}>{current.appId}</DetailField>
         <DetailField label={messages.publisherId}>{current.publisherId}</DetailField>
         <DetailField label={messages.typePricing}>{messages[TYPE_LABELS[current.listingType]]} · {messages[PRICING_LABELS[current.pricingModel]]}</DetailField>
+        <DetailField label={messages.visibleRoles}>{messages.visibleRolesUnavailable}</DetailField>
         <DetailField label={messages.defaultLocale}>{current.defaultLocale}</DetailField>
         <DetailField label={messages.ageRating}>{current.ageRatingCode ?? messages.notProvided}</DetailField>
         <DetailField label={messages.currentRelease}>{current.currentReleaseId ?? messages.notProvided}</DetailField>

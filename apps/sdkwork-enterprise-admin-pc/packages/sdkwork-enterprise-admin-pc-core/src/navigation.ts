@@ -16,7 +16,7 @@ export type ConsolePageId =
   | 'connectors'
   | 'knowledge-bases'
   | 'memories'
-  | 'buddy-apps'
+  | 'apps'
   | 'agents'
   | 'observability'
   | 'client-capabilities'
@@ -153,7 +153,7 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
       item('suites', 'Suite management', 'Combine and distribute capability suites', 'suite', 'plugin'),
       item('experts', 'Expert management', 'Manage enterprise experts and the built-in marketplace', 'expert', 'team'),
       item('connectors', 'Connector management', 'Securely connect external services and MCP', 'connector', 'MCP', 'OAuth'),
-      item('buddy-apps', 'Application management', 'Manage published storefront applications and visibility', 'application', 'published', 'storefront', 'listing'),
+      item('apps', 'Application management', 'Manage published storefront applications and visibility', 'application', 'published', 'storefront', 'listing'),
       item('knowledge-bases', 'Knowledge bases', 'Govern enterprise knowledge spaces, sources and members', 'knowledge', 'space', 'source', 'OKF'),
       item('memories', 'Memories', 'Review enterprise memory spaces and records', 'memory', 'record', 'space'),
       item('instructions', 'Custom instructions', 'Configure reusable team prompt instructions', 'instruction', 'prompt'),
@@ -313,6 +313,26 @@ export function isConsolePageId(value: string): value is ConsolePageId {
   return navigationIndex.has(value);
 }
 
+/**
+ * URL/persistence aliases kept after a page-id rename. They are read-only:
+ * no alias is ever a `ConsolePageId`, so every consumer canonicalizes first.
+ * `/buddy-apps` (the former published-applications route) lands on `/apps`.
+ */
+const legacyConsolePageIdAliases: Readonly<Record<string, ConsolePageId>> = {
+  'buddy-apps': 'apps',
+};
+
+/**
+ * Resolves a requested or persisted page id to its canonical page id, or
+ * `null` when the value names no page. Unknown values stay unknown; callers
+ * never coerce them to the default page on their own.
+ */
+export function resolveConsolePageId(value: string): ConsolePageId | null {
+  const alias = legacyConsolePageIdAliases[value];
+  if (alias !== undefined) return alias;
+  return isConsolePageId(value) ? value : null;
+}
+
 export interface ConsoleRoute {
   readonly pageId: ConsolePageId;
   readonly agentId?: string;
@@ -331,8 +351,8 @@ export function parseConsoleRoute(path: string): ConsoleRoute {
   const routePath = hashRouteIndex >= 0 ? path.slice(hashRouteIndex + 1) : path;
   const rawPath = routePath.split(/[?#]/u)[0] ?? '';
   const segments = rawPath.split('/').filter((segment) => segment.length > 0);
-  const pageId = segments[0] ?? '';
-  if (!isConsolePageId(pageId)) return { pageId: defaultConsolePage };
+  const pageId = resolveConsolePageId(segments[0] ?? '');
+  if (pageId === null) return { pageId: defaultConsolePage };
   if (pageId === 'agents') {
     const normalizedAgentId = segments[1]?.trim() ?? '';
     if (normalizedAgentId.length === 0) return { pageId };
@@ -361,6 +381,23 @@ export function parseConsoleRoute(path: string): ConsoleRoute {
 
 export function createConsolePath(pageId: ConsolePageId): string {
   return `/${pageId}`;
+}
+
+/**
+ * Rewrites a path whose first segment is a legacy page-id alias onto its
+ * canonical console path, preserving trailing segments and the query/hash
+ * suffix. Canonical paths (and paths naming no page) are returned unchanged,
+ * so this is safe to call on every navigation.
+ */
+export function canonicalizeConsolePath(path: string): string {
+  const boundary = path.search(/[?#]/u);
+  const pathname = boundary === -1 ? path : path.slice(0, boundary);
+  const suffix = boundary === -1 ? '' : path.slice(boundary);
+  const segments = pathname.split('/').filter((segment) => segment.length > 0);
+  if (segments.length === 0) return path;
+  const pageId = resolveConsolePageId(segments[0] ?? '');
+  if (pageId === null || pageId === segments[0]) return path;
+  return `/${[pageId, ...segments.slice(1)].join('/')}${suffix}`;
 }
 
 export function createAgentEditorPath(agentId: string): string {

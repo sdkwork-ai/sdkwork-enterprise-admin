@@ -13,7 +13,9 @@ Backend-admin enterprise skill package service and page for the Enterprise Admin
   enable/disable toggle, delete confirmation, and a detail drawer whose artifacts are presented
   as one tab per artifact version for quick switching (arrow-key navigable). Featured skills
   manage the primary collection shelf (preview strip, ordered member table with move/remove,
-  enabled-only picker capped at 20 members, enforced in the service); the categories tab fully
+  enabled-only picker capped at 20 members, enforced in the service); the picker itself is the
+  reusable centered `SkillPickerDialog` exported from the package entrypoint (multi-select by
+  default, `multiple={false}` for single-select, own stylesheet); the categories tab fully
   manages tenant categories mirroring the plugins panel (search/status filter, create/edit dialog
   with parent descendant exclusion, sibling move, delete confirmation, tenant-wide bulk flips,
   jump-to-filtered-list) over `skillCategories.create/update/delete/move` + `bulkStatus.update`;

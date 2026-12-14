@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { isStandardIamRole, type EnterpriseAdminIamService, type IamPageResult, type IamPermission, type IamRole } from '../services/enterpriseAdminIamService.ts';
 import { rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
 import { formatRoleMessage, formatRoleNumber, Pagination, TableState, toErrorMessage } from './RolePanelPrimitives.tsx';
-import { consoleNavigation, type ConsoleMenuVisibilityPolicy } from '@sdkwork/enterprise-admin-pc-core';
+import { CONSOLE_MENU_HIDDEN_PAGE_IDS, consoleNavigation, type ConsoleMenuVisibilityPolicy } from '@sdkwork/enterprise-admin-pc-core';
 import { isWildcardPermission, roleMenuEntriesToPolicy, roleMenuPolicyToEntries, summarizeRoleMenuAccess, type RoleActionPermissions, type RoleNavigationLabels, type RolePanelError } from './roleWorkspaceModel.ts';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -337,7 +337,7 @@ export function RolePermissionsPanel({ role, service, locale, permissions, autho
                           </select>
                         </div>
                         <div className="ea-role-menu-policy-pages">
-                          {group.children.map((entry) => {
+                          {group.children.filter((entry) => !CONSOLE_MENU_HIDDEN_PAGE_IDS.has(entry.id)).map((entry) => {
                             const pageLabel = navigationLabels.pages?.[entry.id] ?? entry.label;
                             return (
                               <div key={entry.id} className="ea-role-menu-policy-page">

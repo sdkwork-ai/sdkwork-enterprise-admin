@@ -19,7 +19,7 @@ export const shellNavigationZhCn = {
       connectors: ['连接器管理', '安全连接外部服务与 MCP', '连接器 MCP OAuth'],
       'knowledge-bases': ['知识库', '治理企业知识空间、来源与成员', '知识库 空间 来源 OKF'],
       memories: ['记忆空间', '审阅企业记忆空间与记录', '记忆 记录 空间'],
-      'buddy-apps': ['应用管理', '管理已发布应用与客户端商店可见范围', '应用 已发布 上架 商店'],
+      'apps': ['应用管理', '管理已发布应用与客户端商店可见范围', '应用 已发布 上架 商店'],
       playbooks: ['自动化', '智能体定时任务与运行历史', '自动化 定时 任务 工作流'],
     } },
     agents: { label: '企业智能体', items: { agents: ['企业智能体', '创建、发布和运营企业智能体', 'Agent 智能体 Runtime'] } },

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  canonicalizeConsolePath,
   consoleModules,
   consoleNavigation,
   createConsolePath,
@@ -13,6 +14,7 @@ import {
   parseConsoleRoute,
   resolveConsoleModule,
   resolveConsoleNavigation,
+  resolveConsolePageId,
 } from '../src/navigation.ts';
 
 test('enterprise navigation exposes 16 groups and unique page routes', () => {
@@ -35,6 +37,24 @@ test('history routing is canonical and falls back to overview', () => {
   // The suites route stays declared (menu-hidden only; see authorization.ts).
   assert.equal(parseConsolePath('/suites'), 'suites');
   assert.equal(isConsolePageId('suites'), true);
+});
+
+test('the published applications route is /apps and the old segment stays readable', () => {
+  assert.equal(createConsolePath('apps'), '/apps');
+  assert.equal(parseConsolePath('/apps'), 'apps');
+  assert.equal(parseConsolePath('/apps?view=preview'), 'apps');
+  // `/buddy-apps` predates the route-id rename; old links canonicalize to `apps`.
+  assert.equal(parseConsolePath('/buddy-apps'), 'apps');
+  assert.deepEqual(parseConsoleRoute('/buddy-apps'), { pageId: 'apps' });
+  assert.equal(isConsolePageId('apps'), true);
+  assert.equal(resolveConsolePageId('apps'), 'apps');
+  assert.equal(resolveConsolePageId('buddy-apps'), 'apps');
+  assert.equal(resolveConsolePageId('missing'), null);
+  assert.equal(canonicalizeConsolePath('/buddy-apps'), '/apps');
+  assert.equal(canonicalizeConsolePath('/buddy-apps?tab=preview'), '/apps?tab=preview');
+  assert.equal(canonicalizeConsolePath('/apps'), '/apps');
+  assert.equal(canonicalizeConsolePath('/agents/agent-1'), '/agents/agent-1');
+  assert.equal(canonicalizeConsolePath('/missing'), '/missing');
 });
 
 test('legacy hash routes remain readable alongside canonical pathname routes', () => {
@@ -97,11 +117,11 @@ test('automations are listed last in the AI resources group', () => {
   const pageIds = group?.children.map((entry) => entry.id) ?? [];
   assert.deepEqual(
     pageIds,
-    ['models', 'skills', 'plugins', 'suites', 'experts', 'connectors', 'buddy-apps', 'knowledge-bases', 'memories', 'instructions', 'playbooks'],
+    ['models', 'skills', 'plugins', 'suites', 'experts', 'connectors', 'apps', 'knowledge-bases', 'memories', 'instructions', 'playbooks'],
   );
   // Application management sits directly below connectors, and custom
   // instructions sit directly above automations, in the AI resources menu.
-  assert.equal(pageIds.indexOf('buddy-apps'), pageIds.indexOf('connectors') + 1);
+  assert.equal(pageIds.indexOf('apps'), pageIds.indexOf('connectors') + 1);
   assert.equal(pageIds.indexOf('instructions'), pageIds.indexOf('playbooks') - 1);
 });
 

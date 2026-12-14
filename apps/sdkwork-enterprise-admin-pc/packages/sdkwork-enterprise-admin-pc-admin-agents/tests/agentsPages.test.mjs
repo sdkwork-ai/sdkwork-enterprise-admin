@@ -293,12 +293,12 @@ test('pages resolve the injected locale without browser or shell dependencies', 
   }
   includesAll(agentsPage, [
     'readonly locale: AgentsLocale;',
-    'AgentsPage({ locale, service, uploadPort, onOpenEditor }: AgentsPageProps)',
+    'AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpenEditor }: AgentsPageProps)',
     'const messages = messagesFor(locale);',
   ]);
   includesAll(editorPage, [
     'readonly locale: AgentsLocale;',
-    'AgentEditorPage({ locale, service, agentId, uploadPort, catalogs, onBack }: AgentEditorPageProps)',
+    'AgentEditorPage({ locale, service, agentId, uploadPort, roleOptionsPort, catalogs, onBack }: AgentEditorPageProps)',
     'const messages = messagesFor(locale);',
   ]);
   excludesAll(agentsPage + editorPage, ['navigator.language', 'ConsoleLocaleContext', 'enterprise-admin-pc-shell']);

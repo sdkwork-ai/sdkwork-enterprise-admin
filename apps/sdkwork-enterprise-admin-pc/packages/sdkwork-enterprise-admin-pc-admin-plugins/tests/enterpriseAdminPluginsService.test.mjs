@@ -40,6 +40,9 @@ function createPluginRecord(overrides = {}) {
     descriptionLocales: {},
     iconUrl: null,
     usageCount: '12',
+    repositoryUrl: 'https://github.com/sdkwork/workflow-assistant',
+    starsCount: '8500',
+    downloadsCount: '3751218',
     featured: true,
     featuredOrder: 2,
     featuredTitleLocales: {},
@@ -237,6 +240,15 @@ test('listPlugins accepts catalog rows with an empty versionLabel instead of fai
   assert.equal(result.items[0].versionLabel, '');
   assert.equal(result.items[1].versionLabel, '');
   assert.equal(parseEnterprisePlugin(createPluginRecord({ versionLabel: '' })).versionLabel, '');
+  // The preview card's registry facts come from the served record verbatim.
+  const parsed = parseEnterprisePlugin(createPluginRecord());
+  assert.equal(parsed.repositoryUrl, 'https://github.com/sdkwork/workflow-assistant');
+  assert.equal(parsed.starsCount, '8500');
+  assert.equal(parsed.downloadsCount, '3751218');
+  const bare = parseEnterprisePlugin(createPluginRecord({ repositoryUrl: null, starsCount: undefined, downloadsCount: undefined }));
+  assert.equal(bare.repositoryUrl, null);
+  assert.equal(bare.starsCount, '0');
+  assert.equal(bare.downloadsCount, '0');
 });
 
 test('createPlugin sends the command and rejects malformed keys before dispatch', async () => {

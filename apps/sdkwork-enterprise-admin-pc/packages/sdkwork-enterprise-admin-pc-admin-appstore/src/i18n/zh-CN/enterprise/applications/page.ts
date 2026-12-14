@@ -77,6 +77,9 @@ export interface ApplicationsMessages {
   readonly downloads: string;
   readonly updatedAt: string;
   readonly visibilityAction: string;
+  readonly setVisibleRoles: string;
+  readonly visibleRoles: string;
+  readonly visibleRolesUnavailable: string;
   readonly statusAction: string;
   readonly previewHint: string;
   readonly previewFeaturedTitle: string;
@@ -332,6 +335,9 @@ export const applicationsZhCn: ApplicationsMessages = {
   downloads: '下载量',
   updatedAt: '更新时间',
   visibilityAction: '可见范围',
+  setVisibleRoles: '设置可见角色',
+  visibleRoles: '可见角色',
+  visibleRolesUnavailable: '应用可见角色暂不可用：sdkwork-appstore 尚未发布按角色下发的契约。当前仅可通过“可见范围”控制应用在商店的展示（显示/隐藏/精选），不同角色看到的成员端目录仍待后端契约支持后开放。',
   statusAction: '状态管理',
   previewHint: '按当前已发布库存渲染客户端：精选位与编辑合集展示在顶部，分类即成员端筛选标签。',
   previewFeaturedTitle: '精选应用',

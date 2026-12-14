@@ -419,7 +419,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
   ];
 
   return (
-    <div className="ea-page-stack ea-observability-page">
+    <div className="ea-page-stack ea-observability-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>

@@ -3,7 +3,7 @@
 Backend-admin console support for two PC pages on the SDKWork Enterprise Admin PC surface:
 
 - `client-downloads` — client release distribution and downloads.
-- `buddy-apps` (displayed as 应用管理 / Application management) — the already-published
+- `apps` (route `/apps`, displayed as 应用管理 / Application management) — the already-published
   Appstore listing system: operator inventory, storefront visibility/lifecycle, featured
   slots, editorial collections, categories, and per-listing metrics, structured after the
   experts page (client preview / application list / featured applications / categories /

@@ -130,7 +130,7 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
   const payloadText = detail === null ? '' : JSON.stringify(detail.payload, null, 2);
 
   return (
-    <div className="ea-page-stack ea-audit-logs-page">
+    <div className="ea-page-stack ea-audit-logs-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       <section className="ea-panel ea-table-panel" aria-label={messages.title}>

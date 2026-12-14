@@ -229,7 +229,7 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
         : messages.savedNotice;
 
   return (
-    <div className="ea-page-stack">
+    <div className="ea-page-stack ea-fill-page">
       <h2 className="ea-sr-only">{definition.title}</h2>
 
       <section className="ea-panel ea-table-panel" aria-label={definition.title}>

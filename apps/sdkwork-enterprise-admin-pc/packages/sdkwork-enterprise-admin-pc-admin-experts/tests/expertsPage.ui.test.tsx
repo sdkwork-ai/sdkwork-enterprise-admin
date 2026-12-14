@@ -14,7 +14,8 @@ import {
   type EnterpriseExpertShelf,
   type EnterpriseExpertTeam,
 } from '../src/services/enterpriseAdminExpertsService.ts';
-import { AdminExpertsPage } from '../src/pages/AdminExpertsPage.tsx';
+import { AdminExpertsPage, expertPreviewChips, formatExpertUsage } from '../src/pages/AdminExpertsPage.tsx';
+import { messagesFor } from '../src/i18n/manifest.ts';
 
 const division: EnterpriseExpertDivision = {
   code: 'expert-design',
@@ -197,6 +198,20 @@ function createService(data: ServiceData = {}) {
     version: '2',
   }));
   const updateExpertAvatar = vi.fn(async (_agentId: string, _uri: string): Promise<void> => undefined);
+  const retrieveExpertRoleVisibility = vi.fn(async (_agentId: string): Promise<readonly string[]> => ['org_admin']);
+  const updateExpertRoleVisibility = vi.fn(async (_agentId: string, _codes: readonly string[]): Promise<void> => undefined);
+  const retrieveVisibilityPolicy = vi.fn(async () => ({
+    roleRestrictionEnabled: false,
+    version: '1',
+    updatedAt: '2026-12-01T09:00:00.000Z',
+    updatedBy: 'admin-1',
+  }));
+  const updateVisibilityPolicy = vi.fn(async () => ({
+    roleRestrictionEnabled: true,
+    version: '2',
+    updatedAt: '2026-12-02T09:00:00.000Z',
+    updatedBy: 'admin-1',
+  }));
   const uploadExpertPackage = vi.fn(async (_agentId: string, file: File) => ({
     kind: 'archive' as const,
     format: 'zip' as const,
@@ -244,13 +259,17 @@ function createService(data: ServiceData = {}) {
     deleteFeaturedShelf,
     createExpert,
     updateExpertAvatar,
+    retrieveExpertRoleVisibility,
+    updateExpertRoleVisibility,
+    retrieveVisibilityPolicy,
+    updateVisibilityPolicy,
     uploadExpertPackage,
     attachExpertPackage,
     retrieveExpertUsage,
     retrieveExpertDepartmentUsage,
     exportExpertUsage,
   };
-  return { service, listExperts, listDivisions, listDivisionCategories, createDivisionCategory, updateDivisionCategory, deleteDivisionCategory, moveDivisionCategory, listTeams, listCollections, retrieveExpert, createTeam, updateTeam, deleteTeam, updateTeamRoles, upsertFeaturedShelf, createExpert, uploadExpertPackage, attachExpertPackage, retrieveExpertUsage, retrieveExpertDepartmentUsage, exportExpertUsage };
+  return { service, listExperts, listDivisions, listDivisionCategories, createDivisionCategory, updateDivisionCategory, deleteDivisionCategory, moveDivisionCategory, listTeams, listCollections, retrieveExpert, createTeam, updateTeam, deleteTeam, updateTeamRoles, upsertFeaturedShelf, createExpert, updateExpertRoleVisibility, uploadExpertPackage, attachExpertPackage, retrieveExpertUsage, retrieveExpertDepartmentUsage, exportExpertUsage };
 }
 
 function deferred<T>() {
@@ -464,17 +483,179 @@ describe('expert catalog page', () => {
     expect(screen.queryByText('Interface designer')).toBeNull();
   });
 
-  it('renders the client preview from the live catalog grouping', async () => {
-    const { service, listExperts } = createService();
-    render(<AdminExpertsPage service={service} locale="en-US" />);
+  it('renders the client preview aligned with the markets expert catalog', async () => {
+    const { service, listExperts, listCollections } = createService();
+    const { container } = render(<AdminExpertsPage service={service} locale="en-US" />);
     await screen.findByText('Interface designer');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
 
-    expect(await screen.findByText('Featured main')).toBeTruthy();
+    // Curated collection shelf: cover mark and title both spell the
+    // collection name, and its curated experts link into the detail drawer.
+    await screen.findAllByText('Featured experts');
+    const shelf = container.querySelector('[data-experts-collections]') as HTMLElement;
+    expect([...shelf.querySelectorAll('.ea-experts-preview-collection-cover-mark')].map((el) => el.textContent))
+      .toContain('Featured experts');
+    expect([...shelf.querySelectorAll('.ea-experts-preview-collection-title')].map((el) => el.textContent))
+      .toContain('Featured experts');
+    expect(shelf.querySelector('.ea-experts-preview-collection-card')?.getAttribute('data-cover')).toBe('market-featured');
+    expect(listCollections).toHaveBeenCalledWith('en-US', expect.anything());
+    const shelfLink = screen.getByRole('button', { name: 'Interface designer' });
+    expect(shelfLink.getAttribute('disabled')).toBeNull();
+    expect((screen.getByRole('button', { name: 'API engineer' }) as HTMLButtonElement).disabled).toBe(true);
+
+    // View switch and sort labels mirror the markets catalog chrome.
+    expect(screen.getByRole('tab', { name: 'Experts' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Expert teams' }).getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByRole('tab', { name: 'Featured' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Most used' }).getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByRole('tab', { name: 'Newest' }).getAttribute('aria-selected')).toBe('false');
+
+    // Category chips start on the all chip; the catalog loads in one bounded
+    // walk and division filtering runs in memory over it.
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Design' }).getAttribute('aria-pressed')).toBe('false');
+    await waitFor(
+      () => expect(listExperts).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 200 })),
+      { timeout: 3000 },
+    );
+    expect(listExperts).not.toHaveBeenCalledWith(expect.objectContaining({ divisionCode: expect.anything() }));
+
+    // The market card: division-tinted avatar, badge, two-line description,
+    // tag chips, served usage figure, and the summon affordance.
+    await waitFor(() => expect(container.querySelector('[data-expert-card="design-ui"]')).toBeTruthy());
+    const card = container.querySelector('[data-expert-card="design-ui"]') as HTMLElement;
+    expect(card.textContent).toContain('Designs interfaces and visual systems.');
+    expect(within(card).getByText('Leader')).toBeTruthy();
+    expect(within(card).getByText('interface')).toBeTruthy();
+    expect(within(card).getByText('visual')).toBeTruthy();
+    expect(within(card).getByText('12.3K uses')).toBeTruthy();
+    const avatar = card.querySelector('.ea-experts-avatar.is-card');
+    expect(avatar?.textContent).toBe('🎨');
+    expect(avatar?.getAttribute('data-tone')).toBeTruthy();
+
+    // Division chip toggles on and back off without a reload.
+    fireEvent.click(screen.getByRole('button', { name: 'Design' }));
     expect(screen.getByRole('button', { name: 'Design' }).getAttribute('aria-pressed')).toBe('true');
-    await waitFor(() => expect(listExperts).toHaveBeenCalledWith(expect.objectContaining({ divisionCode: 'expert-design', page: 1 })));
+    expect(container.querySelector('[data-expert-card="design-ui"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Design' }));
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+
+    // A collection expert link and the summon affordance open the same
+    // admin detail drawer the card body opens.
+    fireEvent.click(shelfLink);
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByRole('heading', { name: 'Interface designer' })).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(within(card).getByRole('button', { name: 'Summon expert Interface designer' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('sorts and searches the preview in memory and renders expert teams', async () => {
+    const growthCoach: EnterpriseExpert = {
+      ...expert,
+      slug: 'growth-coach',
+      agentId: 'agent.expert.growth-coach',
+      name: 'Growth coach',
+      nameEn: 'Growth coach',
+      emoji: '📈',
+      usageCount: 50,
+      publishedAt: '2026-12-01T09:00:00Z',
+      tags: [],
+    };
+    const opsExpert: EnterpriseExpert = {
+      ...expert,
+      slug: 'ops-sre',
+      agentId: 'agent.expert.ops-sre',
+      name: 'Ops SRE',
+      nameEn: 'Ops SRE',
+      emoji: '',
+      usageCount: 999,
+      publishedAt: '2026-01-01T09:00:00Z',
+      divisionCode: 'engineering',
+      tags: ['expert', 'conversation'],
+    };
+    const { service } = createService({ experts: [expert, growthCoach, opsExpert] });
+    const { container } = render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+    fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
+
+    const cardSlugs = (): (string | null)[] => [...container.querySelectorAll('[data-expert-card]')]
+      .map((element) => element.getAttribute('data-expert-card'));
+    await waitFor(() => expect(cardSlugs()).toHaveLength(3), { timeout: 3000 });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Most used' }));
+    await waitFor(() => expect(cardSlugs()).toEqual(['design-ui', 'ops-sre', 'growth-coach']));
+    fireEvent.click(screen.getByRole('tab', { name: 'Newest' }));
+    await waitFor(() => expect(cardSlugs()).toEqual(['growth-coach', 'design-ui', 'ops-sre']));
+    fireEvent.click(screen.getByRole('tab', { name: 'Featured' }));
+
+    // The preview search filters the loaded catalog by name and description.
+    fireEvent.change(screen.getByLabelText('Search experts by name or description'), { target: { value: 'growth' } });
+    await waitFor(() => expect(cardSlugs()).toEqual(['growth-coach']), { timeout: 3000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    await waitFor(() => expect(cardSlugs()).toHaveLength(3), { timeout: 3000 });
+
+    // The teams view renders team cards; the summon-team affordance opens
+    // the admin team dialog for that team.
+    fireEvent.click(screen.getByRole('tab', { name: 'Expert teams' }));
+    await waitFor(() => expect(container.querySelector('[data-team-card="team-product"]')).toBeTruthy());
+    const teamCard = container.querySelector('[data-team-card="team-product"]') as HTMLElement;
+    expect(within(teamCard).getByText('Product review team')).toBeTruthy();
+    expect(within(teamCard).getByText('Design')).toBeTruthy();
+    expect(within(teamCard).getByText('1 experts work together')).toBeTruthy();
+    fireEvent.click(within(teamCard).getByRole('button', { name: 'Summon team' }));
+    const dialog = await screen.findByRole('dialog');
+    expect((within(dialog).getByLabelText(/Team name/u) as HTMLInputElement).value).toBe('Product review team');
+  });
+
+  it('shows the preview error and empty states with recovery', async () => {
+    const { service, listExperts } = createService();
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+    listExperts.mockRejectedValueOnce(new Error('unavailable'));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('The expert catalog failed to load');
+    expect(alert.textContent).toContain('Operation failed');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Designs interfaces and visual systems.')).toBeTruthy();
+  });
+
+  it('shows the preview no-results state and clears the preview filters', async () => {
+    const { service } = createService({ experts: [] });
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('No experts yet');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
+
+    expect(await screen.findByText('No experts found')).toBeTruthy();
+    expect(screen.getByText('Try another keyword or category.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Search experts by name or description'), { target: { value: 'design' } });
+    const reset = await screen.findByRole('button', { name: 'Reset filters' });
+    fireEvent.click(reset);
+    await waitFor(() => expect(screen.getByLabelText('Search experts by name or description')).toHaveProperty('value', ''));
+  });
+
+  it('formats preview usage and tag chips like the markets catalog', () => {
+    const zh = messagesFor('zh-CN');
+    const en = messagesFor('en-US');
+    expect(formatExpertUsage(25200, 'zh-CN', zh)).toBe('2.52 万');
+    expect(formatExpertUsage(12345, 'zh-CN', zh)).toBe('1.23 万');
+    expect(formatExpertUsage(999, 'zh-CN', zh)).toBe('999');
+    expect(formatExpertUsage(0, 'zh-CN', zh)).toBe('0');
+    expect(formatExpertUsage(2802120, 'en-US', en)).toBe('2.80M');
+    expect(formatExpertUsage(12345, 'en-US', en)).toBe('12.3K');
+    expect(formatExpertUsage(999, 'en-US', en)).toBe('999');
+
+    const divisionName = (code: string): string => (code === 'design' ? '设计' : '');
+    expect(expertPreviewChips(['expert', 'conversation', 'design', 'interface'], 'design', divisionName, '设计'))
+      .toEqual(['interface']);
+    expect(expertPreviewChips(['expert'], 'design', divisionName, '设计')).toEqual(['设计']);
+    expect(expertPreviewChips(['design'], 'design', divisionName, '')).toEqual([]);
   });
 
   it('manages divisions on the categories tab: toggle, create, and delete', async () => {
@@ -559,7 +740,9 @@ describe('expert catalog page', () => {
 
     fireEvent.change(within(dialog).getByLabelText(/Expert name/u), { target: { value: 'Growth expert' } });
     expect((next as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText(/Expert slug/u), { target: { value: 'growth-expert' } });
+    // The expert slug is system-generated and quick prompts are not collected.
+    expect(within(dialog).queryByLabelText(/Expert slug/u)).toBeNull();
+    expect(within(dialog).queryByText(/Quick prompts/u)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/Category/u), { target: { value: 'design' } });
     expect((next as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(next);
@@ -567,10 +750,12 @@ describe('expert catalog page', () => {
     await waitFor(() => expect(createExpert).toHaveBeenCalledTimes(1));
     expect(createExpert).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Growth expert',
-      slug: 'growth-expert',
       kind: 'conversation',
       divisionCode: 'design',
     }));
+    const command = createExpert.mock.calls[0]?.[0] as unknown as Record<string, unknown>;
+    expect(command).not.toHaveProperty('slug');
+    expect(command).not.toHaveProperty('quickPrompts');
     expect(await screen.findByText('Expert Growth expert created.')).toBeTruthy();
     expect(listExperts.mock.calls.length).toBeGreaterThan(1);
   });
@@ -588,7 +773,6 @@ describe('expert catalog page', () => {
     expect(within(dialog).getByRole('option', { name: 'Design' })).toBeTruthy();
 
     fireEvent.change(within(dialog).getByLabelText(/Expert name/u), { target: { value: 'Growth expert' } });
-    fireEvent.change(within(dialog).getByLabelText(/Expert slug/u), { target: { value: 'growth-expert' } });
     fireEvent.change(divisionSelect, { target: { value: 'design' } });
     expect(divisionSelect.value).toBe('design');
     expect((within(dialog).getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false);
@@ -621,7 +805,6 @@ describe('expert catalog page', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Upload enterprise expert/u }));
     const dialog = await screen.findByRole('dialog', { name: /Upload enterprise expert/u });
     fireEvent.click(within(dialog).getByRole('button', { name: /Local-execution expert/u }));
-    fireEvent.change(within(dialog).getByLabelText(/Expert slug/u), { target: { value: 'local-expert' } });
     fireEvent.change(within(dialog).getByLabelText(/Expert name/u), { target: { value: 'Local expert' } });
     fireEvent.change(within(dialog).getByLabelText(/Category/u), { target: { value: 'design' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
@@ -715,18 +898,43 @@ describe('expert catalog page', () => {
 
   it('updates team roles through the roles dialog', async () => {
     const { service, updateTeamRoles } = createService();
-    render(<AdminExpertsPage service={service} locale="en-US" />);
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+        { code: 'team_lead', label: 'Team lead' },
+      ]),
+    };
+    render(<AdminExpertsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
     fireEvent.click(await screen.findByRole('tab', { name: /Expert teams/u }));
     await screen.findByText('Product review team');
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit roles' }));
     const dialog = await screen.findByRole('dialog', { name: /Edit roles/u });
-    const input = within(dialog).getByLabelText(/Allowed roles/u);
-    fireEvent.change(input, { target: { value: 'org_admin, team_lead' } });
+    fireEvent.click(await within(dialog).findByLabelText(/Team lead \(team_lead\)/u));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updateTeamRoles).toHaveBeenCalledWith('team-product', ['org_admin', 'team_lead'], 'en-US'));
     expect(await screen.findByText('Expert team roles updated.')).toBeTruthy();
+  });
+
+  it('changes one expert visible roles from the row operation', async () => {
+    const { service, updateExpertRoleVisibility } = createService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+        { code: 'org_auditor', label: 'Organization auditor' },
+      ]),
+    };
+    render(<AdminExpertsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Interface designer');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    fireEvent.click(await within(dialog).findByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateExpertRoleVisibility).toHaveBeenCalledWith('agent.expert.design-ui', ['org_admin', 'org_auditor']));
+    expect(await screen.findByText('Expert visible roles updated.')).toBeTruthy();
   });
 
   it('creates an expert featured shelf through the bounded picker', async () => {

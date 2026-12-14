@@ -93,7 +93,7 @@ export function UsageDimensionWorkspace(props: UsageDimensionWorkspaceProps) {
   const columnLabel = dimensionColumnLabel(messages, dimension);
 
   return (
-    <div className="ea-page-stack">
+    <div className="ea-page-stack ea-fill-page">
       <h2 className="ea-sr-only">{title}</h2>
       <UsageMetricGrid metrics={metrics} ariaLabel={messages.summaryAriaLabel} />
       <section className="ea-panel ea-table-panel" aria-label={title}>

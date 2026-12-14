@@ -139,7 +139,7 @@ export function ConversationLogsPage({ service, locale }: ConversationLogsPagePr
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
 
   return (
-    <div className="ea-page-stack ea-conversation-logs-page">
+    <div className="ea-page-stack ea-conversation-logs-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
       <section className="ea-panel ea-table-panel">
         <div className="ea-table-toolbar ea-conversation-logs-toolbar">

@@ -253,6 +253,59 @@ describe('AdminApplicationsPage', () => {
     });
   });
 
+  it('renders the honest unavailable visible-roles dialog from the row operation', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    fireEvent.click(await screen.findByRole('button', { name: en.setVisibleRoles }));
+    const dialog = await screen.findByRole('dialog', { name: new RegExp(en.setVisibleRoles, 'u') });
+    expect(within(dialog).getByText(en.visibleRolesUnavailable)).toBeTruthy();
+  });
+
+  it('renders the client preview as app-store shelves and catalogue cards', async () => {
+    const service = createService({
+      listFeaturedSlots: vi.fn(async () => [{
+        id: 'slot-1',
+        slotCode: 'home-hero',
+        listingId: 'listing-1',
+        status: 'active',
+        audienceScope: 'public',
+        platformScope: 'all',
+        startsAt: '2026-11-01T08:00:00Z',
+        endsAt: '2026-12-01T08:00:00Z',
+      }]),
+      listCollections: vi.fn(async () => ({
+        items: [{
+          id: 'collection-1',
+          collectionCode: 'editors-picks',
+          collectionType: 'editorial',
+          status: 'published',
+          audienceScope: 'public',
+          sortOrder: 10,
+          localizations: [{ locale: 'en-US', displayName: 'Editors picks', description: null }],
+          items: [{ listingId: 'listing-1', sortOrder: 0 }],
+          createdAt: '2026-11-01T08:00:00Z',
+          updatedAt: '2026-11-02T08:00:00Z',
+        }],
+        pageInfo,
+      })),
+    });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    fireEvent.click(screen.getByRole('tab', { name: en.previewTab }));
+
+    const featured = await screen.findByRole('region', { name: en.previewFeaturedTitle });
+    expect(within(featured).getByText('Notes App')).toBeTruthy();
+    expect(within(featured).getByText('home-hero')).toBeTruthy();
+    expect(within(featured).getByText(new RegExp(en.downloads, 'u'))).toBeTruthy();
+
+    const collections = await screen.findByRole('region', { name: en.previewCollectionsTitle });
+    expect(within(collections).getByText('Editors picks')).toBeTruthy();
+    expect(within(collections).getByRole('button', { name: 'Notes App' })).toBeTruthy();
+
+    fireEvent.click(within(featured).getByRole('button', { name: en.open }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(service.retrieveApplication).toHaveBeenCalledWith('listing-1', expect.any(AbortSignal));
+  });
+
   it('renders the zh-CN title and honest unavailable distribution policies', async () => {
     const service = createService();
     render(<AdminApplicationsPage service={service} locale="zh-CN" />);

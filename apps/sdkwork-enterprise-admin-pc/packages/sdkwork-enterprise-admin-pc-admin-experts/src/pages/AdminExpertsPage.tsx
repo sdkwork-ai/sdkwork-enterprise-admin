@@ -11,7 +11,17 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  mergeRoleVisibilityOptions,
+  normalizeRoleVisibilityCodes,
+  roleVisibilityCodesForMode,
+  roleVisibilityModeForCodes,
+  validateRoleVisibilitySelection,
+  type DriveUploadPort,
+  type RoleOptionsPort,
+  type RoleVisibilityMode,
+  type RoleVisibilityOption,
+} from '@sdkwork/enterprise-admin-pc-core';
 import {
   ENTERPRISE_EXPERT_DEFAULT_LOCAL_ENGINE_ID,
   ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS,
@@ -23,6 +33,7 @@ import {
   type EnterpriseAdminExpertsService,
   type EnterpriseCreatedExpert,
   type EnterpriseExpert,
+  type EnterpriseExpertCollection,
   type EnterpriseExpertCoordinatorTemplateId,
   type EnterpriseExpertCreateCommand,
   type EnterpriseExpertDetail,
@@ -47,8 +58,6 @@ import './experts.css';
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;
 
-/** Operator-chosen expert slug shape, mirroring the service-side validation. */
-const EXPERT_SLUG_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 /** Documented avatar bound: png/jpg/svg up to 512KB. */
 const EXPERT_AVATAR_MAX_BYTES = 512 * 1024;
 const EXPERT_AVATAR_EXTENSIONS: Readonly<Record<string, boolean>> = {
@@ -63,6 +72,8 @@ export interface AdminExpertsPageProps {
   readonly locale: ExpertsLocale;
   /** Drive upload port for expert avatars and local packages; mirrors the Agents page port. */
   readonly uploadPort?: DriveUploadPort;
+  /** IAM role directory for the visibility pickers; absent means stored codes only. */
+  readonly roleOptionsPort?: RoleOptionsPort;
 }
 
 /** Morphology sub-tabs inside the expert list: single experts vs expert teams as wholes. */
@@ -181,6 +192,84 @@ export function expertLocalizedDescription(
 }
 
 /**
+ * Formats one usage statistic in the client market's own unit, mirroring
+ * the birdcoder2 markets catalog formatter: a ten-thousand unit word in
+ * Chinese and `28.02M`/`3.5K` in English. The count itself is the served
+ * `usageCount`, never derived locally.
+ */
+export function formatExpertUsage(value: number, locale: ExpertsLocale, messages: ExpertsMessages): string {
+  if (!Number.isFinite(value) || value <= 0) return '0';
+  if (locale === 'en-US') {
+    if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}${messages.previewUnitMillion}`;
+    if (value >= 1_000) return `${(value / 1_000).toFixed(1)}${messages.previewUnitThousand}`;
+    return String(Math.round(value));
+  }
+  if (value >= 10_000) {
+    const tenThousand = (value / 10_000).toFixed(2);
+    return messages.previewUnitTenThousand === ''
+      ? tenThousand
+      : `${tenThousand} ${messages.previewUnitTenThousand}`;
+  }
+  return String(Math.round(value));
+}
+
+/** Normalizes one division code to the bare catalog vocabulary (`design`). */
+function bareExpertDivisionCode(code: string): string {
+  return code.startsWith('expert-') ? code.slice('expert-'.length) : code;
+}
+
+/**
+ * Catalog tags that name what a record is rather than what it covers. The
+ * Agents catalog seeds every expert with kind tags (`expert`, `conversation`,
+ * its division code) stored untranslated; rendered verbatim they would put
+ * the catalog's English vocabulary on a Chinese card. Mirrors the markets
+ * catalog chip rule.
+ */
+const EXPERT_PREVIEW_KIND_TAGS: ReadonlySet<string> = new Set(['expert', 'conversation', 'agent', 'official', 'commercial']);
+const EXPERT_PREVIEW_MAX_TAG_CHIPS = 3;
+
+/**
+ * Visible tag chips of one preview card, mirroring the markets catalog: kind
+ * tags and the row's own division code drop out, a tag naming another
+ * division resolves to that division's localized name, and when nothing
+ * survives the card shows its own division label instead of an empty rail.
+ */
+export function expertPreviewChips(
+  tags: readonly string[],
+  divisionCode: string,
+  divisionName: (code: string) => string,
+  divisionLabel: string,
+): readonly string[] {
+  const own = bareExpertDivisionCode(divisionCode);
+  const chips: string[] = [];
+  for (const tag of tags) {
+    const text = tag.trim();
+    if (text.length === 0) continue;
+    const code = bareExpertDivisionCode(text.toLowerCase());
+    if (EXPERT_PREVIEW_KIND_TAGS.has(code) || code === own) continue;
+    const label = divisionName(code) || text;
+    if (chips.includes(label)) continue;
+    chips.push(label);
+    if (chips.length === EXPERT_PREVIEW_MAX_TAG_CHIPS) break;
+  }
+  return chips.length === 0 && divisionLabel.length > 0 ? [divisionLabel] : chips;
+}
+
+/**
+ * A stable decorative tone (`0`-`5`) for one division on a preview card,
+ * hashed from the bare division code so every expert of a division shares
+ * one tint while divisions stay distinct, without storing colours in the
+ * catalog. Mirrors the markets catalog avatar tone.
+ */
+export function expertDivisionTone(divisionCode: string): number {
+  let hash = 0;
+  for (const char of bareExpertDivisionCode(divisionCode)) {
+    hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 6;
+  }
+  return hash;
+}
+
+/**
  * Stable avatar hue for one expert, hashed from its slug/agent identity so
  * the same expert always renders in the same tint while different experts
  * get independent tints. The glyph itself is the expert's own served emoji;
@@ -205,18 +294,22 @@ function expertAvatarGlyph(name: string, emoji: string): { readonly glyph: strin
  * One expert's independent avatar: the emoji the owning catalog serves for
  * that expert (verbatim, never invented), or the expert's own name initial
  * when the catalog serves no emoji. Enlarged relative to the plain table
- * text it replaces; the detail drawer renders the `large` variant.
+ * text it replaces; the detail drawer renders the `large` variant and the
+ * client preview renders the market `card` variant (36px, tinted by the
+ * expert's division tone).
  */
-export function ExpertAvatar({ expert, large = false }: {
-  readonly expert: Pick<EnterpriseExpert, 'slug' | 'agentId' | 'name' | 'emoji'>;
+export function ExpertAvatar({ expert, large = false, card = false }: {
+  readonly expert: Pick<EnterpriseExpert, 'slug' | 'agentId' | 'name' | 'emoji' | 'divisionCode'>;
   readonly large?: boolean;
+  readonly card?: boolean;
 }) {
   const { glyph, isEmoji } = expertAvatarGlyph(expert.name, expert.emoji);
   const style = { '--ea-expert-avatar-hue': String(expertAvatarHue(`${expert.slug}:${expert.agentId}`)) } as CSSProperties;
   return (
     <span
-      className={`ea-experts-avatar${large ? ' is-large' : ''}`}
+      className={`ea-experts-avatar${large ? ' is-large' : ''}${card ? ' is-card' : ''}`}
       data-expert-slug={expert.slug}
+      {...(card ? { 'data-tone': String(expertDivisionTone(expert.divisionCode)) } : {})}
       style={style}
       aria-hidden="true"
     >
@@ -278,7 +371,7 @@ function useDialogFocus(
   }, [dialogRef, initialFocusRef, open]);
 }
 
-export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPageProps) {
+export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort }: AdminExpertsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [keyword, setKeyword] = useState('');
@@ -311,6 +404,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
   const [featuredShelvesError, setFeaturedShelvesError] = useState<ExpertsMessageIssue | null>(null);
   const [featuredRevision, setFeaturedRevision] = useState(0);
   const [rolesTeam, setRolesTeam] = useState<EnterpriseExpertTeam | null>(null);
+  const [rolesExpert, setRolesExpert] = useState<EnterpriseExpert | null>(null);
   const [pendingTeamDelete, setPendingTeamDelete] = useState<EnterpriseExpertTeam | null>(null);
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState<ExpertsMessageIssue | null>(null);
@@ -392,11 +486,12 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
     };
   }, [catalogRevision, locale, service]);
 
-  // Featured shelves feed both the client preview and the featured tab, so
-  // they load lazily the first time either surface is shown (and reload
-  // after every shelf mutation through featuredRevision).
+  // Featured shelves feed the featured tab, so they load lazily the first
+  // time that surface is shown (and reload after every shelf mutation
+  // through featuredRevision). The client preview renders the platform
+  // curated collections instead, mirroring the member client's market.
   useEffect(() => {
-    if (activeTopTab !== 'preview' && activeTopTab !== 'featured') return;
+    if (activeTopTab !== 'featured') return;
     const controller = new AbortController();
     let current = true;
     setFeaturedShelvesLoading(true);
@@ -553,7 +648,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
   };
 
   return (
-    <div className="ea-page-stack ea-experts-page">
+    <div className="ea-page-stack ea-experts-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
       {catalogErrorMessage ? (
         <div className="ea-message is-error" role="alert">
@@ -596,13 +691,11 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
           <ClientPreviewPanel
             service={service}
             divisions={sortedDivisions}
-            shelves={featuredShelves}
-            shelvesLoading={featuredShelvesLoading}
-            shelvesError={featuredShelvesError !== null ? issueMessage(featuredShelvesError, messages) : ''}
-            onRetryShelves={reloadFeaturedShelves}
+            teams={teams}
             messages={messages}
             locale={locale}
             onOpenExpert={openExpertDetail}
+            onOpenTeam={(team) => openTeamDialog(team)}
           />
         </section>
       ) : null}
@@ -720,6 +813,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
                   </td>
                   <td className="ea-action-cell">
                     <button type="button" onClick={() => openExpertDetail(expert)}>{messages.open}</button>
+                    <button type="button" onClick={() => setRolesExpert(expert)}>{messages.setVisibleRoles}</button>
                   </td>
                 </tr>
               )) : (
@@ -791,6 +885,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
                       <span className="ea-table-title">
                         <strong>{team.name}</strong>
                         <small>{team.teamId}</small>
+                        <small>{team.allowedRoleCodes.length === 0 ? messages.visibleToAllRoles : formatMessage(messages.roleVisibilityRestrictedCount, { count: team.allowedRoleCodes.length })}</small>
                       </span>
                     </td>
                     <td>{team.divisionCode !== null ? expertDivisionLabel(team.divisionCode, divisions, messages, locale) : messages.notProvided}</td>
@@ -865,6 +960,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
           onRetryDivisions={retryCatalog}
           messages={messages}
           {...(uploadPort === undefined ? {} : { uploadPort })}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => setCreateExpertOpen(false)}
           onCreated={handleExpertCreated}
         />
@@ -879,8 +975,10 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
           teamsError={catalogErrorMessage !== ''}
           messages={messages}
           locale={locale}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => setDetailTarget(null)}
           onRetryTeams={retryCatalog}
+          onRolesSaved={() => setNotice(messages.updatedExpertRolesSuccess)}
         />
       ) : null}
       {teamDialog !== null ? (
@@ -893,6 +991,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
           messages={messages}
           busy={formBusy}
           error={issueMessage(formError, messages)}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!formBusy) setTeamDialog(null); }}
           onSubmit={submitTeamForm}
         />
@@ -900,9 +999,11 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
       {rolesTeam !== null ? (
         <ExpertTeamRolesDialog
           team={rolesTeam}
+          service={service}
           messages={messages}
           busy={formBusy}
           error={issueMessage(formError, messages)}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!formBusy) setRolesTeam(null); }}
           onSubmit={(allowedRoleCodes) => {
             const target = rolesTeam;
@@ -911,6 +1012,17 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
               messages.updatedRolesSuccess,
             );
           }}
+        />
+      ) : null}
+      {rolesExpert !== null ? (
+        <ExpertRolesDialog
+          expert={rolesExpert}
+          service={service}
+          messages={messages}
+          locale={locale}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+          onClose={() => setRolesExpert(null)}
+          onSaved={() => { setRolesExpert(null); setNotice(messages.updatedExpertRolesSuccess); }}
         />
       ) : null}
       {pendingTeamDelete !== null ? (
@@ -947,6 +1059,7 @@ export function AdminExpertsPage({ service, locale, uploadPort }: AdminExpertsPa
           locale={locale}
           busy={formBusy}
           error={issueMessage(formError, messages)}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!formBusy) setShelfDialog(null); }}
           onSubmit={submitShelfForm}
         />
@@ -1074,10 +1187,11 @@ function ExpertKindIcon({ kind }: { readonly kind: EnterpriseExpertKind }) {
  * then the zip package step for local-execution experts. A conversation
  * expert finishes as soon as its record (and pending avatar) persist.
  */
-function CreateExpertDialog({ service, locale, uploadPort, divisions, divisionsLoading, divisionsLoadFailed, onRetryDivisions, messages, onClose, onCreated }: {
+function CreateExpertDialog({ service, locale, uploadPort, roleOptionsPort, divisions, divisionsLoading, divisionsLoadFailed, onRetryDivisions, messages, onClose, onCreated }: {
   readonly service: EnterpriseAdminExpertsService;
   readonly locale: ExpertsLocale;
   readonly uploadPort?: DriveUploadPort;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly divisions: readonly EnterpriseExpertDivision[];
   readonly divisionsLoading: boolean;
   readonly divisionsLoadFailed: boolean;
@@ -1094,10 +1208,9 @@ function CreateExpertDialog({ service, locale, uploadPort, divisions, divisionsL
   const avatarFileRef = useRef<HTMLInputElement>(null);
   const packageFileRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<'basics' | 'package'>('basics');
-  const [slug, setSlug] = useState('');
   const [name, setName] = useState('');
-  const [quickPromptsText, setQuickPromptsText] = useState('');
-  const [allowedRolesText, setAllowedRolesText] = useState('');
+  const [allowedRoleCodes, setAllowedRoleCodes] = useState<readonly string[]>([]);
+  const [roleVisibilityMode, setRoleVisibilityMode] = useState<RoleVisibilityMode>('all');
   const [description, setDescription] = useState('');
   const [kind, setKind] = useState<EnterpriseExpertKind>('conversation');
   const [divisionCode, setDivisionCode] = useState('');
@@ -1112,9 +1225,9 @@ function CreateExpertDialog({ service, locale, uploadPort, divisions, divisionsL
   const [packageFile, setPackageFile] = useState<File | null>(null);
   const [packageProgress, setPackageProgress] = useState<number | null>(null);
   const isLocal = kind === 'local-execution';
-  const basicsReady = name.trim().length > 0
-    && EXPERT_SLUG_PATTERN.test(slug.trim())
-    && divisionCode.length > 0;
+  // The expert slug is generated by the service at creation time, so the
+  // operator only supplies the name and division here.
+  const basicsReady = name.trim().length > 0 && divisionCode.length > 0;
   // The catalog spells divisions `expert-<code>` while the create command
   // takes the bare code; dedupe on the bare value so one division never
   // renders two indistinguishable options for the same selection.
@@ -1198,14 +1311,6 @@ function CreateExpertDialog({ service, locale, uploadPort, divisions, divisionsL
         nameRef.current?.focus();
         return;
       }
-      if (slug.trim().length === 0) {
-        setFormError({ key: 'slugRequired' });
-        return;
-      }
-      if (!EXPERT_SLUG_PATTERN.test(slug.trim())) {
-        setFormError({ key: 'slugInvalid' });
-        return;
-      }
       if (divisionCode.length === 0) {
         setFormError({ key: 'divisionRequired' });
         return;
@@ -1214,22 +1319,24 @@ function CreateExpertDialog({ service, locale, uploadPort, divisions, divisionsL
         setFormError({ key: 'avatarUnavailable' });
         return;
       }
+      if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'SELECTION_REQUIRED') {
+        setFormError({ key: 'roleVisibilitySelectRequired' });
+        return;
+      }
+      if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'TOO_MANY_CODES') {
+        setFormError({ key: 'validationFailed' });
+        return;
+      }
       setBusy('create');
       setFormError(null);
       try {
-        const quickPrompts = quickPromptsText
-          .split('\n')
-          .map((entry) => entry.trim())
-          .filter((entry) => entry.length > 0);
-        const allowedRoleCodes = parseListInput(allowedRolesText);
+        const visibleRoleCodes = roleVisibilityCodesForMode(roleVisibilityMode, allowedRoleCodes);
         const command: EnterpriseExpertCreateCommand = {
           name: name.trim(),
           description: description.trim(),
           kind,
           divisionCode,
-          slug: slug.trim(),
-          ...(quickPrompts.length > 0 ? { quickPrompts } : {}),
-          ...(allowedRoleCodes.length > 0 ? { allowedRoleCodes } : {}),
+          ...(visibleRoleCodes.length > 0 ? { allowedRoleCodes: visibleRoleCodes } : {}),
           ...(isLocal ? { runtimeEngine } : {}),
         };
         current = await service.createExpert(command);
@@ -1288,7 +1395,7 @@ function CreateExpertDialog({ service, locale, uploadPort, divisions, divisionsL
         <header className="ea-experts-dialog-header">
           <div>
             <h2 id={titleId}>{step === 'package' ? messages.packageTitle : messages.createExpertTitle}</h2>
-            <p>{step === 'package' ? messages.packageHint : messages.createExpertHint}</p>
+            {step === 'package' ? <p>{messages.packageHint}</p> : null}
           </div>
           <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy !== null} onClick={handleClose}>×</button>
         </header>
@@ -1322,11 +1429,6 @@ function CreateExpertDialog({ service, locale, uploadPort, divisions, divisionsL
                   <small>{messages.avatarFormatHint}</small>
                   <input ref={avatarFileRef} className="ea-experts-visually-hidden" type="file" accept="image/png,image/jpeg,image/svg+xml,.png,.jpg,.jpeg,.svg" tabIndex={-1} onChange={(event) => { selectAvatar(event.target.files?.[0]); event.target.value = ''; }} />
                 </div>
-                <label className="ea-form-field">
-                  <span>{messages.slug} <em>*</em></span>
-                  <input value={slug} maxLength={64} required disabled={busy !== null || created !== null} placeholder="frontend-expert" onChange={(event) => setSlug(event.target.value)} />
-                  <small>{messages.slugHint}</small>
-                </label>
                 <label className="ea-form-field">
                   <span>{messages.expertName} <em>*</em></span>
                   <input ref={nameRef} value={name} maxLength={120} required disabled={busy !== null || created !== null} placeholder={messages.expertNamePlaceholder} onChange={(event) => setName(event.target.value)} />
@@ -1407,15 +1509,14 @@ function CreateExpertDialog({ service, locale, uploadPort, divisions, divisionsL
                   <span>{messages.descriptionLabel}</span>
                   <textarea value={description} maxLength={500} rows={3} disabled={busy !== null || created !== null} placeholder={messages.expertDescriptionPlaceholder} onChange={(event) => setDescription(event.target.value)} />
                 </label>
-                <label className="ea-form-field">
-                  <span>{messages.quickPrompts}</span>
-                  <textarea value={quickPromptsText} rows={2} disabled={busy !== null || created !== null} onChange={(event) => setQuickPromptsText(event.target.value)} />
-                  <small>{messages.quickPromptsHint}</small>
-                </label>
-                <label className="ea-form-field">
-                  <span>{messages.allowedRoles}</span>
-                  <input value={allowedRolesText} disabled={busy !== null || created !== null} onChange={(event) => setAllowedRolesText(event.target.value)} />
-                </label>
+                <RoleVisibilityField
+                  mode={roleVisibilityMode}
+                  codes={allowedRoleCodes}
+                  busy={busy !== null || created !== null}
+                  messages={messages}
+                  {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+                  onChange={(mode, codes) => { setRoleVisibilityMode(mode); setAllowedRoleCodes(codes); }}
+                />
               </>
             ) : (
               <div className="ea-experts-package-box">
@@ -1461,7 +1562,7 @@ function expertDisplayName(expert: EnterpriseExpert | null, locale: ExpertsLocal
   return expert === null ? fallback : expertLocalizedName(expert, locale);
 }
 
-function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, teamsError, messages, locale, onClose, onRetryTeams }: {
+function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, teamsError, messages, locale, roleOptionsPort, onClose, onRetryTeams, onRolesSaved }: {
   readonly target: ExpertDetailTarget;
   readonly service: EnterpriseAdminExpertsService;
   readonly divisions: readonly EnterpriseExpertDivision[];
@@ -1470,8 +1571,10 @@ function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, t
   readonly teamsError: boolean;
   readonly messages: ExpertsMessages;
   readonly locale: ExpertsLocale;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onRetryTeams: () => void;
+  readonly onRolesSaved: () => void;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -1482,6 +1585,7 @@ function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, t
   const [detailIssue, setDetailIssue] = useState<ExpertsMessageIssue | null>(null);
   const [detailLoading, setDetailLoading] = useState(true);
   const [detailRevision, setDetailRevision] = useState(0);
+  const [rolesOpen, setRolesOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1519,7 +1623,7 @@ function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, t
         <header className="ea-drawer-header">
           <div className="ea-experts-detail-identity">
             <ExpertAvatar
-              expert={summary ?? { slug: target.slug, agentId: '', name: target.label, emoji: '' }}
+              expert={summary ?? { slug: target.slug, agentId: '', name: target.label, emoji: '', divisionCode: '' }}
               large
             />
             <h2 id={titleId}>{expertDisplayName(summary, locale, target.label)}</h2>
@@ -1603,8 +1707,116 @@ function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, t
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+          <button className="ea-button" type="button" disabled={summary === null || summary.agentId.length === 0} onClick={() => setRolesOpen(true)}>{messages.setVisibleRoles}</button>
         </footer>
       </aside>
+      {rolesOpen && summary !== null && summary.agentId.length > 0 ? (
+        <ExpertRolesDialog
+          expert={summary}
+          service={service}
+          messages={messages}
+          locale={locale}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+          onClose={() => setRolesOpen(false)}
+          onSaved={() => { setRolesOpen(false); onRolesSaved(); }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Quick edit for one tenant-created expert's visible roles, opened from the
+ * expert detail drawer. The current grants are read from the managed-agent
+ * record first; seeded catalog experts have no managed record, so the dialog
+ * renders the honest read-only-catalog state instead of inventing grants.
+ */
+function ExpertRolesDialog({ expert, service, messages, locale, roleOptionsPort, onClose, onSaved }: {
+  readonly expert: EnterpriseExpert;
+  readonly service: EnterpriseAdminExpertsService;
+  readonly messages: ExpertsMessages;
+  readonly locale: ExpertsLocale;
+  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const [mode, setMode] = useState<RoleVisibilityMode>('all');
+  const [codes, setCodes] = useState<readonly string[]>([]);
+  const [policyEnabled, setPolicyEnabled] = useState<boolean | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<ExpertsMessageIssue | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void service.retrieveExpertRoleVisibility(expert.agentId).then((currentCodes) => {
+      if (!current) return;
+      setCodes(currentCodes);
+      setMode(roleVisibilityModeForCodes(currentCodes));
+      setLoadState('ready');
+    }).catch(() => {
+      if (current) setLoadState('unavailable');
+    });
+    void service.retrieveVisibilityPolicy().then((policy) => {
+      if (current) setPolicyEnabled(policy.roleRestrictionEnabled);
+    }).catch(() => {
+      if (current) setPolicyEnabled(null);
+    });
+    return () => { current = false; };
+  }, [expert.agentId, service]);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (validateRoleVisibilitySelection(mode, codes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(mode, codes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
+    setBusy(true);
+    setSaveError(null);
+    void service.updateExpertRoleVisibility(expert.agentId, roleVisibilityCodesForMode(mode, codes)).then(() => {
+      onSaved();
+    }).catch((reason: unknown) => {
+      setSaveError({ reason });
+    }).finally(() => {
+      setBusy(false);
+    });
+  };
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.setVisibleRoles}</h2>
+            <p>{expertDisplayName(expert, locale, expert.name)}</p>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            {loadState === 'loading' ? <p className="ea-panel-muted" role="status">{messages.expertRoleVisibilityLoading}</p> : null}
+            {loadState === 'unavailable' ? <p className="ea-drawer-hint">{messages.expertRoleVisibilityUnavailable}</p> : null}
+            {policyEnabled === true ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyEnabled}</p> : null}
+            {policyEnabled === false ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyDisabled}</p> : null}
+            {formError !== null ? <div className="ea-message is-error" role="alert"><p>{formError}</p></div> : null}
+            {saveError !== null ? <div className="ea-message is-error" role="alert"><p>{issueMessage(saveError, messages)}</p></div> : null}
+            {loadState === 'ready' ? (
+              <RoleVisibilityField
+                mode={mode}
+                codes={codes}
+                busy={busy}
+                messages={messages}
+                {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+                onChange={(nextMode, nextCodes) => { setFormError(null); setMode(nextMode); setCodes(nextCodes); }}
+              />
+            ) : null}
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy || loadState !== 'ready'}>{busy ? messages.saving : messages.save}</button>
+          </footer>
+        </form>
+      </section>
     </div>
   );
 }
@@ -1632,7 +1844,8 @@ interface ExpertTeamFormValues {
   readonly coordinatorMode: 'template' | 'custom';
   readonly coordinatorTemplateId: EnterpriseExpertCoordinatorTemplateId;
   readonly coordinatorPrompt: string;
-  readonly allowedRoleCodes: string;
+  readonly allowedRoleCodes: readonly string[];
+  readonly roleVisibilityMode: RoleVisibilityMode;
   readonly members: readonly EnterpriseExpertTeamMemberCommand[];
 }
 
@@ -1640,7 +1853,76 @@ function parseListInput(value: string): readonly string[] {
   return value.split(/[,;\n]/u).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
 }
 
-function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOptionsError, messages, busy, error, onClose, onSubmit }: {
+/**
+ * Role-visibility picker shared by expert creation, team forms, the team
+ * roles quick dialog, featured shelves, and the expert detail quick edit:
+ * pick "all roles" or tick roles from the injected IAM directory. Codes are
+ * never typed by hand; stored codes the directory no longer returns stay
+ * listed (checked) so they can be removed explicitly.
+ */
+function RoleVisibilityField({ mode, codes, busy, messages, roleOptionsPort, onChange }: {
+  readonly mode: RoleVisibilityMode;
+  readonly codes: readonly string[];
+  readonly busy: boolean;
+  readonly messages: ExpertsMessages;
+  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onChange: (mode: RoleVisibilityMode, codes: readonly string[]) => void;
+}) {
+  const radioName = useId();
+  const [options, setOptions] = useState<readonly RoleVisibilityOption[] | null>(null);
+  const [optionsFailed, setOptionsFailed] = useState(false);
+  useEffect(() => {
+    if (roleOptionsPort === undefined || mode !== 'restricted') return;
+    let current = true;
+    setOptions(null);
+    setOptionsFailed(false);
+    void roleOptionsPort.listRoleOptions().then((next) => {
+      if (current) setOptions(next);
+    }).catch(() => {
+      if (current) setOptionsFailed(true);
+    });
+    return () => { current = false; };
+  }, [mode, roleOptionsPort]);
+  const merged = mergeRoleVisibilityOptions(options ?? [], codes);
+  const selected = new Set(normalizeRoleVisibilityCodes(codes).map((code) => code.toLowerCase()));
+  const toggle = (code: string, checked: boolean): void => {
+    const next = checked
+      ? normalizeRoleVisibilityCodes([...codes, code])
+      : codes.filter((entry) => entry.toLowerCase() !== code.toLowerCase());
+    onChange('restricted', next);
+  };
+  return (
+    <fieldset className="ea-form-field ea-role-visibility-field">
+      <legend>{messages.allowedRoles}</legend>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'all'} disabled={busy} onChange={() => onChange('all', [])} /> <span>{messages.roleVisibilityAll}</span>
+      </label>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'restricted'} disabled={busy} onChange={() => onChange('restricted', codes)} /> <span>{messages.roleVisibilityRestricted}</span>
+      </label>
+      {mode === 'all' ? <small>{messages.roleVisibilityAllHint}</small> : (
+        <>
+          <small>{messages.roleVisibilityRestrictedHint}</small>
+          {roleOptionsPort !== undefined && options === null && !optionsFailed ? <small>{messages.roleVisibilityRolesLoading}</small> : null}
+          {optionsFailed ? <small>{messages.roleVisibilityRolesLoadFailed}</small> : null}
+          {roleOptionsPort === undefined && merged.length === 0 ? <small>{messages.roleVisibilityRolesUnavailable}</small> : null}
+          {merged.map((option) => (
+            <label className="ea-form-check" key={option.code}>
+              <input
+                type="checkbox"
+                checked={selected.has(option.code.toLowerCase())}
+                disabled={busy}
+                onChange={(event) => toggle(option.code, event.currentTarget.checked)}
+              /> <span>{option.label === option.code ? option.code : `${option.label} (${option.code})`}</span>
+            </label>
+          ))}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOptionsError, messages, busy, error, roleOptionsPort, onClose, onSubmit }: {
   readonly team: EnterpriseExpertTeam | null;
   readonly locale: ExpertsLocale;
   readonly divisions: readonly EnterpriseExpertDivision[];
@@ -1649,6 +1931,7 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
   readonly messages: ExpertsMessages;
   readonly busy: boolean;
   readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onSubmit: (command: EnterpriseExpertTeamUpsertCommand) => void;
 }) {
@@ -1672,7 +1955,8 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
       ? team?.coordinatorTemplateId as EnterpriseExpertCoordinatorTemplateId
       : 'general'),
     coordinatorPrompt: team?.coordinatorPrompt ?? '',
-    allowedRoleCodes: team?.allowedRoleCodes.join(', ') ?? '',
+    allowedRoleCodes: team?.allowedRoleCodes ?? [],
+    roleVisibilityMode: roleVisibilityModeForCodes(team?.allowedRoleCodes),
     members: team?.members.map((member) => ({
       expertSlug: member.expertSlug,
       duty: member.duty,
@@ -1705,6 +1989,8 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
     if (values.members.length === 0 || values.members.some((member) => member.expertSlug.trim().length === 0)) { setFormError(messages.requiredMember); return; }
     const slugs = values.members.map((member) => member.expertSlug.trim());
     if (new Set(slugs).size !== slugs.length) { setFormError(messages.duplicateMember); return; }
+    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     onSubmit({
       ...(editing ? {} : { teamId: values.teamId.trim() }),
       ...(values.divisionCode.length > 0 ? { divisionCode: values.divisionCode } : {}),
@@ -1719,7 +2005,7 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
         ? { coordinatorTemplateId: values.coordinatorTemplateId }
         : { coordinatorPrompt: values.coordinatorPrompt.trim() }),
       ...(values.constraints.trim().length > 0 ? { constraints: values.constraints.trim() } : {}),
-      allowedRoleCodes: parseListInput(values.allowedRoleCodes),
+      allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
       members: values.members.map((member) => ({
         expertSlug: member.expertSlug.trim(),
         duty: member.duty.trim(),
@@ -1823,10 +2109,14 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
                 <textarea value={values.coordinatorPrompt} rows={3} disabled={busy} onChange={(event) => update({ coordinatorPrompt: event.target.value })} />
               </label>
             ) : null}
-            <label className="ea-form-field">
-              <span>{messages.allowedRoles}</span>
-              <input value={values.allowedRoleCodes} disabled={busy} onChange={(event) => update({ allowedRoleCodes: event.target.value })} />
-            </label>
+            <RoleVisibilityField
+              mode={values.roleVisibilityMode}
+              codes={values.allowedRoleCodes}
+              busy={busy}
+              messages={messages}
+              {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+              onChange={(mode, codes) => update({ roleVisibilityMode: mode, allowedRoleCodes: codes })}
+            />
             <h3>{messages.membersTitle}</h3>
             {expertOptions === null ? (
               <p className="ea-panel-muted">{expertOptionsError.length > 0 ? expertOptionsError : messages.expertOptionsLoading}</p>
@@ -1869,11 +2159,13 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
   );
 }
 
-function ExpertTeamRolesDialog({ team, messages, busy, error, onClose, onSubmit }: {
+function ExpertTeamRolesDialog({ team, service, messages, busy, error, roleOptionsPort, onClose, onSubmit }: {
   readonly team: EnterpriseExpertTeam;
+  readonly service: EnterpriseAdminExpertsService;
   readonly messages: ExpertsMessages;
   readonly busy: boolean;
   readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onSubmit: (allowedRoleCodes: readonly string[]) => void;
 }) {
@@ -1881,10 +2173,26 @@ function ExpertTeamRolesDialog({ team, messages, busy, error, onClose, onSubmit 
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   useDialogFocus(true, onClose, dialogRef, closeRef);
-  const [value, setValue] = useState(team.allowedRoleCodes.join(', '));
+  const [mode, setMode] = useState<RoleVisibilityMode>(() => roleVisibilityModeForCodes(team.allowedRoleCodes));
+  const [codes, setCodes] = useState<readonly string[]>(team.allowedRoleCodes);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [policyEnabled, setPolicyEnabled] = useState<boolean | null>(null);
+  const [policyFailed, setPolicyFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    void service.retrieveVisibilityPolicy(controller.signal).then((policy) => {
+      if (current) setPolicyEnabled(policy.roleRestrictionEnabled);
+    }).catch(() => {
+      if (current && !controller.signal.aborted) setPolicyFailed(true);
+    });
+    return () => { current = false; controller.abort(); };
+  }, [service]);
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    onSubmit(parseListInput(value));
+    if (validateRoleVisibilitySelection(mode, codes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(mode, codes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
+    onSubmit(roleVisibilityCodesForMode(mode, codes));
   };
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
@@ -1898,11 +2206,20 @@ function ExpertTeamRolesDialog({ team, messages, busy, error, onClose, onSubmit 
         <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
           <div className="ea-drawer-body">
             <p className="ea-drawer-hint">{messages.rolesFormHint}</p>
+            {policyEnabled === true ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyEnabled}</p> : null}
+            {policyEnabled === false ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyDisabled}</p> : null}
+            {policyEnabled === null && !policyFailed ? <p className="ea-drawer-hint">{messages.expertRoleVisibilityLoading}</p> : null}
+            {policyFailed ? <p className="ea-drawer-hint">{messages.validationFailed}</p> : null}
+            {formError !== null ? <div className="ea-message is-error" role="alert"><p>{formError}</p></div> : null}
             {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
-            <label className="ea-form-field">
-              <span>{messages.allowedRoles}</span>
-              <input value={value} disabled={busy} onChange={(event) => setValue(event.target.value)} />
-            </label>
+            <RoleVisibilityField
+              mode={mode}
+              codes={codes}
+              busy={busy}
+              messages={messages}
+              {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+              onChange={(nextMode, nextCodes) => { setFormError(null); setMode(nextMode); setCodes(nextCodes); }}
+            />
           </div>
           <footer className="ea-drawer-footer">
             <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
@@ -1942,116 +2259,710 @@ function DeleteExpertTeamDialog({ team, messages, busy, error, onClose, onConfir
   );
 }
 
+/** Morphology switch of the client preview, mirroring the markets catalog. */
+type ExpertsPreviewView = 'experts' | 'teams';
+const EXPERTS_PREVIEW_VIEWS: readonly ExpertsPreviewView[] = ['experts', 'teams'];
+
+/** Catalog order, all-time popularity, or newest first. */
+type ExpertsPreviewSort = 'comprehensive' | 'popular' | 'latest';
+const EXPERTS_PREVIEW_SORTS: readonly ExpertsPreviewSort[] = ['comprehensive', 'popular', 'latest'];
+
+/** Bounded catalog walk for the preview, mirroring the markets catalog loader. */
+const EXPERTS_PREVIEW_PAGE_SIZE = 200;
+const EXPERTS_PREVIEW_MAX_PAGES = 10;
+/** Curated experts listed under one collection card. */
+const EXPERTS_PREVIEW_FEATURED_EXPERTS = 3;
+/** Approximate pixels per wheel step for `deltaMode` LINE deltas. */
+const EXPERTS_PREVIEW_WHEEL_LINE_PX = 16;
+
+/** Case-insensitive substring match over a row's user-facing text. */
+function expertsPreviewMatchesQuery(query: string, ...fields: readonly (string | undefined)[]): boolean {
+  if (query === '') return true;
+  return fields.some((field) => (field ?? '').toLowerCase().includes(query));
+}
+
+/** The catalog order: the catalog's own sort, then the name. */
+function compareExpertCatalog(
+  left: Pick<EnterpriseExpert, 'sortOrder' | 'name'>,
+  right: Pick<EnterpriseExpert, 'sortOrder' | 'name'>,
+): number {
+  const delta = left.sortOrder - right.sortOrder;
+  return delta === 0 ? left.name.localeCompare(right.name) : delta;
+}
+
+/** Newest first; rows without a publish timestamp sort last. */
+function compareExpertLatest(
+  left: Pick<EnterpriseExpert, 'publishedAt'>,
+  right: Pick<EnterpriseExpert, 'publishedAt'>,
+): number {
+  const leftTime = left.publishedAt === null ? 0 : Date.parse(left.publishedAt);
+  const rightTime = right.publishedAt === null ? 0 : Date.parse(right.publishedAt);
+  return (Number.isFinite(rightTime) ? rightTime : 0) - (Number.isFinite(leftTime) ? leftTime : 0);
+}
+
+/** Smooth scrolling unless the user asked for reduced motion. */
+function expertsPreviewScrollBehavior(): ScrollBehavior {
+  const matchMedia = (window as unknown as { readonly matchMedia?: Window['matchMedia'] }).matchMedia;
+  return matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
+
 /**
- * Client preview surface: renders the member-facing grouping from the live
- * catalog — featured shelves on top, then the selected category's experts.
- * Every name, description, and shelf shown here is served by the owning
- * Agents module; the panel is presentation only and writes nothing.
+ * Why a wheel event must pan the collection shelf: its dominant axis is
+ * horizontal, as a trackpad two-finger swipe reports.
  */
-function ClientPreviewPanel({ service, divisions, shelves, shelvesLoading, shelvesError, onRetryShelves, messages, locale, onOpenExpert }: {
+function expertsPreviewPansHorizontally(event: WheelEvent): boolean {
+  if (event.deltaX === 0) return false;
+  if (event.deltaY === 0) return true;
+  return Math.abs(event.deltaX) > Math.abs(event.deltaY);
+}
+
+function PreviewExpertsIcon({ size = 16 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </svg>
+  );
+}
+
+function PreviewTeamsIcon({ size = 16 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
+function PreviewSearchIcon({ size = 28 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+
+function PreviewArrowLeftIcon({ size = 16, flipped = false }: { readonly size?: number; readonly flipped?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={flipped ? { transform: 'scaleX(-1)' } : undefined}>
+      <path d="m12 19-7-7 7-7" />
+      <path d="M19 12H5" />
+    </svg>
+  );
+}
+
+/**
+ * One expert preview card, mirroring the markets catalog card: the whole
+ * body opens the expert and the footer keeps the served usage figure beside
+ * the summon affordance. The admin preview owns no conversation transport,
+ * so both affordances open the same admin detail drawer instead of
+ * inventing a summon action.
+ */
+function PreviewExpertCard({ expert, divisionName, divisionLabel, messages, locale, onOpen }: {
+  readonly expert: EnterpriseExpert;
+  readonly divisionName: (code: string) => string;
+  readonly divisionLabel: string;
+  readonly messages: ExpertsMessages;
+  readonly locale: ExpertsLocale;
+  readonly onOpen: () => void;
+}) {
+  const name = expertLocalizedName(expert, locale);
+  const description = expertLocalizedDescription(expert, locale);
+  const chips = expertPreviewChips(expert.tags, expert.divisionCode, divisionName, divisionLabel);
+  const badge = expert.badgeCode !== null && ['leader', 'official', 'enterprise'].includes(expert.badgeCode)
+    ? expertBadgeLabel(expert.badgeCode, messages)
+    : null;
+  const usage = expert.usageCount > 0
+    ? formatMessage(messages.previewUsage, { count: formatExpertUsage(expert.usageCount, locale, messages) })
+    : messages.previewUsageUnknown;
+  return (
+    <article className="ea-experts-preview-card" data-expert-card={expert.slug}>
+      <button
+        type="button"
+        className="ea-experts-preview-card-open"
+        aria-label={formatMessage(messages.previewOpenExpert, { name })}
+        onClick={onOpen}
+      >
+        <span className="ea-experts-preview-card-header">
+          <ExpertAvatar expert={expert} card />
+          <span className="ea-experts-preview-card-title">
+            <span className="ea-experts-preview-card-name">{name}</span>
+            {badge !== null ? <span className="ea-experts-preview-card-badge">{badge}</span> : null}
+          </span>
+        </span>
+        <span className="ea-experts-preview-card-description">{description}</span>
+        {chips.length === 0 ? null : (
+          <span className="ea-experts-preview-tags">
+            {chips.map((chip) => <span key={chip} className="ea-experts-preview-tag">{chip}</span>)}
+          </span>
+        )}
+      </button>
+      <span className="ea-experts-preview-card-footer">
+        <span className="ea-experts-preview-usage">{usage}</span>
+        <button
+          type="button"
+          className="ea-experts-preview-summon"
+          aria-label={formatMessage(messages.previewSummonExpert, { name })}
+          onClick={onOpen}
+        >
+          {messages.previewSummon}
+        </button>
+      </span>
+    </article>
+  );
+}
+
+/**
+ * One expert-team preview card: the team, its member count and its tagged
+ * scope. Opening the card or its summon-team affordance opens the same
+ * admin team dialog the teams tab edits through.
+ */
+function PreviewTeamCard({ team, categoryLabel, messages, onOpen }: {
+  readonly team: EnterpriseExpertTeam;
+  readonly categoryLabel: string;
+  readonly messages: ExpertsMessages;
+  readonly onOpen: () => void;
+}) {
+  const tags = team.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0).slice(0, EXPERT_PREVIEW_MAX_TAG_CHIPS);
+  return (
+    <article className="ea-experts-preview-card" data-team-card={team.teamId}>
+      <button
+        type="button"
+        className="ea-experts-preview-card-open"
+        aria-label={formatMessage(messages.previewOpenTeam, { name: team.name })}
+        onClick={onOpen}
+      >
+        <span className="ea-experts-preview-card-header">
+          <span className="ea-experts-preview-avatar" aria-hidden="true"><PreviewTeamsIcon size={20} /></span>
+          <span className="ea-experts-preview-card-title">
+            <span className="ea-experts-preview-card-name">{team.name}</span>
+          </span>
+        </span>
+        <span className="ea-experts-preview-card-description">{team.description}</span>
+        <span className="ea-experts-preview-tags">
+          <span className="ea-experts-preview-tag">{categoryLabel}</span>
+          {tags.map((tag) => <span key={tag} className="ea-experts-preview-tag">{tag}</span>)}
+        </span>
+      </button>
+      <span className="ea-experts-preview-card-footer">
+        <span className="ea-experts-preview-usage">
+          {formatMessage(messages.previewMemberCount, { count: team.members.length })}
+        </span>
+        <button type="button" className="ea-experts-preview-use-team" onClick={onOpen}>
+          {messages.previewUseTeam}
+        </button>
+      </span>
+    </article>
+  );
+}
+
+/**
+ * The curated collection shelf: a single row of collection cards, six wide
+ * at the first screen and swiped for the rest. A mouse wheel, a trackpad
+ * two-finger swipe and a touch drag all move the row horizontally; an end
+ * that still holds cards shows a soft edge band whose arrow pages one
+ * screen of cards per click. Mirrors the markets catalog shelf.
+ */
+function PreviewCollectionShelf({ collections, locale, messages, expertBySlug, onOpenExpertBySlug }: {
+  readonly collections: readonly EnterpriseExpertCollection[];
+  readonly locale: ExpertsLocale;
+  readonly messages: ExpertsMessages;
+  readonly expertBySlug: ReadonlyMap<string, EnterpriseExpert>;
+  readonly onOpenExpertBySlug: (slug: string) => void;
+}) {
+  const railRef = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const updateEdges = useCallback((): void => {
+    const element = railRef.current;
+    if (element === null) return;
+    // 1px slack: engines report fractional scroll positions at the edges.
+    const left = element.scrollLeft > 1;
+    const reach = element.scrollWidth - element.clientWidth
+      - (parseFloat(getComputedStyle(element).columnGap) || 0);
+    const right = element.scrollLeft < reach - 1;
+    setEdges((current) => (current.left === left && current.right === right ? current : { left, right }));
+  }, []);
+  useEffect(() => { updateEdges(); }, [updateEdges, collections.length]);
+  useEffect(() => {
+    const element = railRef.current;
+    if (element === null) return;
+    // jsdom (the unit lane) implements no ResizeObserver; every browser gets
+    // the subscription, which is what catches a card width crossing at a
+    // container query breakpoint.
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateEdges);
+    observer.observe(element);
+    return () => { observer.disconnect(); };
+  }, [updateEdges]);
+  useEffect(() => {
+    const element = railRef.current;
+    if (element === null) return;
+    const onWheel = (event: globalThis.WheelEvent): void => {
+      if (!expertsPreviewPansHorizontally(event)) return;
+      const scale = event.deltaMode === globalThis.WheelEvent.DOM_DELTA_LINE
+        ? EXPERTS_PREVIEW_WHEEL_LINE_PX
+        : event.deltaMode === globalThis.WheelEvent.DOM_DELTA_PAGE ? element.clientWidth : 1;
+      const delta = event.deltaX !== 0 ? event.deltaX : event.deltaY;
+      const card = element.firstElementChild;
+      const step = card === null ? 0 : card.getBoundingClientRect().width;
+      event.preventDefault();
+      element.scrollBy({
+        left: Math.sign(delta) * Math.min(Math.abs(delta) * scale, step > 0 ? step : Infinity),
+        behavior: 'auto',
+      });
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => { element.removeEventListener('wheel', onWheel); };
+  }, [updateEdges]);
+  const page = (direction: -1 | 1): void => {
+    const element = railRef.current;
+    if (element === null) return;
+    const card = element.firstElementChild;
+    const gap = parseFloat(getComputedStyle(element).columnGap) || 0;
+    const step = card === null ? element.clientWidth : Math.max(card.getBoundingClientRect().width + gap, 1);
+    const count = Math.max(Math.floor((element.clientWidth + gap) / step), 1);
+    element.scrollBy({ left: direction * count * step, behavior: expertsPreviewScrollBehavior() });
+    updateEdges();
+  };
+  return (
+    <section
+      className="ea-experts-preview-collection-section"
+      aria-label={messages.previewCollectionsTitle}
+      data-experts-collections=""
+    >
+      <div className="ea-experts-preview-collection-shelf" data-scrolling={edges.left || edges.right ? '' : undefined}>
+        <div
+          ref={railRef}
+          className="ea-experts-preview-collection-row"
+          role="group"
+          aria-label={messages.previewCollectionsLabel}
+          onScroll={updateEdges}
+        >
+          {collections.map((collection) => {
+            const collectionName = expertLocalizedName(collection, locale);
+            return (
+              <article
+                key={collection.collectionCode}
+                className="ea-experts-preview-collection-card"
+                data-cover={collection.coverKey.length > 0 ? collection.coverKey : undefined}
+              >
+                <span className="ea-experts-preview-collection-cover" aria-hidden="true">
+                  <span className="ea-experts-preview-collection-cover-mark">{collectionName}</span>
+                </span>
+                <h3 className="ea-experts-preview-collection-title">{collectionName}</h3>
+                <ul className="ea-experts-preview-collection-list">
+                  {collection.experts.slice(0, EXPERTS_PREVIEW_FEATURED_EXPERTS).map((item) => (
+                    <li key={item.expertAgentId}>
+                      <button
+                        type="button"
+                        className="ea-experts-preview-collection-link"
+                        disabled={!expertBySlug.has(item.expertSlug)}
+                        onClick={() => { onOpenExpertBySlug(item.expertSlug); }}
+                      >
+                        <span>{expertLocalizedName({ name: item.label, nameEn: item.labelEn }, locale)}</span>
+                        <span className="ea-experts-preview-collection-arrow" aria-hidden="true">↗</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            );
+          })}
+          <span className="ea-experts-preview-collection-rail-end" aria-hidden="true" />
+        </div>
+        <div className="ea-experts-preview-collection-edge" data-edge="left" aria-hidden={edges.left ? undefined : true}>
+          {edges.left ? (
+            <button
+              type="button"
+              className="ea-experts-preview-collection-edge-button"
+              tabIndex={-1}
+              aria-label={messages.previewCollectionsScrollLeft}
+              data-collection-scroll="left"
+              onClick={() => { page(-1); }}
+            >
+              <PreviewArrowLeftIcon size={16} />
+            </button>
+          ) : null}
+        </div>
+        <div className="ea-experts-preview-collection-edge" data-edge="right" aria-hidden={edges.right ? undefined : true}>
+          {edges.right ? (
+            <button
+              type="button"
+              className="ea-experts-preview-collection-edge-button"
+              tabIndex={-1}
+              aria-label={messages.previewCollectionsScrollRight}
+              data-collection-scroll="right"
+              onClick={() => { page(1); }}
+            >
+              <PreviewArrowLeftIcon size={16} flipped />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const EXPERTS_PREVIEW_SKELETON_IDS: readonly string[] = [
+  'ea-experts-preview-skeleton-0',
+  'ea-experts-preview-skeleton-1',
+  'ea-experts-preview-skeleton-2',
+  'ea-experts-preview-skeleton-3',
+  'ea-experts-preview-skeleton-4',
+  'ea-experts-preview-skeleton-5',
+  'ea-experts-preview-skeleton-6',
+  'ea-experts-preview-skeleton-7',
+  'ea-experts-preview-skeleton-8',
+  'ea-experts-preview-skeleton-9',
+];
+
+/** Loading placeholders shaped like the preview card grid. */
+function PreviewCatalogSkeleton({ label }: { readonly label: string }) {
+  return (
+    <div className="ea-experts-preview-grid" role="status" aria-label={label}>
+      {EXPERTS_PREVIEW_SKELETON_IDS.map((id) => (
+        <div key={id} className="ea-experts-preview-skeleton-card" aria-hidden="true">
+          <span className="ea-experts-preview-skeleton-avatar" />
+          <span className="ea-experts-preview-skeleton-line" />
+          <span className="ea-experts-preview-skeleton-line is-short" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** One centered preview state (error, empty catalog, empty filter result). */
+function PreviewStatePanel({ icon, title, description, action, alert = false }: {
+  readonly icon?: ReactNode;
+  readonly title: string;
+  readonly description: string;
+  readonly action?: ReactNode;
+  readonly alert?: boolean;
+}) {
+  return (
+    <div className="ea-experts-preview-state" role={alert ? 'alert' : undefined}>
+      {icon !== undefined ? <span className="ea-experts-preview-state-icon" aria-hidden="true">{icon}</span> : null}
+      <h3 className="ea-experts-preview-state-title">{title}</h3>
+      <p className="ea-experts-preview-state-description">{description}</p>
+      {action}
+    </div>
+  );
+}
+
+/**
+ * Client preview surface, aligned section by section with the member
+ * client's markets expert catalog: the curated collection shelf on top,
+ * the experts/teams switch with the comprehensive/popular/latest sort labels, the
+ * division chips, and the five-column card grid with served usage figures.
+ * Every name, description, collection, and count shown here is served by
+ * the owning Agents module through the injected service; the panel is
+ * presentation only and writes nothing.
+ */
+function ClientPreviewPanel({ service, divisions, teams, messages, locale, onOpenExpert, onOpenTeam }: {
   readonly service: EnterpriseAdminExpertsService;
   readonly divisions: readonly EnterpriseExpertDivision[];
-  readonly shelves: readonly EnterpriseExpertShelf[];
-  readonly shelvesLoading: boolean;
-  readonly shelvesError: string;
-  readonly onRetryShelves: () => void;
+  readonly teams: readonly EnterpriseExpertTeam[];
   readonly messages: ExpertsMessages;
   readonly locale: ExpertsLocale;
   readonly onOpenExpert: (expert: EnterpriseExpert) => void;
+  readonly onOpenTeam: (team: EnterpriseExpertTeam) => void;
 }) {
-  const [selectedCode, setSelectedCode] = useState('');
-  const [items, setItems] = useState<readonly EnterpriseExpert[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [view, setView] = useState<ExpertsPreviewView>('experts');
+  const [sort, setSort] = useState<ExpertsPreviewSort>('comprehensive');
+  const [division, setDivision] = useState('');
+  const [experts, setExperts] = useState<readonly EnterpriseExpert[] | null>(null);
+  const [collections, setCollections] = useState<readonly EnterpriseExpertCollection[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ExpertsMessageIssue | null>(null);
-  const [revision, setRevision] = useState(0);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
-    if (selectedCode.length === 0 && divisions.length > 0) {
-      setSelectedCode(divisions[0]?.code ?? '');
-    }
-  }, [divisions, selectedCode]);
+    const timer = window.setTimeout(() => { setDebouncedQuery(searchQuery.trim()); }, 220);
+    return () => { window.clearTimeout(timer); };
+  }, [searchQuery]);
 
   useEffect(() => {
-    if (selectedCode.length === 0) return;
     const controller = new AbortController();
     let current = true;
     setLoading(true);
     setError(null);
-    void service.listExperts({ page: 1, pageSize: 12, divisionCode: selectedCode, signal: controller.signal }).then((next) => {
-      if (current && !controller.signal.aborted) setItems(next.items);
+    void (async (): Promise<readonly EnterpriseExpert[]> => {
+      const collected: EnterpriseExpert[] = [];
+      for (let page = 1; page <= EXPERTS_PREVIEW_MAX_PAGES; page += 1) {
+        const next = await service.listExperts({ page, pageSize: EXPERTS_PREVIEW_PAGE_SIZE, signal: controller.signal });
+        collected.push(...next.items);
+        if (next.items.length < EXPERTS_PREVIEW_PAGE_SIZE || collected.length >= next.total) break;
+      }
+      return collected;
+    })().then((next) => {
+      if (current && !controller.signal.aborted) {
+        setExperts(next);
+        setLoading(false);
+      }
     }).catch((reason: unknown) => {
-      if (current && !controller.signal.aborted) setError({ reason });
-    }).finally(() => {
-      if (current && !controller.signal.aborted) setLoading(false);
+      if (current && !controller.signal.aborted) {
+        setError({ reason });
+        setLoading(false);
+      }
     });
     return () => {
       current = false;
       controller.abort();
     };
-  }, [revision, selectedCode, service]);
+  }, [reloadNonce, service]);
+
+  // The curated shelf is an optional surface of the catalog: a deployment
+  // whose Agents build predates the collections read answers with an error,
+  // and that must cost only the shelf, never the roster.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    void service.listCollections(locale, controller.signal).then((next) => {
+      if (current && !controller.signal.aborted) setCollections(next);
+    }).catch(() => {
+      if (current && !controller.signal.aborted) setCollections([]);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [locale, reloadNonce, service]);
+
+  const query = debouncedQuery.toLowerCase();
+  const divisionOrder = useMemo(() => {
+    const order = new Map<string, number>();
+    for (const row of divisions) order.set(bareExpertDivisionCode(row.code), row.sortOrder);
+    return order;
+  }, [divisions]);
+  const divisionName = useCallback((code: string): string => {
+    const bare = bareExpertDivisionCode(code);
+    const row = divisions.find((entry) => bareExpertDivisionCode(entry.code) === bare);
+    return row === undefined ? '' : divisionDisplayName(row, locale);
+  }, [divisions, locale]);
+  const expertBySlug = useMemo(() => {
+    const index = new Map<string, EnterpriseExpert>();
+    for (const expert of experts ?? []) index.set(expert.slug, expert);
+    return index;
+  }, [experts]);
+
+  const visibleExperts = useMemo(() => {
+    const rows = (experts ?? []).filter((expert) => (
+      (division === '' || bareExpertDivisionCode(expert.divisionCode) === division)
+      && expertsPreviewMatchesQuery(
+        query,
+        expert.name,
+        expert.nameEn,
+        expert.description,
+        expert.descriptionEn,
+        expert.slug,
+        ...expert.tags,
+      )
+    ));
+    const sorted = [...rows];
+    if (sort === 'popular') {
+      sorted.sort((left, right) => right.usageCount - left.usageCount || compareExpertCatalog(left, right));
+    } else if (sort === 'latest') {
+      sorted.sort((left, right) => compareExpertLatest(left, right) || compareExpertCatalog(left, right));
+    } else {
+      sorted.sort((left, right) => (
+        (divisionOrder.get(bareExpertDivisionCode(left.divisionCode)) ?? Number.MAX_SAFE_INTEGER)
+        - (divisionOrder.get(bareExpertDivisionCode(right.divisionCode)) ?? Number.MAX_SAFE_INTEGER)
+        || compareExpertCatalog(left, right)
+      ));
+    }
+    return sorted;
+  }, [division, divisionOrder, experts, query, sort]);
+
+  // A team carries no division of its own; the chip narrows a team to the
+  // teams that actually staff someone from that division.
+  const visibleTeams = useMemo(() => {
+    const rows = teams.filter((team) => {
+      const inDivision = division === ''
+        || (team.divisionCode !== null && team.divisionCode !== ''
+          ? bareExpertDivisionCode(team.divisionCode) === division
+          : team.members.some(
+            (member) => bareExpertDivisionCode(expertBySlug.get(member.expertSlug)?.divisionCode ?? '') === division,
+          ));
+      return inDivision && expertsPreviewMatchesQuery(query, team.name, team.description, team.teamId, ...team.tags);
+    });
+    const sorted = [...rows];
+    sorted.sort((left, right) => (
+      sort === 'latest' ? left.teamId.localeCompare(right.teamId) : left.name.localeCompare(right.name)
+    ));
+    return sorted;
+  }, [division, expertBySlug, query, sort, teams]);
+
+  const hasFilter = division !== '' || debouncedQuery !== '';
+  // An empty catalog (no divisions and no experts) is an initialization
+  // state, not a failed query.
+  const catalogEmpty = divisions.length === 0 && (experts?.length ?? 0) === 0;
+  const clearFilters = useCallback((): void => {
+    setDivision('');
+    setSearchQuery('');
+  }, []);
+  const retryReload = useCallback((): void => {
+    setReloadNonce((nonce) => nonce + 1);
+  }, []);
+  const openCollectionExpert = useCallback((slug: string): void => {
+    const expert = expertBySlug.get(slug);
+    if (expert !== undefined) onOpenExpert(expert);
+  }, [expertBySlug, onOpenExpert]);
+  const sortLabel = (value: ExpertsPreviewSort): string => (
+    value === 'popular'
+      ? messages.previewSortPopular
+      : value === 'latest' ? messages.previewSortLatest : messages.previewSortComprehensive
+  );
 
   return (
-    <div className="ea-experts-panel-body">
-      <p className="ea-experts-manage-intro">{messages.previewHint}</p>
-      {shelvesLoading ? (
-        <p className="ea-panel-muted" role="status">{messages.loading}</p>
-      ) : shelvesError.length > 0 ? (
-        <div className="ea-message is-error" role="alert">
-          <p>{messages.loadFailed} {shelvesError}</p>
-          <button className="ea-text-button" type="button" onClick={onRetryShelves}>{messages.retry}</button>
-        </div>
-      ) : shelves.length > 0 ? (
-        <>
-          <h3 className="ea-experts-section-title">{messages.previewFeaturedTitle}</h3>
-          <div className="ea-experts-shelf-cards">
-            {shelves.map((shelf) => (
-              <article className="ea-experts-shelf-card" key={shelf.shelfCode}>
-                <strong>{shelf.title}</strong>
-                {shelf.description.length > 0 ? <p>{shelf.description}</p> : null}
-                <small>{formatMessage(messages.collectionMemberCount, { count: shelf.items.length })}</small>
-              </article>
+    <div className="ea-experts-panel-body ea-experts-preview-catalog">
+      <div className="ea-experts-preview-tools">
+        <label className="ea-search-field ea-experts-preview-search">
+          <input
+            type="search"
+            value={searchQuery}
+            placeholder={messages.previewSearchPlaceholder}
+            aria-label={messages.previewSearchPlaceholder}
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+          {searchQuery ? (
+            <button type="button" aria-label={messages.previewSearchClear} onClick={() => setSearchQuery('')}>×</button>
+          ) : null}
+        </label>
+      </div>
+      {collections.length === 0 ? null : (
+        <PreviewCollectionShelf
+          collections={collections}
+          locale={locale}
+          messages={messages}
+          expertBySlug={expertBySlug}
+          onOpenExpertBySlug={openCollectionExpert}
+        />
+      )}
+      <section className="ea-experts-preview-section" aria-label={messages.previewSectionLabel}>
+        <div className="ea-experts-preview-view-row">
+          <div className="ea-experts-preview-view-tabs" role="tablist" aria-label={messages.previewViewLabel}>
+            {EXPERTS_PREVIEW_VIEWS.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={view === tab}
+                className={`ea-experts-preview-view-tab${view === tab ? ' is-active' : ''}`}
+                data-view={tab}
+                onClick={() => { setView(tab); }}
+              >
+                {tab === 'experts' ? <PreviewExpertsIcon size={16} /> : <PreviewTeamsIcon size={16} />}
+                {tab === 'experts' ? messages.expertsTab : messages.teams}
+              </button>
             ))}
           </div>
-        </>
-      ) : null}
-      <div className="ea-experts-preview-chips" role="group" aria-label={messages.division}>
-        {divisions.map((division) => (
+          <div className="ea-experts-preview-sort" role="tablist" aria-label={messages.previewSortLabel}>
+            {EXPERTS_PREVIEW_SORTS.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={sort === tab}
+                className="ea-experts-preview-sort-tab"
+                data-sort={tab}
+                onClick={() => { setSort(tab); }}
+              >
+                {sortLabel(tab)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="ea-experts-preview-categories" role="group" aria-label={messages.previewCategoriesLabel}>
           <button
-            key={division.code}
             type="button"
-            aria-pressed={selectedCode === division.code}
-            className={`ea-experts-preview-chip${selectedCode === division.code ? ' is-active' : ''}`}
-            onClick={() => setSelectedCode(division.code)}
+            aria-pressed={division === ''}
+            className={`ea-experts-preview-category${division === '' ? ' is-active' : ''}`}
+            onClick={() => { setDivision(''); }}
           >
-            {divisionDisplayName(division, locale)}
+            {messages.previewCategoryAll}
           </button>
-        ))}
-      </div>
-      {loading ? (
-        <div className="ea-experts-state"><p role="status">{messages.loading}</p></div>
-      ) : error !== null ? (
-        <div className="ea-experts-state is-error" role="alert">
-          <p>{messages.loadFailed} {issueMessage(error, messages)}</p>
-          <button className="ea-text-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>
+          {divisions.map((row) => {
+            const code = bareExpertDivisionCode(row.code);
+            return (
+              <button
+                key={row.code}
+                type="button"
+                aria-pressed={division === code}
+                className={`ea-experts-preview-category${division === code ? ' is-active' : ''}`}
+                data-division-filter={code}
+                onClick={() => { setDivision(division === code ? '' : code); }}
+              >
+                {divisionDisplayName(row, locale)}
+              </button>
+            );
+          })}
         </div>
-      ) : items.length === 0 ? (
-        <div className="ea-experts-state"><p>{messages.previewEmpty}</p></div>
-      ) : (
-        <div className="ea-experts-preview-grid">
-          {items.map((expert) => (
-            <article className="ea-experts-preview-card" key={expert.slug}>
-              <span className="ea-experts-identity">
-                <ExpertAvatar expert={expert} />
-                <button className="ea-text-button" type="button" onClick={() => onOpenExpert(expert)}>
-                  <strong>{expertLocalizedName(expert, locale)}</strong>
-                </button>
-              </span>
-              <p>{expertLocalizedDescription(expert, locale) || messages.notProvided}</p>
-              <small>{expert.tags.join(', ') || messages.notProvided}</small>
-            </article>
-          ))}
-        </div>
-      )}
+        {error !== null ? (
+          <PreviewStatePanel
+            alert
+            title={messages.loadFailed}
+            description={issueMessage(error, messages)}
+            action={<button className="ea-button" type="button" onClick={retryReload}>{messages.retry}</button>}
+          />
+        ) : loading && experts === null ? (
+          <PreviewCatalogSkeleton label={messages.loading} />
+        ) : view === 'experts' ? (
+          visibleExperts.length === 0 ? (
+            <PreviewStatePanel
+              icon={<PreviewSearchIcon size={28} />}
+              title={catalogEmpty && !hasFilter ? messages.previewEmptyCatalogTitle : messages.previewEmptyTitle}
+              description={catalogEmpty && !hasFilter ? messages.previewEmptyCatalogDetail : messages.previewEmptyDetail}
+              action={hasFilter ? (
+                <button className="ea-button" type="button" onClick={clearFilters}>{messages.resetFilters}</button>
+              ) : (
+                <button className="ea-button" type="button" onClick={retryReload}>{messages.retry}</button>
+              )}
+            />
+          ) : (
+            <div className="ea-experts-preview-grid" data-experts-grid="">
+              {visibleExperts.map((expert) => (
+                <PreviewExpertCard
+                  key={expert.slug}
+                  expert={expert}
+                  divisionName={divisionName}
+                  divisionLabel={expertDivisionLabel(expert.divisionCode, divisions, messages, locale)}
+                  messages={messages}
+                  locale={locale}
+                  onOpen={() => { onOpenExpert(expert); }}
+                />
+              ))}
+            </div>
+          )
+        ) : visibleTeams.length === 0 ? (
+          <PreviewStatePanel
+            icon={<PreviewTeamsIcon size={28} />}
+            title={messages.previewEmptyTeamsTitle}
+            description={messages.previewEmptyTeamsDetail}
+            {...(hasFilter ? {
+              action: <button className="ea-button" type="button" onClick={clearFilters}>{messages.resetFilters}</button>,
+            } : {})}
+          />
+        ) : (
+          <div className="ea-experts-preview-grid" data-teams-grid="">
+            {visibleTeams.map((team) => (
+              <PreviewTeamCard
+                key={team.teamId}
+                team={team}
+                categoryLabel={team.divisionCode === null || team.divisionCode === ''
+                  ? messages.previewCrossDivision
+                  : (divisionName(team.divisionCode) || messages.unknownDivision)}
+                messages={messages}
+                onOpen={() => { onOpenTeam(team); }}
+              />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -2929,7 +3840,7 @@ interface ExpertShelfMemberFormValue {
   readonly installWithCollection: boolean;
 }
 
-function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOptionsError, messages, busy, error, onClose, onSubmit }: {
+function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOptionsError, messages, busy, error, roleOptionsPort, onClose, onSubmit }: {
   readonly shelf: EnterpriseExpertShelf | null;
   readonly locale: ExpertsLocale;
   readonly expertOptions: readonly EnterpriseExpert[] | null;
@@ -2937,6 +3848,7 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
   readonly messages: ExpertsMessages;
   readonly busy: boolean;
   readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onSubmit: (command: EnterpriseExpertShelfUpsertCommand) => void;
 }) {
@@ -2952,7 +3864,8 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
   const [artworkUrl, setArtworkUrl] = useState(shelf?.artworkUrl ?? '');
   const [sortOrder, setSortOrder] = useState(shelf !== null ? String(shelf.sortOrder) : '');
   const [visibility, setVisibility] = useState(shelf?.visibility ?? 'organization');
-  const [allowedRoleCodes, setAllowedRoleCodes] = useState(shelf?.allowedRoleCodes.join(', ') ?? '');
+  const [allowedRoleCodes, setAllowedRoleCodes] = useState<readonly string[]>(shelf?.allowedRoleCodes ?? []);
+  const [roleVisibilityMode, setRoleVisibilityMode] = useState<RoleVisibilityMode>(() => roleVisibilityModeForCodes(shelf?.allowedRoleCodes));
   const [members, setMembers] = useState<readonly ExpertShelfMemberFormValue[]>(
     shelf !== null && shelf.items.length > 0
       ? shelf.items.map((item) => ({ itemKey: item.itemKey, installWithCollection: item.installWithCollection }))
@@ -2969,6 +3882,8 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
     if (title.trim().length === 0) { setFormError(messages.requiredShelfTitle); return; }
     if (members.length === 0 || members.some((member) => member.itemKey.length === 0)) { setFormError(messages.requiredShelfMember); return; }
     if (kind === 'item' && members.length !== 1) { setFormError(messages.itemShelfSingleMember); return; }
+    if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     onSubmit({
       shelfCode: code,
       kind,
@@ -2977,7 +3892,7 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
       ...(artworkUrl.trim().length > 0 ? { artworkUrl: artworkUrl.trim() } : {}),
       ...(sortOrder.trim().length > 0 ? { sortOrder: Number(sortOrder.trim()) } : {}),
       visibility,
-      allowedRoleCodes: parseListInput(allowedRoleCodes),
+      allowedRoleCodes: roleVisibilityCodesForMode(roleVisibilityMode, allowedRoleCodes),
       members: members.map((member, index) => ({
         itemKey: member.itemKey,
         sortOrder: index,
@@ -3042,10 +3957,14 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
                 <input value={artworkUrl} disabled={busy} onChange={(event) => setArtworkUrl(event.target.value)} />
               </label>
             </div>
-            <label className="ea-form-field">
-              <span>{messages.allowedRoles}</span>
-              <input value={allowedRoleCodes} disabled={busy} onChange={(event) => setAllowedRoleCodes(event.target.value)} />
-            </label>
+            <RoleVisibilityField
+              mode={roleVisibilityMode}
+              codes={allowedRoleCodes}
+              busy={busy}
+              messages={messages}
+              {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+              onChange={(mode, codes) => { setFormError(null); setRoleVisibilityMode(mode); setAllowedRoleCodes(codes); }}
+            />
             <h3>{messages.shelfMembersTitle}</h3>
             {expertOptions === null ? (
               <p className="ea-panel-muted">{expertOptionsError.length > 0 ? expertOptionsError : messages.expertOptionsLoading}</p>

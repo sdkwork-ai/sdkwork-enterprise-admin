@@ -24,6 +24,26 @@ test('browser runtime shares one Router context across the application and auth 
   assert.ok(config.optimizeDeps.include.includes('react-router-dom'));
 });
 
+test('dev server responses bypass the browser HTTP cache', async () => {
+  const config = await resolveConfig({
+    configFile: join(appRoot, 'vite.config.ts'),
+    mode: 'cloud.development',
+    root: appRoot,
+  }, 'serve');
+
+  // A stored dev module that fails to read back from the browser disk cache
+  // surfaces as ERR_CACHE_READ_FAILURE on the ETag/304 revalidation path and
+  // breaks lazy imports at startup; dev responses must never be stored.
+  assert.equal(config.server.headers['Cache-Control'], 'no-store');
+  // Legacy entries stored before no-store existed must also never reach the
+  // 304 path: the dev plugin strips conditional headers up front so they
+  // self-heal with a full response instead of a cache read.
+  assert.ok(
+    config.plugins.some((plugin) => plugin.name === 'sdkwork-dev-strip-conditional-cache-headers'),
+    'dev server must strip conditional cache headers before Vite responds',
+  );
+});
+
 test('browser builds use root-relative assets so direct deep links can bootstrap', async () => {
   for (const mode of ['standalone.production', 'cloud.production']) {
     const config = await resolveConfig({

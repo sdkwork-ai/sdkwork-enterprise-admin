@@ -140,7 +140,7 @@
 .ea-agents-audit-panel > header { padding: 12px 14px; border-bottom: 1px solid var(--ea-line); }
 .ea-agents-audit-panel h3 { margin: 0; font-size: 12px; font-weight: 650; }
 .ea-agents-audit-panel > header p { margin: 6px 0 0; color: var(--ea-muted); font-size: 9px; line-height: 1.55; }
-.ea-agents-audit-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.ea-agents-audit-list { display: flex; flex-direction: column; max-height: 480px; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
 .ea-agents-audit-event { padding: 12px 14px; border-bottom: 1px solid var(--ea-line); }
 .ea-agents-audit-event:last-child { border-bottom: 0; }
 .ea-agents-audit-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

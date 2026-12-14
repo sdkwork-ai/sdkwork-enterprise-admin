@@ -190,7 +190,7 @@ export function AdminClientDownloadsPage({ service, locale }: AdminClientDownloa
   const messages = clientDownloadsMessagesFor(locale);
 
   return (
-    <div className="ea-page-stack ea-client-downloads-page">
+    <div className="ea-page-stack ea-client-downloads-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       <div className="ea-message is-info" role="note">

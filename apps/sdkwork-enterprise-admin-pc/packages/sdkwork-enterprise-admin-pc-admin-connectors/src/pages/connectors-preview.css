@@ -1,0 +1,358 @@
+/* Client preview: the member client's markets connectors page anatomy —
+   view switch + search + add/refresh toolbar, category rail, first-use
+   banner, one flat grid of borderless cards (40px icon, name with the
+   local-runtime tag, two-line summary, details / primary pair). Geometry maps
+   the client panel (`ui/index.html`) onto the console theme tokens, the
+   same way the skills storefront preview maps its client. */
+.ea-connectors-preview { padding: 16px 18px 18px; container-type: inline-size; }
+.ea-connectors-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ea-connectors-preview-views { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.ea-connectors-preview-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ea-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ea-connectors-preview-view:hover { background: var(--ea-surface-hover); color: var(--ea-text); }
+.ea-connectors-preview-view.is-active { background: var(--ea-surface-hover); color: var(--ea-text); }
+.ea-connectors-preview-tab-count {
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ea-surface-hover);
+  color: var(--ea-text-secondary);
+  font-size: 10px;
+  line-height: 1;
+}
+.ea-connectors-preview-view.is-active .ea-connectors-preview-tab-count { background: var(--ea-surface); }
+.ea-connectors-preview-search {
+  display: flex;
+  flex: 1 1 200px;
+  max-width: 340px;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-muted);
+  transition: background 140ms ease, box-shadow 140ms ease;
+}
+.ea-connectors-preview-search:hover { background: var(--ea-surface-hover); }
+.ea-connectors-preview-search:focus-within {
+  background: var(--ea-surface-hover);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ea-accent) 38%, transparent);
+}
+.ea-connectors-preview-search svg { flex: none; }
+.ea-connectors-preview-search input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ea-text);
+}
+.ea-connectors-preview-search input::placeholder { color: var(--ea-muted); }
+.ea-connectors-preview-add {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ea-connectors-preview-refresh {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ea-text-secondary);
+  cursor: pointer;
+}
+.ea-connectors-preview-refresh:hover:not(:disabled) { background: var(--ea-surface-hover); color: var(--ea-text); }
+.ea-connectors-preview-refresh:disabled { opacity: 0.5; cursor: wait; }
+
+/* Category rail: one horizontally scrolling row of text chips. */
+.ea-connectors-preview-rail {
+  display: flex;
+  gap: 5px;
+  margin-top: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ea-connectors-preview-rail::-webkit-scrollbar { display: none; }
+.ea-connectors-preview-chip {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ea-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ea-connectors-preview-chip:hover { background: var(--ea-surface-hover); color: var(--ea-text); }
+.ea-connectors-preview-chip.is-active {
+  background: color-mix(in srgb, var(--ea-text) 9%, var(--ea-surface));
+  color: var(--ea-text);
+  font-weight: 500;
+}
+
+/* First-use banner */
+.ea-connectors-preview-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--ea-surface-hover);
+  color: var(--ea-text-secondary);
+}
+.ea-connectors-preview-banner-copy {
+  flex: 1 1 360px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.ea-connectors-preview-banner-copy strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ea-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ea-connectors-preview-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Buttons (client .btn / .btn.ghost): inverted primary, washed ghost. */
+.ea-connectors-preview-btn {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ea-text);
+  color: var(--ea-surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.ea-connectors-preview-btn:hover { background: color-mix(in srgb, var(--ea-text) 86%, var(--ea-surface)); }
+.ea-connectors-preview-btn.is-ghost { background: var(--ea-surface-hover); color: var(--ea-text-secondary); }
+.ea-connectors-preview-btn.is-ghost:hover { color: var(--ea-text); }
+/* On the banner wash the ghost needs the panel surface to stay visible. */
+.ea-connectors-preview-banner .ea-connectors-preview-btn.is-ghost { background: var(--ea-surface); }
+
+.ea-connectors-preview .ea-message { margin-top: 16px; }
+.ea-connectors-preview-more { display: flex; justify-content: center; margin-top: 20px; }
+.ea-connectors-preview-more .ea-button { min-width: 120px; }
+[data-connectors-sentinel] { height: 1px; }
+
+/* Card grid + card (client .grid / .card) */
+.ea-connectors-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.ea-connectors-preview-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 90px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--ea-surface-soft);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.ea-connectors-preview-card:hover { background: var(--ea-surface-hover); }
+.ea-connectors-preview-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  margin-top: 2px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--ea-surface-hover);
+  color: var(--ea-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+.ea-connectors-preview-icon img { width: 100%; height: 100%; object-fit: contain; }
+/* A name hashes onto one of six theme washes (mirrors the skills tiles). */
+.ea-connectors-preview-tile[data-tone='0'] { background: color-mix(in srgb, var(--ea-accent) 16%, var(--ea-surface)); color: var(--ea-accent-strong); }
+.ea-connectors-preview-tile[data-tone='1'] { background: color-mix(in srgb, var(--ea-success) 16%, var(--ea-surface)); color: var(--ea-success); }
+.ea-connectors-preview-tile[data-tone='2'] { background: color-mix(in srgb, var(--ea-warning) 18%, var(--ea-surface)); color: var(--ea-warning); }
+.ea-connectors-preview-tile[data-tone='3'] { background: color-mix(in srgb, var(--ea-error) 14%, var(--ea-surface)); color: var(--ea-error); }
+.ea-connectors-preview-tile[data-tone='4'] { background: color-mix(in srgb, var(--ea-accent-strong) 14%, var(--ea-surface)); color: var(--ea-accent-strong); }
+.ea-connectors-preview-tile[data-tone='5'] { background: color-mix(in srgb, var(--ea-text-secondary) 14%, var(--ea-surface)); color: var(--ea-text-secondary); }
+.ea-connectors-preview-content { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+.ea-connectors-preview-name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ea-connectors-preview-name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ea-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.ea-connectors-preview-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ea-connectors-preview-runtime-tag {
+  display: inline-block;
+  flex: none;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--ea-surface-hover);
+  color: var(--ea-text-secondary);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.ea-connectors-preview-summary {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ea-connectors-preview-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+}
+.ea-connectors-preview-actions .ea-connectors-preview-btn { padding: 8px 14px; }
+
+/* States: skeleton, empty, error, honest unavailable cards, truncation note */
+.ea-connectors-preview-skeleton {
+  display: flex;
+  min-height: 90px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--ea-surface-soft);
+}
+.ea-connectors-preview-skeleton-icon,
+.ea-connectors-preview-skeleton-line {
+  display: block;
+  border-radius: 6px;
+  background: var(--ea-surface-hover);
+  animation: ea-connectors-preview-skeleton-pulse 1.4s ease-in-out infinite alternate;
+}
+.ea-connectors-preview-skeleton-icon { width: 40px; height: 40px; border-radius: 12px; }
+.ea-connectors-preview-skeleton-line { width: 72%; height: 12px; }
+.ea-connectors-preview-skeleton-line.is-short { width: 46%; }
+@keyframes ea-connectors-preview-skeleton-pulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+.ea-connectors-preview-state {
+  padding: 40px 18px;
+  color: var(--ea-muted);
+  font-size: 13px;
+  line-height: 1.65;
+  text-align: center;
+}
+.ea-connectors-preview-state p { margin: 0 0 12px; }
+.ea-connectors-preview-state.is-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ea-error);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ea-connectors-preview-state.is-error p { margin: 0; }
+.ea-connectors-preview-empty-card {
+  max-width: 640px;
+  margin: 28px auto 8px;
+  padding: 24px;
+  border-radius: 20px;
+  background: var(--ea-surface-soft);
+  text-align: center;
+}
+.ea-connectors-preview-empty-card strong { display: block; margin-bottom: 6px; color: var(--ea-text); font-size: 16px; }
+.ea-connectors-preview-empty-card p { margin: 0; color: var(--ea-text-secondary); font-size: 13px; line-height: 1.6; }
+.ea-connectors-preview-empty-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+
+/* First-use guide dialog */
+.ea-connectors-preview-guide-intro { margin: 0 0 12px; color: var(--ea-text-secondary); font-size: 13px; line-height: 1.6; }
+.ea-connectors-preview-guide-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ea-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.ea-connectors-preview-guide-steps li::marker { color: var(--ea-muted); }
+
+@container (max-width: 620px) {
+  .ea-connectors-preview-search { flex-basis: 100%; max-width: none; margin-inline-start: 0; }
+  .ea-connectors-preview-grid { grid-template-columns: 1fr; }
+  .ea-connectors-preview-card { flex-wrap: wrap; }
+  .ea-connectors-preview-actions { width: 100%; justify-content: flex-end; }
+  .ea-connectors-preview-banner-actions { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ea-connectors-preview-card,
+  .ea-connectors-preview-btn { transition: none; }
+  .ea-connectors-preview-skeleton-icon,
+  .ea-connectors-preview-skeleton-line { animation: none; }
+}

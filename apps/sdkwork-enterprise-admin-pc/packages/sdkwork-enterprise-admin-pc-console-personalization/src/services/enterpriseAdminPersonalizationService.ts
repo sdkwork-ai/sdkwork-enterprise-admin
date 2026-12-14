@@ -1,6 +1,6 @@
 import type { SdkworkAppClient } from '@sdkwork/settings-app-sdk';
-import { isConsolePageAuthorized, type ConsoleAuthorizationProjection } from '@sdkwork/enterprise-admin-pc-core/authorization';
-import { isConsolePageId, type ConsolePageId } from '@sdkwork/enterprise-admin-pc-core/navigation';
+import { CONSOLE_MENU_HIDDEN_PAGE_IDS, isConsolePageAuthorized, type ConsoleAuthorizationProjection } from '@sdkwork/enterprise-admin-pc-core/authorization';
+import { resolveConsolePageId, type ConsolePageId } from '@sdkwork/enterprise-admin-pc-core/navigation';
 import type { WorkspacePreferences } from '@sdkwork/enterprise-admin-pc-core/workspacePreferences';
 export type { WorkspaceDensity, WorkspacePreferences, WorkspaceRecentPage } from '@sdkwork/enterprise-admin-pc-core/workspacePreferences';
 
@@ -86,9 +86,11 @@ export function normalizeWorkspacePreferences(value: unknown): WorkspacePreferen
   const favoritePages = normalizePageIds(preferences.favoritePages).slice(0, FAVORITE_PAGE_LIMIT);
   const recentPages = Array.isArray(preferences.recentPages)
     ? preferences.recentPages.flatMap((entry) => {
-        if (!isRecord(entry) || typeof entry.pageId !== 'string' || !isConsolePageId(entry.pageId) || typeof entry.visitedAt !== 'string') return [];
+        if (!isRecord(entry) || typeof entry.pageId !== 'string' || typeof entry.visitedAt !== 'string') return [];
+        const pageId = resolveConsolePageId(entry.pageId);
+        if (pageId === null) return [];
         const visitedAt = Date.parse(entry.visitedAt);
-        return Number.isFinite(visitedAt) ? [{ pageId: entry.pageId, visitedAt: new Date(visitedAt).toISOString() }] : [];
+        return Number.isFinite(visitedAt) ? [{ pageId, visitedAt: new Date(visitedAt).toISOString() }] : [];
       }).filter((entry, index, entries) => entries.findIndex((candidate) => candidate.pageId === entry.pageId) === index).slice(0, RECENT_PAGE_LIMIT)
     : [];
   return {
@@ -102,7 +104,7 @@ export function projectWorkspacePreferences(
   preferences: WorkspacePreferences,
   authorization: ConsoleAuthorizationProjection,
 ): WorkspacePreferences {
-  const allowed = (pageId: ConsolePageId): boolean => isConsolePageAuthorized(authorization, pageId);
+  const allowed = (pageId: ConsolePageId): boolean => !CONSOLE_MENU_HIDDEN_PAGE_IDS.has(pageId) && isConsolePageAuthorized(authorization, pageId);
   return {
     ...preferences,
     favoritePages: preferences.favoritePages.filter((pageId) => allowed(pageId)),
@@ -120,9 +122,13 @@ export function recordWorkspaceVisit(preferences: WorkspacePreferences, pageId: 
 
 function normalizePageIds(value: unknown): ConsolePageId[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((entry, index, entries): entry is ConsolePageId =>
-    typeof entry === 'string' && isConsolePageId(entry) && entries.indexOf(entry) === index,
-  );
+  const normalized: ConsolePageId[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue;
+    const pageId = resolveConsolePageId(entry);
+    if (pageId !== null && !normalized.includes(pageId)) normalized.push(pageId);
+  }
+  return normalized;
 }
 
 function isWorkspacePreference(value: unknown): value is { preferenceValue: Record<string, unknown> } {

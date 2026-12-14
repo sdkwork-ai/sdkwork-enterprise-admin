@@ -115,7 +115,7 @@
     "dependencyPolicy": "Inject the appstore backend client listing, catalog, metrics, analytics, release, artifact, market release/channel, and download-grant slices at the composition boundary. Downloads use the server-issued short-lived grant; the console never constructs download URLs. Tenant scope is resolved by the owning server from the verified credential.",
     "dependencyApiSurfaces": [
       {
-        "capability": "published applications (buddy-apps page, displayed as Application management)",
+        "capability": "published applications (apps page at /apps, displayed as Application management)",
         "operations": [
           "appstore.listings.admin.list",
           "appstore.listings.admin.retrieve",

@@ -1,5 +1,5 @@
 import type { ConnectorsPageResult, McpServer } from '../services/enterpriseAdminConnectorsService.ts';
-import type { ConnectorsLocale, ConnectorsMessages } from '../i18n.ts';
+import { formatConnectorsMessage, type ConnectorsLocale, type ConnectorsMessages } from '../i18n.ts';
 import { healthLabel, healthTone, lifecycleLabel, lifecycleTone, transportLabel, visibilityLabel } from '../connectorsView.ts';
 import { ConnectorsPagination } from './ConnectorsPagination.tsx';
 
@@ -16,6 +16,7 @@ export interface ServerTableProps {
   readonly onDetails: (server: McpServer) => void;
   readonly onConnectors: (server: McpServer) => void;
   readonly onEdit: (server: McpServer) => void;
+  readonly onSetRoles: (server: McpServer) => void;
   readonly onDelete: (server: McpServer) => void;
 }
 
@@ -32,6 +33,7 @@ export function ServerTable({
   onDetails,
   onConnectors,
   onEdit,
+  onSetRoles,
   onDelete,
 }: ServerTableProps) {
   const rows = result?.items ?? [];
@@ -76,7 +78,7 @@ export function ServerTable({
                     </span>
                   </td>
                   <td>{transportLabel(server.transport, messages)}</td>
-                  <td>{visibilityLabel(server.visibility, messages)}</td>
+                  <td>{visibilityLabel(server.visibility, messages)}<br /><small>{server.allowedRoleCodes.length === 0 ? messages.visibleToAllRoles : formatConnectorsMessage(messages.roleVisibilityRestrictedCount, { count: server.allowedRoleCodes.length })}</small></td>
                   <td><ServerBadge tone={healthTone(server.healthStatus)} label={healthLabel(server.healthStatus, messages)} /></td>
                   <td><ServerBadge tone={lifecycleTone(server.lifecycleStatus)} label={lifecycleLabel(server.lifecycleStatus, messages)} /></td>
                   <td>
@@ -84,6 +86,7 @@ export function ServerTable({
                       <button className="ea-text-button" type="button" aria-label={`${messages.details} ${server.name}`} onClick={() => onDetails(server)}>{messages.details}</button>
                       <button className="ea-text-button" type="button" aria-label={`${messages.connectorsTab} ${server.name}`} onClick={() => onConnectors(server)}>{messages.connectorsTab}</button>
                       <button className="ea-text-button" type="button" aria-label={`${messages.editServer} ${server.name}`} onClick={() => onEdit(server)}>{messages.edit}</button>
+                      <button className="ea-text-button" type="button" aria-label={`${messages.setVisibleRoles} ${server.name}`} onClick={() => onSetRoles(server)}>{messages.setVisibleRoles}</button>
                       <button className="ea-text-button" type="button" aria-label={`${messages.deleteServerTitle} ${server.name}`} onClick={() => onDelete(server)}>{messages.delete}</button>
                     </div>
                   </td>

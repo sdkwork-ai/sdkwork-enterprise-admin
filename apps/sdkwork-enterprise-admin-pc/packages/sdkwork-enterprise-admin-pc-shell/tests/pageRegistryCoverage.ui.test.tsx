@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  CONSOLE_MENU_HIDDEN_PAGE_IDS,
   consoleNavigation,
   setConsoleLocale,
   type ConsolePort,
@@ -18,9 +19,10 @@ import { consolePageRegistry } from '../src/pageRegistry';
  * For every id in the `ConsolePageId` union this suite renders the real
  * `EnterpriseAdminApp` with an EMPTY `pageRenderers` map so the generic console
  * page registry (lazy `consolePageRegistry` entries) is the only rendering
- * path. It proves each route resolves its lazy page under `Suspense`, renders a
- * heading or an honest status region, and never leaves an empty page or an
- * unhandled rejection behind.
+ * path. It proves each routable route resolves its lazy page under `Suspense`,
+ * renders a heading or an honest status region, and never leaves an empty page
+ * or an unhandled rejection behind. Product-hidden menu pages (`suites`) keep
+ * their registry entry but render the access-denied state, asserted separately.
  *
  * The canonical page list is derived from the core navigation authority
  * (`packages/sdkwork-enterprise-admin-pc-core/src/navigation.ts`) instead of a
@@ -30,6 +32,16 @@ import { consolePageRegistry } from '../src/pageRegistry';
 
 /** All 47 routes, derived from the core navigation authority. */
 const CONSOLE_PAGE_IDS = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
+
+/**
+ * Product-hidden menu pages (`suites`): still declared routes with registry
+ * entries, but the shell never renders their page — the sidebar entry is
+ * absent and a direct URL lands on the access-denied state. The generic
+ * render loop below therefore covers only routable pages; the dedicated
+ * hidden-route test asserts the suites behavior.
+ */
+const MENU_HIDDEN_PAGE_IDS: readonly string[] = [...CONSOLE_MENU_HIDDEN_PAGE_IDS];
+const ROUTABLE_PAGE_IDS = CONSOLE_PAGE_IDS.filter((pageId) => !MENU_HIDDEN_PAGE_IDS.includes(pageId));
 
 /** Ownerless capabilities confirmed in the page/SDK matrix (REVIEW-20261129 §4). */
 const CONFIRMED_NO_OWNER_PAGE_IDS = ['account-egress', 'suites'] as const;
@@ -179,7 +191,7 @@ describe('console page registry route coverage', () => {
     expect(Object.keys(consolePageRegistry).sort()).toEqual([...CONSOLE_PAGE_IDS].sort());
   });
 
-  it.each(CONSOLE_PAGE_IDS)(
+  it.each(ROUTABLE_PAGE_IDS)(
     '/%s resolves its registry page and renders a heading or honest status without throwing',
     async (pageId) => {
       await renderRoute(pageId);
@@ -199,14 +211,17 @@ describe('console page registry route coverage', () => {
     expect(text).not.toContain(INTEGRATION_COPY);
   });
 
-  it.each([
-    ['suites'],
-  ])('%s renders the confirmed no-owner copy, not the integration copy', async (pageId) => {
-    await renderRoute(pageId);
-    const text = await statusText();
-    expect(text).toContain(PAGE_UNAVAILABLE_COPY);
-    expect(text).toContain(NO_OWNER_COPY);
-    expect(text).not.toContain(INTEGRATION_COPY);
+  it('/suites is hidden from the menu and renders access-denied on direct URL', async () => {
+    pushRoute('/suites');
+    renderConsole();
+    // The product-hidden page never renders: the shell gate resolves hidden
+    // access and lands on the access-denied state instead of the no-owner page.
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent ?? '').toContain('Access denied');
+    expect(screen.queryByText(PAGE_UNAVAILABLE_COPY)).toBeNull();
+    // The sidebar must not offer the suites entry at all.
+    expect(screen.queryByRole('button', { name: /Suite management/ })).toBeNull();
+    expect(screen.queryByText('Suite management')).toBeNull();
   });
 
   it.each([
@@ -217,7 +232,7 @@ describe('console page registry route coverage', () => {
     ['models'],
     ['roles'],
     ['experts'],
-    ['buddy-apps'],
+    ['apps'],
     ['skills'],
     ['admin-logs'],
     ['conversation-logs'],
@@ -232,9 +247,10 @@ describe('console page registry route coverage', () => {
     expect(text).not.toContain(NO_OWNER_COPY);
   });
 
-  it('every confirmed no-owner capability is a live navigation route', () => {
+  it('every confirmed no-owner capability is a registered route; suites is menu-hidden', () => {
     for (const pageId of CONFIRMED_NO_OWNER_PAGE_IDS) {
-      expect(CONSOLE_PAGE_IDS, `${pageId} must stay reachable from navigation`).toContain(pageId);
+      expect(CONSOLE_PAGE_IDS, `${pageId} must stay a registered navigation route`).toContain(pageId);
     }
+    expect(MENU_HIDDEN_PAGE_IDS).toEqual(['suites']);
   });
 });

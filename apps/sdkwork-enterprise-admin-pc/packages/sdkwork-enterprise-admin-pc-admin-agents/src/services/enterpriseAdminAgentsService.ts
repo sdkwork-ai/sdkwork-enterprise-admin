@@ -1182,11 +1182,23 @@ export function createEnterpriseAdminAgentsService(
           code: agentId,
           displayName: name,
           description: command.description?.trim() || null,
+          // Kernel manifest fields first, in canonical order: the owning
+          // backend parses the manifest with first-match key extraction, so
+          // nested extension keys (distribution.version) must not shadow them.
           manifest: {
+            schema_version: '1.0.0',
+            manifest_type: 'agent',
             agent_id: agentId,
             name: agentId,
             display_name: name,
             description: command.description?.trim() ?? '',
+            version: '0.1.0',
+            domain: 'intelligence',
+            required_capabilities: kind === 'local-execution' ? [] : [{ capability_id: 'model.chat' }],
+            optional_capabilities: [],
+            event_families: ['agent.lifecycle'],
+            owner: { name: 'sdkwork' },
+            status: 'active',
             agent_kind: kind,
             runtime: kind === 'local-execution' ? localRuntime(engine.id) : conversationRuntime(),
             ...(kind === 'local-execution' ? { distribution: localArchiveDistribution(engine.id) } : {}),

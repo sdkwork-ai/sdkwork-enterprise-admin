@@ -10,6 +10,8 @@
 
 Enterprise skill packages under the WorkBuddy IA tabs (client preview / skill list / featured skills / categories / distribution policies / member custom skills): browse, search, and filter packages, inspect published artifacts (one tab per artifact version in the detail drawer, for quick switching), change lifecycle status, delete packages, manage the primary featured collection shelf (preview strip, ordered member table, enabled-only picker capped at 20 members enforced in the service), fully manage tenant categories (mirroring the plugins categories panel), and read the role-restriction visibility policy. Distribution-policy and member-custom-skill operations are not published by the owning module, so those tabs render the honest unavailable state.
 
+The shared `SkillPickerDialog` (`src/components/SkillPickerDialog.tsx`) is the generic centered skill-selection modal exported from the package entrypoint: its header carries only the title, it searches by name/key/description, and it renders checkboxes (multi-select, the default) or radios (single-select, `multiple={false}`) with a hard selection cap, disabled rows carrying a reason, and live loading / failed-with-retry / empty / no-match states. The featured-shelf picker is its multi-select instantiation; picked keys submit in click order and the catalogue is re-read every time the dialog opens, so a skill created, renamed, enabled, or deleted since the last read is reflected.
+
 ## Operations Used
 
 | SDK operation | Purpose |

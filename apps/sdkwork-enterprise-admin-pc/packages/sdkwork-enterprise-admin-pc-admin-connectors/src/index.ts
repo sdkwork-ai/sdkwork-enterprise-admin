@@ -65,17 +65,24 @@ export { connectorsMessagesFor, formatConnectorsMessage } from './i18n.ts';
 export type { ConnectorsLocale, ConnectorsMessages } from './i18n.ts';
 export {
   authTypeLabel,
+  CONNECTOR_PREVIEW_CATEGORY_CODES,
+  connectorStorefrontInitials,
+  connectorStorefrontTone,
   formatConnectorsDate,
   formatConnectorsNumber,
   healthLabel,
   healthTone,
   invocationTone,
+  isConnectorPreviewImageIcon,
   lifecycleLabel,
   lifecycleTone,
   parseListInput,
   publishLabel,
   publishTone,
+  resolveConnectorPreviewCategory,
   transportLabel,
   visibilityLabel,
 } from './connectorsView.ts';
-export type { ConnectorsBadgeTone } from './connectorsView.ts';
+export type { ConnectorPreviewCategoryCode, ConnectorsBadgeTone } from './connectorsView.ts';
+export { ClientPreviewPanel } from './components/ClientPreviewPanel.tsx';
+export type { ClientPreviewPanelProps } from './components/ClientPreviewPanel.tsx';

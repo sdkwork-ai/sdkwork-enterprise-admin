@@ -1,5 +1,11 @@
 export { messagesFor } from './i18n/manifest.ts';
 export type { SkillsLocale, SkillsMessages } from './i18n/manifest.ts';
+export { SkillPickerDialog } from './components/SkillPickerDialog.tsx';
+export type {
+  SkillPickerDialogProps,
+  SkillPickerItem,
+  SkillPickerLabels,
+} from './components/SkillPickerDialog.tsx';
 export {
   createEnterpriseAdminSkillsService,
   ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS,
@@ -7,6 +13,7 @@ export {
   EnterpriseAdminSkillsValidationError,
   parseEnterpriseBulkSetStatusResult,
   parseEnterpriseFeaturedShelf,
+  parseEnterpriseMarketplaceSkill,
   parseEnterpriseSkillPackage,
   parseEnterpriseVisibilityPolicy,
 } from './services/enterpriseAdminSkillsService.ts';
@@ -15,6 +22,9 @@ export type {
   EnterpriseAdminSkillsListQuery,
   EnterpriseAdminSkillsPage,
   EnterpriseAdminSkillsService,
+  EnterpriseMarketplaceSkill,
+  EnterpriseMarketplaceSkillsPage,
+  EnterpriseMarketplaceSkillsQuery,
   EnterpriseAdminSkillsServiceErrorCode,
   EnterpriseSkillArtifact,
   EnterpriseSkillArtifactStatus,

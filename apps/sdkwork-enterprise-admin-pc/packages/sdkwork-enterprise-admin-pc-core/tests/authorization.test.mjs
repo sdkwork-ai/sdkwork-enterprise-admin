@@ -4,6 +4,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
 import {
+  CONSOLE_MENU_HIDDEN_PAGE_IDS,
   consolePageAuthorization,
   createConsoleAuthorizationProjection,
   DEFAULT_CONSOLE_MENU_VISIBILITY_POLICY,
@@ -113,7 +114,7 @@ test('every dotted page permission exists in the reviewed IAM catalog snapshot',
   // reads; the previously mapped appstore.releases.read does not exist.
   assert.equal(consolePageAuthorization['client-downloads'].requiredPermission, 'appstore.listings.admin.read');
   // Published-application management reads the same operator inventory.
-  assert.equal(consolePageAuthorization['buddy-apps'].requiredPermission, 'appstore.listings.admin.read');
+  assert.equal(consolePageAuthorization['apps'].requiredPermission, 'appstore.listings.admin.read');
 });
 
 test('three-state access resolves allowed, locked, and hidden with policy precedence', () => {
@@ -142,6 +143,12 @@ test('three-state access resolves allowed, locked, and hidden with policy preced
     resolveConsolePageAccess(projection(), 'roles', { defaultVisibility: 'hidden', pages: { roles: 'locked' } }),
     'locked',
   );
+  // Product-hidden pages (`suites`) stay hidden for every caller and policy:
+  // a wildcard grant or an explicit locked override cannot unhide the menu.
+  assert.deepEqual([...CONSOLE_MENU_HIDDEN_PAGE_IDS], ['suites']);
+  assert.equal(resolveConsolePageAccess(projection('*'), 'suites'), 'hidden');
+  assert.equal(resolveConsolePageAccess(projection('*'), 'suites', { defaultVisibility: 'locked', pages: { suites: 'locked' } }), 'hidden');
+  assert.equal(resolveConsolePageAccess(null, 'suites'), 'hidden');
 });
 
 test('navigation visibility drops hidden entries and empty groups only', () => {
@@ -157,9 +164,11 @@ test('navigation visibility drops hidden entries and empty groups only', () => {
   assert.equal(flat.some(([id]) => id === 'models'), false);
   assert.deepEqual(flat.find(([id]) => id === 'workspace'), ['workspace', 'allowed']);
   assert.deepEqual(flat.find(([id]) => id === 'accounts'), ['accounts', 'locked']);
-  // Default policy keeps the full discoverable menu (locked) for empty scopes.
+  // Default policy keeps the discoverable menu (locked) for empty scopes,
+  // except product-hidden pages, which never appear (47 declared - `suites`).
   const everything = resolveConsoleNavigationVisibility(consoleNavigation, projection());
-  assert.equal(everything.flatMap((entry) => entry.entries).length, 47);
+  assert.equal(everything.flatMap((entry) => entry.entries).length, 46);
+  assert.equal(everything.flatMap((entry) => entry.entries).some((child) => child.entry.id === 'suites'), false);
   assert.equal(everything.every((entry) => entry.entries.every((child) => child.access === 'locked')), true);
   // Fully hidden default yields no navigation at all.
   assert.deepEqual(
@@ -227,6 +236,8 @@ test('navigation and command surfaces share the same authorized page projection'
   const pages = groups.flatMap((group) => group.children.map((entry) => entry.id));
   assert.equal(pages.includes('workspace'), true);
   assert.equal(pages.includes('roles'), true);
+  // `suites` requires only `iam:self`, but its menu entry is product-hidden.
+  assert.equal(pages.includes('suites'), false);
   assert.equal(pages.includes('models'), false);
   assert.equal(pages.includes('analytics'), false);
 });

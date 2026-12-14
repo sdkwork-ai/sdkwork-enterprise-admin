@@ -174,15 +174,15 @@ const collectionBlueprints = {
     ],
     fields: standardFields('connectors', ['official-connector', 'custom-connector']),
   }),
-  'buddy-apps': defineCollection({
-    id: 'buddy-apps', title: 'collection.buddy-apps.title', singularName: 'collection.buddy-apps.singularName', createLabel: 'collection.buddy-apps.createLabel',
-    description: 'collection.buddy-apps.description', categories: ['productivity', 'engineering', 'customer-service', 'data'],
+  'apps': defineCollection({
+    id: 'apps', title: 'collection.apps.title', singularName: 'collection.apps.singularName', createLabel: 'collection.apps.createLabel',
+    description: 'collection.apps.description', categories: ['productivity', 'engineering', 'customer-service', 'data'],
     columns: [
-      { id: 'title', label: 'collection.buddy-apps.columns.title' }, { id: 'category', label: 'collection.buddy-apps.columns.category' },
-      { id: 'owner', label: 'collection.buddy-apps.columns.owner' }, { id: 'status', label: 'collection.buddy-apps.columns.status' },
-      { id: 'meta', label: 'collection.buddy-apps.columns.meta' }, { id: 'updatedAt', label: 'collection.buddy-apps.columns.updatedAt' },
+      { id: 'title', label: 'collection.apps.columns.title' }, { id: 'category', label: 'collection.apps.columns.category' },
+      { id: 'owner', label: 'collection.apps.columns.owner' }, { id: 'status', label: 'collection.apps.columns.status' },
+      { id: 'meta', label: 'collection.apps.columns.meta' }, { id: 'updatedAt', label: 'collection.apps.columns.updatedAt' },
     ],
-    fields: standardFields('buddy-apps', ['productivity', 'engineering', 'customer-service', 'data']),
+    fields: standardFields('apps', ['productivity', 'engineering', 'customer-service', 'data']),
   }),
   agents: defineCollection({
     id: 'agents', title: 'collection.agents.title', singularName: 'collection.agents.singularName', createLabel: 'collection.agents.createLabel',
@@ -331,7 +331,7 @@ export const consoleCollections: Readonly<Record<ConsoleCollectionId, ConsoleCol
   experts: localizeConsoleCollection('experts', 'zh-CN'),
   instructions: localizeConsoleCollection('instructions', 'zh-CN'),
   connectors: localizeConsoleCollection('connectors', 'zh-CN'),
-  'buddy-apps': localizeConsoleCollection('buddy-apps', 'zh-CN'),
+  'apps': localizeConsoleCollection('apps', 'zh-CN'),
   agents: localizeConsoleCollection('agents', 'zh-CN'),
   usage: localizeConsoleCollection('usage', 'zh-CN'),
   'admin-logs': localizeConsoleCollection('admin-logs', 'zh-CN'),

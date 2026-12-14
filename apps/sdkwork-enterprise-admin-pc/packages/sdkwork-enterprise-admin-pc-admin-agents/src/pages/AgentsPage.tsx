@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  mergeRoleVisibilityOptions,
+  normalizeRoleVisibilityCodes,
+  roleVisibilityCodesForMode,
+  roleVisibilityModeForCodes,
+  validateRoleVisibilitySelection,
+  type DriveUploadPort,
+  type RoleOptionsPort,
+  type RoleVisibilityMode,
+  type RoleVisibilityOption,
+} from '@sdkwork/enterprise-admin-pc-core';
 import {
   ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID,
   ENTERPRISE_LOCAL_AGENT_ENGINES,
@@ -28,11 +38,13 @@ export interface AgentsPageProps {
   readonly locale: AgentsLocale;
   readonly service: EnterpriseAdminAgentsService;
   readonly uploadPort?: DriveUploadPort;
+  /** IAM role directory for the visibility pickers; absent means stored codes only. */
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onOpenEditor: (agentId: string) => void;
 }
 
 type ArchiveAction = 'archive' | 'restore';
-type AgentsNotice = 'enabledSuccess' | 'disabledSuccess' | 'archivedSuccess' | 'restoredSuccess' | 'createdDraftSuccess' | 'visibilitySavedSuccess' | 'categoryCreatedSuccess' | 'categoryUpdatedSuccess' | 'categoryDeletedSuccess' | 'categoryMovedSuccess';
+type AgentsNotice = 'enabledSuccess' | 'disabledSuccess' | 'archivedSuccess' | 'restoredSuccess' | 'createdDraftSuccess' | 'visibilitySavedSuccess' | 'rolesSavedSuccess' | 'categoryCreatedSuccess' | 'categoryUpdatedSuccess' | 'categoryDeletedSuccess' | 'categoryMovedSuccess';
 export type AgentsMessageIssue = { readonly key: keyof AgentsMessages } | { readonly reason: unknown };
 export type AgentsView = 'agents' | 'mediaTools' | 'categories';
 const AGENTS_VIEWS: readonly AgentsView[] = ['agents', 'mediaTools', 'categories'];
@@ -116,7 +128,7 @@ function useDialogFocus(open: boolean, onClose: () => void, dialogRef: RefObject
   }, [dialogRef, initialFocusRef, open]);
 }
 
-export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: AgentsPageProps) {
+export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpenEditor }: AgentsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [keyword, setKeyword] = useState('');
@@ -125,6 +137,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   const [statusFilter, setStatusFilter] = useState<EnterpriseAgentStatus | ''>('');
   const [bulkPending, setBulkPending] = useState<'active' | 'disabled' | null>(null);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
+  const [rolesAgent, setRolesAgent] = useState<EnterpriseAgent | null>(null);
   const [visibilityBusy, setVisibilityBusy] = useState(false);
   const [visibilityError, setVisibilityError] = useState<AgentsMessageIssue | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -459,7 +472,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
   };
 
   return (
-    <div className="ea-page-stack ea-agents-page">
+    <div className="ea-page-stack ea-agents-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
       {operationErrorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{operationErrorMessage}</p><button className="ea-text-button" type="button" onClick={() => setOperationError(null)}>{messages.close}</button></div> : null}
       {noticeMessage ? <div className="ea-message is-success" role="status">{noticeMessage}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
@@ -500,13 +513,14 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
                     <td><code className="ea-agents-code">{agent.code}</code></td>
                     <td>{kindLabel(agent.kind, messages)}</td>
                     <td>{categoryName(agent.config.categoryCode)}</td>
-                    <td>{messages[agent.visibility]}</td>
+                    <td>{messages[agent.visibility]}<br /><small>{agent.config.allowedRoleCodes.length === 0 ? messages.visibleToAllRoles : formatMessage(messages.roleVisibilityRestrictedCount, { count: agent.config.allowedRoleCodes.length })}</small></td>
                     <td><span className={`ea-status-badge is-${agent.status === 'active' ? 'active' : 'inactive'}`}><i />{statusLabel(agent.status, messages)}</span><small className="ea-agents-version">{messages.version} {agent.version}</small></td>
                     <td><time dateTime={agent.updatedAt}>{formatDate(agent.updatedAt, messages.locale)}</time></td>
                     <td className="ea-action-cell"><div className="ea-agents-row-actions">
                       <button type="button" onClick={() => onOpenEditor(agent.agentId)}>{messages.open}</button>
                       {agent.status === 'archived' ? <button type="button" disabled={actionBusy} onClick={() => setPendingAction({ agent, action: 'restore' })}>{messages.restore}</button> : agent.status !== 'deleted' ? <>
                         {agent.status === 'active' ? <button type="button" disabled={actionBusy} onClick={() => void runStatus(agent, 'disabled')}>{messages.disable}</button> : <button type="button" disabled={actionBusy} onClick={() => void runStatus(agent, 'active')}>{messages.enable}</button>}
+                        <button type="button" disabled={actionBusy} onClick={() => setRolesAgent(agent)}>{messages.setVisibleRoles}</button>
                         <button type="button" className="is-danger" disabled={actionBusy} onClick={() => setPendingAction({ agent, action: 'archive' })}>{messages.archive}</button>
                       </> : null}
                     </div></td>
@@ -573,6 +587,7 @@ export function AgentsPage({ locale, service, uploadPort, onOpenEditor }: Agents
       {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} onCompletedAsDraft={() => { setCreateOpen(false); setNotice('createdDraftSuccess'); refresh(); }} /> : null}
       {pendingAction ? <ArchiveDialog agent={pendingAction.agent} action={pendingAction.action} busy={actionBusy} messages={messages} onClose={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void runArchiveAction()} /> : null}
       {bulkPending !== null ? <BulkStatusDialog targetStatus={bulkPending} scopeLabel={categoryCode ? formatMessage(messages.bulkScopeCategory, { name: categoryName(categoryCode) }) : messages.bulkScopeAll} busy={bulkBusy} messages={messages} onClose={() => { if (!bulkBusy) setBulkPending(null); }} onConfirm={() => void runBulkStatus()} /> : null}
+      {rolesAgent !== null ? <AgentRolesDialog agent={rolesAgent} service={service} messages={messages} {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })} onClose={() => setRolesAgent(null)} onSaved={() => { setRolesAgent(null); setNotice('rolesSavedSuccess'); refresh(); }} /> : null}
       {visibilityOpen ? <AgentVisibilityPolicyDialog service={service} messages={messages} busy={visibilityBusy} error={agentIssueMessage(visibilityError, messages)} onClose={() => { if (!visibilityBusy) setVisibilityOpen(false); }} onSubmit={(enabled) => {
         setVisibilityBusy(true);
         setVisibilityError(null);
@@ -812,6 +827,163 @@ function BulkStatusDialog({ targetStatus, scopeLabel, busy, messages, onClose, o
   const cancelRef = useRef<HTMLButtonElement>(null);
   useDialogFocus(true, () => { if (!busy) onClose(); }, dialogRef, cancelRef);
   return <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}><section ref={dialogRef} className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}><h2 id={titleId}>{messages.bulkConfirmTitle}</h2><p><strong>{scopeLabel}</strong></p><p>{targetStatus === 'active' ? messages.bulkEnableHint : messages.bulkDisableHint}</p><div className="ea-drawer-footer"><button ref={cancelRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="button" disabled={busy} onClick={onConfirm}>{busy ? messages.loading : targetStatus === 'active' ? messages.bulkEnableAll : messages.bulkDisableAll}</button></div></section></div>;
+}
+
+/**
+ * Role-visibility picker shared by the row-level quick-edit dialog and the
+ * agent editor: pick "all roles" or tick roles from the injected IAM
+ * directory. Codes are never typed by hand; stored codes the directory no
+ * longer returns stay listed (checked) so they can be removed explicitly.
+ */
+export function RoleVisibilityField({ mode, codes, busy, messages, roleOptionsPort, onChange }: {
+  readonly mode: RoleVisibilityMode;
+  readonly codes: readonly string[];
+  readonly busy: boolean;
+  readonly messages: AgentsMessages;
+  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onChange: (mode: RoleVisibilityMode, codes: readonly string[]) => void;
+}) {
+  const radioName = useId();
+  const [options, setOptions] = useState<readonly RoleVisibilityOption[] | null>(null);
+  const [optionsFailed, setOptionsFailed] = useState(false);
+  useEffect(() => {
+    if (roleOptionsPort === undefined || mode !== 'restricted') return;
+    let current = true;
+    setOptions(null);
+    setOptionsFailed(false);
+    void roleOptionsPort.listRoleOptions().then((next) => {
+      if (current) setOptions(next);
+    }).catch(() => {
+      if (current) setOptionsFailed(true);
+    });
+    return () => { current = false; };
+  }, [mode, roleOptionsPort]);
+  const merged = mergeRoleVisibilityOptions(options ?? [], codes);
+  const selected = new Set(normalizeRoleVisibilityCodes(codes).map((code) => code.toLowerCase()));
+  const toggle = (code: string, checked: boolean): void => {
+    const next = checked
+      ? normalizeRoleVisibilityCodes([...codes, code])
+      : codes.filter((entry) => entry.toLowerCase() !== code.toLowerCase());
+    onChange('restricted', next);
+  };
+  return (
+    <fieldset className="ea-form-field ea-role-visibility-field">
+      <legend>{messages.allowedRoleCodes}</legend>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'all'} disabled={busy} onChange={() => onChange('all', [])} /> <span>{messages.roleVisibilityAll}</span>
+      </label>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'restricted'} disabled={busy} onChange={() => onChange('restricted', codes)} /> <span>{messages.roleVisibilityRestricted}</span>
+      </label>
+      {mode === 'all' ? <small>{messages.roleVisibilityAllHint}</small> : (
+        <>
+          <small>{messages.roleVisibilityRestrictedHint}</small>
+          {roleOptionsPort !== undefined && options === null && !optionsFailed ? <small>{messages.roleVisibilityRolesLoading}</small> : null}
+          {optionsFailed ? <small>{messages.roleVisibilityRolesLoadFailed}</small> : null}
+          {roleOptionsPort === undefined && merged.length === 0 ? <small>{messages.roleVisibilityRolesUnavailable}</small> : null}
+          {merged.map((option) => (
+            <label className="ea-form-check" key={option.code}>
+              <input
+                type="checkbox"
+                checked={selected.has(option.code.toLowerCase())}
+                disabled={busy}
+                onChange={(event) => toggle(option.code, event.currentTarget.checked)}
+              /> <span>{option.label === option.code ? option.code : `${option.label} (${option.code})`}</span>
+            </label>
+          ))}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+/**
+ * Row-level quick edit for one agent's visible roles. Saving reuses the
+ * editor's full-config update with only `allowedRoleCodes` changed (the
+ * service re-reads the record and its version), so no other editor field
+ * can drift from this narrow operation.
+ */
+function AgentRolesDialog({ agent, service, messages, roleOptionsPort, onClose, onSaved }: {
+  readonly agent: EnterpriseAgent;
+  readonly service: EnterpriseAdminAgentsService;
+  readonly messages: AgentsMessages;
+  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [mode, setMode] = useState<RoleVisibilityMode>(() => roleVisibilityModeForCodes(agent.config.allowedRoleCodes));
+  const [codes, setCodes] = useState<readonly string[]>(agent.config.allowedRoleCodes);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<AgentsMessageIssue | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [policyEnabled, setPolicyEnabled] = useState<boolean | null>(null);
+  const [policyFailed, setPolicyFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    void service.retrieveVisibilityPolicy(controller.signal).then((policy) => {
+      if (current) setPolicyEnabled(policy.roleRestrictionEnabled);
+    }).catch(() => {
+      if (current && !controller.signal.aborted) setPolicyFailed(true);
+    });
+    return () => { current = false; controller.abort(); };
+  }, [service]);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (validateRoleVisibilitySelection(mode, codes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(mode, codes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
+    setBusy(true);
+    setSaveError(null);
+    void service.update(agent.agentId, {
+      config: { ...agent.config, allowedRoleCodes: roleVisibilityCodesForMode(mode, codes) },
+      expectedVersion: agent.version,
+    }).then(() => {
+      onSaved();
+    }).catch((reason: unknown) => {
+      setSaveError({ reason });
+    }).finally(() => {
+      setBusy(false);
+    });
+  };
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.setVisibleRoles}</h2>
+            <p>{agent.name}</p>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            {policyEnabled === true ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyEnabled}</p> : null}
+            {policyEnabled === false ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyDisabled}</p> : null}
+            {policyEnabled === null && !policyFailed ? <p className="ea-drawer-hint">{messages.visibilityLoading}</p> : null}
+            {policyFailed ? <p className="ea-drawer-hint">{messages.visibilityFailed}</p> : null}
+            {formError !== null ? <div className="ea-message is-error" role="alert"><p>{formError}</p></div> : null}
+            {saveError !== null ? <div className="ea-message is-error" role="alert"><p>{agentIssueMessage(saveError, messages)}</p></div> : null}
+            <RoleVisibilityField
+              mode={mode}
+              codes={codes}
+              busy={busy}
+              messages={messages}
+              {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+              onChange={(nextMode, nextCodes) => { setFormError(null); setMode(nextMode); setCodes(nextCodes); }}
+            />
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.loading : messages.mediaToolSave}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
 }
 
 function AgentVisibilityPolicyDialog({ service, messages, busy, error, onClose, onSubmit }: { readonly service: EnterpriseAdminAgentsService; readonly messages: AgentsMessages; readonly busy: boolean; readonly error: string; readonly onClose: () => void; readonly onSubmit: (enabled: boolean) => void }) {

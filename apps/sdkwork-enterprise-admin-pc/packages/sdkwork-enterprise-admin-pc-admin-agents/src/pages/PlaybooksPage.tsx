@@ -289,7 +289,7 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
     run.status === 'pending' || run.status === 'claimed' || run.status === 'running';
 
   return (
-    <div className="ea-page-stack ea-automations-page">
+    <div className="ea-page-stack ea-automations-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
       {actionError ? (
         <div className="ea-message is-error" role="alert">

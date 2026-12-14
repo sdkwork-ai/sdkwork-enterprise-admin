@@ -207,7 +207,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const failureCode = failure instanceof EnterpriseAdminCommerceError ? failure.code : null;
 
   return (
-    <div className="ea-page-stack ea-commerce-page">
+    <div className="ea-page-stack ea-commerce-page ea-fill-page">
       <h2 id={titleId} className="ea-sr-only">{messages.title}</h2>
       <div className="ea-tabs ea-commerce-tabs" role="tablist" aria-label={messages.title} onKeyDown={handleTabKeyDown}>
         {availableTabs.map((value) => <button key={value} id={`ea-commerce-tab-${value}`} type="button" role="tab" className={`ea-tab${tab === value ? ' is-active' : ''}`} tabIndex={tab === value ? 0 : -1} aria-selected={tab === value} aria-controls="ea-commerce-panel" onClick={() => changeTab(value)}>{messages[value]}</button>)}

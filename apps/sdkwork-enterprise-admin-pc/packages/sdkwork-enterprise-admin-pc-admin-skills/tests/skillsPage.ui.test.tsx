@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   EnterpriseAdminSkillsPage,
   EnterpriseAdminSkillsService,
+  EnterpriseMarketplaceSkill,
+  EnterpriseMarketplaceSkillsPage,
+  EnterpriseMarketplaceSkillsQuery,
   EnterpriseFeaturedShelf,
   EnterpriseSkillArtifact,
   EnterpriseSkillCapability,
@@ -79,6 +82,22 @@ function toPage(items: readonly EnterpriseSkillPackage[]): EnterpriseAdminSkills
   return { items, total: items.length, page: 1, pageSize: 20 };
 }
 
+const marketplaceSkill: EnterpriseMarketplaceSkill = {
+  id: 'skill-1',
+  skillKey: 'skill.workflow-assistant',
+  packageId: 'package-1',
+  name: 'Workflow assistant',
+  summary: 'Automates recurring workflows.',
+  description: 'Long description.',
+  categories: ['automation'],
+  tags: ['workflow'],
+  featured: true,
+  installCount: '1477000',
+  version: '3',
+  createdAt: '2026-11-01T09:00:00.000Z',
+  updatedAt: '2026-11-20T10:00:00.000Z',
+};
+
 const featuredShelfFixture: EnterpriseFeaturedShelf = {
   shelfCode: 'featured-main',
   scope: 'skill',
@@ -97,8 +116,15 @@ function createService(
   initialArtifacts: readonly EnterpriseSkillArtifact[] = [],
   initialShelves: readonly EnterpriseFeaturedShelf[] = [featuredShelfFixture],
   initialCategories: readonly EnterpriseSkillCategory[] = [category],
+  initialMarketplace: readonly EnterpriseMarketplaceSkill[] = [marketplaceSkill],
 ) {
   const listPackages = vi.fn(async (): Promise<EnterpriseAdminSkillsPage> => toPage(initialItems));
+  const listMarketplaceSkills = vi.fn(async (_query: EnterpriseMarketplaceSkillsQuery): Promise<EnterpriseMarketplaceSkillsPage> => ({
+    items: initialMarketplace,
+    total: initialMarketplace.length,
+    page: 1,
+    pageSize: 48,
+  }));
   const listCategories = vi.fn(async (): Promise<readonly EnterpriseSkillCategory[]> => initialCategories);
   const createCategory = vi.fn(async (_command: Parameters<EnterpriseAdminSkillsService['createCategory']>[0]): Promise<EnterpriseSkillCategory> => ({ ...category, id: 'category-9' }));
   const updateCategory = vi.fn(async (_categoryId: string, _command: Parameters<EnterpriseAdminSkillsService['updateCategory']>[1]): Promise<EnterpriseSkillCategory> => category);
@@ -160,6 +186,7 @@ function createService(
   }));
   const service: EnterpriseAdminSkillsService = {
     listPackages,
+    listMarketplaceSkills,
     retrievePackage,
     createPackage,
     updatePackage,
@@ -188,6 +215,7 @@ function createService(
   return {
     service,
     listPackages,
+    listMarketplaceSkills,
     listCategories,
     createCategory,
     updateCategory,
@@ -226,6 +254,62 @@ describe('skill packages page', () => {
     expect(screen.getByText('Enabled')).toBeTruthy();
     expect(screen.getByText('Organization')).toBeTruthy();
     expect(listCategories).toHaveBeenCalled();
+  });
+
+  it('changes visible roles from the row operation and clears grants in all-roles mode', async () => {
+    const { service, updatePackage } = createService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'admin', label: 'Administrator' },
+        { code: 'org_admin', label: 'Organization admin' },
+      ]),
+    };
+    render(<AdminSkillsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Workflow assistant');
+    expect(screen.getByText('Specific roles · 1')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    expect(await within(dialog).findByText(/Catalog role restriction is not enabled yet/u)).toBeTruthy();
+    fireEvent.click(within(dialog).getByLabelText(/Organization admin \(org_admin\)/u));
+    fireEvent.click(within(dialog).getByLabelText('All roles'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updatePackage).toHaveBeenCalledWith('package-1', { allowedRoleCodes: [] }));
+  });
+
+  it('blocks saving the edit form when restricted mode has no role selected', async () => {
+    const { service, updatePackage } = createService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'admin', label: 'Administrator' },
+        { code: 'org_admin', label: 'Organization admin' },
+      ]),
+    };
+    render(<AdminSkillsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: /Edit skill package/u });
+    fireEvent.click(await within(dialog).findByLabelText(/Administrator \(admin\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(dialog).findByText('Select at least one role in specific-roles mode.')).toBeTruthy();
+    expect(updatePackage).not.toHaveBeenCalled();
+  });
+
+  it('requires a selected role in restricted mode from the row operation', async () => {
+    const { service, updatePackage } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    fireEvent.click(within(dialog).getByLabelText(/admin/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(dialog).findByText('Select at least one role in specific-roles mode.')).toBeTruthy();
+    expect(updatePackage).not.toHaveBeenCalled();
   });
 
   it('debounces keyword search into the server query', async () => {
@@ -594,18 +678,95 @@ describe('skill packages page', () => {
   });
 
   it('previews the client skills page with the featured strip and category chips', async () => {
-    const { service, listPackages } = createService();
+    const { service, listMarketplaceSkills } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
-    expect(await screen.findByText('Featured skills')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Featured skills' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Recommended' })).toBeTruthy();
+    // The storefront grid defaults to the unfiltered catalog (the All chip),
+    // exactly like the member client.
+    await waitFor(
+      () => expect(listMarketplaceSkills).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 48 })),
+      { timeout: 3000 },
+    );
+    expect(listMarketplaceSkills.mock.calls[0]?.[0]).not.toHaveProperty('categoryCode');
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+    // The card footer carries the served usage count, compact-formatted
+    // (featured strip and grid both render it for the same served row).
+    expect((await screen.findAllByText(/uses/u)).length).toBeGreaterThan(0);
+
     const chip = await screen.findByRole('button', { name: 'Automation' });
     fireEvent.click(chip);
     await waitFor(
-      () => expect(listPackages).toHaveBeenCalledWith(expect.objectContaining({ categoryCode: 'automation', pageSize: 12 })),
+      () => expect(listMarketplaceSkills).toHaveBeenCalledWith(expect.objectContaining({ categoryCode: 'automation', page: 1, pageSize: 48 })),
       { timeout: 3000 },
     );
+  });
+
+  it('sorts the preview grid by usage and latest like the client catalog', async () => {
+    const newerLowUsage: EnterpriseMarketplaceSkill = {
+      ...marketplaceSkill,
+      id: 'skill-low',
+      packageId: 'package-low',
+      name: 'Quiet skill',
+      featured: false,
+      installCount: '12',
+      version: '1',
+      updatedAt: '2026-12-01T09:00:00.000Z',
+    };
+    const olderHighUsage: EnterpriseMarketplaceSkill = {
+      ...marketplaceSkill,
+      id: 'skill-high',
+      packageId: 'package-high',
+      name: 'Popular skill',
+      featured: false,
+      installCount: '999000',
+      version: '2',
+      updatedAt: '2026-11-01T09:00:00.000Z',
+    };
+    const { service } = createService([skillPackage], [], [featuredShelfFixture], [category], [newerLowUsage, olderHighUsage]);
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
+    expect(await screen.findByText('Quiet skill')).toBeTruthy();
+    const gridCardIds = (): (string | null)[] =>
+      Array.from(document.querySelectorAll('[data-skills-grid] [data-skill-card]'))
+        .map((element) => element.getAttribute('data-skill-card'));
+    // Comprehensive keeps the served order for equally unfeatured rows.
+    expect(gridCardIds()).toEqual(['skill-low', 'skill-high']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Usage' }));
+    await waitFor(() => expect(gridCardIds()).toEqual(['skill-high', 'skill-low']));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Latest' }));
+    await waitFor(() => expect(gridCardIds()).toEqual(['skill-low', 'skill-high']));
+  });
+
+  it('rotates the preview featured strip in batches of five', async () => {
+    const shelf: EnterpriseFeaturedShelf = {
+      ...featuredShelfFixture,
+      items: Array.from({ length: 6 }, (_, index) => ({
+        itemKey: `member-${index + 1}`,
+        sortOrder: index,
+        installWithCollection: true,
+        displayName: `Member ${index + 1}`,
+        displayDescription: null,
+      })),
+    };
+    const { service } = createService([skillPackage], [], [shelf], [category], []);
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
+    expect(await screen.findByText('Member 1')).toBeTruthy();
+    expect(screen.queryByText('Member 6')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show another batch' }));
+    expect(await screen.findByText('Member 6')).toBeTruthy();
+    expect(screen.queryByText('Member 5')).toBeNull();
   });
 
   it('manages tenant categories on the categories tab, mirroring the plugins panel', async () => {
@@ -805,10 +966,15 @@ describe('skill packages page', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Featured skills' }));
     fireEvent.click(await screen.findByRole('button', { name: /Add featured skill/u }));
     const dialog = await screen.findByRole('dialog', { name: /Add featured skill/u });
+    const header = dialog.querySelector('.ea-modal-header');
+    expect(dialog.classList.contains('ea-modal')).toBe(true);
+    expect(dialog.classList.contains('ea-skill-picker-dialog')).toBe(true);
+    expect(header?.querySelector('h2')?.textContent).toBe('Add featured skill');
+    expect(header?.querySelectorAll('p').length).toBe(0);
     expect(await within(dialog).findByText(/cap/u)).toBeTruthy();
 
     // The already-featured skill is listed but cannot be selected again.
-    const featuredRow = within(dialog).getByText('Workflow assistant').closest('label');
+    const featuredRow = (await within(dialog).findByText('Workflow assistant')).closest('label');
     expect(featuredRow?.querySelector('input[type="checkbox"]')).toBeTruthy();
     expect(featuredRow?.querySelector('input[type="checkbox"]')?.hasAttribute('disabled')).toBe(true);
     expect(within(dialog).getByText('Featured')).toBeTruthy();
@@ -824,6 +990,22 @@ describe('skill packages page', () => {
     expect(command).toMatchObject({ shelfCode: 'featured-main', kind: 'collection' });
     expect(command?.members.map((member) => member.itemKey)).toEqual(['workflow-assistant', 'second-skill']);
     expect(await screen.findByText('Featured skill added.')).toBeTruthy();
+  });
+
+  it('re-reads the pickable catalogue every time the featured picker reopens', async () => {
+    const { service, listPackages } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Featured skills' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Add featured skill/u }));
+    const firstDialog = await screen.findByRole('dialog', { name: /Add featured skill/u });
+    await within(firstDialog).findByText('Workflow assistant');
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
+
+    const callsBeforeReopen = listPackages.mock.calls.length;
+    fireEvent.click(await screen.findByRole('button', { name: /Add featured skill/u }));
+    await waitFor(() => expect(listPackages.mock.calls.length).toBeGreaterThan(callsBeforeReopen));
   });
 
   it('reorders featured members through the move actions', async () => {

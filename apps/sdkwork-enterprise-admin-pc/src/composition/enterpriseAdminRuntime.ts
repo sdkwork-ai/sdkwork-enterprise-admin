@@ -86,6 +86,7 @@ import {
   type DriveUploadPort,
   type EnterpriseAdminRuntimeStatus,
   type OrganizationPort,
+  type RoleOptionsPort,
 } from '@sdkwork/enterprise-admin-pc-core';
 import { createDriveUploadPort } from '@sdkwork/enterprise-admin-pc-shell';
 import {
@@ -102,6 +103,8 @@ export interface EnterpriseAdminConsoleComposition {
   readonly consolePort: ConsolePort;
   readonly organizationPort: OrganizationPort;
   readonly iamService: EnterpriseAdminIamService;
+  /** IAM role directory adapted for the catalog role-visibility pickers. */
+  readonly roleOptionsPort: RoleOptionsPort;
   readonly iamCommerceService: EnterpriseAdminIamCommerceService | null;
   readonly commerceService: EnterpriseAdminCommerceService | null;
   readonly agentsService: EnterpriseAdminAgentsService;
@@ -224,6 +227,7 @@ export function createEnterpriseAdminConsoleComposition({
   const skillsService = skillsBackendClient === null
     ? null
     : createEnterpriseAdminSkillsService({
+        marketplace: skillsBackendClient.skills.marketplace,
         packages: skillsBackendClient.skills.skillPackages,
         categories: skillsBackendClient.skills.skillCategories,
         capabilities: skillsBackendClient.skills.skillCapabilities,
@@ -303,6 +307,7 @@ export function createEnterpriseAdminConsoleComposition({
         expertCollections: agentsBackendClient.ai.agents.expertCollections,
         featuredShelves: agentsBackendClient.ai.agents.featuredShelves,
         managedAgents: agentsBackendClient.ai.agents,
+        visibilityPolicy: agentsBackendClient.ai.agents.visibilityPolicy,
         usage: agentsBackendClient.ai.agents.usage,
       }, uploadPort ?? undefined);
   const knowledgeService = knowledgebaseBackendClient === null
@@ -412,6 +417,28 @@ export function createEnterpriseAdminConsoleComposition({
         enterpriseSeatPolicies: iamBackendClient.iam.enterpriseSeatPolicies,
         enterpriseSeatBlacklist: iamBackendClient.iam.enterpriseSeatBlacklist,
       }, { organizationId });
+  // Role-visibility pickers read the IAM role directory through this port:
+  // pages stay free of the IAM SDK and only receive {code, label} options.
+  // The list is collected page by page (bounded) and de-duplicated by code;
+  // a failing directory surfaces in each picker, which falls back to manual
+  // role-code entry instead of inventing roles.
+  const roleOptionsPort: RoleOptionsPort = {
+    async listRoleOptions() {
+      const options: { code: string; label: string }[] = [];
+      const seen = new Set<string>();
+      for (let page = 1; page <= 50; page += 1) {
+        const result = await iamService.listRoles({ page, pageSize: 100 });
+        for (const role of result.items) {
+          const code = role.code.trim();
+          if (code.length === 0 || seen.has(code)) continue;
+          seen.add(code);
+          options.push({ code, label: role.name.trim().length > 0 ? role.name.trim() : code });
+        }
+        if (result.items.length === 0 || options.length >= result.total) break;
+      }
+      return options;
+    },
+  };
   const organizationPort = iamBackendClient === null
     ? createUnavailableOrganizationPort()
     : createEnterpriseAdminOrganizationPort({
@@ -447,6 +474,7 @@ export function createEnterpriseAdminConsoleComposition({
     consolePort: settingsConsolePort,
     organizationPort,
     iamService,
+    roleOptionsPort,
     iamCommerceService,
     commerceService,
     agentsService,

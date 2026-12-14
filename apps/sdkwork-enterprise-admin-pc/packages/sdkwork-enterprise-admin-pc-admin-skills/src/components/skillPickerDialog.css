@@ -1,0 +1,44 @@
+/* Generic centered skill picker (single or multi select). The overlay keeps
+   the modal in the viewport center instead of the shell's top-12vh anchor, so
+   the component carries its own styles wherever it is reused. */
+.ea-overlay.ea-skill-picker-overlay { align-items: center; justify-content: center; padding: 24px; }
+.ea-modal.ea-skill-picker-dialog { align-self: center; max-height: calc(100dvh - 48px); }
+.ea-skill-picker-body { display: flex; min-height: 0; flex-direction: column; gap: 12px; }
+.ea-skill-picker-search { flex: 0 0 auto; width: 100%; }
+.ea-skill-picker-summary { color: var(--ea-muted); font-size: 10px; }
+.ea-skill-picker-status { padding: 22px 18px; color: var(--ea-muted); font-size: 11px; line-height: 1.65; }
+.ea-skill-picker-status p { margin: 0; max-width: 880px; }
+.ea-skill-picker-status.is-error { color: var(--ea-error); }
+.ea-skill-picker-status .ea-text-button { display: block; margin-top: 8px; }
+.ea-skill-picker-list {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.ea-skill-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--ea-line);
+  border-radius: 10px;
+  background: var(--ea-surface-soft);
+  cursor: pointer;
+}
+.ea-skill-picker-row.is-selected { border-color: var(--ea-accent); background: var(--ea-accent-soft); }
+.ea-skill-picker-row.is-disabled { opacity: 0.55; cursor: not-allowed; }
+.ea-skill-picker-row input { flex: 0 0 auto; accent-color: var(--ea-accent); }
+.ea-skill-picker-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.ea-skill-picker-copy strong { font-size: 11px; font-weight: 650; }
+.ea-skill-picker-copy small { overflow: hidden; color: var(--ea-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.ea-skill-picker-row .ea-skill-picker-state { margin-left: auto; color: var(--ea-accent-strong); font-size: 9px; font-weight: 650; }
+
+@media (max-width: 720px) {
+  .ea-overlay.ea-skill-picker-overlay { padding: 12px; }
+  .ea-modal.ea-skill-picker-dialog { max-height: calc(100dvh - 24px); }
+  .ea-skill-picker-list { max-height: min(56vh, 420px); }
+}

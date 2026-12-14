@@ -222,7 +222,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
   const actionErrorText = actionError === null ? '' : commerceErrorMessage(actionError, messages);
 
   return (
-    <div className="ea-page-stack ea-open-platform-page">
+    <div className="ea-page-stack ea-open-platform-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       {notice !== null ? (

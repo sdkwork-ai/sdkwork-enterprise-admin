@@ -10,14 +10,14 @@ Backend-admin expert catalog service and read-only page for the Enterprise Admin
 - Projects `ExpertDetailRecord`, `ExpertCollectionRecord`, `ExpertRecord`, `ExpertDivisionRecord`,
   `ExpertTeamRecord`, and `ExpertPersonaRecord` into console views. The console renders only
   fields the owning module returns; it derives, guesses, or caches no business record.
-- Owns the `experts` console page with the WorkBuddy enterprise IA tabs (client preview, expert list
+- Owns the `experts` console page with the WorkBuddy enterprise IA tabs (client preview aligned section by section with the member client's markets expert catalog — curated collections shelf, experts/teams switch, comprehensive/popular/latest sort, division chips, and market cards with served usage figures and the summon affordance opening the admin detail drawer — expert list
   with 专家 / 专家团 morphology sub-tabs, featured experts, read-only categories, distribution
   policies, usage statistics): server-paginated and server-searched expert list with a category
   filter, localized `nameEn`/`descriptionEn` display, loading / empty / error+retry states, and an
   accessible detail drawer that reads one expert detail per open (persona, persona locales, and the
   persona content SHA-256) and also lists the expert team membership from the Agents catalog. The
   seeded catalog itself stays read-only; tenant experts are created through the shared managed-agent
-  flow (operator slug, quick prompts, visible roles), tenant teams and featured shelves are managed,
+  flow (system-generated expert slug, visible roles), tenant teams and featured shelves are managed,
   and call statistics present turn usage joined to catalog experts. Distribution policies render an
   honest unavailable state: the owning backend publishes no such operation yet (see the page SDK
   matrix §8.2).

@@ -5,9 +5,17 @@ import type {
   McpFeaturedShelfUpsertCommand,
   McpServer,
 } from '../services/enterpriseAdminConnectorsService.ts';
+import {
+  roleVisibilityCodesForMode,
+  roleVisibilityModeForCodes,
+  validateRoleVisibilitySelection,
+  type RoleOptionsPort,
+  type RoleVisibilityMode,
+} from '@sdkwork/enterprise-admin-pc-core';
 import type { ConnectorsMessages } from '../i18n.ts';
 import { connectorsErrorMessage } from '../connectorsErrors.ts';
 import { AccessibleDialog } from './AccessibleDialog.tsx';
+import { RoleVisibilityField } from './RoleVisibilityField.tsx';
 
 interface FeaturedShelvesDialogProps {
   readonly service: EnterpriseAdminConnectorsService;
@@ -109,11 +117,12 @@ interface FeaturedShelfFormDialogProps {
   readonly messages: ConnectorsMessages;
   readonly busy: boolean;
   readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onSubmit: (command: McpFeaturedShelfUpsertCommand) => void;
 }
 
-export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error, onClose, onSubmit }: FeaturedShelfFormDialogProps) {
+export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error, roleOptionsPort, onClose, onSubmit }: FeaturedShelfFormDialogProps) {
   const titleId = useId();
   const editing = shelf !== null;
   const [shelfCode, setShelfCode] = useState(shelf?.shelfCode ?? '');
@@ -123,7 +132,8 @@ export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error,
   const [artworkUrl, setArtworkUrl] = useState(shelf?.artworkUrl ?? '');
   const [sortOrder, setSortOrder] = useState(shelf !== null ? String(shelf.sortOrder) : '');
   const [visibility, setVisibility] = useState(shelf?.visibility ?? 'organization');
-  const [allowedRoleCodes, setAllowedRoleCodes] = useState(shelf?.allowedRoleCodes.join(', ') ?? '');
+  const [allowedRoleCodes, setAllowedRoleCodes] = useState<readonly string[]>(shelf?.allowedRoleCodes ?? []);
+  const [roleVisibilityMode, setRoleVisibilityMode] = useState<RoleVisibilityMode>(() => roleVisibilityModeForCodes(shelf?.allowedRoleCodes));
   const [members, setMembers] = useState<readonly ShelfMemberFormValue[]>(
     shelf !== null && shelf.items.length > 0
       ? shelf.items.map((item) => ({ itemKey: item.itemKey, installWithCollection: item.installWithCollection }))
@@ -159,6 +169,8 @@ export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error,
     if (title.trim().length === 0) { setFormError(messages.requiredShelfTitle); return; }
     if (members.length === 0 || members.some((member) => member.itemKey.length === 0)) { setFormError(messages.requiredShelfMember); return; }
     if (kind === 'item' && members.length !== 1) { setFormError(messages.itemShelfSingleMember); return; }
+    if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     onSubmit({
       shelfCode: code,
       kind,
@@ -167,7 +179,7 @@ export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error,
       ...(artworkUrl.trim().length > 0 ? { artworkUrl: artworkUrl.trim() } : {}),
       ...(sortOrder.trim().length > 0 ? { sortOrder: Number(sortOrder.trim()) } : {}),
       visibility,
-      allowedRoleCodes: allowedRoleCodes.split(/[,;\n]/u).map((entry) => entry.trim()).filter((entry) => entry.length > 0),
+      allowedRoleCodes: roleVisibilityCodesForMode(roleVisibilityMode, allowedRoleCodes),
       members: members.map((member, index) => ({
         itemKey: member.itemKey,
         sortOrder: index,
@@ -237,10 +249,14 @@ export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error,
               <input value={artworkUrl} disabled={busy} onChange={(event) => setArtworkUrl(event.target.value)} />
             </label>
           </div>
-          <label className="ea-form-field">
-            <span>{messages.allowedRoles}</span>
-            <input value={allowedRoleCodes} disabled={busy} onChange={(event) => setAllowedRoleCodes(event.target.value)} />
-          </label>
+          <RoleVisibilityField
+            mode={roleVisibilityMode}
+            codes={allowedRoleCodes}
+            busy={busy}
+            messages={messages}
+            {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+            onChange={(mode, codes) => { setFormError(null); setRoleVisibilityMode(mode); setAllowedRoleCodes(codes); }}
+          />
           <h3>{messages.shelfMembers}</h3>
           {options === null ? (
             <p className="ea-connectors-muted">{optionsError.length > 0 ? optionsError : messages.shelfMembersLoading}</p>

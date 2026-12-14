@@ -9,7 +9,6 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import {
   ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS,
@@ -25,6 +24,7 @@ import {
   type EnterpriseFeaturedShelfMember,
   type EnterpriseFeaturedShelfMemberCommand,
   type EnterpriseFeaturedShelfUpsertCommand,
+  type EnterpriseMarketplaceSkill,
   type EnterpriseSkillCapability,
   type EnterpriseSkillCapabilityCreateCommand,
   type EnterpriseSkillCapabilityRiskLevel,
@@ -41,8 +41,23 @@ import {
   type EnterpriseSkillPackageUpdateCommand,
   type EnterpriseSkillPackageVisibility,
 } from '../services/enterpriseAdminSkillsService.ts';
+import {
+  mergeRoleVisibilityOptions,
+  normalizeRoleVisibilityCodes,
+  roleVisibilityCodesForMode,
+  roleVisibilityModeForCodes,
+  validateRoleVisibilitySelection,
+  type RoleOptionsPort,
+  type RoleVisibilityMode,
+  type RoleVisibilityOption,
+} from '@sdkwork/enterprise-admin-pc-core';
 import { messagesFor, type SkillsLocale, type SkillsMessages } from '../i18n/manifest.ts';
+import { formatMessage } from '../i18n/format.ts';
+import { SkillPickerDialog, type SkillPickerItem } from '../components/SkillPickerDialog.tsx';
+import { useDialogFocus } from '../components/useDialogFocus.ts';
 import './skills.css';
+
+export { formatMessage } from '../i18n/format.ts';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -50,13 +65,11 @@ const PAGE_SIZES = [10, 20, 50, 100] as const;
 export interface AdminSkillsPageProps {
   readonly service: EnterpriseAdminSkillsService;
   readonly locale: SkillsLocale;
+  /** IAM role directory for the visibility pickers; absent means stored codes only. */
+  readonly roleOptionsPort?: RoleOptionsPort;
 }
 
 export type SkillsMessageIssue = { readonly key: keyof SkillsMessages } | { readonly reason: unknown };
-
-export function formatMessage(template: string, values: Readonly<Record<string, string | number>>): string {
-  return Object.entries(values).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), template);
-}
 
 export function skillsFailure(reason: unknown, messages: SkillsMessages): string {
   if (reason instanceof EnterpriseAdminSkillsServiceError) {
@@ -101,6 +114,81 @@ function visibilityLabel(visibility: EnterpriseSkillPackageVisibility, messages:
   return labels[visibility];
 }
 
+function roleVisibilityBadgeLabel(codes: readonly string[], messages: SkillsMessages): string {
+  return codes.length === 0
+    ? messages.visibleToAllRoles
+    : formatMessage(messages.roleVisibilityRestrictedCount, { count: codes.length });
+}
+
+/**
+ * Role-visibility picker shared by the package form, the featured-shelf form,
+ * and the row-level quick-edit dialog: pick "all roles" or tick roles from
+ * the injected IAM directory. Codes are never typed by hand; stored codes
+ * the directory no longer returns stay listed (checked) so they can be
+ * removed explicitly instead of disappearing silently.
+ */
+function RoleVisibilityField({ mode, codes, busy, messages, roleOptionsPort, onChange }: {
+  readonly mode: RoleVisibilityMode;
+  readonly codes: readonly string[];
+  readonly busy: boolean;
+  readonly messages: SkillsMessages;
+  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onChange: (mode: RoleVisibilityMode, codes: readonly string[]) => void;
+}) {
+  const radioName = useId();
+  const [options, setOptions] = useState<readonly RoleVisibilityOption[] | null>(null);
+  const [optionsFailed, setOptionsFailed] = useState(false);
+  useEffect(() => {
+    if (roleOptionsPort === undefined || mode !== 'restricted') return;
+    let current = true;
+    setOptions(null);
+    setOptionsFailed(false);
+    void roleOptionsPort.listRoleOptions().then((next) => {
+      if (current) setOptions(next);
+    }).catch(() => {
+      if (current) setOptionsFailed(true);
+    });
+    return () => { current = false; };
+  }, [mode, roleOptionsPort]);
+  const merged = mergeRoleVisibilityOptions(options ?? [], codes);
+  const selected = new Set(normalizeRoleVisibilityCodes(codes).map((code) => code.toLowerCase()));
+  const toggle = (code: string, checked: boolean): void => {
+    const next = checked
+      ? normalizeRoleVisibilityCodes([...codes, code])
+      : codes.filter((entry) => entry.toLowerCase() !== code.toLowerCase());
+    onChange('restricted', next);
+  };
+  return (
+    <fieldset className="ea-form-field ea-role-visibility-field">
+      <legend>{messages.allowedRoles}</legend>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'all'} disabled={busy} onChange={() => onChange('all', [])} /> <span>{messages.roleVisibilityAll}</span>
+      </label>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'restricted'} disabled={busy} onChange={() => onChange('restricted', codes)} /> <span>{messages.roleVisibilityRestricted}</span>
+      </label>
+      {mode === 'all' ? <small>{messages.roleVisibilityAllHint}</small> : (
+        <>
+          <small>{messages.roleVisibilityRestrictedHint}</small>
+          {roleOptionsPort !== undefined && options === null && !optionsFailed ? <small>{messages.roleVisibilityRolesLoading}</small> : null}
+          {optionsFailed ? <small>{messages.roleVisibilityRolesLoadFailed}</small> : null}
+          {roleOptionsPort === undefined && merged.length === 0 ? <small>{messages.roleVisibilityRolesUnavailable}</small> : null}
+          {merged.map((option) => (
+            <label className="ea-form-check" key={option.code}>
+              <input
+                type="checkbox"
+                checked={selected.has(option.code.toLowerCase())}
+                disabled={busy}
+                onChange={(event) => toggle(option.code, event.currentTarget.checked)}
+              /> <span>{option.label === option.code ? option.code : `${option.label} (${option.code})`}</span>
+            </label>
+          ))}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 function invocationLabel(kind: EnterpriseSkillInvocationKind, messages: SkillsMessages): string {
   const labels: Readonly<Record<EnterpriseSkillInvocationKind, string>> = {
     'local-workflow': messages.invocationLocalWorkflow,
@@ -140,6 +228,52 @@ export function skillAvatarHue(seed: string): number {
   return hash % 360;
 }
 
+/**
+ * The client storefront tile glyph: the first two characters of the skill
+ * name (mirrors the member client's `skillInitials`), so a preview card reads
+ * exactly like the card members see.
+ */
+export function skillStorefrontInitials(name: string): string {
+  return Array.from(name.trim()).slice(0, 2).join('').toUpperCase();
+}
+
+/**
+ * Stable storefront tile tone for a skill name: a pure hash of the name onto
+ * one of six theme washes (mirrors the member client's `iconTone`), so the
+ * same skill keeps its color across reloads and pages.
+ */
+export function skillStorefrontTone(name: string): number {
+  let hash = 0;
+  for (const character of name) hash = (hash * 31 + (character.codePointAt(0) ?? 0)) % 997;
+  return hash % 6;
+}
+
+const DECIMAL_DIGITS_PATTERN = /^\d+$/u;
+
+function decimalCount(value: string): bigint {
+  return DECIMAL_DIGITS_PATTERN.test(value) ? BigInt(value) : 0n;
+}
+
+/**
+ * Compact display of a served install count (an int64 decimal string):
+ * formatted from the exact `bigint` value, never round-tripped through
+ * `Number`, so large counts keep every digit the server sent.
+ */
+export function formatStorefrontCount(value: string, locale: string): string {
+  try {
+    return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(decimalCount(value));
+  } catch {
+    return value;
+  }
+}
+
+/** Descending comparison of two decimal-string counters without `Number` rounding. */
+function compareDecimalStringDesc(left: string, right: string): number {
+  const a = decimalCount(left);
+  const b = decimalCount(right);
+  return a === b ? 0 : a > b ? -1 : 1;
+}
+
 /** One skill's independent identity tile beside its name. */
 export function SkillAvatar({ skillPackage }: {
   readonly skillPackage: Pick<EnterpriseSkillPackage, 'packageKey' | 'code' | 'name'>;
@@ -151,52 +285,6 @@ export function SkillAvatar({ skillPackage }: {
       <span className="ea-skills-avatar-glyph">{initial === undefined ? '?' : initial.toUpperCase()}</span>
     </span>
   );
-}
-
-function useDialogFocus(
-  open: boolean,
-  onClose: () => void,
-  dialogRef: RefObject<HTMLElement | null>,
-  initialFocusRef: RefObject<HTMLElement | null>,
-): void {
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  useEffect(() => {
-    if (!open) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    initialFocusRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeRef.current();
-        return;
-      }
-      if (event.key !== 'Tab' || dialogRef.current === null) return;
-      const focusable = [
-        ...dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled):not([tabindex="-1"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-        ),
-      ];
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (first === undefined || last === undefined) return;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [dialogRef, initialFocusRef, open]);
 }
 
 /**
@@ -301,7 +389,7 @@ interface CategoryFormValues {
 
 
 
-export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
+export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkillsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [keyword, setKeyword] = useState('');
@@ -324,6 +412,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
   const [pendingDelete, setPendingDelete] = useState<EnterpriseSkillPackage | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [packageDialog, setPackageDialog] = useState<PackageDialogState>(null);
+  const [rolesTarget, setRolesTarget] = useState<EnterpriseSkillPackage | null>(null);
   const [capabilityDialog, setCapabilityDialog] = useState<CapabilityDialogState>(null);
   const [shelfDialog, setShelfDialog] = useState<ShelfDialogState>(null);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
@@ -345,7 +434,9 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
     readonly label: string;
   } | null>(null);
   const [skillOptions, setSkillOptions] = useState<readonly EnterpriseSkillPackage[] | null>(null);
+  const [skillOptionsLoading, setSkillOptionsLoading] = useState(false);
   const [skillOptionsError, setSkillOptionsError] = useState<SkillsMessageIssue | null>(null);
+  const skillOptionsRequest = useRef(0);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
   const noticeMessage = notice === null ? '' : messages[notice];
@@ -362,6 +453,11 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
   );
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
   const reloadFeaturedShelves = useCallback((): void => setFeaturedRevision((value) => value + 1), []);
+  /** Drops the pickable-package catalogue and cancels any read already in flight. */
+  const invalidateSkillOptions = useCallback((): void => {
+    skillOptionsRequest.current += 1;
+    setSkillOptions(null);
+  }, []);
   // The featured strip is the first collection shelf by presentation order;
   // item shelves and later collections stay managed through the shelf manager.
   const primaryFeaturedShelf = useMemo(
@@ -388,8 +484,15 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
     tabs[next]?.click();
   };
 
-  const loadSkillOptions = useCallback(async (): Promise<void> => {
-    if (skillOptions !== null) return;
+  /**
+   * Loads the whole pickable-package catalogue once per featured/preview
+   * activation. `force` re-reads the server when the picker opens so skills
+   * created, renamed, enabled, or deleted since the last read are reflected.
+   */
+  const loadSkillOptions = useCallback(async (force = false): Promise<void> => {
+    if (!force && skillOptions !== null) return;
+    const request = ++skillOptionsRequest.current;
+    setSkillOptionsLoading(true);
     setSkillOptionsError(null);
     try {
       const collected: EnterpriseSkillPackage[] = [];
@@ -398,10 +501,14 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
         collected.push(...next.items);
         if (collected.length >= next.total || next.items.length === 0) break;
       }
-      setSkillOptions(collected);
+      if (request === skillOptionsRequest.current) setSkillOptions(collected);
     } catch (reason) {
-      setSkillOptionsError({ reason });
-      setSkillOptions(null);
+      if (request === skillOptionsRequest.current) {
+        setSkillOptionsError({ reason });
+        setSkillOptions(null);
+      }
+    } finally {
+      if (request === skillOptionsRequest.current) setSkillOptionsLoading(false);
     }
   }, [service, skillOptions]);
 
@@ -489,6 +596,9 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
     try {
       await service.updatePackageStatus(skillPackage.id, status);
       setNotice(status === 'active' ? 'enabledSuccess' : 'disabledSuccess');
+      // The featured picker and member table resolve served packages from this
+      // catalogue, so a status flip must not leave a stale projection behind.
+      invalidateSkillOptions();
       refresh();
     } catch (reason) {
       setError({ reason });
@@ -519,6 +629,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
     try {
       await action();
       setPackageDialog(null);
+      setRolesTarget(null);
       setCapabilityDialog(null);
       setShelfDialog(null);
       setCategoryDialog(null);
@@ -529,7 +640,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
       setNotice(success);
       after?.();
       // A created/renamed skill must be pickable (and resolvable) right away.
-      setSkillOptions(null);
+      invalidateSkillOptions();
       refresh();
       setCategoryRevision((value) => value + 1);
     } catch (reason) {
@@ -550,7 +661,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
         visibility: values.visibility,
         featured: values.featured,
         tags: parseListInput(values.tags),
-        allowedRoleCodes: parseListInput(values.allowedRoleCodes),
+        allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
         ...(values.categories.length > 0 ? { categories: values.categories } : {}),
         ...(values.summary.trim().length > 0 ? { summary: values.summary.trim() } : {}),
         ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
@@ -566,7 +677,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
       visibility: values.visibility,
       featured: values.featured,
       tags: parseListInput(values.tags),
-      allowedRoleCodes: parseListInput(values.allowedRoleCodes),
+      allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
       categories: values.categories,
       ...(values.summary.trim().length > 0 ? { summary: values.summary.trim() } : {}),
       ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
@@ -648,10 +759,22 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
     [...shelf.items].sort((a, b) => a.sortOrder - b.sortOrder);
 
   const submitFeaturedPicker = (selectedPackageKeys: readonly string[]): void => {
-    const selected = new Set(selectedPackageKeys);
-    const additions = (skillOptions ?? [])
-      .filter((entry) => selected.has(entry.packageKey) && entry.packageKey.length > 0)
-      .map((entry) => entry.packageKey);
+    const pickable = new Set((skillOptions ?? [])
+      .filter((entry) => entry.status === 'active' && entry.packageKey.length > 0)
+      .map((entry) => entry.packageKey));
+    const existing = new Set((primaryFeaturedShelf?.items ?? []).map((member) => member.itemKey));
+    // Keep the operator's click order, drop anything no longer pickable and
+    // never append an already-featured member twice.
+    const additions: string[] = [];
+    for (const packageKey of selectedPackageKeys) {
+      if (pickable.has(packageKey) && !existing.has(packageKey) && !additions.includes(packageKey)) {
+        additions.push(packageKey);
+      }
+    }
+    if (additions.length === 0) {
+      setFormError({ key: 'requiredShelfMember' });
+      return;
+    }
     if (primaryFeaturedShelf === null) {
       void runFeaturedMutation(
         () => service.upsertFeaturedShelf({
@@ -825,6 +948,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
       await service.deletePackage(pendingDelete.id);
       setNotice('deletedSuccess');
       setPendingDelete(null);
+      invalidateSkillOptions();
       refresh();
     } catch (reason) {
       setError({ reason });
@@ -847,7 +971,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
   const filtersActive = debouncedKeyword.length > 0 || categoryCode.length > 0;
 
   return (
-    <div className="ea-page-stack ea-skills-page">
+    <div className="ea-page-stack ea-skills-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
       {errorMessage ? (
         <div className="ea-message is-error" role="alert">
@@ -992,13 +1116,14 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
                       <i />{packageStatusLabel(skillPackage.status, messages)}
                     </span>
                   </td>
-                  <td>{visibilityLabel(skillPackage.visibility, messages)}</td>
+                  <td>{visibilityLabel(skillPackage.visibility, messages)}<br /><small>{roleVisibilityBadgeLabel(skillPackage.allowedRoleCodes, messages)}</small></td>
                   <td><time dateTime={skillPackage.updatedAt}>{formatDate(skillPackage.updatedAt, locale)}</time></td>
                   <td className="ea-action-cell">
                     {skillPackage.status === 'deleted' ? null : (
                       <>
                         <button type="button" onClick={() => setDetailPackage(skillPackage)}>{messages.open}</button>
                         <button type="button" disabled={actionBusy} onClick={() => openPackageDialog({ kind: 'edit', skillPackage })}>{messages.edit}</button>
+                        <button type="button" disabled={actionBusy} onClick={() => { setFormError(null); setRolesTarget(skillPackage); }}>{messages.setVisibleRoles}</button>
                         {skillPackage.status === 'active' ? (
                           <button
                             type="button"
@@ -1064,6 +1189,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
         <section id="ea-skills-toppanel-preview" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-preview">
           <SkillsClientPreviewPanel
             service={service}
+            locale={locale}
             categories={activeCategories}
             shelf={primaryFeaturedShelf}
             shelvesLoading={featuredShelvesLoading}
@@ -1081,12 +1207,13 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
             shelf={primaryFeaturedShelf}
             skillByPackageKey={skillByPackageKey}
             categoryName={categoryName}
+            locale={locale}
             loading={featuredShelvesLoading}
             error={featuredShelvesError !== null ? issueMessage(featuredShelvesError, messages) : ''}
             messages={messages}
             busy={formBusy}
             onRetry={reloadFeaturedShelves}
-            onAdd={() => { setFormError(null); setFeaturedPickerOpen(true); void loadSkillOptions(); }}
+            onAdd={() => { setFormError(null); setFeaturedPickerOpen(true); void loadSkillOptions(true); }}
             onManageShelves={() => openShelfDialog({ kind: 'manage' })}
             onRemove={(shelf, member, label) => { setFormError(null); setPendingFeaturedRemove({ shelf, member, label }); }}
             onMove={moveFeaturedMember}
@@ -1137,6 +1264,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
           locale={locale}
           onClose={() => setDetailPackage(null)}
           onEdit={(skillPackage) => openPackageDialog({ kind: 'edit', skillPackage })}
+          onSetRoles={(skillPackage) => { setFormError(null); setRolesTarget(skillPackage); }}
           onAddArtifact={(skillPackage) => { setFormError(null); setArtifactFor(skillPackage); }}
         />
       ) : null}
@@ -1147,8 +1275,27 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
           messages={messages}
           busy={formBusy}
           error={issueMessage(formError, messages)}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!formBusy) setPackageDialog(null); }}
           onSubmit={submitPackageForm}
+        />
+      ) : null}
+      {rolesTarget !== null ? (
+        <SkillPackageRolesDialog
+          skillPackage={rolesTarget}
+          service={service}
+          messages={messages}
+          busy={formBusy}
+          error={issueMessage(formError, messages)}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+          onClose={() => { if (!formBusy) setRolesTarget(null); }}
+          onSubmit={(codes) => {
+            const target = rolesTarget;
+            void runFormMutation(async () => {
+              const updated = await service.updatePackage(target.id, { allowedRoleCodes: codes });
+              setDetailPackage((current) => (current?.id === target.id ? updated : current));
+            }, 'updatedSuccess');
+          }}
         />
       ) : null}
       {artifactFor !== null ? (
@@ -1198,6 +1345,7 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
           messages={messages}
           busy={formBusy}
           error={issueMessage(formError, messages)}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!formBusy) setShelfDialog({ kind: 'manage' }); }}
           onSubmit={submitShelfForm}
         />
@@ -1247,11 +1395,13 @@ export function AdminSkillsPage({ service, locale }: AdminSkillsPageProps) {
         <FeaturedSkillPickerDialog
           shelf={primaryFeaturedShelf}
           skillOptions={skillOptions}
+          skillOptionsLoading={skillOptionsLoading}
           skillOptionsError={skillOptionsError !== null ? issueMessage(skillOptionsError, messages) : ''}
           messages={messages}
           busy={formBusy}
           error={issueMessage(formError, messages)}
           onClose={() => { if (!formBusy) setFeaturedPickerOpen(false); }}
+          onRetry={() => { void loadSkillOptions(true); }}
           onSubmit={submitFeaturedPicker}
         />
       ) : null}
@@ -1402,43 +1552,195 @@ function featuredMemberDescription(
   return resolved?.summary ?? resolved?.description ?? '';
 }
 
-function FeaturedMemberCards({ shelf, skillByPackageKey, messages, onOpenPackage }: {
-  readonly shelf: EnterpriseFeaturedShelf;
-  readonly skillByPackageKey: ReadonlyMap<string, EnterpriseSkillPackage>;
-  readonly messages: SkillsMessages;
-  readonly onOpenPackage?: (skillPackage: EnterpriseSkillPackage) => void;
-}) {
-  const members = [...shelf.items].sort((a, b) => a.sortOrder - b.sortOrder);
+/** The clockwise-arrow glyph of the featured shelf's "show another batch" control. */
+function RefreshBatchIcon() {
   return (
-    <div className="ea-skills-preview-cards">
-      {members.map((member) => {
-        const resolved = skillByPackageKey.get(member.itemKey);
-        const label = featuredMemberLabel(member, skillByPackageKey);
-        return (
-          <article className="ea-skills-preview-card" key={member.itemKey}>
-            <div className="ea-skills-preview-card-head">
-              <SkillAvatar skillPackage={resolved ?? { packageKey: member.itemKey, code: member.itemKey, name: label }} />
-              {resolved !== undefined && onOpenPackage !== undefined ? (
-                <button className="ea-text-button" type="button" onClick={() => onOpenPackage(resolved)}><strong>{label}</strong></button>
-              ) : (
-                <strong>{label}</strong>
-              )}
-              <span className="ea-skills-tag-chip">{messages.skillTag}</span>
-            </div>
-            <p>{featuredMemberDescription(member, skillByPackageKey) || messages.notProvided}</p>
-          </article>
-        );
-      })}
-    </div>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M20.6 4.4v5.4h-5.4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M20.2 14.6a8.4 8.4 0 1 1-2-8.2l1.6 1.6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
 /**
- * Client-effect preview: the featured strip on top, then the member-side
- * category chips driving a live slice of the skill catalog.
+ * One client storefront card, anatomically identical to the member client's
+ * markets skill card: two-character tile, name, two-line summary, and the
+ * usage/version footer anchored to the bottom edge. In this admin preview the
+ * card and its name open the admin detail drawer; the member-side favourite,
+ * install, and try actions have no backend-admin operation and are not faked.
  */
-function SkillsClientPreviewPanel({ service, categories, shelf, shelvesLoading, shelvesError, onRetryShelves, skillByPackageKey, messages, onOpenPackage }: {
+function SkillStorefrontCard({ name, description, usageLabel, version, featured, badgeLabel, cardId, messages, onOpen }: {
+  readonly name: string;
+  readonly description: string;
+  readonly usageLabel?: string | undefined;
+  readonly version?: string | undefined;
+  readonly featured?: boolean;
+  readonly badgeLabel?: string;
+  readonly cardId: string;
+  readonly messages: SkillsMessages;
+  readonly onOpen?: () => void;
+}) {
+  return (
+    <article
+      className={`ea-skills-storefront-card${featured === true ? ' is-featured' : ''}${onOpen !== undefined ? ' is-clickable' : ''}`}
+      data-skill-card={cardId}
+      data-skill-featured={featured === true ? '' : undefined}
+      onClick={onOpen}
+    >
+      <div className="ea-skills-storefront-top">
+        <span className="ea-skills-storefront-tile" data-tone={skillStorefrontTone(name)} aria-hidden="true">
+          {skillStorefrontInitials(name)}
+        </span>
+        <div className="ea-skills-storefront-body">
+          {onOpen !== undefined ? (
+            <button
+              className="ea-skills-storefront-name"
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpen();
+              }}
+            >{name}</button>
+          ) : (
+            <span className="ea-skills-storefront-name-static">{name}</span>
+          )}
+          {badgeLabel !== undefined ? <span className="ea-skills-storefront-badge">{badgeLabel}</span> : null}
+        </div>
+      </div>
+      <p className="ea-skills-storefront-description">
+        {description.trim().length > 0 ? description : messages.previewNoDescription}
+      </p>
+      <div className="ea-skills-storefront-meta">
+        {usageLabel !== undefined ? <span className="ea-skills-storefront-stat">{usageLabel}</span> : null}
+        {version !== undefined && version.trim().length > 0 ? (
+          <span className="ea-skills-storefront-stat ea-skills-storefront-version">v{version}</span>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+/** Cards shown per featured batch, mirroring the member client's featured row. */
+const FEATURED_BATCH_SIZE = 5;
+
+function FeaturedMemberCards({ shelf, skillByPackageKey, marketplaceByPackageId, locale, messages, headingTitle, rotateBatches, onOpenPackage }: {
+  readonly shelf: EnterpriseFeaturedShelf;
+  readonly skillByPackageKey: ReadonlyMap<string, EnterpriseSkillPackage>;
+  /** Marketplace rows already read by the preview, keyed by package id, for the usage/version footer. */
+  readonly marketplaceByPackageId?: ReadonlyMap<string, EnterpriseMarketplaceSkill>;
+  readonly locale: string;
+  readonly messages: SkillsMessages;
+  /** Section heading to draw; `null` when the host surface draws its own head (featured tab). */
+  readonly headingTitle: string | null;
+  readonly rotateBatches: boolean;
+  readonly onOpenPackage?: (skillPackage: EnterpriseSkillPackage) => void;
+}) {
+  const members = [...shelf.items].sort((a, b) => a.sortOrder - b.sortOrder);
+  const [batchOffset, setBatchOffset] = useState(0);
+  const visibleMembers = useMemo(() => {
+    if (!rotateBatches || members.length <= FEATURED_BATCH_SIZE) return members;
+    const start = batchOffset % members.length;
+    const batch: EnterpriseFeaturedShelfMember[] = [];
+    for (let index = 0; index < Math.min(FEATURED_BATCH_SIZE, members.length); index += 1) {
+      const member = members[(start + index) % members.length];
+      if (member !== undefined) batch.push(member);
+    }
+    return batch;
+  }, [batchOffset, members, rotateBatches]);
+  return (
+    <>
+      {headingTitle !== null ? (
+        <div className="ea-skills-storefront-heading">
+          <h3 className="ea-skills-storefront-title">{headingTitle}</h3>
+          {rotateBatches && members.length > FEATURED_BATCH_SIZE ? (
+            <button
+              className="ea-skills-storefront-refresh"
+              type="button"
+              onClick={() => setBatchOffset((current) => (current + FEATURED_BATCH_SIZE) % Math.max(members.length, 1))}
+            >
+              <RefreshBatchIcon />{messages.previewRefreshFeatured}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="ea-skills-storefront-grid" data-featured-grid="">
+        {visibleMembers.map((member) => {
+          const resolved = skillByPackageKey.get(member.itemKey);
+          const matched = resolved !== undefined ? marketplaceByPackageId?.get(resolved.id) : undefined;
+          const badgeLabel = shelf.kind === 'collection'
+            ? formatMessage(messages.previewCollectionBadge, { title: shelf.title })
+            : shelf.title;
+          return (
+            <SkillStorefrontCard
+              key={member.itemKey}
+              cardId={member.itemKey}
+              name={featuredMemberLabel(member, skillByPackageKey)}
+              description={featuredMemberDescription(member, skillByPackageKey)}
+              usageLabel={matched !== undefined
+                ? formatMessage(messages.previewUsageCount, { count: formatStorefrontCount(matched.installCount, locale) })
+                : undefined}
+              version={matched?.version}
+              featured
+              badgeLabel={badgeLabel}
+              messages={messages}
+              {...(resolved !== undefined && onOpenPackage !== undefined ? { onOpen: () => onOpenPackage(resolved) } : {})}
+            />
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** Storefront grid sort, mirroring the member client's catalog sort capsule. */
+type SkillsPreviewSort = 'comprehensive' | 'installs' | 'latest';
+const SKILLS_PREVIEW_SORTS: readonly SkillsPreviewSort[] = ['comprehensive', 'installs', 'latest'];
+/** Rows requested per storefront page (the member client's catalog page size). */
+const PREVIEW_PAGE_SIZE = 48;
+const PREVIEW_SKELETON_COUNT = 10;
+
+function storefrontRecordKey(skill: EnterpriseMarketplaceSkill): string {
+  return skill.id !== '' ? skill.id : skill.skillKey !== '' ? skill.skillKey : skill.packageId;
+}
+
+/**
+ * Merge one fetched storefront page into the rows on screen: page 1 replaces
+ * the list (a new filter), later pages append rows not already present,
+ * keeping first-seen order so a card never jumps while it is read.
+ */
+function mergeStorefrontRows(
+  current: readonly EnterpriseMarketplaceSkill[],
+  incoming: readonly EnterpriseMarketplaceSkill[],
+  page: number,
+): readonly EnterpriseMarketplaceSkill[] {
+  if (page <= 1) {
+    const seen = new Set<string>();
+    return incoming.filter((skill) => {
+      const key = storefrontRecordKey(skill);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  const seen = new Set(current.map(storefrontRecordKey));
+  const appended = incoming.filter((skill) => {
+    const key = storefrontRecordKey(skill);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return appended.length === 0 ? current : [...current, ...appended];
+}
+
+/**
+ * Client-effect preview: the member client's skills storefront rendered from
+ * the live catalog — the curated featured shelf on top (five cards per batch),
+ * then the recommended grid over `marketplace.list` with the category strip
+ * and sort capsule. Cards open the admin detail drawer for the same package.
+ */
+function SkillsClientPreviewPanel({ service, locale, categories, shelf, shelvesLoading, shelvesError, onRetryShelves, skillByPackageKey, messages, onOpenPackage }: {
   readonly service: EnterpriseAdminSkillsService;
+  readonly locale: string;
   readonly categories: readonly EnterpriseSkillCategory[];
   readonly shelf: EnterpriseFeaturedShelf | null;
   readonly shelvesLoading: boolean;
@@ -1448,26 +1750,53 @@ function SkillsClientPreviewPanel({ service, categories, shelf, shelvesLoading, 
   readonly messages: SkillsMessages;
   readonly onOpenPackage: (skillPackage: EnterpriseSkillPackage) => void;
 }) {
+  const recommendedTitleId = useId();
   const [selectedCode, setSelectedCode] = useState('');
-  const [items, setItems] = useState<readonly EnterpriseSkillPackage[]>([]);
+  const [sort, setSort] = useState<SkillsPreviewSort>('comprehensive');
+  const [items, setItems] = useState<readonly EnterpriseMarketplaceSkill[]>([]);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<SkillsMessageIssue | null>(null);
+  const [moreError, setMoreError] = useState<SkillsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
+  const [marketplaceByPackageId, setMarketplaceByPackageId] = useState<ReadonlyMap<string, EnterpriseMarketplaceSkill>>(new Map());
+  const selectedCodeRef = useRef(selectedCode);
+  selectedCodeRef.current = selectedCode;
+  const moreControllerRef = useRef<AbortController | null>(null);
+  const openingIdsRef = useRef(new Set<string>());
+
+  const mergeMarketplaceByPackageId = useCallback((rows: readonly EnterpriseMarketplaceSkill[]): void => {
+    setMarketplaceByPackageId((current) => {
+      const next = new Map(current);
+      for (const row of rows) next.set(row.packageId, row);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => () => {
+    moreControllerRef.current?.abort();
+  }, []);
 
   useEffect(() => {
-    if (selectedCode.length === 0 && categories.length > 0) {
-      setSelectedCode(categories[0]?.code ?? '');
-    }
-  }, [categories, selectedCode]);
-
-  useEffect(() => {
-    if (selectedCode.length === 0) return;
+    moreControllerRef.current?.abort();
     const controller = new AbortController();
     let current = true;
     setLoading(true);
     setError(null);
-    void service.listPackages({ page: 1, pageSize: 12, categoryCode: selectedCode, signal: controller.signal }).then((next) => {
-      if (current && !controller.signal.aborted) setItems(next.items);
+    setMoreError(null);
+    void service.listMarketplaceSkills({
+      page: 1,
+      pageSize: PREVIEW_PAGE_SIZE,
+      ...(selectedCode ? { categoryCode: selectedCode } : {}),
+      signal: controller.signal,
+    }).then((next) => {
+      if (!current || controller.signal.aborted) return;
+      setItems(mergeStorefrontRows([], next.items, 1));
+      setPage(1);
+      setTotal(next.total);
+      mergeMarketplaceByPackageId(next.items);
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setError({ reason });
     }).finally(() => {
@@ -1477,11 +1806,69 @@ function SkillsClientPreviewPanel({ service, categories, shelf, shelvesLoading, 
       current = false;
       controller.abort();
     };
-  }, [revision, selectedCode, service]);
+  }, [mergeMarketplaceByPackageId, revision, selectedCode, service]);
+
+  const loadMore = (): void => {
+    if (loadingMore || items.length >= total) return;
+    const code = selectedCode;
+    const nextPage = page + 1;
+    const controller = new AbortController();
+    moreControllerRef.current = controller;
+    setLoadingMore(true);
+    setMoreError(null);
+    void service.listMarketplaceSkills({
+      page: nextPage,
+      pageSize: PREVIEW_PAGE_SIZE,
+      ...(code ? { categoryCode: code } : {}),
+      signal: controller.signal,
+    }).then((next) => {
+      if (controller.signal.aborted || selectedCodeRef.current !== code) return;
+      setItems((current) => mergeStorefrontRows(current, next.items, nextPage));
+      setPage(nextPage);
+      setTotal(next.total);
+      mergeMarketplaceByPackageId(next.items);
+    }).catch((reason: unknown) => {
+      if (!controller.signal.aborted && selectedCodeRef.current === code) setMoreError({ reason });
+    }).finally(() => {
+      if (moreControllerRef.current === controller) moreControllerRef.current = null;
+      if (!controller.signal.aborted) setLoadingMore(false);
+    });
+  };
+
+  /** Open the admin detail for one storefront card by reading its package first. */
+  const openMarketplaceSkill = (skill: EnterpriseMarketplaceSkill): void => {
+    if (openingIdsRef.current.has(skill.id)) return;
+    openingIdsRef.current.add(skill.id);
+    void service.retrievePackage(skill.packageId).then((skillPackage) => {
+      onOpenPackage(skillPackage);
+    }).catch((reason: unknown) => {
+      setError({ reason });
+    }).finally(() => {
+      openingIdsRef.current.delete(skill.id);
+    });
+  };
+
+  const visibleItems = useMemo(() => {
+    const sorted = [...items];
+    if (sort === 'installs') {
+      sorted.sort((a, b) => compareDecimalStringDesc(a.installCount, b.installCount));
+    } else if (sort === 'latest') {
+      sorted.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    } else {
+      sorted.sort((a, b) => Number(b.featured) - Number(a.featured));
+    }
+    return sorted;
+  }, [items, sort]);
+
+  const sortLabel = (value: SkillsPreviewSort): string => (
+    value === 'installs'
+      ? messages.previewSortInstalls
+      : value === 'latest' ? messages.previewSortLatest : messages.previewSortComprehensive
+  );
+  const hasMore = total > items.length;
 
   return (
-    <div className="ea-skills-panel-body">
-      <p className="ea-skills-manage-intro">{messages.previewHint}</p>
+    <div className="ea-skills-panel-body ea-skills-preview-catalog">
       {shelvesLoading ? (
         <p className="ea-panel-muted" role="status">{messages.loading}</p>
       ) : shelvesError.length > 0 ? (
@@ -1490,49 +1877,108 @@ function SkillsClientPreviewPanel({ service, categories, shelf, shelvesLoading, 
           <button className="ea-text-button" type="button" onClick={onRetryShelves}>{messages.retry}</button>
         </div>
       ) : shelf !== null && shelf.items.length > 0 ? (
-        <>
-          <h3 className="ea-skills-section-title">{messages.previewFeaturedTitle}</h3>
-          <FeaturedMemberCards shelf={shelf} skillByPackageKey={skillByPackageKey} messages={messages} onOpenPackage={onOpenPackage} />
-        </>
+        <FeaturedMemberCards
+          shelf={shelf}
+          skillByPackageKey={skillByPackageKey}
+          marketplaceByPackageId={marketplaceByPackageId}
+          locale={locale}
+          messages={messages}
+          headingTitle={messages.previewFeaturedTitle}
+          rotateBatches
+          onOpenPackage={onOpenPackage}
+        />
       ) : null}
-      <div className="ea-skills-preview-chips" role="group" aria-label={messages.category}>
-        {categories.map((category) => (
-          <button
-            key={category.id}
-            type="button"
-            aria-pressed={selectedCode === category.code}
-            className={`ea-skills-preview-chip${selectedCode === category.code ? ' is-active' : ''}`}
-            onClick={() => setSelectedCode(category.code)}
-          >
-            {category.name}
-          </button>
-        ))}
-      </div>
-      {loading ? (
-        <div className="ea-skills-state"><p role="status">{messages.loading}</p></div>
-      ) : error !== null ? (
-        <div className="ea-skills-state is-error" role="alert">
-          <p>{messages.loadFailed} {issueMessage(error, messages)}</p>
-          <button className="ea-text-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>
+      <section className="ea-skills-storefront-section" aria-labelledby={recommendedTitleId}>
+        <div className="ea-skills-storefront-heading">
+          <h3 className="ea-skills-storefront-title" id={recommendedTitleId}>{messages.previewRecommendedTitle}</h3>
+          <div className="ea-skills-storefront-sort" role="group" aria-label={messages.previewSortLabel}>
+            {SKILLS_PREVIEW_SORTS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="ea-skills-storefront-sort-tab"
+                aria-pressed={sort === value}
+                onClick={() => setSort(value)}
+              >{sortLabel(value)}</button>
+            ))}
+          </div>
         </div>
-      ) : items.length === 0 ? (
-        <div className="ea-skills-state"><p>{messages.previewEmpty}</p></div>
-      ) : (
-        <div className="ea-skills-preview-grid">
-          {items.map((skillPackage) => (
-            <article className="ea-skills-client-card" key={skillPackage.id}>
-              <span className="ea-skills-identity">
-                <SkillAvatar skillPackage={skillPackage} />
-                <button className="ea-text-button" type="button" onClick={() => onOpenPackage(skillPackage)}>
-                  <strong>{skillPackage.name}</strong>
+        {categories.length > 0 ? (
+          <div className="ea-skills-storefront-chips" role="group" aria-label={messages.category}>
+            <button
+              type="button"
+              aria-pressed={selectedCode === ''}
+              className={`ea-skills-storefront-chip${selectedCode === '' ? ' is-active' : ''}`}
+              onClick={() => setSelectedCode('')}
+            >
+              {messages.filterAll}
+            </button>
+            {categories.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={selectedCode === category.code}
+                className={`ea-skills-storefront-chip${selectedCode === category.code ? ' is-active' : ''}`}
+                onClick={() => setSelectedCode(category.code)}
+              >
+                {category.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {loading && items.length === 0 ? (
+          <div className="ea-skills-storefront-grid" role="status" aria-label={messages.loading}>
+            {Array.from({ length: PREVIEW_SKELETON_COUNT }, (_, index) => (
+              <div className="ea-skills-storefront-skeleton" key={index} aria-hidden="true">
+                <span className="ea-skills-storefront-skeleton-icon" />
+                <span className="ea-skills-storefront-skeleton-line" />
+                <span className="ea-skills-storefront-skeleton-line is-short" />
+              </div>
+            ))}
+          </div>
+        ) : error !== null && items.length === 0 ? (
+          <div className="ea-skills-state is-error" role="alert">
+            <p>{messages.loadFailed} {issueMessage(error, messages)}</p>
+            <button className="ea-text-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="ea-skills-state">
+            <p>{messages.previewEmpty}</p>
+            {selectedCode ? (
+              <button className="ea-button" type="button" onClick={() => setSelectedCode('')}>{messages.resetFilters}</button>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <div className="ea-skills-storefront-grid" data-skills-grid="">
+              {visibleItems.map((skill) => (
+                <SkillStorefrontCard
+                  key={storefrontRecordKey(skill)}
+                  cardId={skill.id}
+                  name={skill.name}
+                  description={skill.summary || skill.description}
+                  usageLabel={formatMessage(messages.previewUsageCount, { count: formatStorefrontCount(skill.installCount, locale) })}
+                  version={skill.version}
+                  messages={messages}
+                  onOpen={() => openMarketplaceSkill(skill)}
+                />
+              ))}
+            </div>
+            {moreError !== null ? (
+              <div className="ea-skills-state is-error" role="alert">
+                <p>{messages.loadFailed} {issueMessage(moreError, messages)}</p>
+                <button className="ea-text-button" type="button" onClick={loadMore}>{messages.retry}</button>
+              </div>
+            ) : hasMore ? (
+              <div className="ea-skills-storefront-more">
+                <button className="ea-button" type="button" disabled={loadingMore} onClick={loadMore}>
+                  {loadingMore ? messages.previewLoadingMore : messages.previewLoadMore}
                 </button>
-              </span>
-              <p>{skillPackage.summary || skillPackage.description || messages.notProvided}</p>
-              <small>{skillPackage.tags.join(', ') || messages.notProvided}</small>
-            </article>
-          ))}
-        </div>
-      )}
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
     </div>
   );
 }
@@ -1545,10 +1991,11 @@ type FeaturedStatusFilter = 'all' | 'active' | 'disabled';
  * through the bounded enabled-only picker; removing and reordering write
  * the shelf back through `featuredShelves.update`.
  */
-function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, loading, error, messages, busy, onRetry, onAdd, onManageShelves, onRemove, onMove }: {
+function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, locale, loading, error, messages, busy, onRetry, onAdd, onManageShelves, onRemove, onMove }: {
   readonly shelf: EnterpriseFeaturedShelf | null;
   readonly skillByPackageKey: ReadonlyMap<string, EnterpriseSkillPackage>;
   readonly categoryName: (code: string) => string;
+  readonly locale: string;
   readonly loading: boolean;
   readonly error: string;
   readonly messages: SkillsMessages;
@@ -1610,7 +2057,7 @@ function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, loading, 
               </span>
             </div>
             {shelf !== null && members.length > 0 ? (
-              <FeaturedMemberCards shelf={shelf} skillByPackageKey={skillByPackageKey} messages={messages} />
+              <FeaturedMemberCards shelf={shelf} skillByPackageKey={skillByPackageKey} locale={locale} messages={messages} headingTitle={null} rotateBatches={false} />
             ) : (
               <p className="ea-panel-muted">{messages.featuredEmpty}</p>
             )}
@@ -1734,100 +2181,56 @@ function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, loading, 
 }
 
 /**
- * Bounded featured picker: candidates are the enabled live packages, the
- * total is capped at the documented 20-card ceiling, and already-featured
- * skills are listed disabled so they cannot be added twice.
+ * Featured-shelf picker: the generic centered skill picker in its default
+ * multi-select mode. Candidates are the enabled live packages, already-featured
+ * skills are listed disabled, and the open set never exceeds the documented
+ * 20-card ceiling.
  */
-function FeaturedSkillPickerDialog({ shelf, skillOptions, skillOptionsError, messages, busy, error, onClose, onSubmit }: {
+function FeaturedSkillPickerDialog({ shelf, skillOptions, skillOptionsLoading, skillOptionsError, messages, busy, error, onClose, onRetry, onSubmit }: {
   readonly shelf: EnterpriseFeaturedShelf | null;
   readonly skillOptions: readonly EnterpriseSkillPackage[] | null;
+  readonly skillOptionsLoading: boolean;
   readonly skillOptionsError: string;
   readonly messages: SkillsMessages;
   readonly busy: boolean;
   readonly error: string;
   readonly onClose: () => void;
+  readonly onRetry: () => void;
   readonly onSubmit: (selectedPackageKeys: readonly string[]) => void;
 }) {
-  const titleId = useId();
-  const dialogRef = useRef<HTMLElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useDialogFocus(true, onClose, dialogRef, closeRef);
-  const [selectedKeys, setSelectedKeys] = useState<readonly string[]>([]);
-  const [formError, setFormError] = useState<string | null>(null);
   const existingKeys = new Set((shelf?.items ?? []).map((member) => member.itemKey));
   const existingCount = existingKeys.size;
-  const atCap = existingCount + selectedKeys.length >= ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS;
-
-  const toggle = (packageKey: string, checked: boolean): void => {
-    setFormError(null);
-    setSelectedKeys((current) => {
-      if (checked) {
-        return current.includes(packageKey) || existingCount + current.length >= ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS
-          ? current
-          : [...current, packageKey];
-      }
-      return current.filter((entry) => entry !== packageKey);
-    });
-  };
-
-  const submit = (event: FormEvent): void => {
-    event.preventDefault();
-    if (selectedKeys.length === 0) { setFormError(messages.requiredShelfMember); return; }
-    onSubmit(selectedKeys);
-  };
-
-  const candidates = (skillOptions ?? []).filter((entry) => entry.status === 'active');
-  const combinedError = formError ?? error;
+  const candidates = (skillOptions ?? []).filter((entry) => entry.status === 'active' && entry.packageKey.length > 0);
+  const packageByKey = new Map(candidates.map((entry) => [entry.packageKey, entry] as const));
+  const items: readonly SkillPickerItem[] = candidates.map((entry) => {
+    const alreadyFeatured = existingKeys.has(entry.packageKey);
+    return {
+      key: entry.packageKey,
+      name: entry.name,
+      description: entry.packageKey,
+      disabled: alreadyFeatured,
+      ...(alreadyFeatured ? { disabledLabel: messages.featuredAlreadyAdded } : {}),
+    };
+  });
   return (
-    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section ref={dialogRef} className="ea-drawer ea-skills-drawer-wide" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="ea-drawer-header">
-          <div>
-            <h2 id={titleId}>{messages.featuredPickerTitle}</h2>
-            <p>{formatMessage(messages.featuredSelectedCount, { count: existingCount + selectedKeys.length })}</p>
-            <p>{messages.featuredPickerHint}</p>
-          </div>
-          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
-        </header>
-        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
-          <div className="ea-drawer-body">
-            {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            {skillOptions === null ? (
-              <p className="ea-panel-muted">{skillOptionsError.length > 0 ? skillOptionsError : messages.shelfMembersLoading}</p>
-            ) : candidates.length === 0 ? (
-              <p className="ea-panel-muted">{messages.featuredNoCandidates}</p>
-            ) : (
-              <div className="ea-skills-picker-list" role="group" aria-label={messages.shelfMembers}>
-                {candidates.map((skillPackage) => {
-                  const alreadyFeatured = existingKeys.has(skillPackage.packageKey);
-                  const checked = alreadyFeatured || selectedKeys.includes(skillPackage.packageKey);
-                  return (
-                    <label className={`ea-skills-picker-row${alreadyFeatured ? ' is-disabled' : ''}`} key={skillPackage.packageKey}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={busy || alreadyFeatured || (!checked && atCap)}
-                        onChange={(event) => toggle(skillPackage.packageKey, event.currentTarget.checked)}
-                      />
-                      <SkillAvatar skillPackage={skillPackage} />
-                      <span>
-                        <strong>{skillPackage.name}</strong>
-                        <small>{skillPackage.packageKey}</small>
-                      </span>
-                      {alreadyFeatured ? <span className="ea-skills-picker-state">{messages.featuredAlreadyAdded}</span> : null}
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <footer className="ea-drawer-footer">
-            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
-            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
-          </footer>
-        </form>
-      </section>
-    </div>
+    <SkillPickerDialog
+      title={messages.featuredPickerTitle}
+      items={skillOptions === null ? null : items}
+      labels={messages}
+      loading={skillOptionsLoading}
+      loadError={skillOptionsError}
+      error={error}
+      busy={busy}
+      maxSelected={Math.max(0, ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS - existingCount)}
+      summary={(count) => formatMessage(messages.featuredSelectedCount, { count: existingCount + count })}
+      renderLeading={(item) => {
+        const skillPackage = packageByKey.get(item.key);
+        return skillPackage === undefined ? null : <SkillAvatar skillPackage={skillPackage} />;
+      }}
+      onClose={onClose}
+      onRetry={onRetry}
+      onSubmit={onSubmit}
+    />
   );
 }
 
@@ -2264,7 +2667,7 @@ function SkillsMemberCustomPanel({ messages }: { readonly messages: SkillsMessag
   );
 }
 
-function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact }: {
+function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact, onSetRoles }: {
   readonly skillPackage: EnterpriseSkillPackage;
   readonly service: EnterpriseAdminSkillsService;
   readonly categoryName: (code: string) => string;
@@ -2273,6 +2676,7 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
   readonly onClose: () => void;
   readonly onEdit: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onAddArtifact: (skillPackage: EnterpriseSkillPackage) => void;
+  readonly onSetRoles: (skillPackage: EnterpriseSkillPackage) => void;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -2369,7 +2773,7 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
             <div><dt>{messages.tags}</dt><dd>{skillPackage.tags.length > 0 ? skillPackage.tags.join(', ') : messages.notProvided}</dd></div>
             <div>
               <dt>{messages.allowedRoles}</dt>
-              <dd>{skillPackage.allowedRoleCodes.length > 0 ? skillPackage.allowedRoleCodes.join(', ') : messages.notProvided}</dd>
+              <dd>{skillPackage.allowedRoleCodes.length > 0 ? `${formatMessage(messages.roleVisibilityRestrictedCount, { count: skillPackage.allowedRoleCodes.length })} (${skillPackage.allowedRoleCodes.join(', ')})` : messages.visibleToAllRoles}</dd>
             </div>
             <div><dt>{messages.owner}</dt><dd>{skillPackage.ownerUserId || messages.notProvided}</dd></div>
             <div><dt>{messages.createdAt}</dt><dd>{formatDate(skillPackage.createdAt, locale)}</dd></div>
@@ -2449,9 +2853,88 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+          <button className="ea-button" type="button" onClick={() => onSetRoles(skillPackage)}>{messages.setVisibleRoles}</button>
           <button className="ea-button is-primary" type="button" onClick={() => onEdit(skillPackage)}>{messages.editPackage}</button>
         </footer>
       </aside>
+    </div>
+  );
+}
+
+/**
+ * Row-level quick edit for one package's visible roles: same picker as the
+ * full form, plus the catalog policy state that decides whether the grants
+ * actually take effect (grants are stored either way; enforcement follows
+ * the tenant policy the operator controls under Distribution policies).
+ */
+function SkillPackageRolesDialog({ skillPackage, service, messages, busy, error, roleOptionsPort, onClose, onSubmit }: {
+  readonly skillPackage: EnterpriseSkillPackage;
+  readonly service: EnterpriseAdminSkillsService;
+  readonly messages: SkillsMessages;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onClose: () => void;
+  readonly onSubmit: (codes: readonly string[]) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [mode, setMode] = useState<RoleVisibilityMode>(() => roleVisibilityModeForCodes(skillPackage.allowedRoleCodes));
+  const [codes, setCodes] = useState<readonly string[]>(skillPackage.allowedRoleCodes);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [policyEnabled, setPolicyEnabled] = useState<boolean | null>(null);
+  const [policyFailed, setPolicyFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    void service.retrieveVisibilityPolicy(controller.signal).then((policy) => {
+      if (current) setPolicyEnabled(policy.roleRestrictionEnabled);
+    }).catch(() => {
+      if (current && !controller.signal.aborted) setPolicyFailed(true);
+    });
+    return () => { current = false; controller.abort(); };
+  }, [service]);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (validateRoleVisibilitySelection(mode, codes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(mode, codes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
+    onSubmit(roleVisibilityCodesForMode(mode, codes));
+  };
+  const combinedError = formError ?? error;
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.setVisibleRoles}</h2>
+            <p>{skillPackage.name}</p>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            {policyEnabled === true ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyEnabled}</p> : null}
+            {policyEnabled === false ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyDisabled}</p> : null}
+            {policyEnabled === null && !policyFailed ? <p className="ea-drawer-hint">{messages.visibilityLoading}</p> : null}
+            {policyFailed ? <p className="ea-drawer-hint">{messages.visibilityFailed}</p> : null}
+            {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            <RoleVisibilityField
+              mode={mode}
+              codes={codes}
+              busy={busy}
+              messages={messages}
+              {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+              onChange={(nextMode, nextCodes) => { setFormError(null); setMode(nextMode); setCodes(nextCodes); }}
+            />
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          </footer>
+        </form>
+      </section>
     </div>
   );
 }
@@ -2607,7 +3090,8 @@ interface PackageFormValues {
   readonly description: string;
   readonly categories: readonly string[];
   readonly tags: string;
-  readonly allowedRoleCodes: string;
+  readonly allowedRoleCodes: readonly string[];
+  readonly roleVisibilityMode: RoleVisibilityMode;
   readonly status: EnterpriseSkillPackageStatus;
   readonly visibility: EnterpriseSkillPackageVisibility;
   readonly featured: boolean;
@@ -2806,12 +3290,13 @@ function SkillCategorySelect({ categories, selected, busy, messages, onChange }:
   );
 }
 
-function SkillPackageFormDialog({ skillPackage, categories, messages, busy, error, onClose, onSubmit }: {
+function SkillPackageFormDialog({ skillPackage, categories, messages, busy, error, roleOptionsPort, onClose, onSubmit }: {
   readonly skillPackage: EnterpriseSkillPackage | null;
   readonly categories: readonly EnterpriseSkillCategory[];
   readonly messages: SkillsMessages;
   readonly busy: boolean;
   readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onSubmit: (values: PackageFormValues) => void;
 }) {
@@ -2828,7 +3313,8 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
     description: skillPackage?.description ?? '',
     categories: skillPackage?.categories ?? [],
     tags: skillPackage?.tags.join(', ') ?? '',
-    allowedRoleCodes: skillPackage?.allowedRoleCodes.join(', ') ?? '',
+    allowedRoleCodes: skillPackage?.allowedRoleCodes ?? [],
+    roleVisibilityMode: roleVisibilityModeForCodes(skillPackage?.allowedRoleCodes),
     status: skillPackage?.status ?? 'draft',
     visibility: skillPackage?.visibility ?? 'organization',
     featured: skillPackage?.featured ?? false,
@@ -2855,6 +3341,8 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
       if (artifactError !== null) { setFormError(artifactError); return; }
     }
     if (values.displayName.trim().length === 0) { setFormError(messages.requiredDisplayName); return; }
+    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     onSubmit(values);
   };
   const combinedError = formError ?? error;
@@ -2906,10 +3394,14 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
                 <span>{messages.tags}</span>
                 <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} />
               </label>
-              <label className="ea-form-field">
-                <span>{messages.allowedRoles}</span>
-                <input value={values.allowedRoleCodes} disabled={busy} onChange={(event) => update({ allowedRoleCodes: event.target.value })} />
-              </label>
+              <RoleVisibilityField
+                mode={values.roleVisibilityMode}
+                codes={values.allowedRoleCodes}
+                busy={busy}
+                messages={messages}
+                {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+                onChange={(mode, codes) => update({ roleVisibilityMode: mode, allowedRoleCodes: codes })}
+              />
               <label className="ea-form-check">
                 <input type="checkbox" checked={values.featured} disabled={busy} onChange={(event) => update({ featured: event.currentTarget.checked })} /> <span>{messages.featuredField}</span>
               </label>
@@ -3299,12 +3791,13 @@ interface ShelfMemberFormValue {
   readonly installWithCollection: boolean;
 }
 
-function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, onClose, onSubmit }: {
+function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, roleOptionsPort, onClose, onSubmit }: {
   readonly shelf: EnterpriseFeaturedShelf | null;
   readonly service: EnterpriseAdminSkillsService;
   readonly messages: SkillsMessages;
   readonly busy: boolean;
   readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onSubmit: (command: EnterpriseFeaturedShelfUpsertCommand) => void;
 }) {
@@ -3320,7 +3813,8 @@ function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, o
   const [artworkUrl, setArtworkUrl] = useState(shelf?.artworkUrl ?? '');
   const [sortOrder, setSortOrder] = useState(shelf !== null ? String(shelf.sortOrder) : '');
   const [visibility, setVisibility] = useState<EnterpriseSkillPackageVisibility>(shelf?.visibility ?? 'organization');
-  const [allowedRoleCodes, setAllowedRoleCodes] = useState(shelf?.allowedRoleCodes.join(', ') ?? '');
+  const [allowedRoleCodes, setAllowedRoleCodes] = useState<readonly string[]>(shelf?.allowedRoleCodes ?? []);
+  const [roleVisibilityMode, setRoleVisibilityMode] = useState<RoleVisibilityMode>(() => roleVisibilityModeForCodes(shelf?.allowedRoleCodes));
   const [members, setMembers] = useState<readonly ShelfMemberFormValue[]>(
     shelf !== null && shelf.items.length > 0
       ? shelf.items.map((item) => ({ itemKey: item.itemKey, installWithCollection: item.installWithCollection }))
@@ -3357,6 +3851,8 @@ function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, o
     if (title.trim().length === 0) { setFormError(messages.requiredShelfTitle); return; }
     if (members.length === 0 || members.some((member) => member.itemKey.length === 0)) { setFormError(messages.requiredShelfMember); return; }
     if (kind === 'item' && members.length !== 1) { setFormError(messages.itemShelfSingleMember); return; }
+    if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     onSubmit({
       shelfCode: code,
       kind,
@@ -3365,7 +3861,7 @@ function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, o
       ...(artworkUrl.trim().length > 0 ? { artworkUrl: artworkUrl.trim() } : {}),
       ...(sortOrder.trim().length > 0 ? { sortOrder: Number(sortOrder.trim()) } : {}),
       visibility,
-      allowedRoleCodes: parseListInput(allowedRoleCodes),
+      allowedRoleCodes: roleVisibilityCodesForMode(roleVisibilityMode, allowedRoleCodes),
       members: members.map((member, index) => ({
         itemKey: member.itemKey,
         sortOrder: index,
@@ -3430,10 +3926,14 @@ function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, o
                 <input value={artworkUrl} disabled={busy} onChange={(event) => setArtworkUrl(event.target.value)} />
               </label>
             </div>
-            <label className="ea-form-field">
-              <span>{messages.allowedRoles}</span>
-              <input value={allowedRoleCodes} disabled={busy} onChange={(event) => setAllowedRoleCodes(event.target.value)} />
-            </label>
+            <RoleVisibilityField
+              mode={roleVisibilityMode}
+              codes={allowedRoleCodes}
+              busy={busy}
+              messages={messages}
+              {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+              onChange={(mode, codes) => { setFormError(null); setRoleVisibilityMode(mode); setAllowedRoleCodes(codes); }}
+            />
             <h3>{messages.shelfMembers}</h3>
             {options === null ? (
               <p className="ea-panel-muted">{optionsError.length > 0 ? optionsError : messages.shelfMembersLoading}</p>

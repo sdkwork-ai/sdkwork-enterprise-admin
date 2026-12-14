@@ -6,9 +6,16 @@ import {
   type McpServer,
   type McpServerCategory,
 } from '../services/enterpriseAdminConnectorsService.ts';
+import {
+  roleVisibilityModeForCodes,
+  validateRoleVisibilitySelection,
+  type RoleOptionsPort,
+  type RoleVisibilityMode,
+} from '@sdkwork/enterprise-admin-pc-core';
 import type { ConnectorsMessages } from '../i18n.ts';
 import { lifecycleLabel, transportLabel, visibilityLabel } from '../connectorsView.ts';
 import { AccessibleDialog } from './AccessibleDialog.tsx';
+import { RoleVisibilityField } from './RoleVisibilityField.tsx';
 
 export interface ServerFormValues {
   readonly serverKey: string;
@@ -18,7 +25,8 @@ export interface ServerFormValues {
   readonly visibility: string;
   readonly categoryCode: string;
   readonly tags: string;
-  readonly allowedRoleCodes: string;
+  readonly allowedRoleCodes: readonly string[];
+  readonly roleVisibilityMode: RoleVisibilityMode;
   readonly lifecycleStatus: string;
 }
 
@@ -29,6 +37,7 @@ interface ServerFormDialogProps {
   readonly messages: ConnectorsMessages;
   readonly busy: boolean;
   readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onSubmit: (values: ServerFormValues) => void;
 }
@@ -43,6 +52,8 @@ export function serverFormValidationError(values: ServerFormValues, messages: Co
   }
   if (values.name.trim().length === 0) return messages.requiredName;
   if (values.transport.trim().length === 0) return messages.requiredTransport;
+  if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'SELECTION_REQUIRED') return messages.roleVisibilitySelectRequired;
+  if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') return messages.validationFailed;
   return null;
 }
 
@@ -55,7 +66,8 @@ function initialValues(server: McpServer | null): ServerFormValues {
     visibility: server?.visibility ?? 'organization',
     categoryCode: server?.categoryCode ?? '',
     tags: server?.tags.join(', ') ?? '',
-    allowedRoleCodes: server?.allowedRoleCodes.join(', ') ?? '',
+    allowedRoleCodes: server?.allowedRoleCodes ?? [],
+    roleVisibilityMode: roleVisibilityModeForCodes(server?.allowedRoleCodes),
     lifecycleStatus: server?.lifecycleStatus ?? 'draft',
   };
 }
@@ -67,6 +79,7 @@ export function ServerFormDialog({
   messages,
   busy,
   error,
+  roleOptionsPort,
   onClose,
   onSubmit,
 }: ServerFormDialogProps) {
@@ -160,11 +173,14 @@ export function ServerFormDialog({
             <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} aria-describedby={hintId} />
             <small id={hintId}>{messages.tagsHint}</small>
           </label>
-          <label className="ea-form-field">
-            <span>{messages.allowedRoles}</span>
-            <input value={values.allowedRoleCodes} disabled={busy} onChange={(event) => update({ allowedRoleCodes: event.target.value })} />
-            <small>{messages.allowedRolesHint}</small>
-          </label>
+          <RoleVisibilityField
+            mode={values.roleVisibilityMode}
+            codes={values.allowedRoleCodes}
+            busy={busy}
+            messages={messages}
+            {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+            onChange={(mode, codes) => update({ roleVisibilityMode: mode, allowedRoleCodes: codes })}
+          />
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>

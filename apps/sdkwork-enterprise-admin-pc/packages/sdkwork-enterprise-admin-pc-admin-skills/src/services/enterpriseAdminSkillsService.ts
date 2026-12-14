@@ -270,10 +270,51 @@ export interface EnterpriseAdminSkillsPage {
 }
 
 /**
+ * Console projection of one client-facing marketplace skill (`marketplace.list`).
+ * This is the record the member client renders as a storefront card, so the
+ * client preview reads the same projection: `installCount` stays the served
+ * decimal string (an int64 wire value, never converted to `number`).
+ */
+export interface EnterpriseMarketplaceSkill {
+  readonly id: string;
+  readonly skillKey: string;
+  readonly packageId: string;
+  readonly name: string;
+  readonly summary: string;
+  readonly description: string;
+  readonly categories: readonly string[];
+  readonly tags: readonly string[];
+  readonly featured: boolean;
+  readonly installCount: string;
+  readonly version: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface EnterpriseMarketplaceSkillsQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+  readonly categoryCode?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface EnterpriseMarketplaceSkillsPage {
+  readonly items: readonly EnterpriseMarketplaceSkill[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+/**
  * Structural slice of the generated skills backend client consumed by this package.
  * The composition root supplies the `SdkworkBackendClient.skills` surface.
  */
 export interface EnterpriseAdminSkillsApis {
+  readonly marketplace: Pick<
+    SdkworkBackendClient['skills']['marketplace'],
+    'list'
+  >;
   readonly packages: Pick<
     SdkworkBackendClient['skills']['skillPackages'],
     'list' | 'retrieve' | 'create' | 'update' | 'delete'
@@ -303,6 +344,8 @@ export interface EnterpriseAdminSkillsApis {
 
 export interface EnterpriseAdminSkillsService {
   listPackages(query: EnterpriseAdminSkillsListQuery): Promise<EnterpriseAdminSkillsPage>;
+  /** Client-facing catalog rows (`marketplace.list`) backing the client preview grid. */
+  listMarketplaceSkills(query: EnterpriseMarketplaceSkillsQuery): Promise<EnterpriseMarketplaceSkillsPage>;
   retrievePackage(packageId: string, signal?: AbortSignal): Promise<EnterpriseSkillPackage>;
   createPackage(command: EnterpriseSkillPackageCreateCommand): Promise<EnterpriseSkillPackage>;
   updatePackage(packageId: string, command: EnterpriseSkillPackageUpdateCommand): Promise<EnterpriseSkillPackage>;
@@ -535,6 +578,36 @@ export function parseEnterpriseSkillPackage(value: unknown): EnterpriseSkillPack
     ownerUserId: optionalText(value.ownerUserId),
     createdAt: requiredText(value.createdAt, 'createdAt'),
     updatedAt: requiredText(value.updatedAt, 'updatedAt'),
+  };
+}
+
+const DECIMAL_DIGITS_PATTERN = /^\d+$/u;
+
+export function parseEnterpriseMarketplaceSkill(value: unknown): EnterpriseMarketplaceSkill {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The marketplace skill response is not an object.');
+  }
+  const installCount = requiredText(value.installCount, 'installCount');
+  if (!DECIMAL_DIGITS_PATTERN.test(installCount)) {
+    throw new EnterpriseAdminSkillsValidationError('The marketplace skill installCount is not a decimal string.');
+  }
+  const name = typeof value.name === 'string' && value.name.trim().length > 0
+    ? value.name
+    : requiredText(value.displayName, 'name');
+  return {
+    id: requiredText(value.id, 'id'),
+    skillKey: optionalText(value.skillKey),
+    packageId: requiredText(value.packageId, 'packageId'),
+    name,
+    summary: optionalText(value.summary),
+    description: optionalText(value.description),
+    categories: stringList(value.categories),
+    tags: stringList(value.tags),
+    featured: optionalBoolean(value.featured),
+    installCount,
+    version: optionalText(value.version),
+    createdAt: optionalText(value.createdAt),
+    updatedAt: optionalText(value.updatedAt),
   };
 }
 
@@ -1069,6 +1142,25 @@ export function createEnterpriseAdminSkillsService(
         const numbers = pageNumbers(result, query);
         return {
           items: result.items.map(parseEnterpriseSkillPackage),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async listMarketplaceSkills(query) {
+      return requestSkills(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.marketplace.list({
+          page: query.page,
+          pageSize: query.pageSize,
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+          ...(query.categoryCode ? { categoryCode: query.categoryCode } : {}),
+        }, requestOptions(query.signal));
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterpriseMarketplaceSkill),
           total: numbers.total,
           page: numbers.page,
           pageSize: numbers.pageSize,

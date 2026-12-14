@@ -4,6 +4,7 @@ import type {
   ExpertTeamUpsertRequest,
   SdkworkBackendClient,
   UpdateAgentRequest,
+  UpdateAgentVisibilityPolicyRequest,
   UpsertFeaturedShelfCommand,
 } from '@sdkwork/agents-backend-sdk';
 import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
@@ -277,13 +278,11 @@ export interface EnterpriseExpertCreateCommand {
   /** Harness engine for local-execution experts; ignored for conversation experts. */
   readonly runtimeEngine?: string;
   /**
-   * Operator-chosen expert slug (`frontend-expert`): the catalog identity the
-   * expert is served under, immutable after creation. When omitted, the
-   * service derives one from the name with a uniqueness suffix.
+   * The expert slug is deliberately not part of this command: the service
+   * generates it (name-derived token plus a high-entropy suffix, retried on
+   * a server-side uniqueness conflict) so operators never choose or collide
+   * on the catalog identity the expert is served under.
    */
-  readonly slug?: string;
-  /** Quick prompt presets shown in the client picker (`managementProfile.suggestedPrompts`). */
-  readonly quickPrompts?: readonly string[];
   /** IAM role codes allowed to use the expert; empty/omitted allows every tenant role. */
   readonly allowedRoleCodes?: readonly string[];
 }
@@ -461,6 +460,12 @@ export interface EnterpriseAdminExpertsApis {
     readonly status: Pick<SdkworkBackendClient['ai']['agents']['status'], 'create'>;
   };
   /**
+   * Agent catalog role-visibility policy (`agents.visibilityPolicy`): the
+   * same tenant switch that governs managed-agent grants and, through the
+   * app-api catalog, which experts each role can summon.
+   */
+  readonly visibilityPolicy: Pick<SdkworkBackendClient['ai']['agents']['visibilityPolicy'], 'retrieve' | 'update'>;
+  /**
    * Turn-level usage surface behind the expert call statistics. The summary
    * groups by application (the managed-agent definition id, which for a
    * catalog expert is its `agentId`); the service joins those groups back
@@ -561,6 +566,17 @@ export interface EnterpriseAdminExpertsService {
   createExpert(command: EnterpriseExpertCreateCommand): Promise<EnterpriseCreatedExpert>;
   /** Persists a Drive avatar locator on the created expert (read-modify-write). */
   updateExpertAvatar(agentId: string, avatarUri: string): Promise<void>;
+  /**
+   * Reads the visible-role grants of one tenant-created expert through the
+   * managed-agent record. Seeded catalog experts have no managed record, so
+   * the read fails with the typed error the drawer renders honestly.
+   */
+  retrieveExpertRoleVisibility(agentId: string): Promise<readonly string[]>;
+  /** Replaces the visible-role grants of one tenant-created expert (empty = all roles). */
+  updateExpertRoleVisibility(agentId: string, allowedRoleCodes: readonly string[]): Promise<void>;
+  /** Agent catalog role-visibility policy (shared with the Agents surface). */
+  retrieveVisibilityPolicy(signal?: AbortSignal): Promise<EnterpriseExpertVisibilityPolicy>;
+  updateVisibilityPolicy(roleRestrictionEnabled: boolean): Promise<EnterpriseExpertVisibilityPolicy>;
   /** Uploads the zip archive of a local-execution expert to Drive. */
   uploadExpertPackage(
     agentId: string,
@@ -1110,6 +1126,29 @@ export function parseEnterpriseExpertCollection(value: unknown): EnterpriseExper
   };
 }
 
+/** Console projection of the agent catalog role-visibility policy (`agents.visibilityPolicy`). */
+export interface EnterpriseExpertVisibilityPolicy {
+  readonly roleRestrictionEnabled: boolean;
+  readonly version: string;
+  readonly updatedAt: string;
+  readonly updatedBy: string;
+}
+
+export function parseEnterpriseExpertVisibilityPolicy(value: unknown): EnterpriseExpertVisibilityPolicy {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The agent visibility policy response is not an object.');
+  }
+  if (typeof value.roleRestrictionEnabled !== 'boolean') {
+    throw new EnterpriseAdminExpertsValidationError('The agent visibility policy role restriction flag is missing.');
+  }
+  return {
+    roleRestrictionEnabled: value.roleRestrictionEnabled,
+    version: requiredText(value.version, 'version'),
+    updatedAt: requiredText(value.updatedAt, 'updatedAt'),
+    updatedBy: requiredText(value.updatedBy, 'updatedBy'),
+  };
+}
+
 export function parseEnterpriseExpertShelf(value: unknown): EnterpriseExpertShelf {
   if (!isObject(value)) {
     throw new EnterpriseAdminExpertsValidationError('The expert shelf record is not an object.');
@@ -1477,28 +1516,23 @@ async function sha256(value: Blob): Promise<string> {
 
 const BARE_DIVISION_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 
-/** Operator-chosen expert slugs: lowercase kebab starting with a letter (`frontend-expert`). */
-const EXPERT_SLUG_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
+/**
+ * Create attempts before a slug-collision streak is surfaced to the caller.
+ * Each attempt mints a fresh slug (see `generateExpertSlug`).
+ */
+const EXPERT_SLUG_CREATE_ATTEMPTS = 5;
 
-/** Bound on quick-prompt presets stored on one expert (`managementProfile.suggestedPrompts`). */
-const MAX_QUICK_PROMPTS = 20;
-
-function validatedExpertSlug(value: string | undefined, name: string): string {
-  if (value === undefined || value.trim().length === 0) return expertSlugFromName(name);
-  const slug = value.trim();
-  if (!EXPERT_SLUG_PATTERN.test(slug)) {
-    throw new EnterpriseAdminExpertsValidationError('The expert slug must start with a lowercase letter and contain only lowercase letters, digits, or hyphens.');
-  }
-  return slug;
-}
-
-function quickPromptsCommand(value: readonly string[] | undefined): readonly string[] {
-  if (value === undefined) return [];
-  const prompts = value.map((entry) => entry.trim()).filter((entry) => entry.length > 0);
-  if (prompts.length > MAX_QUICK_PROMPTS) {
-    throw new EnterpriseAdminExpertsValidationError(`quickPrompts cannot contain more than ${MAX_QUICK_PROMPTS} entries.`);
-  }
-  return prompts;
+/**
+ * True when a managed-agent create was rejected because the business id
+ * derived from the generated slug already exists (the owning backend answers
+ * `409` / `CONFLICT` for a duplicate create). Only a create can collide this
+ * way: it carries no expected version, so a conflict here is never a lost
+ * update — regenerating the slug and retrying is safe.
+ */
+function isExpertSlugConflict(reason: unknown): boolean {
+  const sdkCode = errorProperty(reason, 'code');
+  const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  return sdkCode === 'CONFLICT' || httpStatus === 409;
 }
 
 /** Normalizes a bare division code or catalog category code to the bare code. */
@@ -1512,15 +1546,22 @@ function bareDivisionCode(value: string): string {
 }
 
 /**
- * Derives the stable catalog slug of a created expert from its name.
+ * Generates the catalog slug of a created expert; operators never choose one.
  *
- * A random suffix keeps two same-named experts (or a non-Latin name that
- * slugifies to nothing) from colliding on the slug the catalog reads join on.
+ * The slug is a name-derived token (when the name slugifies to a letter-led
+ * Latin token) plus 16 hex characters of `crypto.randomUUID()` entropy
+ * (64 bits), so two same-named experts — or non-Latin names that slugify to
+ * nothing and fall back to `expert` — do not collide in practice. The
+ * atomic uniqueness guarantee is the owning backend's: the slug feeds the
+ * agent business id (`agent.expert.<slug>`) and code (`expert-<slug>`), and
+ * the backend rejects a duplicate create with `409 CONFLICT`; `createExpert`
+ * retries with a freshly generated slug on that conflict.
  */
-function expertSlugFromName(name: string): string {
-  const token = name.trim().toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 40);
-  const suffix = crypto.randomUUID().replace(/-/gu, '').slice(0, 8);
-  return `${token.length > 0 ? token : 'expert'}-${suffix}`;
+function generateExpertSlug(name: string): string {
+  const token = name.trim().toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 40).replace(/-+$/gu, '');
+  const base = /^[a-z]/u.test(token) ? token : 'expert';
+  const suffix = crypto.randomUUID().replace(/-/gu, '').slice(0, 16);
+  return `${base}-${suffix}`;
 }
 
 type ManagedAgentRecord = Awaited<ReturnType<SdkworkBackendClient['ai']['agents']['retrieve']>>;
@@ -1538,13 +1579,14 @@ export function createEnterpriseAdminExpertsService(
 ): EnterpriseAdminExpertsService {
   /**
    * Read-modify-write one managed agent record: narrow patches (avatar,
-   * archive distribution) ride on the record the backend returns, so the
-   * expert identity and division stamped at creation survive the update.
-   * Governance fields are never rewritten here.
+   * archive distribution, visible-role grants) ride on the record the
+   * backend returns, so the expert identity and division stamped at
+   * creation survive the update. Other governance fields are never
+   * rewritten here.
    */
   const patchManagedAgent = async (
     agentId: string,
-    patch: (current: ManagedAgentRecord) => Pick<UpdateAgentRequest, 'manifest' | 'managementProfile'>,
+    patch: (current: ManagedAgentRecord) => Pick<UpdateAgentRequest, 'manifest' | 'managementProfile' | 'allowedRoleCodes'>,
   ): Promise<void> => {
     const id = requiredText(agentId, 'agentId').trim();
     const current = await apis.managedAgents.retrieve(id);
@@ -1554,6 +1596,7 @@ export function createEnterpriseAdminExpertsService(
       description: current.description ?? null,
       ...(changes.manifest !== undefined ? { manifest: changes.manifest } : {}),
       ...(changes.managementProfile !== undefined ? { managementProfile: changes.managementProfile } : {}),
+      ...(changes.allowedRoleCodes !== undefined ? { allowedRoleCodes: [...changes.allowedRoleCodes] } : {}),
       expectedVersion: managedAgentVersion(current),
       requestedAt: nowIso(),
     };
@@ -1823,52 +1866,78 @@ export function createEnterpriseAdminExpertsService(
         const kind = command.kind;
         const division = bareDivisionCode(command.divisionCode);
         const categoryCode = `expert-${division}`;
-        const slug = validatedExpertSlug(command.slug, name);
-        const quickPrompts = quickPromptsCommand(command.quickPrompts);
         const allowedRoleCodes = roleCodesCommand(command.allowedRoleCodes) ?? [];
-        const agentId = `agent.expert.${slug}`;
         const engine = kind === 'local-execution' ? findExpertLocalAgentEngine(command.runtimeEngine) : null;
         const description = command.description?.trim() ?? '';
-        const body: CreateAgentRequest = {
-          agentId,
-          code: `expert-${slug}`,
-          displayName: name,
-          description: description.length > 0 ? description : null,
-          manifest: {
-            agent_id: agentId,
-            name: agentId,
-            display_name: name,
-            description,
-            agent_kind: kind,
-            runtime: engine === null ? expertConversationRuntime() : expertLocalRuntime(engine.id),
-            ...(engine === null ? {} : { distribution: expertLocalArchiveDistribution(engine.id) }),
-            category_code: categoryCode,
-            domain: 'experts',
-            manifest_type: 'agent',
-            expert: {
-              slug,
-              division_code: division,
-              emoji: '',
-              persona_locales: [],
+        const createBody = (slug: string): CreateAgentRequest => {
+          const agentId = `agent.expert.${slug}`;
+          return {
+            agentId,
+            code: `expert-${slug}`,
+            displayName: name,
+            description: description.length > 0 ? description : null,
+            // The kernel fields come first and in canonical order: the owning
+            // backend parses the manifest with first-match key extraction, so
+            // nested extension keys (distribution.version) must not shadow them.
+            manifest: {
+              schema_version: '1.0.0',
+              manifest_type: 'agent',
+              agent_id: agentId,
+              name: agentId,
+              display_name: name,
+              description,
+              version: '0.1.0',
+              domain: 'experts',
+              required_capabilities: engine === null ? [{ capability_id: 'model.chat' }] : [],
+              optional_capabilities: [],
+              event_families: ['agent.lifecycle'],
+              owner: { name: 'sdkwork' },
+              status: 'active',
+              agent_kind: kind,
+              runtime: engine === null ? expertConversationRuntime() : expertLocalRuntime(engine.id),
+              ...(engine === null ? {} : { distribution: expertLocalArchiveDistribution(engine.id) }),
+              category_code: categoryCode,
+              expert: {
+                slug,
+                division_code: division,
+                emoji: '',
+                persona_locales: [],
+              },
+              enterprise_admin: {},
             },
-            enterprise_admin: {},
-          },
-          managementProfile: {
-            categoryId: categoryCode,
-            model: '',
-            systemPrompt: '',
-            suggestedPrompts: [...quickPrompts],
-            ...(kind === 'local-execution' ? { executionRoute: 'host' as const } : {}),
-          },
-          implementationType: kind === 'local-execution' ? 'custom' : 'rig-rust',
-          implementationKind: engine === null ? 'typed-local-provider' : engine.implementationKind,
-          implementationProviderId: kind === 'local-execution' ? 'provider.harness.local' : 'provider.rig.rust',
-          visibility: 'tenant',
-          tags: ['expert', kind === 'conversation' ? 'conversation' : 'local-execution', division],
-          allowedRoleCodes: [...allowedRoleCodes],
-          requestedAt: nowIso(),
+            managementProfile: {
+              categoryId: categoryCode,
+              model: '',
+              systemPrompt: '',
+              suggestedPrompts: [],
+              ...(kind === 'local-execution' ? { executionRoute: 'host' as const } : {}),
+            },
+            implementationType: kind === 'local-execution' ? 'custom' : 'rig-rust',
+            implementationKind: engine === null ? 'typed-local-provider' : engine.implementationKind,
+            implementationProviderId: kind === 'local-execution' ? 'provider.harness.local' : 'provider.rig.rust',
+            visibility: 'tenant',
+            tags: ['expert', kind === 'conversation' ? 'conversation' : 'local-execution', division],
+            allowedRoleCodes: [...allowedRoleCodes],
+            requestedAt: nowIso(),
+          };
         };
-        const created = await apis.managedAgents.create(body);
+        // The slug is system-generated per attempt. A duplicate business id
+        // is rejected by the owning backend with 409, never silently merged,
+        // so a collision simply retries with a freshly generated slug.
+        let created: ManagedAgentRecord | undefined;
+        let slug = '';
+        for (let attempt = 1; attempt <= EXPERT_SLUG_CREATE_ATTEMPTS; attempt += 1) {
+          slug = generateExpertSlug(name);
+          try {
+            created = await apis.managedAgents.create(createBody(slug));
+            break;
+          } catch (reason) {
+            if (attempt === EXPERT_SLUG_CREATE_ATTEMPTS || !isExpertSlugConflict(reason)) throw reason;
+          }
+        }
+        if (created === undefined) {
+          throw new EnterpriseAdminExpertsValidationError('The expert could not be created with a unique slug.');
+        }
         const createdId = requiredText(created.agentId, 'agentId').trim();
         // A fresh managed agent is a draft; the expert catalog reads only
         // active rows, so activation is part of creating an expert here.
@@ -1894,6 +1963,41 @@ export function createEnterpriseAdminExpertsService(
         await patchManagedAgent(agentId, (current) => ({
           managementProfile: { ...(current.managementProfile ?? {}), avatar: uri },
         }));
+      });
+    },
+
+    async retrieveExpertRoleVisibility(agentId) {
+      return requestExperts(async () => {
+        const id = requiredText(agentId, 'agentId').trim();
+        const current = await apis.managedAgents.retrieve(id);
+        return stringList((current as { readonly allowedRoleCodes?: unknown }).allowedRoleCodes);
+      });
+    },
+
+    async updateExpertRoleVisibility(agentId, allowedRoleCodes) {
+      await requestExperts(async () => {
+        const roles = roleCodesCommand(allowedRoleCodes) ?? [];
+        await patchManagedAgent(agentId, () => ({ allowedRoleCodes: [...roles] }));
+      });
+    },
+
+    async retrieveVisibilityPolicy(signal) {
+      return requestExperts(async () => parseEnterpriseExpertVisibilityPolicy(
+        await apis.visibilityPolicy.retrieve(signal ? { signal } : undefined),
+      ));
+    },
+
+    async updateVisibilityPolicy(roleRestrictionEnabled) {
+      return requestExperts(async () => {
+        if (typeof roleRestrictionEnabled !== 'boolean') {
+          throw new EnterpriseAdminExpertsValidationError('The role restriction flag must be a boolean.');
+        }
+        const current = parseEnterpriseExpertVisibilityPolicy(await apis.visibilityPolicy.retrieve());
+        const body: UpdateAgentVisibilityPolicyRequest = {
+          roleRestrictionEnabled,
+          expectedVersion: current.version,
+        };
+        return parseEnterpriseExpertVisibilityPolicy(await apis.visibilityPolicy.update(body));
       });
     },
 

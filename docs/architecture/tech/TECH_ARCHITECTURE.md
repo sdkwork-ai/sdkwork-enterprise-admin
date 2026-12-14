@@ -137,7 +137,7 @@ pageRenderers={{
 ### 5.3 Honest-State Policy
 
 - No page fabricates, seeds, or locally caches business records. The repository contract test scans production source for mock services, `fetch`/`XMLHttpRequest`/`axios`, manual `Authorization` headers, and `localStorage`/`sessionStorage`/IndexedDB business persistence.
-- Confirmed no-owner pages (`account-egress`, `suites`) render the "confirmed no owner" unavailable state. They are listed in section 4 of the review matrix and must not be backed by an invented local backend. (`playbooks` is served by `sdkwork-agents` automations and `buddy-apps` — displayed as 应用管理 — by the `sdkwork-appstore` published-listing inventory.)
+- Confirmed no-owner pages (`account-egress`, `suites`) must not be backed by an invented local backend. They are listed in section 4 of the review matrix; `account-egress` renders the "confirmed no owner" unavailable state in the menu, while the `suites` menu entry is hidden (2026-12-14, direct URL access-denied). (`playbooks` is served by `sdkwork-agents` automations and `buddy-apps` — displayed as 应用管理 at `/apps` — by the `sdkwork-appstore` published-listing inventory.)
 - Blocked capabilities (`experts` and the six usage/analytics pages) render an honest integration-unavailable or blocked state until the owning module publishes the required operation; the gaps are tracked in section 8.2 of the review matrix.
 - A missing or incomplete dependency operation is repaired in the owning module, regenerated through its canonical SDK generator, and then integrated here. Raw HTTP in this repository is never a workaround.
 

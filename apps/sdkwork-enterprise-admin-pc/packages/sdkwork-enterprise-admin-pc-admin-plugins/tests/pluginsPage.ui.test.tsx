@@ -58,6 +58,9 @@ const plugin: EnterprisePlugin = {
   featuredOrder: 2,
   iconUrl: null,
   usageCount: '12',
+  repositoryUrl: 'https://github.com/sdkwork/workflow-assistant',
+  starsCount: '8500',
+  downloadsCount: '3751218',
   createdAt: '2026-11-01T09:00:00.000Z',
   updatedAt: '2026-11-20T10:00:00.000Z',
 };
@@ -236,6 +239,27 @@ describe('plugins page', () => {
     expect(await screen.findByText('Plugin updated.')).toBeTruthy();
   });
 
+  it('changes visible roles from the row operation and sends only the grants', async () => {
+    const { service, updatePlugin } = createService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+        { code: 'org_auditor', label: 'Organization auditor' },
+      ]),
+    };
+    render(<AdminPluginsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Workflow assistant');
+    expect(screen.getByText('Specific roles · 1')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    expect(await within(dialog).findByText(/Catalog role restriction is not enabled yet/u)).toBeTruthy();
+    fireEvent.click(within(dialog).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('workflow-assistant', { allowedRoleCodes: ['org_admin', 'org_auditor'] }));
+  });
+
   it('confirms plugin deletion through an accessible dialog', async () => {
     const { service, deletePlugin } = createService();
     render(<AdminPluginsPage service={service} locale="en-US" />);
@@ -388,13 +412,33 @@ describe('plugins page', () => {
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
-    expect(await screen.findByText('Featured now')).toBeTruthy();
+    // The member market anatomy: featured shelves over the popular grid,
+    // with usage-sorted cards carrying version, usage, and registry facts.
+    expect(await screen.findByText('Popular')).toBeTruthy();
     expect((await screen.findAllByText('Featured main')).length).toBeGreaterThan(0);
-    await waitFor(() => expect(listPlugins).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 12 })));
+    expect(screen.getByText('1 plugins')).toBeTruthy();
+    expect(screen.getByText('12 uses')).toBeTruthy();
+    expect(screen.getByText('1.0.0')).toBeTruthy();
+    expect(screen.getByText('8.5k')).toBeTruthy();
+    expect(screen.getByText('3.8M')).toBeTruthy();
+    expect(screen.getByLabelText('Open the git repository in a browser').getAttribute('href'))
+      .toBe('https://github.com/sdkwork/workflow-assistant');
+    await waitFor(() => expect(listPlugins).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 48 })));
+
+    // The shelf title opens the member list; its install button opens the
+    // admin detail for the member plugin (the preview installs nothing).
+    fireEvent.click(screen.getByRole('button', { name: 'Open the Featured main list' }));
+    const shelfDialog = await screen.findByRole('dialog', { name: 'Featured main' });
+    fireEvent.click(within(shelfDialog).getByRole('button', { name: 'Install' }));
+    expect(await screen.findByRole('button', { name: 'Edit plugin' })).toBeTruthy();
+    const detailDrawer = screen.getByRole('dialog', { name: 'Workflow assistant' });
+    fireEvent.click(within(detailDrawer).getAllByRole('button', { name: 'Close' })[0] as HTMLElement);
 
     fireEvent.click(screen.getByRole('button', { name: 'Productivity' }));
     await waitFor(() => expect(listPlugins).toHaveBeenLastCalledWith(expect.objectContaining({ categoryCode: 'productivity' })));
     expect((await screen.findAllByText('Workflow assistant')).length).toBeGreaterThan(0);
+    // A category selection drops the featured shelves, as on the member market.
+    expect(screen.queryByText('Featured main')).toBeNull();
   });
 
   it('ranks loaded plugin usage from the usage statistics tab', async () => {

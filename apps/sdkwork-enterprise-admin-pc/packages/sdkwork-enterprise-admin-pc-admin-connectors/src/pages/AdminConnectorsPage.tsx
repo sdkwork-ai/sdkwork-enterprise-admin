@@ -24,7 +24,9 @@ import type {
 } from '../services/enterpriseAdminConnectorsService.ts';
 import { ServerTable } from '../components/ServerTable.tsx';
 import { ConnectorTable } from '../components/ConnectorTable.tsx';
+import { roleVisibilityCodesForMode, type RoleOptionsPort } from '@sdkwork/enterprise-admin-pc-core';
 import { ServerFormDialog, type ServerFormValues } from '../components/ServerFormDialog.tsx';
+import { ServerRolesDialog } from '../components/ServerRolesDialog.tsx';
 import { ConnectorFormDialog, type ConnectorFormValues } from '../components/ConnectorFormDialog.tsx';
 import {
   FeaturedShelfFormDialog,
@@ -40,17 +42,22 @@ import {
   parseCategoryAttributesInput,
   type CategoryFormValues,
 } from '../components/CategoryFormDialog.tsx';
+import { ClientPreviewPanel } from '../components/ClientPreviewPanel.tsx';
+import './connectors-preview.css';
 
 export interface AdminConnectorsPageProps {
   readonly service: EnterpriseAdminConnectorsService;
   readonly locale: ConnectorsLocale;
+  /** IAM role directory for the visibility pickers; absent means stored codes only. */
+  readonly roleOptionsPort?: RoleOptionsPort;
 }
 
-type ConnectorsView = 'servers' | 'connectors' | 'categories';
+type ConnectorsView = 'preview' | 'servers' | 'connectors' | 'categories';
 
 type ConnectorsDialog =
   | { readonly kind: 'createServer' }
   | { readonly kind: 'editServer'; readonly server: McpServer }
+  | { readonly kind: 'serverRoles'; readonly server: McpServer }
   | { readonly kind: 'deleteServer'; readonly server: McpServer }
   | { readonly kind: 'createCategory' }
   | { readonly kind: 'editCategory'; readonly category: McpServerCategory }
@@ -69,7 +76,7 @@ type ConnectorsDialog =
   | null;
 
 const DEFAULT_PAGE_SIZE = 20;
-const VIEWS: readonly ConnectorsView[] = ['servers', 'connectors', 'categories'];
+const VIEWS: readonly ConnectorsView[] = ['preview', 'servers', 'connectors', 'categories'];
 
 function serverCreateCommandFromValues(values: ServerFormValues): McpServerCreateCommand {
   return {
@@ -78,7 +85,7 @@ function serverCreateCommandFromValues(values: ServerFormValues): McpServerCreat
     transport: values.transport,
     visibility: values.visibility,
     tags: parseListInput(values.tags),
-    allowedRoleCodes: parseListInput(values.allowedRoleCodes),
+    allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
     ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
     ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
   };
@@ -91,7 +98,7 @@ function serverUpdateCommandFromValues(values: ServerFormValues): McpServerUpdat
     visibility: values.visibility,
     lifecycleStatus: values.lifecycleStatus,
     tags: parseListInput(values.tags),
-    allowedRoleCodes: parseListInput(values.allowedRoleCodes),
+    allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
     ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
     ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
   };
@@ -147,7 +154,7 @@ function connectorCommandFromValues(values: ConnectorFormValues): McpConnectorUp
 }
 
 /** Renders the MCP servers and connectors admin page against an injected generated-SDK service port. */
-export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProps) {
+export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminConnectorsPageProps) {
   const messages = connectorsMessagesFor(locale);
   const [view, setView] = useState<ConnectorsView>('servers');
 
@@ -377,7 +384,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
   };
 
   return (
-    <div className="ea-page-stack ea-connectors-page">
+    <div className="ea-page-stack ea-connectors-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       {notice !== null ? (
@@ -407,13 +414,13 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
             onClick={() => setView(id)}
             onKeyDown={(event) => handleTabKey(event, id)}
           >
-            {id === 'servers' ? messages.serversTab : id === 'connectors' ? messages.connectorsTab : messages.categoriesTab}
+            {id === 'preview' ? messages.clientPreviewTab : id === 'servers' ? messages.serversTab : id === 'connectors' ? messages.connectorsTab : messages.categoriesTab}
           </button>
         ))}
         <div className="ea-tabs-actions">
           <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'manageShelves' })}>{messages.manageFeaturedShelves}</button>
           <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'visibility' })}>{messages.visibilityPolicy}</button>
-          {view === 'servers' ? (
+          {view === 'servers' || view === 'preview' ? (
             <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createServer' })}>+ {messages.createServer}</button>
           ) : view === 'categories' ? (
             <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createCategory' })}>+ {messages.createCategory}</button>
@@ -423,7 +430,25 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
         </div>
       </div>
 
-      {view === 'servers' ? (
+      {view === 'preview' ? (
+        <section
+          id="ea-connectors-panel-preview"
+          className="ea-panel ea-table-panel"
+          role="tabpanel"
+          aria-labelledby="ea-connectors-tab-preview"
+        >
+          <ClientPreviewPanel
+            service={service}
+            locale={locale}
+            categories={categories}
+            revision={serversRevision + connectorsRevision + categoriesRevision}
+            messages={messages}
+            onOpenDetails={(server) => openDialog({ kind: 'detail', server })}
+            onConfigure={(server) => openDialog({ kind: 'editServer', server })}
+            onAddConnection={() => openDialog({ kind: 'createServer' })}
+          />
+        </section>
+      ) : view === 'servers' ? (
         <section
           id="ea-connectors-panel-servers"
           className="ea-panel ea-table-panel"
@@ -462,6 +487,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
             onDetails={(server) => openDialog({ kind: 'detail', server })}
             onConnectors={openServerConnectors}
             onEdit={(server) => openDialog({ kind: 'editServer', server })}
+            onSetRoles={(server) => openDialog({ kind: 'serverRoles', server })}
             onDelete={(server) => openDialog({ kind: 'deleteServer', server })}
           />
         </section>
@@ -556,6 +582,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
           messages={messages}
           busy={dialogBusy}
           error={dialogErrorText}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={closeDialog}
           onSubmit={(values) => { void runMutation(async () => { await service.createServer(serverCreateCommandFromValues(values)); }, 'createdServer'); }}
         />
@@ -568,8 +595,27 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
           messages={messages}
           busy={dialogBusy}
           error={dialogErrorText}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={closeDialog}
           onSubmit={(values) => { void runMutation(async () => { await service.updateServer(dialog.server.serverKey, serverUpdateCommandFromValues(values)); }, 'updatedServer'); }}
+        />
+      ) : null}
+      {dialog?.kind === 'serverRoles' ? (
+        <ServerRolesDialog
+          server={dialog.server}
+          service={service}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+          onClose={closeDialog}
+          onSubmit={(codes) => {
+            const target = dialog.server;
+            void runMutation(async () => {
+              const updated = await service.updateServer(target.serverKey, { allowedRoleCodes: codes });
+              setSelectedServer((current) => (current?.id === target.id ? updated : current));
+            }, 'updatedServer');
+          }}
         />
       ) : null}
       {dialog?.kind === 'createConnector' ? (
@@ -627,6 +673,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
           messages={messages}
           onClose={closeDialog}
           onEdit={(server) => openDialog({ kind: 'editServer', server })}
+          onSetRoles={(server) => openDialog({ kind: 'serverRoles', server })}
         />
       ) : null}
       {dialog?.kind === 'manageShelves' ? (
@@ -647,6 +694,7 @@ export function AdminConnectorsPage({ service, locale }: AdminConnectorsPageProp
           messages={messages}
           busy={dialogBusy}
           error={dialogErrorText}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!dialogBusy) setDialog({ kind: 'manageShelves' }); }}
           onSubmit={submitShelfForm}
         />

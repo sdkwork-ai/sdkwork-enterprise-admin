@@ -41,6 +41,34 @@ function createPackageRecord(overrides = {}) {
   };
 }
 
+function createMarketplaceSkillRecord(overrides = {}) {
+  return {
+    id: 'skill-1',
+    uuid: 'uuid-skill-1',
+    tenantId: 'tenant-1',
+    organizationId: 'org-1',
+    skillKey: 'skill.workflow-assistant',
+    packageId: 'package-1',
+    name: 'Workflow assistant',
+    summary: 'Automates recurring workflows.',
+    description: 'Full description.',
+    marketStatus: 'published',
+    visibility: 'organization',
+    reviewStatus: 'approved',
+    categories: ['automation'],
+    enabled: true,
+    featured: true,
+    installCount: '1477000',
+    tags: ['workflow'],
+    allowedRoleCodes: [],
+    version: '3',
+    createdAt: '2026-11-01T09:00:00.000Z',
+    updatedAt: '2026-11-20T10:00:00.000Z',
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
 function createCategoryRecord(overrides = {}) {
   return {
     id: 'category-1',
@@ -144,6 +172,14 @@ function createSkillsApis(handlers = {}) {
   const call = (operation, ...args) => calls.push([operation, ...args]);
 
   const apis = {
+    marketplace: {
+      async list(params, options) {
+        call('marketplace.list', params, options);
+        return handlers.listMarketplace
+          ? handlers.listMarketplace(params, options)
+          : createPage([createMarketplaceSkillRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+      },
+    },
     packages: {
       async list(params, options) {
         call('packages.list', params, options);
@@ -339,6 +375,51 @@ test('listPackages maps keyword, category, abort signal, and server pagination',
 
   await service.listPackages({ page: 1, pageSize: 8, keyword: '   ' });
   assert.deepEqual(calls[1], ['packages.list', { page: 1, pageSize: 8 }, undefined]);
+});
+
+test('listMarketplaceSkills maps keyword, category, abort signal, and keeps installCount a decimal string', async () => {
+  const { apis, calls } = createSkillsApis({
+    listMarketplace: async (params) => createPage(
+      [createMarketplaceSkillRecord()],
+      { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+    ),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.listMarketplaceSkills({
+    page: 1,
+    pageSize: 48,
+    keyword: '  workflow  ',
+    categoryCode: 'automation',
+    signal: controller.signal,
+  });
+
+  assert.deepEqual(calls[0], [
+    'marketplace.list',
+    { page: 1, pageSize: 48, q: 'workflow', categoryCode: 'automation' },
+    { signal: controller.signal },
+  ]);
+  assert.deepEqual(result.items[0], {
+    id: 'skill-1',
+    skillKey: 'skill.workflow-assistant',
+    packageId: 'package-1',
+    name: 'Workflow assistant',
+    summary: 'Automates recurring workflows.',
+    description: 'Full description.',
+    categories: ['automation'],
+    tags: ['workflow'],
+    featured: true,
+    installCount: '1477000',
+    version: '3',
+    createdAt: '2026-11-01T09:00:00.000Z',
+    updatedAt: '2026-11-20T10:00:00.000Z',
+  });
+  assert.equal(typeof result.items[0].installCount, 'string');
+  assert.equal(result.total, 1);
+
+  await service.listMarketplaceSkills({ page: 1, pageSize: 48 });
+  assert.deepEqual(calls[1], ['marketplace.list', { page: 1, pageSize: 48 }, undefined]);
 });
 
 test('listCategories walks every server page and projects console category views', async () => {

@@ -222,7 +222,7 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
   const actionErrorText = actionError === null ? '' : commerceErrorMessage(actionError, messages);
 
   return (
-    <div className="ea-page-stack ea-orders-page">
+    <div className="ea-page-stack ea-orders-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       {noticeKey !== null ? <div className="ea-message is-success" role="status">{messages[noticeKey]}<button className="ea-text-button" type="button" onClick={() => setNoticeKey(null)}>{messages.close}</button></div> : null}

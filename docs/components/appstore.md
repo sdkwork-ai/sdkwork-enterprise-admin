@@ -6,7 +6,7 @@
 - API surface: backend-api
 - Credential mode: dual-token
 - Consuming admin package: `apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-appstore` (`@sdkwork/enterprise-admin-pc-admin-appstore`)
-- Console pages: `client-downloads`, `buddy-apps` (displayed as 应用管理 / Application management)
+- Console pages: `client-downloads`, `apps` (route `/apps`, displayed as 应用管理 / Application management; the former `/buddy-apps` URL canonicalizes to it)
 
 Client release distribution: browse storefront releases and installer artifacts, read market distribution
 records and channels, and obtain a server-issued short-lived download grant for verified artifacts.
@@ -24,7 +24,7 @@ records and channels, and obtain a server-issued short-lived download grant for 
 
 ## Published Applications Operations Used
 
-The `buddy-apps` page (应用管理, experts-page IA: client preview / application list / featured
+The `apps` page (route `/apps`, 应用管理, experts-page IA: client preview / application list / featured
 applications / categories / distribution policies / usage statistics) consumes the already-published
 listing system of the same owning module:
 
@@ -56,7 +56,7 @@ tenant/member allowlist-blocklist operation (see the page/SDK matrix §8.2).
 
 - Client construction: `apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminConsoleClients.ts`.
 - Service construction: `apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminRuntime.ts`.
-- Page injection: `apps/sdkwork-enterprise-admin-pc/src/EnterpriseAdminConsole.tsx` (`pageRenderers['client-downloads']`, `pageRenderers['buddy-apps']`).
+- Page injection: `apps/sdkwork-enterprise-admin-pc/src/EnterpriseAdminConsole.tsx` (`pageRenderers['client-downloads']`, `pageRenderers['apps']`).
 
 ## Integration Rules
 

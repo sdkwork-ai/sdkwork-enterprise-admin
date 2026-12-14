@@ -5,5 +5,6 @@ export * from './driveUpload.ts';
 export * from './locale.ts';
 export * from './navigation.ts';
 export * from './organizationContracts.ts';
+export * from './roleVisibility.ts';
 export * from './runtime.ts';
 export * from './session/index.ts';

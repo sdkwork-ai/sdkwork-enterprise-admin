@@ -540,13 +540,15 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-form-field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 18px; }
 .ea-form-label { color: var(--ea-text-secondary); font-size: 11px; font-weight: 600; }
 .ea-form-label em { margin-left: 3px; color: var(--ea-error); font-style: normal; }
-.ea-form-field input:not([type="checkbox"]), .ea-form-field select, .ea-form-field textarea, .ea-setting-control input:not([type="checkbox"]), .ea-setting-control select { width: 100%; padding: 9px 10px; border: 1px solid var(--ea-line-strong); border-radius: 7px; outline: 0; background: var(--ea-surface); color: var(--ea-text); font-size: 11px; }
+.ea-form-field input:not([type="checkbox"]):not([type="radio"]), .ea-form-field select, .ea-form-field textarea, .ea-setting-control input:not([type="checkbox"]):not([type="radio"]), .ea-setting-control select { width: 100%; padding: 9px 10px; border: 1px solid var(--ea-line-strong); border-radius: 7px; outline: 0; background: var(--ea-surface); color: var(--ea-text); font-size: 11px; }
 .ea-form-field select option, .ea-setting-control select option { background-color: var(--ea-surface); color: var(--ea-text); }
 .ea-form-field textarea { resize: vertical; }
 .ea-form-field input:focus, .ea-form-field select:focus, .ea-form-field textarea:focus, .ea-setting-control input:focus, .ea-setting-control select:focus { border-color: var(--ea-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ea-accent) 12%, transparent); }
 .ea-form-field small { color: var(--ea-muted); font-size: 9px; }
 .ea-supplier-type-field, .ea-protocol-field { border: 0; margin: 0 0 18px; padding: 0; }
 .ea-supplier-type-field legend, .ea-protocol-field legend { width: 100%; padding: 0; }
+.ea-role-visibility-field { min-width: 0; border: 0; margin: 0 0 18px; padding: 0; }
+.ea-role-visibility-field legend { width: 100%; padding: 0; color: var(--ea-text-secondary); font-size: 11px; font-weight: 600; }
 .ea-radio-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ea-radio-option { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border: 1px solid var(--ea-line-strong); border-radius: 7px; background: var(--ea-surface); color: var(--ea-text); cursor: pointer; transition: border-color 140ms ease, box-shadow 140ms ease; }
 .ea-radio-option:hover { border-color: var(--ea-accent); }
@@ -883,6 +885,44 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-app:has(.ea-org-page) .ea-content { height: 100%; padding-bottom: 24px; overflow: hidden; }
 .ea-org-page { height: 100%; min-height: 0; }
 .ea-org-page > .ea-message { flex: 0 0 auto; }
+
+/* Fill pages (.ea-fill-page): table/list-primary pages aligned with the
+   org/roles/groups workspaces. The page fills the content pane, every
+   table panel stretches to its share of the remaining height, and the
+   table/list scrolls internally while toolbar, states, and pagination
+   stay pinned. Non-table panels shrink and scroll internally instead of
+   pushing the pagination out of the pane. At <=960px the pane scrolls
+   again and panels size to their content. */
+.ea-app:has(.ea-fill-page) .ea-content { height: 100%; padding-bottom: 24px; overflow: hidden; }
+.ea-fill-page { height: 100%; min-height: 0; }
+.ea-fill-page > .ea-message { flex: 0 0 auto; }
+.ea-fill-page > .ea-panel:not(.ea-table-panel) { min-height: 0; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+.ea-fill-page .ea-table-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
+.ea-fill-page .ea-table-panel[hidden] { display: none; }
+.ea-fill-page .ea-seat-table-card { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
+.ea-fill-page .ea-table-scroll { min-height: 0; flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.ea-fill-page .ea-table-scroll > .ea-table thead { position: sticky; top: 0; z-index: 2; }
+.ea-fill-page .ea-table-scroll > .ea-table:has(> tbody > tr:only-child .ea-table-state) { height: 100%; }
+.ea-fill-page .ea-table-panel > .ea-table-state { min-height: 0; flex: 1; }
+.ea-fill-page .ea-table-panel > section { display: flex; min-height: 0; flex: 0 1 auto; flex-direction: column; overflow: hidden; }
+.ea-fill-page > section[role="tabpanel"]:not(.ea-table-panel) { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.ea-fill-page .ea-agents-view { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.ea-fill-page .ea-agents-view[hidden] { display: none; }
+.ea-fill-page .ea-models-tabpanel { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.ea-fill-page .ea-models-tabpanel > .ea-page-stack { min-height: 0; flex: 1; }
+.ea-fill-page .ea-table-panel > .ea-skills-panel-body, .ea-fill-page .ea-table-panel > .ea-plugins-panel-body, .ea-fill-page .ea-table-panel > .ea-experts-panel-body, .ea-fill-page .ea-table-panel > .ea-applications-panel-body { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
+.ea-fill-page .ea-skills-preview-grid, .ea-fill-page .ea-experts-preview-grid, .ea-fill-page .ea-plugins-preview-grid, .ea-fill-page .ea-applications-preview-grid { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.ea-fill-page .ea-seat-tabcard { min-height: 0; flex: 1; }
+.ea-fill-page .ea-seat-tabcard > [role="tabpanel"] { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+@media (max-width: 960px) {
+  .ea-app:has(.ea-fill-page) .ea-content { height: 100%; overflow-y: auto; }
+  .ea-fill-page { height: auto; }
+  .ea-fill-page .ea-table-panel, .ea-fill-page .ea-seat-table-card { flex: none; }
+  .ea-fill-page .ea-table-scroll { flex: none; overflow-x: auto; overflow-y: visible; }
+  .ea-fill-page .ea-table-panel > .ea-table-state { min-height: 200px; flex: none; }
+  .ea-fill-page .ea-skills-preview-grid, .ea-fill-page .ea-experts-preview-grid, .ea-fill-page .ea-plugins-preview-grid, .ea-fill-page .ea-applications-preview-grid { flex: none; overflow-y: visible; }
+  .ea-fill-page .ea-seat-tabcard { flex: none; }
+}
 .ea-org-layout { display: grid; min-height: 0; flex: 1; grid-template-columns: 300px minmax(0, 1fr); align-items: stretch; gap: 18px; }
 .ea-org-tree-panel { position: relative; top: auto; display: flex; height: 100%; max-height: none; min-height: 0; flex-direction: column; padding: 0; overflow: hidden; }
 .ea-org-panel-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 14px; }

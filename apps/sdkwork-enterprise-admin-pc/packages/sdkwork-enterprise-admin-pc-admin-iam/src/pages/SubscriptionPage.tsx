@@ -78,7 +78,7 @@ export function SubscriptionPage({ service, locale }: SubscriptionPageProps) {
     .filter((entry) => entry.expiration.state === 'expired' || entry.expiration.state === 'expiring');
 
   return (
-    <div className="ea-page-stack ea-subscription-page">
+    <div className="ea-page-stack ea-subscription-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       <div className="ea-message" role="note">{messages.readOnlyHint}</div>

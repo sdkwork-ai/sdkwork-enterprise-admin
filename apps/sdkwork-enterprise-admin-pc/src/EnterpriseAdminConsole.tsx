@@ -222,6 +222,7 @@ function EnterpriseAdminConsoleContent({
             ? <AgentsPage
                 service={composition.agentsService}
                 locale={pageLocale}
+                roleOptionsPort={composition.roleOptionsPort}
                 {...(uploadPort === null ? {} : { uploadPort })}
                 onOpenEditor={onOpenAgent}
               />
@@ -229,6 +230,7 @@ function EnterpriseAdminConsoleContent({
                 service={composition.agentsService}
                 agentId={route.agentId}
                 locale={pageLocale}
+                roleOptionsPort={composition.roleOptionsPort}
                 catalogs={composition.agentEditorCatalogs}
                 {...(uploadPort === null ? {} : { uploadPort })}
                 onBack={() => onNavigate('agents')}
@@ -245,20 +247,20 @@ function EnterpriseAdminConsoleContent({
           ),
         }),
         ...(applicationsService === null ? {} : {
-          'buddy-apps': ({ locale: pageLocale }) => (
+          'apps': ({ locale: pageLocale }) => (
             <AdminApplicationsPage service={applicationsService} locale={pageLocale} />
           ),
         }),
         ...(modelsService === null ? {} : {
           models: ({ locale: pageLocale }) => <AdminModelsPage service={modelsService} groupsService={composition.modelGroupsService ?? undefined} locale={pageLocale} />,
         }),        ...(skillsService === null ? {} : {
-          skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} />,
+          skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} />,
         }),
         ...(pluginsService === null ? {} : {
-          plugins: ({ locale: pageLocale }) => <AdminPluginsPage service={pluginsService} locale={pageLocale} />,
+          plugins: ({ locale: pageLocale }) => <AdminPluginsPage service={pluginsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} />,
         }),
         ...(connectorsService === null ? {} : {
-          connectors: ({ locale: pageLocale }) => <AdminConnectorsPage service={connectorsService} locale={pageLocale} />,
+          connectors: ({ locale: pageLocale }) => <AdminConnectorsPage service={connectorsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} />,
         }),
         ...(agentsSessionService === null ? {} : {
           'conversation-logs': ({ locale: pageLocale }) => <ConversationLogsPage service={agentsSessionService} locale={pageLocale} />,
@@ -285,6 +287,7 @@ function EnterpriseAdminConsoleContent({
             <AdminExpertsPage
               service={expertsService}
               locale={pageLocale}
+              roleOptionsPort={composition.roleOptionsPort}
               {...(uploadPort === null ? {} : { uploadPort })}
             />
           ),

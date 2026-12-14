@@ -156,6 +156,30 @@ describe('agents management page', () => {
     });
   });
 
+  it('changes visible roles from the row operation through the editor update path', async () => {
+    const service = makeService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+        { code: 'org_auditor', label: 'Organization auditor' },
+      ]),
+    };
+    render(<AgentsPage locale="en-US" service={service} roleOptionsPort={roleOptionsPort} onOpenEditor={vi.fn()} />);
+    await screen.findByText('Enterprise assistant');
+    expect(screen.getByText('All roles')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    fireEvent.click(within(dialog).getByLabelText('Specific roles only'));
+    fireEvent.click(await within(dialog).findByLabelText(/Organization admin \(org_admin\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(service.update).toHaveBeenCalledWith('agent-one', expect.objectContaining({
+      expectedVersion: '1',
+      config: expect.objectContaining({ allowedRoleCodes: ['org_admin'] }),
+    })));
+  });
+
   it('fully manages agent categories on the categories tab', async () => {
     const service = makeService();
     render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);

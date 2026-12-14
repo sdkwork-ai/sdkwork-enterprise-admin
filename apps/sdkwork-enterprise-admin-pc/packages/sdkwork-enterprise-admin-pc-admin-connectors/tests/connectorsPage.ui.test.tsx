@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminConnectorsPage } from '../src/pages/AdminConnectorsPage.tsx';
 import { connectorsMessagesFor } from '../src/i18n.ts';
+import { resolveConnectorPreviewCategory } from '../src/connectorsView.ts';
 import {
   EnterpriseAdminConnectorsServiceError,
   type ConnectorsPageResult,
@@ -650,6 +651,27 @@ describe('AdminConnectorsPage', () => {
     expect(await screen.findByText('Updated 5 records (disabled → active)')).toBeTruthy();
   });
 
+  it('changes visible roles from the row operation and sends only the grants', async () => {
+    const service = createFakeService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+        { code: 'org_auditor', label: 'Organization auditor' },
+      ]),
+    };
+    render(<AdminConnectorsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Alpha server');
+    expect(screen.getAllByText('Specific roles · 1').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Set visible roles Alpha server/u }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    expect(await within(dialog).findByText(/Catalog role restriction is not enabled yet/u)).toBeTruthy();
+    fireEvent.click(within(dialog).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: messages.save }));
+
+    await waitFor(() => expect(service.updateServer).toHaveBeenCalledWith('mcp.alpha', { allowedRoleCodes: ['org_admin', 'org_auditor'] }));
+  });
+
   it('surfaces a typed error and retries the failed request', async () => {
     let attempt = 0;
     const service = createFakeService({
@@ -667,5 +689,312 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(within(alert).getByRole('button', { name: messages.retry }));
     expect(await screen.findByText('Alpha server')).toBeTruthy();
     expect(service.listServers).toHaveBeenCalledTimes(2);
+  });
+
+  const previewFinanceServer: McpServer = {
+    ...server,
+    id: '13',
+    uuid: 'srv-uuid-13',
+    serverKey: 'mcp.wind',
+    name: 'Windcope stock data',
+    description: 'Global equity archives and market indicators',
+    categoryCode: 'finance',
+    categoryId: null,
+    transport: 'streamable-http',
+    visibility: 'public',
+  };
+
+  const previewLocalServer: McpServer = {
+    ...server,
+    id: '14',
+    uuid: 'srv-uuid-14',
+    serverKey: 'mcp.local-parser',
+    name: 'Local document parser',
+    description: 'Local files and online links with OCR parsing',
+    categoryCode: null,
+    categoryId: null,
+    transport: 'stdio',
+    visibility: 'private',
+  };
+
+  function createPreviewService(
+    servers: readonly McpServer[],
+    overrides: Partial<EnterpriseAdminConnectorsService> = {},
+  ): EnterpriseAdminConnectorsService {
+    return createFakeService({
+      listServers: vi.fn<EnterpriseAdminConnectorsService['listServers']>(
+        async (query) => (query.pageSize === 48 ? pageOf(servers, query.page, query.pageSize) : pageOf([server])),
+      ),
+      ...overrides,
+    });
+  }
+
+  it('resolves preview categories through the client alias taxonomy', () => {
+    const names = new Map([['custom-x', '金融投资'], ['p', 'Productivity']]);
+    expect(resolveConnectorPreviewCategory('finance', names)).toBe('finance-investment');
+    expect(resolveConnectorPreviewCategory('custom-x', names)).toBe('finance-investment');
+    expect(resolveConnectorPreviewCategory('p', names)).toBe('productivity');
+    expect(resolveConnectorPreviewCategory('developer-tools', names)).toBe('developer-tools');
+    expect(resolveConnectorPreviewCategory('unknown-code', names)).toBe('other');
+    expect(resolveConnectorPreviewCategory(null, names)).toBe('other');
+  });
+
+  it('renders the documented top tabs with the servers tab selected by default', async () => {
+    const service = createPreviewService([server, previewFinanceServer, previewLocalServer]);
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    for (const tabName of [messages.clientPreviewTab, messages.serversTab, messages.connectorsTab, messages.categoriesTab]) {
+      expect(screen.getByRole('tab', { name: tabName })).toBeTruthy();
+    }
+    expect(screen.getByRole('tab', { name: messages.serversTab }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('previews the client connectors market with toolbar, rail, banner, sections, and cards', async () => {
+    const service = createPreviewService([server, previewFinanceServer, previewLocalServer]);
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(screen.getByRole('tab', { name: messages.clientPreviewTab }));
+    await waitFor(() => expect(service.listServers).toHaveBeenCalledWith({ page: 1, pageSize: 48 }));
+
+    // Toolbar: live market count, search, add connection, refresh.
+    expect(screen.getByRole('tab', { name: new RegExp(messages.previewMarketTab, 'u') })).toBeTruthy();
+    expect(screen.getByPlaceholderText(messages.previewSearchPlaceholder)).toBeTruthy();
+    expect(screen.getByRole('button', { name: new RegExp(messages.previewAddConnection, 'u') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: messages.previewRefresh })).toBeTruthy();
+
+    // Category rail: All pressed by default, official and recommended present.
+    expect(screen.getByRole('button', { name: messages.previewCategoryAll }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: messages.previewCategoryOfficial })).toBeTruthy();
+    expect(screen.getByRole('button', { name: messages.previewCategoryRecommended })).toBeTruthy();
+    expect(screen.getByRole('button', { name: messages.previewCategoryFinanceInvestment })).toBeTruthy();
+
+    // First-use banner on the unfiltered market.
+    expect(await screen.findByText(messages.previewFirstUseTitle)).toBeTruthy();
+    expect(screen.getByText(messages.previewFirstUseBody)).toBeTruthy();
+
+    // All shows one flat grid across every category: no grouped sections.
+    await waitFor(() => {
+      const grid = document.querySelector('[data-connectors-grid]');
+      expect(grid?.querySelector('[data-server-key="mcp.alpha"]')).toBeTruthy();
+      expect(grid?.querySelector('[data-server-key="mcp.wind"]')).toBeTruthy();
+      expect(grid?.querySelector('[data-server-key="mcp.local-parser"]')).toBeTruthy();
+    });
+    expect(document.querySelector('[data-market-section]')).toBeNull();
+
+    // Card anatomy: name, local-runtime tag for stdio, 详情 / 配置 actions.
+    const localCard = document.querySelector('[data-connectors-grid] [data-server-key="mcp.local-parser"]') as HTMLElement;
+    expect(within(localCard).getByText(messages.previewLocalRuntime)).toBeTruthy();
+    expect(within(localCard).getByRole('button', { name: formatPreviewLabel(messages.previewCardDetailsLabel, 'Local document parser') })).toBeTruthy();
+    expect(within(localCard).getByRole('button', { name: formatPreviewLabel(messages.previewCardConfigureLabel, 'Local document parser') })).toBeTruthy();
+  });
+
+  function formatPreviewLabel(template: string, name: string): string {
+    return template.replace('{name}', name);
+  }
+
+  it('filters the preview by rail category, official scope, recommended shelf, and search', async () => {
+    const service = createPreviewService([server, previewFinanceServer, previewLocalServer]);
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('tab', { name: messages.clientPreviewTab }));
+    await screen.findByText(messages.previewFirstUseTitle);
+
+    fireEvent.click(screen.getByRole('button', { name: messages.previewCategoryFinanceInvestment }));
+    await waitFor(() => {
+      const grid = document.querySelector('[data-connectors-grid]');
+      expect(grid?.querySelector('[data-server-key="mcp.wind"]')).toBeTruthy();
+      expect(grid?.querySelector('[data-server-key="mcp.alpha"]')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: messages.previewCategoryOfficial }));
+    await waitFor(() => {
+      const grid = document.querySelector('[data-connectors-grid]');
+      expect(grid?.querySelector('[data-server-key="mcp.wind"]')).toBeTruthy();
+      expect(grid?.querySelector('[data-server-key="mcp.local-parser"]')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: messages.previewCategoryRecommended }));
+    await waitFor(() => {
+      const grid = document.querySelector('[data-connectors-grid]');
+      expect(grid?.querySelector('[data-server-key="mcp.alpha"]')).toBeTruthy();
+      expect(grid?.querySelector('[data-server-key="mcp.wind"]')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: messages.previewCategoryAll }));
+    await screen.findByText(messages.previewFirstUseTitle);
+    fireEvent.change(screen.getByPlaceholderText(messages.previewSearchPlaceholder), { target: { value: 'Local document' } });
+    await waitFor(() => {
+      const grid = document.querySelector('[data-connectors-grid]');
+      expect(grid?.querySelector('[data-server-key="mcp.local-parser"]')).toBeTruthy();
+      expect(grid?.querySelector('[data-server-key="mcp.wind"]')).toBeNull();
+    });
+    expect(screen.queryByText(messages.previewFirstUseTitle)).toBeNull();
+  });
+
+  function bulkServers(count: number, financeFrom: number): McpServer[] {
+    return Array.from({ length: count }, (_, index) => ({
+      ...server,
+      id: `6${index}`,
+      uuid: `srv-uuid-6${index}`,
+      serverKey: `mcp.bulk-${index + 1}`,
+      name: `Bulk connector ${index + 1}`,
+      categoryCode: index >= financeFrom ? 'finance' : 'productivity',
+      categoryId: null,
+    }));
+  }
+
+  function pagedListServers(all: readonly McpServer[]) {
+    return vi.fn<EnterpriseAdminConnectorsService['listServers']>(async (query) => {
+      if (query.pageSize !== 48) return pageOf([server], query.page, query.pageSize);
+      const start = (query.page - 1) * query.pageSize;
+      return {
+        items: all.slice(start, start + query.pageSize),
+        total: all.length,
+        page: query.page,
+        pageSize: query.pageSize,
+      };
+    });
+  }
+
+  it('pages to the bottom under All as one flat grid, with no grouped sections', async () => {
+    const all = bulkServers(60, 48);
+    const listServers = pagedListServers(all);
+    const service = createPreviewService(all, { listServers });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('tab', { name: messages.clientPreviewTab }));
+    expect(await screen.findByText('Bulk connector 1')).toBeTruthy();
+
+    const grid = document.querySelector('[data-connectors-grid]') as HTMLElement;
+    expect(grid.querySelectorAll('[data-connector-card]').length).toBe(48);
+    expect(within(grid).queryByText('Bulk connector 49')).toBeNull();
+    expect(document.querySelector('[data-market-section]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: messages.previewLoadMore }));
+    await waitFor(() => expect(listServers).toHaveBeenCalledWith({ page: 2, pageSize: 48 }));
+    await waitFor(() => expect(within(grid).getByText('Bulk connector 49')).toBeTruthy());
+    expect(grid.querySelectorAll('[data-connector-card]').length).toBe(60);
+    expect(screen.queryByRole('button', { name: messages.previewLoadMore })).toBeNull();
+  });
+
+  it('keeps pulling backend pages while a sparse category filter is below a batch', async () => {
+    const all = bulkServers(60, 55);
+    const listServers = pagedListServers(all);
+    const service = createPreviewService(all, { listServers });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('tab', { name: messages.clientPreviewTab }));
+    expect(await screen.findByText('Bulk connector 1')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: messages.previewCategoryFinanceInvestment }));
+    await waitFor(() => expect(listServers).toHaveBeenCalledWith({ page: 2, pageSize: 48 }));
+    const grid = document.querySelector('[data-connectors-grid]') as HTMLElement;
+    await waitFor(() => expect(within(grid).getByText('Bulk connector 56')).toBeTruthy());
+    expect(grid.querySelectorAll('[data-connector-card]').length).toBe(5);
+  });
+
+  it('opens the first-use guide and jumps to recommended from the banner', async () => {
+    const service = createPreviewService([server, previewFinanceServer]);
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('tab', { name: messages.clientPreviewTab }));
+    await screen.findByText(messages.previewFirstUseTitle);
+
+    fireEvent.click(screen.getByRole('button', { name: messages.previewFirstUseGuide }));
+    const guide = await screen.findByRole('dialog', { name: new RegExp(messages.previewGuideTitle, 'u') });
+    expect(within(guide).getByText(messages.previewGuideIntro)).toBeTruthy();
+    expect(within(guide).getByText(messages.previewGuideStep1)).toBeTruthy();
+    expect(within(guide).getByText(messages.previewGuideStep4)).toBeTruthy();
+    fireEvent.click(within(guide).getAllByRole('button', { name: messages.close })[0] as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: new RegExp(messages.previewGuideTitle, 'u') })).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: messages.previewFirstUseRecommended }));
+    await waitFor(() => expect(screen.getByRole('button', { name: messages.previewCategoryRecommended }).getAttribute('aria-pressed')).toBe('true'));
+    const grid = document.querySelector('[data-connectors-grid]') as HTMLElement;
+    expect(within(grid).getByText('Alpha server')).toBeTruthy();
+  });
+
+  it('shows the honest installed and tools states instead of faking client data', async () => {
+    const service = createPreviewService([server]);
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('tab', { name: messages.clientPreviewTab }));
+    await screen.findByText(messages.previewFirstUseTitle);
+
+    fireEvent.click(screen.getByRole('tab', { name: messages.previewInstalledTab }));
+    expect(await screen.findByText(messages.previewInstalledTitle)).toBeTruthy();
+    expect(screen.getByText(messages.previewInstalledBody)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: messages.previewBackToMarket }));
+    expect(await screen.findByText(messages.previewFirstUseTitle)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: messages.previewToolsTab }));
+    expect(await screen.findByText(messages.previewToolsTitle)).toBeTruthy();
+    expect(screen.getByText(messages.previewToolsBody)).toBeTruthy();
+  });
+
+  it('opens add-connection, refresh reloads, and card actions reach the real dialogs', async () => {
+    const service = createPreviewService([server, previewFinanceServer]);
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('tab', { name: messages.clientPreviewTab }));
+    await screen.findByText(messages.previewFirstUseTitle);
+
+    const callsBefore = (service.listServers as ReturnType<typeof vi.fn>).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: messages.previewRefresh }));
+    await waitFor(() => expect((service.listServers as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(callsBefore));
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(messages.previewAddConnection, 'u') }));
+    const createDialog = await screen.findByRole('dialog', { name: new RegExp(messages.createServer, 'u') });
+    fireEvent.click(within(createDialog).getByRole('button', { name: messages.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: new RegExp(messages.createServer, 'u') })).toBeNull());
+
+    const configureButton = await screen.findByRole('button', {
+      name: formatPreviewLabel(messages.previewCardConfigureLabel, 'Windcope stock data'),
+    });
+    fireEvent.click(configureButton);
+    const editDialog = await screen.findByRole('dialog', { name: new RegExp(messages.editServer, 'u') });
+    fireEvent.click(within(editDialog).getByRole('button', { name: messages.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: new RegExp(messages.editServer, 'u') })).toBeNull());
+
+    const detailsButton = await screen.findByRole('button', {
+      name: formatPreviewLabel(messages.previewCardDetailsLabel, 'Windcope stock data'),
+    });
+    fireEvent.click(detailsButton);
+    const drawer = await screen.findByRole('dialog', { name: new RegExp('Windcope stock data', 'u') });
+    expect(within(drawer).getByRole('heading', { name: 'Windcope stock data' })).toBeTruthy();
+  });
+
+  it('surfaces a typed preview load error and retries the catalog read', async () => {
+    let previewAttempts = 0;
+    const service = createPreviewService([server], {
+      listServers: vi.fn<EnterpriseAdminConnectorsService['listServers']>(async (query) => {
+        if (query.pageSize === 48) {
+          previewAttempts += 1;
+          if (previewAttempts === 1) {
+            throw new EnterpriseAdminConnectorsServiceError('SERVER_FAILED', 'raw backend detail', null);
+          }
+        }
+        return pageOf([server], query.page, query.pageSize);
+      }),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('tab', { name: messages.clientPreviewTab }));
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(/temporarily unavailable/u)).toBeTruthy();
+    fireEvent.click(within(alert).getByRole('button', { name: messages.retry }));
+    expect(await screen.findAllByText('Alpha server')).toBeTruthy();
+    expect(previewAttempts).toBeGreaterThanOrEqual(2);
+  });
+
+  it('renders the honest empty catalog state in the preview', async () => {
+    const service = createPreviewService([], {
+      listServers: vi.fn<EnterpriseAdminConnectorsService['listServers']>(async () => pageOf([])),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    expect(await screen.findByText(messages.emptyServers)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: messages.clientPreviewTab }));
+    expect(await screen.findByText(messages.previewEmptyCatalog)).toBeTruthy();
   });
 });

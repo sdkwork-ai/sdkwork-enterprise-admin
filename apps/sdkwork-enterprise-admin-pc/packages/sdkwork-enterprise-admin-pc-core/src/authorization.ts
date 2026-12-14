@@ -1,6 +1,6 @@
 import {
   consoleNavigation,
-  isConsolePageId,
+  resolveConsolePageId,
   type ConsoleNavigationGroup,
   type ConsoleNavigationItem,
   type ConsolePageId,
@@ -52,7 +52,7 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   // `knowledge.platform.manage`.
   'knowledge-bases': { anyOfPermissions: ['knowledge.spaces.read', 'knowledge.platform.manage'] },
   memories: { allOfPermissions: ['memory.backend.spaces.read', 'memory.backend.records.read'] },
-  'buddy-apps': { requiredPermission: 'appstore.listings.admin.read' },
+  'apps': { requiredPermission: 'appstore.listings.admin.read' },
   agents: { requiredPermission: 'agent.business.list' },
   observability: { requiredPermission: 'log.tenant.read' },
   'client-capabilities': { requiredPermission: 'iam:self' },
@@ -155,6 +155,17 @@ export const DEFAULT_CONSOLE_MENU_VISIBILITY_POLICY: ConsoleMenuVisibilityPolicy
   defaultVisibility: 'locked',
 };
 
+/**
+ * Pages withdrawn from the console menu by product decision. The page id,
+ * route, and registry entry stay declared (the page/SDK matrix and registry
+ * coverage contracts still track them), but menu presentation is
+ * hard-hidden: no role or personal menu-visibility policy can unhide them,
+ * and a direct URL lands on the access-denied state. `suites` has no owning
+ * module (confirmed no-owner in the page/SDK matrix); its menu entry is
+ * hidden until an owning module publishes a contract.
+ */
+export const CONSOLE_MENU_HIDDEN_PAGE_IDS: ReadonlySet<ConsolePageId> = new Set<ConsolePageId>(['suites']);
+
 const consolePageGroupIds: ReadonlyMap<ConsolePageId, string> = new Map(
   consoleNavigation.flatMap((group) => group.children.map((entry) => [entry.id, group.id] as const)),
 );
@@ -179,6 +190,8 @@ export function resolveConsolePageAccess(
   pageId: ConsolePageId,
   policy: ConsoleMenuVisibilityPolicy = DEFAULT_CONSOLE_MENU_VISIBILITY_POLICY,
 ): ConsolePageAccess {
+  // Product-hidden pages stay hidden regardless of permission or policy.
+  if (CONSOLE_MENU_HIDDEN_PAGE_IDS.has(pageId)) return 'hidden';
   if (resolvePolicyVisibility(pageId, policy) === 'hidden') return 'hidden';
   return isConsolePageAuthorized(projection, pageId) ? 'allowed' : 'locked';
 }
@@ -242,9 +255,21 @@ export function normalizeConsoleMenuVisibilityPolicy(value: unknown): ConsoleMen
   const candidate = isRecord(record.menuVisibility) ? record.menuVisibility : record;
   return {
     defaultVisibility: candidate.defaultVisibility === 'hidden' ? 'hidden' : 'locked',
-    pages: normalizeVisibilityOverrides<ConsolePageId>(candidate.pages, isConsolePageId),
+    pages: normalizePageVisibilityOverrides(candidate.pages),
     groups: normalizeVisibilityOverrides<string>(candidate.groups, (key): key is string => navigationGroupIds.has(key)),
   };
+}
+
+/** Canonicalizes legacy page-id aliases so a persisted override survives a rename. */
+function normalizePageVisibilityOverrides(value: unknown): Partial<Record<ConsolePageId, ConsoleMenuVisibility>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const normalized: Partial<Record<ConsolePageId, ConsoleMenuVisibility>> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const pageId = resolveConsolePageId(key);
+    if (pageId === null || typeof entry !== 'string' || !menuVisibilityValues.has(entry)) continue;
+    normalized[pageId] = entry as ConsoleMenuVisibility;
+  }
+  return normalized;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -274,7 +299,8 @@ export function filterAuthorizedConsoleNavigation(
   projection: ConsoleAuthorizationProjection | null,
 ): readonly ConsoleNavigationGroup[] {
   return groups.flatMap((group) => {
-    const children = group.children.filter((entry) => isConsolePageAuthorized(projection, entry.id));
+    // Menu-hidden pages never surface, even when the caller is authorized.
+    const children = group.children.filter((entry) => !CONSOLE_MENU_HIDDEN_PAGE_IDS.has(entry.id) && isConsolePageAuthorized(projection, entry.id));
     if (children.length === 0) return [];
     return [{ ...group, children }];
   });

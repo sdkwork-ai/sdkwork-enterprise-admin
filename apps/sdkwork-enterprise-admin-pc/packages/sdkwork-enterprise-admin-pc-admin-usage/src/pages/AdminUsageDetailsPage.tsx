@@ -126,7 +126,7 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
   const total = pageResult?.total ?? null;
 
   return (
-    <div className="ea-page-stack">
+    <div className="ea-page-stack ea-fill-page">
       <h2 className="ea-sr-only">{messages.usageDetailsTitle}</h2>
       {exportNotice !== null ? (
         <div className="ea-message is-success" role="status">

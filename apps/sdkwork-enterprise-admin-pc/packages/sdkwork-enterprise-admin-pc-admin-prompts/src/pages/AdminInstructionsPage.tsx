@@ -149,7 +149,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   };
 
   return (
-    <div className="ea-page-stack">
+    <div className="ea-page-stack ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       {operationErrorMessage ? (

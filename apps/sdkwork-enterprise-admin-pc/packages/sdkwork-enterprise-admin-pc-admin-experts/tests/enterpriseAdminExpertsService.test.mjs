@@ -306,6 +306,20 @@ function createExpertsApis(handlers = {}) {
         },
       },
     },
+    visibilityPolicy: {
+      async retrieve(options) {
+        call('visibilityPolicy.retrieve', options);
+        return handlers.retrieveVisibilityPolicy
+          ? handlers.retrieveVisibilityPolicy(options)
+          : { roleRestrictionEnabled: false, version: '7', updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'admin-1' };
+      },
+      async update(body, options) {
+        call('visibilityPolicy.update', body, options);
+        return handlers.updateVisibilityPolicy
+          ? handlers.updateVisibilityPolicy(body, options)
+          : { roleRestrictionEnabled: body.roleRestrictionEnabled, version: '8', updatedAt: '2026-12-02T09:00:00.000Z', updatedBy: 'admin-1' };
+      },
+    },
     usage: {
       summary: {
         async retrieve(params, options) {
@@ -1008,12 +1022,19 @@ test('createExpert stamps the expert-catalog identity, joins the division, and a
   const createCall = calls.find(([operation]) => operation === 'agents.create');
   assert.ok(createCall, 'createExpert must dispatch agents.create');
   const body = createCall[1];
-  assert.match(body.agentId, /^agent\.expert\.growth-expert-[a-z0-9]{8}$/u);
+  assert.match(body.agentId, /^agent\.expert\.growth-expert-[a-z0-9]{16}$/u);
   assert.equal(body.manifest.domain, 'experts');
   assert.equal(body.manifest.manifest_type, 'agent');
+  assert.equal(body.manifest.schema_version, '1.0.0');
+  assert.equal(body.manifest.version, '0.1.0');
+  assert.deepEqual(body.manifest.required_capabilities, [{ capability_id: 'model.chat' }]);
+  assert.deepEqual(body.manifest.optional_capabilities, []);
+  assert.deepEqual(body.manifest.event_families, ['agent.lifecycle']);
+  assert.deepEqual(body.manifest.owner, { name: 'sdkwork' });
+  assert.equal(body.manifest.status, 'active');
   assert.equal(body.manifest.category_code, 'expert-design');
   assert.equal(body.manifest.expert.division_code, 'design');
-  assert.match(body.manifest.expert.slug, /^growth-expert-[a-z0-9]{8}$/u);
+  assert.match(body.manifest.expert.slug, /^growth-expert-[a-z0-9]{16}$/u);
   assert.equal(body.manifest.agent_kind, 'conversation');
   assert.equal(body.managementProfile.categoryId, 'expert-design');
   assert.equal(created.slug, body.manifest.expert.slug);
@@ -1051,6 +1072,7 @@ test('createExpert binds the harness runtime and catalog archive for local-execu
 
   const body = calls.find(([operation]) => operation === 'agents.create')[1];
   assert.equal(body.manifest.agent_kind, 'local-execution');
+  assert.deepEqual(body.manifest.required_capabilities, []);
   assert.equal(body.manifest.runtime.engine, 'codex');
   assert.equal(body.manifest.runtime.protocol, 'harness.agent.runtime.v1');
   assert.equal(body.manifest.distribution.archiveRef, 'archive.sdkwork.codex-cli');
@@ -1095,6 +1117,48 @@ test('updateExpertAvatar read-modify-writes the management profile without touch
   assert.equal(body.visibility, undefined);
 });
 
+test('expert role visibility reads grants and read-modify-writes replacements', async () => {
+  const { apis, calls } = createExpertsApis({
+    retrieveAgent: async (agentId) => ({
+      agentId,
+      displayName: 'Growth expert',
+      description: 'Grows things.',
+      manifest: { domain: 'experts' },
+      managementProfile: { categoryId: 'expert-design' },
+      version: '4',
+      status: 'active',
+      visibility: 'tenant',
+      tags: ['expert'],
+      allowedRoleCodes: ['org_admin'],
+    }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  assert.deepEqual(await service.retrieveExpertRoleVisibility('agent.expert.growth-expert'), ['org_admin']);
+  await service.updateExpertRoleVisibility('agent.expert.growth-expert', ['org_admin', 'org_auditor']);
+
+  const updateCall = calls.find(([operation]) => operation === 'agents.update');
+  assert.ok(updateCall, 'updateExpertRoleVisibility must dispatch agents.update');
+  assert.deepEqual(updateCall[2].allowedRoleCodes, ['org_admin', 'org_auditor']);
+  assert.equal(updateCall[2].expectedVersion, '4');
+});
+
+test('expert visibility policy reads and updates through the agents namespace', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const current = await service.retrieveVisibilityPolicy();
+  assert.equal(current.roleRestrictionEnabled, false);
+  const updated = await service.updateVisibilityPolicy(true);
+  assert.equal(updated.roleRestrictionEnabled, true);
+  assert.deepEqual(calls.map(([operation]) => operation), [
+    'visibilityPolicy.retrieve',
+    'visibilityPolicy.retrieve',
+    'visibilityPolicy.update',
+  ]);
+  assert.deepEqual(calls[2][1], { roleRestrictionEnabled: true, expectedVersion: '7' });
+});
+
 test('uploadExpertPackage uploads through the Drive port; attachExpertPackage registers the distribution', async () => {
   const { apis, calls } = createExpertsApis();
   const uploads = [];
@@ -1120,7 +1184,7 @@ test('uploadExpertPackage uploads through the Drive port; attachExpertPackage re
   assert.equal(updateCall[2].manifest.domain, 'experts');
 });
 
-test('createExpert stamps the operator slug, quick prompts, and visible roles', async () => {
+test('createExpert generates the slug, stamps no quick prompts, and stamps visible roles', async () => {
   const { apis, calls } = createExpertsApis();
   const service = createEnterpriseAdminExpertsService(apis);
 
@@ -1128,28 +1192,58 @@ test('createExpert stamps the operator slug, quick prompts, and visible roles', 
     name: 'Growth expert',
     kind: 'conversation',
     divisionCode: 'design',
-    slug: 'growth-expert',
-    quickPrompts: ['  Grow activation  ', '', 'Review the funnel'],
     allowedRoleCodes: ['org_admin', 'team_lead'],
   });
 
   const body = calls.find(([operation]) => operation === 'agents.create')[1];
-  assert.equal(body.agentId, 'agent.expert.growth-expert');
-  assert.equal(body.manifest.expert.slug, 'growth-expert');
-  assert.equal(created.slug, 'growth-expert');
-  assert.deepEqual(body.managementProfile.suggestedPrompts, ['Grow activation', 'Review the funnel']);
+  assert.match(body.agentId, /^agent\.expert\.growth-expert-[a-z0-9]{16}$/u);
+  assert.match(body.manifest.expert.slug, /^growth-expert-[a-z0-9]{16}$/u);
+  assert.equal(created.slug, body.manifest.expert.slug);
+  assert.equal(created.agentId, body.agentId);
+  assert.deepEqual(body.managementProfile.suggestedPrompts, []);
   assert.deepEqual(body.allowedRoleCodes, ['org_admin', 'team_lead']);
 });
 
-test('createExpert rejects a malformed operator slug before dispatch', async () => {
+test('createExpert generates a letter-led expert slug for a non-Latin name', async () => {
   const { apis, calls } = createExpertsApis();
   const service = createEnterpriseAdminExpertsService(apis);
 
-  await assert.rejects(
-    () => service.createExpert({ name: 'Growth expert', kind: 'conversation', divisionCode: 'design', slug: 'Growth Expert!' }),
-    EnterpriseAdminExpertsValidationError,
-  );
-  assert.equal(calls.some(([operation]) => operation === 'agents.create'), false);
+  const created = await service.createExpert({
+    name: '测试专家001',
+    kind: 'conversation',
+    divisionCode: 'design',
+  });
+
+  const body = calls.find(([operation]) => operation === 'agents.create')[1];
+  assert.match(body.manifest.expert.slug, /^expert-[a-z0-9]{16}$/u);
+  assert.equal(created.slug, body.manifest.expert.slug);
+});
+
+test('createExpert regenerates the slug and retries when the backend reports a uniqueness conflict', async () => {
+  let attempts = 0;
+  const { apis, calls } = createExpertsApis({
+    createAgent: async (body) => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw Object.assign(new Error('agent already exists'), { httpStatus: 409 });
+      }
+      return { agentId: body.agentId, code: body.code, displayName: body.displayName, description: body.description, manifest: body.manifest, managementProfile: body.managementProfile, version: '1', status: 'draft', visibility: body.visibility, tags: body.tags, allowedRoleCodes: [] };
+    },
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const created = await service.createExpert({
+    name: 'Growth expert',
+    kind: 'conversation',
+    divisionCode: 'design',
+  });
+
+  const createCalls = calls.filter(([operation]) => operation === 'agents.create');
+  assert.equal(createCalls.length, 2);
+  const [firstSlug, secondSlug] = createCalls.map(([, body]) => body.manifest.expert.slug);
+  assert.notEqual(firstSlug, secondSlug);
+  assert.match(secondSlug, /^growth-expert-[a-z0-9]{16}$/u);
+  assert.equal(created.slug, secondSlug);
 });
 
 test('upsertFeaturedShelf rejects more than twenty members before dispatch', async () => {

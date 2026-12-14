@@ -19,7 +19,7 @@ export const shellNavigationEnUs = {
       connectors: ['Connector management', 'Securely connect external services and MCP', 'connector MCP OAuth'],
       'knowledge-bases': ['Knowledge bases', 'Govern enterprise knowledge spaces, sources and members', 'knowledge space source OKF'],
       memories: ['Memories', 'Review enterprise memory spaces and records', 'memory record space'],
-      'buddy-apps': ['Application management', 'Manage published applications and storefront visibility', 'application published storefront listing'],
+      'apps': ['Application management', 'Manage published applications and storefront visibility', 'application published storefront listing'],
       playbooks: ['Automations', 'Scheduled agent tasks and run history', 'automation schedule task workflow'],
     } },
     agents: { label: 'Enterprise agents', items: { agents: ['Enterprise agents', 'Create, publish and operate enterprise agents', 'Agent Runtime'] } },

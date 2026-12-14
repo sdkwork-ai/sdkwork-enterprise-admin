@@ -62,11 +62,12 @@ describe('role menu access preview', () => {
     );
 
     expect(await screen.findByText('Menu access preview')).toBeTruthy();
-    // iam.roles.read + iam:self => roles plus the five remaining iam:self
-    // pages (workspace, account-egress, suites, client-capabilities,
-    // appearance) allowed (6); buddy-apps now requires
-    // appstore.listings.admin.read, so it is locked with the other 40 pages.
-    expect(await screen.findByText('6 allowed · 41 locked')).toBeTruthy();
+    // iam.roles.read + iam:self => roles plus the four remaining iam:self
+    // pages (workspace, account-egress, client-capabilities, appearance)
+    // allowed (5); `suites` is product-hidden from the menu, and apps
+    // now requires appstore.listings.admin.read, so it is locked with the
+    // other 40 pages.
+    expect(await screen.findByText('5 allowed · 41 locked')).toBeTruthy();
     expect(screen.getByText(/Role management \(1\/1\)/)).toBeTruthy();
     expect(screen.getByText(/Enterprise settings \(2\/6\)/)).toBeTruthy();
     expect(screen.getByText(/Personal workspace, Theme & appearance/)).toBeTruthy();
@@ -94,8 +95,8 @@ describe('role menu access preview', () => {
     );
 
     expect(await screen.findByText('Role menu policy')).toBeTruthy();
-    // Server policy hides seats: preview totals drop it (6 allowed, 40 locked).
-    expect(await screen.findByText('6 allowed · 40 locked')).toBeTruthy();
+    // Server policy hides seats: preview totals drop it (5 allowed, 40 locked).
+    expect(await screen.findByText('5 allowed · 40 locked')).toBeTruthy();
 
     const saveButton = screen.getByRole('button', { name: 'Save menu policy' });
     expect(saveButton.hasAttribute('disabled')).toBe(true);
@@ -109,8 +110,8 @@ describe('role menu access preview', () => {
     expect(entries).toContainEqual({ targetKind: 'page', targetId: 'seats', visibility: 'hidden' });
     expect(entries).toContainEqual({ targetKind: 'page', targetId: 'roles', visibility: 'hidden' });
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ key: 'menuPolicySaved' }));
-    // Roles page now hidden too (it was allowed): 5 allowed, 40 locked of 45 visible.
-    expect(await screen.findByText('5 allowed · 40 locked')).toBeTruthy();
+    // Roles page now hidden too (it was allowed): 4 allowed, 40 locked of 45 visible.
+    expect(await screen.findByText('4 allowed · 40 locked')).toBeTruthy();
   });
 
   it('stays hidden without navigation labels (standalone embeds)', async () => {

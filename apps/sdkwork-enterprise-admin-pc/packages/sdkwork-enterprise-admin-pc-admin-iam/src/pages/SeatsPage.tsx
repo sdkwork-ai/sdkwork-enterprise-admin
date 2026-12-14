@@ -600,7 +600,7 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
     setPage(1);
   };
   return (
-    <div className="ea-page-stack ea-seats-page">
+    <div className="ea-page-stack ea-seats-page ea-fill-page">
       <header className="ea-seats-page-header">
         <h2>{messages.title}</h2><p>{messages.description}</p>
         <span className="ea-toolbar-spacer" />

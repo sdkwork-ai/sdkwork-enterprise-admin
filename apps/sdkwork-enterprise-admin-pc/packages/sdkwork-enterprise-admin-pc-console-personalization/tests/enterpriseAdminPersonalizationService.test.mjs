@@ -108,7 +108,7 @@ test('maps SDK failures to stable typed errors', async () => {
 });
 
 test('normalizes limits, timestamps, duplicate ids and density', () => {
-  const pages = ['overview', 'accounts', 'account-visibility', 'account-egress', 'roles', 'seats', 'models', 'playbooks', 'skills', 'suites', 'experts', 'instructions', 'connectors', 'buddy-apps', 'agents', 'observability', 'client-capabilities', 'client-customization', 'client-landing', 'client-assistant'];
+  const pages = ['overview', 'accounts', 'account-visibility', 'account-egress', 'roles', 'seats', 'models', 'playbooks', 'skills', 'suites', 'experts', 'instructions', 'connectors', 'apps', 'agents', 'observability', 'client-capabilities', 'client-customization', 'client-landing', 'client-assistant'];
   const result = normalizeWorkspacePreferences({
     favoritePages: [...pages, 'roles', 'roles', null],
     recentPages: [
@@ -125,6 +125,16 @@ test('normalizes limits, timestamps, duplicate ids and density', () => {
   assert.equal(new Date(result.recentPages[0].visitedAt).toISOString(), result.recentPages[0].visitedAt);
 });
 
+test('canonicalizes the legacy buddy-apps id in stored favorites and recent pages', () => {
+  const result = normalizeWorkspacePreferences({
+    favoritePages: ['buddy-apps'],
+    recentPages: [{ pageId: 'buddy-apps', visitedAt: '2026-11-30T00:00:00Z' }],
+    density: 'comfortable',
+  });
+  assert.deepEqual(result.favoritePages, ['apps']);
+  assert.equal(result.recentPages[0].pageId, 'apps');
+});
+
 test('projects favorites and recent pages without granting access or deleting server preferences', () => {
   const stored = {
     favoritePages: ['roles', 'seats'], recentPages: [{ pageId: 'agents', visitedAt: '2026-11-30T00:00:00Z' }], density: 'compact',
@@ -135,6 +145,17 @@ test('projects favorites and recent pages without granting access or deleting se
   assert.equal(projected.density, 'compact');
   assert.deepEqual(stored.favoritePages, ['roles', 'seats']);
   assert.deepEqual(projectWorkspacePreferences(stored, null).favoritePages, []);
+  // Menu-hidden pages stay out of favorites/recents even for full-access
+  // accounts; the stored preference itself is left untouched.
+  const withHidden = {
+    favoritePages: ['roles', 'suites'],
+    recentPages: [{ pageId: 'suites', visitedAt: '2026-11-30T00:00:00Z' }, { pageId: 'roles', visitedAt: '2026-11-30T01:00:00Z' }],
+    density: 'compact',
+  };
+  const projectedHidden = projectWorkspacePreferences(withHidden, { revision: '1', permissionScopes: ['*'] });
+  assert.deepEqual(projectedHidden.favoritePages, ['roles']);
+  assert.deepEqual(projectedHidden.recentPages.map((entry) => entry.pageId), ['roles']);
+  assert.deepEqual(withHidden.favoritePages, ['roles', 'suites']);
 });
 
 test('records at most eight unique recent visits and skips the workspace itself', () => {

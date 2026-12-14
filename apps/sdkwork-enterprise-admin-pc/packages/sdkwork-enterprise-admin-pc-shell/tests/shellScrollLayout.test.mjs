@@ -43,7 +43,7 @@ test('the right-hand content pane is the single vertical scroll container for ev
   );
 });
 
-test('no page-specific shell fixups remain: org pages opt out, knowledge pages use the base pane', () => {
+test('no page-specific shell fixups remain: org pages opt out, knowledge pages use the shared fill layout', () => {
   assert.doesNotMatch(stylesSource, /\.ea-app:has\(\.ea-knowledge-page\)/u);
   assert.match(
     stylesSource,
@@ -57,6 +57,45 @@ test('no page-specific shell fixups remain: org pages opt out, knowledge pages u
     stackedOrgRules[0],
     /\.ea-app:has\(\.ea-org-page\) \.ea-content \{ height: 100%; overflow-y: auto; \}/u,
   );
+});
+
+test('fill pages stretch their table panels to the pane height with internal scrolling', () => {
+  // Shared contract for every table/list-primary page (.ea-fill-page):
+  // the pane stops scrolling, table panels share the remaining height,
+  // and the table area scrolls internally under a sticky header while
+  // toolbar/state/pagination stay pinned.
+  assert.match(
+    stylesSource,
+    /\.ea-app:has\(\.ea-fill-page\) \.ea-content \{[^}]*overflow: hidden; \}/u,
+  );
+  assert.match(stylesSource, /\.ea-fill-page \{ height: 100%; min-height: 0; \}/u);
+  assert.match(
+    stylesSource,
+    /\.ea-fill-page \.ea-table-panel \{[^}]*min-height: 0; flex: 1;[^}]*flex-direction: column;[^}]*overflow: hidden; \}/u,
+  );
+  assert.match(stylesSource, /\.ea-fill-page \.ea-table-panel\[hidden\] \{ display: none; \}/u);
+  assert.match(
+    stylesSource,
+    /\.ea-fill-page \.ea-table-scroll \{[^}]*flex: 1 1 auto; overflow: auto;/u,
+  );
+  assert.match(
+    stylesSource,
+    /\.ea-fill-page \.ea-table-scroll > \.ea-table thead \{ position: sticky; top: 0;/u,
+  );
+  assert.match(
+    stylesSource,
+    /\.ea-fill-page \.ea-table-scroll > \.ea-table:has\(> tbody > tr:only-child \.ea-table-state\) \{ height: 100%; \}/u,
+  );
+  assert.match(
+    stylesSource,
+    /\.ea-fill-page \.ea-table-panel > \.ea-skills-panel-body/u,
+  );
+  // At <=960px the pane scrolls again and panels size to their content.
+  assert.match(
+    stylesSource,
+    /\.ea-app:has\(\.ea-fill-page\) \.ea-content \{ height: 100%; overflow-y: auto; \}/u,
+  );
+  assert.match(stylesSource, /\.ea-fill-page \{ height: auto; \}/u);
 });
 
 test('the groups workspace fills the available content height with internally scrolling panels', () => {

@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  canonicalizeConsolePath,
   createAgentEditorPath,
   createConsolePath,
   createMemoryDetailPath,
@@ -16,6 +17,7 @@ import {
   type WorkspacePreferenceController,
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  CONSOLE_MENU_HIDDEN_PAGE_IDS,
   resolveConsoleNavigationVisibility,
   resolveConsolePageAccess,
 } from '@sdkwork/enterprise-admin-pc-core';
@@ -39,7 +41,7 @@ export interface ConsolePageRenderContext {
   readonly onOpenMemory: (spaceId: string, memoryId: string) => void;
   /** Pages the current account may open (`allowed` access only). */
   readonly availablePages: readonly { readonly id: ConsolePageId; readonly label: string }[];
-  /** Every localized navigation page with its group, for configuration UIs. */
+  /** Every menu-visible localized navigation page with its group, for configuration UIs. */
   readonly navigationPages: readonly {
     readonly id: ConsolePageId;
     readonly label: string;
@@ -102,6 +104,21 @@ function EnterpriseAdminAppContent({ runtime, account, preferences, brand, conso
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Legacy page-id URLs (for example `/buddy-apps`) render their canonical
+  // page, so make the address bar agree without adding a history entry.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#/')) {
+      const legacyPath = hash.slice(1);
+      const canonicalPath = canonicalizeConsolePath(legacyPath);
+      if (canonicalPath !== legacyPath) window.history.replaceState(null, '', `#${canonicalPath}`);
+      return;
+    }
+    const currentPath = `${window.location.pathname}${window.location.search}`;
+    const canonicalPath = canonicalizeConsolePath(currentPath);
+    if (canonicalPath !== currentPath) window.history.replaceState(null, '', canonicalPath);
+  }, [route.pageId]);
+
   useEffect(() => {
     if (authorized && activePage !== 'workspace') preferences.recordVisit(activePage);
   }, [activePage, authorized, preferences.recordVisit, preferences.status]);
@@ -146,12 +163,14 @@ function EnterpriseAdminAppContent({ runtime, account, preferences, brand, conso
   ).flatMap((group) => group.entries)
     .filter((entry) => entry.access === 'allowed')
     .map((entry) => ({ id: entry.entry.id, label: entry.entry.label })), [authorization, localizedNavigation, menuVisibilityPolicy]);
-  const navigationPages = useMemo(() => localizedNavigation.flatMap((group) => group.children.map((entry) => ({
-    id: entry.id,
-    label: entry.label,
-    groupId: group.id,
-    groupLabel: group.label,
-  }))), [localizedNavigation]);
+  const navigationPages = useMemo(() => localizedNavigation.flatMap((group) => group.children
+    .filter((entry) => !CONSOLE_MENU_HIDDEN_PAGE_IDS.has(entry.id))
+    .map((entry) => ({
+      id: entry.id,
+      label: entry.label,
+      groupId: group.id,
+      groupLabel: group.label,
+    }))), [localizedNavigation]);
 
   const ActivePage = consolePageRegistry[activePage];
   const renderer = pageRenderers?.[activePage];

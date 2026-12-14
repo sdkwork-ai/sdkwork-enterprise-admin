@@ -431,10 +431,19 @@ test('agents create sends managed identity, category metadata, and conversation 
   assert.equal(body.displayName, '客服助手');
   assert.equal(body.description, '回答客户问题');
   assert.deepEqual(body.manifest, {
+    schema_version: '1.0.0',
+    manifest_type: 'agent',
     agent_id: body.agentId,
     name: body.agentId,
     display_name: '客服助手',
     description: '回答客户问题',
+    version: '0.1.0',
+    domain: 'intelligence',
+    required_capabilities: [{ capability_id: 'model.chat' }],
+    optional_capabilities: [],
+    event_families: ['agent.lifecycle'],
+    owner: { name: 'sdkwork' },
+    status: 'active',
     agent_kind: 'conversation',
     runtime: {
       family: 'rig',
@@ -475,6 +484,7 @@ test('local execution creation carries the default archive distribution', async 
 
   const body = calls[0][1];
   assert.equal(body.manifest.agent_kind, 'local-execution');
+  assert.deepEqual(body.manifest.required_capabilities, []);
   assert.equal(body.implementationType, 'custom');
   assert.equal(body.implementationKind, 'process-adapter');
   assert.equal(body.implementationProviderId, 'provider.harness.local');

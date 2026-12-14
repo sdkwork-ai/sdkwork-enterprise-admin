@@ -27,9 +27,9 @@ export function getSessionSnapshot(): boolean {
     && !sessionTokenManager.isExpired();
 }
 
-export function parseSessionTenantId(accessToken: string | undefined): string | null {
-  if (accessToken === undefined) return null;
-  const segments = accessToken.split('.');
+export function parseSessionTenantId(token: string | undefined): string | null {
+  if (token === undefined) return null;
+  const segments = token.split('.');
   const payload = segments[1];
   if (segments.length !== 3 || payload === undefined || payload.length === 0) return null;
   try {
@@ -44,6 +44,24 @@ export function parseSessionTenantId(accessToken: string | undefined): string | 
   }
 }
 
+/**
+ * Resolves the signed-in tenant from the dual-token pair. Per IAM_SPEC §5 both
+ * tokens carry `tenant_id` and a claim present in both resolves from
+ * `auth_token`; the access token is the fallback when the auth token carries
+ * no tenant claim (for example a credential-entry public application token
+ * occupying the access-token slot). The server re-validates the pair on every
+ * request and rejects a contradictory access token.
+ */
+export function resolveSessionTenantId(
+  authToken: string | undefined,
+  accessToken: string | undefined,
+): string | null {
+  return parseSessionTenantId(authToken) ?? parseSessionTenantId(accessToken);
+}
+
 export function getSessionTenantId(): string | null {
-  return parseSessionTenantId(sessionTokenManager.getAccessToken());
+  return resolveSessionTenantId(
+    sessionTokenManager.getAuthToken(),
+    sessionTokenManager.getAccessToken(),
+  );
 }

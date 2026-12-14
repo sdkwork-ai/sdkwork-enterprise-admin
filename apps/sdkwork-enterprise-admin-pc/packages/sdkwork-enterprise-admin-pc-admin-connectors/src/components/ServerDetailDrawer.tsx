@@ -9,7 +9,7 @@ import type {
   McpServer,
   McpTool,
 } from '../services/enterpriseAdminConnectorsService.ts';
-import type { ConnectorsLocale, ConnectorsMessages } from '../i18n.ts';
+import { formatConnectorsMessage, type ConnectorsLocale, type ConnectorsMessages } from '../i18n.ts';
 import { connectorsErrorMessage } from '../connectorsErrors.ts';
 import {
   formatConnectorsDate,
@@ -44,11 +44,12 @@ interface ServerDetailDrawerProps {
   readonly messages: ConnectorsMessages;
   readonly onClose: () => void;
   readonly onEdit: (server: McpServer) => void;
+  readonly onSetRoles: (server: McpServer) => void;
 }
 
 const DETAIL_PAGE_SIZE = 5;
 
-export function ServerDetailDrawer({ server, service, locale, messages, onClose, onEdit }: ServerDetailDrawerProps) {
+export function ServerDetailDrawer({ server, service, locale, messages, onClose, onEdit, onSetRoles }: ServerDetailDrawerProps) {
   const titleId = useId();
   const [connectors, setConnectors] = useState<ConnectorsPageResult<McpConnector> | null>(null);
   const [connectorsLoading, setConnectorsLoading] = useState(true);
@@ -252,7 +253,7 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
     { label: messages.visibility, content: visibilityLabel(server.visibility, messages) },
     { label: messages.category, content: server.categoryCode ?? messages.categoryNone },
     { label: messages.dataScope, content: server.dataScope },
-    { label: messages.allowedRoles, content: server.allowedRoleCodes.length > 0 ? server.allowedRoleCodes.join(', ') : messages.allowedRolesHint },
+    { label: messages.allowedRoles, content: server.allowedRoleCodes.length > 0 ? `${formatConnectorsMessage(messages.roleVisibilityRestrictedCount, { count: server.allowedRoleCodes.length })} (${server.allowedRoleCodes.join(', ')})` : messages.visibleToAllRoles },
     { label: messages.tags, content: server.tags.length > 0 ? server.tags.join(', ') : '—' },
     { label: messages.uuid, content: server.uuid },
   ];
@@ -523,6 +524,7 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
       </div>
       <footer className="ea-drawer-footer">
         <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+        <button className="ea-button" type="button" onClick={() => onSetRoles(server)}>{messages.setVisibleRoles}</button>
         <button className="ea-button is-primary" type="button" onClick={() => onEdit(server)}>{messages.editServer}</button>
       </footer>
       {capabilityDialog !== null ? (

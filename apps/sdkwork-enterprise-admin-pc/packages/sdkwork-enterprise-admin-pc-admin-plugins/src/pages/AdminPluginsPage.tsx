@@ -31,6 +31,16 @@ import {
   type EnterprisePluginVisibility,
   type EnterpriseVisibilityPolicy,
 } from '../services/enterpriseAdminPluginsService.ts';
+import {
+  mergeRoleVisibilityOptions,
+  normalizeRoleVisibilityCodes,
+  roleVisibilityCodesForMode,
+  roleVisibilityModeForCodes,
+  validateRoleVisibilitySelection,
+  type RoleOptionsPort,
+  type RoleVisibilityMode,
+  type RoleVisibilityOption,
+} from '@sdkwork/enterprise-admin-pc-core';
 import { messagesFor, type PluginsLocale, type PluginsMessages } from '../i18n/manifest.ts';
 import './plugins.css';
 
@@ -40,6 +50,8 @@ const PAGE_SIZES = [10, 20, 50, 100] as const;
 export interface AdminPluginsPageProps {
   readonly service: EnterpriseAdminPluginsService;
   readonly locale: PluginsLocale;
+  /** IAM role directory for the visibility pickers; absent means stored codes only. */
+  readonly roleOptionsPort?: RoleOptionsPort;
 }
 
 /**
@@ -252,11 +264,85 @@ type BulkConfirmState =
   | { readonly target: 'categories'; readonly status: 'active' | 'disabled' }
   | null;
 
+function roleVisibilityBadgeLabel(codes: readonly string[], messages: PluginsMessages): string {
+  return codes.length === 0
+    ? messages.visibleToAllRoles
+    : formatMessage(messages.roleVisibilityRestrictedCount, { count: codes.length });
+}
+
+/**
+ * Role-visibility picker shared by the plugin form and the row-level
+ * quick-edit dialog: pick "all roles" or tick roles from the injected IAM
+ * directory. Codes are never typed by hand; stored codes the directory no
+ * longer returns stay listed (checked) so they can be removed explicitly.
+ */
+function RoleVisibilityField({ mode, codes, busy, messages, roleOptionsPort, onChange }: {
+  readonly mode: RoleVisibilityMode;
+  readonly codes: readonly string[];
+  readonly busy: boolean;
+  readonly messages: PluginsMessages;
+  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onChange: (mode: RoleVisibilityMode, codes: readonly string[]) => void;
+}) {
+  const radioName = useId();
+  const [options, setOptions] = useState<readonly RoleVisibilityOption[] | null>(null);
+  const [optionsFailed, setOptionsFailed] = useState(false);
+  useEffect(() => {
+    if (roleOptionsPort === undefined || mode !== 'restricted') return;
+    let current = true;
+    setOptions(null);
+    setOptionsFailed(false);
+    void roleOptionsPort.listRoleOptions().then((next) => {
+      if (current) setOptions(next);
+    }).catch(() => {
+      if (current) setOptionsFailed(true);
+    });
+    return () => { current = false; };
+  }, [mode, roleOptionsPort]);
+  const merged = mergeRoleVisibilityOptions(options ?? [], codes);
+  const selected = new Set(normalizeRoleVisibilityCodes(codes).map((code) => code.toLowerCase()));
+  const toggle = (code: string, checked: boolean): void => {
+    const next = checked
+      ? normalizeRoleVisibilityCodes([...codes, code])
+      : codes.filter((entry) => entry.toLowerCase() !== code.toLowerCase());
+    onChange('restricted', next);
+  };
+  return (
+    <fieldset className="ea-form-field ea-role-visibility-field">
+      <legend>{messages.allowedRoles}</legend>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'all'} disabled={busy} onChange={() => onChange('all', [])} /> <span>{messages.roleVisibilityAll}</span>
+      </label>
+      <label className="ea-form-check">
+        <input type="radio" name={radioName} checked={mode === 'restricted'} disabled={busy} onChange={() => onChange('restricted', codes)} /> <span>{messages.roleVisibilityRestricted}</span>
+      </label>
+      {mode === 'all' ? <small>{messages.roleVisibilityAllHint}</small> : (
+        <>
+          <small>{messages.roleVisibilityRestrictedHint}</small>
+          {roleOptionsPort !== undefined && options === null && !optionsFailed ? <small>{messages.roleVisibilityRolesLoading}</small> : null}
+          {optionsFailed ? <small>{messages.roleVisibilityRolesLoadFailed}</small> : null}
+          {roleOptionsPort === undefined && merged.length === 0 ? <small>{messages.roleVisibilityRolesUnavailable}</small> : null}
+          {merged.map((option) => (
+            <label className="ea-form-check" key={option.code}>
+              <input
+                type="checkbox"
+                checked={selected.has(option.code.toLowerCase())}
+                disabled={busy}
+                onChange={(event) => toggle(option.code, event.currentTarget.checked)}
+              /> <span>{option.label === option.code ? option.code : `${option.label} (${option.code})`}</span>
+            </label>
+          ))}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 function parseListInput(value: string): readonly string[] {
   return value.split(/[,;\n]/u).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
 }
 
-export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
+export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPluginsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [activeTopTab, setActiveTopTab] = useState<PluginsTopTab>('plugins');
@@ -275,6 +361,7 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
   const [categoriesError, setCategoriesError] = useState<PluginsMessageIssue | null>(null);
   const [categoryRevision, setCategoryRevision] = useState(0);
   const [detailPlugin, setDetailPlugin] = useState<EnterprisePlugin | null>(null);
+  const [rolesTarget, setRolesTarget] = useState<EnterprisePlugin | null>(null);
   const [pendingDelete, setPendingDelete] = useState<EnterprisePlugin | null>(null);
   const [pendingCategoryDelete, setPendingCategoryDelete] = useState<EnterprisePluginCategory | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -411,6 +498,7 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
     try {
       await action();
       setPluginDialog(null);
+      setRolesTarget(null);
       setShelfDialog(null);
       setCategoryDialog(null);
       setPendingCategoryDelete(null);
@@ -437,7 +525,7 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
         visibility: values.visibility,
         featured: values.featured,
         tags: parseListInput(values.tags),
-        allowedRoleCodes: parseListInput(values.allowedRoleCodes),
+        allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
         ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
         ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
         ...(values.versionLabel.trim().length > 0 ? { versionLabel: values.versionLabel.trim() } : {}),
@@ -456,7 +544,7 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
       lifecycleStatus: values.lifecycleStatus,
       featured: values.featured,
       tags: parseListInput(values.tags),
-      allowedRoleCodes: parseListInput(values.allowedRoleCodes),
+      allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
       ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
       ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
       ...(values.versionLabel.trim().length > 0 ? { versionLabel: values.versionLabel.trim() } : {}),
@@ -585,7 +673,7 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
   const featuredShelvesErrorMessage = featuredShelvesError !== null ? issueMessage(featuredShelvesError, messages) : '';
 
   return (
-    <div className="ea-page-stack ea-plugins-page">
+    <div className="ea-page-stack ea-plugins-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
       {errorMessage ? (
         <div className="ea-message is-error" role="alert">
@@ -750,13 +838,14 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
                           <i />{pluginStatusLabel(plugin.status, messages)}
                         </span>
                       </td>
-                      <td>{visibilityLabel(plugin.visibility, messages)}</td>
+                      <td>{visibilityLabel(plugin.visibility, messages)}<br /><small>{roleVisibilityBadgeLabel(plugin.allowedRoleCodes, messages)}</small></td>
                       <td><time dateTime={plugin.updatedAt}>{formatDate(plugin.updatedAt, locale)}</time></td>
                       <td className="ea-action-cell">
                         {plugin.status === 'deleted' ? null : (
                           <>
                             <button type="button" onClick={() => setDetailPlugin(plugin)}>{messages.open}</button>
                             <button type="button" disabled={actionBusy} onClick={() => openPluginDialog({ kind: 'edit', plugin })}>{messages.edit}</button>
+                            <button type="button" disabled={actionBusy} onClick={() => { setFormError(null); setRolesTarget(plugin); }}>{messages.setVisibleRoles}</button>
                             <button
                               type="button"
                               className="is-danger"
@@ -812,6 +901,10 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
             loading={featuredShelvesLoading}
             error={featuredShelvesErrorMessage}
             messages={messages}
+            locale={locale}
+            categories={sortedCategories}
+            pluginByKey={new Map(plugins.map((plugin) => [plugin.pluginKey, plugin]))}
+            onOpenPlugin={setDetailPlugin}
             onRetry={reloadFeaturedShelves}
             onCreate={() => openShelfDialog({ kind: 'create' })}
             onEdit={(shelf) => openShelfDialog({ kind: 'edit', shelf })}
@@ -869,6 +962,25 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
           locale={locale}
           onClose={() => setDetailPlugin(null)}
           onEdit={(plugin) => openPluginDialog({ kind: 'edit', plugin })}
+          onSetRoles={(plugin) => { setFormError(null); setRolesTarget(plugin); }}
+        />
+      ) : null}
+      {rolesTarget !== null ? (
+        <PluginRolesDialog
+          plugin={rolesTarget}
+          service={service}
+          messages={messages}
+          busy={formBusy}
+          error={issueMessage(formError, messages)}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+          onClose={() => { if (!formBusy) setRolesTarget(null); }}
+          onSubmit={(codes) => {
+            const target = rolesTarget;
+            void runFormMutation(async () => {
+              const updated = await service.updatePlugin(target.pluginKey, { allowedRoleCodes: codes });
+              setDetailPlugin((current) => (current?.id === target.id ? updated : current));
+            }, 'updatedSuccess');
+          }}
         />
       ) : null}
       {pluginDialog !== null ? (
@@ -879,6 +991,7 @@ export function AdminPluginsPage({ service, locale }: AdminPluginsPageProps) {
           locale={locale}
           busy={formBusy}
           error={issueMessage(formError, messages)}
+          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!formBusy) setPluginDialog(null); }}
           onSubmit={submitPluginForm}
         />
@@ -1037,11 +1150,301 @@ function Pagination({ page, pageSize, total, totalPages, loading, messages, loca
   );
 }
 
+/** Popular-list window size of the member market catalog; the preview reads the same window. */
+const PREVIEW_PAGE_SIZE = 48;
+const PREVIEW_SKELETON_COUNT = 9;
+
 /**
- * Client preview surface: renders the member-facing grouping from the live
- * catalog — featured shelves on top, then the selected category's plugins.
- * Every name, description, and shelf shown here is served by the owning
- * plugins module; the panel is presentation only and writes nothing.
+ * A count as the member market shows it: exact under a thousand, otherwise one
+ * decimal and a magnitude. The exact value stays available through the title.
+ */
+export function compactMarketplaceCount(value: string): string {
+  const count = Number(value);
+  if (!Number.isFinite(count) || count < 1000) return value;
+  const scales: [number, string][] = [[1_000_000_000, 'B'], [1_000_000, 'M'], [1_000, 'k']];
+  for (const [scale, suffix] of scales) {
+    if (count >= scale) {
+      const scaled = count / scale;
+      return `${scaled >= 100 ? Math.round(scaled) : Number(scaled.toFixed(1))}${suffix}`;
+    }
+  }
+  return value;
+}
+
+/** Format a served decimal count exactly; int64 wire strings never round through Number. */
+function formatDecimalCount(value: string, locale: string): string {
+  return /^-?\d+$/u.test(value) ? BigInt(value).toLocaleString(locale) : value;
+}
+
+/** Whether a repository URL points at GitHub, which carries its own mark. */
+function isGitHubRepository(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'github.com' || host.endsWith('.github.com') || host === 'www.github.com';
+  } catch {
+    return false;
+  }
+}
+
+/** GitHub's mark, for a repository that lives there. */
+function GitHubIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+    </svg>
+  );
+}
+
+/** A generic repository mark for a host that is not GitHub. */
+function RepositoryIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 3v6m0 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm0 6v6m0 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** The repository link's mark: GitHub where it applies, a git branch otherwise. */
+function RepoMark({ url }: { url: string }) {
+  return isGitHubRepository(url) ? <GitHubIcon /> : <RepositoryIcon />;
+}
+
+/** A star, for a catalog entry's star count. */
+function StarIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.8l6.5-.9L12 3Z" />
+    </svg>
+  );
+}
+
+/** A download arrow, for a catalog entry's download count. */
+function DownloadIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 4v11m0 0 4.2-4.2M12 15l-4.2-4.2M4 19h16" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * The registry facts a repository-backed preview card carries: its link, its
+ * stars and its downloads, exactly as the member market prints them.
+ */
+function PreviewRepositoryFacts({ plugin, messages, locale }: {
+  readonly plugin: EnterprisePlugin;
+  readonly messages: PluginsMessages;
+  readonly locale: PluginsLocale;
+}) {
+  if (plugin.repositoryUrl === null) return null;
+  const stars = Number(plugin.starsCount) > 0 ? compactMarketplaceCount(plugin.starsCount) : null;
+  const downloads = Number(plugin.downloadsCount) > 0 ? compactMarketplaceCount(plugin.downloadsCount) : null;
+  return (
+    <span className="ea-plugins-preview-repo-facts">
+      <a
+        className="ea-plugins-preview-repo-link"
+        href={plugin.repositoryUrl}
+        target="_blank"
+        rel="noreferrer noopener"
+        aria-label={messages.previewOpenRepository}
+        title={messages.previewOpenRepository}
+        onClick={(event) => { event.stopPropagation(); }}
+      >
+        <RepoMark url={plugin.repositoryUrl} />
+      </a>
+      {stars === null ? null : (
+        <span className="ea-plugins-preview-repo-fact" title={formatMessage(messages.previewStars, { count: formatDecimalCount(plugin.starsCount, locale) })}>
+          <StarIcon />
+          {stars}
+        </span>
+      )}
+      {downloads === null ? null : (
+        <span className="ea-plugins-preview-repo-fact" title={formatMessage(messages.previewDownloads, { count: formatDecimalCount(plugin.downloadsCount, locale) })}>
+          <DownloadIcon />
+          {downloads}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * One preview card's tile: the served icon, else the plugin name's first
+ * character on a neutral wash — the member market's fallback tile.
+ */
+function PluginPreviewTile({ plugin }: {
+  readonly plugin: Pick<EnterprisePlugin, 'name' | 'iconUrl'>;
+}) {
+  if (plugin.iconUrl !== null && plugin.iconUrl.length > 0) {
+    return <img className="ea-plugins-preview-tile" src={plugin.iconUrl} alt="" loading="lazy" />;
+  }
+  const initial = Array.from(plugin.name.trim())[0] ?? '?';
+  return <span className="ea-plugins-preview-tile is-fallback" aria-hidden="true">{initial}</span>;
+}
+
+/**
+ * One featured shelf as the member market draws it: eyebrow (the member count
+ * for a collection, the entry's category for a single item), title, two-line
+ * description, the entry's install button, and the artwork tile on the right.
+ * The title opens the member list; the install button opens the admin detail
+ * for the entry (this preview installs nothing).
+ */
+function PreviewShelfCard({ shelf, pluginByKey, categories, messages, locale, onOpenShelf, onOpenPlugin }: {
+  readonly shelf: EnterpriseFeaturedShelf;
+  readonly pluginByKey: ReadonlyMap<string, EnterprisePlugin>;
+  readonly categories: readonly EnterprisePluginCategory[];
+  readonly messages: PluginsMessages;
+  readonly locale: PluginsLocale;
+  readonly onOpenShelf: (shelf: EnterpriseFeaturedShelf) => void;
+  readonly onOpenPlugin: (plugin: EnterprisePlugin) => void;
+}) {
+  const collection = shelf.kind === 'collection';
+  const firstMember = [...shelf.items].sort((a, b) => a.sortOrder - b.sortOrder)[0];
+  const entry = !collection && firstMember !== undefined ? pluginByKey.get(firstMember.itemKey) : undefined;
+  const eyebrow = collection
+    ? formatMessage(messages.shelfMemberCount, { count: shelf.items.length })
+    : entry !== undefined
+      ? pluginCategoryLabel(categories, entry.categoryCode, messages, locale)
+      : '';
+  const artworkUrl = shelf.artworkUrl ?? entry?.iconUrl ?? null;
+  const initial = Array.from(shelf.title.trim())[0] ?? '?';
+  return (
+    <article className="ea-plugins-preview-shelf-card" data-featured-shelf={shelf.shelfCode} data-featured-kind={shelf.kind}>
+      <span className="ea-plugins-preview-shelf-body">
+        <span className="ea-plugins-preview-shelf-eyebrow">{eyebrow}</span>
+        <button
+          type="button"
+          className="ea-plugins-preview-shelf-title"
+          aria-label={collection ? formatMessage(messages.previewOpenCollection, { title: shelf.title }) : undefined}
+          onClick={() => onOpenShelf(shelf)}
+        >{shelf.title}</button>
+        {shelf.description.length > 0 ? <span className="ea-plugins-preview-shelf-description">{shelf.description}</span> : null}
+        {!collection && entry !== undefined ? (
+          <button type="button" className="ea-plugins-preview-shelf-action" onClick={() => onOpenPlugin(entry)}>{messages.previewInstall}</button>
+        ) : null}
+      </span>
+      {artworkUrl !== null && artworkUrl.length > 0 ? (
+        <img className="ea-plugins-preview-shelf-mark" src={artworkUrl} alt="" loading="lazy" />
+      ) : (
+        <span className="ea-plugins-preview-shelf-mark is-fallback" aria-hidden="true">{initial}</span>
+      )}
+    </article>
+  );
+}
+
+/**
+ * A shelf's member list over the preview, mirroring the member market's
+ * collection dialog: one row per member with its install button, which here
+ * opens the admin detail for that plugin instead of installing it.
+ */
+function PreviewShelfDialog({ shelf, pluginByKey, messages, onClose, onOpenPlugin }: {
+  readonly shelf: EnterpriseFeaturedShelf;
+  readonly pluginByKey: ReadonlyMap<string, EnterprisePlugin>;
+  readonly messages: PluginsMessages;
+  readonly onClose: () => void;
+  readonly onOpenPlugin: (plugin: EnterprisePlugin) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const members = [...shelf.items].sort((a, b) => a.sortOrder - b.sortOrder);
+  return (
+    <div className="ea-plugins-preview-dialog-scrim" role="presentation" onClick={onClose}>
+      <section
+        ref={dialogRef}
+        className="ea-plugins-preview-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        data-featured-collection={shelf.shelfCode}
+        onClick={(event) => { event.stopPropagation(); }}
+      >
+        <header className="ea-plugins-preview-dialog-header">
+          <h2 id={titleId} className="ea-plugins-preview-dialog-title">{shelf.title}</h2>
+          <button ref={closeRef} type="button" className="ea-plugins-preview-dialog-close" aria-label={messages.close} onClick={onClose}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+            </svg>
+          </button>
+        </header>
+        {shelf.description.length > 0 ? <p className="ea-plugins-preview-dialog-description">{shelf.description}</p> : null}
+        <ul className="ea-plugins-preview-dialog-list">
+          {members.map((member) => {
+            const entry = pluginByKey.get(member.itemKey);
+            const title = entry?.name ?? member.displayName ?? member.itemKey;
+            const description = member.displayDescription ?? entry?.description ?? '';
+            const initial = Array.from(title.trim())[0] ?? '?';
+            return (
+              <li key={member.itemKey} className="ea-plugins-preview-dialog-row" data-featured-item={member.itemKey}>
+                {entry?.iconUrl !== null && entry?.iconUrl !== undefined && entry.iconUrl.length > 0 ? (
+                  <img className="ea-plugins-preview-dialog-row-mark" src={entry.iconUrl} alt="" loading="lazy" />
+                ) : (
+                  <span className="ea-plugins-preview-dialog-row-mark is-fallback" aria-hidden="true">{initial}</span>
+                )}
+                <span className="ea-plugins-preview-dialog-row-copy">
+                  <span className="ea-plugins-preview-dialog-row-title">{title}</span>
+                  {description.length > 0 ? <span className="ea-plugins-preview-dialog-row-description">{description}</span> : null}
+                </span>
+                {entry !== undefined ? (
+                  <button
+                    type="button"
+                    className="ea-plugins-preview-dialog-row-action"
+                    onClick={() => { onClose(); onOpenPlugin(entry); }}
+                  >{messages.previewInstall}</button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        <footer className="ea-plugins-preview-dialog-footer">
+          <span className="ea-plugins-preview-dialog-count">{formatMessage(messages.shelfMemberCount, { count: members.length })}</span>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * One popular-grid card, anatomically the member market's plugin row: tile,
+ * name, one-line description, the usage/repository footer, and the trailing
+ * column with the version over the install button. The name's hit area covers
+ * the card; both the name and the install button open the admin detail for the
+ * plugin — the preview itself installs nothing.
+ */
+function PreviewPluginCard({ plugin, messages, locale, onOpen }: {
+  readonly plugin: EnterprisePlugin;
+  readonly messages: PluginsMessages;
+  readonly locale: PluginsLocale;
+  readonly onOpen: (plugin: EnterprisePlugin) => void;
+}) {
+  const usageLabel = formatMessage(messages.previewUsageCount, { count: formatDecimalCount(plugin.usageCount, locale) });
+  return (
+    <article className="ea-plugins-preview-card" data-plugin-card={plugin.pluginKey}>
+      <PluginPreviewTile plugin={plugin} />
+      <div className="ea-plugins-preview-copy">
+        <button type="button" className="ea-plugins-preview-name" onClick={() => onOpen(plugin)}>{plugin.name}</button>
+        <div className="ea-plugins-preview-description" title={plugin.description}>{plugin.description}</div>
+        <div className="ea-plugins-preview-footer">
+          <span className="ea-plugins-preview-usage">{usageLabel}</span>
+          <PreviewRepositoryFacts plugin={plugin} messages={messages} locale={locale} />
+        </div>
+      </div>
+      <span className="ea-plugins-preview-install-column">
+        {plugin.versionLabel.length > 0 ? <span className="ea-plugins-preview-version">{plugin.versionLabel}</span> : null}
+        <button type="button" className="ea-plugins-preview-install-button" onClick={() => onOpen(plugin)}>{messages.previewInstall}</button>
+      </span>
+    </article>
+  );
+}
+
+/**
+ * Client preview surface: the member-facing plugin market rendered from the
+ * live catalog — the one-row category strip, the featured shelves, then the
+ * popular grid over a bounded `listPlugins` window ranked by the served
+ * `usageCount` (the member client's `usage_count_desc` order). Every name,
+ * description, and shelf shown here is served by the owning plugins module;
+ * the panel is presentation only and writes nothing.
  */
 function PluginsPreviewPanel({ service, categories, shelves, shelvesLoading, shelvesError, onRetryShelves, messages, locale, onOpenPlugin }: {
   readonly service: EnterpriseAdminPluginsService;
@@ -1054,105 +1457,231 @@ function PluginsPreviewPanel({ service, categories, shelves, shelvesLoading, she
   readonly locale: PluginsLocale;
   readonly onOpenPlugin: (plugin: EnterprisePlugin) => void;
 }) {
+  const categoriesRef = useRef<HTMLElement | null>(null);
+  const [categoriesExpanded, setCategoriesExpanded] = useState(false);
+  const [categoriesOverflow, setCategoriesOverflow] = useState(false);
   const [selectedCode, setSelectedCode] = useState('');
   const [items, setItems] = useState<readonly EnterprisePlugin[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<PluginsMessageIssue | null>(null);
+  const [moreError, setMoreError] = useState<PluginsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
+  const [openShelfCode, setOpenShelfCode] = useState<string | undefined>();
+
+  // The category strip is one row by default; a taxonomy wider than the panel
+  // offers the trailing toggle that wraps every category onto further rows.
+  useEffect(() => {
+    if (categoriesExpanded) return undefined;
+    const measure = (): void => {
+      const node = categoriesRef.current;
+      if (node === null) return;
+      setCategoriesOverflow(node.scrollWidth > node.clientWidth + 1);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => { window.removeEventListener('resize', measure); };
+  }, [categoriesExpanded, categories]);
 
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
-    setLoading(true);
+    if (page <= 1) {
+      setLoading(true);
+    } else {
+      setLoadingMore(true);
+    }
     setError(null);
+    setMoreError(null);
     void service.listPlugins({
-      page: 1,
-      pageSize: 12,
+      page,
+      pageSize: PREVIEW_PAGE_SIZE,
       signal: controller.signal,
       ...(selectedCode.length > 0 ? { categoryCode: selectedCode } : {}),
     }).then((next) => {
-      if (current && !controller.signal.aborted) setItems(next.items);
+      if (!current || controller.signal.aborted) return;
+      setTotal(next.total);
+      setItems((currentItems) => {
+        if (page <= 1) return next.items;
+        const seen = new Set(currentItems.map((entry) => entry.pluginKey));
+        const appended = next.items.filter((entry) => !seen.has(entry.pluginKey));
+        return appended.length === 0 ? currentItems : [...currentItems, ...appended];
+      });
     }).catch((reason: unknown) => {
-      if (current && !controller.signal.aborted) setError({ reason });
+      if (current && !controller.signal.aborted) {
+        if (page <= 1) {
+          setError({ reason });
+        } else {
+          setMoreError({ reason });
+        }
+      }
     }).finally(() => {
-      if (current && !controller.signal.aborted) setLoading(false);
+      if (current && !controller.signal.aborted) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     });
     return () => {
       current = false;
       controller.abort();
     };
-  }, [revision, selectedCode, service]);
+  }, [page, revision, selectedCode, service]);
+
+  const pluginByKey = useMemo(
+    () => new Map(items.map((entry) => [entry.pluginKey, entry])),
+    [items],
+  );
+  // The member market serves its popular list by descending usage; the
+  // backend-admin list publishes no sort, so the loaded window ranks locally
+  // by the served usageCount, exactly as the usage-statistics surface does.
+  const visibleItems = useMemo(
+    () => [...items].sort((a, b) => pluginUsageCount(b) - pluginUsageCount(a)),
+    [items],
+  );
+  const openShelf = shelves.find((shelf) => shelf.shelfCode === openShelfCode);
+  const hasMore = total > items.length;
+  const selectCategory = (code: string): void => {
+    setSelectedCode(code);
+    setPage(1);
+  };
+  const loadMore = (): void => {
+    if (loading || loadingMore || !hasMore) return;
+    setPage((current) => current + 1);
+  };
 
   return (
-    <div className="ea-plugins-panel-body">
+    <div className="ea-plugins-panel-body ea-plugins-preview-catalog">
       <p className="ea-plugins-manage-intro">{messages.previewHint}</p>
-      {shelvesLoading ? (
-        <p className="ea-panel-muted" role="status">{messages.loading}</p>
-      ) : shelvesError.length > 0 ? (
-        <div className="ea-message is-error" role="alert">
-          <p>{messages.loadFailed} {shelvesError}</p>
-          <button className="ea-text-button" type="button" onClick={onRetryShelves}>{messages.retry}</button>
-        </div>
-      ) : shelves.length > 0 ? (
-        <>
-          <h3 className="ea-plugins-section-title">{messages.previewFeaturedTitle}</h3>
-          <div className="ea-plugins-shelf-cards">
-            {shelves.map((shelf) => (
-              <article className="ea-plugins-shelf-card" key={shelf.shelfCode}>
-                <strong>{shelf.title}</strong>
-                {shelf.description.length > 0 ? <p>{shelf.description}</p> : null}
-                <small>{formatMessage(messages.shelfMemberCount, { count: shelf.items.length })}</small>
-              </article>
-            ))}
-          </div>
-        </>
-      ) : null}
-      <div className="ea-plugins-preview-chips" role="group" aria-label={messages.category}>
-        <button
-          type="button"
-          aria-pressed={selectedCode.length === 0}
-          className={`ea-plugins-preview-chip${selectedCode.length === 0 ? ' is-active' : ''}`}
-          onClick={() => setSelectedCode('')}
+      <div className="ea-plugins-preview-scroll">
+        <nav
+          ref={categoriesRef}
+          className={`ea-plugins-preview-categories${categoriesExpanded ? ' is-expanded' : ''}`}
+          aria-label={messages.category}
         >
-          {messages.allCategories}
-        </button>
-        {categories.map((category) => (
           <button
-            key={category.categoryCode}
             type="button"
-            aria-pressed={selectedCode === category.categoryCode}
-            className={`ea-plugins-preview-chip${selectedCode === category.categoryCode ? ' is-active' : ''}`}
-            onClick={() => setSelectedCode(category.categoryCode)}
+            aria-pressed={selectedCode.length === 0}
+            className={`ea-plugins-preview-category${selectedCode.length === 0 ? ' is-active' : ''}`}
+            onClick={() => selectCategory('')}
           >
-            {pluginCategoryDisplayName(category, locale)}
+            {messages.previewFeaturedChip}
           </button>
-        ))}
-      </div>
-      {loading ? (
-        <div className="ea-plugins-state"><p role="status">{messages.loading}</p></div>
-      ) : error !== null ? (
-        <div className="ea-plugins-state is-error" role="alert">
-          <p>{messages.loadFailed} {issueMessage(error, messages)}</p>
-          <button className="ea-text-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="ea-plugins-state"><p>{messages.previewEmpty}</p></div>
-      ) : (
-        <div className="ea-plugins-preview-grid">
-          {items.map((plugin) => (
-            <article className="ea-plugins-preview-card" key={plugin.id}>
-              <span className="ea-plugins-identity">
-                <PluginAvatar plugin={plugin} />
-                <button className="ea-text-button" type="button" onClick={() => onOpenPlugin(plugin)}>
-                  <strong>{plugin.name}</strong>
-                </button>
-              </span>
-              <p>{plugin.description || messages.notProvided}</p>
-              <small>{pluginCategoryLabel(categories, plugin.categoryCode, messages, locale)} · {plugin.versionLabel.length > 0 ? `${messages.version} ${plugin.versionLabel}` : messages.notProvided}</small>
-            </article>
+          {categories.map((category) => (
+            <button
+              key={category.categoryCode}
+              type="button"
+              aria-pressed={selectedCode === category.categoryCode}
+              className={`ea-plugins-preview-category${selectedCode === category.categoryCode ? ' is-active' : ''}`}
+              onClick={() => selectCategory(category.categoryCode)}
+            >
+              {pluginCategoryDisplayName(category, locale)}
+            </button>
           ))}
+          {categoriesOverflow || categoriesExpanded ? (
+            <button
+              type="button"
+              className="ea-plugins-preview-category-toggle"
+              data-category-toggle=""
+              aria-label={categoriesExpanded ? messages.previewCollapseCategories : messages.previewExpandCategories}
+              aria-expanded={categoriesExpanded}
+              onClick={() => setCategoriesExpanded((value) => !value)}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                {categoriesExpanded
+                  ? <path d="M5 12h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+                  : <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />}
+              </svg>
+            </button>
+          ) : null}
+        </nav>
+        <div className="ea-plugins-preview-content">
+          {selectedCode.length === 0 ? (
+            shelvesLoading ? (
+              <div className="ea-plugins-preview-shelf-grid" role="status" aria-label={messages.loading}>
+                <div className="ea-plugins-preview-skeleton" aria-hidden="true" />
+                <div className="ea-plugins-preview-skeleton" aria-hidden="true" />
+              </div>
+            ) : shelvesError.length > 0 ? (
+              <div className="ea-message is-error" role="alert">
+                <p>{messages.loadFailed} {shelvesError}</p>
+                <button className="ea-text-button" type="button" onClick={onRetryShelves}>{messages.retry}</button>
+              </div>
+            ) : shelves.length > 0 ? (
+              <section className="ea-plugins-preview-shelf-grid" aria-label={messages.previewFeaturedChip}>
+                {shelves.map((shelf) => (
+                  <PreviewShelfCard
+                    key={shelf.shelfCode}
+                    shelf={shelf}
+                    pluginByKey={pluginByKey}
+                    categories={categories}
+                    messages={messages}
+                    locale={locale}
+                    onOpenShelf={(next) => setOpenShelfCode(next.shelfCode)}
+                    onOpenPlugin={onOpenPlugin}
+                  />
+                ))}
+              </section>
+            ) : null
+          ) : null}
+          <h3 className="ea-plugins-preview-heading">{messages.previewPopularTitle}</h3>
+          {loading && items.length === 0 ? (
+            <div className="ea-plugins-preview-popular-grid" role="status" aria-label={messages.loading}>
+              {Array.from({ length: PREVIEW_SKELETON_COUNT }, (_, index) => (
+                <div className="ea-plugins-preview-skeleton" key={index} aria-hidden="true" />
+              ))}
+            </div>
+          ) : error !== null && items.length === 0 ? (
+            <div className="ea-plugins-state is-error" role="alert">
+              <p>{messages.loadFailed} {issueMessage(error, messages)}</p>
+              <button className="ea-text-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="ea-plugins-state">
+              <p>{messages.previewEmpty}</p>
+              {selectedCode.length > 0 ? (
+                <button className="ea-button" type="button" onClick={() => selectCategory('')}>{messages.resetFilters}</button>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div className="ea-plugins-preview-popular-grid">
+                {visibleItems.map((plugin) => (
+                  <PreviewPluginCard
+                    key={plugin.pluginKey}
+                    plugin={plugin}
+                    messages={messages}
+                    locale={locale}
+                    onOpen={onOpenPlugin}
+                  />
+                ))}
+              </div>
+              {moreError !== null ? (
+                <div className="ea-plugins-state is-error" role="alert">
+                  <p>{messages.loadFailed} {issueMessage(moreError, messages)}</p>
+                  <button className="ea-text-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>
+                </div>
+              ) : hasMore ? (
+                <div className="ea-plugins-preview-load-more">
+                  <button className="ea-button" type="button" disabled={loadingMore} onClick={loadMore}>
+                    {loadingMore ? messages.previewLoadingMore : messages.previewLoadMore}
+                  </button>
+                </div>
+              ) : null}
+            </>
+          )}
         </div>
-      )}
+      </div>
+      {openShelf !== undefined ? (
+        <PreviewShelfDialog
+          shelf={openShelf}
+          pluginByKey={pluginByKey}
+          messages={messages}
+          onClose={() => setOpenShelfCode(undefined)}
+          onOpenPlugin={onOpenPlugin}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1162,16 +1691,23 @@ function PluginsPreviewPanel({ service, categories, shelves, shelvesLoading, she
  * shelves plus the shelf list. Creating, editing, and deleting shelves
  * reuse the shelf dialogs against `pluginsAdmin.featuredShelves.*`.
  */
-function FeaturedPluginsPanel({ shelves, loading, error, messages, onRetry, onCreate, onEdit, onDelete }: {
+function FeaturedPluginsPanel({ shelves, loading, error, messages, locale, categories, pluginByKey, onOpenPlugin, onRetry, onCreate, onEdit, onDelete }: {
   readonly shelves: readonly EnterpriseFeaturedShelf[];
   readonly loading: boolean;
   readonly error: string;
   readonly messages: PluginsMessages;
+  readonly locale: PluginsLocale;
+  readonly categories: readonly EnterprisePluginCategory[];
+  /** Plugins already read by the list tab, keyed by plugin key, for shelf-card resolution. */
+  readonly pluginByKey: ReadonlyMap<string, EnterprisePlugin>;
+  readonly onOpenPlugin: (plugin: EnterprisePlugin) => void;
   readonly onRetry: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (shelf: EnterpriseFeaturedShelf) => void;
   readonly onDelete: (shelf: EnterpriseFeaturedShelf) => void;
 }) {
+  const [openShelfCode, setOpenShelfCode] = useState<string | undefined>();
+  const openShelf = shelves.find((shelf) => shelf.shelfCode === openShelfCode);
   return (
     <div className="ea-plugins-panel-body">
       <div className="ea-table-toolbar">
@@ -1193,15 +1729,29 @@ function FeaturedPluginsPanel({ shelves, loading, error, messages, onRetry, onCr
         <div className="ea-plugins-state"><p>{messages.emptyShelves}</p></div>
       ) : (
         <>
-          <div className="ea-plugins-shelf-cards">
+          <div className="ea-plugins-preview-shelf-grid">
             {shelves.map((shelf) => (
-              <article className="ea-plugins-shelf-card" key={shelf.shelfCode}>
-                <strong>{shelf.title}</strong>
-                {shelf.description.length > 0 ? <p>{shelf.description}</p> : null}
-                <small>{formatMessage(messages.shelfMemberCount, { count: shelf.items.length })}</small>
-              </article>
+              <PreviewShelfCard
+                key={shelf.shelfCode}
+                shelf={shelf}
+                pluginByKey={pluginByKey}
+                categories={categories}
+                messages={messages}
+                locale={locale}
+                onOpenShelf={(next) => setOpenShelfCode(next.shelfCode)}
+                onOpenPlugin={onOpenPlugin}
+              />
             ))}
           </div>
+          {openShelf !== undefined ? (
+            <PreviewShelfDialog
+              shelf={openShelf}
+              pluginByKey={pluginByKey}
+              messages={messages}
+              onClose={() => setOpenShelfCode(undefined)}
+              onOpenPlugin={onOpenPlugin}
+            />
+          ) : null}
           <div className="ea-table-scroll">
             <table className="ea-table ea-plugins-shelves-table">
               <thead>
@@ -1642,13 +2192,14 @@ function UsageStatsPanel({ service, categories, messages, locale, onOpenPlugin }
   );
 }
 
-function PluginDetailDrawer({ plugin, categoryLabel, messages, locale, onClose, onEdit }: {
+function PluginDetailDrawer({ plugin, categoryLabel, messages, locale, onClose, onEdit, onSetRoles }: {
   readonly plugin: EnterprisePlugin;
   readonly categoryLabel: string;
   readonly messages: PluginsMessages;
   readonly locale: PluginsLocale;
   readonly onClose: () => void;
   readonly onEdit: (plugin: EnterprisePlugin) => void;
+  readonly onSetRoles: (plugin: EnterprisePlugin) => void;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -1681,7 +2232,7 @@ function PluginDetailDrawer({ plugin, categoryLabel, messages, locale, onClose, 
             <div><dt>{messages.provider}</dt><dd>{plugin.provider || messages.notProvided}</dd></div>
             <div><dt>{messages.implementationType}</dt><dd>{plugin.implementationType}</dd></div>
             <div><dt>{messages.tags}</dt><dd>{plugin.tags.length > 0 ? plugin.tags.join(', ') : messages.notProvided}</dd></div>
-            <div><dt>{messages.allowedRoles}</dt><dd>{plugin.allowedRoleCodes.length > 0 ? plugin.allowedRoleCodes.join(', ') : messages.notProvided}</dd></div>
+            <div><dt>{messages.allowedRoles}</dt><dd>{plugin.allowedRoleCodes.length > 0 ? `${formatMessage(messages.roleVisibilityRestrictedCount, { count: plugin.allowedRoleCodes.length })} (${plugin.allowedRoleCodes.join(', ')})` : messages.visibleToAllRoles}</dd></div>
             <div><dt>{messages.usageCount}</dt><dd>{plugin.usageCount}</dd></div>
             <div><dt>{messages.createdAt}</dt><dd>{formatDate(plugin.createdAt, locale)}</dd></div>
             <div><dt>{messages.updatedAt}</dt><dd>{formatDate(plugin.updatedAt, locale)}</dd></div>
@@ -1689,9 +2240,88 @@ function PluginDetailDrawer({ plugin, categoryLabel, messages, locale, onClose, 
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+          <button className="ea-button" type="button" onClick={() => onSetRoles(plugin)}>{messages.setVisibleRoles}</button>
           <button className="ea-button is-primary" type="button" onClick={() => onEdit(plugin)}>{messages.editPlugin}</button>
         </footer>
       </aside>
+    </div>
+  );
+}
+
+/**
+ * Row-level quick edit for one plugin's visible roles: same picker as the
+ * full form, plus the catalog policy state that decides whether the grants
+ * actually take effect (grants are stored either way; enforcement follows
+ * the tenant policy the operator controls under Distribution policies).
+ */
+function PluginRolesDialog({ plugin, service, messages, busy, error, roleOptionsPort, onClose, onSubmit }: {
+  readonly plugin: EnterprisePlugin;
+  readonly service: EnterpriseAdminPluginsService;
+  readonly messages: PluginsMessages;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onClose: () => void;
+  readonly onSubmit: (codes: readonly string[]) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [mode, setMode] = useState<RoleVisibilityMode>(() => roleVisibilityModeForCodes(plugin.allowedRoleCodes));
+  const [codes, setCodes] = useState<readonly string[]>(plugin.allowedRoleCodes);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [policyEnabled, setPolicyEnabled] = useState<boolean | null>(null);
+  const [policyFailed, setPolicyFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    void service.retrieveVisibilityPolicy(controller.signal).then((policy) => {
+      if (current) setPolicyEnabled(policy.roleRestrictionEnabled);
+    }).catch(() => {
+      if (current && !controller.signal.aborted) setPolicyFailed(true);
+    });
+    return () => { current = false; controller.abort(); };
+  }, [service]);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (validateRoleVisibilitySelection(mode, codes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(mode, codes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
+    onSubmit(roleVisibilityCodesForMode(mode, codes));
+  };
+  const combinedError = formError ?? error;
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.setVisibleRoles}</h2>
+            <p>{plugin.name}</p>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            {policyEnabled === true ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyEnabled}</p> : null}
+            {policyEnabled === false ? <p className="ea-drawer-hint">{messages.roleVisibilityPolicyDisabled}</p> : null}
+            {policyEnabled === null && !policyFailed ? <p className="ea-drawer-hint">{messages.visibilityLoading}</p> : null}
+            {policyFailed ? <p className="ea-drawer-hint">{messages.visibilityFailed}</p> : null}
+            {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            <RoleVisibilityField
+              mode={mode}
+              codes={codes}
+              busy={busy}
+              messages={messages}
+              {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+              onChange={(nextMode, nextCodes) => { setFormError(null); setMode(nextMode); setCodes(nextCodes); }}
+            />
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          </footer>
+        </form>
+      </section>
     </div>
   );
 }
@@ -1764,19 +2394,21 @@ interface PluginFormValues {
   readonly visibility: EnterprisePluginVisibility;
   readonly lifecycleStatus: Exclude<EnterprisePluginLifecycleStatus, 'deleted'>;
   readonly tags: string;
-  readonly allowedRoleCodes: string;
+  readonly allowedRoleCodes: readonly string[];
+  readonly roleVisibilityMode: RoleVisibilityMode;
   readonly featured: boolean;
   readonly featuredOrder: string;
   readonly iconUrl: string;
 }
 
-function PluginFormDialog({ plugin, categories, messages, locale, busy, error, onClose, onSubmit }: {
+function PluginFormDialog({ plugin, categories, messages, locale, busy, error, roleOptionsPort, onClose, onSubmit }: {
   readonly plugin: EnterprisePlugin | null;
   readonly categories: readonly EnterprisePluginCategory[];
   readonly messages: PluginsMessages;
   readonly locale: PluginsLocale;
   readonly busy: boolean;
   readonly error: string;
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onSubmit: (values: PluginFormValues) => void;
 }) {
@@ -1798,7 +2430,8 @@ function PluginFormDialog({ plugin, categories, messages, locale, busy, error, o
     visibility: plugin?.visibility ?? 'tenant',
     lifecycleStatus: (plugin !== null && plugin.status !== 'deleted' ? plugin.status : 'draft'),
     tags: plugin?.tags.join(', ') ?? '',
-    allowedRoleCodes: plugin?.allowedRoleCodes.join(', ') ?? '',
+    allowedRoleCodes: plugin?.allowedRoleCodes ?? [],
+    roleVisibilityMode: roleVisibilityModeForCodes(plugin?.allowedRoleCodes),
     featured: plugin?.featured ?? false,
     featuredOrder: plugin !== null ? String(plugin.featuredOrder) : '',
     iconUrl: plugin?.iconUrl ?? '',
@@ -1816,6 +2449,8 @@ function PluginFormDialog({ plugin, categories, messages, locale, busy, error, o
       if (!PLUGIN_KEY_PATTERN.test(pluginKey)) { setFormError(messages.invalidPluginKey); return; }
     }
     if (values.name.trim().length === 0) { setFormError(messages.requiredName); return; }
+    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
+    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     onSubmit(values);
   };
   const combinedError = formError ?? error;
@@ -1908,10 +2543,14 @@ function PluginFormDialog({ plugin, categories, messages, locale, busy, error, o
                 <input value={values.featuredOrder} inputMode="numeric" disabled={busy} onChange={(event) => update({ featuredOrder: event.target.value })} />
               </label>
             </div>
-            <label className="ea-form-field">
-              <span>{messages.allowedRoles}</span>
-              <input value={values.allowedRoleCodes} disabled={busy} onChange={(event) => update({ allowedRoleCodes: event.target.value })} />
-            </label>
+            <RoleVisibilityField
+              mode={values.roleVisibilityMode}
+              codes={values.allowedRoleCodes}
+              busy={busy}
+              messages={messages}
+              {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+              onChange={(mode, codes) => update({ roleVisibilityMode: mode, allowedRoleCodes: codes })}
+            />
             <label className="ea-form-field">
               <span>{messages.iconUrl}</span>
               <input value={values.iconUrl} disabled={busy} onChange={(event) => update({ iconUrl: event.target.value })} />

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  roleVisibilityModeForCodes,
+  validateRoleVisibilitySelection,
+  type DriveUploadPort,
+  type RoleOptionsPort,
+  type RoleVisibilityMode,
+} from '@sdkwork/enterprise-admin-pc-core';
 import {
   ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID,
   ENTERPRISE_LOCAL_AGENT_ENGINES,
@@ -14,7 +20,7 @@ import {
   type EnterpriseAgentVisibility,
 } from '../services/enterpriseAdminAgentsService.ts';
 import type { EnterpriseAgentCatalogOption, EnterpriseAgentEditorCatalogs } from '../services/enterpriseAdminAgentCatalogs.ts';
-import { agentIssueMessage, formatDate, formatMessage, messagesFor, statusLabel, type AgentsLocale, type AgentsMessageIssue } from './AgentsPage.tsx';
+import { agentIssueMessage, formatDate, formatMessage, messagesFor, RoleVisibilityField, statusLabel, type AgentsLocale, type AgentsMessageIssue } from './AgentsPage.tsx';
 import { AgentPackageUpload } from './AgentPackageUpload.tsx';
 import type { AgentsMessages } from '../i18n/manifest.ts';
 import '../styles.css';
@@ -24,6 +30,8 @@ export interface AgentEditorPageProps {
   readonly service: EnterpriseAdminAgentsService;
   readonly agentId: string;
   readonly uploadPort?: DriveUploadPort;
+  /** IAM role directory for the visibility picker; absent means stored codes only. */
+  readonly roleOptionsPort?: RoleOptionsPort;
   readonly catalogs?: EnterpriseAgentEditorCatalogs;
   readonly onBack: () => void;
 }
@@ -34,10 +42,11 @@ type PreviewMessage = { readonly id: string; readonly role: 'user' | 'assistant'
 type PickerKind = 'knowledge' | 'tools' | 'skills' | 'mcp' | 'memory' | null;
 const AUDIT_EVENT_PAGE_SIZE = 20;
 
-export function AgentEditorPage({ locale, service, agentId, uploadPort, catalogs, onBack }: AgentEditorPageProps) {
+export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOptionsPort, catalogs, onBack }: AgentEditorPageProps) {
   const messages = messagesFor(locale);
   const [agent, setAgent] = useState<EnterpriseAgent | null>(null);
   const [config, setConfig] = useState<EnterpriseAgentConfig | null>(null);
+  const [roleVisibilityMode, setRoleVisibilityMode] = useState<RoleVisibilityMode>('all');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<AgentsMessageIssue | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -111,6 +120,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, catalogs
       if (!current || controller.signal.aborted) return;
       setAgent(next);
       setConfig(next.config);
+      setRoleVisibilityMode(roleVisibilityModeForCodes(next.config.allowedRoleCodes));
       setPreviewMessages(next.config.welcomeMessage.trim().length > 0
         ? [{ id: crypto.randomUUID(), role: 'assistant', content: next.config.welcomeMessage, time: previewTime(locale) }]
         : []);
@@ -255,12 +265,21 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, catalogs
   const applyAgent = useCallback((next: EnterpriseAgent): void => {
     setAgent(next);
     setConfig(next.config);
+    setRoleVisibilityMode(roleVisibilityModeForCodes(next.config.allowedRoleCodes));
     setNotice(null);
     setError(null);
   }, []);
 
   const save = async (): Promise<EnterpriseAgent | null> => {
     if (agent === null || config === null || busy !== null) return null;
+    if (validateRoleVisibilitySelection(roleVisibilityMode, config.allowedRoleCodes) === 'SELECTION_REQUIRED') {
+      setError({ key: 'roleVisibilitySelectRequired' });
+      return null;
+    }
+    if (validateRoleVisibilitySelection(roleVisibilityMode, config.allowedRoleCodes) === 'TOO_MANY_CODES') {
+      setError({ key: 'validationFailed' });
+      return null;
+    }
     if (!validateConfig(config)) {
       setError({ key: configValidationErrorKey(config) });
       return null;
@@ -283,6 +302,14 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, catalogs
 
   const publish = async (): Promise<void> => {
     if (agent === null || config === null || disabled) return;
+    if (validateRoleVisibilitySelection(roleVisibilityMode, config.allowedRoleCodes) === 'SELECTION_REQUIRED') {
+      setError({ key: 'roleVisibilitySelectRequired' });
+      return;
+    }
+    if (validateRoleVisibilitySelection(roleVisibilityMode, config.allowedRoleCodes) === 'TOO_MANY_CODES') {
+      setError({ key: 'validationFailed' });
+      return;
+    }
     setBusy('publish');
     setError(null);
     setNotice(null);
@@ -577,7 +604,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, catalogs
             <label className="ea-form-field ea-agents-prompt-field"><span className="ea-agents-visually-hidden">{messages.promptSection}</span><textarea ref={promptRef} value={config.systemPrompt} rows={28} placeholder={messages.promptPlaceholder} onChange={(event) => updateConfig('systemPrompt', event.target.value)} /></label>
           </fieldset>
           <div className="ea-agents-prompt-footer"><span>Shift + Enter</span><span>{formatMessage(messages.promptCharCount, { count: config.systemPrompt.length })}</span></div>
-          <section className="ea-agents-prompt-section"><h4>{messages.basicSection}</h4><label className="ea-form-field"><span>{messages.name} <em>*</em></span><input value={config.name} maxLength={120} required onChange={(event) => updateConfig('name', event.target.value)} /></label><label className="ea-form-field"><span>{messages.agentDescription}</span><textarea rows={4} value={config.description} maxLength={2000} placeholder={messages.descriptionPlaceholder} onChange={(event) => updateConfig('description', event.target.value)} /></label><div className="ea-agents-form-grid"><label className="ea-form-field"><span>{messages.parentCategory}</span><select value={categoryParentId} onChange={(event) => { const parent = activeCategories.find((category) => category.id === event.target.value); setCategoryParentId(event.target.value); setCategoryChildCode(''); updateConfig('categoryCode', parent !== undefined && activeCategories.every((category) => category.parentId !== parent.id) ? parent.code : ''); }}>{categoryParentId === '' && config.categoryCode === '' ? <option value="">{messages.selectParent}</option> : null}{activeCategories.filter((category) => category.parentId === null).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}{activeCategories.length === 0 || categoryParentId !== '' ? null : <option value="">{messages.uncategorized}</option>}</select></label><label className="ea-form-field"><span>{messages.childCategory}</span><select value={categoryChildCode} disabled={categoryParentId.length === 0} onChange={(event) => { setCategoryChildCode(event.target.value); updateConfig('categoryCode', event.target.value); }}><option value="">{messages.selectChild}</option>{activeCategories.filter((category) => category.parentId === categoryParentId).map((category) => <option key={category.id} value={category.code}>{category.name}</option>)}</select></label></div><TagInput label={messages.tags} placeholder={messages.tagPlaceholder} addLabel={messages.add} removeLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.tags} onChange={(values) => updateConfig('tags', values)} /><TagInput label={messages.allowedRoleCodes} hint={messages.allowedRoleCodesHint} placeholder={messages.tagPlaceholder} addLabel={messages.add} removeLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.allowedRoleCodes} onChange={(values) => updateConfig('allowedRoleCodes', values)} /></section>
+          <section className="ea-agents-prompt-section"><h4>{messages.basicSection}</h4><label className="ea-form-field"><span>{messages.name} <em>*</em></span><input value={config.name} maxLength={120} required onChange={(event) => updateConfig('name', event.target.value)} /></label><label className="ea-form-field"><span>{messages.agentDescription}</span><textarea rows={4} value={config.description} maxLength={2000} placeholder={messages.descriptionPlaceholder} onChange={(event) => updateConfig('description', event.target.value)} /></label><div className="ea-agents-form-grid"><label className="ea-form-field"><span>{messages.parentCategory}</span><select value={categoryParentId} onChange={(event) => { const parent = activeCategories.find((category) => category.id === event.target.value); setCategoryParentId(event.target.value); setCategoryChildCode(''); updateConfig('categoryCode', parent !== undefined && activeCategories.every((category) => category.parentId !== parent.id) ? parent.code : ''); }}>{categoryParentId === '' && config.categoryCode === '' ? <option value="">{messages.selectParent}</option> : null}{activeCategories.filter((category) => category.parentId === null).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}{activeCategories.length === 0 || categoryParentId !== '' ? null : <option value="">{messages.uncategorized}</option>}</select></label><label className="ea-form-field"><span>{messages.childCategory}</span><select value={categoryChildCode} disabled={categoryParentId.length === 0} onChange={(event) => { setCategoryChildCode(event.target.value); updateConfig('categoryCode', event.target.value); }}><option value="">{messages.selectChild}</option>{activeCategories.filter((category) => category.parentId === categoryParentId).map((category) => <option key={category.id} value={category.code}>{category.name}</option>)}</select></label></div><TagInput label={messages.tags} placeholder={messages.tagPlaceholder} addLabel={messages.add} removeLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.tags} onChange={(values) => updateConfig('tags', values)} /><RoleVisibilityField mode={roleVisibilityMode} codes={config.allowedRoleCodes} busy={disabled} messages={messages} {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })} onChange={(mode, values) => { setRoleVisibilityMode(mode); updateConfig('allowedRoleCodes', values); }} /></section>
         </aside>
 
         <main className="ea-agents-config-column">
