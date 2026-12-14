@@ -32,6 +32,9 @@ test('history routing is canonical and falls back to overview', () => {
   assert.equal(parseConsolePath('/'), defaultConsolePage);
   assert.equal(parseConsolePath(''), defaultConsolePage);
   assert.equal(parseConsolePath('/missing'), defaultConsolePage);
+  // The suites route stays declared (menu-hidden only; see authorization.ts).
+  assert.equal(parseConsolePath('/suites'), 'suites');
+  assert.equal(isConsolePageId('suites'), true);
 });
 
 test('legacy hash routes remain readable alongside canonical pathname routes', () => {
@@ -91,10 +94,15 @@ test('navigation resolution returns the owning group and item with locale-neutra
 
 test('automations are listed last in the AI resources group', () => {
   const group = consoleNavigation.find((entry) => entry.id === 'ai-resources');
+  const pageIds = group?.children.map((entry) => entry.id) ?? [];
   assert.deepEqual(
-    group?.children.map((entry) => entry.id),
-    ['models', 'skills', 'plugins', 'suites', 'experts', 'instructions', 'connectors', 'knowledge-bases', 'memories', 'buddy-apps', 'playbooks'],
+    pageIds,
+    ['models', 'skills', 'plugins', 'suites', 'experts', 'connectors', 'buddy-apps', 'knowledge-bases', 'memories', 'instructions', 'playbooks'],
   );
+  // Application management sits directly below connectors, and custom
+  // instructions sit directly above automations, in the AI resources menu.
+  assert.equal(pageIds.indexOf('buddy-apps'), pageIds.indexOf('connectors') + 1);
+  assert.equal(pageIds.indexOf('instructions'), pageIds.indexOf('playbooks') - 1);
 });
 
 test('account navigation uses the organization and member product naming', () => {
