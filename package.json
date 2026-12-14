@@ -82,6 +82,8 @@
     "check:topology-profiles": "node ../sdkwork-specs/tools/check-topology-deployment-profiles.mjs --root .",
     "check:flutter-tls": "node scripts/check-flutter-tls.mjs",
     "workflow:materialize-topology-env": "node ../sdkwork-specs/tools/materialize-topology-env.mjs --root .",
+    "oem:refresh-access-token": "node ../sdkwork-specs/tools/oem-access-token-refresh.mjs --root .",
+    "oem:context": "node ../sdkwork-specs/tools/oem-build-context.mjs --root .",
     "workflow:materialize-client-env": "node scripts/materialize-client-env.mjs",
     "api:assembly:materialize": "node ../sdkwork-specs/tools/materialize-api-assembly.mjs --root .",
     "api:assembly:validate": "node ../sdkwork-specs/tools/validate-api-assembly.mjs --root .",

@@ -52,7 +52,6 @@ export function RoleWorkspace({ role, service, messages, locale, permissions, ac
   return (
     <section className="ea-panel ea-table-panel ea-role-workspace" aria-label={role.name}>
       <header className="ea-role-workspace-header">
-        <div><div className="ea-role-members-meta"><h3>{role.name}</h3><span className={`ea-status-badge is-${role.status === 'disabled' ? 'inactive' : 'active'}`}><i />{role.status === 'disabled' ? messages.disabled : messages.active}</span></div><p className="ea-role-member-code">{role.code}</p></div>
         <div className="ea-role-tabs" role="tablist" aria-label={messages.roleConfiguration} ref={tabs} onKeyDown={handleKeys}>
           {tabsConfig.map((tab) => <button key={tab.value} id={`${id}-${tab.value}-tab`} type="button" role="tab" aria-selected={activeTab === tab.value} aria-controls={`${id}-${tab.value}-panel`} tabIndex={activeTab === tab.value ? 0 : -1} onClick={() => selectTab(tab.value)}>{tab.label}</button>)}
         </div>

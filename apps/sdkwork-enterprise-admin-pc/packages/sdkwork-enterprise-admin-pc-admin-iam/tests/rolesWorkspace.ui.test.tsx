@@ -243,6 +243,7 @@ describe('role workspace', () => {
     }
     const messages = rolesMessagesFor('en-US');
     const view = render(<Harness messages={messages} locale="en-US" />);
+    expect(screen.queryByRole('heading', { name: 'Custom role' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Role permissions' }).getAttribute('aria-selected')).toBe('true');
     expect(within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Role members', 'Role resources', 'Role permissions',

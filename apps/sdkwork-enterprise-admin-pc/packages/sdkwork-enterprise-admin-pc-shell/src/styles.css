@@ -1038,10 +1038,7 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 
 .ea-roles-layout { display: grid; min-height: 0; flex: 1; grid-template-columns: 320px minmax(0, 1fr); align-items: stretch; gap: 18px; }
 .ea-role-list-panel, .ea-role-workspace { display: flex; height: 100%; min-height: 0; flex-direction: column; padding: 0; overflow: hidden; }
-.ea-role-workspace-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 10px 14px; border-bottom: 1px solid var(--ea-line); }
-.ea-role-workspace-header h3 { margin: 0; font-size: 15px; letter-spacing: -0.015em; overflow-wrap: anywhere; }
-.ea-role-workspace-header .ea-role-member-code { margin: 6px 0 0; color: var(--ea-muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
-.ea-role-workspace-header .ea-role-members-meta { margin-top: 0; }
+.ea-role-workspace-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-start; gap: 16px; min-height: 60px; padding: 10px 14px; border-bottom: 1px solid var(--ea-line); }
 .ea-role-tabs { display: flex; flex: 0 0 auto; align-self: stretch; gap: 4px; }
 .ea-role-tabs button { position: relative; padding: 0 12px; border: 0; background: transparent; color: var(--ea-muted); font-size: 12px; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .ea-role-tabs button:hover { color: var(--ea-text); }
@@ -1231,7 +1228,6 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
   .ea-org-members-header { align-items: flex-start; flex-direction: column; gap: 10px; }
   .ea-roles-layout { grid-template-columns: 280px minmax(0, 1fr); }
   .ea-role-members-header { align-items: flex-start; flex-direction: column; gap: 10px; }
-  .ea-role-workspace-header { align-items: flex-start; flex-direction: column; gap: 8px; }
   .ea-role-tabs { width: 100%; min-height: 42px; }
   .ea-role-tabs button { flex: 1; }
   .ea-role-list-actions { opacity: 1; }

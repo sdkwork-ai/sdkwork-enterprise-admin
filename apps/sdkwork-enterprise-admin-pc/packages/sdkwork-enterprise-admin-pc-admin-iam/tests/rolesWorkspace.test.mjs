@@ -107,6 +107,9 @@ test('three tabs share one role selector and mount only the active workspace pan
   assert.match(page, /<RoleListPanel[\s\S]*?selectedRoleId=\{selectedRoleId\}[\s\S]*?\/>/);
   assert.match(page, /<RoleWorkspace key=\{selectedRole\.id\}/);
   assert.equal((page.match(/<RoleListPanel/gu) ?? []).length, 1);
+  assert.match(workspace, /<header className="ea-role-workspace-header">\s*<div className="ea-role-tabs" role="tablist"/);
+  assert.doesNotMatch(workspace, /<h3>\{role\.name\}<\/h3>/);
+  assert.doesNotMatch(workspace, /ea-role-member-code/);
   assert.match(workspace, /role="tablist"/);
   assert.match(workspace, /role="tab"/);
   assert.match(workspace, /role="tabpanel"/);

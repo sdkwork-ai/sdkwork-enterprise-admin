@@ -3,7 +3,7 @@
   "kind": "sdkwork.oem.binding",
   "key": "aidaxuesheng",
   "release": {
-    "enabled": false
+    "enabled": true
   },
   "brand": {
     "displayName": "爱大学生",
@@ -75,16 +75,21 @@
   },
   "surfaces": {
     "sdkwork-enterprise-admin-pc": {
-      "primaryDomain": "admin{envSuffix}.{suffix}"
+      "primaryDomain": "admin{envSuffix}.{suffix}",
+      "deployApplicationId": "390908567244247040",
+      "deployApplicationUuid": "885a48ad-4b34-4918-9a65-78ea06cc2bb0"
     },
     "sdkwork-enterprise-admin-h5": {
-      "primaryDomain": "h5{envSuffix}.{suffix}"
+      "deployApplicationId": "390908568921968640",
+      "deployApplicationUuid": "4bfc18cc-1ed8-43f2-bd8a-92eeff0e8c69"
     },
     "sdkwork-enterprise-admin-mini-program": {
-      "primaryDomain": "mp{envSuffix}.{suffix}"
+      "deployApplicationId": "390908568926162944",
+      "deployApplicationUuid": "bbf21e29-e5e2-45bb-9ae8-cf8bef66ecc2"
     },
     "sdkwork-enterprise-admin-flutter-mobile": {
-      "primaryDomain": "app{envSuffix}.{suffix}"
+      "deployApplicationId": "390908567248441344",
+      "deployApplicationUuid": "61a6b7aa-6b34-45bd-90ef-09b0bbe20843"
     }
   },
   "tokens": {
@@ -92,5 +97,9 @@
       "iam:self"
     ],
     "ownershipScope": "TENANT"
+  },
+  "repository": {
+    "deployApplicationId": "390908567244247040",
+    "deployApplicationUuid": "885a48ad-4b34-4918-9a65-78ea06cc2bb0"
   }
 }
