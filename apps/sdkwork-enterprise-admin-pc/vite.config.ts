@@ -55,6 +55,27 @@ function readBrowserBackendRuntimeSource(profileId: string): string {
  */
 const OEM_DEV_PROFILE_ID = 'cloud.oem-dev';
 
+/**
+ * Dev-only: drop conditional request headers before Vite's internal
+ * middlewares run. Together with the `server.headers` no-store below, this
+ * removes the ETag/304 revalidation path entirely: a legacy or corrupt
+ * browser cache entry self-heals with a full 200 response instead of being
+ * read back after a 304 (ERR_CACHE_READ_FAILURE). Preview/build unaffected.
+ */
+function stripDevConditionalCacheHeaders(): Plugin {
+  return {
+    name: 'sdkwork-dev-strip-conditional-cache-headers',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        delete request.headers['if-none-match'];
+        delete request.headers['if-modified-since'];
+        next();
+      });
+    },
+  };
+}
+
 function resolvePcRuntimeProfile(
   mode: string,
   env: Record<string, string | undefined>,
@@ -217,6 +238,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     base: '/',
     plugins: [
+      stripDevConditionalCacheHeaders(),
       createSdkworkPublicApplicationAccessTokenVitePlugin({
         accessToken: env.SDKWORK_ACCESS_TOKEN ?? '',
         ...(deploymentApplicationId === undefined || deploymentApplicationId.length === 0
@@ -263,6 +285,14 @@ export default defineConfig(({ command, mode }) => {
       host: '127.0.0.1',
       port,
       strictPort: true,
+      // Dev-transformed modules must never enter the browser HTTP disk cache.
+      // Vite's default `no-cache` + ETag revalidation turns a corrupt or locked
+      // cache entry into ERR_CACHE_READ_FAILURE on the 304 path, which cascades
+      // into failed lazy imports; `no-store` keeps dev responses uncached.
+      // Production and preview assets keep their own immutable caching.
+      headers: {
+        'Cache-Control': 'no-store',
+      },
       watch: {
         // Test runners create short-lived `<file>.tmpdir` trees under package
         // tests; watching them can emit EBUSY on Windows and kill the dev
