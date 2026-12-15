@@ -702,7 +702,20 @@ test('staged OEM bindings carry brand identity but no deploy-application anchors
       assert.equal(typeof surface.primaryDomain, 'string', `${key}/${surfaceId}: staged binding still declares a domain formula`);
     }
   }
-  assert.deepEqual(stagedKeys.sort(), ['aidaxuesheng', 'birdcoder'], 'expected staged bindings');
+  // aidaxuesheng and birdcoder were promoted out of staging when their
+  // deploy applications were registered (OEM deployment standard adoption):
+  // both are now release-enabled and must carry anchors. No binding in the
+  // catalog is staged today; if a future binding is staged, it is covered
+  // by the no-anchor assertions above and this expectation must be revisited.
+  assert.deepEqual(stagedKeys.sort(), [], 'no staged bindings after aidaxuesheng/birdcoder promotion');
+  for (const key of ['aidaxuesheng', 'birdcoder']) {
+    const binding = readOemBinding(catalog, key);
+    assert.equal(binding.release?.enabled, true, `${key}: promoted binding is release-enabled`);
+    assert.match(String(binding.repository?.deployApplicationId ?? ''), /^\d+$/u, `${key}: promoted binding authors a repository anchor`);
+    for (const [surfaceId, surface] of Object.entries(binding.surfaces ?? {})) {
+      assert.match(String(surface.deployApplicationId ?? ''), /^\d+$/u, `${key}/${surfaceId}: promoted binding authors a surface anchor`);
+    }
+  }
 });
 
 test('release-enabled OEM bindings carry deploy-application anchors', () => {

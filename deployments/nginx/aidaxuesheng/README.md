@@ -23,127 +23,72 @@ listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
 
 ## Release being served
 
-- Built locally with `pnpm build:pc:prod:cloud` and `pnpm build:h5:prod:cloud`
-  (`cloud.production`, outDir `apps/sdkwork-enterprise-admin-{pc,h5}/dist/cloud/prod/`).
+- Built locally with the OEM-domain build (new OEM deployment standard):
+  `node ../sdkwork-specs/tools/build-browser-client.mjs --root . --architecture pc|h5
+  --environment prod --deployment-profile cloud --oem-domain aidaxuesheng.com`,
+  after `oem-build-context.mjs --oem-domain aidaxuesheng.com --check` verified
+  the domain surface-config set (`cloud.production`, outDir
+  `apps/sdkwork-enterprise-admin-{pc,h5}/dist/cloud/prod/`).
 - Installed roots: `/usr/share/sdkwork/enterprise-admin/web/pc/` and
   `/usr/share/sdkwork/enterprise-admin/web/h5/`; previous bundles are retained
   under `web/{pc,h5}.legacy/assets/` and a full pre-deploy backup under
   `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-<stamp>/`.
-- Deployment record 2026-12-14 18:29 CST (stamp `20261214-182945`): fresh
-  `cloud.production` builds of current `main` after merging remote
-  `ff838f3` (PC entry `assets/index-DWZsLt6-.js`, H5 entry
-  `assets/index-DZmeUCf0.js`; 173 PC + 16 H5 web files) deployed to the
+- Deployment record 2026-12-15 08:09 CST (stamp `20261215-080900`): fresh
+  `cloud.production` builds of current `main` with `--oem-domain
+  aidaxuesheng.com` (PC entry `assets/index-CzgSnw2t.js`, H5 entry
+  `assets/index-C9Bg8ZOb.js`; 173 PC + 16 H5 web files) deployed to the
   roots above; regression `DEPLOY_AND_REGRESSION_OK` (HTTP+HTTPS 200 on
-  both hosts, adaptive dispatch matrix, strict-TLS `/healthz` on
-  admin/h5/api). Rollback snapshot:
-  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261214-182945/`.
-  (An intermediate build at stamp `20261214-182723`, before the
-  `ff838f3` merge, was immediately superseded by this one.)
-- The bundles are the release-enabled `sdkwork` OEM binding
-  (`etc/oem/sdkwork/oem.json`); both materialize `https://api.sdkwork.com`
+  both hosts, full adaptive dispatch matrix, SPA deep links, strict-TLS
+  `/healthz` on admin/h5/api, CORS preflight 200 for both console origins).
+  Rollback snapshot:
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261215-080900/`.
+  This supersedes stamps `20261215-074000`/`20261215-080112`, which failed
+  at boot in IAM runtime validation (`auth.bindingSessions.*` missing).
+  Two-layer cause: (1) the sdkwork-iam SDK adapter did not adapt
+  `auth.bindingSessions.*` (fixed in sdkwork-iam commit `3b9082a8`), and
+  (2) stale gitignored in-place `src/*.js` artifacts (2026-12-14) inside
+  the generated SDK trees shadowed the regenerated `src/*.ts` under
+  Vite's extension order, so the bundled generated client lacked the
+  methods despite the TS source having them. The stale JS artifacts
+  (12,628 files across `sdkwork-*/sdks/*-typescript/generated/
+  server-openapi/src`) were removed from this workspace (all gitignored;
+  no tracked file changed), the bundle was verified to contain
+  `bindingSessions`, and a real-generated-client parity smoke (raw and
+  adapted clients pass `assertIamAppSdkClient`) was run in sdkwork-iam
+  before redeploying. Fresh clones never had the stale artifacts;
+  delete `generated/server-openapi/src/**/*.js` whenever a workspace
+  shows this symptom after a pull.
+- The bundles are the release-enabled `aidaxuesheng` OEM binding
+  (`etc/oem/aidaxuesheng/oem.json`, `release.enabled=true`, brand anchors
+  registered for this brand: PC `390908567244247040`, H5
+  `390908568921968640`); both materialize `https://api.aidaxuesheng.com`
   as the SDK base URL (`runtime-env.json`: `deploymentProfile=cloud`,
-  `browserOriginMode=cross-origin`).
-- The `aidaxuesheng` OEM binding is still staged (`release.enabled=false`,
-  no deploy-application anchors) and therefore cannot build
-  (`--oem aidaxuesheng` is refused by `build-browser-client.mjs`). Promoting
-  it requires registering the AI学伴 deploy applications with that brand's
-  own operator credentials, writing the returned anchors into
-  `etc/oem/aidaxuesheng/oem.json`, and setting `release.enabled=true` —
-  never copy anchors from the `sdkwork` binding. After promotion, rebuild
-  with `pnpm build:pc:prod:cloud -- --oem aidaxuesheng` (same for H5);
-  the bundle then materializes `https://api.aidaxuesheng.com` and the same
-  static roots/nginx hosts serve it unchanged. The staged binding's
-  `deployBaseUrl`/`iamBaseUrl` now point at the lifecycle gateway hosts
-  (`api[-dev|-test|-staging|-demo].aidaxuesheng.com`), matching the
-  `sdkwork` binding pattern.
+  `browserOriginMode=cross-origin`, `SDKWORK_OEM=aidaxuesheng`,
+  `SDKWORK_OEM_BINDING_SHA256=918b5465…`). This supersedes the 2026-12-14
+  interim default-brand (`sdkwork`) bundles that pointed at
+  `https://api.sdkwork.com`.
+- Gateway prerequisite verified on this host: the running
+  `sdkwork-api-cloud-gateway` container env contains both enterprise-admin
+  anchors in `GATEWAY_IAM_ALLOWED_AUDIENCES` (278 audiences in
+  `/opt/deploy/sdkwork-api-cloud-gateway/bundle/env/production.env`), and
+  CORS allows `https://admin.aidaxuesheng.com` /
+  `https://h5.aidaxuesheng.com` (OPTIONS preflight verified 2026-12-15).
 
-### Strict-OEM promotion status (2026-12-14 recheck, updated 18:27 CST)
+### OEM promotion status: complete (2026-12-15)
 
-A compliant `--oem aidaxuesheng` build (API origin
-`https://api.aidaxuesheng.com` from the binding, aidaxuesheng anchors in
-the credential-entry bootstrap) is currently **blocked on one manual
-prerequisite**, with direct evidence:
-
-- Build refusal: `build-browser-client.mjs --oem aidaxuesheng` →
-  `OEM binding aidaxuesheng is staged (release.enabled=false) and cannot
-  build; complete registration and set release.enabled=true`.
-- Registration gateway prerequisite **now satisfied** (rechecked
-  2026-12-14 18:27 CST): `sdkwork-api-cloud-gateway` 0.1.235 runs healthy
-  on this host (`127.0.0.1:3913`, `/healthz` `{"status":"ok"}`,
-  `/readyz` ready); `https://api.aidaxuesheng.com/healthz` answers through
-  nginx; gateway CORS already allows `https://admin.aidaxuesheng.com` and
-  `https://h5.aidaxuesheng.com` (verified by OPTIONS preflight) and
-  `ALLOWED_HOSTS` includes `api.aidaxuesheng.com`. Anchors can now be
-  minted by this gateway once an operator credential is presented.
-- Remaining blocker: no operator credential for this brand is available
-  to the build host (no `~/.sdkwork/iam-bootstrap/` profile, no bootstrap
-  env; the gateway runs with `SEED_ON_START=false`, so no operator user
-  is seeded), and credentials/anchors must never be borrowed from
-  another OEM. The brand operator must create/supply an operator account
-  in the aidaxuesheng IAM (tenant `100001`), then run step 3 below.
-
-Until the brand registration above completes, the served bundles stay
-the honest default-brand build above (provenance `SDKWORK_OEM=sdkwork`
-in `runtime-env.json`), and **all** API traffic currently goes to
-`https://api.sdkwork.com`, even though the aidaxuesheng gateway itself
-is now deployed and healthy on this host. Verified 2026-12-14 by code
-trace (an earlier
-note here claimed the auth runtime derives `api.aidaxuesheng.com` from
-the page host — that was wrong for this app's wiring):
-
-1. Build materialization bakes the selected (default `sdkwork`) binding
-   origin into the bundles: the generated `.env` feeds
-   `import.meta.env.VITE_SDKWORK_API_BASE_URL` (Vite `define`), and
-   `readAppRuntimeEnvironment` (PC) / H5 `config.ts` pass that literal
-   verbatim as `baseUrl` to every generated SDK client. The served
-   `runtime-env.json` likewise declares `api.sdkwork.com` everywhere.
-2. The page-host derivation path in `@sdkwork/sdk-common`
-   (`resolveBaseUrl`, APP_RUNTIME_ENV §4) never activates here: the auth
-   runtime's shared resolver requires the `SDKWORK_API_BASE_URL`
-   runtime-env key, but this app never populates the
-   `SDKWORK_RUNTIME_ENV` bridge (no browser-runtime-env Vite plugin and
-   no `runtime-env.json` fetch in PC/H5 `vite.config.ts`/`src`), and the
-   dynamic runtime-env lookup cannot see Vite `define`s in the browser.
-   It therefore returns `undefined` and every client falls back to the
-   baked `api.sdkwork.com`.
-3. Nginx is not the cause: this vhost serves static bundles only and
-   never rewrites API origins; the browser calls the baked host
-   cross-origin exactly as built.
-
-So the API origin can only change through the build input — i.e. the
-OEM promotion above (`--oem aidaxuesheng` after registration), which
-rewrites every `*ApiBaseUrl` key and every Vite define to the binding
-origin and re-mints the credential-entry bootstrap under the
-aidaxuesheng anchors. Deployment-time patching of dist was deliberately
-**not** used: it would fake OEM provenance (PC `AGENTS.md`: do not
-hand-edit build output; OEM_DEPLOYMENT_SPEC §5/§8) and would still carry
-sdkwork anchors that the aidaxuesheng gateway must reject. Note the
-ordering constraint: the gateway now listens on 3913 (healthy), but a
-rebuild onto `api.aidaxuesheng.com` still requires the registered
-aidaxuesheng anchors to be added to the gateway's IAM audiences first —
-see step 4 below — otherwise the console's API calls fail closed.
-
-Unblock sequence (steps 1–2 done 2026-12-14; step 3 needs the brand
-operator credential — manual):
-
-```bash
-# 1) DONE: sdkwork-api-cloud-gateway deployed on this host listening on 3913
-#    (healthy; verified: curl -s https://api.aidaxuesheng.com/healthz -> ok).
-# 2) DONE: gateway CORS already allows this console's origins
-#    (SDKWORK_CORS_ALLOWED_ORIGINS includes https://*.aidaxuesheng.com;
-#    verified by OPTIONS preflight for admin + h5 https origins).
-# 3) Register deploy applications with THIS brand's operator credential
-#    (writes anchors into etc/oem/aidaxuesheng/oem.json):
-node ../sdkwork-specs/tools/register-module.mjs --module-root . \
-  --workspace /opt/source/sdkwork-space --oem aidaxuesheng \
-  --environment production --deployment-profile cloud --auth operator \
-  --username '<aidaxuesheng-operator>' --password '<secret>'
-# 4) Set release.enabled=true in the binding, add the anchors to the
-#    gateway GATEWAY_IAM_ALLOWED_AUDIENCES, then rebuild + redeploy the
-#    same static roots (nginx unchanged):
-pnpm build:pc:prod:cloud -- --oem aidaxuesheng   # via direct node invocation if pnpm pass-through mangles --oem
-pnpm build:h5:prod:cloud -- --oem aidaxuesheng
-```
+The aidaxuesheng binding is promoted: deploy applications were registered
+with this brand's own operator credential, the returned anchors were written
+into `etc/oem/aidaxuesheng/oem.json` with `release.enabled=true` (commit
+`281fbbd`, OEM deployment standard adoption), the anchors were added to the
+gateway `GATEWAY_IAM_ALLOWED_AUDIENCES`, and the domain-named surface-config
+set under `etc/oem/aidaxuesheng/config/aidaxuesheng.com/` was generated and
+committed with the binding. Builds must use `--oem-domain aidaxuesheng.com`
+(OEM_SURFACE_CONFIG_SPEC); the catalog default (`sdkwork`) is never a
+release input for this edge. The earlier interim served bundles (default
+sdkwork binding, API `https://api.sdkwork.com`) were replaced by stamp
+`20261215-074000` above; deployment-time dist patching was never used —
+the API origin changes only through the build input (OEM_DEPLOYMENT_SPEC
+§5/§8).
 
 ## Host / surface contract
 
