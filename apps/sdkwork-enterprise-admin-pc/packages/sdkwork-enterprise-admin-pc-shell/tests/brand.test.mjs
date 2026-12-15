@@ -13,7 +13,7 @@ test('localized brand name is selected for the active locale', () => {
 });
 
 test('missing locale falls back to the default brand name then the platform default', () => {
-  const brand = { brandName: 'Aidaxuesheng', brandNames: { 'zh-CN': '爱大学生' } };
+  const brand = { brandName: 'Aidaxuesheng', brandNames: { 'zh-CN': 'AI学伴' } };
   assert.equal(resolveConsoleBrandName(brand, 'en-US'), 'Aidaxuesheng');
   assert.equal(resolveConsoleBrandName(undefined, 'zh-CN'), DEFAULT_CONSOLE_BRAND.brandName);
   assert.equal(

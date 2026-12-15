@@ -54,7 +54,7 @@ Three bindings are declared today. Keep this table in sync with `etc/oem/oem.cat
 | --- | --- | --- | --- | --- |
 | `sdkwork` | default brand | existing platform hosts | existing platform hosts | release-enabled, materialized |
 | `birdcoder` | BirdCoder brand | `birdcoder.com` | independent (`api[-suffix].birdcoder.com`) | staged (`release.enabled=false`) |
-| `aidaxuesheng` | 爱大学生 brand | `aidaxuesheng.com` | independent (`api[-suffix].aidaxuesheng.com`) | staged (`release.enabled=false`) |
+| `aidaxuesheng` | AI学伴 brand | `aidaxuesheng.com` | independent (`api[-suffix].aidaxuesheng.com`) | staged (`release.enabled=false`) |
 
 A staged binding carries only brand/domain/cluster/token identity and per-surface domain formulas. It MUST NOT
 carry deploy-application anchors or a materialized `.env`; it cannot build. A binding becomes promotable only

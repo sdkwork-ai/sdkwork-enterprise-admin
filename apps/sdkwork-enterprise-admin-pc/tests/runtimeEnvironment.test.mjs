@@ -177,10 +177,10 @@ test('OEM brand identity resolves base and per-locale names from materialized en
 
   const localizedOnly = readAppBrandIdentity({
     VITE_SDKWORK_OEM_LOCALES: 'zh-CN',
-    VITE_SDKWORK_BRAND_NAME_ZH_CN: '爱大学生',
+    VITE_SDKWORK_BRAND_NAME_ZH_CN: 'AI学伴',
   });
-  assert.equal(localizedOnly.brandName, '爱大学生');
-  assert.deepEqual(localizedOnly.brandNames, { 'zh-CN': '爱大学生' });
+  assert.equal(localizedOnly.brandName, 'AI学伴');
+  assert.deepEqual(localizedOnly.brandNames, { 'zh-CN': 'AI学伴' });
 
   assert.equal(readAppBrandIdentity({}), undefined);
   assert.equal(readAppBrandIdentity({ VITE_SDKWORK_OEM_LOCALES: '' }), undefined);

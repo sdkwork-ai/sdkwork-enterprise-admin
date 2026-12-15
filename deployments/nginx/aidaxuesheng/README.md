@@ -46,7 +46,7 @@ listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
 - The `aidaxuesheng` OEM binding is still staged (`release.enabled=false`,
   no deploy-application anchors) and therefore cannot build
   (`--oem aidaxuesheng` is refused by `build-browser-client.mjs`). Promoting
-  it requires registering the 爱大学生 deploy applications with that brand's
+  it requires registering the AI学伴 deploy applications with that brand's
   own operator credentials, writing the returned anchors into
   `etc/oem/aidaxuesheng/oem.json`, and setting `release.enabled=true` —
   never copy anchors from the `sdkwork` binding. After promotion, rebuild

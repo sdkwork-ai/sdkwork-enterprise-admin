@@ -6,8 +6,8 @@
     "enabled": true
   },
   "brand": {
-    "displayName": "爱大学生",
-    "vendorName": "爱大学生",
+    "displayName": "AI学伴",
+    "vendorName": "AI学伴",
     "primaryDomain": "aidaxuesheng.com",
     "domainSuffix": "aidaxuesheng.com",
     "domainPattern": "{slug}.{env}.{suffix}"
