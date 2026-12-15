@@ -33,15 +33,19 @@ listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
   `/usr/share/sdkwork/enterprise-admin/web/h5/`; previous bundles are retained
   under `web/{pc,h5}.legacy/assets/` and a full pre-deploy backup under
   `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-<stamp>/`.
-- Deployment record 2026-12-15 07:40 CST (stamp `20261215-074000`): fresh
-  `cloud.production` builds of current `main` (`281fbbd`, OEM deployment
-  standard adoption) with `--oem-domain aidaxuesheng.com` (PC entry
-  `assets/index-XHkKAURc.js`, H5 entry `assets/index-DpJQZInT.js`;
-  173 PC + 16 H5 web files) deployed to the roots above; regression
-  `DEPLOY_AND_REGRESSION_OK` (HTTP+HTTPS 200 on both hosts, full adaptive
-  dispatch matrix, SPA deep links, strict-TLS `/healthz` on admin/h5/api,
-  CORS preflight 200 for both console origins). Rollback snapshot:
-  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261215-074000/`.
+- Deployment record 2026-12-15 08:01 CST (stamp `20261215-080112`): fresh
+  `cloud.production` builds of current `main` with `--oem-domain
+  aidaxuesheng.com` (PC entry `assets/index-DWeMeKYg.js`, H5 entry
+  `assets/index-DQQFKt7H.js`; 173 PC + 16 H5 web files) deployed to the
+  roots above; regression `DEPLOY_AND_REGRESSION_OK` (HTTP+HTTPS 200 on
+  both hosts, full adaptive dispatch matrix, SPA deep links, strict-TLS
+  `/healthz` on admin/h5/api, CORS preflight 200 for both console origins).
+  Rollback snapshot:
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261215-080112/`.
+  This redeploy supersedes stamp `20261215-074000`, which failed at boot in
+  the IAM runtime validation: the sdkwork-iam SDK adapter did not adapt
+  `auth.bindingSessions.*` into the standard ports (fixed in sdkwork-iam
+  commit `3b9082a8`; PC bundle verified to contain the adapted methods).
 - The bundles are the release-enabled `aidaxuesheng` OEM binding
   (`etc/oem/aidaxuesheng/oem.json`, `release.enabled=true`, brand anchors
   registered for this brand: PC `390908567244247040`, H5
