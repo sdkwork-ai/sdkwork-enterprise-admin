@@ -33,19 +33,31 @@ listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
   `/usr/share/sdkwork/enterprise-admin/web/h5/`; previous bundles are retained
   under `web/{pc,h5}.legacy/assets/` and a full pre-deploy backup under
   `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-<stamp>/`.
-- Deployment record 2026-12-15 08:01 CST (stamp `20261215-080112`): fresh
+- Deployment record 2026-12-15 08:09 CST (stamp `20261215-080900`): fresh
   `cloud.production` builds of current `main` with `--oem-domain
-  aidaxuesheng.com` (PC entry `assets/index-DWeMeKYg.js`, H5 entry
-  `assets/index-DQQFKt7H.js`; 173 PC + 16 H5 web files) deployed to the
+  aidaxuesheng.com` (PC entry `assets/index-CzgSnw2t.js`, H5 entry
+  `assets/index-C9Bg8ZOb.js`; 173 PC + 16 H5 web files) deployed to the
   roots above; regression `DEPLOY_AND_REGRESSION_OK` (HTTP+HTTPS 200 on
   both hosts, full adaptive dispatch matrix, SPA deep links, strict-TLS
   `/healthz` on admin/h5/api, CORS preflight 200 for both console origins).
   Rollback snapshot:
-  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261215-080112/`.
-  This redeploy supersedes stamp `20261215-074000`, which failed at boot in
-  the IAM runtime validation: the sdkwork-iam SDK adapter did not adapt
-  `auth.bindingSessions.*` into the standard ports (fixed in sdkwork-iam
-  commit `3b9082a8`; PC bundle verified to contain the adapted methods).
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261215-080900/`.
+  This supersedes stamps `20261215-074000`/`20261215-080112`, which failed
+  at boot in IAM runtime validation (`auth.bindingSessions.*` missing).
+  Two-layer cause: (1) the sdkwork-iam SDK adapter did not adapt
+  `auth.bindingSessions.*` (fixed in sdkwork-iam commit `3b9082a8`), and
+  (2) stale gitignored in-place `src/*.js` artifacts (2026-12-14) inside
+  the generated SDK trees shadowed the regenerated `src/*.ts` under
+  Vite's extension order, so the bundled generated client lacked the
+  methods despite the TS source having them. The stale JS artifacts
+  (12,628 files across `sdkwork-*/sdks/*-typescript/generated/
+  server-openapi/src`) were removed from this workspace (all gitignored;
+  no tracked file changed), the bundle was verified to contain
+  `bindingSessions`, and a real-generated-client parity smoke (raw and
+  adapted clients pass `assertIamAppSdkClient`) was run in sdkwork-iam
+  before redeploying. Fresh clones never had the stale artifacts;
+  delete `generated/server-openapi/src/**/*.js` whenever a workspace
+  shows this symptom after a pull.
 - The bundles are the release-enabled `aidaxuesheng` OEM binding
   (`etc/oem/aidaxuesheng/oem.json`, `release.enabled=true`, brand anchors
   registered for this brand: PC `390908567244247040`, H5
