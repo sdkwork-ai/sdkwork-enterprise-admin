@@ -1,6 +1,7 @@
 import { SdkworkMobileAppErrorBoundary } from '@sdkwork/appbase-mobile-react';
 import { EnterpriseAdminShell } from '@sdkwork/enterprise-admin-h5-shell';
 import type { EnterpriseAdminH5Runtime } from './bootstrap/runtime.js';
+import { brandLogoUrl } from 'virtual:oem-branding';
 
 export function EnterpriseAdminH5App({ runtime }: { readonly runtime: EnterpriseAdminH5Runtime }) {
   return (
@@ -17,6 +18,7 @@ export function EnterpriseAdminH5App({ runtime }: { readonly runtime: Enterprise
         filesPort={runtime.filesPort}
         sessionService={runtime.sessionService}
         uploadPort={runtime.uploadPort}
+        {...(brandLogoUrl === undefined ? {} : { brandLogoUrl })}
       />
     </SdkworkMobileAppErrorBoundary>
   );

@@ -855,6 +855,10 @@ function check(flags) {
     path.join(ROOT, 'scripts', 'materialize-client-env.mjs'), '--check',
   ], ROOT, runtimeEnvironment(flags, 'development'));
   if (clientEnvStatus !== 0) return clientEnvStatus;
+  const oemBrandingStatus = run(process.execPath, [
+    path.join(ROOT, 'scripts', 'check-oem-branding.mjs'),
+  ], ROOT);
+  if (oemBrandingStatus !== 0) return oemBrandingStatus;
   return standardsCheck();
 }
 

@@ -117,6 +117,7 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-sidebar { --ea-sidebar-gutter: 12px; z-index: 30; display: flex; grid-column: 1; grid-row: 2; height: 100%; min-height: 0; flex-direction: column; padding-block: 16px 12px; border-right: 1px solid var(--ea-line); background: var(--ea-sidebar); }
 .ea-header-brand { position: relative; display: flex; width: var(--ea-sidebar-width); flex: 0 0 var(--ea-sidebar-width); align-items: center; gap: 12px; align-self: stretch; padding: 0 18px; border-right: 1px solid var(--ea-line); }
 .ea-brand-mark { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border-radius: 10px; background: linear-gradient(145deg, var(--ea-accent-solid), var(--ea-accent-solid-hover)); color: var(--ea-accent-contrast); box-shadow: 0 5px 14px color-mix(in srgb, var(--ea-accent) 22%, transparent); }
+.ea-brand-logo { display: block; padding: 0; object-fit: cover; overflow: hidden; background: #fff; }
 .ea-brand-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 1px; }
 .ea-brand-copy strong { overflow: hidden; font-size: 15px; font-weight: 750; letter-spacing: -0.02em; text-overflow: ellipsis; white-space: nowrap; }
 .ea-brand-copy small { color: var(--ea-muted); font-size: 12px; white-space: nowrap; }

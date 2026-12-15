@@ -16,6 +16,7 @@ import { SeatConsumptionPanel } from '@sdkwork/enterprise-admin-pc-admin-cloudro
 import type { IamEnterpriseSeat } from '@sdkwork/enterprise-admin-pc-admin-iam';
 import { authEnUs } from './i18n/en-US/enterprise/app/auth';
 import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
+import { brandLogoUrl } from 'virtual:oem-branding';
 
 // Admin pages and their owning-module SDK graphs are code-split per route so the
 // console shell does not statically pull every module SDK into the first load.
@@ -143,7 +144,14 @@ function EnterpriseAdminConsoleContent({
   const memoryService = composition.memoryService;
   const iamCommerceService = composition.iamCommerceService;
   const commerceService = composition.commerceService;
-  const brand = readAppBrandIdentity();
+  const brandIdentity = readAppBrandIdentity();
+  const brand = brandIdentity === undefined && brandLogoUrl === undefined
+    ? undefined
+    : {
+        brandName: brandIdentity?.brandName ?? 'SDKWork',
+        ...(brandIdentity?.brandNames === undefined ? {} : { brandNames: brandIdentity.brandNames }),
+        ...(brandLogoUrl === undefined ? {} : { logoUrl: brandLogoUrl }),
+      };
 
   return (
     <EnterpriseAdminApp

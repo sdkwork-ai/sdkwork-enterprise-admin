@@ -26,6 +26,7 @@ import {
 import type { EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
 import { authEnUs } from '../i18n/en-US/enterprise/app/auth';
 import { authZhCn } from '../i18n/zh-CN/enterprise/app/auth';
+import { brandLogoUrl } from 'virtual:oem-branding';
 
 const AUTH_APPEARANCE: SdkworkAuthAppearanceConfig = {
   asidePanelClassName: 'ea-auth-aside',
@@ -376,7 +377,9 @@ function AuthHeader({ badge, className, description, style, title }: SdkworkAuth
     <header className={mergeSdkworkAuthClassNames('ea-auth-header', className)} style={style as CSSProperties}>
       <div className="ea-auth-brand-row">
         <div className="ea-auth-brand">
-          <span className="ea-auth-brand-mark" aria-hidden="true"><ServerCog size={18} /></span>
+          {brandLogoUrl
+            ? <img className="ea-auth-brand-mark ea-auth-brand-logo" src={brandLogoUrl} alt="" aria-hidden="true" />
+            : <span className="ea-auth-brand-mark" aria-hidden="true"><ServerCog size={18} /></span>}
           <strong>{messages.title}</strong>
         </div>
         <AuthThemeToggle locale={locale} />

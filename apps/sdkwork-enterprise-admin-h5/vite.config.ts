@@ -8,8 +8,10 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { resolveBrowserDistOutDir } from '../../../sdkwork-specs/tools/browser-dist-layout.mjs';
 import { resolveViteRuntimeProfile } from '../../../sdkwork-specs/tools/vite-runtime-profile.mjs';
+import { createOemBrandingVitePlugin } from '../../tools/oem-branding.mjs';
 
 const ENV_DIR = fileURLToPath(new URL('.', import.meta.url));
+const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 function adaptPublicTokenPlugin(plugin: PublicApplicationAccessTokenVitePlugin): Plugin {
   return {
@@ -79,6 +81,7 @@ function readBrowserRuntimeSource(
 export default defineConfig(({ mode, command }) => {
   const env = { ...loadEnv(mode, ENV_DIR, ['SDKWORK_', 'VITE_']), ...process.env };
   const { deploymentProfile, environment, profileId } = resolveViteRuntimeProfile(mode, env);
+  const brandingOemKey = (env.SDKWORK_OEM ?? env.VITE_SDKWORK_OEM ?? '').trim();
   const deploymentApplicationId = (env.VITE_SDKWORK_DEPLOY_APPLICATION_ID ?? env.SDKWORK_DEPLOY_APPLICATION_ID)?.trim();
   const selectedOemKey = (env.SDKWORK_OEM ?? '').trim();
   const materializedOemKey = (env.VITE_SDKWORK_OEM ?? '').trim();
@@ -134,6 +137,7 @@ export default defineConfig(({ mode, command }) => {
     base: '/',
     envDir: ENV_DIR,
     plugins: [
+      createOemBrandingVitePlugin({ rootDir: REPOSITORY_ROOT, oemKey: brandingOemKey }),
       adaptPublicTokenPlugin(createSdkworkPublicApplicationAccessTokenVitePlugin({
         ...(env.SDKWORK_ACCESS_TOKEN !== undefined
           ? { accessToken: env.SDKWORK_ACCESS_TOKEN }

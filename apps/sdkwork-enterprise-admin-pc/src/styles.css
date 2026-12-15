@@ -79,6 +79,13 @@ body,
   width: 32px;
 }
 
+.ea-auth-brand-logo {
+  background: #fff;
+  object-fit: cover;
+  overflow: hidden;
+  padding: 0;
+}
+
 .ea-auth-theme-toggle,
 .ea-auth-callback-theme-toggle {
   align-items: center;

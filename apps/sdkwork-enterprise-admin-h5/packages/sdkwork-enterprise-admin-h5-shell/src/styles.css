@@ -46,6 +46,26 @@
   text-transform: uppercase;
 }
 
+.app-brand-logo {
+  display: block;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #fff;
+}
+
+.login-brand-logo {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  object-fit: cover;
+  background: #fff;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

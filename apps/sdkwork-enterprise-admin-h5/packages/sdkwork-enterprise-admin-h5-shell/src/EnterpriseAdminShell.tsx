@@ -20,9 +20,10 @@ export interface EnterpriseAdminShellProps {
   readonly filesPort: DriveFilesPort;
   readonly sessionService: H5SessionService;
   readonly uploadPort: DriveUploadPort;
+  readonly brandLogoUrl?: string;
 }
 
-export function EnterpriseAdminShell({ config, filesPort, sessionService, uploadPort }: EnterpriseAdminShellProps) {
+export function EnterpriseAdminShell({ config, filesPort, sessionService, uploadPort, brandLogoUrl }: EnterpriseAdminShellProps) {
   const [signedIn, setSignedIn] = useState(() => sessionService.current() !== null);
   const [routeController] = useState(() => createH5RouteController(window));
   const tab = useSyncExternalStore(
@@ -52,13 +53,21 @@ export function EnterpriseAdminShell({ config, filesPort, sessionService, upload
   );
 
   if (!signedIn) {
-    return <LoginPage sessionService={sessionService} brandName={brandName} onSignedIn={() => setSignedIn(true)} />;
+    return (
+      <LoginPage
+        sessionService={sessionService}
+        brandName={brandName}
+        {...(brandLogoUrl === undefined ? {} : { brandLogoUrl })}
+        onSignedIn={() => setSignedIn(true)}
+      />
+    );
   }
 
   return (
     <div className="mobile-shell">
       <header className="app-header">
         <div>
+          {brandLogoUrl ? <img className="app-brand-logo" src={brandLogoUrl} alt="" aria-hidden="true" /> : null}
           <p className="eyebrow">{brandName}</p>
           <h1>{h5Message('enterprise.admin.h5.app.title')}</h1>
           <p>{h5Message('enterprise.admin.h5.app.subtitle')}</p>

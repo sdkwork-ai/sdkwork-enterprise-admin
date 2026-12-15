@@ -138,7 +138,9 @@ export function EnterpriseAdminShell({
           )}
         </button>
         <div className="ea-header-brand ea-brand">
-          <span className="ea-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="26" height="26"><path fill="currentColor" d="M6 7h7v7H6zm13 0h7v7h-7zM6 20h7v6H6zm13 0h7v6h-7z" /></svg></span>
+          {brand?.logoUrl
+            ? <img className="ea-brand-mark ea-brand-logo" src={brand.logoUrl} alt="" aria-hidden="true" />
+            : <span className="ea-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="26" height="26"><path fill="currentColor" d="M6 7h7v7H6zm13 0h7v7h-7zM6 20h7v6H6zm13 0h7v6h-7z" /></svg></span>}
           <span className="ea-brand-copy"><strong>{consoleBrandName}</strong><small>{common.appName}</small></span>
           <button className="ea-icon-button ea-collapse-button" type="button" aria-label={mobileOpen ? messages.closeNavigation : collapsed ? messages.expandSidebar : messages.collapseSidebar} onClick={toggleSidebar}>
             {mobileOpen ? (

@@ -5,6 +5,7 @@ Each OEM customer is one binding:
 ```text
 etc/oem/oem.catalog.json      catalog of keys and the default key
 etc/oem/<key>/oem.json        one customer: brand, origins, tenant, cluster, anchors
+etc/oem/<key>/branding.json   optional per-OEM artwork (logo), chosen at build time
 ```
 
 The selected binding is chosen by `--oem <key>`, then `SDKWORK_OEM`, then the catalog default.
@@ -58,6 +59,33 @@ Both white-label capability pillars ride on the binding: **i18n** (`brand.displa
   binding digest before selecting another.
 - A shared cluster or database profile requires `cluster.shared: true` and a documented isolation
   boundary in this file; the default is one cluster per customer.
+
+## Per-OEM brand artwork
+
+An OEM binding may declare its own logo next to `oem.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.oem.branding",
+  "oem": "<key>",
+  "logo": "assets/logo.png"
+}
+```
+
+- `oem` must equal the binding key; `logo` is a PNG of at most 2 MiB, resolved relative to the
+  binding directory and required to stay inside it.
+- The PC and H5 Vite configs resolve the selected binding (`SDKWORK_OEM` / the materialized
+  `VITE_SDKWORK_OEM`) and serve the configured mark as `/brand/logo.png` in development and emit
+  it into the build output, where it also becomes the document favicon. A binding without
+  `branding.json` keeps the default console mark.
+- Artwork is build-time identity (`OEM_BRANDING_SPEC.md` §6): do not add a runtime switch or
+  runtime profile field that selects another logo.
+- The `aidaxuesheng` (AI学伴) mark is `apps/web/public/favicon.png` from `sdkwork-daxuedazi`,
+  copied verbatim to `etc/oem/aidaxuesheng/assets/logo.png`
+  (SHA-256 `f6ac40528ddc766c53a06c4afb33ab8e72a3733ec39481c9cb058db9b940381a`).
+
+Verify the declarations with `pnpm check:oem-branding`.
 
 ## Verify
 

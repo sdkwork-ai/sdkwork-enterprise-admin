@@ -77,6 +77,7 @@
     "check:oem-binding": "node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root .",
     "check:oem": "node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --all",
     "check:oem:release": "node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --all --require-materialized",
+    "check:oem-branding": "node scripts/check-oem-branding.mjs",
     "workflow:oem:new": "node ../sdkwork-specs/tools/oem-scaffold.mjs --root .",
     "check:browser-build-scripts": "node ../sdkwork-specs/tools/check-browser-build-scripts.mjs --root .",
     "check:topology-profiles": "node ../sdkwork-specs/tools/check-topology-deployment-profiles.mjs --root .",

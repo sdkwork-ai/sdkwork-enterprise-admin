@@ -6,6 +6,9 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { resolveBrowserDistOutDir } from '../../../sdkwork-specs/tools/browser-dist-layout.mjs';
 import { resolveViteRuntimeProfile } from '../../../sdkwork-specs/tools/vite-runtime-profile.mjs';
+import { createOemBrandingVitePlugin } from '../../tools/oem-branding.mjs';
+
+const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 function readBrowserRuntimeSource(profileId: string): string {
   const value: unknown = JSON.parse(readFileSync(
@@ -93,6 +96,7 @@ function resolvePcRuntimeProfile(
 export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), ['SDKWORK_', 'VITE_']), ...process.env };
   const { deploymentProfile, environment, profileId } = resolvePcRuntimeProfile(mode, env);
+  const brandingOemKey = (env.SDKWORK_OEM ?? env.VITE_SDKWORK_OEM ?? '').trim();
   const deploymentApplicationId = (env.VITE_SDKWORK_DEPLOY_APPLICATION_ID ?? env.SDKWORK_DEPLOY_APPLICATION_ID)?.trim();
   const productionDev = command === 'serve'
     && deploymentProfile === 'cloud'
@@ -239,6 +243,7 @@ export default defineConfig(({ command, mode }) => {
     base: '/',
     plugins: [
       stripDevConditionalCacheHeaders(),
+      createOemBrandingVitePlugin({ rootDir: REPOSITORY_ROOT, oemKey: brandingOemKey }),
       createSdkworkPublicApplicationAccessTokenVitePlugin({
         accessToken: env.SDKWORK_ACCESS_TOKEN ?? '',
         ...(deploymentApplicationId === undefined || deploymentApplicationId.length === 0

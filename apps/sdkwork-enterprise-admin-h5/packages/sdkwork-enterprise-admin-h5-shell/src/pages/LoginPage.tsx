@@ -2,9 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
 import { H5SessionError, type H5OrganizationSelectionRequired, type H5SessionService } from '@sdkwork/enterprise-admin-h5-core';
 
-export function LoginPage({ sessionService, brandName, onSignedIn }: {
+export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn }: {
   readonly sessionService: H5SessionService;
   readonly brandName: string;
+  readonly brandLogoUrl?: string;
   readonly onSignedIn: () => void;
 }) {
   const [account, setAccount] = useState('');
@@ -62,6 +63,7 @@ export function LoginPage({ sessionService, brandName, onSignedIn }: {
     return (
       <main className="login-page">
         <form className="card login-card" aria-busy={pending} onSubmit={(event) => void selectOrganization(event)}>
+          {brandLogoUrl ? <img className="login-brand-logo" src={brandLogoUrl} alt="" aria-hidden="true" /> : null}
           <p className="eyebrow">{brandName}</p>
           <h1>{h5Message('enterprise.admin.h5.auth.selection.title')}</h1>
           <p>{h5Message('enterprise.admin.h5.auth.selection.body')}</p>
@@ -117,6 +119,7 @@ export function LoginPage({ sessionService, brandName, onSignedIn }: {
   return (
     <main className="login-page">
       <form className="card login-card" aria-busy={pending} onSubmit={(event) => void submit(event)}>
+        {brandLogoUrl ? <img className="login-brand-logo" src={brandLogoUrl} alt="" aria-hidden="true" /> : null}
         <p className="eyebrow">{brandName}</p>
         <h1>{h5Message('enterprise.admin.h5.auth.title')}</h1>
         <label>

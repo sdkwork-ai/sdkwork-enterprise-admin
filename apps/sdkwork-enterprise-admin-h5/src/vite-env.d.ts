@@ -30,3 +30,20 @@ declare module '*browser-dist-layout.mjs' {
     processEnv?: NodeJS.ProcessEnv,
   ): string;
 }
+
+declare module 'virtual:oem-branding' {
+  export const brandLogoUrl: string | undefined;
+  export const brandLogoOem: string | undefined;
+}
+
+declare module '*oem-branding.mjs' {
+  export const OEM_BRAND_LOGO_URL: string;
+  export function resolveOemBranding(
+    rootDir: string,
+    oemKey: string,
+  ): { oem: string; logoSource: string; logoBytes: Buffer; logoUrl: string } | null;
+  export function createOemBrandingVitePlugin(options: {
+    readonly rootDir: string;
+    readonly oemKey?: string;
+  }): import('vite').Plugin;
+}

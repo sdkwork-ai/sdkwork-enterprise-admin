@@ -42,6 +42,8 @@ there is never a third profile segment and never a per-OEM parallel env tree.
 - `etc/oem/<key>/oem.json` — one binding: brand names, `primaryDomain` / `domainSuffix` / `domainPattern`,
   the `cluster` (`databaseProfileRef`, `tokenIssuer`), every environment's `apiBaseUrl` / `deployBaseUrl` /
   `iamBaseUrl` / `tenantId` / `organizationId`, per-surface deploy-application anchors, and `release.enabled`.
+- `etc/oem/<key>/branding.json` — optional per-OEM logo (`logo` PNG inside the binding directory,
+  emitted at build time as `/brand/logo.png` by the PC/H5 Vite plugin). Runtime profiles never select images.
 - `etc/oem/README.md` — the operator-facing onboarding and promotion checklist for this repository.
 - `.env.<profile>` and `public/runtime-env.json` under each browser app root — materialized output of the
   selected binding; never hand-edited.

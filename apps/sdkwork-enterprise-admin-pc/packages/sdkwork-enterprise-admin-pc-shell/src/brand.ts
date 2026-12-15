@@ -9,6 +9,11 @@ import type { ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 export interface ConsoleBrandIdentity {
   readonly brandName: string;
   readonly brandNames?: Readonly<Record<string, string>>;
+  /**
+   * Build-time OEM logo URL. Absent when the selected binding ships no logo;
+   * the shell then keeps its neutral default mark.
+   */
+  readonly logoUrl?: string;
 }
 
 export const DEFAULT_CONSOLE_BRAND: ConsoleBrandIdentity = { brandName: 'SDKWork' };
