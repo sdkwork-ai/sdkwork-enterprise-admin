@@ -101,7 +101,7 @@ function createArtifactRecord(overrides = {}) {
     tenantId: 'tenant-1',
     packageId: 'package-1',
     versionLabel: '1.2.0',
-    source: { kind: 'git', gitUrl: 'https://example.test/skills.git', gitRef: 'main' },
+    source: { kind: 'git', repositoryUrl: 'https://example.test/skills.git', repositoryPath: 'skills/workflow', gitRef: 'main' },
     invocationKind: 'local-workflow',
     entrypoint: 'main.js',
     inputSchema: {},
@@ -508,6 +508,12 @@ test('listArtifacts forwards the package id and signal and projects artifact vie
   assert.deepEqual(result, [{
     id: 'artifact-1',
     versionLabel: '1.2.0',
+    source: {
+      kind: 'git',
+      repositoryUrl: 'https://example.test/skills.git',
+      repositoryPath: 'skills/workflow',
+      gitRef: 'main',
+    },
     invocationKind: 'local-workflow',
     entrypoint: 'main.js',
     status: 'published',
@@ -515,6 +521,28 @@ test('listArtifacts forwards the package id and signal and projects artifact vie
     publishedAt: '2026-11-15T08:00:00.000Z',
     createdAt: '2026-11-14T08:00:00.000Z',
   }]);
+});
+
+test('listArtifacts projects every owning-contract source variant', async () => {
+  const pages = [
+    createArtifactRecord({ id: 'artifact-drive-directory', source: { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' } }),
+    createArtifactRecord({ id: 'artifact-drive-file', source: { kind: 'drive_file', driveUri: 'drive://spaces/space-1/nodes/file-1', checksumSha256: 'a'.repeat(64), sizeBytes: '1048576' } }),
+    createArtifactRecord({ id: 'artifact-git', source: { kind: 'git', repositoryUrl: 'https://example.test/skills.git', repositoryPath: '.', gitRef: null } }),
+    createArtifactRecord({ id: 'artifact-upload', source: { kind: 'upload', storageKey: `${'b'.repeat(64)}.zip`, checksumSha256: 'b'.repeat(64), sizeBytes: '2048' } }),
+  ];
+  const { apis } = createSkillsApis({
+    listArtifacts: (_packageId, params) => createPage(pages, { page: params.page, pageSize: params.pageSize, totalItems: '4' }),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const result = await service.listArtifacts('package-1');
+
+  assert.deepEqual(result.map((artifact) => artifact.source), [
+    { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' },
+    { kind: 'drive_file', driveUri: 'drive://spaces/space-1/nodes/file-1', checksumSha256: 'a'.repeat(64), sizeBytes: '1048576' },
+    { kind: 'git', repositoryUrl: 'https://example.test/skills.git', repositoryPath: '.' },
+    { kind: 'upload', storageKey: `${'b'.repeat(64)}.zip`, checksumSha256: 'b'.repeat(64), sizeBytes: '2048' },
+  ]);
 });
 
 test('updatePackageStatus reads the current version before sending the update command', async () => {

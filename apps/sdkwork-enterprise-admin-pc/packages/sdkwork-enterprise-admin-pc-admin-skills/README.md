@@ -22,6 +22,7 @@ Backend-admin enterprise skill package service and page for the Enterprise Admin
   distribution-policy / member-custom-skill surfaces render the honest unavailable state because
   the owning module publishes no such operations.
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.
+- The `/skills` list shows a page header with current-page counters. The create/edit drawer is a wide numbered-section form with required markers, helper text, validation focus, and an immutable skill-key/code strip in edit mode. The detail drawer groups package facts, shows the description, and renders artifact versions as cards with source details parsed from the owning SDK. Artifact forms render only the fields for the selected source kind, validate Drive/Git formats inline, preview byte sizes, and derive the `upload` storage key from the checksum.
 
 ## Exports
 

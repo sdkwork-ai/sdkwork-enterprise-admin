@@ -17,9 +17,8 @@ import {
   type EnterpriseAdminSkillsPage,
   type EnterpriseAdminSkillsService,
   type EnterpriseSkillArtifact,
-  type EnterpriseSkillArtifactCreateCommand,
-  type EnterpriseSkillArtifactStatus,
   type EnterpriseSkillArtifactSourceInput,
+  type EnterpriseSkillArtifactStatus,
   type EnterpriseFeaturedShelf,
   type EnterpriseFeaturedShelfMember,
   type EnterpriseFeaturedShelfMemberCommand,
@@ -54,7 +53,17 @@ import {
 import { messagesFor, type SkillsLocale, type SkillsMessages } from '../i18n/manifest.ts';
 import { formatMessage } from '../i18n/format.ts';
 import { SkillPickerDialog, type SkillPickerItem } from '../components/SkillPickerDialog.tsx';
+import { SkillArtifactFields } from '../components/SkillArtifactFields.tsx';
 import { useDialogFocus } from '../components/useDialogFocus.ts';
+import {
+  EMPTY_ARTIFACT_VALUES,
+  DRIVE_URI_PATTERN,
+  artifactCommandFromValues,
+  artifactSourceKindLabel,
+  artifactValidationError,
+  formatByteSize,
+  type ArtifactFormValues,
+} from '../skillsArtifactForm.ts';
 import './skills.css';
 
 export { formatMessage } from '../i18n/format.ts';
@@ -684,7 +693,10 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
       ...(values.sortWeight.trim().length > 0 ? { sortWeight: Number(values.sortWeight.trim()) } : {}),
     };
     const target = packageDialog.skillPackage;
-    void runFormMutation(() => service.updatePackage(target.id, command).then(() => undefined), 'updatedSuccess');
+    void runFormMutation(async () => {
+      const updated = await service.updatePackage(target.id, command);
+      setDetailPackage((current) => (current?.id === target.id ? updated : current));
+    }, 'updatedSuccess');
   };
 
   const submitArtifactForm = (values: ArtifactFormValues): void => {
@@ -969,10 +981,40 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
     }
   };
   const filtersActive = debouncedKeyword.length > 0 || categoryCode.length > 0;
+  const activeOnPageCount = packages.filter((skillPackage) => skillPackage.status === 'active').length;
+  const disabledOnPageCount = packages.filter((skillPackage) => skillPackage.status === 'disabled').length;
+  const featuredOnPageCount = packages.filter((skillPackage) => skillPackage.featured).length;
+  const pageStatsReady = result !== null;
 
   return (
     <div className="ea-page-stack ea-skills-page ea-fill-page">
-      <h2 className="ea-sr-only">{messages.title}</h2>
+      <header className="ea-skills-page-header">
+        <div>
+          <p className="ea-eyebrow">{messages.eyebrow}</p>
+          <h2>{messages.title}</h2>
+          <p>{messages.description}</p>
+        </div>
+        {activeTopTab === 'list' ? (
+          <dl className="ea-skills-page-summary" aria-label={messages.currentPageHint}>
+            <div className="is-primary">
+              <dt>{messages.total}</dt>
+              <dd>{pageStatsReady ? formatNumber(result?.total ?? 0) : '—'}</dd>
+            </div>
+            <div>
+              <dt>{messages.activeOnPage}</dt>
+              <dd>{pageStatsReady ? formatNumber(activeOnPageCount) : '—'}</dd>
+            </div>
+            <div>
+              <dt>{messages.disabledOnPage}</dt>
+              <dd>{pageStatsReady ? formatNumber(disabledOnPageCount) : '—'}</dd>
+            </div>
+            <div>
+              <dt>{messages.featuredOnPage}</dt>
+              <dd>{pageStatsReady ? formatNumber(featuredOnPageCount) : '—'}</dd>
+            </div>
+          </dl>
+        ) : null}
+      </header>
       {errorMessage ? (
         <div className="ea-message is-error" role="alert">
           <strong>{messages.operationFailed}</strong>
@@ -2667,6 +2709,48 @@ function SkillsMemberCustomPanel({ messages }: { readonly messages: SkillsMessag
   );
 }
 
+function ArtifactSourceSummary({ source, messages, locale }: {
+  readonly source: EnterpriseSkillArtifactSourceInput;
+  readonly messages: SkillsMessages;
+  readonly locale: SkillsLocale;
+}) {
+  const sizeValue = source.kind === 'drive_file' || source.kind === 'upload' ? source.sizeBytes : undefined;
+  const size = sizeValue === undefined ? null : formatByteSize(sizeValue, locale);
+  return (
+    <div className="ea-skills-artifact-source">
+      <div className="ea-skills-artifact-source-head">
+        <span>{messages.sourceKind}</span>
+        <strong>{artifactSourceKindLabel(source.kind, messages)}</strong>
+      </div>
+      {source.kind === 'drive_directory' || source.kind === 'drive_file' ? (
+        <code className="ea-skills-code-block">{source.driveUri}</code>
+      ) : null}
+      {source.kind === 'upload' ? (
+        <code className="ea-skills-code-block">{source.storageKey}</code>
+      ) : null}
+      {source.kind === 'git' ? (
+        <dl className="ea-skills-source-facts">
+          <div><dt>{messages.repositoryUrl}</dt><dd><code className="ea-skills-code-block">{source.repositoryUrl}</code></dd></div>
+          <div><dt>{messages.repositoryPath}</dt><dd><code className="ea-skills-code-block">{source.repositoryPath}</code></dd></div>
+          <div><dt>{messages.gitRef}</dt><dd>{source.gitRef ?? messages.notProvided}</dd></div>
+        </dl>
+      ) : null}
+      {source.kind === 'drive_file' || source.kind === 'upload' ? (
+        <dl className="ea-skills-source-facts">
+          <div>
+            <dt>{messages.checksumSha256}</dt>
+            <dd><code className="ea-skills-code-block">{source.checksumSha256}</code></dd>
+          </div>
+          <div>
+            <dt>{messages.sizeBytes}</dt>
+            <dd>{size === null ? messages.notProvided : `${size.exact} B`}</dd>
+          </div>
+        </dl>
+      ) : null}
+    </div>
+  );
+}
+
 function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact, onSetRoles }: {
   readonly skillPackage: EnterpriseSkillPackage;
   readonly service: EnterpriseAdminSkillsService;
@@ -2745,55 +2829,101 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <aside ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="ea-drawer-header">
+      <aside ref={dialogRef} className="ea-drawer ea-skills-detail-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header ea-skills-detail-header">
           <div className="ea-skills-identity">
             <SkillAvatar skillPackage={skillPackage} />
-            <div>
+            <div className="ea-skills-detail-heading">
+              <p className="ea-eyebrow">{messages.detailTitle}</p>
               <h2 id={titleId}>{skillPackage.name}</h2>
+              <div className="ea-skills-detail-meta">
+                <span className={`ea-status-badge is-${skillPackage.status === 'active' ? 'active' : 'inactive'}`}><i />{packageStatusLabel(skillPackage.status, messages)}</span>
+                <span className="ea-skills-meta-chip">{visibilityLabel(skillPackage.visibility, messages)}</span>
+                {skillPackage.featured ? <span className="ea-skills-meta-chip">{messages.featuredField}</span> : null}
+              </div>
             </div>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
         </header>
-        <div className="ea-drawer-body">
-          <dl className="ea-detail-list">
-            <div><dt>{messages.code}</dt><dd>{skillPackage.code}</dd></div>
-            <div><dt>{messages.skillKey}</dt><dd>{skillPackage.skillKey}</dd></div>
-            <div><dt>{messages.summary}</dt><dd>{skillPackage.summary || messages.notProvided}</dd></div>
-            <div><dt>{messages.status}</dt><dd>{packageStatusLabel(skillPackage.status, messages)}</dd></div>
-            <div><dt>{messages.visibility}</dt><dd>{visibilityLabel(skillPackage.visibility, messages)}</dd></div>
-            <div>
-              <dt>{messages.categories}</dt>
-              <dd>
-                {skillPackage.categories.length > 0
-                  ? skillPackage.categories.map(categoryName).join(', ')
-                  : messages.uncategorized}
-              </dd>
+        <div className="ea-drawer-body ea-skills-detail-body">
+          <p className="ea-skills-detail-summary">{skillPackage.summary || messages.notProvided}</p>
+          <section className="ea-skills-detail-section" aria-label={messages.basicInfo}>
+            <h3>{messages.basicInfo}</h3>
+            <dl className="ea-skills-detail-facts">
+              <div><dt>{messages.code}</dt><dd><code>{skillPackage.code}</code></dd></div>
+              <div><dt>{messages.skillKey}</dt><dd><code>{skillPackage.skillKey}</code></dd></div>
+              <div className="is-wide">
+                <dt>{messages.descriptionField}</dt>
+                <dd className="ea-skills-description-text">{skillPackage.description || messages.notProvided}</dd>
+              </div>
+              <div>
+                <dt>{messages.categories}</dt>
+                <dd>
+                  {skillPackage.categories.length > 0 ? (
+                    <span className="ea-skills-chip-row">
+                      {skillPackage.categories.map((code) => <span key={code} className="ea-skills-chip">{categoryName(code)}</span>)}
+                    </span>
+                  ) : messages.uncategorized}
+                </dd>
+              </div>
+              <div>
+                <dt>{messages.tags}</dt>
+                <dd>
+                  {skillPackage.tags.length > 0 ? (
+                    <span className="ea-skills-chip-row">
+                      {skillPackage.tags.map((tag) => <span key={tag} className="ea-skills-chip">{tag}</span>)}
+                    </span>
+                  ) : messages.notProvided}
+                </dd>
+              </div>
+              <div className="is-wide">
+                <dt>{messages.allowedRoles}</dt>
+                <dd>
+                  {skillPackage.allowedRoleCodes.length > 0
+                    ? `${formatMessage(messages.roleVisibilityRestrictedCount, { count: skillPackage.allowedRoleCodes.length })} (${skillPackage.allowedRoleCodes.join(', ')})`
+                    : messages.visibleToAllRoles}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          <section className="ea-skills-detail-section" aria-label={messages.publishingSettings}>
+            <h3>{messages.publishingSettings}</h3>
+            <dl className="ea-skills-detail-facts">
+              <div><dt>{messages.status}</dt><dd>{packageStatusLabel(skillPackage.status, messages)}</dd></div>
+              <div><dt>{messages.visibility}</dt><dd>{visibilityLabel(skillPackage.visibility, messages)}</dd></div>
+              <div><dt>{messages.owner}</dt><dd>{skillPackage.ownerUserId || messages.notProvided}</dd></div>
+              <div><dt>{messages.updatedAt}</dt><dd>{formatDate(skillPackage.updatedAt, locale)}</dd></div>
+              <div><dt>{messages.createdAt}</dt><dd>{formatDate(skillPackage.createdAt, locale)}</dd></div>
+            </dl>
+          </section>
+          <section className="ea-skills-detail-section ea-skills-detail-artifacts" aria-label={messages.artifacts}>
+            <div className="ea-skills-detail-section-head">
+              <div>
+                <h3>{messages.artifacts}</h3>
+                {artifacts !== null ? (
+                  <p>{formatMessage(messages.artifactCount, { count: new Intl.NumberFormat(locale).format(artifacts.length) })}</p>
+                ) : null}
+              </div>
+              <button className="ea-button" type="button" onClick={() => onAddArtifact(skillPackage)}>+ {messages.addArtifact}</button>
             </div>
-            <div><dt>{messages.tags}</dt><dd>{skillPackage.tags.length > 0 ? skillPackage.tags.join(', ') : messages.notProvided}</dd></div>
-            <div>
-              <dt>{messages.allowedRoles}</dt>
-              <dd>{skillPackage.allowedRoleCodes.length > 0 ? `${formatMessage(messages.roleVisibilityRestrictedCount, { count: skillPackage.allowedRoleCodes.length })} (${skillPackage.allowedRoleCodes.join(', ')})` : messages.visibleToAllRoles}</dd>
-            </div>
-            <div><dt>{messages.owner}</dt><dd>{skillPackage.ownerUserId || messages.notProvided}</dd></div>
-            <div><dt>{messages.createdAt}</dt><dd>{formatDate(skillPackage.createdAt, locale)}</dd></div>
-            <div><dt>{messages.updatedAt}</dt><dd>{formatDate(skillPackage.updatedAt, locale)}</dd></div>
-          </dl>
-          <div className="ea-page-actions">
-            <h3>{messages.artifacts}</h3>
-            <button className="ea-button" type="button" onClick={() => onAddArtifact(skillPackage)}>+ {messages.addArtifact}</button>
-          </div>
           {artifactsError !== null ? (
-            <div className="ea-message is-error" role="alert">
+            <div className="ea-message is-error ea-skills-artifacts-error" role="alert">
               <p>{messages.artifactsFailed}</p>
               <button className="ea-text-button" type="button" onClick={() => setArtifactsRevision((value) => value + 1)}>
                 {messages.retry}
               </button>
             </div>
           ) : artifacts === null ? (
-            <p className="ea-panel-muted">{messages.artifactsLoading}</p>
+            <div className="ea-skills-artifacts-loading" role="status">
+              <span className="ea-loading-dot" />
+              <span>{messages.artifactsLoading}</span>
+            </div>
           ) : artifacts.length === 0 ? (
-            <p className="ea-panel-muted">{messages.artifactsEmpty}</p>
+            <div className="ea-skills-empty-artifacts">
+              <strong>{messages.artifactsEmpty}</strong>
+              <p>{messages.artifactEmptyHint}</p>
+              <button className="ea-button" type="button" onClick={() => onAddArtifact(skillPackage)}>{messages.artifactAddFirst}</button>
+            </div>
           ) : selectedArtifact !== null ? (
             <>
               <div
@@ -2817,7 +2947,10 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
                       aria-label={`${artifact.versionLabel} · ${invocationLabel(artifact.invocationKind, messages)} · ${artifactStatusLabel(artifact.status, messages)}`}
                       onClick={() => setSelectedArtifactId(artifact.id)}
                     >
-                      {artifactTabLabel(artifact)}
+                      <span className="ea-skill-artifact-tab-version">{artifactTabLabel(artifact)}</span>
+                      <span className="ea-skill-artifact-tab-meta">
+                        {invocationLabel(artifact.invocationKind, messages)} · {artifactStatusLabel(artifact.status, messages)}
+                      </span>
                     </button>
                   );
                 })}
@@ -2828,28 +2961,45 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
                 aria-labelledby={artifactTabId(selectedArtifact)}
                 tabIndex={0}
               >
-                <dl className="ea-detail-list">
-                  <div><dt>{messages.artifactVersion}</dt><dd>{selectedArtifact.versionLabel}</dd></div>
-                  <div><dt>{messages.artifactStatus}</dt><dd>{artifactStatusLabel(selectedArtifact.status, messages)}</dd></div>
-                  <div><dt>{messages.artifactInvocation}</dt><dd>{invocationLabel(selectedArtifact.invocationKind, messages)}</dd></div>
-                  <div><dt>{messages.artifactEntrypoint}</dt><dd>{selectedArtifact.entrypoint}</dd></div>
-                  <div>
-                    <dt>{messages.artifactCapabilities}</dt>
-                    <dd>{selectedArtifact.capabilityKeys.length > 0 ? selectedArtifact.capabilityKeys.join(', ') : messages.notProvided}</dd>
+                <div className="ea-skills-artifact-panel">
+                  <div className="ea-skills-artifact-panel-head">
+                    <div>
+                      <p className="ea-skills-artifact-panel-eyebrow">{messages.artifactVersion}</p>
+                      <h4>{selectedArtifact.versionLabel}</h4>
+                    </div>
+                    <span className={`ea-status-badge is-${selectedArtifact.status === 'published' ? 'active' : 'inactive'}`}>
+                      <i />{artifactStatusLabel(selectedArtifact.status, messages)}
+                    </span>
                   </div>
-                  <div>
-                    <dt>{messages.artifactPublishedAt}</dt>
-                    <dd>
-                      {selectedArtifact.publishedAt === null
-                        ? messages.notProvided
-                        : <time dateTime={selectedArtifact.publishedAt}>{formatDate(selectedArtifact.publishedAt, locale)}</time>}
-                    </dd>
-                  </div>
-                  <div><dt>{messages.createdAt}</dt><dd>{formatDate(selectedArtifact.createdAt, locale)}</dd></div>
-                </dl>
+                  <dl className="ea-skills-artifact-facts">
+                    <div><dt>{messages.artifactInvocation}</dt><dd>{invocationLabel(selectedArtifact.invocationKind, messages)}</dd></div>
+                    <div><dt>{messages.artifactEntrypoint}</dt><dd><code>{selectedArtifact.entrypoint}</code></dd></div>
+                    <div>
+                      <dt>{messages.artifactCapabilities}</dt>
+                      <dd>
+                        {selectedArtifact.capabilityKeys.length > 0 ? (
+                          <span className="ea-skills-capability-list">
+                            {selectedArtifact.capabilityKeys.map((key) => <code key={key}>{key}</code>)}
+                          </span>
+                        ) : messages.notProvided}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{messages.artifactPublishedAt}</dt>
+                      <dd>
+                        {selectedArtifact.publishedAt === null
+                          ? messages.notProvided
+                          : <time dateTime={selectedArtifact.publishedAt}>{formatDate(selectedArtifact.publishedAt, locale)}</time>}
+                      </dd>
+                    </div>
+                    <div><dt>{messages.createdAt}</dt><dd>{formatDate(selectedArtifact.createdAt, locale)}</dd></div>
+                  </dl>
+                  <ArtifactSourceSummary source={selectedArtifact.source} messages={messages} locale={locale} />
+                </div>
               </div>
             </>
           ) : null}
+          </section>
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
@@ -2983,104 +3133,7 @@ function DeletePackageDialog({ skillPackage, busy, messages, onClose, onConfirm 
   );
 }
 
-type ArtifactSourceKind = 'drive_directory' | 'drive_file' | 'git' | 'upload';
-
-interface ArtifactFormValues {
-  readonly versionLabel: string;
-  readonly entrypoint: string;
-  readonly invocationKind: EnterpriseSkillInvocationKind;
-  readonly status: EnterpriseSkillArtifactStatus;
-  readonly capabilityKeys: string;
-  readonly sourceKind: ArtifactSourceKind;
-  readonly driveUri: string;
-  readonly checksumSha256: string;
-  readonly sizeBytes: string;
-  readonly repositoryUrl: string;
-  readonly repositoryPath: string;
-  readonly gitRef: string;
-  readonly storageKey: string;
-}
-
-const EMPTY_ARTIFACT_VALUES: ArtifactFormValues = {
-  versionLabel: '',
-  entrypoint: '',
-  invocationKind: 'local-workflow',
-  status: 'draft',
-  capabilityKeys: '',
-  sourceKind: 'drive_directory',
-  driveUri: '',
-  checksumSha256: '',
-  sizeBytes: '',
-  repositoryUrl: '',
-  repositoryPath: '.',
-  gitRef: '',
-  storageKey: '',
-};
-
 const SKILL_KEY_PATTERN = /^skill\.[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/u;
-const DRIVE_URI_PATTERN = /^drive:\/\/spaces\/[^/]+\/nodes\/[^/]+$/u;
-const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
-
-function artifactValidationError(values: ArtifactFormValues, messages: SkillsMessages): string | null {
-  if (values.versionLabel.trim().length === 0) return messages.requiredVersionLabel;
-  if (values.entrypoint.trim().length === 0) return messages.requiredEntrypoint;
-  if (values.sourceKind === 'drive_directory' || values.sourceKind === 'drive_file') {
-    const driveUri = values.driveUri.trim();
-    if (driveUri.length === 0) return messages.invalidDriveUri;
-    if (!DRIVE_URI_PATTERN.test(driveUri)) return messages.invalidDriveUri;
-  }
-  if (values.sourceKind === 'drive_file' && !SHA256_PATTERN.test(values.checksumSha256.trim())) return messages.invalidChecksum;
-  if (values.sourceKind === 'git') {
-    const url = values.repositoryUrl.trim();
-    if (url.length === 0 || !/^https:\/\/\S+$/u.test(url)) return messages.invalidRepositoryUrl;
-    if (values.repositoryPath.trim().length === 0) return messages.requiredEntrypoint;
-  }
-  if (values.sourceKind === 'upload') {
-    if (!/^[0-9a-f]{64}\.zip$/u.test(values.storageKey.trim())) return messages.invalidStorageKey;
-    if (!SHA256_PATTERN.test(values.checksumSha256.trim())) return messages.invalidChecksum;
-    if (values.sizeBytes.trim().length === 0) return messages.requiredEntrypoint;
-  }
-  return null;
-}
-
-function artifactSourceFromValues(values: ArtifactFormValues): EnterpriseSkillArtifactSourceInput {
-  switch (values.sourceKind) {
-    case 'drive_file':
-      return {
-        kind: 'drive_file',
-        driveUri: values.driveUri.trim(),
-        checksumSha256: values.checksumSha256.trim(),
-        ...(values.sizeBytes.trim().length > 0 ? { sizeBytes: values.sizeBytes.trim() } : {}),
-      };
-    case 'git':
-      return {
-        kind: 'git',
-        repositoryUrl: values.repositoryUrl.trim(),
-        repositoryPath: values.repositoryPath.trim(),
-        ...(values.gitRef.trim().length > 0 ? { gitRef: values.gitRef.trim() } : {}),
-      };
-    case 'upload':
-      return {
-        kind: 'upload',
-        storageKey: values.storageKey.trim(),
-        checksumSha256: values.checksumSha256.trim(),
-        sizeBytes: values.sizeBytes.trim(),
-      };
-    case 'drive_directory':
-      return { kind: 'drive_directory', driveUri: values.driveUri.trim() };
-  }
-}
-
-function artifactCommandFromValues(values: ArtifactFormValues): EnterpriseSkillArtifactCreateCommand {
-  return {
-    versionLabel: values.versionLabel.trim(),
-    entrypoint: values.entrypoint.trim(),
-    invocationKind: values.invocationKind,
-    status: values.status,
-    capabilityKeys: parseListInput(values.capabilityKeys),
-    source: artifactSourceFromValues(values),
-  };
-}
 
 interface PackageFormValues {
   readonly skillKey: string;
@@ -3105,100 +3158,6 @@ interface CapabilityFormValues {
   readonly description: string;
   readonly riskLevel: EnterpriseSkillCapabilityRiskLevel;
   readonly active: boolean;
-}
-
-function ArtifactFields({ values, update, messages, busy }: {
-  readonly values: ArtifactFormValues;
-  readonly update: (patch: Partial<ArtifactFormValues>) => void;
-  readonly messages: SkillsMessages;
-  readonly busy: boolean;
-}) {
-  return (
-    <>
-      <div className="ea-form-grid">
-        <label className="ea-form-field">
-          <span>{messages.artifactVersion}</span>
-          <input value={values.versionLabel} disabled={busy} onChange={(event) => update({ versionLabel: event.target.value })} />
-        </label>
-        <label className="ea-form-field">
-          <span>{messages.artifactEntrypoint}</span>
-          <input value={values.entrypoint} disabled={busy} onChange={(event) => update({ entrypoint: event.target.value })} />
-        </label>
-      </div>
-      <div className="ea-form-grid">
-        <label className="ea-form-field">
-          <span>{messages.artifactInvocation}</span>
-          <select value={values.invocationKind} disabled={busy} onChange={(event) => update({ invocationKind: event.target.value as EnterpriseSkillInvocationKind })}>
-            <option value="local-workflow">{invocationLabel('local-workflow', messages)}</option>
-            <option value="process-adapter">{invocationLabel('process-adapter', messages)}</option>
-            <option value="mcp-tool">{invocationLabel('mcp-tool', messages)}</option>
-            <option value="kernel-provider">{invocationLabel('kernel-provider', messages)}</option>
-          </select>
-        </label>
-        <label className="ea-form-field">
-          <span>{messages.artifactStatus}</span>
-          <select value={values.status} disabled={busy} onChange={(event) => update({ status: event.target.value as EnterpriseSkillArtifactStatus })}>
-            <option value="draft">{artifactStatusLabel('draft', messages)}</option>
-            <option value="published">{artifactStatusLabel('published', messages)}</option>
-            <option value="yanked">{artifactStatusLabel('yanked', messages)}</option>
-          </select>
-        </label>
-      </div>
-      <label className="ea-form-field">
-        <span>{messages.capabilityKeysField}</span>
-        <input value={values.capabilityKeys} disabled={busy} onChange={(event) => update({ capabilityKeys: event.target.value })} />
-      </label>
-      <label className="ea-form-field">
-        <span>{messages.sourceKind}</span>
-        <select value={values.sourceKind} disabled={busy} onChange={(event) => update({ sourceKind: event.target.value as ArtifactSourceKind })}>
-          <option value="drive_directory">{messages.sourceDriveDirectory}</option>
-          <option value="drive_file">{messages.sourceDriveFile}</option>
-          <option value="git">{messages.sourceGit}</option>
-          <option value="upload">{messages.sourceUpload}</option>
-        </select>
-      </label>
-      {values.sourceKind === 'drive_directory' || values.sourceKind === 'drive_file' ? (
-        <label className="ea-form-field">
-          <span>{messages.driveUri}</span>
-          <input value={values.driveUri} disabled={busy} onChange={(event) => update({ driveUri: event.target.value })} />
-        </label>
-      ) : null}
-      {values.sourceKind === 'drive_file' || values.sourceKind === 'upload' ? (
-        <label className="ea-form-field">
-          <span>{messages.checksumSha256}</span>
-          <input value={values.checksumSha256} disabled={busy} onChange={(event) => update({ checksumSha256: event.target.value })} />
-        </label>
-      ) : null}
-      {values.sourceKind === 'drive_file' || values.sourceKind === 'upload' ? (
-        <label className="ea-form-field">
-          <span>{messages.sizeBytes}</span>
-          <input value={values.sizeBytes} inputMode="numeric" disabled={busy} onChange={(event) => update({ sizeBytes: event.target.value })} />
-        </label>
-      ) : null}
-      {values.sourceKind === 'git' ? (
-        <>
-          <label className="ea-form-field">
-            <span>{messages.repositoryUrl}</span>
-            <input value={values.repositoryUrl} disabled={busy} onChange={(event) => update({ repositoryUrl: event.target.value })} />
-          </label>
-          <label className="ea-form-field">
-            <span>{messages.repositoryPath}</span>
-            <input value={values.repositoryPath} disabled={busy} onChange={(event) => update({ repositoryPath: event.target.value })} />
-          </label>
-          <label className="ea-form-field">
-            <span>{messages.gitRef}</span>
-            <input value={values.gitRef} disabled={busy} onChange={(event) => update({ gitRef: event.target.value })} />
-          </label>
-        </>
-      ) : null}
-      {values.sourceKind === 'upload' ? (
-        <label className="ea-form-field">
-          <span>{messages.storageKey}</span>
-          <input value={values.storageKey} disabled={busy} onChange={(event) => update({ storageKey: event.target.value })} />
-        </label>
-      ) : null}
-    </>
-  );
 }
 
 function SkillCategorySelect({ categories, selected, busy, messages, onChange }: {
@@ -3303,6 +3262,10 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const skillKeyRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const displayNameRef = useRef<HTMLInputElement>(null);
   const editing = skillPackage !== null;
   useDialogFocus(true, onClose, dialogRef, closeRef);
   const [values, setValues] = useState<PackageFormValues>(() => ({
@@ -3322,77 +3285,161 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
     artifact: EMPTY_ARTIFACT_VALUES,
   }));
   const [formError, setFormError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<'skillKey' | 'code' | 'displayName' | 'roles' | 'artifact' | null>(null);
   const update = (patch: Partial<PackageFormValues>): void => {
     setFormError(null);
+    setErrorField(null);
     setValues((current) => ({ ...current, ...patch }));
   };
   const updateArtifact = (patch: Partial<ArtifactFormValues>): void => {
     setFormError(null);
+    setErrorField(null);
     setValues((current) => ({ ...current, artifact: { ...current.artifact, ...patch } }));
   };
+  const reject = (message: string, field: 'skillKey' | 'code' | 'displayName' | 'roles' | 'artifact'): void => {
+    setFormError(message);
+    setErrorField(field);
+    if (field === 'skillKey') skillKeyRef.current?.focus();
+    else if (field === 'code') codeRef.current?.focus();
+    else if (field === 'displayName') displayNameRef.current?.focus();
+    else if (field === 'roles') formRef.current?.querySelector<HTMLElement>('.ea-role-visibility-field input')?.focus();
+    else formRef.current?.querySelector<HTMLElement>('.ea-skills-artifact-form input:not([type="radio"]), .ea-skills-artifact-form select')?.focus();
+  };
+  const hintId = (name: string): string => `${titleId}-${name}-hint`;
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     if (!editing) {
       const skillKey = values.skillKey.trim();
-      if (skillKey.length === 0) { setFormError(messages.requiredSkillKey); return; }
-      if (!SKILL_KEY_PATTERN.test(skillKey)) { setFormError(messages.invalidSkillKey); return; }
-      if (values.code.trim().length === 0) { setFormError(messages.requiredCode); return; }
+      if (skillKey.length === 0) { reject(messages.requiredSkillKey, 'skillKey'); return; }
+      if (!SKILL_KEY_PATTERN.test(skillKey)) { reject(messages.invalidSkillKey, 'skillKey'); return; }
+      if (values.code.trim().length === 0) { reject(messages.requiredCode, 'code'); return; }
       const artifactError = artifactValidationError(values.artifact, messages);
-      if (artifactError !== null) { setFormError(artifactError); return; }
+      if (artifactError !== null) { reject(artifactError, 'artifact'); return; }
     }
-    if (values.displayName.trim().length === 0) { setFormError(messages.requiredDisplayName); return; }
-    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
-    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
+    if (values.displayName.trim().length === 0) { reject(messages.requiredDisplayName, 'displayName'); return; }
+    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'SELECTION_REQUIRED') { reject(messages.roleVisibilitySelectRequired, 'roles'); return; }
+    if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { reject(messages.validationFailed, 'roles'); return; }
     onSubmit(values);
   };
   const combinedError = formError ?? error;
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="ea-drawer-header">
+      <section ref={dialogRef} className="ea-drawer ea-skills-form-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header ea-skills-form-header">
           <div>
+            <p className="ea-eyebrow">{messages.eyebrow}</p>
             <h2 id={titleId}>{editing ? messages.editPackage : messages.createPackage}</h2>
+            <p className="ea-skills-drawer-subtitle">
+              {editing ? messages.packageFormSubtitleEdit : messages.packageFormSubtitleCreate}
+            </p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
-        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+        <form ref={formRef} className="ea-drawer-form" onSubmit={submit} aria-busy={busy} noValidate>
           <div className="ea-drawer-body">
-            <p className="ea-drawer-hint">{messages.packageFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             <section className="ea-form-section" aria-label={messages.basicInfo}>
-              <h3 className="ea-form-section-title">{messages.basicInfo}</h3>
+              <div className="ea-skills-form-section-head">
+                <span className="ea-skills-step-index" aria-hidden="true">1</span>
+                <div>
+                  <h3 className="ea-form-section-title">{messages.basicInfo}</h3>
+                  <p>{messages.sectionBasicHint}</p>
+                </div>
+              </div>
+              {editing && skillPackage !== null ? (
+                <div className="ea-skills-edit-identity">
+                  <SkillAvatar skillPackage={skillPackage} />
+                  <div>
+                    <strong>{skillPackage.skillKey}</strong>
+                    <span>{messages.code} {skillPackage.code}</span>
+                  </div>
+                  <small>{messages.editIdentityHint}</small>
+                </div>
+              ) : null}
               {!editing ? (
                 <div className="ea-form-grid">
                   <label className="ea-form-field">
-                    <span>{messages.skillKey}</span>
-                    <input value={values.skillKey} disabled={busy} onChange={(event) => update({ skillKey: event.target.value })} />
-                    <small>{messages.skillKeyHint}</small>
+                    <span>{messages.skillKey} <em aria-hidden="true">*</em></span>
+                    <input
+                      ref={skillKeyRef}
+                      value={values.skillKey}
+                      disabled={busy}
+                      placeholder="skill.example.workflow"
+                      spellCheck={false}
+                      autoComplete="off"
+                      aria-invalid={errorField === 'skillKey'}
+                      aria-describedby={hintId('skill-key')}
+                      onChange={(event) => update({ skillKey: event.target.value })}
+                    />
+                    <small id={hintId('skill-key')}>{messages.skillKeyHint}</small>
                   </label>
                   <label className="ea-form-field">
-                    <span>{messages.code}</span>
-                    <input value={values.code} disabled={busy} onChange={(event) => update({ code: event.target.value })} />
+                    <span>{messages.code} <em aria-hidden="true">*</em></span>
+                    <input
+                      ref={codeRef}
+                      value={values.code}
+                      disabled={busy}
+                      maxLength={128}
+                      placeholder="workflow-assistant"
+                      autoComplete="off"
+                      aria-invalid={errorField === 'code'}
+                      onChange={(event) => update({ code: event.target.value })}
+                    />
                   </label>
                 </div>
               ) : null}
               <label className="ea-form-field">
-                <span>{messages.displayNameField}</span>
-                <input value={values.displayName} disabled={busy} onChange={(event) => update({ displayName: event.target.value })} />
+                <span>{messages.displayNameField} <em aria-hidden="true">*</em></span>
+                <input
+                  ref={displayNameRef}
+                  value={values.displayName}
+                  disabled={busy}
+                  maxLength={255}
+                  placeholder={messages.displayNameField}
+                  aria-invalid={errorField === 'displayName'}
+                  onChange={(event) => update({ displayName: event.target.value })}
+                />
               </label>
               <label className="ea-form-field">
                 <span>{messages.summary}</span>
-                <input value={values.summary} disabled={busy} onChange={(event) => update({ summary: event.target.value })} />
+                <input
+                  value={values.summary}
+                  disabled={busy}
+                  aria-describedby={hintId('summary')}
+                  onChange={(event) => update({ summary: event.target.value })}
+                />
+                <small id={hintId('summary')}>{messages.summaryFieldHint}</small>
               </label>
               <label className="ea-form-field">
                 <span>{messages.descriptionField}</span>
-                <textarea value={values.description} rows={3} disabled={busy} onChange={(event) => update({ description: event.target.value })} />
+                <textarea
+                  value={values.description}
+                  rows={5}
+                  disabled={busy}
+                  aria-describedby={hintId('description')}
+                  onChange={(event) => update({ description: event.target.value })}
+                />
+                <small id={hintId('description')}>{messages.descriptionFieldHint}</small>
               </label>
             </section>
             <section className="ea-form-section" aria-label={messages.classificationAndTags}>
-              <h3 className="ea-form-section-title">{messages.classificationAndTags}</h3>
+              <div className="ea-skills-form-section-head">
+                <span className="ea-skills-step-index" aria-hidden="true">2</span>
+                <div>
+                  <h3 className="ea-form-section-title">{messages.classificationAndTags}</h3>
+                  <p>{messages.sectionClassificationHint}</p>
+                </div>
+              </div>
               <SkillCategorySelect categories={categories} selected={values.categories} busy={busy} messages={messages} onChange={(next) => update({ categories: next })} />
               <label className="ea-form-field">
                 <span>{messages.tags}</span>
-                <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} />
+                <input
+                  value={values.tags}
+                  disabled={busy}
+                  aria-describedby={hintId('tags')}
+                  onChange={(event) => update({ tags: event.target.value })}
+                />
+                <small id={hintId('tags')}>{messages.tagsHint}</small>
               </label>
               <RoleVisibilityField
                 mode={values.roleVisibilityMode}
@@ -3407,7 +3454,13 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
               </label>
             </section>
             <section className="ea-form-section" aria-label={messages.publishingSettings}>
-              <h3 className="ea-form-section-title">{messages.publishingSettings}</h3>
+              <div className="ea-skills-form-section-head">
+                <span className="ea-skills-step-index" aria-hidden="true">3</span>
+                <div>
+                  <h3 className="ea-form-section-title">{messages.publishingSettings}</h3>
+                  <p>{messages.sectionPublishingHint}</p>
+                </div>
+              </div>
               <div className="ea-form-grid">
                 <label className="ea-form-field">
                   <span>{messages.status}</span>
@@ -3436,14 +3489,23 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
             </section>
             {!editing ? (
               <section className="ea-form-section" aria-label={messages.initialArtifactTitle}>
-                <h3 className="ea-form-section-title">{messages.initialArtifactTitle}</h3>
-                <ArtifactFields values={values.artifact} update={updateArtifact} messages={messages} busy={busy} />
+                <div className="ea-skills-form-section-head">
+                  <span className="ea-skills-step-index" aria-hidden="true">4</span>
+                  <div>
+                    <h3 className="ea-form-section-title">{messages.initialArtifactTitle}</h3>
+                    <p>{messages.sectionInitialArtifactHint}</p>
+                  </div>
+                </div>
+                <SkillArtifactFields values={values.artifact} update={updateArtifact} messages={messages} busy={busy} />
               </section>
             ) : null}
           </div>
-          <footer className="ea-drawer-footer">
-            <button ref={closeRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
-            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          <footer className="ea-drawer-footer ea-drawer-footer-split">
+            <span className="ea-skills-required-note">{messages.requiredFieldsHint}</span>
+            <div>
+              <button ref={closeRef} className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+              <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+            </div>
           </footer>
         </form>
       </section>
@@ -3461,6 +3523,7 @@ function SkillArtifactFormDialog({ messages, busy, error, onClose, onSubmit }: {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   useDialogFocus(true, onClose, dialogRef, closeRef);
   const [values, setValues] = useState<ArtifactFormValues>(EMPTY_ARTIFACT_VALUES);
   const [formError, setFormError] = useState<string | null>(null);
@@ -3471,28 +3534,38 @@ function SkillArtifactFormDialog({ messages, busy, error, onClose, onSubmit }: {
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const validation = artifactValidationError(values, messages);
-    if (validation !== null) { setFormError(validation); return; }
+    if (validation !== null) {
+      setFormError(validation);
+      formRef.current?.querySelector<HTMLElement>('.ea-skills-artifact-form input:not([type="radio"]), .ea-skills-artifact-form select')?.focus();
+      return;
+    }
     onSubmit(values);
   };
   const combinedError = formError ?? error;
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="ea-drawer-header">
+      <section ref={dialogRef} className="ea-drawer ea-skills-form-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header ea-skills-form-header">
           <div>
+            <p className="ea-eyebrow">{messages.eyebrow}</p>
             <h2 id={titleId}>{messages.addArtifact}</h2>
+            <p className="ea-skills-drawer-subtitle">{messages.artifactFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
-        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+        <form ref={formRef} className="ea-drawer-form" onSubmit={submit} aria-busy={busy} noValidate>
           <div className="ea-drawer-body">
-            <p className="ea-drawer-hint">{messages.artifactFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            <ArtifactFields values={values} update={update} messages={messages} busy={busy} />
+            <div className="ea-form-section">
+              <SkillArtifactFields values={values} update={update} messages={messages} busy={busy} />
+            </div>
           </div>
-          <footer className="ea-drawer-footer">
-            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
-            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          <footer className="ea-drawer-footer ea-drawer-footer-split">
+            <span className="ea-skills-required-note">{messages.requiredFieldsHint}</span>
+            <div>
+              <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+              <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+            </div>
           </footer>
         </form>
       </section>

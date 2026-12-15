@@ -150,6 +150,7 @@ function createService(
   const createArtifact = vi.fn(async (_packageId: string, _command: Parameters<EnterpriseAdminSkillsService['createArtifact']>[1]): Promise<EnterpriseSkillArtifact> => ({
     id: 'artifact-2',
     versionLabel: '1.2.0',
+    source: { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' },
     invocationKind: 'local-workflow',
     entrypoint: 'main.skill.md',
     status: 'draft',
@@ -404,7 +405,7 @@ describe('skill packages page', () => {
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
     const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
     fireEvent.change(within(dialog).getByLabelText(/Skill key/u), { target: { value: 'skill.new-one' } });
-    fireEvent.change(within(dialog).getByLabelText(/^Code$/u), { target: { value: 'new-one' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Code\b/u), { target: { value: 'new-one' } });
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'New one' } });
     fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.0.0' } });
     fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
@@ -426,7 +427,7 @@ describe('skill packages page', () => {
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
     const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
     fireEvent.change(within(dialog).getByLabelText(/Skill key/u), { target: { value: 'skill.new-one' } });
-    fireEvent.change(within(dialog).getByLabelText(/^Code$/u), { target: { value: 'new-one' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Code\b/u), { target: { value: 'new-one' } });
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'New one' } });
     fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.0.0' } });
     fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
@@ -465,6 +466,8 @@ describe('skill packages page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await within(dialog).findByText('Enter a skill key.')).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText(/Skill key/u));
+    expect(within(dialog).getByLabelText(/Skill key/u).getAttribute('aria-invalid')).toBe('true');
     expect(createPackage).not.toHaveBeenCalled();
   });
 
@@ -482,6 +485,23 @@ describe('skill packages page', () => {
     expect(updatePackage.mock.calls[0]?.[0]).toBe('package-1');
     expect(updatePackage.mock.calls[0]?.[1]).toMatchObject({ displayName: 'Workflow assistant v2' });
     expect(await screen.findByText('Skill package updated.')).toBeTruthy();
+  });
+
+  it('keeps the opened detail drawer in sync after editing the package', async () => {
+    const { service, updatePackage } = createService();
+    updatePackage.mockResolvedValueOnce({ ...skillPackage, name: 'Workflow assistant v2' });
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /Workflow assistant/u }));
+    const detail = await screen.findByRole('dialog', { name: /Workflow assistant/u });
+    fireEvent.click(within(detail).getByRole('button', { name: 'Edit skill package' }));
+    const dialog = await screen.findByRole('dialog', { name: /Edit skill package/u });
+    fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'Workflow assistant v2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updatePackage).toHaveBeenCalledTimes(1));
+    expect(await within(detail).findByRole('heading', { name: 'Workflow assistant v2' })).toBeTruthy();
   });
 
   it('creates an artifact from the detail drawer', async () => {
@@ -503,11 +523,46 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Artifact created.')).toBeTruthy();
   });
 
+  it('shows source-specific artifact fields and derives the uploaded archive storage key', async () => {
+    const { service, createArtifact } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /Workflow assistant/u }));
+    const detail = await screen.findByRole('dialog', { name: /Workflow assistant/u });
+    fireEvent.click(within(detail).getByRole('button', { name: /Add artifact/u }));
+    const dialog = await screen.findByRole('dialog', { name: /Add artifact/u });
+    expect(within(dialog).getByLabelText(/Drive URI/u)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Git repository/u }));
+    expect(within(dialog).queryByLabelText(/Drive URI/u)).toBeNull();
+    expect(within(dialog).getByLabelText(/Git repository URL/u)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Uploaded archive/u }));
+    const checksum = 'd'.repeat(64);
+    fireEvent.change(within(dialog).getByLabelText(/SHA-256 checksum/u), { target: { value: checksum } });
+    fireEvent.change(within(dialog).getByLabelText(/Archive size/u), { target: { value: '2048' } });
+    expect(within(dialog).getByText(`${checksum}.zip`)).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.3.0' } });
+    fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(createArtifact).toHaveBeenCalledTimes(1));
+    expect(createArtifact.mock.calls[0]?.[1].source).toEqual({
+      kind: 'upload',
+      storageKey: `${checksum}.zip`,
+      checksumSha256: checksum,
+      sizeBytes: '2048',
+    });
+  });
+
   it('switches between artifacts with tabs in the detail drawer', async () => {
     const artifacts: readonly EnterpriseSkillArtifact[] = [
       {
         id: 'artifact-1',
         versionLabel: '1.2.0',
+        source: { kind: 'drive_file', driveUri: 'drive://spaces/space-1/nodes/archive-1', checksumSha256: 'a'.repeat(64), sizeBytes: '1048576' },
         invocationKind: 'local-workflow',
         entrypoint: 'main.skill.md',
         status: 'published',
@@ -518,6 +573,7 @@ describe('skill packages page', () => {
       {
         id: 'artifact-2',
         versionLabel: '1.1.0',
+        source: { kind: 'git', repositoryUrl: 'https://git.example.com/team/skills.git', repositoryPath: 'mcp/tools', gitRef: 'v1' },
         invocationKind: 'mcp-tool',
         entrypoint: 'tools.mcp.json',
         status: 'draft',
@@ -528,6 +584,7 @@ describe('skill packages page', () => {
       {
         id: 'artifact-3',
         versionLabel: '1.2.0',
+        source: { kind: 'upload', storageKey: `${'c'.repeat(64)}.zip`, checksumSha256: 'c'.repeat(64), sizeBytes: '2048' },
         invocationKind: 'process-adapter',
         entrypoint: 'run.sh',
         status: 'published',
@@ -542,6 +599,7 @@ describe('skill packages page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Workflow assistant/u }));
     const drawer = await screen.findByRole('dialog', { name: /Workflow assistant/u });
+    expect(within(drawer).getByText('Long description.')).toBeTruthy();
 
     // One tab per artifact; the first artifact is selected by default.
     const tabs = await within(drawer).findAllByRole('tab');
@@ -552,6 +610,8 @@ describe('skill packages page', () => {
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
     expect(within(firstPanel).getByText('main.skill.md')).toBeTruthy();
     expect(within(firstPanel).getByText('search.web')).toBeTruthy();
+    expect(within(firstPanel).getByText('drive://spaces/space-1/nodes/archive-1')).toBeTruthy();
+    expect(within(firstPanel).getByText('Drive archive')).toBeTruthy();
     expect(within(firstPanel).queryByText('tools.mcp.json')).toBeNull();
 
     fireEvent.click(within(drawer).getByRole('tab', { name: /1\.1\.0 · MCP tool · Draft/u }));
@@ -560,6 +620,7 @@ describe('skill packages page', () => {
     expect(within(secondPanel).getByText('tools.mcp.json')).toBeTruthy();
     expect(within(secondPanel).getByText('MCP tool')).toBeTruthy();
     expect(within(secondPanel).getByText('Draft')).toBeTruthy();
+    expect(within(secondPanel).getByText('https://git.example.com/team/skills.git')).toBeTruthy();
     expect(within(secondPanel).queryByText('main.skill.md')).toBeNull();
 
     // A repeated version label is disambiguated with its invocation kind.

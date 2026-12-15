@@ -246,6 +246,7 @@ export interface EnterpriseBulkSetStatusResult {
 export interface EnterpriseSkillArtifact {
   readonly id: string;
   readonly versionLabel: string;
+  readonly source: EnterpriseSkillArtifactSourceInput;
   readonly invocationKind: EnterpriseSkillInvocationKind;
   readonly entrypoint: string;
   readonly status: EnterpriseSkillArtifactStatus;
@@ -740,6 +741,7 @@ function parseEnterpriseSkillArtifact(value: unknown): EnterpriseSkillArtifact {
   return {
     id: requiredText(value.id, 'id'),
     versionLabel: requiredText(value.versionLabel, 'versionLabel'),
+    source: parseEnterpriseSkillArtifactSource(value.source),
     invocationKind: invocationKindValue(value.invocationKind),
     entrypoint: requiredText(value.entrypoint, 'entrypoint'),
     status: artifactStatusValue(value.status),
@@ -747,6 +749,44 @@ function parseEnterpriseSkillArtifact(value: unknown): EnterpriseSkillArtifact {
     publishedAt: typeof value.publishedAt === 'string' ? value.publishedAt : null,
     createdAt: requiredText(value.createdAt, 'createdAt'),
   };
+}
+
+function parseEnterpriseSkillArtifactSource(value: unknown): EnterpriseSkillArtifactSourceInput {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The skill artifact source is missing.');
+  }
+  const driveUri = () => requiredText(value.driveUri, 'source.driveUri');
+  switch (value.kind) {
+    case 'drive_directory':
+      return { kind: 'drive_directory', driveUri: driveUri() };
+    case 'drive_file': {
+      const sizeBytes = typeof value.sizeBytes === 'string' && value.sizeBytes.length > 0 ? value.sizeBytes : undefined;
+      return {
+        kind: 'drive_file',
+        driveUri: driveUri(),
+        checksumSha256: requiredText(value.checksumSha256, 'source.checksumSha256'),
+        ...(sizeBytes === undefined ? {} : { sizeBytes }),
+      };
+    }
+    case 'git': {
+      const gitRef = typeof value.gitRef === 'string' && value.gitRef.length > 0 ? value.gitRef : undefined;
+      return {
+        kind: 'git',
+        repositoryUrl: requiredText(value.repositoryUrl, 'source.repositoryUrl'),
+        repositoryPath: requiredText(value.repositoryPath, 'source.repositoryPath'),
+        ...(gitRef === undefined ? {} : { gitRef }),
+      };
+    }
+    case 'upload':
+      return {
+        kind: 'upload',
+        storageKey: requiredText(value.storageKey, 'source.storageKey'),
+        checksumSha256: requiredText(value.checksumSha256, 'source.checksumSha256'),
+        sizeBytes: requiredText(value.sizeBytes, 'source.sizeBytes'),
+      };
+    default:
+      throw new EnterpriseAdminSkillsValidationError('The skill artifact source kind is not supported.');
+  }
 }
 
 interface PageContainer {
