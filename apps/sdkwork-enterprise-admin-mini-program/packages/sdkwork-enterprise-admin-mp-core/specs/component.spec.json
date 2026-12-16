@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-mp-core",
-    "displayName": "SDKWork Enterprise Admin Mini Program Core",
+    "displayName": "Enterprise Admin Mini Program Core",
     "version": "0.1.0",
     "type": "node-package",
     "root": "apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-core",

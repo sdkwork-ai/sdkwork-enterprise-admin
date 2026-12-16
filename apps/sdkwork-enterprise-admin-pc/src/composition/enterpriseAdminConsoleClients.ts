@@ -21,7 +21,7 @@ export async function createEnterpriseAdminConsoleClients(
   const environment = readAppRuntimeEnvironment();
   const apiBaseUrl = normalizeOptionalText(environment.apiBaseUrl);
   const backendApiBaseUrl = normalizeOptionalText(environment.backendApiBaseUrl);
-  const [driveSdk, settingsAppSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, pluginsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk, membershipSdk, promotionSdk, knowledgebaseSdk, memorySdk] = await Promise.all([
+  const [driveSdk, settingsAppSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, pluginsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk, membershipSdk, promotionSdk, knowledgebaseSdk, memorySdk, deployAppSdk] = await Promise.all([
     apiBaseUrl === null ? null : import('@sdkwork/drive-app-sdk'),
     apiBaseUrl === null ? null : import('@sdkwork/settings-app-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/settings-backend-sdk'),
@@ -41,6 +41,7 @@ export async function createEnterpriseAdminConsoleClients(
     backendApiBaseUrl === null ? null : import('@sdkwork/promotion-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/knowledgebase-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/memory-backend-sdk'),
+    apiBaseUrl === null ? null : import('@sdkwork/deployments-app-sdk'),
   ]);
 
   const driveClient = apiBaseUrl === null || driveSdk === null
@@ -108,6 +109,9 @@ export async function createEnterpriseAdminConsoleClients(
   const memoryBackendClient = backendApiBaseUrl === null || memorySdk === null
     ? null
     : attachBackendClient(authRuntime, memorySdk.createClient({ baseUrl: backendApiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const deployAppClient = apiBaseUrl === null || deployAppSdk === null
+    ? null
+    : attachClient(authRuntime, deployAppSdk.createClient({ baseUrl: apiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
 
   return {
     driveClient,
@@ -130,6 +134,7 @@ export async function createEnterpriseAdminConsoleClients(
     appstoreBackendClient,
     logBackendClient,
     cloudRouterBackendClient,
+    deployAppClient,
   };
 }
 

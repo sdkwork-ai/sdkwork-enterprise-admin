@@ -23,6 +23,12 @@ export interface EnterpriseAdminAccount {
   readonly error: boolean;
   readonly isSigningOut: boolean;
   readonly organization: EnterpriseAdminAccountOrganization | null;
+  /**
+   * Tenant id projected by the verified IAM session response. It is display
+   * and admin-target context only; it is never decoded from a JWT or used as
+   * an ambient request scope.
+   */
+  readonly tenantId?: string;
   readonly retry: () => void;
   readonly signOut: () => Promise<void>;
   readonly status: 'loading' | 'ready' | 'error' | 'organization-required';

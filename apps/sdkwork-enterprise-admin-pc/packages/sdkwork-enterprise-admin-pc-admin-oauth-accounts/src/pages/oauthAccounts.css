@@ -1,0 +1,221 @@
+/* OAuth account center page. Page inset is owned by .ea-content; these rules
+   only add cell-level layout and dialog-local structure. */
+.ea-oauth-subtitle {
+  margin: 0;
+  color: var(--ea-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ea-oauth-account-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ea-oauth-account-cell small {
+  color: var(--ea-muted);
+  font-size: 11px;
+}
+
+.ea-oauth-app-id {
+  color: var(--ea-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.ea-oauth-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.ea-oauth-row-actions button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ea-accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ea-oauth-row-actions button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.ea-oauth-row-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ea-oauth-accounts-table {
+  min-width: 940px;
+}
+
+.ea-oauth-accounts-table .ea-action-cell {
+  white-space: nowrap;
+}
+
+.ea-oauth-truncated {
+  margin: 0;
+  padding: 10px 18px 0;
+  color: var(--ea-warning);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ea-modal.ea-oauth-form-modal {
+  width: min(680px, calc(100% - 32px));
+}
+
+.ea-oauth-dialog-heading h2 {
+  margin: 0;
+}
+
+.ea-oauth-dialog-heading p {
+  max-width: 520px;
+  margin: 6px 0 0;
+  color: var(--ea-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ea-oauth-kind-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--ea-line);
+  border-radius: 12px;
+  background: var(--ea-surface-soft);
+}
+
+.ea-oauth-kind-banner > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ea-oauth-kind-banner strong {
+  color: var(--ea-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ea-oauth-kind-banner p {
+  margin: 0;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ea-oauth-kind-mark {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.ea-oauth-kind-mark.is-official_account {
+  background: linear-gradient(135deg, #12c76d 0%, #059b4d 100%);
+}
+
+.ea-oauth-kind-mark.is-mini_program {
+  background: linear-gradient(135deg, #2b8cff 0%, #146be6 100%);
+}
+
+.ea-oauth-edit-hint {
+  margin: 0 0 16px;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ea-oauth-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.ea-oauth-form-grid > .ea-form-field {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.ea-oauth-form-grid > .ea-form-field > label {
+  color: var(--ea-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.ea-oauth-form-grid > .ea-form-field small {
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.ea-oauth-form-grid > .ea-form-field.has-error input,
+.ea-oauth-form-grid > .ea-form-field.has-error textarea,
+.ea-oauth-form-grid > .ea-form-field.has-error select,
+.ea-oauth-form-grid > .ea-form-field input[aria-invalid="true"],
+.ea-oauth-form-grid > .ea-form-field textarea[aria-invalid="true"] {
+  border-color: var(--ea-error);
+}
+
+.ea-oauth-form-grid textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ea-oauth-span-two {
+  grid-column: 1 / -1;
+}
+
+.ea-oauth-required {
+  margin-left: 3px;
+  color: var(--ea-error);
+  font-style: normal;
+}
+
+.ea-oauth-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--ea-text);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.ea-oauth-checkbox input {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--ea-accent);
+}
+
+.ea-oauth-enabled-hint {
+  margin: 5px 0 0;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+@media (max-width: 620px) {
+  .ea-oauth-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

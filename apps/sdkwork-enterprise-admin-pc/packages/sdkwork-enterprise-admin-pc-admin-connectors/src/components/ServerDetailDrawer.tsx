@@ -45,11 +45,12 @@ interface ServerDetailDrawerProps {
   readonly onClose: () => void;
   readonly onEdit: (server: McpServer) => void;
   readonly onSetRoles: (server: McpServer) => void;
+  readonly onPublishSettings: (server: McpServer) => void;
 }
 
 const DETAIL_PAGE_SIZE = 5;
 
-export function ServerDetailDrawer({ server, service, locale, messages, onClose, onEdit, onSetRoles }: ServerDetailDrawerProps) {
+export function ServerDetailDrawer({ server, service, locale, messages, onClose, onEdit, onSetRoles, onPublishSettings }: ServerDetailDrawerProps) {
   const titleId = useId();
   const [connectors, setConnectors] = useState<ConnectorsPageResult<McpConnector> | null>(null);
   const [connectorsLoading, setConnectorsLoading] = useState(true);
@@ -525,6 +526,7 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
       <footer className="ea-drawer-footer">
         <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
         <button className="ea-button" type="button" onClick={() => onSetRoles(server)}>{messages.setVisibleRoles}</button>
+        <button className="ea-button" type="button" onClick={() => onPublishSettings(server)}>{messages.publishingSettings}</button>
         <button className="ea-button is-primary" type="button" onClick={() => onEdit(server)}>{messages.editServer}</button>
       </footer>
       {capabilityDialog !== null ? (

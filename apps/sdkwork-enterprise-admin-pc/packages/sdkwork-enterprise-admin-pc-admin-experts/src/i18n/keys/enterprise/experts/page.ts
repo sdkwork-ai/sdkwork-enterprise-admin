@@ -16,10 +16,14 @@ export interface ExpertsMessages {
   readonly unknownDivision: string;
   readonly expert: string;
   readonly tags: string;
+  readonly tagPlaceholder: string;
+  readonly removeTag: string;
+  readonly duplicateTag: string;
   readonly badge: string;
   readonly usageCount: string;
   readonly publishedAt: string;
   readonly actions: string;
+  readonly moreActions: string;
   readonly open: string;
   readonly close: string;
   readonly refresh: string;
@@ -86,6 +90,7 @@ export interface ExpertsMessages {
   readonly teamId: string;
   readonly teamIdHint: string;
   readonly teamName: string;
+  readonly teamAvatar: string;
   readonly teamGoal: string;
   readonly teamConstraints: string;
   readonly teamDelivery: string;
@@ -178,6 +183,10 @@ export interface ExpertsMessages {
   readonly invalidShelfCode: string;
   readonly requiredShelfTitle: string;
   readonly requiredShelfMember: string;
+  readonly selectShelfMember: string;
+  readonly changeShelfMember: string;
+  readonly shelfMemberPlaceholder: string;
+  readonly shelfMemberAlreadySelected: string;
   readonly itemShelfSingleMember: string;
   readonly visibilityField: string;
   readonly visibilityPrivate: string;
@@ -209,6 +218,7 @@ export interface ExpertsMessages {
   readonly avatarUploading: string;
   readonly avatarUnavailable: string;
   readonly avatarFailed: string;
+  readonly teamAvatarFailed: string;
   readonly avatarInvalidType: string;
   readonly avatarTooLarge: string;
   readonly avatarFormatHint: string;

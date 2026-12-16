@@ -16,7 +16,7 @@ int initialTabForRoute(String? name) => switch (name) {
   _ => 0,
 };
 
-/// Maps canonical SDKWork route ids to the guarded mobile shell.
+/// Maps canonical route ids to the guarded mobile shell.
 Route<dynamic> createAppRoute(
   RouteSettings settings,
   AppDependencies dependencies,

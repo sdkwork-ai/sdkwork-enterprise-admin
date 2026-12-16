@@ -3,10 +3,9 @@
   "kind": "agent.app",
   "app": {
     "key": "sdkwork-enterprise-admin-h5",
-    "name": "SDKWork Enterprise Admin H5",
-    "displayName": "SDKWork Enterprise Admin H5",
-    "description": "Phone-first H5 administration surface for SDKWork Enterprise Admin.",
-    "vendor": "SDKWork",
+    "name": "Enterprise Admin H5",
+    "displayName": "Enterprise Admin H5",
+    "description": "Phone-first H5 administration surface for Enterprise Admin.",
     "officialWebsiteUrl": "https://sdkwork.com/apps/sdkwork-enterprise-admin-h5",
     "supportUrl": "https://sdkwork.com/support",
     "privacyPolicyUrl": "https://sdkwork.com/privacy",

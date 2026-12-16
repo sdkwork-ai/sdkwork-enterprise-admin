@@ -10,6 +10,7 @@ import type {
   EnterpriseAutomationTaskStatus,
 } from '../services/enterpriseAdminAutomationsService.ts';
 import { automationsMessagesFor, type AgentsLocale, type AutomationsMessages } from '../i18n/manifest.ts';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import '../styles.css';
 
 export interface PlaybooksPageProps {
@@ -104,8 +105,12 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [notice, setNotice] = useState<NoticeKey | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const showNoticeToast = (key: NoticeKey): void => {
+    showSuccessToast(messages[key]);
+  };
+  const showActionErrorToast = (reason: unknown): void => {
+    showErrorToast(messages.operationFailed, failureText(reason, messages));
+  };
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [confirmCancelTask, setConfirmCancelTask] = useState<EnterpriseAutomationTask | null>(null);
@@ -195,13 +200,11 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
     noticeKey: NoticeKey,
   ): Promise<void> => {
     setBusyTaskId(task.taskId);
-    setActionError(null);
-    setNotice(null);
     try {
       replaceTask(await action());
-      setNotice(noticeKey);
+      showNoticeToast(noticeKey);
     } catch (reason) {
-      setActionError(failureText(reason, messages));
+      showActionErrorToast(reason);
     } finally {
       setBusyTaskId(null);
     }
@@ -209,17 +212,15 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
 
   const executeTask = async (task: EnterpriseAutomationTask): Promise<void> => {
     setBusyTaskId(task.taskId);
-    setActionError(null);
-    setNotice(null);
     try {
       await service.executeTask(agentId, task.taskId, {
         idempotencyKey: crypto.randomUUID(),
         expectedVersion: task.version,
       });
-      setNotice('executedSuccess');
+      showNoticeToast('executedSuccess');
       if (runsTask?.taskId === task.taskId) runsRevision.current += 1;
     } catch (reason) {
-      setActionError(failureText(reason, messages));
+      showActionErrorToast(reason);
     } finally {
       setBusyTaskId(null);
     }
@@ -269,14 +270,12 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
   ): Promise<void> => {
     if (runsTask === null) return;
     setBusyTaskId(run.runId);
-    setActionError(null);
-    setNotice(null);
     try {
       const updated = await action();
       setRuns((current) => (current ?? []).map((entry) => (entry.runId === updated.runId ? updated : entry)));
-      setNotice(noticeKey);
+      showNoticeToast(noticeKey);
     } catch (reason) {
-      setActionError(failureText(reason, messages));
+      showActionErrorToast(reason);
     } finally {
       setBusyTaskId(null);
     }
@@ -291,18 +290,6 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
   return (
     <div className="ea-page-stack ea-automations-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
-      {actionError ? (
-        <div className="ea-message is-error" role="alert">
-          <strong>{messages.operationFailed}</strong><p>{actionError}</p>
-          <button className="ea-text-button" type="button" onClick={() => setActionError(null)}>{messages.close}</button>
-        </div>
-      ) : null}
-      {notice ? (
-        <div className="ea-message is-success" role="status">
-          {messages[notice]}
-          <button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button>
-        </div>
-      ) : null}
       <section className="ea-panel ea-table-panel">
         <div className="ea-table-toolbar">
           <label className="ea-select-field" htmlFor={agentSelectId}>
@@ -470,7 +457,7 @@ export function PlaybooksPage({ locale, service }: PlaybooksPageProps) {
           onCreated={(task) => {
             setCreateOpen(false);
             setTasks((current) => [task, ...(current ?? [])]);
-            setNotice('createdSuccess');
+            showNoticeToast('createdSuccess');
           }}
         />
       ) : null}

@@ -1,4 +1,4 @@
-.ea-conversation-logs-toolbar { align-items: flex-end; }
+.ea-conversation-logs-toolbar { align-items: center; }
 .ea-conversation-logs-scope { display: flex; align-items: center; gap: 8px; }
 .ea-conversation-logs-agent-field { width: 280px; }
 .ea-conversation-logs-toolbar > .ea-search-field { min-width: min(240px, 100%); }

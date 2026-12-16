@@ -10,13 +10,14 @@ import type {
   ConsoleRecordStatus,
   ConsoleSettingValue,
 } from '@sdkwork/enterprise-admin-pc-core';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { UnavailablePage } from './UnavailablePage.js';
 import { ConsoleIcon } from './ConsoleIcon.js';
 import { useConsoleLocale } from './ConsoleLocaleContext.js';
 import { localizeConsoleCategory, localizeConsoleCollection, localizeConsoleOwner, localizeConsoleRecordStatus } from '../data/collectionDefinitions.js';
 import { shellCommonUiZhCn, type ShellCommonUiMessageKey } from '../i18n/zh-CN/enterprise/shell/common-ui.js';
 import { shellCommonUiEnUs } from '../i18n/en-US/enterprise/shell/common-ui.js';
-import { consoleErrorKey } from '../services/consoleErrors.js';
+import { consoleErrorKey, type ConsoleErrorFallback } from '../services/consoleErrors.js';
 
 interface CollectionPageProps {
   readonly definition: ConsoleCollectionDefinition;
@@ -25,8 +26,7 @@ interface CollectionPageProps {
 
 type DrawerMode = { readonly type: 'create' } | { readonly type: 'edit'; readonly record: ConsoleRecord } | { readonly type: 'detail'; readonly record: ConsoleRecord } | null;
 type CommonUiMessages = Readonly<Record<ShellCommonUiMessageKey, string>>;
-type ErrorState = { readonly fallback: ShellCommonUiMessageKey } | null;
-type NoticeState = { readonly type: 'deleted' | 'exported'; readonly count: number } | { readonly type: 'created' | 'saved' } | null;
+type NoticeKind = 'deleted' | 'exported' | 'created' | 'saved';
 
 const recordStatuses: readonly ConsoleRecordStatus[] = ['unknown', 'active', 'inactive', 'pending', 'error', 'expired'];
 const PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -73,13 +73,26 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
   const [result, setResult] = useState<ConsoleListResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [error, setError] = useState<ErrorState>(null);
   const statusOptions = availableStatuses(definition, locale);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [drawer, setDrawer] = useState<DrawerMode>(null);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<NoticeState>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const showNoticeToast = (kind: NoticeKind, count?: number): void => {
+    const text = kind === 'deleted'
+      ? formatMessage(messages, 'deletedNotice', { count: formatNumber(count ?? 0) })
+      : kind === 'exported'
+        ? formatMessage(messages, 'exportedNotice', { count: formatNumber(count ?? 0) })
+        : kind === 'created'
+          ? formatMessage(messages, 'createdNotice', { singularName: definition.singularName })
+          : messages.savedNotice;
+    showSuccessToast(messages.operationSuccess, text);
+  };
+
+  const showOperationErrorToast = (reason: unknown, fallback: ConsoleErrorFallback): void => {
+    showErrorToast(messages.operationFailed, messages[consoleErrorKey(reason, fallback)]);
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -92,7 +105,6 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
     setLoadFailed(false);
-    setError(null);
     try {
       const next = await port.list({
         collectionId: definition.id,
@@ -111,9 +123,8 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
       if (next.page > lastPage) setPage(lastPage);
       setSelected((current) => new Set([...current].filter((id) => next.items.some((entry) => entry.id === id))));
-    } catch (reason) {
+    } catch {
       setLoadFailed(true);
-      setError({ fallback: consoleErrorKey(reason, 'loadError') });
     } finally {
       setLoading(false);
     }
@@ -157,11 +168,11 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
       await port.remove(definition.id, [...selected]);
       setSelected(new Set());
       setConfirmDelete(false);
-      setNotice({ type: 'deleted', count: selected.size });
+      showNoticeToast('deleted', selected.size);
       await load();
     } catch (reason) {
       setConfirmDelete(false);
-      setError({ fallback: consoleErrorKey(reason, 'deleteError') });
+      showOperationErrorToast(reason, 'deleteError');
     }
   };
 
@@ -186,13 +197,12 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
     link.download = `${definition.title}-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-    setNotice({ type: 'exported', count: result.items.length });
+    showNoticeToast('exported', result.items.length);
   };
 
   const save = async (values: Readonly<Record<string, ConsoleSettingValue>>): Promise<void> => {
     if (drawer === null || drawer.type === 'detail') return;
     setSaving(true);
-    setError(null);
     try {
       const normalized = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)]));
       if (drawer.type === 'create') await port.create(definition.id, normalized);
@@ -211,22 +221,14 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
         }, normalized);
       }
       setDrawer(null);
-      setNotice({ type: drawer.type === 'create' ? 'created' : 'saved' });
+      showNoticeToast(drawer.type === 'create' ? 'created' : 'saved');
       await load();
     } catch (reason) {
-      setError({ fallback: consoleErrorKey(reason, 'saveError') });
+      showOperationErrorToast(reason, 'saveError');
     } finally {
       setSaving(false);
     }
   };
-
-  const noticeText = notice === null ? '' : notice.type === 'deleted'
-    ? formatMessage(messages, 'deletedNotice', { count: formatNumber(notice.count) })
-    : notice.type === 'exported'
-      ? formatMessage(messages, 'exportedNotice', { count: formatNumber(notice.count) })
-      : notice.type === 'created'
-        ? formatMessage(messages, 'createdNotice', { singularName: definition.singularName })
-        : messages.savedNotice;
 
   return (
     <div className="ea-page-stack ea-fill-page">
@@ -249,9 +251,6 @@ function ConnectedCollectionPage({ definition: sourceDefinition, port, capabilit
         </div>
 
         {capabilities.canRemove && selected.size > 0 ? <div className="ea-selection-bar"><strong>{formatMessage(messages, 'selectedCount', { count: formatNumber(selected.size) })}</strong><button type="button" onClick={() => setSelected(new Set())}>{messages.clearSelection}</button><button className="is-danger" type="button" onClick={() => setConfirmDelete(true)}>{messages.deleteSelected}</button></div> : null}
-        {error ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{messages[error.fallback]}</p></div> : null}
-        {notice ? <div className="ea-message is-success" role="status"><strong>{messages.operationSuccess}</strong><p>{noticeText}</p><button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.dismiss}</button></div> : null}
-
         <div className="ea-table-scroll">
           <table className="ea-table ea-collection-table">
             <thead><tr>{capabilities.canRemove ? <th className="ea-check-cell"><input type="checkbox" aria-label={messages.selectAll} checked={allSelected} onChange={toggleAll} /></th> : null}{definition.columns.map((column) => <th key={column.id} style={{ width: column.width }}>{column.label}</th>)}<th className="ea-action-cell">{messages.actions}</th></tr></thead>

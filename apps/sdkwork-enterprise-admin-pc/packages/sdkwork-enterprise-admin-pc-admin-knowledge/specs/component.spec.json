@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-pc-admin-knowledge",
-    "displayName": "SDKWork Enterprise Admin PC admin knowledge and memory governance",
+    "displayName": "Enterprise Admin PC admin knowledge and memory governance",
     "version": "0.1.0",
     "type": "react-package",
     "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-knowledge",
@@ -55,8 +55,8 @@
   },
   "integration": {
     "authority": "The sdkwork-knowledgebase and sdkwork-memory backend APIs and their generated SDKs remain authoritative; both resolve tenant scope from the verified credential.",
-    "dependencyPolicy": "Inject the generated knowledgebase and memory backend SDKs at the composition boundary; this package owns typed read-only projection of knowledge spaces (filtered server-side by personal/team/public/enterprise scope, without member/source panels) and memory spaces/records plus the two governance pages. The console never sends tenant or organization identity.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Both pages are read-only: no space/memory mutation or export is exposed to tenant administrators, and memory record text renders as escaped text only."
+    "dependencyPolicy": "Inject the generated knowledgebase and memory backend SDKs at the composition boundary; this package owns typed projection of knowledge spaces (filtered server-side by personal/team/public/enterprise scope, without member/source panels) plus space creation under the selected scope tab through `knowledge.spaces.create` (write tier), and memory spaces/records plus the two governance pages. The console never sends tenant or organization identity.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Knowledge spaces support list and create only (no update/delete/member/source administration); the memory page stays read-only with no memory mutation or export, and memory record text renders as escaped text only."
   },
   "verification": {
     "commands": [

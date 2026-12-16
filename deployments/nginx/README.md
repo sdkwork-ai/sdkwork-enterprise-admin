@@ -91,7 +91,7 @@ retired self-signed pair was archived under `/etc/sdkwork/certs/_legacy/`.
 ### Manual step 3 (optional) — wildcard certificates via DNS-01
 
 Done for both `.com` bases, for `birdcoder.cn` and for `sdkwork.cn`
-through the SDKWork host worker (lego, not certbot — see
+through the host worker (lego, not certbot — see
 `CERTIFICATE_SPEC.md` §5.2/§6.8); never issue a second per-application
 wildcard for a base that already has a coverage-key certificate (§3.5).
 On a host without the worker, install a DNS plugin for your provider

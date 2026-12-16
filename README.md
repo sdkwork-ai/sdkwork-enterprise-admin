@@ -2,7 +2,7 @@
 
 repository-kind: application
 
-SDKWork Enterprise Admin is an SDKWork application initialized from `sdkwork-scaffold` 1.5.0.
+Enterprise Admin is an application initialized from `sdkwork-scaffold` 1.5.0.
 
 - Application code: `enterprise-admin`
 - Owner: `sdkwork-platform`
@@ -17,7 +17,7 @@ SDKWork Enterprise Admin is an SDKWork application initialized from `sdkwork-sca
 - Canon documentation under [docs/README.md](docs/README.md), including the PRD, technical architecture, and the [page → owning module → SDK matrix](docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md).
 - Application identity in [agent.app.config.json](agent.app.config.json).
 - Four architecture-specific application roots under [apps/README.md](apps/README.md).
-- A 47-page PC management console composed over generated owning-module SDKs (IAM, agents, settings, Drive, models, skills, MCP, prompts, appstore, log) through injected service ports and page renderers; confirmed no-owner and blocked pages render explicit honest states.
+- A 50-page PC management console composed over generated owning-module SDKs (IAM, agents, settings, Drive, models, skills, MCP, prompts, appstore, log, deployments, payment) through injected service ports and page renderers; confirmed no-owner and blocked pages render explicit honest states.
 - Component integration registry, per-component configuration, and generated SDK clients sharing one session TokenManager.
 - Standard pnpm command surface backed by [scripts/sdkwork-command.mjs](scripts/sdkwork-command.mjs).
 - Source-controlled `.sdkwork/` workspace and Canon repository metadata.

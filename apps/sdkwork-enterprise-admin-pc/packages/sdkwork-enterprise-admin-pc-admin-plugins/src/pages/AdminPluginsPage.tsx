@@ -29,19 +29,49 @@ import {
   type EnterprisePluginLifecycleStatus,
   type EnterprisePluginUpdateCommand,
   type EnterprisePluginVisibility,
+  type EnterpriseUploadedPluginArchive,
   type EnterpriseVisibilityPolicy,
 } from '../services/enterpriseAdminPluginsService.ts';
 import {
-  mergeRoleVisibilityOptions,
-  normalizeRoleVisibilityCodes,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
   validateRoleVisibilitySelection,
+  type DrivePickerPort,
   type RoleOptionsPort,
   type RoleVisibilityMode,
-  type RoleVisibilityOption,
+  showErrorToast,
+  showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  CatalogItemField,
+  CatalogItemPickerDialog,
+  createCatalogItemPickerLabels,
+  createRoleVisibilityLabels,
+  createStoredZipArchive,
+  DropdownMenu,
+  listZipEntryNames,
+  RoleVisibilityField,
+  TagsInput,
+  type CatalogItemPickerItem,
+  type CatalogItemPickerLabels,
+  type RoleVisibilityLabels,
+} from '@sdkwork/enterprise-admin-pc-ui';
 import { messagesFor, type PluginsLocale, type PluginsMessages } from '../i18n/manifest.ts';
+import { PluginArtifactSourceFields } from '../components/PluginArtifactSourceFields.tsx';
+import {
+  archiveFileStem,
+  findPluginManifestEntry,
+  parsePluginManifest,
+  pluginArtifactSourceFromValues,
+  pluginArtifactSourceLabel,
+  pluginArtifactValidationError,
+  pluginArtifactValuesFromSource,
+  readBlobAsBase64,
+  suggestPluginKey,
+  uploadedPluginArchiveDraft,
+  zipFileValidationError,
+  type PluginArtifactFormValues,
+} from '../pluginsArtifactForm.ts';
 import './plugins.css';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -52,6 +82,8 @@ export interface AdminPluginsPageProps {
   readonly locale: PluginsLocale;
   /** IAM role directory for the visibility pickers; absent means stored codes only. */
   readonly roleOptionsPort?: RoleOptionsPort;
+  /** Drive directory for the artifact source picker; absent disables picking. */
+  readonly drivePickerPort?: DrivePickerPort;
 }
 
 /**
@@ -271,78 +303,39 @@ function roleVisibilityBadgeLabel(codes: readonly string[], messages: PluginsMes
 }
 
 /**
- * Role-visibility picker shared by the plugin form and the row-level
- * quick-edit dialog: pick "all roles" or tick roles from the injected IAM
- * directory. Codes are never typed by hand; stored codes the directory no
- * longer returns stay listed (checked) so they can be removed explicitly.
+ * Maps this catalog's copy onto the shared picker's label contract. The
+ * picker chrome (select/confirm/search/remove) comes from the shared pc-ui
+ * catalog; only the domain copy above stays here.
  */
-function RoleVisibilityField({ mode, codes, busy, messages, roleOptionsPort, onChange }: {
-  readonly mode: RoleVisibilityMode;
-  readonly codes: readonly string[];
-  readonly busy: boolean;
-  readonly messages: PluginsMessages;
-  readonly roleOptionsPort?: RoleOptionsPort;
-  readonly onChange: (mode: RoleVisibilityMode, codes: readonly string[]) => void;
-}) {
-  const radioName = useId();
-  const [options, setOptions] = useState<readonly RoleVisibilityOption[] | null>(null);
-  const [optionsFailed, setOptionsFailed] = useState(false);
-  useEffect(() => {
-    if (roleOptionsPort === undefined || mode !== 'restricted') return;
-    let current = true;
-    setOptions(null);
-    setOptionsFailed(false);
-    void roleOptionsPort.listRoleOptions().then((next) => {
-      if (current) setOptions(next);
-    }).catch(() => {
-      if (current) setOptionsFailed(true);
-    });
-    return () => { current = false; };
-  }, [mode, roleOptionsPort]);
-  const merged = mergeRoleVisibilityOptions(options ?? [], codes);
-  const selected = new Set(normalizeRoleVisibilityCodes(codes).map((code) => code.toLowerCase()));
-  const toggle = (code: string, checked: boolean): void => {
-    const next = checked
-      ? normalizeRoleVisibilityCodes([...codes, code])
-      : codes.filter((entry) => entry.toLowerCase() !== code.toLowerCase());
-    onChange('restricted', next);
-  };
-  return (
-    <fieldset className="ea-form-field ea-role-visibility-field">
-      <legend>{messages.allowedRoles}</legend>
-      <label className="ea-form-check">
-        <input type="radio" name={radioName} checked={mode === 'all'} disabled={busy} onChange={() => onChange('all', [])} /> <span>{messages.roleVisibilityAll}</span>
-      </label>
-      <label className="ea-form-check">
-        <input type="radio" name={radioName} checked={mode === 'restricted'} disabled={busy} onChange={() => onChange('restricted', codes)} /> <span>{messages.roleVisibilityRestricted}</span>
-      </label>
-      {mode === 'all' ? <small>{messages.roleVisibilityAllHint}</small> : (
-        <>
-          <small>{messages.roleVisibilityRestrictedHint}</small>
-          {roleOptionsPort !== undefined && options === null && !optionsFailed ? <small>{messages.roleVisibilityRolesLoading}</small> : null}
-          {optionsFailed ? <small>{messages.roleVisibilityRolesLoadFailed}</small> : null}
-          {roleOptionsPort === undefined && merged.length === 0 ? <small>{messages.roleVisibilityRolesUnavailable}</small> : null}
-          {merged.map((option) => (
-            <label className="ea-form-check" key={option.code}>
-              <input
-                type="checkbox"
-                checked={selected.has(option.code.toLowerCase())}
-                disabled={busy}
-                onChange={(event) => toggle(option.code, event.currentTarget.checked)}
-              /> <span>{option.label === option.code ? option.code : `${option.label} (${option.code})`}</span>
-            </label>
-          ))}
-        </>
-      )}
-    </fieldset>
-  );
+/**
+ * Maps this catalog's copy onto the shared catalog-item picker's label
+ * contract. The picker chrome (confirm/cancel/search clearing) comes
+ * from the shared pc-ui catalog; only the plugin-specific copy here.
+ */
+function pluginShelfMemberPickerLabels(messages: PluginsMessages): CatalogItemPickerLabels {
+  return createCatalogItemPickerLabels(messages.locale, {
+    searchPlaceholder: messages.shelfMemberSearch,
+    loading: messages.shelfMembersLoading,
+    loadFailed: messages.shelfMembersLoadFailed,
+    noCandidates: messages.shelfMembersNoCandidates,
+    requiredSelection: messages.requiredShelfMember,
+  });
 }
 
-function parseListInput(value: string): readonly string[] {
-  return value.split(/[,;\n]/u).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+function pluginsRoleVisibilityLabels(messages: PluginsMessages): RoleVisibilityLabels {
+  return createRoleVisibilityLabels(messages.locale, {
+    groupLabel: messages.allowedRoles,
+    allRoles: messages.roleVisibilityAll,
+    allRolesHint: messages.roleVisibilityAllHint,
+    restrictedRoles: messages.roleVisibilityRestricted,
+    restrictedRolesHint: messages.roleVisibilityRestrictedHint,
+    rolesLoading: messages.roleVisibilityRolesLoading,
+    rolesLoadFailed: messages.roleVisibilityRolesLoadFailed,
+    rolesUnavailable: messages.roleVisibilityRolesUnavailable,
+  });
 }
 
-export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPluginsPageProps) {
+export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePickerPort }: AdminPluginsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [activeTopTab, setActiveTopTab] = useState<PluginsTopTab>('plugins');
@@ -354,7 +347,6 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
   const [result, setResult] = useState<EnterpriseAdminPluginsPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<PluginsMessageIssue | null>(null);
-  const [notice, setNotice] = useState<PluginsNotice | null>(null);
   const [revision, setRevision] = useState(0);
   const [categories, setCategories] = useState<readonly EnterprisePluginCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -362,6 +354,10 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
   const [categoryRevision, setCategoryRevision] = useState(0);
   const [detailPlugin, setDetailPlugin] = useState<EnterprisePlugin | null>(null);
   const [rolesTarget, setRolesTarget] = useState<EnterprisePlugin | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importPrefill, setImportPrefill] = useState<EnterpriseUploadedPluginArchive | null>(null);
+  const [publishTarget, setPublishTarget] = useState<EnterprisePlugin | null>(null);
+  const [classificationTarget, setClassificationTarget] = useState<EnterprisePlugin | null>(null);
   const [pendingDelete, setPendingDelete] = useState<EnterprisePlugin | null>(null);
   const [pendingCategoryDelete, setPendingCategoryDelete] = useState<EnterprisePluginCategory | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -369,16 +365,13 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
   const [shelfDialog, setShelfDialog] = useState<ShelfDialogState>(null);
   const [categoryDialog, setCategoryDialog] = useState<CategoryDialogState>(null);
   const [pendingBulk, setPendingBulk] = useState<BulkConfirmState>(null);
-  const [bulkNotice, setBulkNotice] = useState('');
   const [formBusy, setFormBusy] = useState(false);
-  const [formError, setFormError] = useState<PluginsMessageIssue | null>(null);
   const [featuredShelves, setFeaturedShelves] = useState<readonly EnterpriseFeaturedShelf[]>([]);
   const [featuredShelvesLoading, setFeaturedShelvesLoading] = useState(false);
   const [featuredShelvesError, setFeaturedShelvesError] = useState<PluginsMessageIssue | null>(null);
   const [featuredRevision, setFeaturedRevision] = useState(0);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
-  const noticeMessage = notice === null ? '' : messages[notice];
   const categoriesErrorMessage = issueMessage(categoriesError, messages);
   const plugins = result?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
@@ -482,7 +475,6 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
   }, [categoryCode, debouncedKeyword, page, pageSize, revision, service]);
 
   const openPluginDialog = (next: PluginDialogState): void => {
-    setFormError(null);
     setPluginDialog(next);
   };
 
@@ -493,30 +485,38 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
   ): Promise<void> => {
     if (formBusy) return;
     setFormBusy(true);
-    setFormError(null);
-    setNotice(null);
     try {
       await action();
       setPluginDialog(null);
+      setImportPrefill(null);
       setRolesTarget(null);
+      setPublishTarget(null);
+      setClassificationTarget(null);
       setShelfDialog(null);
       setCategoryDialog(null);
       setPendingCategoryDelete(null);
       setPendingBulk(null);
-      setNotice(success);
+      showSuccessToast(messages[success]);
       after?.();
       refresh();
       setCategoryRevision((value) => value + 1);
       reloadFeaturedShelves();
     } catch (reason) {
-      setFormError({ reason });
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
     } finally {
       setFormBusy(false);
     }
   };
 
+  /** Reads the picked ZIP as base64 and stores it through the owning-module operation. */
+  const uploadPluginArchiveFile = async (file: File): Promise<EnterpriseUploadedPluginArchive> => {
+    const archiveBase64 = await readBlobAsBase64(file);
+    return service.uploadPluginArchive({ fileName: file.name, archiveBase64 });
+  };
+
   const submitPluginForm = (values: PluginFormValues): void => {
     if (pluginDialog === null) return;
+    const artifactSource = pluginArtifactSourceFromValues(values.artifact);
     if (pluginDialog.kind === 'create') {
       const command: EnterprisePluginCreateCommand = {
         pluginKey: values.pluginKey.trim(),
@@ -524,7 +524,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
         implementationType: values.implementationType,
         visibility: values.visibility,
         featured: values.featured,
-        tags: parseListInput(values.tags),
+        tags: values.tags,
         allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
         ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
         ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
@@ -532,6 +532,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
         ...(values.provider.trim().length > 0 ? { provider: values.provider.trim() } : {}),
         ...(values.iconUrl.trim().length > 0 ? { iconUrl: values.iconUrl.trim() } : {}),
         ...(values.featuredOrder.trim().length > 0 ? { featuredOrder: Number(values.featuredOrder.trim()) } : {}),
+        ...(artifactSource !== null ? { source: artifactSource } : {}),
       };
       void runFormMutation(() => service.createPlugin(command).then(() => undefined), 'createdSuccess');
       return;
@@ -543,7 +544,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
       visibility: values.visibility,
       lifecycleStatus: values.lifecycleStatus,
       featured: values.featured,
-      tags: parseListInput(values.tags),
+      tags: values.tags,
       allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
       ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
       ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
@@ -551,12 +552,12 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
       ...(values.provider.trim().length > 0 ? { provider: values.provider.trim() } : {}),
       ...(values.iconUrl.trim().length > 0 ? { iconUrl: values.iconUrl.trim() } : {}),
       ...(values.featuredOrder.trim().length > 0 ? { featuredOrder: Number(values.featuredOrder.trim()) } : {}),
+      ...(artifactSource !== null ? { source: artifactSource } : {}),
     };
     void runFormMutation(() => service.updatePlugin(target.pluginKey, command).then(() => undefined), 'updatedSuccess');
   };
 
   const openShelfDialog = (next: ShelfDialogState): void => {
-    setFormError(null);
     setShelfDialog(next);
   };
 
@@ -574,7 +575,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
       const command: EnterprisePluginCategoryCreateCommand = {
         categoryCode: values.categoryCode.trim(),
         name: values.name.trim(),
-        tags: parseListInput(values.tags),
+        tags: values.tags,
         lifecycleStatus: values.lifecycleStatus,
         ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
         ...(nameLocales !== undefined ? { nameLocales } : {}),
@@ -588,7 +589,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
     const target = categoryDialog.category;
     const command: EnterprisePluginCategoryUpdateCommand = {
       name: values.name.trim(),
-      tags: parseListInput(values.tags),
+      tags: values.tags,
       lifecycleStatus: values.lifecycleStatus,
       parentId: values.parentId.length > 0 ? values.parentId : '0',
       ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
@@ -600,12 +601,10 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
   };
 
   const runCategoryMove = (category: EnterprisePluginCategory, direction: EnterprisePluginCategoryMoveDirection): void => {
-    setFormError(null);
     void runFormMutation(() => service.moveCategory(category.categoryCode, direction), 'movedCategorySuccess');
   };
 
   const runCategoryToggleStatus = (category: EnterprisePluginCategory): void => {
-    setFormError(null);
     const targetStatus = category.lifecycleStatus === 'active' ? 'disabled' : 'active';
     void runFormMutation(
       () => service.updateCategory(category.categoryCode, { lifecycleStatus: targetStatus }).then(() => undefined),
@@ -620,7 +619,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
       const bulkResult = target.target === 'plugins'
         ? await service.setPluginsStatus(target.status, categoryCode.length > 0 ? categoryCode : undefined)
         : await service.setCategoriesStatus(target.status);
-      setBulkNotice(formatMessage(messages.bulkResult, {
+      showSuccessToast(formatMessage(messages.bulkResult, {
         count: formatNumber(bulkResult.updatedCount),
         source: bulkResult.sourceStatus,
         target: bulkResult.targetStatus,
@@ -632,15 +631,33 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
     if (pendingDelete === null || actionBusy) return;
     setActionBusy(true);
     setError(null);
-    setNotice(null);
     try {
       await service.deletePlugin(pendingDelete.pluginKey);
-      setNotice('deletedSuccess');
+      showSuccessToast(messages.deletedSuccess);
       setPendingDelete(null);
       refresh();
     } catch (reason) {
-      setError({ reason });
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
       setPendingDelete(null);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+/** Inline quick toggle for the common lifecycle flip; full publishing settings live in the "More actions" menu dialog. */
+  const runPluginStatusToggle = async (plugin: EnterprisePlugin): Promise<void> => {
+    if (actionBusy || (plugin.status !== 'active' && plugin.status !== 'disabled')) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      const updated = await service.updatePlugin(plugin.pluginKey, {
+        lifecycleStatus: plugin.status === 'active' ? 'disabled' : 'active',
+      });
+      showSuccessToast(messages.updatedSuccess);
+      setDetailPlugin((current) => (current?.id === plugin.id ? updated : current));
+      refresh();
+    } catch (reason) {
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
     } finally {
       setActionBusy(false);
     }
@@ -682,24 +699,6 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
           <button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button>
         </div>
       ) : null}
-      {noticeMessage ? (
-        <div className="ea-message is-success" role="status">
-          {noticeMessage}
-          <button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button>
-        </div>
-      ) : null}
-      {bulkNotice ? (
-        <div className="ea-message is-success" role="status">
-          {bulkNotice}
-          <button className="ea-text-button" type="button" onClick={() => setBulkNotice('')}>{messages.close}</button>
-        </div>
-      ) : null}
-      {formError !== null && pluginDialog === null && shelfDialog === null && categoryDialog === null && pendingCategoryDelete === null && pendingBulk === null ? (
-        <div className="ea-message is-error" role="alert">
-          <p>{issueMessage(formError, messages)}</p>
-          <button className="ea-text-button" type="button" onClick={() => setFormError(null)}>{messages.close}</button>
-        </div>
-      ) : null}
       <div className="ea-tabs" role="tablist" aria-label={messages.title} onKeyDown={handleTabKeyDown}>
         {PLUGINS_TOP_TABS.map((tab) => (
           <button
@@ -722,7 +721,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
         ))}
         <div className="ea-tabs-actions">
           {activeTopTab === 'plugins' ? (
-            <button className="ea-button is-primary" type="button" onClick={() => openPluginDialog({ kind: 'create' })}>+ {messages.createPlugin}</button>
+            <button className="ea-button is-primary" type="button" onClick={() => setImportOpen(true)}>+ {messages.createPlugin}</button>
           ) : null}
         </div>
       </div>
@@ -742,7 +741,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
         </section>
       ) : null}
       {activeTopTab === 'plugins' ? (
-        <section id="ea-plugins-toppanel-plugins" role="tabpanel" aria-labelledby="ea-plugins-toptab-plugins">
+        <section id="ea-plugins-toppanel-plugins" className="ea-plugins-list-tabpanel" role="tabpanel" aria-labelledby="ea-plugins-toptab-plugins">
           <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
             {metrics.map((metric) => (
               <article className="ea-metric-card" key={metric.label}>
@@ -789,8 +788,8 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
                   {messages.retryCategories}
                 </button>
               ) : null}
-              <button className="ea-button" type="button" disabled={loading} onClick={() => { setFormError(null); setPendingBulk({ target: 'plugins', status: 'active' }); }}>{messages.bulkEnablePlugins}</button>
-              <button className="ea-button" type="button" disabled={loading} onClick={() => { setFormError(null); setPendingBulk({ target: 'plugins', status: 'disabled' }); }}>{messages.bulkDisablePlugins}</button>
+              <button className="ea-button" type="button" disabled={loading} onClick={() => { setPendingBulk({ target: 'plugins', status: 'active' }); }}>{messages.bulkEnablePlugins}</button>
+              <button className="ea-button" type="button" disabled={loading} onClick={() => { setPendingBulk({ target: 'plugins', status: 'disabled' }); }}>{messages.bulkDisablePlugins}</button>
               <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.refresh}</button>
             </div>
             <div className="ea-table-scroll">
@@ -845,13 +844,27 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
                           <>
                             <button type="button" onClick={() => setDetailPlugin(plugin)}>{messages.open}</button>
                             <button type="button" disabled={actionBusy} onClick={() => openPluginDialog({ kind: 'edit', plugin })}>{messages.edit}</button>
-                            <button type="button" disabled={actionBusy} onClick={() => { setFormError(null); setRolesTarget(plugin); }}>{messages.setVisibleRoles}</button>
-                            <button
-                              type="button"
-                              className="is-danger"
+                            <button type="button" disabled={actionBusy} onClick={() => { setRolesTarget(plugin); }}>{messages.setVisibleRoles}</button>
+                            {plugin.status === 'active' || plugin.status === 'disabled' ? (
+                              <button type="button" disabled={actionBusy} onClick={() => { void runPluginStatusToggle(plugin); }}>
+                                {plugin.status === 'active' ? messages.disablePlugin : messages.enablePlugin}
+                              </button>
+                            ) : null}
+                            <DropdownMenu
+                              label={messages.moreActions}
                               disabled={actionBusy}
-                              onClick={() => setPendingDelete(plugin)}
-                            >{messages.delete}</button>
+                              items={[
+                                ...(plugin.status === 'active' || plugin.status === 'disabled' ? [{
+                                  id: 'status',
+                                  label: plugin.status === 'active' ? messages.disablePlugin : messages.enablePlugin,
+                                  disabled: actionBusy,
+                                  onSelect: () => { void runPluginStatusToggle(plugin); },
+                                }] : []),
+                                { id: 'classification', label: messages.classificationAndTags, disabled: actionBusy, onSelect: () => setClassificationTarget(plugin) },
+                                { id: 'publish', label: messages.publishingSettings, disabled: actionBusy, onSelect: () => setPublishTarget(plugin) },
+                                { id: 'delete', label: messages.delete, danger: true, disabled: actionBusy, onSelect: () => setPendingDelete(plugin) },
+                              ]}
+                            />
                           </>
                         )}
                       </td>
@@ -922,14 +935,14 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
             locale={locale}
             busy={formBusy}
             onRetry={() => setCategoryRevision((value) => value + 1)}
-            onCreate={() => { setFormError(null); setCategoryDialog({ kind: 'create' }); }}
-            onEdit={(category) => { setFormError(null); setCategoryDialog({ kind: 'edit', category }); }}
-            onDelete={(category) => { setFormError(null); setPendingCategoryDelete(category); }}
+            onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
+            onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
+            onDelete={(category) => { setPendingCategoryDelete(category); }}
             onMove={runCategoryMove}
             onToggleStatus={runCategoryToggleStatus}
             onViewPlugins={viewPluginsInCategory}
-            onBulkEnable={() => { setFormError(null); setPendingBulk({ target: 'categories', status: 'active' }); }}
-            onBulkDisable={() => { setFormError(null); setPendingBulk({ target: 'categories', status: 'disabled' }); }}
+            onBulkEnable={() => { setPendingBulk({ target: 'categories', status: 'active' }); }}
+            onBulkDisable={() => { setPendingBulk({ target: 'categories', status: 'disabled' }); }}
           />
         </section>
       ) : null}
@@ -939,7 +952,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
             service={service}
             messages={messages}
             locale={locale}
-            onSaved={() => setNotice('visibilitySavedSuccess')}
+            onSaved={() => showSuccessToast(messages.visibilitySavedSuccess)}
           />
         </section>
       ) : null}
@@ -962,7 +975,43 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
           locale={locale}
           onClose={() => setDetailPlugin(null)}
           onEdit={(plugin) => openPluginDialog({ kind: 'edit', plugin })}
-          onSetRoles={(plugin) => { setFormError(null); setRolesTarget(plugin); }}
+          onSetRoles={(plugin) => { setRolesTarget(plugin); }}
+          onPublishSettings={(plugin) => { setPublishTarget(plugin); }}
+          onClassification={(plugin) => { setClassificationTarget(plugin); }}
+        />
+      ) : null}
+      {publishTarget !== null ? (
+        <PluginPublishSettingsDialog
+          plugin={publishTarget}
+          messages={messages}
+          busy={formBusy}
+          error=""
+          onClose={() => { if (!formBusy) setPublishTarget(null); }}
+          onSubmit={(command) => {
+            const target = publishTarget;
+            void runFormMutation(async () => {
+              const updated = await service.updatePlugin(target.pluginKey, command);
+              setDetailPlugin((current) => (current?.id === target.id ? updated : current));
+            }, 'updatedSuccess');
+          }}
+        />
+      ) : null}
+      {classificationTarget !== null ? (
+        <PluginClassificationDialog
+          plugin={classificationTarget}
+          categories={sortedCategories}
+          messages={messages}
+          locale={locale}
+          busy={formBusy}
+          error=""
+          onClose={() => { if (!formBusy) setClassificationTarget(null); }}
+          onSubmit={(command) => {
+            const target = classificationTarget;
+            void runFormMutation(async () => {
+              const updated = await service.updatePlugin(target.pluginKey, command);
+              setDetailPlugin((current) => (current?.id === target.id ? updated : current));
+            }, 'updatedSuccess');
+          }}
         />
       ) : null}
       {rolesTarget !== null ? (
@@ -971,7 +1020,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
           service={service}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!formBusy) setRolesTarget(null); }}
           onSubmit={(codes) => {
@@ -983,16 +1032,29 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
           }}
         />
       ) : null}
+      {importOpen ? (
+        <PluginImportDialog
+          messages={messages}
+          onClose={() => setImportOpen(false)}
+          onManualCreate={() => { setImportOpen(false); setImportPrefill(null); openPluginDialog({ kind: 'create' }); }}
+          onUploadFile={uploadPluginArchiveFile}
+          onImported={(uploaded) => {
+            setImportPrefill(uploaded);
+            setImportOpen(false);
+            openPluginDialog({ kind: 'create' });
+          }}
+        />
+      ) : null}
       {pluginDialog !== null ? (
         <PluginFormDialog
           plugin={pluginDialog.kind === 'edit' ? pluginDialog.plugin : null}
-          categories={sortedCategories}
           messages={messages}
-          locale={locale}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
-          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
-          onClose={() => { if (!formBusy) setPluginDialog(null); }}
+          error=""
+          onUploadFile={uploadPluginArchiveFile}
+          {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
+          {...(importPrefill === null ? {} : { initialImport: importPrefill })}
+          onClose={() => { if (!formBusy) { setPluginDialog(null); setImportPrefill(null); } }}
           onSubmit={submitPluginForm}
         />
       ) : null}
@@ -1003,7 +1065,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
           messages={messages}
           locale={locale}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setCategoryDialog(null); }}
           onSubmit={submitCategoryForm}
         />
@@ -1014,7 +1076,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
           service={service}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setShelfDialog(null); }}
           onSubmit={submitShelfForm}
         />
@@ -1024,7 +1086,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
           shelf={shelfDialog.shelf}
           busy={formBusy}
           messages={messages}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setShelfDialog(null); }}
           onConfirm={() => {
             const target = shelfDialog.shelf;
@@ -1037,7 +1099,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
           category={pendingCategoryDelete}
           busy={formBusy}
           messages={messages}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setPendingCategoryDelete(null); }}
           onConfirm={() => {
             const target = pendingCategoryDelete;
@@ -1050,7 +1112,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort }: AdminPlug
           title={messages.bulkConfirmTitle}
           hint={pendingBulk.target === 'plugins' ? messages.bulkConfirmPluginsHint : messages.bulkConfirmCategoriesHint}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           messages={messages}
           onClose={() => { if (!formBusy) setPendingBulk(null); }}
           onConfirm={runBulkConfirm}
@@ -2192,7 +2254,7 @@ function UsageStatsPanel({ service, categories, messages, locale, onOpenPlugin }
   );
 }
 
-function PluginDetailDrawer({ plugin, categoryLabel, messages, locale, onClose, onEdit, onSetRoles }: {
+function PluginDetailDrawer({ plugin, categoryLabel, messages, locale, onClose, onEdit, onSetRoles, onPublishSettings, onClassification }: {
   readonly plugin: EnterprisePlugin;
   readonly categoryLabel: string;
   readonly messages: PluginsMessages;
@@ -2200,6 +2262,8 @@ function PluginDetailDrawer({ plugin, categoryLabel, messages, locale, onClose, 
   readonly onClose: () => void;
   readonly onEdit: (plugin: EnterprisePlugin) => void;
   readonly onSetRoles: (plugin: EnterprisePlugin) => void;
+  readonly onPublishSettings: (plugin: EnterprisePlugin) => void;
+  readonly onClassification: (plugin: EnterprisePlugin) => void;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -2231,6 +2295,13 @@ function PluginDetailDrawer({ plugin, categoryLabel, messages, locale, onClose, 
             <div><dt>{messages.category}</dt><dd>{categoryLabel}</dd></div>
             <div><dt>{messages.provider}</dt><dd>{plugin.provider || messages.notProvided}</dd></div>
             <div><dt>{messages.implementationType}</dt><dd>{plugin.implementationType}</dd></div>
+            <div><dt>{messages.artifactSourceSection}</dt><dd>{plugin.source === null
+              ? messages.sourceNone
+              : plugin.source.kind === 'upload'
+                ? `${pluginArtifactSourceLabel('upload', messages)} · ${plugin.source.storageKey}`
+                : plugin.source.kind === 'git'
+                  ? `${pluginArtifactSourceLabel('git', messages)} · ${plugin.source.repositoryUrl} (${plugin.source.repositoryPath})`
+                  : `${pluginArtifactSourceLabel(plugin.source.kind, messages)} · ${plugin.source.driveUri}`}</dd></div>
             <div><dt>{messages.tags}</dt><dd>{plugin.tags.length > 0 ? plugin.tags.join(', ') : messages.notProvided}</dd></div>
             <div><dt>{messages.allowedRoles}</dt><dd>{plugin.allowedRoleCodes.length > 0 ? `${formatMessage(messages.roleVisibilityRestrictedCount, { count: plugin.allowedRoleCodes.length })} (${plugin.allowedRoleCodes.join(', ')})` : messages.visibleToAllRoles}</dd></div>
             <div><dt>{messages.usageCount}</dt><dd>{plugin.usageCount}</dd></div>
@@ -2240,7 +2311,9 @@ function PluginDetailDrawer({ plugin, categoryLabel, messages, locale, onClose, 
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+          <button className="ea-button" type="button" onClick={() => onClassification(plugin)}>{messages.classificationAndTags}</button>
           <button className="ea-button" type="button" onClick={() => onSetRoles(plugin)}>{messages.setVisibleRoles}</button>
+          <button className="ea-button" type="button" onClick={() => onPublishSettings(plugin)}>{messages.publishingSettings}</button>
           <button className="ea-button is-primary" type="button" onClick={() => onEdit(plugin)}>{messages.editPlugin}</button>
         </footer>
       </aside>
@@ -2295,8 +2368,7 @@ function PluginRolesDialog({ plugin, service, messages, busy, error, roleOptions
       <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
           <div>
-            <h2 id={titleId}>{messages.setVisibleRoles}</h2>
-            <p>{plugin.name}</p>
+            <h2 id={titleId}>{messages.setVisibleRoles} · {plugin.name}</h2>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
@@ -2311,7 +2383,7 @@ function PluginRolesDialog({ plugin, service, messages, busy, error, roleOptions
               mode={mode}
               codes={codes}
               busy={busy}
-              messages={messages}
+              labels={pluginsRoleVisibilityLabels(messages)}
               {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
               onChange={(nextMode, nextCodes) => { setFormError(null); setMode(nextMode); setCodes(nextCodes); }}
             />
@@ -2370,6 +2442,442 @@ function DeletePluginDialog({ plugin, busy, messages, onClose, onConfirm }: {
   );
 }
 
+interface DroppedEntryLike {
+  readonly isFile: boolean;
+  readonly isDirectory: boolean;
+  readonly name: string;
+  readonly fullPath: string;
+  readonly file?: (success: (file: File) => void, error?: () => void) => void;
+  readonly createReader?: () => {
+    readonly readEntries: (success: (entries: DroppedEntryLike[]) => void, error?: () => void) => void;
+  };
+}
+
+async function collectDroppedPluginFiles(dataTransfer: DataTransfer): Promise<readonly { readonly file: File; readonly path: string }[]> {
+  const collect = async (entry: DroppedEntryLike, out: { file: File; path: string }[]): Promise<void> => {
+    if (entry.isFile && entry.file !== undefined) {
+      const file = await new Promise<File | null>((resolve) => {
+        entry.file?.(resolve, () => resolve(null));
+      });
+      if (file !== null) out.push({ file, path: entry.fullPath.replace(/^\//u, '') });
+      return;
+    }
+    if (!entry.isDirectory || entry.createReader === undefined) return;
+    const reader = entry.createReader();
+    for (;;) {
+      const batch = await new Promise<DroppedEntryLike[]>((resolve) => {
+        reader.readEntries(resolve, () => resolve([]));
+      });
+      if (batch.length === 0) break;
+      for (const child of batch) await collect(child, out);
+    }
+  };
+  const out: { file: File; path: string }[] = [];
+  const entries: DroppedEntryLike[] = [];
+  for (const item of [...dataTransfer.items]) {
+    const entry = item.webkitGetAsEntry?.() as DroppedEntryLike | null;
+    if (entry !== null && entry !== undefined) entries.push(entry);
+  }
+  if (entries.length > 0) {
+    for (const entry of entries) await collect(entry, out);
+    return out;
+  }
+  return [...dataTransfer.files].map((file) => ({
+    file,
+    path: (file as File & { readonly webkitRelativePath?: string }).webkitRelativePath || file.name,
+  }));
+}
+
+/**
+ * Import-first step of plugin creation, mirroring the skills import
+ * flow: a dashed dropzone for a plugin folder (compressed client-side
+ * into a ZIP) or a picked `.zip`, the harness plugin manifest
+ * requirements, then the create drawer with identity fields autofilled
+ * from the inspected manifest. Validation runs before upload (manifest
+ * presence per the plugins backend detection, manifest name for
+ * folders) and again on the upload descriptor; failures surface inline
+ * instead of opening the form.
+ */
+function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, onImported }: {
+  readonly messages: PluginsMessages;
+  readonly onClose: () => void;
+  readonly onManualCreate: () => void;
+  readonly onUploadFile: (file: File) => Promise<EnterpriseUploadedPluginArchive>;
+  readonly onImported: (uploaded: EnterpriseUploadedPluginArchive) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const zoneRef = useRef<HTMLButtonElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const zipInputRef = useRef<HTMLInputElement>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [pickedName, setPickedName] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useDialogFocus(true, onClose, dialogRef, zoneRef);
+
+  const upload = async (file: File): Promise<void> => {
+    setError(null);
+    setUploading(true);
+    setPickedName(file.name);
+    try {
+      const uploaded = await onUploadFile(file);
+      if (uploaded.manifestFilePath === null || uploaded.name === null) {
+        setError(messages.importInvalidManifest);
+        return;
+      }
+      onImported(uploaded);
+    } catch {
+      setError(messages.uploadFailed);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleFolderFiles = async (collected: readonly { readonly file: File; readonly path: string }[]): Promise<void> => {
+    const stripRoot = (path: string): string => {
+      const segments = path.split('/').filter((segment) => segment.length > 0);
+      return segments.length > 1 ? segments.slice(1).join('/') : path;
+    };
+    const entries = collected
+      .map((entry) => ({ ...entry, path: stripRoot(entry.path) }))
+      .filter((entry) => entry.path.length > 0 && !entry.path.endsWith('/'));
+    const manifestPath = findPluginManifestEntry(entries.map((entry) => entry.path));
+    if (manifestPath === null) {
+      setError(messages.importMissingManifest);
+      return;
+    }
+    const manifestEntry = entries.find((entry) => entry.path === manifestPath);
+    if (manifestEntry === undefined) {
+      setError(messages.importMissingManifest);
+      return;
+    }
+    const facts = parsePluginManifest(await manifestEntry.file.text());
+    if (facts.name === undefined) {
+      setError(messages.importInvalidManifest);
+      return;
+    }
+    const rootName = collected[0]?.path.split('/')[0] ?? 'plugin';
+    const zipEntries = await Promise.all(entries.map(async (entry) => ({
+      name: entry.path,
+      data: await entry.file.arrayBuffer(),
+      modifiedAt: entry.file.lastModified,
+    })));
+    const blob = createStoredZipArchive(zipEntries);
+    await upload(new File([blob], `${rootName}.zip`, { type: 'application/zip' }));
+  };
+
+  const handleZipFile = async (file: File): Promise<void> => {
+    const invalid = zipFileValidationError(file.name, file.size, messages);
+    if (invalid !== null) {
+      setError(invalid);
+      return;
+    }
+    let names: readonly string[];
+    try {
+      names = listZipEntryNames(await file.arrayBuffer());
+    } catch {
+      setError(messages.importInvalidZip);
+      return;
+    }
+    if (findPluginManifestEntry(names) === null) {
+      setError(messages.importMissingManifest);
+      return;
+    }
+    await upload(file);
+  };
+
+  return (
+    <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !uploading) onClose(); }}>
+      <section ref={dialogRef} className="ea-modal ea-plugins-import-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-modal-header">
+          <h2 id={titleId}>{messages.importPluginTitle}</h2>
+          <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={uploading} onClick={onClose}>×</button>
+        </header>
+        <div className="ea-plugins-import-body">
+          <button
+            ref={zoneRef}
+            className={`ea-plugins-import-zone${dragActive ? ' is-drag-active' : ''}`}
+            type="button"
+            data-upload-drag-active={dragActive || undefined}
+            disabled={uploading}
+            onClick={() => folderInputRef.current?.click()}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragActive(false);
+              if (uploading) return;
+              void (async () => {
+                const collected = await collectDroppedPluginFiles(event.dataTransfer);
+                const first = collected[0];
+                if (first === undefined) return;
+                if (collected.length === 1 && first.file.name.toLowerCase().endsWith('.zip') && !first.path.includes('/')) {
+                  await handleZipFile(first.file);
+                } else {
+                  await handleFolderFiles(collected);
+                }
+              })();
+            }}
+          >
+            <span className="ea-plugins-import-icon" aria-hidden="true">⇧</span>
+            <strong>{uploading ? messages.uploadingArchive : messages.importDropHint}</strong>
+            {pickedName !== null ? <small>{pickedName}</small> : null}
+          </button>
+          <input
+            ref={(element) => { element?.setAttribute('webkitdirectory', ''); }}
+            className="ea-plugins-visually-hidden"
+            type="file"
+            multiple
+            aria-label={messages.importSelectFolder}
+            onChange={(event) => {
+              const files = [...(event.target.files ?? [])];
+              event.target.value = '';
+              void handleFolderFiles(files.map((file) => ({
+                file,
+                path: (file as File & { readonly webkitRelativePath?: string }).webkitRelativePath || file.name,
+              })));
+            }}
+          />
+          <input
+            ref={zipInputRef}
+            className="ea-plugins-visually-hidden"
+            type="file"
+            accept=".zip,application/zip"
+            aria-label={messages.importSelectZip}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file !== undefined && file !== null) void handleZipFile(file);
+            }}
+          />
+          {error !== null ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
+          <div className="ea-plugins-import-requirements">
+            <h3>{messages.importRequirementsTitle}</h3>
+            <p>{messages.importRequirementManifest}</p>
+            <p>{messages.importRequirementManifestName}</p>
+          </div>
+        </div>
+        <footer className="ea-drawer-footer ea-plugins-import-footer">
+          <button
+            className="ea-text-button ea-plugins-import-link"
+            type="button"
+            disabled={uploading}
+            onClick={() => zipInputRef.current?.click()}
+          >{messages.importSelectZip}</button>
+          <span className="ea-toolbar-spacer" />
+          <button className="ea-button" type="button" disabled={uploading} onClick={onManualCreate}>{messages.importManualCreate}</button>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Standalone publishing-settings quick edit, launched from the row
+ * operations menu (or the detail drawer): visibility, lifecycle,
+ * implementation, provider, featured order/icon, and the featured flag
+ * live here instead of the create/edit form, which keeps server defaults
+ * on creation. Saving sends only the publishing fields.
+ */
+function PluginPublishSettingsDialog({ plugin, messages, busy, error, onClose, onSubmit }: {
+  readonly plugin: EnterprisePlugin;
+  readonly messages: PluginsMessages;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly onSubmit: (command: EnterprisePluginUpdateCommand) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [visibility, setVisibility] = useState<EnterprisePluginVisibility>(plugin.visibility);
+  const [lifecycleStatus, setLifecycleStatus] = useState<Exclude<EnterprisePluginLifecycleStatus, 'deleted'>>(
+    plugin.status === 'deleted' ? 'draft' : plugin.status,
+  );
+  const [implementationType, setImplementationType] = useState<EnterprisePluginImplementationType>(
+    IMPLEMENTATION_TYPES.includes(plugin.implementationType as EnterprisePluginImplementationType)
+      ? (plugin.implementationType as EnterprisePluginImplementationType)
+      : 'sdkwork-native',
+  );
+  const [provider, setProvider] = useState(plugin.provider);
+  const [featuredOrder, setFeaturedOrder] = useState(String(plugin.featuredOrder));
+  const [iconUrl, setIconUrl] = useState(plugin.iconUrl ?? '');
+  const [featured, setFeatured] = useState(plugin.featured);
+  const [formError, setFormError] = useState<string | null>(null);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    const trimmedOrder = featuredOrder.trim();
+    if (trimmedOrder.length > 0) {
+      const parsed = Number(trimmedOrder);
+      if (!Number.isSafeInteger(parsed) || parsed < -2147483648 || parsed > 2147483647) {
+        setFormError(messages.invalidFeaturedOrder);
+        return;
+      }
+    }
+    onSubmit({
+      visibility,
+      lifecycleStatus,
+      implementationType,
+      featured,
+      ...(provider.trim().length > 0 ? { provider: provider.trim() } : {}),
+      ...(iconUrl.trim().length > 0 ? { iconUrl: iconUrl.trim() } : {}),
+      ...(trimmedOrder.length > 0 ? { featuredOrder: Number(trimmedOrder) } : {}),
+    });
+  };
+  const combinedError = formError ?? error;
+  const clearError = (): void => setFormError(null);
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.publishingSettings} · {plugin.name}</h2>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy} noValidate>
+          <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.sectionPublishingHint}</p>
+            {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            <div className="ea-form-grid">
+              <label className="ea-form-field">
+                <span>{messages.visibility}</span>
+                <select value={visibility} disabled={busy} onChange={(event) => { clearError(); setVisibility(event.target.value as EnterprisePluginVisibility); }}>
+                  <option value="private">{messages.visibilityPrivate}</option>
+                  <option value="tenant">{messages.visibilityTenant}</option>
+                  <option value="organization">{messages.visibilityOrganization}</option>
+                  <option value="public">{messages.visibilityPublic}</option>
+                </select>
+              </label>
+              <label className="ea-form-field">
+                <span>{messages.status}</span>
+                <select value={lifecycleStatus} disabled={busy} onChange={(event) => { clearError(); setLifecycleStatus(event.target.value as Exclude<EnterprisePluginLifecycleStatus, 'deleted'>); }}>
+                  <option value="draft">{messages.statusDraft}</option>
+                  <option value="active">{messages.statusActive}</option>
+                  <option value="disabled">{messages.statusDisabled}</option>
+                  <option value="archived">{messages.statusArchived}</option>
+                </select>
+              </label>
+            </div>
+            <div className="ea-form-grid">
+              <label className="ea-form-field">
+                <span>{messages.implementationType}</span>
+                <select value={implementationType} disabled={busy} onChange={(event) => { clearError(); setImplementationType(event.target.value as EnterprisePluginImplementationType); }}>
+                  {IMPLEMENTATION_TYPES.map((entry) => (
+                    <option key={entry} value={entry}>{entry}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="ea-form-field">
+                <span>{messages.provider}</span>
+                <input value={provider} disabled={busy} onChange={(event) => { clearError(); setProvider(event.target.value); }} />
+              </label>
+            </div>
+            <label className="ea-form-field">
+              <span>{messages.featuredOrder}</span>
+              <input
+                value={featuredOrder}
+                inputMode="numeric"
+                disabled={busy}
+                aria-invalid={formError !== null}
+                onChange={(event) => { clearError(); setFeaturedOrder(event.target.value); }}
+              />
+            </label>
+            <label className="ea-form-field">
+              <span>{messages.iconUrl}</span>
+              <input value={iconUrl} disabled={busy} onChange={(event) => { clearError(); setIconUrl(event.target.value); }} />
+            </label>
+            <label className="ea-form-field">
+              <input type="checkbox" checked={featured} disabled={busy} onChange={(event) => { clearError(); setFeatured(event.currentTarget.checked); }} /> {messages.featuredField}
+            </label>
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Standalone classification quick edit (category + tags), launched from
+ * the row operations menu or the detail drawer. Kept out of the
+ * create/edit form so creation stays quick; saving sends only the
+ * classification fields.
+ */
+function PluginClassificationDialog({ plugin, categories, messages, locale, busy, error, onClose, onSubmit }: {
+  readonly plugin: EnterprisePlugin;
+  readonly categories: readonly EnterprisePluginCategory[];
+  readonly messages: PluginsMessages;
+  readonly locale: PluginsLocale;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly onSubmit: (command: EnterprisePluginUpdateCommand) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [categoryCode, setCategoryCode] = useState(plugin.categoryCode ?? '');
+  const [tags, setTags] = useState<readonly string[]>(plugin.tags);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    onSubmit({
+      ...(categoryCode.length > 0 ? { categoryCode } : {}),
+      tags,
+    });
+  };
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.classificationAndTags} · {plugin.name}</h2>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy} noValidate>
+          <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.sectionClassificationHint}</p>
+            {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
+            <label className="ea-form-field">
+              <span>{messages.category}</span>
+              <select value={categoryCode} disabled={busy} onChange={(event) => setCategoryCode(event.target.value)}>
+                <option value="">{messages.uncategorized}</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.categoryCode}>{pluginCategoryDisplayName(category, locale)}</option>
+                ))}
+              </select>
+            </label>
+            <TagsInput
+              label={messages.tags}
+              hint={messages.tagsHint}
+              placeholder={messages.tagPlaceholder}
+              removeTagLabel={messages.removeTag}
+              duplicateMessage={messages.duplicateTag}
+              values={tags}
+              disabled={busy}
+              onChange={setTags}
+            />
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
 const PLUGIN_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{1,127}$/u;
 const IMPLEMENTATION_TYPES: readonly EnterprisePluginImplementationType[] = [
   'sdkwork-native',
@@ -2393,175 +2901,220 @@ interface PluginFormValues {
   readonly implementationType: EnterprisePluginImplementationType;
   readonly visibility: EnterprisePluginVisibility;
   readonly lifecycleStatus: Exclude<EnterprisePluginLifecycleStatus, 'deleted'>;
-  readonly tags: string;
+  readonly tags: readonly string[];
   readonly allowedRoleCodes: readonly string[];
   readonly roleVisibilityMode: RoleVisibilityMode;
   readonly featured: boolean;
   readonly featuredOrder: string;
   readonly iconUrl: string;
+  readonly artifact: PluginArtifactFormValues;
 }
 
-function PluginFormDialog({ plugin, categories, messages, locale, busy, error, roleOptionsPort, onClose, onSubmit }: {
+function PluginFormDialog({ plugin, messages, busy, error, onUploadFile, drivePickerPort, initialImport, onClose, onSubmit }: {
   readonly plugin: EnterprisePlugin | null;
-  readonly categories: readonly EnterprisePluginCategory[];
   readonly messages: PluginsMessages;
-  readonly locale: PluginsLocale;
   readonly busy: boolean;
   readonly error: string;
-  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onUploadFile?: (file: File) => Promise<EnterpriseUploadedPluginArchive>;
+  readonly drivePickerPort?: DrivePickerPort;
+  /** Verified import-first upload descriptor prefilling identity and artifact fields on create. */
+  readonly initialImport?: EnterpriseUploadedPluginArchive;
   readonly onClose: () => void;
   readonly onSubmit: (values: PluginFormValues) => void;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const pluginKeyRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const featuredOrderRef = useRef<HTMLInputElement>(null);
   const editing = plugin !== null;
   useDialogFocus(true, onClose, dialogRef, closeRef);
   const [values, setValues] = useState<PluginFormValues>(() => ({
-    pluginKey: plugin?.pluginKey ?? '',
-    name: plugin?.name ?? '',
-    description: plugin?.description ?? '',
+    pluginKey: plugin?.pluginKey ?? (initialImport !== undefined ? suggestPluginKey(initialImport.name ?? archiveFileStem(initialImport.fileName)) : ''),
+    name: plugin?.name ?? initialImport?.name ?? '',
+    description: plugin?.description ?? initialImport?.description ?? '',
     categoryCode: plugin?.categoryCode ?? '',
-    versionLabel: plugin?.versionLabel ?? '0.1.0',
+    versionLabel: plugin?.versionLabel ?? initialImport?.version ?? '0.1.0',
     provider: plugin?.provider ?? '',
     implementationType: (IMPLEMENTATION_TYPES.includes(plugin?.implementationType as EnterprisePluginImplementationType)
       ? plugin?.implementationType as EnterprisePluginImplementationType
       : 'sdkwork-native'),
     visibility: plugin?.visibility ?? 'tenant',
     lifecycleStatus: (plugin !== null && plugin.status !== 'deleted' ? plugin.status : 'draft'),
-    tags: plugin?.tags.join(', ') ?? '',
+    tags: plugin?.tags ?? [],
     allowedRoleCodes: plugin?.allowedRoleCodes ?? [],
     roleVisibilityMode: roleVisibilityModeForCodes(plugin?.allowedRoleCodes),
     featured: plugin?.featured ?? false,
     featuredOrder: plugin !== null ? String(plugin.featuredOrder) : '',
     iconUrl: plugin?.iconUrl ?? '',
+    artifact: initialImport !== undefined && plugin === null
+      ? { ...pluginArtifactValuesFromSource(null), ...uploadedPluginArchiveDraft(initialImport.fileName, initialImport) }
+      : pluginArtifactValuesFromSource(plugin?.source ?? null),
   }));
   const [formError, setFormError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<'pluginKey' | 'name' | 'featuredOrder' | 'artifact' | null>(null);
+  const [touched, setTouched] = useState<Readonly<Record<string, boolean>>>({});
+  const touch = (field: string): void => setTouched((current) => (current[field] ? current : { ...current, [field]: true }));
   const update = (patch: Partial<PluginFormValues>): void => {
     setFormError(null);
+    setErrorField(null);
     setValues((current) => ({ ...current, ...patch }));
+  };
+  const updateArtifact = (patch: Partial<PluginArtifactFormValues>): void => {
+    setFormError(null);
+    setErrorField(null);
+    setValues((current) => ({ ...current, artifact: { ...current.artifact, ...patch } }));
+  };
+  const reject = (message: string, field: 'pluginKey' | 'name' | 'featuredOrder' | 'artifact'): void => {
+    setFormError(message);
+    setErrorField(field);
+    touch(field);
+    if (field === 'pluginKey') pluginKeyRef.current?.focus();
+    else if (field === 'name') nameRef.current?.focus();
+    else if (field === 'featuredOrder') featuredOrderRef.current?.focus();
+    else formRef.current?.querySelector<HTMLElement>('.ea-plugins-artifact-form input:not([type="radio"]), .ea-plugins-artifact-form select')?.focus();
+  };
+  const handleArchiveUploaded = (uploaded: EnterpriseUploadedPluginArchive): void => {
+    const slugSource = uploaded.name ?? archiveFileStem(uploaded.fileName);
+    setValues((current) => ({
+      ...current,
+      pluginKey: current.pluginKey.trim().length > 0 ? current.pluginKey : suggestPluginKey(slugSource),
+      name: current.name.trim().length > 0 ? current.name : (uploaded.name ?? current.name),
+      description: current.description.trim().length > 0 ? current.description : (uploaded.description ?? current.description),
+      versionLabel: current.versionLabel.trim() === '0.1.0' && uploaded.version ? uploaded.version : current.versionLabel,
+    }));
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     if (!editing) {
       const pluginKey = values.pluginKey.trim();
-      if (pluginKey.length === 0) { setFormError(messages.requiredPluginKey); return; }
-      if (!PLUGIN_KEY_PATTERN.test(pluginKey)) { setFormError(messages.invalidPluginKey); return; }
+      if (pluginKey.length === 0) { reject(messages.requiredPluginKey, 'pluginKey'); return; }
+      if (!PLUGIN_KEY_PATTERN.test(pluginKey)) { reject(messages.invalidPluginKey, 'pluginKey'); return; }
     }
-    if (values.name.trim().length === 0) { setFormError(messages.requiredName); return; }
+    if (values.name.trim().length === 0) { reject(messages.requiredName, 'name'); return; }
+    if (values.featuredOrder.trim().length > 0) {
+      const parsed = Number(values.featuredOrder.trim());
+      if (!Number.isSafeInteger(parsed) || parsed < -2147483648 || parsed > 2147483647) {
+        reject(messages.invalidFeaturedOrder, 'featuredOrder'); return;
+      }
+    }
     if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
     if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
+    const artifactError = pluginArtifactValidationError(values.artifact, messages);
+    if (artifactError !== null) { reject(artifactError, 'artifact'); return; }
     onSubmit(values);
   };
   const combinedError = formError ?? error;
+  const fieldErrorId = (name: string): string => `${titleId}-${name}-error`;
+  const pluginKeyTrimmed = values.pluginKey.trim();
+  const pluginKeyError = editing ? null
+    : pluginKeyTrimmed.length === 0
+      ? (touched.pluginKey || errorField === 'pluginKey') ? messages.requiredPluginKey : null
+      : PLUGIN_KEY_PATTERN.test(pluginKeyTrimmed) ? null : messages.invalidPluginKey;
+  const nameError = values.name.trim().length === 0 && (touched.name || errorField === 'name')
+    ? messages.requiredName
+    : null;
+  const suggestedPluginKey = !editing && pluginKeyTrimmed.length === 0 ? suggestPluginKey(values.name) : '';
+  const basicComplete = (editing || PLUGIN_KEY_PATTERN.test(pluginKeyTrimmed)) && values.name.trim().length > 0;
+  const artifactComplete = pluginArtifactValidationError(values.artifact, messages) === null;
+  const sectionBadge = (complete: boolean): ReactNode => (complete ? (
+    <span className="ea-plugins-section-complete">✓ {messages.sectionComplete}</span>
+  ) : null);
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="ea-drawer-header">
+      <section ref={dialogRef} className="ea-drawer ea-plugins-form-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header ea-plugins-form-header">
           <div>
             <h2 id={titleId}>{editing ? messages.editPlugin : messages.createPlugin}</h2>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
-        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+        <form ref={formRef} className="ea-drawer-form" onSubmit={submit} aria-busy={busy} noValidate>
           <div className="ea-drawer-body">
-            <p className="ea-drawer-hint">{messages.pluginFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            <p className="ea-drawer-hint">{messages.pluginFormHint}</p>
+            <section className="ea-form-section" aria-label={messages.basicInfo}>
+              <div className="ea-plugins-form-section-head">
+                <span className="ea-plugins-step-index" aria-hidden="true">1</span>
+                <div>
+                  <h3 className="ea-form-section-title">{messages.basicInfo}</h3>
+                  <p>{messages.sectionBasicHint}</p>
+                </div>
+                {sectionBadge(basicComplete)}
+              </div>
             {!editing ? (
               <label className="ea-form-field">
-                <span>{messages.pluginKey}</span>
-                <input value={values.pluginKey} disabled={busy} onChange={(event) => update({ pluginKey: event.target.value })} />
-                <small>{messages.pluginKeyHint}</small>
+                <span>{messages.pluginKey} <em aria-hidden="true">*</em></span>
+                <input
+                  ref={pluginKeyRef}
+                  value={values.pluginKey}
+                  disabled={busy}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-invalid={pluginKeyError !== null}
+                  aria-describedby={pluginKeyError !== null ? `${titleId}-plugin-key-hint ${fieldErrorId('plugin-key')}` : `${titleId}-plugin-key-hint`}
+                  onChange={(event) => update({ pluginKey: event.target.value })}
+                  onBlur={() => touch('pluginKey')}
+                />
+                <small id={`${titleId}-plugin-key-hint`}>{messages.pluginKeyHint}</small>
+                {suggestedPluginKey.length > 0 ? (
+                  <button type="button" className="ea-plugins-suggestion" disabled={busy} onClick={() => update({ pluginKey: suggestedPluginKey })}>
+                    {formatMessage(messages.suggestedValue, { value: suggestedPluginKey })}
+                  </button>
+                ) : null}
+                {pluginKeyError !== null ? <small id={fieldErrorId('plugin-key')} className="ea-plugins-field-error">{pluginKeyError}</small> : null}
               </label>
             ) : null}
             <label className="ea-form-field">
-              <span>{messages.displayNameField}</span>
-              <input value={values.name} disabled={busy} onChange={(event) => update({ name: event.target.value })} />
+              <span>{messages.displayNameField} <em aria-hidden="true">*</em></span>
+              <input
+                ref={nameRef}
+                value={values.name}
+                disabled={busy}
+                aria-invalid={nameError !== null}
+                aria-describedby={nameError !== null ? fieldErrorId('name') : undefined}
+                onChange={(event) => update({ name: event.target.value })}
+                onBlur={() => touch('name')}
+              />
+              {nameError !== null ? <small id={fieldErrorId('name')} className="ea-plugins-field-error">{nameError}</small> : null}
             </label>
             <label className="ea-form-field">
               <span>{messages.descriptionField}</span>
               <textarea value={values.description} rows={3} disabled={busy} onChange={(event) => update({ description: event.target.value })} />
             </label>
-            <div className="ea-form-grid">
-              <label className="ea-form-field">
-                <span>{messages.category}</span>
-                <select value={values.categoryCode} disabled={busy} onChange={(event) => update({ categoryCode: event.target.value })}>
-                  <option value="">{messages.uncategorized}</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.categoryCode}>{pluginCategoryDisplayName(category, locale)}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="ea-form-field">
-                <span>{messages.versionLabel}</span>
-                <input value={values.versionLabel} disabled={busy} onChange={(event) => update({ versionLabel: event.target.value })} />
-              </label>
-            </div>
-            <div className="ea-form-grid">
-              <label className="ea-form-field">
-                <span>{messages.implementationType}</span>
-                <select value={values.implementationType} disabled={busy} onChange={(event) => update({ implementationType: event.target.value as EnterprisePluginImplementationType })}>
-                  {IMPLEMENTATION_TYPES.map((entry) => (
-                    <option key={entry} value={entry}>{entry}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="ea-form-field">
-                <span>{messages.provider}</span>
-                <input value={values.provider} disabled={busy} onChange={(event) => update({ provider: event.target.value })} />
-              </label>
-            </div>
-            <div className="ea-form-grid">
-              <label className="ea-form-field">
-                <span>{messages.visibility}</span>
-                <select value={values.visibility} disabled={busy} onChange={(event) => update({ visibility: event.target.value as EnterprisePluginVisibility })}>
-                  <option value="private">{messages.visibilityPrivate}</option>
-                  <option value="tenant">{messages.visibilityTenant}</option>
-                  <option value="organization">{messages.visibilityOrganization}</option>
-                  <option value="public">{messages.visibilityPublic}</option>
-                </select>
-              </label>
-              {editing ? (
-                <label className="ea-form-field">
-                  <span>{messages.status}</span>
-                  <select value={values.lifecycleStatus} disabled={busy} onChange={(event) => update({ lifecycleStatus: event.target.value as PluginFormValues['lifecycleStatus'] })}>
-                    <option value="draft">{messages.statusDraft}</option>
-                    <option value="active">{messages.statusActive}</option>
-                    <option value="disabled">{messages.statusDisabled}</option>
-                    <option value="archived">{messages.statusArchived}</option>
-                  </select>
-                </label>
-              ) : null}
-            </div>
-            <div className="ea-form-grid">
-              <label className="ea-form-field">
-                <span>{messages.tags}</span>
-                <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} />
-              </label>
-              <label className="ea-form-field">
-                <span>{messages.featuredOrder}</span>
-                <input value={values.featuredOrder} inputMode="numeric" disabled={busy} onChange={(event) => update({ featuredOrder: event.target.value })} />
-              </label>
-            </div>
-            <RoleVisibilityField
-              mode={values.roleVisibilityMode}
-              codes={values.allowedRoleCodes}
-              busy={busy}
-              messages={messages}
-              {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
-              onChange={(mode, codes) => update({ roleVisibilityMode: mode, allowedRoleCodes: codes })}
-            />
             <label className="ea-form-field">
-              <span>{messages.iconUrl}</span>
-              <input value={values.iconUrl} disabled={busy} onChange={(event) => update({ iconUrl: event.target.value })} />
+              <span>{messages.versionLabel}</span>
+              <input value={values.versionLabel} disabled={busy} onChange={(event) => update({ versionLabel: event.target.value })} />
             </label>
-            <label className="ea-form-field">
-              <input type="checkbox" checked={values.featured} disabled={busy} onChange={(event) => update({ featured: event.currentTarget.checked })} /> {messages.featuredField}
-            </label>
+            </section>
+            <section className="ea-form-section" aria-label={messages.artifactSourceSection}>
+              <div className="ea-plugins-form-section-head">
+                <span className="ea-plugins-step-index" aria-hidden="true">2</span>
+                <div>
+                  <h3 className="ea-form-section-title">{messages.artifactSourceSection}</h3>
+                  <p>{messages.sectionArtifactHint}</p>
+                </div>
+                {sectionBadge(artifactComplete)}
+              </div>
+              <PluginArtifactSourceFields
+                values={values.artifact}
+                update={updateArtifact}
+                messages={messages}
+                busy={busy}
+                {...(onUploadFile === undefined ? {} : { onUploadFile })}
+                {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
+                onArchiveUploaded={handleArchiveUploaded}
+              />
+            </section>
           </div>
-          <footer className="ea-drawer-footer">
-            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
-            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          <footer className="ea-drawer-footer ea-drawer-footer-split">
+            <span className="ea-plugins-required-note">{messages.requiredFieldsHint}</span>
+            <div>
+              <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+              <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+            </div>
           </footer>
         </form>
       </section>
@@ -2579,7 +3132,7 @@ interface PluginCategoryFormValues {
   readonly parentId: string;
   readonly sortOrder: string;
   readonly iconRef: string;
-  readonly tags: string;
+  readonly tags: readonly string[];
   readonly lifecycleStatus: EnterprisePluginCategoryLifecycleStatus;
 }
 
@@ -2626,7 +3179,7 @@ function PluginCategoryFormDialog({ category, categories, messages, locale, busy
     parentId: category?.parentId ?? '0',
     sortOrder: category !== null ? String(category.sortOrder) : '',
     iconRef: category?.iconRef ?? '',
-    tags: category?.tags.join(', ') ?? '',
+    tags: category?.tags ?? [],
     lifecycleStatus: (category !== null && category.lifecycleStatus !== 'deleted' ? category.lifecycleStatus : 'active'),
   }));
   const [formError, setFormError] = useState<string | null>(null);
@@ -2700,16 +3253,20 @@ function PluginCategoryFormDialog({ category, categories, messages, locale, busy
                 <input value={values.sortOrder} inputMode="numeric" disabled={busy} onChange={(event) => update({ sortOrder: event.target.value })} />
               </label>
             </div>
-            <div className="ea-form-grid">
-              <label className="ea-form-field">
-                <span>{messages.tags}</span>
-                <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} />
-              </label>
-              <label className="ea-form-field">
-                <span>{messages.categoryIconRef}</span>
-                <input value={values.iconRef} disabled={busy} onChange={(event) => update({ iconRef: event.target.value })} />
-              </label>
-            </div>
+            <label className="ea-form-field">
+              <span>{messages.categoryIconRef}</span>
+              <input value={values.iconRef} disabled={busy} onChange={(event) => update({ iconRef: event.target.value })} />
+            </label>
+            <TagsInput
+              label={messages.tags}
+              hint={messages.tagsHint}
+              placeholder={messages.tagPlaceholder}
+              removeTagLabel={messages.removeTag}
+              duplicateMessage={messages.duplicateTag}
+              values={values.tags}
+              disabled={busy}
+              onChange={(tags) => update({ tags })}
+            />
             <label className="ea-form-field">
               <span>{messages.status}</span>
               <select value={values.lifecycleStatus} disabled={busy} onChange={(event) => update({ lifecycleStatus: event.target.value as PluginCategoryFormValues['lifecycleStatus'] })}>
@@ -2818,6 +3375,8 @@ function PluginFeaturedShelfFormDialog({ shelf, service, messages, busy, error, 
   );
   const [options, setOptions] = useState<readonly EnterprisePlugin[] | null>(null);
   const [optionsError, setOptionsError] = useState('');
+  const [optionsAttempt, setOptionsAttempt] = useState(0);
+  const [pickerIndex, setPickerIndex] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -2836,7 +3395,35 @@ function PluginFeaturedShelfFormDialog({ shelf, service, messages, busy, error, 
       }
     })();
     return () => { current = false; controller.abort(); };
-  }, [messages, service]);
+  }, [messages, optionsAttempt, service]);
+  const pluginByKey = useMemo(
+    () => new Map((options ?? []).map((plugin) => [plugin.pluginKey, plugin] as const)),
+    [options],
+  );
+  const shelfMemberItem = (plugin: EnterprisePlugin): CatalogItemPickerItem => ({
+    key: plugin.pluginKey,
+    name: plugin.name,
+    description: plugin.pluginKey,
+    searchText: `${plugin.name} ${plugin.pluginKey} ${plugin.description}`,
+  });
+  const selectedMemberItem = (member: PluginShelfMemberFormValue): CatalogItemPickerItem | null => {
+    if (member.itemKey.length === 0) return null;
+    const plugin = pluginByKey.get(member.itemKey);
+    // A member whose plugin left the catalogue still echoes its key so
+    // the row never renders blank before the operator replaces it.
+    return plugin === undefined ? { key: member.itemKey, name: member.itemKey } : shelfMemberItem(plugin);
+  };
+  const pickerItems = useMemo<readonly CatalogItemPickerItem[]>(() => {
+    const ownKey = pickerIndex === null ? undefined : members[pickerIndex]?.itemKey;
+    const taken = new Set(members.map((member) => member.itemKey).filter((key) => key.length > 0));
+    return (options ?? []).map((plugin) => {
+      const alreadyAdded = plugin.pluginKey !== ownKey && taken.has(plugin.pluginKey);
+      return {
+        ...shelfMemberItem(plugin),
+        ...(alreadyAdded ? { disabled: true, disabledLabel: messages.shelfMemberAlreadySelected } : {}),
+      };
+    });
+  }, [members, messages.shelfMemberAlreadySelected, options, pickerIndex]);
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const code = shelfCode.trim();
@@ -2913,22 +3500,19 @@ function PluginFeaturedShelfFormDialog({ shelf, service, messages, busy, error, 
             ) : null}
             {members.map((member, index) => (
               <div className="ea-plugins-member-row" key={index}>
-                <label className="ea-form-field">
-                  <span>{messages.shelfMemberKey}</span>
-                  <select
-                    value={member.itemKey}
-                    disabled={busy || options === null}
-                    onChange={(event) => {
-                      setFormError(null);
-                      setMembers((current) => current.map((entry, entryIndex) => (entryIndex === index ? { ...entry, itemKey: event.target.value } : entry)));
-                    }}
-                  >
-                    <option value="">{''}</option>
-                    {(options ?? []).map((entry) => (
-                      <option key={entry.id} value={entry.pluginKey}>{entry.name} · {entry.pluginKey}</option>
-                    ))}
-                  </select>
-                </label>
+                <CatalogItemField
+                  label={messages.shelfMemberKey}
+                  item={selectedMemberItem(member)}
+                  selectLabel={messages.selectShelfMember}
+                  changeLabel={messages.changeShelfMember}
+                  emptyLabel={messages.shelfMemberPlaceholder}
+                  disabled={busy}
+                  renderLeading={(item) => {
+                    const plugin = pluginByKey.get(item.key);
+                    return plugin === undefined ? null : <PluginAvatar plugin={plugin} />;
+                  }}
+                  onOpen={() => { setFormError(null); setPickerIndex(index); }}
+                />
                 <label className="ea-form-field">
                   <input
                     type="checkbox"
@@ -2938,11 +3522,22 @@ function PluginFeaturedShelfFormDialog({ shelf, service, messages, busy, error, 
                   /> {messages.shelfInstallWithCollection}
                 </label>
                 {members.length > 1 ? (
-                  <button className="ea-text-button ea-plugins-member-remove" type="button" disabled={busy} onClick={() => setMembers((current) => current.filter((_, entryIndex) => entryIndex !== index))}>{messages.removeShelfMember}</button>
+                  <button className="ea-text-button ea-plugins-member-remove" type="button" disabled={busy} onClick={() => { setPickerIndex(null); setMembers((current) => current.filter((_, entryIndex) => entryIndex !== index)); }}>{messages.removeShelfMember}</button>
                 ) : null}
               </div>
             ))}
-            <button className="ea-button" type="button" disabled={busy} onClick={() => setMembers((current) => [...current, { itemKey: '', installWithCollection: true }])}>+ {messages.addShelfMember}</button>
+            <button
+              className="ea-button"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setFormError(null);
+                setMembers((current) => [...current, { itemKey: '', installWithCollection: true }]);
+                setPickerIndex(members.length);
+              }}
+            >
+              + {messages.addShelfMember}
+            </button>
           </div>
           <footer className="ea-drawer-footer">
             <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
@@ -2950,6 +3545,31 @@ function PluginFeaturedShelfFormDialog({ shelf, service, messages, busy, error, 
           </footer>
         </form>
       </section>
+      {pickerIndex !== null && members[pickerIndex] !== undefined ? (
+        <CatalogItemPickerDialog
+          title={messages.selectShelfMember}
+          items={options === null ? null : pickerItems}
+          labels={pluginShelfMemberPickerLabels(messages)}
+          loading={options === null && optionsError.length === 0}
+          loadError={optionsError}
+          busy={busy}
+          initialSelectedKeys={members[pickerIndex]?.itemKey ? [members[pickerIndex].itemKey] : []}
+          renderLeading={(item) => {
+            const plugin = pluginByKey.get(item.key);
+            return plugin === undefined ? null : <PluginAvatar plugin={plugin} />;
+          }}
+          onClose={() => setPickerIndex(null)}
+          onRetry={() => { setOptions(null); setOptionsError(''); setOptionsAttempt((current) => current + 1); }}
+          onConfirm={(keys) => {
+            const key = keys[0];
+            if (key !== undefined) {
+              setFormError(null);
+              setMembers((current) => current.map((entry, entryIndex) => (entryIndex === pickerIndex ? { ...entry, itemKey: key } : entry)));
+            }
+            setPickerIndex(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

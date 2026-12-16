@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import { modelsMessagesFor, type ModelsPageMessages } from '../i18n/index.ts';
 import {
@@ -44,13 +45,14 @@ import {
   normalizeEnterpriseAdminVendorRegion,
   resolveEnterpriseAdminVendorProtocolDefaultUrl,
 } from '../services/enterpriseAdminVendorCatalog.ts';
+import './models.css';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;
 const SEARCH_DEBOUNCE_MS = 220;
 const TOKEN_PATTERN = /^[1-9][0-9]*$/u;
 
-type PageNotice = 'createdSuccess' | 'updatedSuccess' | 'deletedSuccess';
+type PageNotice = 'createdSuccess' | 'updatedSuccess' | 'deletedSuccess' | 'modelEnabledSuccess' | 'modelDisabledSuccess';
 /** Active modality tab: every published read type, plus the `all` home tab. */
 type ModelTypeTab = EnterpriseAdminModelType | 'all';
 type MessageIssue = { readonly key: keyof ModelsPageMessages } | { readonly reason: unknown };
@@ -372,7 +374,6 @@ function ModelCatalogView({ service, locale }: {
   const [result, setResult] = useState<EnterpriseAdminModelsPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<MessageIssue | null>(null);
-  const [notice, setNotice] = useState<PageNotice | null>(null);
   const [revision, setRevision] = useState(0);
   const [vendors, setVendors] = useState<readonly EnterpriseAdminModelVendor[]>([]);
   const [vendorsState, setVendorsState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -382,9 +383,12 @@ function ModelCatalogView({ service, locale }: {
   const [editing, setEditing] = useState<EnterpriseAdminModel | null>(null);
   const [pendingDelete, setPendingDelete] = useState<EnterpriseAdminModel | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
-  const noticeMessage = notice === null ? '' : messages[notice];
+  const showNoticeToast = (key: PageNotice): void => {
+    showSuccessToast(messages[key]);
+  };
   const models = result?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
@@ -447,13 +451,11 @@ function ModelCatalogView({ service, locale }: {
   }, [activeType, debouncedKeyword, page, pageSize, revision, service]);
 
   const openCreate = (): void => {
-    setNotice(null);
     setCreateOpen(true);
   };
 
   const openEdit = (model: EnterpriseAdminModel): void => {
     setDetail(null);
-    setNotice(null);
     setEditing(model);
   };
 
@@ -471,24 +473,39 @@ function ModelCatalogView({ service, locale }: {
     if (tab === activeType) return;
     setActiveType(tab);
     setPage(1);
-    setNotice(null);
     setDetail(null);
   };
 
   const handleTabKeyDown = handleTabListKeyDown;
 
+  /** Inline disable/enable quick toggle over the published `models.update` status field. */
+  const runStatusToggle = async (model: EnterpriseAdminModel): Promise<void> => {
+    if (statusBusyId !== null) return;
+    const targetStatus: EnterpriseAdminModelStatus = model.status === 'active' ? 'inactive' : 'active';
+    setStatusBusyId(model.id);
+    try {
+      const updated = await service.updateModel(model.id, { status: targetStatus });
+      showNoticeToast(targetStatus === 'active' ? 'modelEnabledSuccess' : 'modelDisabledSuccess');
+      setDetail((current) => (current?.id === updated.id ? updated : current));
+      refresh();
+    } catch (reason) {
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
+    } finally {
+      setStatusBusyId(null);
+    }
+  };
+
   const confirmDelete = async (): Promise<void> => {
     if (pendingDelete === null || deleteBusy) return;
     setDeleteBusy(true);
     setError(null);
-    setNotice(null);
     try {
       await service.deleteModel(pendingDelete.id);
-      setNotice('deletedSuccess');
+      showNoticeToast('deletedSuccess');
       setPendingDelete(null);
       refresh();
     } catch (reason) {
-      setError({ reason });
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
       setPendingDelete(null);
     } finally {
       setDeleteBusy(false);
@@ -496,7 +513,7 @@ function ModelCatalogView({ service, locale }: {
   };
 
   return (
-    <div className="ea-page-stack">
+    <div className="ea-page-stack ea-models-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
       {errorMessage.length > 0 ? (
@@ -506,13 +523,6 @@ function ModelCatalogView({ service, locale }: {
           <button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button>
         </div>
       ) : null}
-      {noticeMessage.length > 0 ? (
-        <div className="ea-message is-success" role="status">
-          {noticeMessage}
-          <button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button>
-        </div>
-      ) : null}
-
       <div className="ea-tabs" role="tablist" aria-label={messages.typeTabsLabel} onKeyDown={handleTabKeyDown}>
         {typeTabs.map((tab) => (
           <button
@@ -585,9 +595,10 @@ function ModelCatalogView({ service, locale }: {
                   </td>
                   <td>{model.contextTokens === null ? messages.notProvided : formatNumber(model.contextTokens)}</td>
                   <td className="ea-action-cell">
-                    <button type="button" onClick={() => setDetail(model)}>{messages.view}</button>
-                    <button type="button" onClick={() => openEdit(model)}>{messages.edit}</button>
-                    <button type="button" onClick={() => { setNotice(null); setPendingDelete(model); }}>{messages.delete}</button>
+                    <button type="button" disabled={statusBusyId !== null} onClick={() => setDetail(model)}>{messages.view}</button>
+                    <button type="button" disabled={statusBusyId !== null} onClick={() => openEdit(model)}>{messages.edit}</button>
+                    <button type="button" disabled={statusBusyId !== null} onClick={() => void runStatusToggle(model)}>{model.status === 'active' ? messages.disableModel : messages.enableModel}</button>
+                    <button type="button" disabled={statusBusyId !== null} onClick={() => setPendingDelete(model)}>{messages.delete}</button>
                   </td>
                 </tr>
               )) : (
@@ -651,7 +662,7 @@ function ModelCatalogView({ service, locale }: {
           onClose={() => setCreateOpen(false)}
           onCreated={() => {
             setCreateOpen(false);
-            setNotice('createdSuccess');
+            showNoticeToast('createdSuccess');
             refresh();
           }}
         />
@@ -665,7 +676,7 @@ function ModelCatalogView({ service, locale }: {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            setNotice('updatedSuccess');
+            showNoticeToast('updatedSuccess');
             refresh();
           }}
         />
@@ -2615,11 +2626,13 @@ export function AdminModelsPage({ service, groupsService, locale }: {
   );
   const [groupsRevision, setGroupsRevision] = useState(0);
   const [activeView, setActiveView] = useState<GroupsView>('catalog');
-  const [notice, setNotice] = useState<GroupsNotice | null>(null);
-  const [error, setError] = useState<MessageIssue | null>(null);
   const tabsId = useId();
-  const errorMessage = groupsIssueMessage(error, messages);
-  const noticeMessage = notice === null ? '' : messages[notice];
+  const showNoticeToast = (key: GroupsNotice): void => {
+    showSuccessToast(messages[key]);
+  };
+  const showErrorToastForGroups = (reason: unknown): void => {
+    showErrorToast(messages.operationFailed, groupsIssueMessage({ reason }, messages));
+  };
   const refreshGroups = useCallback((): void => setGroupsRevision((value) => value + 1), []);
 
   useEffect(() => {
@@ -2664,22 +2677,8 @@ export function AdminModelsPage({ service, groupsService, locale }: {
   // suppliers table views use the shared fill-page table layout
   // (.ea-fill-page) in the shell styles.
   return (
-    <div className={activeView === 'groups' ? 'ea-page-stack ea-models-groups-page' : 'ea-page-stack ea-fill-page'}>
+    <div className={activeView === 'groups' ? 'ea-page-stack ea-models-page ea-models-groups-page' : 'ea-page-stack ea-models-page ea-fill-page'}>
       <h2 className="ea-sr-only">{messages.title}</h2>
-
-      {errorMessage.length > 0 ? (
-        <div className="ea-message is-error" role="alert">
-          <strong>{messages.operationFailed}</strong>
-          <p>{errorMessage}</p>
-          <button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button>
-        </div>
-      ) : null}
-      {noticeMessage.length > 0 ? (
-        <div className="ea-message is-success" role="status">
-          {noticeMessage}
-          <button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button>
-        </div>
-      ) : null}
 
       {groupsService === undefined ? (
         <div className="ea-message" role="status">
@@ -2724,8 +2723,8 @@ export function AdminModelsPage({ service, groupsService, locale }: {
             modelsService={service}
             locale={locale}
             messages={messages}
-            onNotice={setNotice}
-            onError={(reason) => setError({ reason })}
+            onNotice={showNoticeToast}
+            onError={showErrorToastForGroups}
           />
         ) : (
           <GroupsWorkspace
@@ -2733,8 +2732,8 @@ export function AdminModelsPage({ service, groupsService, locale }: {
             groups={groups}
             groupsState={groupsState === 'unavailable' ? 'failed' : groupsState}
             messages={messages}
-            onNotice={setNotice}
-            onError={(reason) => setError({ reason })}
+            onNotice={showNoticeToast}
+            onError={showErrorToastForGroups}
             onRetryGroups={refreshGroups}
             onGroupChanged={refreshGroups}
           />

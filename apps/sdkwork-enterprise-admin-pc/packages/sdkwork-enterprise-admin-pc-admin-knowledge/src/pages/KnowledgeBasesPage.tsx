@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 import { knowledgeMessages, type KnowledgeMessages } from '../i18n.ts';
 import {
@@ -72,6 +72,135 @@ function TableState({ title, description, loading = false, action }: {
   );
 }
 
+function CreateKnowledgeSpaceDialog({ service, scope, messages, onClose, onCreated }: {
+  readonly service: EnterpriseAdminKnowledgeService;
+  readonly scope: KnowledgeSpaceScope;
+  readonly messages: KnowledgeMessages;
+  readonly onClose: () => void;
+  readonly onCreated: () => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const [formIssue, setFormIssue] = useState<string | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    nameRef.current?.focus();
+    const focusableSelector = [
+      'button:not(:disabled)',
+      'input:not(:disabled):not([tabindex="-1"])',
+      'select:not(:disabled)',
+      'textarea:not(:disabled)',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(', ');
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!busyRef.current) closeRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || dialog === null) return;
+      const focusable = [...dialog.querySelectorAll<HTMLElement>(focusableSelector)];
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (first === undefined || last === undefined) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
+
+  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (busy) return;
+    if (name.trim().length === 0) {
+      setFormIssue(messages.kbNameRequired);
+      nameRef.current?.focus();
+      return;
+    }
+    setBusy(true);
+    setFormIssue(null);
+    try {
+      await service.createSpace({
+        name: name.trim(),
+        ...(description.trim().length > 0 ? { description: description.trim() } : {}),
+        scope,
+      });
+      onCreated();
+    } catch (reason) {
+      setFormIssue(failureText(reason, messages));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="ea-overlay ea-drawer-overlay"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <section
+        ref={dialogRef}
+        className="ea-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-busy={busy}
+        tabIndex={-1}
+      >
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.kbNew}</h2>
+          </div>
+          <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
+          <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.scope}: {scopeLabel(scope, messages)}</p>
+            {formIssue !== null ? <div className="ea-message is-error" role="alert">{formIssue}</div> : null}
+            <label className="ea-form-field">
+              <span>{messages.spaceName} <em>*</em></span>
+              <input ref={nameRef} value={name} disabled={busy} placeholder={messages.kbNamePlaceholder} onChange={(event) => setName(event.target.value)} />
+            </label>
+            <label className="ea-form-field">
+              <span>{messages.description}</span>
+              <textarea value={description} rows={4} disabled={busy} placeholder={messages.kbDescriptionPlaceholder} onChange={(event) => setDescription(event.target.value)} />
+            </label>
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.kbCreating : messages.kbCreateSubmit}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
 export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps) {
   const messages = knowledgeMessages(locale);
   const [scope, setScope] = useState<KnowledgeSpaceScope>('personal');
@@ -80,6 +209,7 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [createOpen, setCreateOpen] = useState(false);
   const spacesRequest = useRef(0);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -146,6 +276,9 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
             {scopeLabel(value, messages)}
           </button>
         ))}
+        <div className="ea-tabs-actions">
+          <button className="ea-button is-primary" type="button" onClick={() => setCreateOpen(true)}>+ {messages.kbNew}</button>
+        </div>
       </div>
       <section
         id="ea-knowledge-panel"
@@ -193,6 +326,18 @@ export function KnowledgeBasesPage({ service, locale }: KnowledgeBasesPageProps)
           </div>
         ) : null}
       </section>
+      {createOpen ? (
+        <CreateKnowledgeSpaceDialog
+          service={service}
+          scope={scope}
+          messages={messages}
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false);
+            refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

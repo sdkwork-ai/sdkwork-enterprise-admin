@@ -31,6 +31,7 @@ describe('enterprise admin runtime availability', () => {
       promotionBackendClient: null,
       knowledgebaseBackendClient: null,
       memoryBackendClient: null,
+      deployAppClient: null,
     }, runtime, 'org-1');
 
     await expect(composition.consolePort.list({

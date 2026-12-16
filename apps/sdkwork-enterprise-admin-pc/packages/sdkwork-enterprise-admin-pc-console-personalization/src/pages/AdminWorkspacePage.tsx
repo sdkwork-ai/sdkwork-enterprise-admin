@@ -1,5 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   isConsolePageAuthorized,
   type ConsoleAuthorizationProjection,
@@ -8,6 +6,7 @@ import {
   type ConsoleMenuVisibilityPolicy,
   type ConsolePageId,
 } from '@sdkwork/enterprise-admin-pc-core';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { formatPersonalizationMessage, personalizationMessagesFor, type PersonalizationLocale } from '../i18n.ts';
 import { projectWorkspacePreferences, type WorkspaceDensity } from '../services/enterpriseAdminPersonalizationService.ts';
 import type { WorkspacePreferenceController } from '../hooks/useWorkspacePreferences.ts';
@@ -35,23 +34,16 @@ export interface AdminWorkspacePageProps {
   readonly onNavigate: (pageId: ConsolePageId) => void;
 }
 
-type Notice = 'saved' | 'saveFailed' | null;
-
 export function AdminWorkspacePage({ controller, authorization, availablePages, navigationPages, menuVisibility, locale, onNavigate }: AdminWorkspacePageProps) {
   const messages = personalizationMessagesFor(locale);
-  const [notice, setNotice] = useState<Notice>(null);
   const labels = new Map(availablePages.map((page) => [page.id, page.label]));
   const labelFor = (pageId: ConsolePageId): string => labels.get(pageId) ?? pageId;
   const visible = projectWorkspacePreferences(controller.preferences, authorization);
 
-  useEffect(() => {
-    if (controller.status !== 'ready') setNotice(null);
-  }, [controller.status]);
-
   const commit = async (updater: Parameters<WorkspacePreferenceController['update']>[0]): Promise<void> => {
-    setNotice(null);
     const saved = await controller.update(updater);
-    setNotice(saved ? 'saved' : 'saveFailed');
+    if (saved) showSuccessToast(messages.saved);
+    else showErrorToast(messages.saveFailed);
   };
 
   if (!isConsolePageAuthorized(authorization, 'workspace')) {
@@ -119,7 +111,6 @@ export function AdminWorkspacePage({ controller, authorization, availablePages, 
         <MenuVisibilityPanel controller={menuVisibility} navigationPages={navigationPages} messages={messages} />
       ) : null}
       <p className="ea-workspace-authorization">{messages.authorizationHint}</p>
-      {notice === null ? null : <PreferenceNotice kind={notice} messages={messages} onClose={() => setNotice(null)} />}
     </section>
   );
 }
@@ -131,7 +122,6 @@ function MenuVisibilityPanel({ controller, navigationPages, messages }: {
   readonly navigationPages: readonly WorkspaceNavigationPageLink[];
   readonly messages: ReturnType<typeof personalizationMessagesFor>;
 }) {
-  const [notice, setNotice] = useState<'saved' | 'saveFailed' | null>(null);
   const groups: { readonly groupId: string; readonly groupLabel: string; readonly pages: readonly WorkspaceNavigationPageLink[] }[] = [];
   for (const page of navigationPages) {
     const existing = groups.find((group) => group.groupId === page.groupId);
@@ -140,9 +130,9 @@ function MenuVisibilityPanel({ controller, navigationPages, messages }: {
   }
 
   const commit = async (next: ConsoleMenuVisibilityPolicy): Promise<void> => {
-    setNotice(null);
     const saved = await controller.update(next);
-    setNotice(saved ? 'saved' : 'saveFailed');
+    if (saved) showSuccessToast(messages.saved);
+    else showErrorToast(messages.saveFailed);
   };
   const withGroup = (groupId: string, choice: MenuVisibilityChoice): ConsoleMenuVisibilityPolicy => {
     const groupsOverride = { ...controller.policy.groups };
@@ -194,40 +184,9 @@ function MenuVisibilityPanel({ controller, navigationPages, messages }: {
               </section>
             ))}
           </div>
-          {notice === null ? null : <p role={notice === 'saveFailed' ? 'alert' : 'status'}>{notice === 'saveFailed' ? messages.saveFailed : messages.saved}</p>}
         </>
       )}
     </article>
   );
 }
 
-function PreferenceNotice({ kind, messages, onClose }: { readonly kind: NonNullable<Notice>; readonly messages: ReturnType<typeof personalizationMessagesFor>; readonly onClose: () => void }) {
-  const dialog = useRef<HTMLElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const root = document.getElementById('root');
-    const previousInert = root?.inert ?? false;
-    if (root !== null) root.inert = true;
-    closeButton.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose();
-      if (event.key === 'Tab') {
-        event.preventDefault();
-        closeButton.current?.focus();
-      }
-    };
-    const containFocus = (event: FocusEvent): void => {
-      if (!dialog.current?.contains(event.target as Node)) closeButton.current?.focus();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('focusin', containFocus);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('focusin', containFocus);
-      if (root !== null) root.inert = previousInert;
-      previousFocus?.focus();
-    };
-  }, [onClose]);
-  return createPortal(<div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section ref={dialog} className="ea-confirm-dialog ea-workspace-notice" role={kind === 'saveFailed' ? 'alertdialog' : 'status'} aria-modal="true" aria-label={kind === 'saveFailed' ? messages.saveFailed : messages.saved}><p>{kind === 'saveFailed' ? messages.saveFailed : messages.saved}</p><button ref={closeButton} type="button" className="ea-button" onClick={onClose}>{messages.close}</button></section></div>, document.body);
-}

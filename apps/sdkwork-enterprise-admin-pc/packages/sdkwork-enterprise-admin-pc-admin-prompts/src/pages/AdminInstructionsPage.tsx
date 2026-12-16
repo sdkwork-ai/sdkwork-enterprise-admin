@@ -7,7 +7,9 @@ import {
   type EnterpriseAdminPromptsService,
 } from '../services/enterpriseAdminPromptsService.ts';
 import { messagesFor, type InstructionsLocale, type InstructionsMessages } from '../i18n/manifest.ts';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { useDialogFocus } from '../hooks/useDialogFocus.ts';
+import './instructions.css';
 
 export interface AdminInstructionsPageProps {
   readonly service: EnterpriseAdminPromptsService;
@@ -17,8 +19,6 @@ export interface AdminInstructionsPageProps {
 type InstructionsMessageIssue =
   | { readonly key: keyof InstructionsMessages }
   | { readonly reason: unknown };
-
-type InstructionsNotice = 'created' | 'published';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -80,8 +80,6 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   const [result, setResult] = useState<EnterpriseAdminPromptPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<InstructionsMessageIssue | null>(null);
-  const [operationError, setOperationError] = useState<InstructionsMessageIssue | null>(null);
-  const [notice, setNotice] = useState<InstructionsNotice | null>(null);
   const [revision, setRevision] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
   const [detail, setDetail] = useState<EnterpriseAdminPromptDefinition | null>(null);
@@ -89,8 +87,6 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
-  const operationErrorMessage = issueMessage(operationError, messages);
-  const noticeMessage = notice === null ? '' : notice === 'created' ? messages.createdSuccess : messages.publishSuccess;
   const definitions = result?.items ?? [];
   const currentPage = result?.page ?? page;
   const currentPageSize = result?.pageSize ?? pageSize;
@@ -131,40 +127,24 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
   const publish = async (definition: EnterpriseAdminPromptDefinition, versionId: string): Promise<void> => {
     if (publishingId !== null) return;
     setPublishingId(versionId);
-    setOperationError(null);
-    setNotice(null);
     try {
       const published = await service.publishVersion(definition.id, versionId);
       setDetail((current) => current !== null && current.id === definition.id
         ? { ...current, latestVersionId: published.id, publishedVersionId: published.id }
         : current);
       setDetailRevision((value) => value + 1);
-      setNotice('published');
+      showSuccessToast(messages.publishSuccess);
       refresh();
     } catch (reason) {
-      setOperationError({ reason });
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
     } finally {
       setPublishingId(null);
     }
   };
 
   return (
-    <div className="ea-page-stack ea-fill-page">
+    <div className="ea-page-stack ea-instructions-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
-
-      {operationErrorMessage ? (
-        <div className="ea-message is-error" role="alert">
-          <strong>{messages.operationFailed}</strong>
-          <p>{operationErrorMessage}</p>
-          <button className="ea-text-button" type="button" onClick={() => setOperationError(null)}>{messages.close}</button>
-        </div>
-      ) : null}
-      {noticeMessage ? (
-        <div className="ea-message is-success" role="status">
-          {noticeMessage}
-          <button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button>
-        </div>
-      ) : null}
 
       <section className="ea-panel ea-table-panel" aria-label={messages.title}>
         <div className="ea-table-toolbar">
@@ -277,7 +257,7 @@ export function AdminInstructionsPage({ service, locale }: AdminInstructionsPage
           onClose={() => setCreateOpen(false)}
           onCreated={() => {
             setCreateOpen(false);
-            setNotice('created');
+            showSuccessToast(messages.createdSuccess);
             refresh();
           }}
         />

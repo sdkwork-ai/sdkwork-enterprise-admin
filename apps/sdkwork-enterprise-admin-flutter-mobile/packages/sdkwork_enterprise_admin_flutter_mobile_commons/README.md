@@ -1,4 +1,4 @@
-# SDKWork Enterprise Admin Flutter Mobile Commons
+# Enterprise Admin Flutter Mobile Commons
 
 Domain-neutral theme, card, page-body, inline-message, and state-view primitives for the Enterprise Admin Flutter surface.
 

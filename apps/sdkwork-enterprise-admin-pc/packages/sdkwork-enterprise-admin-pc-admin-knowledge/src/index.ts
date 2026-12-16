@@ -8,6 +8,7 @@ export type {
   KnowledgeCursorPage,
   KnowledgeCursorQuery,
   KnowledgeServiceErrorCode,
+  KnowledgeSpaceCreateInput,
   KnowledgeSpaceListQuery,
   KnowledgeSpaceScope,
   KnowledgeSpaceSummary,

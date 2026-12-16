@@ -1,6 +1,6 @@
 # @sdkwork/enterprise-admin-pc-admin-commerce
 
-Read-only commercial order and payment review for the SDKWork Enterprise Admin PC surface.
+Read-only commercial order and payment review for the Enterprise Admin PC surface.
 
 ## Scope
 

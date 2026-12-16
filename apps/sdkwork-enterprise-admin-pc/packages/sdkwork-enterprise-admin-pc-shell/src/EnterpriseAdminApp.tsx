@@ -27,6 +27,7 @@ import { EnterpriseAdminShell } from './EnterpriseAdminShell.js';
 import { ConsoleThemeProvider } from './components/ConsoleThemeContext.js';
 import { ConsoleLocaleProvider, useConsoleLocale } from './components/ConsoleLocaleContext.js';
 import { PageLoading } from './components/PageLoading.js';
+import { ConsoleToastViewport } from './components/ConsoleToastViewport.js';
 import { consolePageRegistry } from './pageRegistry.js';
 import { localizeConsoleNavigation } from './navigation.js';
 import { shellCommonZhCn } from './i18n/zh-CN/enterprise/shell/common.js';
@@ -203,6 +204,7 @@ function EnterpriseAdminAppContent({ runtime, account, preferences, brand, conso
       {...(menuVisibilityPolicy === undefined ? {} : { menuVisibilityPolicy })}
     >
       <Suspense fallback={<PageLoading />}>{pageContent}</Suspense>
+      <ConsoleToastViewport closeLabel={common.close} />
     </EnterpriseAdminShell>
   );
 }

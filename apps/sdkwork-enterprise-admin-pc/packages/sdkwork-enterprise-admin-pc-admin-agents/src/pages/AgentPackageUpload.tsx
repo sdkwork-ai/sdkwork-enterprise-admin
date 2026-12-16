@@ -49,6 +49,7 @@ export function AgentPackageUpload({
   const [stage, setStage] = useState<PackageStage>(null);
   const [errorKey, setErrorKey] = useState<'packageInvalid' | 'packageUploadFailed' | 'packageRegisterFailed' | 'packageDownloadFailed' | null>(null);
   const [uploadedPackage, setUploadedPackage] = useState<EnterpriseAgentLocalPackage | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const busy = stage !== null || disabled;
 
   const pick = useCallback((next: File | undefined) => {
@@ -67,6 +68,7 @@ export function AgentPackageUpload({
 
   const onDrop = (event: DragEvent<HTMLDivElement>): void => {
     event.preventDefault();
+    setDragActive(false);
     pick(event.dataTransfer.files?.[0]);
   };
 
@@ -142,8 +144,13 @@ export function AgentPackageUpload({
         </div>
       ) : null}
       <div
-        className="ea-agents-package-dropzone"
-        onDragOver={(event) => event.preventDefault()}
+        className={`ea-agents-package-dropzone${dragActive ? ' is-drag-active' : ''}`}
+        data-upload-drag-active={dragActive || undefined}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragActive(true);
+        }}
+        onDragLeave={() => setDragActive(false)}
         onDrop={onDrop}
       >
         <div className="ea-agents-package-dropzone-title">{file !== null ? file.name : messages.packageDropHint}</div>

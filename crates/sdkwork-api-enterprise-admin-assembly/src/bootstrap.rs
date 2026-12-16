@@ -15,7 +15,7 @@ pub struct ApiAssemblyContext {
 pub async fn assemble_api_router(context: ApiAssemblyContext) -> Result<ApiAssembly, String> {
     ApiAssemblyContribution::from_manifest(
         "sdkwork-enterprise-admin",
-        "SDKWork enterprise-admin API",
+        "Enterprise Admin API",
         Router::new(),
         HttpRouteManifest::from_owned_routes(Vec::new()),
         context.domain_context_injectors,
@@ -26,7 +26,7 @@ pub async fn assemble_api_router(context: ApiAssemblyContext) -> Result<ApiAssem
 pub async fn assemble_app_api_contribution(context: ApiAssemblyContext) -> Result<ApiAssembly, String> {
     ApiAssemblyContribution::from_manifest(
         "sdkwork-enterprise-admin",
-        "SDKWork enterprise-admin App API",
+        "Enterprise Admin App API",
         Router::new(),
         HttpRouteManifest::from_owned_routes(Vec::new()),
         context.domain_context_injectors,
@@ -37,7 +37,7 @@ pub async fn assemble_app_api_contribution(context: ApiAssemblyContext) -> Resul
 pub async fn assemble_backend_api_contribution(context: ApiAssemblyContext) -> Result<ApiAssembly, String> {
     ApiAssemblyContribution::from_manifest(
         "sdkwork-enterprise-admin",
-        "SDKWork enterprise-admin Backend API",
+        "Enterprise Admin Backend API",
         Router::new(),
         HttpRouteManifest::from_owned_routes(Vec::new()),
         context.domain_context_injectors,
@@ -48,7 +48,7 @@ pub async fn assemble_backend_api_contribution(context: ApiAssemblyContext) -> R
 pub async fn assemble_open_api_contribution(context: ApiAssemblyContext) -> Result<ApiAssembly, String> {
     ApiAssemblyContribution::from_manifest(
         "sdkwork-enterprise-admin",
-        "SDKWork enterprise-admin Open API",
+        "Enterprise Admin Open API",
         Router::new(),
         HttpRouteManifest::from_owned_routes(Vec::new()),
         context.domain_context_injectors,
@@ -59,7 +59,7 @@ pub async fn assemble_open_api_contribution(context: ApiAssemblyContext) -> Resu
 pub async fn assemble_internal_api_contribution(context: ApiAssemblyContext) -> Result<ApiAssembly, String> {
     ApiAssemblyContribution::from_manifest(
         "sdkwork-enterprise-admin",
-        "SDKWork enterprise-admin Internal API",
+        "Enterprise Admin Internal API",
         Router::new(),
         HttpRouteManifest::from_owned_routes(Vec::new()),
         context.domain_context_injectors,

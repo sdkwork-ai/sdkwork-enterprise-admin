@@ -1,4 +1,4 @@
-# SDKWork Enterprise Admin Technical Architecture
+# Enterprise Admin Technical Architecture
 
 Status: active
 Owner: sdkwork-platform
@@ -12,7 +12,7 @@ Specs: ARCHITECTURE_DECISION_SPEC.md, DOCUMENTATION_SPEC.md, APP_SDK_INTEGRATION
 
 ## 1. Architecture Overview
 
-`enterprise-admin` is a frontend-only SDKWork management console with four architecture roots: `pc` (React console), `h5` (mobile browser shell), `mini-program` (WeChat mini program), and `flutter-mobile` (Flutter source packages).
+`enterprise-admin` is a frontend-only management console with four architecture roots: `pc` (React console), `h5` (mobile browser shell), `mini-program` (WeChat mini program), and `flutter-mobile` (Flutter source packages).
 
 The application root is a thin composition root. It reads the active runtime profile, constructs generated clients for the owning independent modules, injects those clients into `*-admin-<capability>` packages as typed service ports, and injects page renderers into the shell through the `pageRenderers` map. The shell owns layout, navigation, routing, locale/theme providers, and the command palette; it owns no business logic, data access, or generated SDK construction.
 

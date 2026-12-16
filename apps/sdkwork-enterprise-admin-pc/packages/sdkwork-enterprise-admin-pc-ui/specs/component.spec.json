@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-ui",
+    "displayName": "SDKWork Enterprise Admin PC shared UI",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-ui",
+    "domain": "enterprise",
+    "capability": "shared-ui",
+    "surface": "shared-pc-runtime",
+    "languages": ["typescript"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and local spec inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "APP_PC_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md",
+      "purpose": "PC package placement and composition rules."
+    },
+    {
+      "file": "APP_PC_REACT_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PC_REACT_UI_SPEC.md",
+      "purpose": "PC React UI component rules."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript package rules."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Package verification rules."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-shared-ui",
+    "publicExports": ["."],
+    "providedPorts": [
+      { "name": "role-visibility-field", "export": "." },
+      { "name": "catalog-item-picker", "export": "." },
+      { "name": "tags-input", "export": "." }
+    ],
+    "requiredPorts": [
+      {
+        "name": "enterprise-admin-pc-core",
+        "export": "@sdkwork/enterprise-admin-pc-core",
+        "provider": "@sdkwork/enterprise-admin-pc-core"
+      }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "Root SDKWork specs remain authoritative.",
+    "dependencyPolicy": "Feature admin packages consume this package through its public entrypoint only; this package depends on pc-core contracts (RoleOptionsPort and the role-visibility model) and never on a feature package, the shell package, or any generated SDK. The reusable role-visibility picker lives here exactly once: directory loading, localized labels, search, removable tags, and the selection popup are inherited unchanged by every catalog page, while each host adapts its own catalog strings to RoleVisibilityLabels. The generic catalog-item picker (CatalogItemField + CatalogItemPickerDialog) also lives here exactly once: hosts pass plain localized items plus a CatalogItemPickerLabels adapter and receive confirmed keys; the component owns search, focus trapping, and loading/empty/error states and knows nothing about plugins, experts, or any generated SDK.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Role options arrive through the injected core RoleOptionsPort."
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-ui typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-ui test"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-11-28" }
+}

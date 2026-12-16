@@ -25,7 +25,7 @@ pattern, and one deploy-application anchor per client surface. The topology mate
 as the highest-precedence source layer and records `SDKWORK_OEM` plus the binding digest in every
 resolved profile. The canonical profile ids and file names never gain an OEM segment.
 
-`etc/oem/sdkwork/oem.json` is the current SDKWork binding. Its anchors are:
+`etc/oem/sdkwork/oem.json` is the current default binding. Its anchors are:
 
 | Surface | Binding record |
 | --- | --- |

@@ -62,8 +62,13 @@ export const shellNavigationZhCn = {
       metering: ['计量设置', '配置用量计量、账单与配额策略', '计量 账单 配额'],
     } },
     'open-platform': { label: '开放平台', items: { 'open-platform': ['自建应用', '管理自建应用、凭证与 API 权限', '应用 API 凭证'] } },
+    development: { label: '开发管理', items: {
+      'app-center': ['应用中心', '管理组织部署的应用并关联企业支付账号', '应用 部署 支付账号 收款'],
+      'oauth-accounts': ['OAuth 账号', '管理公众号与小程序的登录授权账号（AppID / AppSecret）', 'oauth 公众号 小程序 AppID AppSecret 账号'],
+      'payment-config': ['支付中心', '配置企业支付账号、凭据与连通性校验', '支付 支付账号 凭据 配置'],
+    } },
     orders: { label: '订单管理', items: {
-      orders: ['企业授权订单', '查询企业授权订单与生命周期事件', '订单 授权 企业'],
+orders: ['企业授权订单', '查询企业授权订单与生命周期事件', '订单 授权 企业'],
       commerce: ['商品订单与支付', '核对商品订单、支付尝试与退款记录', '商品 支付 退款'],
     } },
   },

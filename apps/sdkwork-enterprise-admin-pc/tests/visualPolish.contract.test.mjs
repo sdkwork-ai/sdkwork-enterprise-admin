@@ -51,6 +51,10 @@ test('single-column responsive grid tracks cannot be widened by min-content', ()
   assert.ok(shellCss.includes('.ea-overview-grid, .ea-overview-grid-bottom { grid-template-columns: minmax(0, 1fr); }'));
 });
 
+test('operation confirmations stay centered instead of pinned to a drawer edge', () => {
+  assert.ok(shellCss.includes('.ea-overlay:has(> [role="alertdialog"]) { align-items: center; justify-content: center; padding: 20px; }'));
+});
+
 test('role list names stay on one line and use a compact action rail', () => {
   assert.ok(shellCss.includes('.ea-role-list-select .ea-member-identity strong,'));
   assert.ok(shellCss.includes('text-overflow: ellipsis; white-space: nowrap;'));

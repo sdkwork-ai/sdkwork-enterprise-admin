@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "sdkwork-enterprise-admin-h5",
-    "displayName": "SDKWork Enterprise Admin H5",
+    "displayName": "Enterprise Admin H5",
     "version": "0.1.0",
     "type": "h5-app",
     "root": "apps/sdkwork-enterprise-admin-h5",

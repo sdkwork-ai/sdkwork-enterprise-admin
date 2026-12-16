@@ -5,7 +5,12 @@ import {
   createEnterpriseAdminIamService,
   EnterpriseAdminIamServiceError,
   EnterpriseAdminIamValidationError,
+  generateRoleCode,
+  IAM_ROLE_CODE_PATTERN,
+  isPlatformStandardIamRole,
   isStandardIamRole,
+  ORG_SEAT_ADMIN_ROLE_CODE,
+  localizedRoleName,
   parseIamAuditEvent,
   parseIamPermission,
   parseIamRole,
@@ -310,12 +315,59 @@ function createApis(overrides = {}) {
         calls.push(['enterpriseSeatBlacklist.delete', tenantId, orderId, entryId]);
       },
     },
+    roleTemplates: {
+      async list(params) {
+        calls.push(['roleTemplates.list', params]);
+        return {
+          items: [
+            {
+              id: 'iamrt-1', code: 'internet-company', industryCode: 'internet',
+              industryName: '互联网科技', industryNameEn: 'Internet & technology',
+              name: '互联网科技公司角色', nameEn: 'Internet company roles',
+              description: '互联网行业角色规划', descriptionEn: 'Internet role plan',
+              status: 'active', sortOrder: 10, builtIn: true,
+              items: [{
+                roleCode: 'product_manager', name: '产品负责人', nameEn: 'Product Manager',
+                description: '', descriptionEn: '', sortOrder: 0,
+                permissionPatterns: ['ai.*', 'apps.app_center.read'],
+              }],
+            },
+            { id: 'iamrt-2', code: 'old', industryCode: 'general', industryName: '通用', name: '旧角色模板', status: 'disabled', sortOrder: 0, builtIn: false, items: [] },
+          ],
+          pageInfo,
+        };
+      },
+      async apply(templateId, body) {
+        calls.push(['roleTemplates.apply', templateId, body]);
+        return {
+          templateId, templateCode: 'internet-company', organizationId: 'iamorg-1',
+          created: [{ roleId: 'iamr-new', roleCode: 'product_manager', name: 'Product Manager', permissionPatterns: ['ai.*'] }],
+          existing: [], permissionGrants: 12,
+        };
+      },
+    },
     ...overrides,
   };
   return { apis, calls };
 }
 
 const query = { collectionId: 'accounts', keyword: '', status: 'all', category: 'all', page: 1, pageSize: 8 };
+
+test('lists active industry role templates and applies one through the IAM catalog', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis, { organizationId: 'iamorg-1' });
+  const templates = await service.listRoleTemplates();
+  assert.equal(templates.length, 1);
+  assert.equal(templates[0].code, 'internet-company');
+  assert.equal(templates[0].builtIn, true);
+  assert.deepEqual(templates[0].items[0].permissionPatterns, ['ai.*', 'apps.app_center.read']);
+  const applied = await service.applyRoleTemplate(templates[0].id);
+  assert.equal(applied.templateCode, 'internet-company');
+  assert.equal(applied.organizationId, 'iamorg-1');
+  assert.equal(applied.created[0].roleCode, 'product_manager');
+  assert.equal(applied.permissionGrants, 12);
+  assert.deepEqual(calls[calls.length - 1], ['roleTemplates.apply', 'iamrt-1', {}]);
+});
 
 test('parses IAM DTOs without inventing organization or permission fields', () => {
   assert.deepEqual(parseIamUser(user), {
@@ -340,6 +392,16 @@ test('parses IAM DTOs without inventing organization or permission fields', () =
   assert.throws(() => parseIamRoleBinding({ ...roleBinding, effect: 'inherit' }), EnterpriseAdminIamValidationError);
   assert.throws(() => parseIamRoleBinding({ ...roleBinding, principalId: ' ' }), EnterpriseAdminIamValidationError);
   assert.equal(isStandardIamRole(parseIamRole({ ...role, code: 'org_admin', standard: false })), true);
+  // The seat administrator is a platform standard role: its tenant-level
+  // template stays read-only here, while the organization clone stamped at
+  // organization initialization remains editable by the organization.
+  assert.equal(ORG_SEAT_ADMIN_ROLE_CODE, 'org_seat_admin');
+  const seatAdminTemplate = parseIamRole({ ...role, code: 'org_seat_admin', organizationId: '0', standard: false });
+  assert.equal(isStandardIamRole(seatAdminTemplate), true);
+  assert.equal(isPlatformStandardIamRole(seatAdminTemplate), true);
+  const seatAdminClone = parseIamRole({ ...role, code: 'org_seat_admin', organizationId: 'iamorg-1', standard: false });
+  assert.equal(isStandardIamRole(seatAdminClone), true);
+  assert.equal(isPlatformStandardIamRole(seatAdminClone), false);
   assert.equal(toIamAuditRecord(parseIamAuditEvent(auditEvent)).status, 'unknown');
 });
 
@@ -383,18 +445,25 @@ test('sends only evidenced users and roles command fields', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminIamService(apis);
   await service.createUser({ username: 'lin.zhiyuan', displayName: '林知远', email: 'lin@example.com', initialPassword: 'password123' });
-  await service.createRole({ code: 'department_admin', name: '部门管理员' });
+  await service.createRole({ code: 'department_admin', nameEn: 'Department Admin', nameZh: '部门管理员' });
   assert.deepEqual(calls[0], ['users.create', {
     username: 'lin.zhiyuan', displayName: '林知远', email: 'lin@example.com', initialPassword: 'password123',
   }]);
-  assert.deepEqual(calls[1], ['roles.create', { code: 'department_admin', name: '部门管理员' }]);
+  assert.deepEqual(calls[1], ['roles.create', {
+    code: 'department_admin', name: 'Department Admin',
+    labels: { 'en-US': 'Department Admin', 'zh-CN': '部门管理员' },
+  }]);
 });
 
 test('rejects invalid IAM commands before SDK dispatch', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminIamService(apis);
   await assert.rejects(service.createUser({ username: '', displayName: '' }), EnterpriseAdminIamValidationError);
-  await assert.rejects(service.createRole({ code: '', name: '' }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.createRole({ code: '', nameEn: '', nameZh: '' }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.createRole({ code: 'department_admin', nameEn: 'Department Admin', nameZh: '' }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.createRole({ code: 'Department_Admin', nameEn: 'Department Admin', nameZh: '部门管理员' }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.createRole({ code: 'department-admin', nameEn: 'Department Admin', nameZh: '部门管理员' }), EnterpriseAdminIamValidationError);
+  await assert.rejects(service.updateRole('iamr-1', { nameZh: '  ' }), EnterpriseAdminIamValidationError);
   await assert.rejects(service.updateUser('iamu-1', {}), EnterpriseAdminIamValidationError);
   await assert.rejects(service.updateRole('iamr-1', {}), EnterpriseAdminIamValidationError);
   await assert.rejects(service.grantRolePermission('iamr-1', ' '), EnterpriseAdminIamValidationError);
@@ -527,7 +596,7 @@ test('maps role membership conflicts without exposing backend transport details'
 test('protects standard roles before every mutation dispatch', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminIamService(apis);
-  await assert.rejects(service.updateRole(standardRole.id, { name: 'modify' }), /read-only/);
+  await assert.rejects(service.updateRole(standardRole.id, { nameEn: 'Modify' }), /read-only/);
   await assert.rejects(service.deleteRole(standardRole.id), /cannot be deleted/);
   await assert.rejects(service.grantRolePermission(standardRole.id, 'iamp-1'), /cannot be modified/);
   await assert.rejects(service.revokeRolePermission(standardRole.id, 'iamp-1'), /cannot be modified/);
@@ -537,15 +606,52 @@ test('protects standard roles before every mutation dispatch', async () => {
   ]);
 });
 
-test('updates custom roles with code, name and evidenced status', async () => {
+test('updates custom roles with code, bilingual names and evidenced status', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminIamService(apis);
-  const updated = await service.updateRole('iamr-1', { code: 'department_admin_v2', name: '部门管理员', status: 'disabled' });
+  const updated = await service.updateRole('iamr-1', { code: 'department_admin_v2', nameEn: 'Department Admin', nameZh: '部门管理员', status: 'disabled' });
   assert.equal(updated.status, 'disabled');
   assert.deepEqual(calls, [
     ['roles.retrieve', 'iamr-1'],
-    ['roles.update', 'iamr-1', { code: 'department_admin_v2', name: '部门管理员', status: 'disabled' }],
+    ['roles.update', 'iamr-1', {
+      code: 'department_admin_v2', name: 'Department Admin',
+      labels: { 'en-US': 'Department Admin', 'zh-CN': '部门管理员' },
+      status: 'disabled',
+    }],
   ]);
+});
+
+test('updates custom roles with a Chinese-name-only label patch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await service.updateRole('iamr-1', { nameZh: '部门管理负责人' });
+  assert.deepEqual(calls, [
+    ['roles.retrieve', 'iamr-1'],
+    ['roles.update', 'iamr-1', { labels: { 'zh-CN': '部门管理负责人' } }],
+  ]);
+});
+
+test('generates role codes from the English name with a random suffix', () => {
+  const generated = generateRoleCode('Department Admin');
+  assert.match(generated, /^department_admin_[a-z0-9]{8}$/);
+  assert.match(generated, IAM_ROLE_CODE_PATTERN);
+  assert.match(generateRoleCode('  Weird---Name!! 2026 '), /^weird_name_2026_[a-z0-9]{8}$/);
+  assert.match(generateRoleCode('部门管理员'), /^role_[a-z0-9]{8}$/);
+  assert.match(generateRoleCode(''), /^role_[a-z0-9]{8}$/);
+  assert.match(generateRoleCode('123 ops'), /^role_123_ops_[a-z0-9]{8}$/);
+  assert.notEqual(generateRoleCode('Department Admin'), generateRoleCode('Department Admin'));
+});
+
+test('resolves the localized role name with canonical fallbacks', () => {
+  const bilingual = parseIamRole({
+    ...role, name: 'Department Admin',
+    labels: { 'en-US': 'Department Admin', 'zh-CN': '部门管理员' },
+  });
+  assert.equal(localizedRoleName(bilingual, 'en-US'), 'Department Admin');
+  assert.equal(localizedRoleName(bilingual, 'zh-CN'), '部门管理员');
+  const unlabeled = parseIamRole({ ...role, name: 'Department Admin', labels: {} });
+  assert.equal(localizedRoleName(unlabeled, 'zh-CN'), 'Department Admin');
+  assert.equal(localizedRoleName(unlabeled, 'en-US'), 'Department Admin');
 });
 
 test('uses enterprise grants and server-side seat status pagination', async () => {
@@ -759,8 +865,8 @@ test('console adapter routes IAM list, create, update, delete and keeps audit re
   await port.update({ ...users.items[0], title: '林知远（更新）' });
   await port.remove('accounts', [created.id]);
   const roles = await port.list({ ...query, collectionId: 'roles' });
-  const createdRole = await port.create('roles', { title: '审计员', code: 'auditor' });
-  await port.update({ ...createdRole, title: '审计员（更新）', subtitle: 'auditor_v2' });
+  const createdRole = await port.create('roles', { title: 'Auditor', titleZh: '审计员', code: 'auditor' });
+  await port.update({ ...createdRole, title: 'Auditor updated', subtitle: 'auditor_v2' });
   await port.remove('roles', [createdRole.id]);
   assert.equal(roles.items[0].subtitle, 'department_admin');
   const audits = await port.list({ ...query, collectionId: 'admin-logs' });
@@ -856,6 +962,42 @@ test('rejects blank audit event ids and non-plain detail responses before projec
       EnterpriseAdminIamValidationError,
     );
   }
+});
+
+test('passes the organization scope to the IAM roles list only when scoped', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminIamService(apis);
+  await service.listRoles({ page: 1, pageSize: 20 });
+  await service.listRoles({ page: 1, pageSize: 20, organizationScope: 'current-organization' });
+  await service.listRoles({ page: 2, pageSize: 10, organizationScope: 'system' });
+  assert.deepEqual(calls, [
+    ['roles.list', { page: 1, pageSize: 20 }],
+    ['roles.list', { page: 1, pageSize: 20, organizationScope: 'current_organization' }],
+    ['roles.list', { page: 2, pageSize: 10, organizationScope: 'system' }],
+  ]);
+});
+
+test('keeps enterprise-owned standard clones editable and deletable while platform standards stay read-only', async () => {
+  const { apis, calls } = createApis();
+  const enterpriseClone = { ...role, id: 'iamr-clone', roleId: 'iamr-clone', code: 'org_admin', standard: false, organizationId: 'iamorg-1' };
+  const platformStandard = { ...standardRole, organizationId: '0' };
+  apis.roles.retrieve = async (roleId) => {
+    calls.push(['roles.retrieve', roleId]);
+    if (roleId === enterpriseClone.id) return enterpriseClone;
+    if (roleId === platformStandard.id) return platformStandard;
+    return role;
+  };
+  const service = createEnterpriseAdminIamService(apis);
+  await service.updateRole(enterpriseClone.id, { nameEn: 'Org Admin Renamed', nameZh: 'Organization Admin' });
+  await service.deleteRole(enterpriseClone.id);
+  await assert.rejects(service.updateRole(platformStandard.id, { nameEn: 'Nope' }), /read-only/);
+  await assert.rejects(service.deleteRole(platformStandard.id), /cannot be deleted/);
+  assert.deepEqual(calls.map(([name]) => name), [
+    'roles.retrieve', 'roles.update',
+    'roles.retrieve', 'roles.delete',
+    'roles.retrieve',
+    'roles.retrieve',
+  ]);
 });
 
 test('maps audit event detail failures to typed IAM errors', async () => {

@@ -1,6 +1,7 @@
 import './styles.css';
 
 export * from './EnterpriseAdminShell.js';
+export * from './ToastViewport.js';
 export {
   createDriveFilesPort,
   createDriveUploadPort,

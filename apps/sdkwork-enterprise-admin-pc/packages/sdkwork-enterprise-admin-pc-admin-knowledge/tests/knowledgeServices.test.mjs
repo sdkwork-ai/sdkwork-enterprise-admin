@@ -27,6 +27,10 @@ function createKnowledgeApis(handlers = {}) {
         list: record('spaces.list', handlers.spacesList, async () => cursorPage([
           { id: 'space-1', uuid: 'u-1', name: 'Support KB', description: 'Help articles', status: 'active', okfBundleInitialized: true, scope: 'team' },
         ])),
+        create: record('spaces.create', handlers.spacesCreate, async (body) => ({
+          id: 'space-new', uuid: 'u-new', name: body.name, description: body.description ?? null,
+          status: 'active', okfBundleInitialized: false, scope: body.scope ?? 'personal',
+        })),
       },
     },
   };
@@ -114,6 +118,43 @@ test('knowledge service maps 403 to PERMISSION_DENIED and rejects malformed reco
   await assert.rejects(
     createEnterpriseAdminKnowledgeService(malformed.apis).listSpaces({}),
     (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'INVALID_RESPONSE',
+  );
+});
+
+test('knowledge service creates a space with the trimmed name, declared scope, and no tenant identity', async () => {
+  const { apis, calls } = createKnowledgeApis();
+  const service = createEnterpriseAdminKnowledgeService(apis);
+  const created = await service.createSpace({ name: '  New Team KB  ', description: '  Team handbook draft  ', scope: 'team' });
+  assert.equal(created.id, 'space-new');
+  assert.equal(created.name, 'New Team KB');
+  assert.equal(created.description, 'Team handbook draft');
+  assert.equal(created.scope, 'team');
+  assert.deepEqual(calls.map((call) => call[0]), ['spaces.create']);
+  const createBody = calls[0][1];
+  assert.deepEqual(createBody, { name: 'New Team KB', description: 'Team handbook draft', scope: 'team' });
+  assert.equal('tenantId' in createBody, false);
+  assert.equal('organizationId' in createBody, false);
+
+  const bare = await service.createSpace({ name: 'Bare KB', description: '   ', scope: 'enterprise' });
+  assert.equal(bare.description, null);
+  assert.deepEqual(calls[1][1], { name: 'Bare KB', scope: 'enterprise' });
+});
+
+test('knowledge service rejects a blank space name before dispatch and maps 403 on create', async () => {
+  const blank = createKnowledgeApis();
+  const blankService = createEnterpriseAdminKnowledgeService(blank.apis);
+  await assert.rejects(
+    blankService.createSpace({ name: '   ', scope: 'team' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+  assert.equal(blank.calls.length, 0);
+
+  const forbidden = createKnowledgeApis({
+    spacesCreate: async () => { throw Object.assign(new Error('forbidden'), { httpStatus: 403 }); },
+  });
+  await assert.rejects(
+    createEnterpriseAdminKnowledgeService(forbidden.apis).createSpace({ name: 'Team KB', scope: 'team' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'PERMISSION_DENIED',
   );
 });
 

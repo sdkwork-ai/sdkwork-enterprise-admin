@@ -1,4 +1,4 @@
-# SDKWork Enterprise Admin Flutter Mobile Shell
+# Enterprise Admin Flutter Mobile Shell
 
 Login, overview, components, files presentation, navigation, authentication presentation state, Appbase error presentation, and thin localization aggregation.
 

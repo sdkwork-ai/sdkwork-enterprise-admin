@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-pc-admin-commerce",
-    "displayName": "SDKWork Enterprise Admin PC commerce operations",
+    "displayName": "Enterprise Admin PC commerce operations",
     "version": "0.1.0",
     "type": "react-package",
     "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-commerce",

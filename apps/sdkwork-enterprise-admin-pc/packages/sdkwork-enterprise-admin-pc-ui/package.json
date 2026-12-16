@@ -1,0 +1,50 @@
+{
+  "name": "@sdkwork/enterprise-admin-pc-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared React UI components for the Enterprise Admin PC surface (role-visibility picker and per-tag input rows).",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    },
+    "./zipArchive": {
+      "types": "./src/zipArchive.ts",
+      "import": "./src/zipArchive.ts",
+      "default": "./src/zipArchive.ts"
+    }
+  },
+  "files": [
+    "src",
+    "specs",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "node ../../../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@sdkwork/enterprise-admin-pc-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.2",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "jsdom": "29.0.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.0",
+    "vitest": "4.1.2"
+  },
+  "sdkwork": {
+    "workspace": "sdkwork-enterprise-admin",
+    "architecture": "pc-react",
+    "domain": "enterprise",
+    "capability": "shared-ui",
+    "surface": "shared-pc-runtime",
+    "status": "ready"
+  }
+}

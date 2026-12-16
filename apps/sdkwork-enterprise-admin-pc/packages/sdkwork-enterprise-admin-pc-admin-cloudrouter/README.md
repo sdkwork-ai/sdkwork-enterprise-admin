@@ -1,6 +1,6 @@
 # @sdkwork/enterprise-admin-pc-admin-cloudrouter
 
-Backend-admin CloudRouter seat-consumption capability for the SDKWork Enterprise Admin PC surface.
+Backend-admin CloudRouter seat-consumption capability for the Enterprise Admin PC surface.
 
 ## Scope
 

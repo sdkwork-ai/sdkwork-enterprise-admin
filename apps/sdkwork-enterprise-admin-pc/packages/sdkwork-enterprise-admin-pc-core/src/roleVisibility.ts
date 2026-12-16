@@ -22,7 +22,14 @@ export type RoleVisibilityMode = 'all' | 'restricted';
 /** One selectable IAM role in a visibility picker. */
 export interface RoleVisibilityOption {
   readonly code: string;
+  /** Canonical (default-locale) display name from the IAM directory. */
   readonly label: string;
+  /**
+   * Per-locale display names from the IAM role's localized `labels`
+   * (`en-US` / `zh-CN`); absent for roles the directory only names
+   * canonically and for stored codes it no longer returns.
+   */
+  readonly labels?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -107,4 +114,46 @@ export function mergeRoleVisibilityOptions(
     .filter((code) => !known.has(code.toLowerCase()))
     .map((code) => ({ code, label: code }));
   return [...options, ...extras];
+}
+
+/**
+ * Display name for one option in `locale`: the option's localized label
+ * for that locale (or its short `zh`/`en` key), then the `en-US`/`zh-CN`
+ * authored labels, then the canonical `label`, then the code. This
+ * mirrors the IAM roles service resolution (`localizedRoleName`) so a
+ * catalog picker and the roles page name the same role identically in
+ * either console locale.
+ */
+export function roleVisibilityOptionLabel(option: RoleVisibilityOption, locale: string): string {
+  const pick = (key: string): string => option.labels?.[key]?.trim() ?? '';
+  const short = locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  const localized = pick(locale) || pick(short) || pick('en-US') || pick('zh-CN');
+  if (localized.length > 0) return localized;
+  const canonical = option.label.trim();
+  return canonical.length > 0 ? canonical : option.code;
+}
+
+function normalizeRoleSearchText(value: string): string {
+  return value.toLowerCase().replace(/[_-]+/gu, ' ').replace(/\s+/gu, ' ').trim();
+}
+
+/**
+ * Narrows picker options by a free-text query matched case-insensitively
+ * against each option's code, canonical label, and every localized
+ * label — so a Chinese name finds its role in an English console and
+ * vice versa. `_`/`-` and spaces are interchangeable separators, so
+ * "org admin" finds `org_admin`. An empty query keeps every option.
+ * Filtering is display-only: selected codes outside the filtered view
+ * stay selected.
+ */
+export function filterRoleVisibilityOptions(
+  options: readonly RoleVisibilityOption[],
+  query: string | undefined,
+): readonly RoleVisibilityOption[] {
+  const needle = normalizeRoleSearchText(query ?? '');
+  if (needle.length === 0) return options;
+  return options.filter((option) => {
+    const names = [option.label, option.code, ...Object.values(option.labels ?? {})];
+    return names.some((name) => normalizeRoleSearchText(name).includes(needle));
+  });
 }

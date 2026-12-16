@@ -31,7 +31,8 @@
   },
   "dependencies": {
     "@sdkwork/appstore-backend-sdk": "workspace:*",
-    "@sdkwork/enterprise-admin-pc-core": "workspace:*"
+    "@sdkwork/enterprise-admin-pc-core": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-ui": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.2.0"

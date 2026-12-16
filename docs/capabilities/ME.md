@@ -6,7 +6,7 @@ Machine contract: `specs/capabilities/catalog.json` (`id: "me"`).
 
 ## Purpose
 
-Give every SDKWork application one predictable account surface for identity,
+Give every application one predictable account surface for identity,
 session, security, and preferences. The capability is IAM-backed; it is not a
 product-specific profile page.
 

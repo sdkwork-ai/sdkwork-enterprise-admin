@@ -30,7 +30,7 @@ export const agentsEditorZhCn: AgentsEditorMessages = {
   tools: '工具',
   skills: '技能',
   add: '添加',
-  tagPlaceholder: '输入标识后添加',
+  tagPlaceholder: '输入内容后按回车新建输入框',
   removeTag: '移除 {value}',
   duplicateTag: '该标识已存在。',
   experienceSection: '对话体验',

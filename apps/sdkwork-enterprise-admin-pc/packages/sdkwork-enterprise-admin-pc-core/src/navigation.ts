@@ -17,6 +17,8 @@ export type ConsolePageId =
   | 'knowledge-bases'
   | 'memories'
   | 'apps'
+  | 'app-center'
+  | 'oauth-accounts'
   | 'agents'
   | 'observability'
   | 'client-capabilities'
@@ -45,6 +47,7 @@ export type ConsolePageId =
   | 'metering'
   | 'open-platform'
   | 'orders'
+  | 'payment-config'
   | 'commerce';
 
 export type ConsoleIconId =
@@ -63,6 +66,7 @@ export type ConsoleIconId =
   | 'security'
   | 'settings'
   | 'open-platform'
+  | 'development'
   | 'orders';
 
 export interface ConsoleNavigationItem {
@@ -253,6 +257,16 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
     icon: 'open-platform',
     pageId: 'open-platform',
     children: [item('open-platform', 'Custom applications', 'Manage custom apps, credentials and API permissions', 'application', 'API', 'credential')],
+  },
+  {
+    id: 'development',
+    label: 'Development management',
+    icon: 'development',
+    children: [
+      item('app-center', 'Application Center', 'Manage organization-deployed applications and their payment account bindings', 'application', 'deployed', 'payment account', 'deployment'),
+      item('oauth-accounts', 'OAuth accounts', 'Manage official account and mini program login authorization accounts', 'oauth', 'official account', 'mini program', 'AppID', 'AppSecret'),
+      item('payment-config', 'Payment Center', 'Configure enterprise payment accounts, credentials and connectivity', 'payment', 'provider account', 'credential', 'configuration'),
+    ],
   },
   {
     id: 'orders',

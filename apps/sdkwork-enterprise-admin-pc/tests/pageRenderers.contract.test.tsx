@@ -73,6 +73,7 @@ function createConsolePort(): ConsolePort {
 function createOrganizationPort(): OrganizationPort {
   return {
     listDepartments: async () => [],
+    listDepartmentTemplates: async () => [],
     listMembers: async () => ({ items: [], total: 0, page: 1, pageSize: 8 }),
     createDepartment: notExpected('OrganizationPort.createDepartment'),
     updateDepartment: notExpected('OrganizationPort.updateDepartment'),
@@ -82,6 +83,13 @@ function createOrganizationPort(): OrganizationPort {
     removeMember: notExpected('OrganizationPort.removeMember'),
     addMemberToDepartment: notExpected('OrganizationPort.addMemberToDepartment'),
     removeMemberFromDepartment: notExpected('OrganizationPort.removeMemberFromDepartment'),
+    setMemberStatus: notExpected('OrganizationPort.setMemberStatus'),
+    resetMemberPassword: notExpected('OrganizationPort.resetMemberPassword'),
+    setMemberDepartments: notExpected('OrganizationPort.setMemberDepartments'),
+    listOrganizationRoles: notExpected('OrganizationPort.listOrganizationRoles'),
+    setMemberRoles: notExpected('OrganizationPort.setMemberRoles'),
+    listOrganizationPositions: notExpected('OrganizationPort.listOrganizationPositions'),
+    setMemberPositions: notExpected('OrganizationPort.setMemberPositions'),
   };
 }
 

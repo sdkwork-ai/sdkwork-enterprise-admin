@@ -195,6 +195,20 @@ function createSkillsApis(handlers = {}) {
         call('packages.create', body, options);
         return handlers.create ? handlers.create(body, options) : createPackageRecord({ ...record, ...body, displayName: body.displayName });
       },
+      async uploadArchive(body, options) {
+        call('packages.uploadArchive', body, options);
+        if (handlers.uploadArchive) return handlers.uploadArchive(body, options);
+        const checksum = 'e'.repeat(64);
+        return {
+          storageKey: `${checksum}.zip`,
+          checksumSha256: checksum,
+          sizeBytes: '4096',
+          fileName: body.fileName,
+          skillFilePath: 'SKILL.md',
+          name: 'Uploaded workflow',
+          description: null,
+        };
+      },
       async update(packageId, body, options) {
         call('packages.update', packageId, body, options);
         return handlers.update
@@ -779,6 +793,69 @@ test('createPackage sends the package command with its initial artifact source',
     repositoryPath: 'skills/new-one',
   });
   assert.equal(result.name, 'New one');
+});
+
+test('uploadSkillArchive dispatches through skillPackages.uploadArchive and projects the descriptor', async () => {
+  const { apis, calls } = createSkillsApis();
+  const service = createEnterpriseAdminSkillsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.uploadSkillArchive(
+    { fileName: 'workflow.zip', archiveBase64: 'UEsDBA==' },
+    controller.signal,
+  );
+
+  assert.deepEqual(calls, [[
+    'packages.uploadArchive',
+    { fileName: 'workflow.zip', archive: 'UEsDBA==' },
+    { signal: controller.signal },
+  ]]);
+  assert.deepEqual(result, {
+    storageKey: `${'e'.repeat(64)}.zip`,
+    checksumSha256: 'e'.repeat(64),
+    sizeBytes: '4096',
+    fileName: 'workflow.zip',
+    skillFilePath: 'SKILL.md',
+    name: 'Uploaded workflow',
+    description: null,
+  });
+  assert.equal(typeof result.sizeBytes, 'string');
+});
+
+test('uploadSkillArchive rejects a non-zip name and an oversized payload before dispatch', async () => {
+  const { apis, calls } = createSkillsApis();
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await assert.rejects(
+    () => service.uploadSkillArchive({ fileName: 'skill.tar', archiveBase64: 'UEsDBA==' }),
+    /fileName must be a \.zip/,
+  );
+  await assert.rejects(
+    () => service.uploadSkillArchive({ fileName: 'skill.zip', archiveBase64: 'A'.repeat(14_000_000) }),
+    /exceeds the maximum supported size/,
+  );
+  assert.deepEqual(calls, []);
+});
+
+test('uploadSkillArchive rejects a descriptor whose storage key does not match its checksum', async () => {
+  const checksum = 'f'.repeat(64);
+  const { apis } = createSkillsApis({
+    uploadArchive: async () => ({
+      storageKey: `${'e'.repeat(64)}.zip`,
+      checksumSha256: checksum,
+      sizeBytes: '4096',
+      fileName: 'workflow.zip',
+      skillFilePath: 'SKILL.md',
+      name: null,
+      description: null,
+    }),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await assert.rejects(
+    () => service.uploadSkillArchive({ fileName: 'workflow.zip', archiveBase64: 'UEsDBA==' }),
+    /storageKey must match its checksum/,
+  );
 });
 
 test('createPackage rejects a malformed skill key and checksum before dispatch', async () => {

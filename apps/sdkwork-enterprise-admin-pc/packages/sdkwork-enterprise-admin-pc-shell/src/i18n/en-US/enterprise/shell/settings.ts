@@ -129,7 +129,7 @@ export const shellSettingsEnUs = {
     'Product & Technology, Marketing': 'Product & Technology, Marketing',
     'Customer Success': 'Customer Success',
     'Executive Management, Human Resources': 'Executive Management, Human Resources',
-    'SDKWork Enterprise': 'SDKWork Enterprise',
+    'Enterprise Admin': 'Enterprise Admin',
     'Make AI your work partner': 'Make AI your work partner',
     'Connect enterprise knowledge, data and workflows to complete every task within secure boundaries.': 'Connect enterprise knowledge, data and workflows to complete every task within secure boundaries.',
     'Improved enterprise knowledge search and client startup performance.': 'Improved enterprise knowledge search and client startup performance.',

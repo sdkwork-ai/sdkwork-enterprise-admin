@@ -1,0 +1,16 @@
+/* TagsInput (pc-ui): one input row per tag plus a trailing new-tag row.
+   Row inputs override the full-width .ea-form-field input rule so the ×
+   button shares the row; colors and radii follow the shell theme tokens. */
+.ea-tags-field > span { color: var(--ea-text-secondary); font-size: 12px; font-weight: 600; }
+.ea-tags-rows { display: flex; flex-direction: column; gap: 6px; }
+.ea-tags-row { display: flex; align-items: stretch; gap: 6px; }
+.ea-form-field.ea-tags-field .ea-tags-row input { flex: 1 1 auto; width: auto; min-width: 0; }
+.ea-tags-remove {
+  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center;
+  min-width: 32px; padding: 0 8px; border: 1px solid var(--ea-line-strong); border-radius: 7px;
+  background: var(--ea-surface); color: var(--ea-muted); font-size: 15px; line-height: 1; cursor: pointer;
+}
+.ea-tags-remove:hover:not(:disabled) { border-color: var(--ea-error); color: var(--ea-error); }
+.ea-tags-remove:focus-visible { outline: 2px solid var(--ea-accent); outline-offset: 1px; }
+.ea-tags-remove:disabled { cursor: not-allowed; opacity: 0.5; }
+.ea-tags-field small.ea-tags-error { color: var(--ea-error); }

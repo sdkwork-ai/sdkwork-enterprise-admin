@@ -8,7 +8,7 @@ import './styles.css';
 function requireRootElement(): HTMLElement {
   const element = document.getElementById('root');
   if (!element) {
-    throw new Error('SDKWork Enterprise Admin H5 root element is missing.');
+    throw new Error('Enterprise Admin H5 root element is missing.');
   }
   return element;
 }

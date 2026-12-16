@@ -1,6 +1,6 @@
 {
   "auth.title": "Sign in",
-  "auth.subtitle": "Use your SDKWork enterprise account.",
+  "auth.subtitle": "Use your enterprise account.",
   "auth.accountLabel": "Account",
   "auth.accountHint": "Email, phone, or username",
   "auth.passwordLabel": "Password",

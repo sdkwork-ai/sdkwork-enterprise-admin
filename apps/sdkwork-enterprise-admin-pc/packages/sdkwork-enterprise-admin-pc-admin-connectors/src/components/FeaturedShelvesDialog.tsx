@@ -15,7 +15,8 @@ import {
 import type { ConnectorsMessages } from '../i18n.ts';
 import { connectorsErrorMessage } from '../connectorsErrors.ts';
 import { AccessibleDialog } from './AccessibleDialog.tsx';
-import { RoleVisibilityField } from './RoleVisibilityField.tsx';
+import { RoleVisibilityField } from '@sdkwork/enterprise-admin-pc-ui';
+import { connectorsRoleVisibilityLabels } from './roleVisibilityLabels.ts';
 
 interface FeaturedShelvesDialogProps {
   readonly service: EnterpriseAdminConnectorsService;
@@ -253,7 +254,7 @@ export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error,
             mode={roleVisibilityMode}
             codes={allowedRoleCodes}
             busy={busy}
-            messages={messages}
+            labels={connectorsRoleVisibilityLabels(messages)}
             {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
             onChange={(mode, codes) => { setFormError(null); setRoleVisibilityMode(mode); setAllowedRoleCodes(codes); }}
           />

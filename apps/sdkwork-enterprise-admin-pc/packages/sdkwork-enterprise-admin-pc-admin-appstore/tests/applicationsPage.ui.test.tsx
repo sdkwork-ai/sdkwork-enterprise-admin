@@ -298,9 +298,13 @@ describe('AdminApplicationsPage', () => {
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
     expect(await within(dialog).findByText(/Catalog role restriction is not enabled yet/u)).toBeTruthy();
     fireEvent.click(within(dialog).getByLabelText(new RegExp(en.roleVisibilityRestricted, 'u')));
-    expect(await within(dialog).findByLabelText(/Organization auditor \(org_auditor\)/u)).toBeTruthy();
     expect(roleOptionsPort.listRoleOptions).toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select roles' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select roles' });
+    expect(await within(picker).findByLabelText(/Organization auditor \(org_auditor\)/u)).toBeTruthy();
+    fireEvent.click(within(picker).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
+    expect(within(dialog).getByText(/Organization auditor \(org_auditor\)/u)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
 
     await waitFor(() => expect(updateApplicationRoleGrants).toHaveBeenCalledWith('listing-1', ['org_auditor'], 12));
@@ -321,8 +325,9 @@ describe('AdminApplicationsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: en.setVisibleRoles }));
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
-    const adminRole = await within(dialog).findByLabelText(/Organization admin \(org_admin\)/u);
-    fireEvent.click(adminRole);
+    expect(await within(dialog).findByText(/Organization admin \(org_admin\)/u)).toBeTruthy();
+    // Removing the only tag leaves restricted mode with no selection.
+    fireEvent.click(within(dialog).getByRole('button', { name: /Remove Organization admin \(org_admin\)/u }));
     fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
 
     expect(await within(dialog).findByText(en.roleVisibilitySelectRequired)).toBeTruthy();
@@ -341,7 +346,7 @@ describe('AdminApplicationsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: en.setVisibleRoles }));
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
-    await within(dialog).findByLabelText(/Organization admin \(org_admin\)/u);
+    await within(dialog).findByText(/Organization admin \(org_admin\)/u);
     fireEvent.click(within(dialog).getByLabelText(new RegExp(`^${en.roleVisibilityAll}$`, 'u')));
     fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
 
@@ -363,7 +368,7 @@ describe('AdminApplicationsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: en.setVisibleRoles }));
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
-    await within(dialog).findByLabelText(/Organization admin \(org_admin\)/u);
+    await within(dialog).findByText(/Organization admin \(org_admin\)/u);
     fireEvent.click(within(dialog).getByRole('button', { name: en.save }));
 
     expect(await within(dialog).findByText(en.conflict)).toBeTruthy();

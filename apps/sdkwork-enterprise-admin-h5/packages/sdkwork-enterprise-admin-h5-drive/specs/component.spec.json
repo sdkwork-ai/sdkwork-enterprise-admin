@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-h5-drive",
-    "displayName": "SDKWork Enterprise Admin H5 Drive",
+    "displayName": "Enterprise Admin H5 Drive",
     "version": "0.1.0",
     "type": "node-package",
     "root": "apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-drive",

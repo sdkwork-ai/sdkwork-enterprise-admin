@@ -1,6 +1,6 @@
 # @sdkwork/enterprise-admin-pc-admin-appstore
 
-Backend-admin console support for two PC pages on the SDKWork Enterprise Admin PC surface:
+Backend-admin console support for two PC pages on the Enterprise Admin PC surface:
 
 - `client-downloads` — client release distribution and downloads.
 - `apps` (route `/apps`, displayed as 应用管理 / Application management) — the already-published

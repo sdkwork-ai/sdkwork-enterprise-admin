@@ -5,6 +5,8 @@ import {
   type DriveUploadPort,
   type RoleOptionsPort,
   type RoleVisibilityMode,
+  showErrorToast,
+  showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
   ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID,
@@ -20,7 +22,8 @@ import {
   type EnterpriseAgentVisibility,
 } from '../services/enterpriseAdminAgentsService.ts';
 import type { EnterpriseAgentCatalogOption, EnterpriseAgentEditorCatalogs } from '../services/enterpriseAdminAgentCatalogs.ts';
-import { agentIssueMessage, formatDate, formatMessage, messagesFor, RoleVisibilityField, statusLabel, type AgentsLocale, type AgentsMessageIssue } from './AgentsPage.tsx';
+import { RoleVisibilityField, TagsInput } from '@sdkwork/enterprise-admin-pc-ui';
+import { agentIssueMessage, agentsRoleVisibilityLabels, formatDate, formatMessage, messagesFor, statusLabel, type AgentsLocale, type AgentsMessageIssue } from './AgentsPage.tsx';
 import { AgentPackageUpload } from './AgentPackageUpload.tsx';
 import type { AgentsMessages } from '../i18n/manifest.ts';
 import '../styles.css';
@@ -37,7 +40,6 @@ export interface AgentEditorPageProps {
 }
 
 type BusyAction = 'save' | 'publish' | 'avatar' | 'package' | null;
-type EditorNotice = 'saveSuccess' | 'publishSuccess' | 'avatarSaved' | 'packageUploaded';
 type PreviewMessage = { readonly id: string; readonly role: 'user' | 'assistant'; readonly content: string; readonly time: string };
 type PickerKind = 'knowledge' | 'tools' | 'skills' | 'mcp' | 'memory' | null;
 const AUDIT_EVENT_PAGE_SIZE = 20;
@@ -52,8 +54,6 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
   const [notFound, setNotFound] = useState(false);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState<BusyAction>(null);
-  const [error, setError] = useState<AgentsMessageIssue | null>(null);
-  const [notice, setNotice] = useState<EditorNotice | null>(null);
   const [avatarPreview, setAvatarPreview] = useState('');
   const [avatarName, setAvatarName] = useState('');
   const [previewMessages, setPreviewMessages] = useState<readonly PreviewMessage[]>([]);
@@ -93,8 +93,6 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
   const dirty = useMemo(() => agent !== null && config !== null && JSON.stringify(config) !== JSON.stringify(agent.config), [agent, config]);
   const disabled = busy !== null;
   const loadErrorMessage = agentIssueMessage(loadError, messages);
-  const errorMessage = agentIssueMessage(error, messages);
-  const noticeMessage = notice === null ? '' : messages[notice];
   const previewErrorMessage = agentIssueMessage(previewError, messages);
 
   useEffect(() => {
@@ -107,8 +105,6 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
     setBusy(null);
     setAvatarPreview('');
     setAvatarName('');
-    setError(null);
-    setNotice(null);
     setLoading(true);
     setLoadError(null);
     setNotFound(false);
@@ -266,34 +262,30 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
     setAgent(next);
     setConfig(next.config);
     setRoleVisibilityMode(roleVisibilityModeForCodes(next.config.allowedRoleCodes));
-    setNotice(null);
-    setError(null);
   }, []);
 
   const save = async (): Promise<EnterpriseAgent | null> => {
     if (agent === null || config === null || busy !== null) return null;
     if (validateRoleVisibilitySelection(roleVisibilityMode, config.allowedRoleCodes) === 'SELECTION_REQUIRED') {
-      setError({ key: 'roleVisibilitySelectRequired' });
+      showErrorToast(messages.operationFailed, messages.roleVisibilitySelectRequired);
       return null;
     }
     if (validateRoleVisibilitySelection(roleVisibilityMode, config.allowedRoleCodes) === 'TOO_MANY_CODES') {
-      setError({ key: 'validationFailed' });
+      showErrorToast(messages.operationFailed, messages.validationFailed);
       return null;
     }
     if (!validateConfig(config)) {
-      setError({ key: configValidationErrorKey(config) });
+      showErrorToast(messages.operationFailed, agentIssueMessage({ key: configValidationErrorKey(config) }, messages));
       return null;
     }
     setBusy('save');
-    setError(null);
-    setNotice(null);
     try {
       const saved = await service.update(agentId, { config, expectedVersion: agent.version });
       applyAgent(saved);
-      setNotice('saveSuccess');
+      showSuccessToast(messages.saveSuccess);
       return saved;
     } catch (reason) {
-      setError({ reason });
+      showErrorToast(messages.operationFailed, agentIssueMessage({ reason }, messages));
       return null;
     } finally {
       setBusy(null);
@@ -303,19 +295,17 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
   const publish = async (): Promise<void> => {
     if (agent === null || config === null || disabled) return;
     if (validateRoleVisibilitySelection(roleVisibilityMode, config.allowedRoleCodes) === 'SELECTION_REQUIRED') {
-      setError({ key: 'roleVisibilitySelectRequired' });
+      showErrorToast(messages.operationFailed, messages.roleVisibilitySelectRequired);
       return;
     }
     if (validateRoleVisibilitySelection(roleVisibilityMode, config.allowedRoleCodes) === 'TOO_MANY_CODES') {
-      setError({ key: 'validationFailed' });
+      showErrorToast(messages.operationFailed, messages.validationFailed);
       return;
     }
     setBusy('publish');
-    setError(null);
-    setNotice(null);
     try {
       if (!validateConfig(config)) {
-        setError({ key: configValidationErrorKey(config) });
+        showErrorToast(messages.operationFailed, agentIssueMessage({ key: configValidationErrorKey(config) }, messages));
         return;
       }
       const saved = await service.update(agentId, { config, expectedVersion: agent.version });
@@ -323,9 +313,9 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
       setConfig(saved.config);
       const published = await service.setStatus(agentId, 'active', saved.version);
       applyAgent(published);
-      setNotice('publishSuccess');
+      showSuccessToast(messages.publishSuccess);
     } catch (reason) {
-      setError({ reason });
+      showErrorToast(messages.operationFailed, agentIssueMessage({ reason }, messages));
     } finally {
       setBusy(null);
     }
@@ -334,14 +324,12 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
   const uploadAvatar = async (file: File): Promise<void> => {
     if (uploadPort === undefined || agent === null || config === null || disabled) return;
     if (!file.type.startsWith('image/')) {
-      setError({ key: 'avatarInvalid' });
+      showErrorToast(messages.operationFailed, messages.avatarInvalid);
       return;
     }
     const controller = new AbortController();
     uploadAbortRef.current = controller;
     setBusy('avatar');
-    setError(null);
-    setNotice(null);
     setAvatarName(file.name);
     setAvatarPreview(URL.createObjectURL(file));
     try {
@@ -360,9 +348,9 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
       setConfig((current) => current === null ? null : { ...current, avatar });
       const saved = await service.update(agentId, { config: { ...config, avatar }, expectedVersion: agent.version });
       applyAgent(saved);
-      setNotice('avatarSaved');
+      showSuccessToast(messages.avatarSaved);
     } catch (reason) {
-      if (!controller.signal.aborted) setError({ reason });
+      if (!controller.signal.aborted) showErrorToast(messages.operationFailed, agentIssueMessage({ reason }, messages));
     } finally {
       if (uploadAbortRef.current === controller) uploadAbortRef.current = null;
       if (!controller.signal.aborted) setBusy(null);
@@ -392,7 +380,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
     if (content.length === 0 || previewSending || agent === null || config === null) return;
     if (dirty) {
       if (!validateConfig(config)) {
-        setError({ key: configValidationErrorKey(config) });
+        showErrorToast(messages.operationFailed, agentIssueMessage({ key: configValidationErrorKey(config) }, messages));
         return;
       }
       setBusy('save');
@@ -401,7 +389,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
         applyAgent(saved);
         setAgent(saved);
       } catch (reason) {
-        setError({ reason });
+        showErrorToast(messages.operationFailed, agentIssueMessage({ reason }, messages));
         setBusy(null);
         return;
       }
@@ -522,16 +510,15 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
   const uploadCatalogImage = async (file: File, kind: 'cover' | 'screenshot'): Promise<void> => {
     if (uploadPort === undefined || config === null || busy !== null) return;
     if (!file.type.startsWith('image/')) {
-      setError({ key: 'avatarInvalid' });
+      showErrorToast(messages.operationFailed, messages.avatarInvalid);
       return;
     }
     if (kind === 'screenshot' && config.screenshots.length >= 8) {
-      setError({ key: 'screenshotsLimit' });
+      showErrorToast(messages.operationFailed, messages.screenshotsLimit);
       return;
     }
     const resourceType = kind === 'cover' ? 'agent-cover' : 'agent-screenshot';
     setBusy('avatar');
-    setError(null);
     setCatalogImageName(file.name);
     try {
       const uploaded = await uploadPort.uploadAttachment({
@@ -553,7 +540,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
         setScreenshotPreviews((current) => ({ ...current, [uri]: URL.createObjectURL(file) }));
       }
     } catch (reason) {
-      setError({ reason });
+      showErrorToast(messages.operationFailed, agentIssueMessage({ reason }, messages));
     } finally {
       setBusy(null);
     }
@@ -590,8 +577,6 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
         <div className="ea-agents-editor-heading"><button className="ea-icon-button" type="button" aria-label={messages.back} onClick={leave}>←</button><div><h2 className="ea-agents-visually-hidden">{messages.editorTitle}</h2><p>{agent.name} · {statusLabel(agent.status, messages)} · {messages.version} {agent.version}</p></div></div>
         <div className="ea-page-actions"><span className={`ea-agents-dirty${dirty ? ' is-visible' : ''}`}>{dirty ? messages.unsaved : ''}</span><button className="ea-button" type="button" disabled={disabled} onClick={() => void save()}>{busy === 'save' ? messages.loading : messages.saveDraft}</button><button className="ea-button is-primary" type="button" disabled={disabled} onClick={() => void publish()}>{busy === 'publish' ? messages.loading : messages.publish}</button></div>
       </header>
-      {errorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{errorMessage}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
-      {noticeMessage ? <div className="ea-message is-success" role="status">{noticeMessage}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
       <div className="ea-agents-editor-grid">
         <aside className="ea-panel ea-agents-prompt-panel">
           <header><h3>{messages.promptSection}</h3><p>{messages.promptHint}</p></header>
@@ -604,7 +589,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
             <label className="ea-form-field ea-agents-prompt-field"><span className="ea-agents-visually-hidden">{messages.promptSection}</span><textarea ref={promptRef} value={config.systemPrompt} rows={28} placeholder={messages.promptPlaceholder} onChange={(event) => updateConfig('systemPrompt', event.target.value)} /></label>
           </fieldset>
           <div className="ea-agents-prompt-footer"><span>Shift + Enter</span><span>{formatMessage(messages.promptCharCount, { count: config.systemPrompt.length })}</span></div>
-          <section className="ea-agents-prompt-section"><h4>{messages.basicSection}</h4><label className="ea-form-field"><span>{messages.name} <em>*</em></span><input value={config.name} maxLength={120} required onChange={(event) => updateConfig('name', event.target.value)} /></label><label className="ea-form-field"><span>{messages.agentDescription}</span><textarea rows={4} value={config.description} maxLength={2000} placeholder={messages.descriptionPlaceholder} onChange={(event) => updateConfig('description', event.target.value)} /></label><div className="ea-agents-form-grid"><label className="ea-form-field"><span>{messages.parentCategory}</span><select value={categoryParentId} onChange={(event) => { const parent = activeCategories.find((category) => category.id === event.target.value); setCategoryParentId(event.target.value); setCategoryChildCode(''); updateConfig('categoryCode', parent !== undefined && activeCategories.every((category) => category.parentId !== parent.id) ? parent.code : ''); }}>{categoryParentId === '' && config.categoryCode === '' ? <option value="">{messages.selectParent}</option> : null}{activeCategories.filter((category) => category.parentId === null).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}{activeCategories.length === 0 || categoryParentId !== '' ? null : <option value="">{messages.uncategorized}</option>}</select></label><label className="ea-form-field"><span>{messages.childCategory}</span><select value={categoryChildCode} disabled={categoryParentId.length === 0} onChange={(event) => { setCategoryChildCode(event.target.value); updateConfig('categoryCode', event.target.value); }}><option value="">{messages.selectChild}</option>{activeCategories.filter((category) => category.parentId === categoryParentId).map((category) => <option key={category.id} value={category.code}>{category.name}</option>)}</select></label></div><TagInput label={messages.tags} placeholder={messages.tagPlaceholder} addLabel={messages.add} removeLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.tags} onChange={(values) => updateConfig('tags', values)} /><RoleVisibilityField mode={roleVisibilityMode} codes={config.allowedRoleCodes} busy={disabled} messages={messages} {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })} onChange={(mode, values) => { setRoleVisibilityMode(mode); updateConfig('allowedRoleCodes', values); }} /></section>
+          <section className="ea-agents-prompt-section"><h4>{messages.basicSection}</h4><label className="ea-form-field"><span>{messages.name} <em>*</em></span><input value={config.name} maxLength={120} required onChange={(event) => updateConfig('name', event.target.value)} /></label><label className="ea-form-field"><span>{messages.agentDescription}</span><textarea rows={4} value={config.description} maxLength={2000} placeholder={messages.descriptionPlaceholder} onChange={(event) => updateConfig('description', event.target.value)} /></label><div className="ea-agents-form-grid"><label className="ea-form-field"><span>{messages.parentCategory}</span><select value={categoryParentId} onChange={(event) => { const parent = activeCategories.find((category) => category.id === event.target.value); setCategoryParentId(event.target.value); setCategoryChildCode(''); updateConfig('categoryCode', parent !== undefined && activeCategories.every((category) => category.parentId !== parent.id) ? parent.code : ''); }}>{categoryParentId === '' && config.categoryCode === '' ? <option value="">{messages.selectParent}</option> : null}{activeCategories.filter((category) => category.parentId === null).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}{activeCategories.length === 0 || categoryParentId !== '' ? null : <option value="">{messages.uncategorized}</option>}</select></label><label className="ea-form-field"><span>{messages.childCategory}</span><select value={categoryChildCode} disabled={categoryParentId.length === 0} onChange={(event) => { setCategoryChildCode(event.target.value); updateConfig('categoryCode', event.target.value); }}><option value="">{messages.selectChild}</option>{activeCategories.filter((category) => category.parentId === categoryParentId).map((category) => <option key={category.id} value={category.code}>{category.name}</option>)}</select></label></div><TagsInput label={messages.tags} placeholder={messages.tagPlaceholder} removeTagLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.tags} disabled={disabled} onChange={(values) => updateConfig('tags', values)} /><RoleVisibilityField mode={roleVisibilityMode} codes={config.allowedRoleCodes} busy={disabled} labels={agentsRoleVisibilityLabels(messages)} {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })} onChange={(mode, values) => { setRoleVisibilityMode(mode); updateConfig('allowedRoleCodes', values); }} /></section>
         </aside>
 
         <main className="ea-agents-config-column">
@@ -664,7 +649,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
                 </div>
               ) : null}
               {catalogs?.listKnowledgeBases === undefined ? (
-                <TagInput label={messages.knowledgeBases} placeholder={messages.tagPlaceholder} addLabel={messages.add} removeLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.knowledgeBaseIds} onChange={(values) => updateConfig('knowledgeBaseIds', values)} />
+                <TagsInput label={messages.knowledgeBases} placeholder={messages.tagPlaceholder} removeTagLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.knowledgeBaseIds} disabled={disabled} onChange={(values) => updateConfig('knowledgeBaseIds', values)} />
               ) : (
                 <CapabilityPickerRow label={messages.knowledgeBases} values={config.knowledgeBaseIds} options={knowledgeOptions} manageLabel={messages.manage} removeLabel={messages.removeTag} disabled={disabled} onManage={() => void openPicker('knowledge')} onRemove={(id) => updateConfig('knowledgeBaseIds', config.knowledgeBaseIds.filter((value) => value !== id))} />
               )}
@@ -676,12 +661,12 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
                 </div>
               ) : null}
               {toolOptions === null ? (
-                <TagInput label={messages.tools} placeholder={messages.tagPlaceholder} addLabel={messages.add} removeLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.toolIds} onChange={(values) => updateConfig('toolIds', values)} />
+                <TagsInput label={messages.tools} placeholder={messages.tagPlaceholder} removeTagLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.toolIds} disabled={disabled} onChange={(values) => updateConfig('toolIds', values)} />
               ) : (
                 <CapabilityPickerRow label={messages.tools} values={config.toolIds} options={toolOptions} manageLabel={messages.manage} removeLabel={messages.removeTag} disabled={disabled} onManage={() => void openPicker('tools')} onRemove={(id) => updateConfig('toolIds', config.toolIds.filter((value) => value !== id))} />
               )}
               {catalogs?.listSkills === undefined ? (
-                <TagInput label={messages.skills} placeholder={messages.tagPlaceholder} addLabel={messages.add} removeLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.skillIds} onChange={(values) => updateConfig('skillIds', values)} />
+                <TagsInput label={messages.skills} placeholder={messages.tagPlaceholder} removeTagLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={config.skillIds} disabled={disabled} onChange={(values) => updateConfig('skillIds', values)} />
               ) : (
                 <CapabilityPickerRow label={messages.skills} values={config.skillIds} options={skillOptions} manageLabel={messages.manage} removeLabel={messages.removeTag} disabled={disabled} onManage={() => void openPicker('skills')} onRemove={(id) => updateConfig('skillIds', config.skillIds.filter((value) => value !== id))} />
               )}
@@ -692,7 +677,7 @@ export function AgentEditorPage({ locale, service, agentId, uploadPort, roleOpti
             <section className="ea-panel ea-agents-config-section">
               <header><h3>{messages.experienceSection}</h3></header>
               <label className="ea-form-field"><span>{messages.welcomeMessage}</span><textarea rows={3} value={config.welcomeMessage} maxLength={1000} placeholder={messages.welcomePlaceholder} onChange={(event) => updateConfig('welcomeMessage', event.target.value)} /></label>
-              <TagInput label={messages.suggestedPrompts} hint={messages.suggestedPromptsHint} placeholder={messages.tagPlaceholder} addLabel={messages.add} removeLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} limitMessage={messages.suggestedPromptsLimit} values={config.suggestedPrompts} maxItems={12} onChange={(values) => updateConfig('suggestedPrompts', values)} />
+              <TagsInput label={messages.suggestedPrompts} hint={messages.suggestedPromptsHint} placeholder={messages.tagPlaceholder} removeTagLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} limitMessage={messages.suggestedPromptsLimit} values={config.suggestedPrompts} maxItems={12} disabled={disabled} onChange={(values) => updateConfig('suggestedPrompts', values)} />
             </section>
             <section className="ea-panel ea-agents-config-section">
               <header><h3>{messages.runtimeSection}</h3></header>
@@ -935,13 +920,9 @@ function LocalAgentEditorPage({ locale, service, agent: initialAgent, uploadPort
   const [description, setDescription] = useState(initialAgent.config.description);
   const [runtimeEngine, setRuntimeEngine] = useState(initialAgent.config.runtimeEngine || ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID);
   const [busy, setBusy] = useState<'save' | 'publish' | null>(null);
-  const [error, setError] = useState<AgentsMessageIssue | null>(null);
-  const [notice, setNotice] = useState<EditorNotice | null>(null);
   const [packageNotice, setPackageNotice] = useState(false);
   const dirty = name !== agent.config.name || description !== agent.config.description || runtimeEngine !== agent.config.runtimeEngine;
   const engineChanged = runtimeEngine !== agent.config.runtimeEngine;
-  const errorMessage = agentIssueMessage(error, messages);
-  const noticeMessage = notice === null ? '' : packageNotice && notice === 'saveSuccess' ? messages.packageUploaded : messages[notice];
   const disabled = busy !== null;
 
   const applySaved = (saved: EnterpriseAgent): void => {
@@ -954,7 +935,7 @@ function LocalAgentEditorPage({ locale, service, agent: initialAgent, uploadPort
 
   const saveBasics = async (): Promise<EnterpriseAgent | null> => {
     if (name.trim().length === 0) {
-      setError({ key: 'nameRequired' });
+      showErrorToast(messages.operationFailed, messages.nameRequired);
       return null;
     }
     const saved = await service.update(agent.agentId, {
@@ -962,20 +943,18 @@ function LocalAgentEditorPage({ locale, service, agent: initialAgent, uploadPort
       expectedVersion: agent.version,
     });
     applySaved(saved);
-    if (!packageNotice) setNotice('saveSuccess');
+    if (!packageNotice) showSuccessToast(messages.saveSuccess);
     return saved;
   };
 
   const save = async (): Promise<void> => {
     if (disabled) return;
     setBusy('save');
-    setError(null);
-    setNotice(null);
     setPackageNotice(false);
     try {
       await saveBasics();
     } catch (reason) {
-      setError({ reason });
+      showErrorToast(messages.operationFailed, agentIssueMessage({ reason }, messages));
     } finally {
       setBusy(null);
     }
@@ -984,17 +963,15 @@ function LocalAgentEditorPage({ locale, service, agent: initialAgent, uploadPort
   const publish = async (): Promise<void> => {
     if (disabled) return;
     setBusy('publish');
-    setError(null);
-    setNotice(null);
     setPackageNotice(false);
     try {
       const saved = dirty ? await saveBasics() : agent;
       if (saved === null) return;
       const published = await service.setStatus(agent.agentId, 'active', saved.version);
       applySaved(published);
-      setNotice('publishSuccess');
+      showSuccessToast(messages.publishSuccess);
     } catch (reason) {
-      setError({ reason });
+      showErrorToast(messages.operationFailed, agentIssueMessage({ reason }, messages));
     } finally {
       setBusy(null);
     }
@@ -1012,8 +989,6 @@ function LocalAgentEditorPage({ locale, service, agent: initialAgent, uploadPort
         <div className="ea-page-actions"><span className={`ea-agents-dirty${dirty ? ' is-visible' : ''}`}>{dirty ? messages.unsaved : ''}</span><button className="ea-button" type="button" disabled={disabled} onClick={() => void save()}>{busy === 'save' ? messages.loading : messages.saveDraft}</button><button className="ea-button is-primary" type="button" disabled={disabled} onClick={() => void publish()}>{busy === 'publish' ? messages.loading : messages.publish}</button></div>
       </header>
       <p className="ea-agents-local-hint">{messages.localEditorHint}</p>
-      {errorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{errorMessage}</p><button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button></div> : null}
-      {noticeMessage ? <div className="ea-message is-success" role="status">{noticeMessage}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
       <section className="ea-panel ea-agents-config-section ea-agents-local-basics">
         <header><h3>{messages.basicSection}</h3></header>
         <fieldset disabled={disabled}>
@@ -1044,7 +1019,7 @@ function LocalAgentEditorPage({ locale, service, agent: initialAgent, uploadPort
             }}
             onUploaded={() => {
               setPackageNotice(true);
-              setNotice('saveSuccess');
+              showSuccessToast(messages.packageUploaded);
             }}
           />
         )}
@@ -1095,28 +1070,6 @@ function configValidationErrorKey(config: EnterpriseAgentConfig): keyof Pick<Age
 
 function Toggle({ label, hint, checked, onChange }: { readonly label: string; readonly hint?: string; readonly checked: boolean; readonly onChange: (value: boolean) => void }) {
   return <label className="ea-agents-toggle-row"><span><strong>{label}</strong>{hint ? <small>{hint}</small> : null}</span><span className="ea-switch"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span /></span></label>;
-}
-
-function TagInput({ label, hint, placeholder, addLabel, removeLabel, duplicateMessage, limitMessage, values, maxItems, onChange }: { readonly label: string; readonly hint?: string; readonly placeholder: string; readonly addLabel: string; readonly removeLabel: string; readonly duplicateMessage: string; readonly limitMessage?: string; readonly values: readonly string[]; readonly maxItems?: number; readonly onChange: (values: readonly string[]) => void }) {
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState<'duplicate' | 'limit' | null>(null);
-  const errorMessage = error === 'duplicate' ? duplicateMessage : error === 'limit' ? limitMessage ?? duplicateMessage : '';
-  const add = (): void => {
-    const value = draft.trim();
-    if (value.length === 0) return;
-    if (values.includes(value)) {
-      setError('duplicate');
-      return;
-    }
-    if (maxItems !== undefined && values.length >= maxItems) {
-      setError('limit');
-      return;
-    }
-    onChange([...values, value]);
-    setDraft('');
-    setError(null);
-  };
-  return <div className="ea-form-field ea-agents-tag-field"><span>{label}</span>{hint ? <small>{hint}</small> : null}<div className="ea-agents-tags">{values.map((value) => <span className="ea-agents-tag" key={value}>{value}<button type="button" aria-label={removeLabel.replaceAll('{value}', value)} onClick={() => onChange(values.filter((entry) => entry !== value))}>×</button></span>)}</div><div className="ea-agents-tag-input"><input aria-label={label} aria-invalid={error !== null ? true : undefined} value={draft} placeholder={placeholder} onChange={(event) => { setDraft(event.target.value); setError(null); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(); } }} /><button className="ea-button" type="button" disabled={draft.trim().length === 0 || (maxItems !== undefined && values.length >= maxItems)} onClick={add}>{addLabel}</button></div>{errorMessage ? <small className="ea-agents-field-error" role="alert">{errorMessage}</small> : null}</div>;
 }
 
 function Avatar({ preview, name, label }: { readonly preview: string; readonly name: string; readonly label: string }) {

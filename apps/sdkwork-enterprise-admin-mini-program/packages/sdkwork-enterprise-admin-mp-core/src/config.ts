@@ -22,13 +22,13 @@ export function readMpRuntimeConfig(environment: MpRuntimeEnvironment): MpRuntim
   const accessToken = trim(environment.SDKWORK_ACCESS_TOKEN);
   const profileId = trim(environment.SDKWORK_PROFILE_ID);
   if (!apiBaseUrl) {
-    throw new Error("SDKWork Enterprise Admin mini program requires SDKWORK_API_BASE_URL.");
+    throw new Error("Enterprise Admin mini program requires SDKWORK_API_BASE_URL.");
   }
   if (!accessToken) {
-    throw new Error("SDKWork Enterprise Admin mini program requires SDKWORK_ACCESS_TOKEN.");
+    throw new Error("Enterprise Admin mini program requires SDKWORK_ACCESS_TOKEN.");
   }
   if (environment.SDKWORK_RUNTIME_TARGET !== "mini-program") {
-    throw new Error("SDKWork Enterprise Admin mini program profile has an invalid runtime target.");
+    throw new Error("Enterprise Admin mini program profile has an invalid runtime target.");
   }
   return {
     accessToken,

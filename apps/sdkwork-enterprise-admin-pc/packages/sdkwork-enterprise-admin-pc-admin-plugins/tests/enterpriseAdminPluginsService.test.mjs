@@ -118,7 +118,22 @@ function createPluginsApis(handlers = {}) {
       call('pluginsAdmin.createPlugin', body, options);
       return handlers.createPlugin
         ? handlers.createPlugin(body, options)
-        : createPluginRecord({ pluginKey: body.pluginKey, name: body.name, implementationType: body.implementationType, visibility: body.visibility ?? 'tenant' });
+        : createPluginRecord({ pluginKey: body.pluginKey, name: body.name, implementationType: body.implementationType, visibility: body.visibility ?? 'tenant', ...(body.source !== undefined ? { source: body.source } : {}) });
+    },
+    async uploadArchive(body, options) {
+      call('pluginsAdmin.uploadArchive', body, options);
+      if (handlers.uploadArchive) return handlers.uploadArchive(body, options);
+      const checksum = 'e'.repeat(64);
+      return {
+        storageKey: `${checksum}.zip`,
+        checksumSha256: checksum,
+        sizeBytes: '4096',
+        fileName: body.fileName,
+        manifestFilePath: 'plugin.json',
+        name: 'Uploaded plugin',
+        description: null,
+        version: '2.3.0',
+      };
     },
     async updatePlugin(pluginKey, body, options) {
       call('pluginsAdmin.updatePlugin', pluginKey, body, options);
@@ -271,6 +286,80 @@ test('createPlugin sends the command and rejects malformed keys before dispatch'
     (error) => error instanceof EnterpriseAdminPluginsValidationError,
   );
   assert.equal(calls.filter((call) => call[0] === 'pluginsAdmin.createPlugin').length, 1);
+});
+
+test('createPlugin sends an upload artifact source through the generated namespace', async () => {
+  const { apis, calls } = createPluginsApis({});
+  const service = createEnterpriseAdminPluginsService(apis);
+  const checksum = 'e'.repeat(64);
+
+  const created = await service.createPlugin({
+    pluginKey: 'uploaded-plugin',
+    name: 'Uploaded plugin',
+    implementationType: 'custom',
+    source: { kind: 'upload', storageKey: `${checksum}.zip`, checksumSha256: checksum, sizeBytes: '4096' },
+  });
+
+  assert.deepEqual(created.source, {
+    kind: 'upload',
+    storageKey: `${checksum}.zip`,
+    checksumSha256: checksum,
+    sizeBytes: '4096',
+  });
+  assert.deepEqual(calls[0][1].source, {
+    kind: 'upload',
+    storageKey: `${checksum}.zip`,
+    checksumSha256: checksum,
+    sizeBytes: '4096',
+  });
+
+  await assert.rejects(
+    () => service.createPlugin({
+      pluginKey: 'phantom-plugin',
+      name: 'Phantom',
+      implementationType: 'custom',
+      source: { kind: 'upload', storageKey: `${'f'.repeat(64)}.zip`, checksumSha256: checksum, sizeBytes: '4096' },
+    }),
+    /storageKey must be the checksumSha256/,
+  );
+});
+
+test('uploadPluginArchive dispatches through pluginsAdmin.uploadArchive and projects the descriptor', async () => {
+  const { apis, calls } = createPluginsApis({});
+  const service = createEnterpriseAdminPluginsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.uploadPluginArchive(
+    { fileName: 'plugin.zip', archiveBase64: 'UEsDBA==' },
+    controller.signal,
+  );
+
+  assert.deepEqual(calls, [[
+    'pluginsAdmin.uploadArchive',
+    { fileName: 'plugin.zip', archive: 'UEsDBA==' },
+    { signal: controller.signal },
+  ]]);
+  assert.deepEqual(result, {
+    storageKey: `${'e'.repeat(64)}.zip`,
+    checksumSha256: 'e'.repeat(64),
+    sizeBytes: '4096',
+    fileName: 'plugin.zip',
+    manifestFilePath: 'plugin.json',
+    name: 'Uploaded plugin',
+    description: null,
+    version: '2.3.0',
+  });
+  assert.equal(typeof result.sizeBytes, 'string');
+
+  await assert.rejects(
+    () => service.uploadPluginArchive({ fileName: 'plugin.tar', archiveBase64: 'UEsDBA==' }),
+    /fileName must be a \.zip/,
+  );
+  await assert.rejects(
+    () => service.uploadPluginArchive({ fileName: 'plugin.zip', archiveBase64: 'A'.repeat(14_000_000) }),
+    /exceeds the maximum supported size/,
+  );
+  assert.equal(calls.length, 1);
 });
 
 test('updatePlugin sends only the provided fields and rejects an empty command', async () => {

@@ -6,7 +6,7 @@
   "generatedAt": "2026-11-27T15:39:35.920Z",
   "application": {
     "code": "enterprise-admin",
-    "name": "SDKWork Enterprise Admin",
+    "name": "Enterprise Admin",
     "owner": "sdkwork-platform",
     "domain": "enterprise",
     "appType": "APP_REACT",

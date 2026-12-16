@@ -171,7 +171,10 @@ describe('agents management page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
     fireEvent.click(within(dialog).getByLabelText('Specific roles only'));
-    fireEvent.click(await within(dialog).findByLabelText(/Organization admin \(org_admin\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select roles' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select roles' });
+    fireEvent.click(await within(picker).findByLabelText(/Organization admin \(org_admin\)/u));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(service.update).toHaveBeenCalledWith('agent-one', expect.objectContaining({
@@ -205,8 +208,15 @@ describe('agents management page', () => {
     const form = await screen.findByRole('dialog', { name: /New category/u });
     fireEvent.change(within(form).getByLabelText(/^Code$/u), { target: { value: 'education-k12' } });
     fireEvent.change(within(form).getByLabelText(/^Agent$/u), { target: { value: 'K12 education' } });
+    const firstTagField = within(form).getByLabelText('Tags 1');
+    fireEvent.change(firstTagField, { target: { value: 'alpha' } });
+    fireEvent.keyDown(firstTagField, { key: 'Enter' });
+    const secondTagField = within(form).getByLabelText('Tags 2');
+    fireEvent.change(secondTagField, { target: { value: 'beta' } });
+    fireEvent.keyDown(secondTagField, { key: 'Enter' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Remove beta' }));
     fireEvent.click(within(form).getByRole('button', { name: /New category/u }));
-    await waitFor(() => expect(service.createCategory).toHaveBeenCalledWith('education-k12', expect.objectContaining({ name: 'K12 education' })));
+    await waitFor(() => expect(service.createCategory).toHaveBeenCalledWith('education-k12', expect.objectContaining({ name: 'K12 education', tags: ['alpha'] })));
     expect(await screen.findByText('Category created.')).toBeTruthy();
 
     // Delete through the confirmation dialog (wait for the busy flag to clear first).
@@ -340,9 +350,12 @@ describe('agent creation flow', () => {
     });
 
     expect((await screen.findAllByText('Upload the installation package')).length).toBeGreaterThan(0);
-    const dropzone = dialog.querySelector('.ea-agents-package-dropzone');
+    const dropzone = dialog.querySelector('.ea-agents-package-dropzone') as HTMLElement;
     const file = new File(['zip'], 'agent.zip', { type: 'application/zip' });
-    fireEvent.drop(dropzone as Element, { dataTransfer: { files: [file] } });
+    fireEvent.dragOver(dropzone);
+    expect(dropzone.getAttribute('data-upload-drag-active')).toBe('true');
+    fireEvent.drop(dropzone, { dataTransfer: { files: [file] } });
+    expect(dropzone.getAttribute('data-upload-drag-active')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Upload and finish' }));
 
     await waitFor(() => {

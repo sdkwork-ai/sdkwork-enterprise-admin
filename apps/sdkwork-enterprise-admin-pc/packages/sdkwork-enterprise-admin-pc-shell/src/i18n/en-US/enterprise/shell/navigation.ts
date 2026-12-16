@@ -62,6 +62,11 @@ export const shellNavigationEnUs = {
       metering: ['Metering settings', 'Configure metering, billing and quota policies', 'metering billing quota'],
     } },
     'open-platform': { label: 'Open platform', items: { 'open-platform': ['Custom applications', 'Manage custom apps, credentials and API permissions', 'application API credential'] } },
+    development: { label: 'Development management', items: {
+      'app-center': ['Application Center', 'Manage organization-deployed applications and their payment account bindings', 'application deployed payment account deployment'],
+      'oauth-accounts': ['OAuth accounts', 'Manage official account and mini program login authorization accounts', 'oauth official account mini program AppID AppSecret'],
+      'payment-config': ['Payment Center', 'Configure enterprise payment accounts, credentials and connectivity', 'payment provider account credential configuration'],
+    } },
     orders: { label: 'Order management', items: {
       orders: ['Enterprise authorization orders', 'View enterprise authorization orders and lifecycle events', 'order authorization enterprise'],
       commerce: ['Commerce and payments', 'Review product orders, payment attempts and refunds', 'commerce payment refund'],

@@ -9,7 +9,7 @@
   "window": {
     "backgroundTextStyle": "dark",
     "navigationBarBackgroundColor": "#f6f7fb",
-    "navigationBarTitleText": "SDKWork Enterprise Admin",
+    "navigationBarTitleText": "Enterprise Admin",
     "navigationBarTextStyle": "black"
   },
   "style": "v2",

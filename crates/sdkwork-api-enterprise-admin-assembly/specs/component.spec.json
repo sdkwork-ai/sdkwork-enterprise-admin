@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "sdkwork-api-enterprise-admin-assembly",
-    "displayName": "SDKWork enterprise-admin API Assembly",
+    "displayName": "Enterprise Admin API Assembly",
     "version": "0.1.0",
     "type": "rust-api-assembly",
     "root": "sdkwork-enterprise-admin/crates/sdkwork-api-enterprise-admin-assembly",

@@ -1,0 +1,806 @@
+/* Payment configuration page: all spacing beyond .ea-content is owned by the
+   shell classes; this file only adds layout local to the page's cells. */
+.ea-payment-config-subtitle {
+  margin: 0;
+  color: var(--ea-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ea-payment-account-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ea-payment-account-cell small {
+  color: var(--ea-muted);
+  font-size: 11px;
+}
+
+.ea-payment-account-no {
+  color: var(--ea-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ea-payment-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.ea-payment-row-actions button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ea-accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ea-payment-row-actions button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.ea-payment-row-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ea-payment-credential-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+}
+
+.ea-payment-credential-list > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.ea-payment-credential-list dt {
+  color: var(--ea-muted);
+  font-size: 12px;
+}
+
+.ea-payment-credential-list dd {
+  margin: 0;
+  color: var(--ea-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ea-payment-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.ea-payment-checkbox input {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--ea-accent);
+}
+
+.ea-payment-config-table .ea-action-cell {
+  white-space: nowrap;
+}
+
+.ea-payment-config-table {
+  min-width: 1040px;
+}
+
+/* --------------------------------------------------------------------------
+   Create / edit payment account wizard
+   The dialog keeps the shell modal geometry; these rules add the step rail,
+   provider radio cards, segmented choices and review layout.
+   -------------------------------------------------------------------------- */
+
+.ea-modal.ea-pay-wizard-modal {
+  width: min(760px, calc(100% - 32px));
+}
+
+.ea-pay-dialog-heading h2 {
+  margin: 0;
+}
+
+.ea-pay-dialog-heading p {
+  max-width: 560px;
+  margin: 6px 0 0;
+  color: var(--ea-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ea-pay-wizard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 24px 22px;
+}
+
+.ea-pay-wizard-body > .ea-message {
+  margin-bottom: 0;
+}
+
+.ea-pay-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ea-pay-step-item {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.ea-pay-step-item:not(:last-child)::after {
+  width: 18px;
+  height: 1px;
+  flex: 1 1 18px;
+  min-width: 10px;
+  margin: 0 6px;
+  background: var(--ea-line);
+  content: "";
+}
+
+.ea-pay-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 9px 6px 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ea-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.ea-pay-step:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+
+.ea-pay-step:not(:disabled):hover {
+  background: var(--ea-surface-hover);
+  color: var(--ea-text);
+}
+
+.ea-pay-step:focus-visible {
+  outline: 2px solid var(--ea-accent);
+  outline-offset: 1px;
+}
+
+.ea-pay-step.is-current {
+  border-color: color-mix(in srgb, var(--ea-accent) 34%, var(--ea-line));
+  background: var(--ea-accent-soft);
+  color: var(--ea-accent-strong);
+  opacity: 1;
+}
+
+.ea-pay-step.is-done {
+  color: var(--ea-success);
+  opacity: 1;
+}
+
+.ea-pay-step-index {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  border: 1px solid var(--ea-line-strong);
+  border-radius: 50%;
+  background: var(--ea-surface);
+  color: var(--ea-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ea-pay-step.is-current .ea-pay-step-index {
+  border-color: var(--ea-accent-solid);
+  background: var(--ea-accent-solid);
+  color: var(--ea-accent-contrast);
+}
+
+.ea-pay-step.is-done .ea-pay-step-index {
+  border-color: transparent;
+  background: var(--ea-success-soft);
+  color: var(--ea-success);
+}
+
+.ea-pay-step-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ea-pay-step-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ea-pay-step-hint,
+.ea-pay-step-note {
+  margin: 0;
+  color: var(--ea-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ea-pay-step-note {
+  font-size: 11px;
+}
+
+.ea-pay-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ea-pay-provider-card {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--ea-line);
+  border-radius: 14px;
+  background: var(--ea-surface);
+  color: var(--ea-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.ea-pay-provider-card:hover {
+  border-color: color-mix(in srgb, var(--ea-accent) 45%, var(--ea-line));
+  box-shadow: var(--ea-shadow-sm);
+}
+
+.ea-pay-provider-card:focus-visible {
+  outline: 2px solid var(--ea-accent);
+  outline-offset: 2px;
+}
+
+.ea-pay-provider-card.is-selected {
+  border-color: var(--ea-accent);
+  background: var(--ea-accent-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ea-accent) 14%, transparent);
+}
+
+.ea-pay-provider-mark {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 12px;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.ea-pay-provider-mark.is-stripe {
+  background: linear-gradient(135deg, #635bff 0%, #4b45d6 100%);
+}
+
+.ea-pay-provider-mark.is-alipay {
+  background: linear-gradient(135deg, #2b8cff 0%, #146be6 100%);
+}
+
+.ea-pay-provider-mark.is-wechat_pay {
+  background: linear-gradient(135deg, #12c76d 0%, #059b4d 100%);
+}
+
+.ea-pay-provider-mark.is-sandbox {
+  background: linear-gradient(135deg, #7c8aa5 0%, #56647e 100%);
+}
+
+.ea-pay-provider-mark.is-small {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.ea-pay-provider-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding-right: 22px;
+}
+
+.ea-pay-provider-copy strong {
+  color: var(--ea-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ea-pay-provider-copy span {
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ea-pay-provider-copy small {
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ea-pay-provider-check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 1px solid var(--ea-line-strong);
+  border-radius: 50%;
+  background: var(--ea-surface);
+  color: var(--ea-accent-strong);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ea-pay-provider-card.is-selected .ea-pay-provider-check {
+  border-color: var(--ea-accent-solid);
+  background: var(--ea-accent-solid);
+  color: var(--ea-accent-contrast);
+}
+
+.ea-pay-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--ea-accent) 22%, var(--ea-line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ea-accent-soft) 55%, var(--ea-surface));
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ea-pay-callout strong {
+  color: var(--ea-accent-strong);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ea-pay-callout p {
+  margin: 0;
+}
+
+.ea-pay-readonly-provider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ea-line);
+  border-radius: 12px;
+  background: var(--ea-surface-soft);
+}
+
+.ea-pay-readonly-provider > span:last-child {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ea-pay-readonly-provider strong {
+  color: var(--ea-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ea-pay-readonly-provider small {
+  color: var(--ea-muted);
+  font-size: 11px;
+}
+
+.ea-pay-fieldset {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ea-pay-fieldset > legend {
+  padding: 0;
+  color: var(--ea-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ea-pay-fieldset > small {
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.ea-pay-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ea-pay-segmented-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ea-pay-segment {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--ea-line);
+  border-radius: 12px;
+  background: var(--ea-surface);
+  color: var(--ea-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.ea-pay-segment:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ea-accent) 45%, var(--ea-line));
+  box-shadow: var(--ea-shadow-sm);
+}
+
+.ea-pay-segment:focus-visible {
+  outline: 2px solid var(--ea-accent);
+  outline-offset: 2px;
+}
+
+.ea-pay-segment:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ea-pay-segment strong {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ea-pay-segment small {
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ea-pay-segment.is-selected {
+  border-color: var(--ea-accent);
+  background: var(--ea-accent-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ea-accent) 12%, transparent);
+}
+
+.ea-pay-segment.is-selected strong {
+  color: var(--ea-accent-strong);
+}
+
+.ea-pay-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px 14px;
+}
+
+.ea-pay-step-panel .ea-form-field {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.ea-pay-step-panel .ea-form-field > span,
+.ea-pay-step-panel .ea-form-field > label {
+  color: var(--ea-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.ea-pay-step-panel .ea-form-field small {
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.ea-pay-step-panel .ea-form-field.has-error input,
+.ea-pay-step-panel .ea-form-field.has-error select,
+.ea-pay-step-panel .ea-form-field.has-error textarea,
+.ea-pay-step-panel .ea-form-field input[aria-invalid="true"],
+.ea-pay-step-panel .ea-form-field select[aria-invalid="true"],
+.ea-pay-step-panel .ea-form-field textarea[aria-invalid="true"] {
+  border-color: var(--ea-error);
+}
+
+.ea-pay-required {
+  margin-left: 3px;
+  color: var(--ea-error);
+  font-style: normal;
+}
+
+.ea-pay-credential-tools {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.ea-pay-file-input {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid var(--ea-line);
+  border-radius: 8px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-accent-strong);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ea-pay-file-input:hover {
+  border-color: color-mix(in srgb, var(--ea-accent) 40%, var(--ea-line));
+  background: var(--ea-surface-hover);
+}
+
+.ea-pay-file-input:focus-within {
+  outline: 2px solid var(--ea-accent);
+  outline-offset: 1px;
+}
+
+.ea-pay-section textarea,
+.ea-pay-advanced textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ea-pay-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ea-line);
+}
+
+.ea-pay-section h3 {
+  margin: 0;
+  color: var(--ea-text);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ea-pay-section > p {
+  margin: 0;
+  color: var(--ea-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ea-pay-summary {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--ea-line);
+  border-radius: 14px;
+  background: var(--ea-surface-soft);
+}
+
+.ea-pay-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ea-pay-summary-head strong {
+  color: var(--ea-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ea-pay-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.ea-pay-summary-grid > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ea-pay-summary-grid dt {
+  color: var(--ea-muted);
+  font-size: 11px;
+}
+
+.ea-pay-summary-grid dd {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ea-text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ea-pay-summary > p {
+  margin: 0;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ea-pay-advanced {
+  overflow: hidden;
+  border: 1px solid var(--ea-line);
+  border-radius: 14px;
+  background: var(--ea-surface-soft);
+}
+
+.ea-pay-advanced-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ea-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ea-pay-advanced-toggle:hover:not(:disabled) {
+  background: var(--ea-surface-hover);
+}
+
+.ea-pay-advanced-toggle:focus-visible {
+  outline: 2px solid var(--ea-accent);
+  outline-offset: -2px;
+}
+
+.ea-pay-advanced-title {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ea-pay-advanced-toggle small {
+  flex: 1 1 auto;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ea-pay-advanced-chevron {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  border: 1px solid var(--ea-line);
+  border-radius: 50%;
+  background: var(--ea-surface);
+  color: var(--ea-muted);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.ea-pay-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-top: 1px solid var(--ea-line);
+  background: var(--ea-surface);
+}
+
+.ea-pay-advanced-body .ea-form-field {
+  margin-bottom: 0;
+}
+
+.ea-pay-capability-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.ea-pay-capability {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.ea-pay-capability input {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  accent-color: var(--ea-accent);
+}
+
+.ea-pay-footer {
+  justify-content: flex-start;
+}
+
+.ea-pay-footer-spacer {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 620px) {
+  .ea-pay-wizard-body {
+    padding: 14px 16px 18px;
+  }
+
+  .ea-pay-provider-grid,
+  .ea-pay-grid,
+  .ea-pay-segmented,
+  .ea-pay-segmented-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ea-pay-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ea-pay-capability-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

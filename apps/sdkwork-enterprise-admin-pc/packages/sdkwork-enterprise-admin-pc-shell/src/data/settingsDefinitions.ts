@@ -65,7 +65,7 @@ const settingsBlueprints: Readonly<Partial<Record<ConsolePageId, readonly Consol
   ],
   'client-customization': [
     section('brand', 'section.brand.title', 'section.brand.description', [
-      text('clientName', label('clientName'), 'SDKWork Enterprise'),
+      text('clientName', label('clientName'), 'Enterprise Admin'),
       text('brandColor', label('brandColor'), '#1677ff', description('brandColor')),
       text('welcomeTitle', label('welcomeTitle'), 'Make AI your work partner'),
       text('welcomeDescription', label('welcomeDescription'), 'Connect enterprise knowledge, data and workflows to complete every task within secure boundaries.'),

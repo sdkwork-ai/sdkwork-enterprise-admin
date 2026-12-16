@@ -69,10 +69,28 @@ export interface EnterpriseAdminRequestLogFilterQuery {
   readonly to?: string;
 }
 
+/** Sortable request-log fields, named by their API schema field names (`API_SPEC.md` §16.5). */
+export type EnterpriseAdminRequestLogSortField = 'createdAt' | 'durationMs' | 'statusCode';
+
+/** One sort key: `desc` is the wire `-field` form (for example `-durationMs`, slowest first). */
+export interface EnterpriseAdminRequestLogSort {
+  readonly field: EnterpriseAdminRequestLogSortField;
+  readonly direction: 'asc' | 'desc';
+}
+
+/** Maximum sort keys one list query may carry (`API_SPEC.md` §16.5). */
+export const MAX_REQUEST_LOG_SORT_FIELDS = 3;
+
 /** Filters accepted by the observability list port. */
 export interface EnterpriseAdminRequestLogListQuery extends EnterpriseAdminRequestLogFilterQuery {
   readonly page: number;
   readonly pageSize: number;
+  /**
+   * Server-side sort keys in priority order. Omitted means the documented
+   * default `-createdAt` (newest first). Sorting is pushed to the owning
+   * module's SQL `ORDER BY`; it is never applied to a page sample here.
+   */
+  readonly sort?: readonly EnterpriseAdminRequestLogSort[];
   readonly signal?: AbortSignal;
 }
 
@@ -206,6 +224,12 @@ const STATUS_CLASSES: readonly EnterpriseAdminRequestStatusClass[] = [
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 const INTEGER_TEXT_PATTERN = /^-?\d+$/u;
+
+const SORT_FIELDS: readonly EnterpriseAdminRequestLogSortField[] = [
+  'createdAt',
+  'durationMs',
+  'statusCode',
+];
 const MAX_PAGE_SIZE = 200;
 const MIN_STATUS = 100;
 const MAX_STATUS = 599;
@@ -595,6 +619,45 @@ type RequestLogFilterParams = Pick<
   | 'createdTo'
 >;
 
+/**
+ * Validates structured sort keys against the published wire grammar
+ * (`API_SPEC.md` §14.1.1: at most three fields, no field repeated) and
+ * serializes them (`-durationMs` for slowest first, `durationMs` ascending).
+ * An empty list omits the parameter so the server default order applies.
+ */
+function buildSortClause(
+  sort: readonly EnterpriseAdminRequestLogSort[] | undefined,
+): string | undefined {
+  if (sort === undefined || sort.length === 0) return undefined;
+  if (sort.length > MAX_REQUEST_LOG_SORT_FIELDS) {
+    throw new EnterpriseAdminObservabilityValidationError(
+      `request log query sort must not exceed ${MAX_REQUEST_LOG_SORT_FIELDS} fields`,
+    );
+  }
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const entry of sort) {
+    if (
+      entry === null
+      || typeof entry !== 'object'
+      || !SORT_FIELDS.some((field) => field === entry.field)
+      || (entry.direction !== 'asc' && entry.direction !== 'desc')
+    ) {
+      throw new EnterpriseAdminObservabilityValidationError(
+        'request log query sort field must be createdAt, durationMs, or statusCode with an asc or desc direction',
+      );
+    }
+    if (seen.has(entry.field)) {
+      throw new EnterpriseAdminObservabilityValidationError(
+        'request log query sort must not repeat a field',
+      );
+    }
+    seen.add(entry.field);
+    parts.push(entry.direction === 'desc' ? `-${entry.field}` : entry.field);
+  }
+  return parts.join(',');
+}
+
 /** Validates and maps the shared list/aggregate filters onto the generated SDK parameter names. */
 function buildFilterParams(query: EnterpriseAdminRequestLogFilterQuery): RequestLogFilterParams {
   if (query.status !== undefined) {
@@ -646,10 +709,12 @@ function buildListParams(query: EnterpriseAdminRequestLogListQuery): RequestLogL
       `request log query pageSize must not exceed ${MAX_PAGE_SIZE}`,
     );
   }
+  const sort = buildSortClause(query.sort);
   return {
     page,
     pageSize,
     ...buildFilterParams(query),
+    ...(sort === undefined ? {} : { sort }),
   };
 }
 

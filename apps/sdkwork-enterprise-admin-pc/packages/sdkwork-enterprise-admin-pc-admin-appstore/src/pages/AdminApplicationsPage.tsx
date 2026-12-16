@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import './applications.css';
 import {
-  mergeRoleVisibilityOptions,
-  normalizeRoleVisibilityCodes,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
   validateRoleVisibilitySelection,
   type RoleOptionsPort,
   type RoleVisibilityMode,
-  type RoleVisibilityOption,
+  showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  createRoleVisibilityLabels,
+  RoleVisibilityField,
+  type RoleVisibilityLabels,
+} from '@sdkwork/enterprise-admin-pc-ui';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import {
@@ -292,7 +295,6 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
   const [categoriesRevision, setCategoriesRevision] = useState(0);
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState('');
-  const [notice, setNotice] = useState('');
   const requestRevision = useRef(0);
 
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
@@ -431,7 +433,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
     setFormError('');
     try {
       await action();
-      setNotice(success);
+      showSuccessToast(success);
       after?.();
       return true;
     } catch (reason) {
@@ -488,13 +490,6 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
           <button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button>
         </div>
       ) : null}
-      {notice.length > 0 ? (
-        <div className="ea-message is-success" role="status">
-          {notice}
-          <button className="ea-text-button" type="button" onClick={() => setNotice('')}>{messages.close}</button>
-        </div>
-      ) : null}
-
       <div className="ea-tabs" role="tablist" aria-label={messages.title} onKeyDown={handleTabKeyDown}>
         {APPLICATIONS_TABS.map((tab) => (
           <button
@@ -742,7 +737,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
             service={service}
             messages={messages}
             locale={locale}
-            onSaved={() => setNotice(messages.visibilitySavedSuccess)}
+            onSaved={() => showSuccessToast(messages.visibilitySavedSuccess)}
           />
         </section>
       ) : null}
@@ -1779,72 +1774,23 @@ function DetailField({ label, children }: { readonly label: string; readonly chi
 }
 
 /**
- * Role-visibility picker shared by the row quick-edit and the detail drawer:
- * pick "all roles" or tick roles from the injected IAM directory. Codes are
- * never typed by hand; stored codes the directory no longer returns stay
- * listed (checked) so they can be removed explicitly instead of disappearing.
+ * Maps this catalog's copy onto the shared picker's label contract. The
+ * picker chrome (select/confirm/search/remove) comes from the shared pc-ui
+ * catalog; only the domain copy above stays here.
  */
-function RoleVisibilityField({ mode, codes, busy, messages, roleOptionsPort, onChange }: {
-  readonly mode: RoleVisibilityMode;
-  readonly codes: readonly string[];
-  readonly busy: boolean;
-  readonly messages: ApplicationsMessages;
-  readonly roleOptionsPort?: RoleOptionsPort;
-  readonly onChange: (mode: RoleVisibilityMode, codes: readonly string[]) => void;
-}) {
-  const radioName = useId();
-  const [options, setOptions] = useState<readonly RoleVisibilityOption[] | null>(null);
-  const [optionsFailed, setOptionsFailed] = useState(false);
-  useEffect(() => {
-    if (roleOptionsPort === undefined || mode !== 'restricted') return;
-    let current = true;
-    setOptions(null);
-    setOptionsFailed(false);
-    void roleOptionsPort.listRoleOptions().then((next) => {
-      if (current) setOptions(next);
-    }).catch(() => {
-      if (current) setOptionsFailed(true);
-    });
-    return () => { current = false; };
-  }, [mode, roleOptionsPort]);
-  const merged = mergeRoleVisibilityOptions(options ?? [], codes);
-  const selected = new Set(normalizeRoleVisibilityCodes(codes).map((code) => code.toLowerCase()));
-  const toggle = (code: string, checked: boolean): void => {
-    const next = checked
-      ? normalizeRoleVisibilityCodes([...codes, code])
-      : codes.filter((entry) => entry.toLowerCase() !== code.toLowerCase());
-    onChange('restricted', next);
-  };
-  return (
-    <fieldset className="ea-form-field ea-role-visibility-field">
-      <legend>{messages.visibleRoles}</legend>
-      <label className="ea-form-check">
-        <input type="radio" name={radioName} checked={mode === 'all'} disabled={busy} onChange={() => onChange('all', [])} /> <span>{messages.roleVisibilityAll}</span>
-      </label>
-      <label className="ea-form-check">
-        <input type="radio" name={radioName} checked={mode === 'restricted'} disabled={busy} onChange={() => onChange('restricted', codes)} /> <span>{messages.roleVisibilityRestricted}</span>
-      </label>
-      {mode === 'all' ? <small>{messages.roleVisibilityAllHint}</small> : (
-        <>
-          <small>{messages.roleVisibilityRestrictedHint}</small>
-          {roleOptionsPort !== undefined && options === null && !optionsFailed ? <small>{messages.roleVisibilityRolesLoading}</small> : null}
-          {optionsFailed ? <small>{messages.roleVisibilityRolesLoadFailed}</small> : null}
-          {roleOptionsPort === undefined && merged.length === 0 ? <small>{messages.roleVisibilityRolesUnavailable}</small> : null}
-          {merged.map((option) => (
-            <label className="ea-form-check" key={option.code}>
-              <input
-                type="checkbox"
-                checked={selected.has(option.code.toLowerCase())}
-                disabled={busy}
-                onChange={(event) => toggle(option.code, event.currentTarget.checked)}
-              /> <span>{option.label === option.code ? option.code : `${option.label} (${option.code})`}</span>
-            </label>
-          ))}
-        </>
-      )}
-    </fieldset>
-  );
+function applicationsRoleVisibilityLabels(messages: ApplicationsMessages): RoleVisibilityLabels {
+  return createRoleVisibilityLabels(messages.locale, {
+    groupLabel: messages.visibleRoles,
+    allRoles: messages.roleVisibilityAll,
+    allRolesHint: messages.roleVisibilityAllHint,
+    restrictedRoles: messages.roleVisibilityRestricted,
+    restrictedRolesHint: messages.roleVisibilityRestrictedHint,
+    rolesLoading: messages.roleVisibilityRolesLoading,
+    rolesLoadFailed: messages.roleVisibilityRolesLoadFailed,
+    rolesUnavailable: messages.roleVisibilityRolesUnavailable,
+  });
 }
+
 
 /**
  * Row-level visible-roles quick edit: the shared IAM picker plus the catalog
@@ -1902,7 +1848,7 @@ function ApplicationVisibleRolesDialog({ service, messages, application, busy, e
         mode={mode}
         codes={codes}
         busy={busy}
-        messages={messages}
+        labels={applicationsRoleVisibilityLabels(messages)}
         {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
         onChange={(nextMode, nextCodes) => { setLocalError(''); setMode(nextMode); setCodes(nextCodes); }}
       />

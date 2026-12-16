@@ -1,0 +1,212 @@
+/* Application center page. Page-level inset is owned by .ea-content; this
+   file only adds cell-level and dialog-local layout. */
+.ea-app-center-subtitle {
+  margin: 0;
+  color: var(--ea-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ea-app-center-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.ea-app-center-identity small {
+  color: var(--ea-muted);
+  font-size: 11px;
+}
+
+.ea-app-center-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.ea-app-center-row-actions button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ea-accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ea-app-center-row-actions button:hover {
+  text-decoration: underline;
+}
+
+.ea-app-center-table .ea-action-cell {
+  white-space: nowrap;
+}
+
+.ea-app-center-table {
+  min-width: 860px;
+}
+
+.ea-app-center-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ea-app-center-description {
+  margin: 0;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.ea-app-center-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ea-line);
+  border-radius: 12px;
+  background: var(--ea-surface-soft);
+}
+
+.ea-app-center-detail-grid > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ea-app-center-detail-grid dt {
+  color: var(--ea-muted);
+  font-size: 11px;
+}
+
+.ea-app-center-detail-grid dd {
+  margin: 0;
+  color: var(--ea-text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ea-app-center-detail-grid dd small {
+  color: var(--ea-muted);
+  font-size: 11px;
+}
+
+.ea-app-center-bindings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ea-line);
+}
+
+.ea-app-center-bindings-section h3 {
+  margin: 0;
+  color: var(--ea-text);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+
+.ea-app-center-bindings-section h4 {
+  margin: 8px 0 0;
+  color: var(--ea-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ea-app-center-bindings-section > p {
+  margin: 0;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ea-app-center-binding-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ea-app-center-binding-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ea-line);
+  border-radius: 10px;
+  background: var(--ea-surface);
+}
+
+.ea-app-center-binding-identity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ea-app-center-binding-identity strong {
+  color: var(--ea-text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ea-app-center-binding-identity small {
+  color: var(--ea-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.ea-app-center-binding-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ea-app-center-binding-actions .ea-button {
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.ea-app-center-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.ea-app-center-checkbox input {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--ea-accent);
+}
+
+.ea-app-center-bindings-section > .ea-button.is-primary {
+  align-self: flex-start;
+}
+
+@media (max-width: 720px) {
+  .ea-app-center-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ea-app-center-binding-list > li {
+    flex-wrap: wrap;
+  }
+}

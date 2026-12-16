@@ -12,6 +12,8 @@
     { "code": "commerce.memberships.read", "source": "federated:iam/modules/commerce" },
     { "code": "commerce.orders.read", "source": "federated:iam/modules/commerce" },
     { "code": "commerce.payments.attempts.read", "source": "federated:iam/modules/payment" },
+    { "code": "commerce.payments.provider_accounts.read", "source": "federated:iam/modules/payment" },
+    { "code": "deploy.apps.read", "source": "federated:sdkwork-deployments/specs/iam.module.manifest.json" },
     { "code": "enterprise.settings.read", "source": "federated:sdkwork-settings/specs/iam.module.manifest.json" },
     { "code": "iam.api_keys.read", "source": "federated:iam/modules/iam-kernel" },
     { "code": "iam.audit_events.read", "source": "federated:iam/modules/iam-kernel" },

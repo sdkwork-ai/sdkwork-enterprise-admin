@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-pc-admin-iam",
-    "displayName": "SDKWork Enterprise Admin PC admin IAM",
+    "displayName": "Enterprise Admin PC admin IAM",
     "version": "0.1.0",
     "type": "react-package",
     "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-iam",

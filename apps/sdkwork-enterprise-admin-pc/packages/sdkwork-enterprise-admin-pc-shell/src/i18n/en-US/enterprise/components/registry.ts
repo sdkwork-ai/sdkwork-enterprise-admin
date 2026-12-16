@@ -2,7 +2,7 @@ import type { componentsRegistryZhCn } from '../../../zh-CN/enterprise/component
 
 export const componentsRegistryEnUs = {
   eyebrow: 'Composition registry',
-  title: 'Integrated SDKWork components',
+  title: 'Integrated components',
   description: 'Component selection is owned by the repository contract. Runtime construction stays in the application composition root, while workflows consume narrow service ports.',
   ariaLabel: 'Integrated components',
   uploadEyebrow: 'Upload boundary',

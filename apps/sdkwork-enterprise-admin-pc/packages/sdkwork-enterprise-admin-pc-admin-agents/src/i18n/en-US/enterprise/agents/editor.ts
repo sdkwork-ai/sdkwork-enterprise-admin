@@ -30,7 +30,7 @@ export const agentsEditorEnUs: AgentsEditorMessages = {
   tools: 'Tools',
   skills: 'Skills',
   add: 'Add',
-  tagPlaceholder: 'Enter an identifier and add it',
+  tagPlaceholder: 'Type an entry, then press Enter for a new field',
   removeTag: 'Remove {value}',
   duplicateTag: 'This identifier already exists.',
   experienceSection: 'Chat experience',

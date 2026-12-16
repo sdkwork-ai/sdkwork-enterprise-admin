@@ -1,6 +1,6 @@
 # @sdkwork/enterprise-admin-pc-admin-observability
 
-Backend-admin request-log observability capability for the SDKWork Enterprise Admin PC surface.
+Backend-admin request-log observability capability for the Enterprise Admin PC surface.
 
 ## Scope
 

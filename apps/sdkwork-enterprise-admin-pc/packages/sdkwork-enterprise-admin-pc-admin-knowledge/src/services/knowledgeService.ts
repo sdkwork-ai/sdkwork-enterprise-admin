@@ -7,18 +7,20 @@ import type {
 export type { KnowledgeSpaceScope };
 
 /**
- * Read-only enterprise knowledge-space governance over the Knowledgebase
- * backend-admin surface (`knowledge.spaces.list`). Spaces are classified by
- * the owning server's `scope` (personal/team/public/enterprise) and the list
- * filter is applied server-side; tenant and organization scope are resolved
- * by the owning server from the verified credential, and the returned rows
- * are scoped to the caller's own organization lane — an enterprise
- * administrator only ever sees spaces created by members of their enterprise.
- * The console never supplies tenant or organization identity. Access runs on
- * the read tier (`knowledge.spaces.read` for enterprise administrators, or
- * `knowledge.platform.manage` for platform operators); no mutation is
- * exposed in this slice, and space lifecycle writes remain owning-module
- * operations behind `knowledge.platform.manage`.
+ * Enterprise knowledge-space governance over the Knowledgebase
+ * backend-admin surface (`knowledge.spaces.list`, `knowledge.spaces.create`).
+ * Spaces are classified by the owning server's `scope`
+ * (personal/team/public/enterprise) and the list filter is applied
+ * server-side; tenant and organization scope are resolved by the owning
+ * server from the verified credential, and the returned rows are scoped to
+ * the caller's own organization lane — an enterprise administrator only
+ * ever sees spaces created by members of their enterprise. The console
+ * never supplies tenant or organization identity. Listing runs on the
+ * read tier (`knowledge.spaces.read` for enterprise administrators, or
+ * `knowledge.platform.manage` for platform operators); creation runs on
+ * the write tier (`knowledge.spaces.write` or
+ * `knowledge.platform.manage`) and stamps the new space into the caller's
+ * organization lane with the authenticated operator as its creator.
  */
 
 export type KnowledgeServiceErrorCode =
@@ -58,6 +60,13 @@ export interface KnowledgeSpaceListQuery extends KnowledgeCursorQuery {
   readonly scope?: KnowledgeSpaceScope;
 }
 
+export interface KnowledgeSpaceCreateInput {
+  readonly name: string;
+  readonly description?: string | null;
+  readonly scope?: KnowledgeSpaceScope;
+  readonly signal?: AbortSignal;
+}
+
 export interface KnowledgeCursorPage<T> {
   readonly items: readonly T[];
   readonly nextCursor: string | null;
@@ -65,11 +74,12 @@ export interface KnowledgeCursorPage<T> {
 }
 
 export interface EnterpriseAdminKnowledgeApis {
-  readonly spaces: Pick<SdkworkKnowledgebaseBackendClient['knowledge']['spaces'], 'list'>;
+  readonly spaces: Pick<SdkworkKnowledgebaseBackendClient['knowledge']['spaces'], 'list' | 'create'>;
 }
 
 export interface EnterpriseAdminKnowledgeService {
   listSpaces(query: KnowledgeSpaceListQuery): Promise<KnowledgeCursorPage<KnowledgeSpaceSummary>>;
+  createSpace(input: KnowledgeSpaceCreateInput): Promise<KnowledgeSpaceSummary>;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -181,6 +191,19 @@ export function createEnterpriseAdminKnowledgeService(
     async listSpaces(query) {
       const page = await run(() => apis.spaces.list(cursorParams(query), requestOptions(query.signal)));
       return { items: requireItems(page).map(parseSpace), ...parseCursorPage(page) };
+    },
+    async createSpace(input) {
+      const name = input.name.trim();
+      if (name.length === 0) {
+        throw new EnterpriseAdminKnowledgeServiceError('VALIDATION_FAILED', 'name is required');
+      }
+      const description = input.description?.trim() ?? '';
+      const created = await run(() => apis.spaces.create({
+        name,
+        ...(description.length > 0 ? { description } : {}),
+        ...(input.scope === undefined ? {} : { scope: input.scope }),
+      }, requestOptions(input.signal)));
+      return parseSpace(created);
     },
   };
 }

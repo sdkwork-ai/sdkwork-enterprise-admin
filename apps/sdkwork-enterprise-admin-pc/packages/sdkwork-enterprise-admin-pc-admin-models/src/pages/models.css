@@ -1,0 +1,9 @@
+/*
+ * Models page layout (page-scoped; shell .ea-* primitives stay untouched).
+ * The catalog, suppliers, and account-pool toolbars drop the shell bottom
+ * divider (mirrors the other AI-resource pages and the applications stats
+ * toolbar): their own bottom padding separates them from the table below
+ * instead of a line glued to the table head. The table-panel scope leaves
+ * the pool-settings strip inside the account dialog untouched.
+ */
+.ea-models-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }

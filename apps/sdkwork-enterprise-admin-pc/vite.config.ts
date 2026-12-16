@@ -224,7 +224,7 @@ export default defineConfig(({ command, mode }) => {
     throw new Error('SDKWORK_DEV_API_PROXY_TARGET is required for the cloud.production development surface.');
   }
   if (typeof proxyTarget !== 'string' || proxyTarget.length === 0) {
-    throw new Error('A non-empty SDKWork development API proxy target is required.');
+    throw new Error('A non-empty Enterprise Admin development API proxy target is required.');
   }
   const proxyOptions = {
     target: proxyTarget,

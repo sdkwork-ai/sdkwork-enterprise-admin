@@ -1,5 +1,7 @@
 import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
 import type {
+  DrivePickerNode,
+  DrivePickerPort,
   DriveUploadInput,
   DriveUploadOptions,
   DriveUploadPort,
@@ -36,6 +38,75 @@ export function createDriveUploadPort(client: SdkworkDriveAppClient): DriveUploa
         ...(options?.signal !== undefined ? { signal: options.signal } : {}),
       });
       return result.downloadUrl;
+    },
+  };
+}
+
+function toPickerNode(node: {
+  readonly id: string;
+  readonly spaceId: string;
+  readonly parentNodeId?: string;
+  readonly nodeType: DrivePickerNode['kind'];
+  readonly nodeName: string;
+  readonly contentLength?: string;
+}): DrivePickerNode {
+  return {
+    id: node.id,
+    spaceId: node.spaceId,
+    parentNodeId: node.parentNodeId ?? null,
+    name: node.nodeName,
+    kind: node.nodeType,
+    ...(node.contentLength !== undefined ? { sizeBytes: node.contentLength } : {}),
+  };
+}
+
+/**
+ * Adapts the generated Drive app client (`drive.spaces.list`,
+ * `drive.nodes.list/retrieve`, `drive.versions.list`) onto the core
+ * picker port: bounded space/node listings for the popup selector and
+ * latest-version checksum reads so a picked file can prefill its
+ * checksum/size without hand entry.
+ */
+export function createDrivePickerPort(client: SdkworkDriveAppClient): DrivePickerPort {
+  return {
+    async listSpaces(options) {
+      const result = await client.drive.spaces.list(
+        { pageSize: 100 },
+        { ...(options?.signal !== undefined ? { signal: options.signal } : {}) },
+      );
+      return result.items
+        .filter((space) => space.id.trim().length > 0)
+        .map((space) => ({ id: space.id, displayName: space.displayName.trim().length > 0 ? space.displayName : space.id }));
+    },
+    async listNodes(spaceId, parentNodeId, options) {
+      const result = await client.drive.nodes.list(
+        spaceId,
+        {
+          pageSize: '100',
+          sortBy: 'name',
+          sortOrder: 'asc',
+          ...(parentNodeId !== null ? { parentNodeId } : {}),
+        },
+        { ...(options?.signal !== undefined ? { signal: options.signal } : {}) },
+      );
+      return result.items.map(toPickerNode);
+    },
+    async readNode(nodeId, options) {
+      const node = await client.drive.nodes.retrieve(nodeId, {
+        ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+      });
+      return toPickerNode(node);
+    },
+    async readNodeChecksum(nodeId, options) {
+      const result = await client.drive.versions.list(nodeId, { pageSize: '1' }, {
+        ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+      });
+      const latest = result.items[0];
+      if (latest === undefined) return null;
+      return {
+        ...(latest.checksumSha256Hex.length > 0 ? { checksumSha256: latest.checksumSha256Hex } : {}),
+        ...(latest.contentLength.length > 0 ? { sizeBytes: latest.contentLength } : {}),
+      };
     },
   };
 }

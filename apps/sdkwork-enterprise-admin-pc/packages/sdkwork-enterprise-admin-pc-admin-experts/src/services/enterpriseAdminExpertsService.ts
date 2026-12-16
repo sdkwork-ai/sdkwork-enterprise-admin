@@ -156,6 +156,12 @@ export interface EnterpriseExpertTeamMember {
 export interface EnterpriseExpertTeam {
   readonly teamId: string;
   readonly divisionCode: string | null;
+  /**
+   * The team's own avatar locator (a Drive node reference or an `https://`
+   * URL), or `null` when no avatar was uploaded; the page then renders the
+   * deterministic fallback instead of inventing an image.
+   */
+  readonly avatarUri: string | null;
   readonly name: string;
   readonly description: string;
   readonly tags: readonly string[];
@@ -195,6 +201,12 @@ export interface EnterpriseExpertTeamMemberCommand {
 export interface EnterpriseExpertTeamUpsertCommand {
   readonly teamId?: string;
   readonly divisionCode?: string;
+  /**
+   * The team's avatar locator. Tri-state, mirroring the owning contract:
+   * omitted keeps the stored avatar on update, an empty string clears it,
+   * and a value must be a Drive node reference or an `https://` URL.
+   */
+  readonly avatarUri?: string;
   readonly name: string;
   readonly description: string;
   readonly tags?: readonly string[];
@@ -1069,6 +1081,7 @@ export function parseEnterpriseExpertTeam(value: unknown): EnterpriseExpertTeam 
   return {
     teamId: requiredText(value.teamId, 'teamId'),
     divisionCode: typeof value.divisionCode === 'string' && value.divisionCode.trim().length > 0 ? value.divisionCode : null,
+    avatarUri: typeof value.avatarUri === 'string' && value.avatarUri.trim().length > 0 ? value.avatarUri : null,
     name: requiredText(value.name, 'name'),
     description: textValue(value.description),
     tags: stringList(value.tags),
@@ -1281,6 +1294,10 @@ function pageNumbers(
 }
 
 const TEAM_ID_PATTERN = /^team-[a-z][a-z0-9-]{0,63}$/u;
+/** Avatar locators the owning contract accepts: a Drive node reference or an `https://` URL. */
+const TEAM_AVATAR_URI_PATTERN = /^(?:drive:\/\/spaces\/[^/\s]+\/nodes\/[^/\s]+|https:\/\/\S+)$/u;
+/** Longest avatar locator the owning `avatar_uri` column accepts. */
+const TEAM_AVATAR_URI_MAX_LENGTH = 2048;
 const ROLE_CODE_PATTERN = /^[a-z][a-z0-9_.-]{0,127}$/u;
 const MAX_ALLOWED_ROLE_CODES = 64;
 const COORDINATOR_TEMPLATE_IDS: readonly EnterpriseExpertCoordinatorTemplateId[] = [
@@ -1374,6 +1391,16 @@ function teamUpsertCommand(
   if (resolvedTeamId !== undefined) body.teamId = resolvedTeamId;
   const divisionCode = optionalCommandText(command.divisionCode);
   if (divisionCode !== undefined) body.divisionCode = divisionCode;
+  if (command.avatarUri !== undefined) {
+    const avatarUri = command.avatarUri.trim();
+    if (
+      avatarUri.length > TEAM_AVATAR_URI_MAX_LENGTH
+      || (avatarUri.length > 0 && !TEAM_AVATAR_URI_PATTERN.test(avatarUri))
+    ) {
+      throw new EnterpriseAdminExpertsValidationError('The expert team avatar must be a drive://spaces/<space>/nodes/<node> reference or an https:// URL.');
+    }
+    body.avatarUri = avatarUri;
+  }
   const tags = stringListCommand(command.tags);
   if (tags !== undefined) body.tags = [...tags];
   const constraints = optionalCommandText(command.constraints);

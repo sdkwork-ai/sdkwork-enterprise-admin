@@ -8,3 +8,4 @@ export * from './session/index.js';
 export * from './composition/index.js';
 export * from './modules/index.js';
 export * from './host/index.js';
+export * from './toast.js';

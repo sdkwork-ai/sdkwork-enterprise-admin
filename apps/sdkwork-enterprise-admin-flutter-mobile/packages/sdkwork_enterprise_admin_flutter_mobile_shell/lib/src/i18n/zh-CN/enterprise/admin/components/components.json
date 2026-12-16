@@ -1,6 +1,6 @@
 {
   "components.title": "组件",
-  "components.subtitle": "已选用的 SDKWork 基础能力及其职责边界。",
+  "components.subtitle": "已选用的基础能力及其职责边界。",
   "components.iamTitle": "IAM 与会话",
   "components.iamBody": "生成的应用 SDK、密码登录、安全恢复与刷新。",
   "components.driveTitle": "Drive Uploader",

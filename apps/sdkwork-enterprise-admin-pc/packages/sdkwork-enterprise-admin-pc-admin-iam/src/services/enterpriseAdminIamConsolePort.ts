@@ -79,16 +79,19 @@ function updateUserCommand(record: ConsoleRecord, values: Readonly<Record<string
 
 function createRoleCommand(values: Readonly<Record<string, string>>): IamRoleCreateCommand {
   return {
-    name: values.title?.trim() || '',
+    nameEn: values.title?.trim() || '',
+    nameZh: values.titleZh?.trim() || values.roleNameZh?.trim() || '',
     code: values.code?.trim() || values.subtitle?.trim() || '',
   };
 }
 
 function updateRoleCommand(record: ConsoleRecord, values: Readonly<Record<string, string>>): IamRoleUpdateCommand {
   const status = record.status === 'inactive' ? 'disabled' : record.status === 'active' ? 'active' : undefined;
+  const nameZh = optionalCommandText(values.titleZh ?? values.roleNameZh);
   return {
     code: values.subtitle?.trim() || record.subtitle,
-    name: values.title?.trim() || record.title,
+    nameEn: values.title?.trim() || record.title,
+    ...(nameZh !== undefined ? { nameZh } : {}),
     ...(status !== undefined ? { status } : {}),
   };
 }

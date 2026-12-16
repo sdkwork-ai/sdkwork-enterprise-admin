@@ -1,8 +1,9 @@
 export const knowledgeZhCn = {
   loading: '正在加载', retry: '重试', close: '关闭', error: '加载失败', invalid: '返回数据格式异常', validation: '查询条件无效', empty: '暂无记录', loadMore: '加载更多', operationFailed: '操作失败。',
   authRequired: '登录已过期，请重新登录。', permissionDeniedKnowledge: '您没有知识库治理权限。', permissionDeniedMemory: '您没有记忆治理权限。', notFoundKnowledge: '知识空间不存在。', notFoundMemory: '记忆空间或记录不存在。', validationFailed: '请求参数不合法。', requestFailed: '请求失败，请稍后重试。',
-  kbEyebrow: '知识治理', kbTitle: '知识库空间', kbDescription: '只读查看按个人、团队、公共、企业分类的企业知识空间。空间的变更由知识平台负责，本页不提供写操作。',
+  kbEyebrow: '知识治理', kbTitle: '知识库空间', kbDescription: '按个人、团队、公共、企业分类的企业知识空间；可在当前分类下新建知识空间。',
   kbScopePersonal: '个人知识库', kbScopeTeam: '团队知识库', kbScopePublic: '公共知识库', kbScopeEnterprise: '企业知识库',
+  kbNew: '新建知识库', kbCreateSubmit: '创建', kbCreating: '正在创建', cancel: '取消', kbNamePlaceholder: '请输入知识库名称', kbDescriptionPlaceholder: '请输入描述（可选）', kbNameRequired: '请输入知识库名称。',
   spaceName: '名称', spaceStatus: '状态', description: '描述', okf: 'OKF 词条', okfInitialized: '已初始化', okfNotInitialized: '未初始化',
   provisioning: '准备中', active: '运行中', archived: '已归档', deleted: '已删除',
   spaceId: '空间 ID',

@@ -655,7 +655,11 @@ test('production sources stay on the generated Appstore backend SDK boundary', a
 
   assert.deepEqual(
     [...sdkSpecifiers].sort(),
-    ['@sdkwork/appstore-backend-sdk', '@sdkwork/enterprise-admin-pc-core'],
+    [
+      '@sdkwork/appstore-backend-sdk',
+      '@sdkwork/enterprise-admin-pc-core',
+      '@sdkwork/enterprise-admin-pc-ui',
+    ],
   );
 });
 

@@ -63,6 +63,32 @@ export function isWildcardPermission(permission: IamPermission): boolean {
   return permission.code.includes('*');
 }
 
+const RESOURCE_ACRONYMS: Readonly<Record<string, string>> = {
+  ai: 'AI',
+  api: 'API',
+  iam: 'IAM',
+  mcp: 'MCP',
+  oauth: 'OAuth',
+  oidc: 'OIDC',
+  rbac: 'RBAC',
+  sso: 'SSO',
+  url: 'URL',
+};
+
+/**
+ * Turns a technical permission resource identifier into a readable label
+ * while the original identifier stays visible as the contract reference.
+ */
+export function formatRoleResourceName(resource: string): string {
+  const parts = resource.trim().split(/[._-]+/).filter((part) => part.length > 0);
+  return parts
+    .map((part) => {
+      const lower = part.toLowerCase();
+      return RESOURCE_ACRONYMS[lower] ?? `${lower.charAt(0).toUpperCase()}${lower.slice(1)}`;
+    })
+    .join(' ');
+}
+
 export interface RoleNavigationLabels {
   readonly pages?: Readonly<Partial<Record<ConsolePageId, string>>>;
   readonly groups?: Readonly<Partial<Record<string, string>>>;

@@ -1,4 +1,4 @@
-# SDKWork Enterprise Admin Flutter Mobile
+# Enterprise Admin Flutter Mobile
 
 Flutter foundation for the Enterprise Admin mobile surface. The root package is
 only bootstrap, providers, routing, and host adapters. Runtime behavior lives in
@@ -11,7 +11,7 @@ This source package intentionally contains no Android/iOS runners, installable
 artifacts, or published-platform release. Android and iOS remain declared draft
 targets only; `artifacts.installConfig.packages` stays empty until runners and
 signed artifacts exist. Existing profile carriers must be materialized by the
-canonical SDKWork token tool before a runnable build is produced; placeholder or
+canonical token tool before a runnable build is produced; placeholder or
 missing credentials fail closed. Never commit private session, auth, or refresh
 tokens.
 

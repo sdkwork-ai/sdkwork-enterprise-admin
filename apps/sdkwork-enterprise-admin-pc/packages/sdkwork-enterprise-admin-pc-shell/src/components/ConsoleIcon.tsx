@@ -51,6 +51,8 @@ export function ConsoleIcon({ id, filled = false, size = 18 }: ConsoleIconProps)
       return <svg {...common}>{filled ? <path d="m10 2-.6 2.4-2 .9L5 4.6 2.6 8.7l1.7 1.8v2L2.6 14.3 5 18.4l2.4-.7 2 .9L10 21h4l.6-2.4 2-.9 2.4.7 2.4-4.1-1.7-1.8v-2l1.7-1.8L19 4.6l-2.4.7-2-.9L14 2zm2 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8z" /> : <><path d="m10 2-.6 2.4-2 .9L5 4.6 2.6 8.7l1.7 1.8v2L2.6 14.3 5 18.4l2.4-.7 2 .9L10 21h4l.6-2.4 2-.9 2.4.7 2.4-4.1-1.7-1.8v-2l1.7-1.8L19 4.6l-2.4.7-2-.9L14 2z" /><circle cx="12" cy="12" r="3" /></>}</svg>;
     case 'open-platform':
       return <svg {...common}>{filled ? <path d="m8 8-5 4 5 4V8zm8 0 5 4-5 4V8zm-3-5-2 18" /> : <><path d="m8 8-5 4 5 4V8zm8 0 5 4-5 4V8zm-3-5-2 18" /></>}</svg>;
+    case 'development':
+      return <svg {...common}>{filled ? <path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm3 3 3 4-3 4h2.4l3-4-3-4zm6 0 3 4-3 4h2.4l3-4-3-4z" /> : <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="m8 8 3 4-3 4m5 0h4" /></>}</svg>;
     case 'orders':
       return <svg {...common}>{filled ? <path d="M5 2h14v20l-3-2-4 2-4-2-3 2zm2 4h10v2H7zm0 4h10v2H7zm0 4h6v2H7z" /> : <><path d="M5 2h14v20l-3-2-4 2-4-2-3 2z" /><path d="M8 6h8M8 10h8M8 14h5" /></>}</svg>;
   }

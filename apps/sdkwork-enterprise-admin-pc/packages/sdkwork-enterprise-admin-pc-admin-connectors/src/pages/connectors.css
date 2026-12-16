@@ -12,3 +12,9 @@
    so it carries its own inset (mirrors .ea-skills-manage-intro); without it
    the hint text hugs the panel border and clips against the rounded corner. */
 .ea-connectors-manage-intro { margin: 0; padding: 16px 18px 0; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
+
+/* Table-panel toolbars (servers, connectors, categories) drop the shell
+   bottom divider (mirrors the applications stats toolbar): their own bottom
+   padding separates them from the table below instead of a line glued to
+   the table head. */
+.ea-connectors-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }

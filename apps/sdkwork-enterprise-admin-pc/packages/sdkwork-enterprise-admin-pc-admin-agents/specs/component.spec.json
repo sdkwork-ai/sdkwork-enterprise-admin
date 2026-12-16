@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-pc-admin-agents",
-    "displayName": "SDKWork Enterprise Admin PC admin agents",
+    "displayName": "Enterprise Admin PC admin agents",
     "version": "0.1.0",
     "type": "react-package",
     "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-agents",
@@ -40,7 +40,8 @@
     ],
     "requiredPorts": [
       { "name": "agents-backend-sdk", "export": "@sdkwork/agents-backend-sdk", "provider": "@sdkwork/agents-backend-sdk" },
-      { "name": "enterprise-admin-pc-core", "export": "@sdkwork/enterprise-admin-pc-core", "provider": "@sdkwork/enterprise-admin-pc-core" }
+      { "name": "enterprise-admin-pc-core", "export": "@sdkwork/enterprise-admin-pc-core", "provider": "@sdkwork/enterprise-admin-pc-core" },
+      { "name": "tags-input", "export": "@sdkwork/enterprise-admin-pc-ui", "provider": "@sdkwork/enterprise-admin-pc-ui" }
     ],
     "runtimeEntrypoints": ["package.json#scripts.typecheck"],
     "routeManifest": null,

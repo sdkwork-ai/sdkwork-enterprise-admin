@@ -17,6 +17,10 @@ Backend-admin enterprise plugin service and page for the Enterprise Admin PC sur
   `usageCount`. Plugin categories are tenant taxonomy in the owning module, so — unlike
   skills/connectors/agents — the enterprise console administers them (owner decision
   2026-12-13, recorded in the page/SDK matrix).
+- Featured-shelf create/edit picks each member plugin through the shared pc-ui
+  `CatalogItemField`/`CatalogItemPickerDialog` popup (no dropdowns): adding a
+  member opens its popup, already-added plugins are disabled with a localized
+  reason, and all chrome copy follows the active `zh-CN`/`en-US` locale.
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.
 
 ## Exports

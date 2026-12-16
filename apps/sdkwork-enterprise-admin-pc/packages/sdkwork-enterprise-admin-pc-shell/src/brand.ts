@@ -10,13 +10,21 @@ export interface ConsoleBrandIdentity {
   readonly brandName: string;
   readonly brandNames?: Readonly<Record<string, string>>;
   /**
-   * Build-time OEM logo URL. Absent when the selected binding ships no logo;
-   * the shell then keeps its neutral default mark.
+   * Build-time OEM logo URL, retained on the identity contract for
+   * composition roots. The shell header's primary mark is the organization
+   * tile, so the logo is not rendered there; the brand name still renders
+   * as the organization block's subtitle.
    */
   readonly logoUrl?: string;
 }
 
-export const DEFAULT_CONSOLE_BRAND: ConsoleBrandIdentity = { brandName: 'SDKWork' };
+/**
+ * Generic product name used only when no OEM binding brand was injected.
+ * The selected binding's brand (`brand.displayName`) always arrives through
+ * the composition root; a fallback must never name one specific OEM brand
+ * (`OEM_BRANDING_SPEC.md` section 6).
+ */
+export const DEFAULT_CONSOLE_BRAND: ConsoleBrandIdentity = { brandName: 'Enterprise Admin' };
 
 export function resolveConsoleBrandName(
   brand: ConsoleBrandIdentity | undefined,

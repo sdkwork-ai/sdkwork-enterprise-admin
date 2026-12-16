@@ -56,19 +56,59 @@
   font-weight: 750;
 }
 .ea-experts-avatar.is-large .ea-experts-avatar-glyph.is-initials { font-size: 32px; }
+
+/* Expert-team avatar: the team's own uploaded image when the owning module
+   serves one; otherwise the name initial in a stable team-id tint (table)
+   or the markets teams glyph (preview card). The image always covers the
+   circle, and a failed Drive resolution keeps the fallback, never a broken
+   image box. */
+.ea-experts-team-cell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ea-experts-team-avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, hsl(var(--ea-expert-avatar-hue, 220) 70% 55%) 38%, var(--ea-line));
+  border-radius: 50%;
+  background: color-mix(in srgb, hsl(var(--ea-expert-avatar-hue, 220) 75% 60%) 16%, var(--ea-surface));
+  color: var(--ea-text-secondary);
+}
+.ea-experts-team-avatar.is-card {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  border-color: var(--ea-line);
+  background: var(--ea-surface-soft);
+}
+.ea-experts-team-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.ea-experts-team-avatar .ea-experts-avatar-glyph.is-initials { font-size: 16px; }
 .ea-experts-detail-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
 
-/* Catalog expert name: name button over its slug/agent line, ellipsis-safe. */
+/* Catalog expert name: name button over its slug/agent line, ellipsis-safe.
+   The small-line max-width also clamps this column's min-content
+   contribution in the auto table layout, so the caps step down with the
+   viewport (see the table-width note below) instead of forcing the expert
+   list into a horizontal scroll on ordinary laptop widths. */
 .ea-experts-name { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
 .ea-experts-name .ea-text-button { text-align: left; }
 .ea-experts-name .ea-text-button strong { font-size: 12px; font-weight: 650; }
 .ea-experts-name small {
-  max-width: 280px;
+  max-width: 240px;
   overflow: hidden;
   color: var(--ea-muted);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (max-width: 1480px) {
+  .ea-experts-name small { max-width: 150px; }
+  .ea-experts-page .ea-experts-table .ea-meta-cell { max-width: 130px; }
+}
+@media (max-width: 1180px) {
+  .ea-experts-name small { max-width: 130px; }
+  .ea-experts-page .ea-experts-table .ea-meta-cell { max-width: 120px; }
 }
 
 /* Teams table carries three row actions, so its action column is wider. */
@@ -103,7 +143,6 @@
 .ea-experts-division-retry { align-self: flex-start; }
 .ea-experts-dialog-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 22px 24px 18px; border-bottom: 1px solid var(--ea-line); }
 .ea-experts-dialog-header h2 { margin: 0; font-size: 19px; letter-spacing: -0.025em; }
-.ea-experts-dialog-header p { margin: 7px 0 0; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
 .ea-experts-dialog-body { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 24px; }
 .ea-experts-dialog-body .ea-message { margin-bottom: 18px; }
 .ea-experts-dialog-body .ea-form-field { margin-bottom: 18px; }
@@ -153,7 +192,8 @@
 .ea-experts-kind-card[data-kind='local-execution'].is-selected svg { color: var(--ea-success); }
 .ea-experts-kind-card:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.ea-experts-package-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 18px; border: 1px dashed var(--ea-line-strong); border-radius: 10px; background: var(--ea-surface-soft); }
+.ea-experts-package-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 18px; border: 1px dashed var(--ea-line-strong); border-radius: 10px; background: var(--ea-surface-soft); transition: border-color 0.15s ease, background 0.15s ease; }
+.ea-experts-package-box.is-drag-active { border-color: var(--ea-text-secondary); border-style: solid; background: var(--ea-surface); }
 .ea-experts-package-box > span { min-width: 0; overflow: hidden; color: var(--ea-text-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .ea-experts-package-box > small { flex-basis: 100%; color: var(--ea-muted); font-size: 12px; }
 .ea-experts-package-progress { display: block; flex-basis: 100%; height: 6px; overflow: hidden; border-radius: 999px; background: var(--ea-surface); }
@@ -188,9 +228,19 @@
 .ea-table-panel > .ea-experts-manage-intro { margin: 0; padding: 16px 18px 0; }
 .ea-experts-subtabs { margin-bottom: 12px; }
 .ea-experts-panel-body { padding: 18px; }
-.ea-experts-panel-body .ea-table-toolbar { padding: 0 0 14px; }
+/* Panel-body toolbars drop the shell bottom divider (mirrors the
+   applications stats toolbar): the 14px bottom padding alone separates them
+   from the toolbar, cards, or table below instead of a line glued to it. */
+.ea-experts-panel-body .ea-table-toolbar { padding: 0 0 14px; border-bottom: 0; }
+/* Table-panel toolbars (the experts/teams tabs) drop the shell divider for
+   the same reason: their own bottom padding separates them from the table
+   below instead of a line glued to the table head. */
+.ea-experts-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }
 .ea-experts-section-title { margin: 4px 0 10px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
 .ea-experts-shelf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+/* Usage metric cards stack over the stats table inside the gap-less panel
+   body; keep the 14px rhythm above the list (mirrors plugins). */
+.ea-experts-panel-body > .ea-metric-grid { margin-bottom: 14px; }
 .ea-experts-shelf-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--ea-line); border-radius: 10px; background: var(--ea-surface-soft); }
 .ea-experts-shelf-card strong { font-size: 12px; font-weight: 650; }
 .ea-experts-shelf-card p { margin: 0; color: var(--ea-muted); font-size: 12px; line-height: 1.55; }
@@ -201,16 +251,18 @@
    card grid. Metrics mirror the markets page (14px card radius, panel-body
    gutters, 36px division-tinted avatars, two-line descriptions); colours
    come from the console tokens so both themes keep the same silhouette. */
-/* The catalog renders inside .ea-experts-panel-body (padding: 18px), which
-   already provides the side inset every sibling preview uses; this rule
-   adds only the extra top breathing room and the bottom tail, so the sides
-   stay at 18px instead of stacking to 34px. */
+/* The catalog renders on the same element as .ea-experts-panel-body
+   (padding: 18px). Both rules set the padding shorthand at equal
+   specificity, so this later rule replaces — never stacks with — the panel
+   body padding: it must restate the 18px side inset itself, otherwise the
+   search field, the collection shelf and the card grid sit flush against
+   the panel border instead of keeping the sibling panels' inset. */
 .ea-experts-preview-catalog {
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 8px 0 32px;
+  padding: 8px 18px 32px;
   color: var(--ea-text);
 }
 .ea-experts-preview-tools { display: flex; flex: none; justify-content: flex-end; margin-bottom: 12px; }
@@ -288,7 +340,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ea-experts-preview-collection-title {
+/* Scoped under the card (0,2,0) so the shell `.ea-panel h3` rule (0,1,1)
+   cannot zero the side margins and push the title against the card edge. */
+.ea-experts-preview-collection-card .ea-experts-preview-collection-title {
   margin: 10px 12px 6px;
   overflow: hidden;
   font-size: 13.5px;
@@ -297,7 +351,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ea-experts-preview-collection-list {
+/* Card-scoped like the title above: the list inset (8px) plus the link
+   padding (4px) aligns member labels with the 12px title inset. */
+.ea-experts-preview-collection-card .ea-experts-preview-collection-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -677,7 +733,7 @@
   background: var(--ea-surface-soft);
   color: var(--ea-muted);
 }
-.ea-experts-preview-state-title { margin: 0; color: var(--ea-text); font-size: 14px; font-weight: 600; line-height: 22px; }
+.ea-experts-preview-state .ea-experts-preview-state-title { margin: 0; color: var(--ea-text); font-size: 14px; font-weight: 600; line-height: 22px; }
 .ea-experts-preview-state-description { margin: 0; color: var(--ea-text-secondary); font-size: 13px; line-height: 19px; }
 .ea-experts-preview-skeleton-card {
   display: flex;
@@ -696,8 +752,12 @@
 /* Table widths. Each table declares the width below which its columns stop
    being readable; .ea-table-scroll then scrolls instead of squashing them.
    Values follow the shared console density scale (3 columns 520px, 4 columns
-   620px, 5 columns 700px, 7 columns 860px). */
-.ea-experts-table { min-width: 860px; }
+   620px, 5 columns 700px, 7 columns 860px). The expert list declares 700px
+   despite its seven columns because its two text-heavy columns (the slug
+   line and the tags) truncate: with their stepped caps above, the list's
+   intrinsic floor stays under the panel width on laptop viewports instead
+   of scrolling sideways, and only genuinely narrow panels scroll. */
+.ea-experts-table { min-width: 700px; }
 .ea-experts-teams-table { min-width: 620px; }
 .ea-experts-shelves-table { min-width: 620px; }
 .ea-experts-categories-table { min-width: 860px; }

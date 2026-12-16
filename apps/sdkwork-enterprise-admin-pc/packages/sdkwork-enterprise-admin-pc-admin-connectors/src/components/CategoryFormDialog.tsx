@@ -3,6 +3,7 @@ import type {
   McpServerCategory,
   McpWritableLifecycleStatus,
 } from '../services/enterpriseAdminConnectorsService.ts';
+import { TagsInput } from '@sdkwork/enterprise-admin-pc-ui';
 import type { ConnectorsMessages } from '../i18n.ts';
 import { lifecycleLabel } from '../connectorsView.ts';
 import { AccessibleDialog } from './AccessibleDialog.tsx';
@@ -14,7 +15,7 @@ export interface CategoryFormValues {
   readonly parentId: string;
   readonly sortOrder: string;
   readonly iconRef: string;
-  readonly tags: string;
+  readonly tags: readonly string[];
   readonly attributes: string;
   readonly lifecycleStatus: McpWritableLifecycleStatus;
 }
@@ -78,7 +79,7 @@ function initialValues(category: McpServerCategory | null): CategoryFormValues {
     parentId: category?.parentId ?? '',
     sortOrder: category?.sortOrder === null || category?.sortOrder === undefined ? '' : String(category.sortOrder),
     iconRef: category?.iconRef ?? '',
-    tags: category?.tags.join(', ') ?? '',
+    tags: category?.tags ?? [],
     attributes: category === null ? '' : formatCategoryAttributesInput(category.attributes),
     lifecycleStatus: category !== null && WRITABLE_STATUSES.includes(category.lifecycleStatus as McpWritableLifecycleStatus)
       ? (category.lifecycleStatus as McpWritableLifecycleStatus)
@@ -210,11 +211,16 @@ export function CategoryFormDialog({
               <input value={values.iconRef} disabled={busy} onChange={(event) => update({ iconRef: event.target.value })} />
             </label>
           </div>
-          <label className="ea-form-field">
-            <span>{messages.tags}</span>
-            <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} />
-            <small>{messages.tagsHint}</small>
-          </label>
+          <TagsInput
+            label={messages.tags}
+            hint={messages.tagsHint}
+            placeholder={messages.tagPlaceholder}
+            removeTagLabel={messages.removeTag}
+            duplicateMessage={messages.duplicateTag}
+            values={values.tags}
+            disabled={busy}
+            onChange={(tags) => update({ tags })}
+          />
           <label className="ea-form-field">
             <span>{messages.categoryAttributes}</span>
             <textarea value={values.attributes} rows={3} disabled={busy} onChange={(event) => update({ attributes: event.target.value })} />

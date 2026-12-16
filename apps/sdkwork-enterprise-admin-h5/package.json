@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "H5 surface for SDKWork Enterprise Admin.",
+  "description": "H5 surface for Enterprise Admin.",
   "scripts": {
     "dev": "pnpm dev:standalone",
     "dev:standalone": "pnpm --dir ../.. exec node scripts/sdkwork-command.mjs dev --architecture h5 --runtime-target browser --deployment-profile standalone --environment development",

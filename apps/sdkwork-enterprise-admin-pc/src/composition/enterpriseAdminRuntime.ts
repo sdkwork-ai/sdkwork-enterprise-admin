@@ -21,6 +21,18 @@ import {
   type EnterpriseAdminClientDownloadsService,
 } from '@sdkwork/enterprise-admin-pc-admin-appstore';
 import {
+  createEnterpriseAdminAppCenterService,
+  type EnterpriseAdminAppCenterService,
+} from '@sdkwork/enterprise-admin-pc-admin-app-center';
+import {
+  createEnterpriseAdminPaymentConfigService,
+  type EnterpriseAdminPaymentConfigService,
+} from '@sdkwork/enterprise-admin-pc-admin-payment-config';
+import {
+  createEnterpriseAdminOAuthAccountService,
+  type EnterpriseAdminOAuthAccountService,
+} from '@sdkwork/enterprise-admin-pc-admin-oauth-accounts';
+import {
   createEnterpriseAdminKnowledgeService,
   createEnterpriseAdminMemoryService,
   type EnterpriseAdminKnowledgeService,
@@ -75,20 +87,22 @@ import {
   createEnterpriseAdminIamService,
   createEnterpriseAdminOrganizationPort,
   EnterpriseAdminIamValidationError,
+  localizedRoleName,
   type EnterpriseAdminIamCommerceService,
   type EnterpriseAdminIamService,
 } from '@sdkwork/enterprise-admin-pc-admin-iam';
 import {
   getConsoleLocale,
-  getSessionTenantId,
   type ConsoleLocale,
   type ConsolePort,
+  type DrivePickerPort,
   type DriveUploadPort,
   type EnterpriseAdminRuntimeStatus,
   type OrganizationPort,
   type RoleOptionsPort,
+  type RoleVisibilityOption,
 } from '@sdkwork/enterprise-admin-pc-core';
-import { createDriveUploadPort } from '@sdkwork/enterprise-admin-pc-shell';
+import { createDrivePickerPort, createDriveUploadPort } from '@sdkwork/enterprise-admin-pc-shell';
 import {
   createEnterpriseAdminSeatConsumptionService,
   type EnterpriseAdminSeatConsumptionService,
@@ -100,6 +114,8 @@ import type { EnterpriseAdminAuthClients } from './enterpriseAdminAuth.js';
 export interface EnterpriseAdminConsoleComposition {
   readonly runtime: EnterpriseAdminRuntimeStatus;
   readonly uploadPort: DriveUploadPort | null;
+  /** Drive directory read surface for the locator pickers; null without a Drive client. */
+  readonly drivePickerPort: DrivePickerPort | null;
   readonly consolePort: ConsolePort;
   readonly organizationPort: OrganizationPort;
   readonly iamService: EnterpriseAdminIamService;
@@ -107,6 +123,9 @@ export interface EnterpriseAdminConsoleComposition {
   readonly roleOptionsPort: RoleOptionsPort;
   readonly iamCommerceService: EnterpriseAdminIamCommerceService | null;
   readonly commerceService: EnterpriseAdminCommerceService | null;
+  readonly paymentConfigService: EnterpriseAdminPaymentConfigService | null;
+  readonly appCenterService: EnterpriseAdminAppCenterService | null;
+  readonly oauthAccountService: EnterpriseAdminOAuthAccountService | null;
   readonly agentsService: EnterpriseAdminAgentsService;
   readonly automationsService: EnterpriseAdminAutomationsService;
   readonly agentsSessionService: EnterpriseAdminAgentsSessionService | null;
@@ -150,8 +169,10 @@ export function createEnterpriseAdminConsoleComposition({
   appstoreBackendClient,
   logBackendClient,
   cloudRouterBackendClient,
-}: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string): EnterpriseAdminConsoleComposition {
+  deployAppClient,
+}: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string, tenantId: string | null): EnterpriseAdminConsoleComposition {
   const uploadPort = driveClient === null ? null : createDriveUploadPort(driveClient);
+  const drivePickerPort = driveClient === null ? null : createDrivePickerPort(driveClient);
   const agentsService = agentsBackendClient === null
     ? createUnavailableAgentsService()
     : createEnterpriseAdminAgentsService({
@@ -198,6 +219,31 @@ export function createEnterpriseAdminConsoleComposition({
           },
         }),
       });
+  // Enterprise payment configuration: the sdkwork-payment provider-account
+  // contract is already scoped to the caller's organization by the owning
+  // server, so the console only injects the generated client namespace.
+  const paymentConfigService = paymentBackendClient === null
+    ? null
+    : createEnterpriseAdminPaymentConfigService({ providerAccounts: paymentBackendClient.payments.providerAccounts });
+  // Application center: deployed apps and resource-link bindings come from the
+  // sdkwork-deployments app SDK; the bindable payment accounts come from the
+  // enterprise payment configuration above.
+  const appCenterService = deployAppClient === null || paymentBackendClient === null
+    ? null
+    : createEnterpriseAdminAppCenterService({
+        apps: deployAppClient.app,
+        resourceLinks: deployAppClient.app.resourceLinks,
+        appEnvironments: deployAppClient.appEnvironment,
+        paymentAccounts: paymentBackendClient.payments.providerAccounts,
+      });
+  // OAuth account center: tenant-owned official account / mini program login
+  // accounts and their WeChat login integrations, owned by sdkwork-iam.
+  const oauthAccountService = iamBackendClient === null
+    ? null
+    : createEnterpriseAdminOAuthAccountService({
+        resourceAccounts: iamBackendClient.iamOauth.iam.oauth.resourceAccounts,
+        integrations: iamBackendClient.iamOauth.iam.oauth.integrations,
+      });
   const iamCommerceService = iamBackendClient === null
     ? null
     : createEnterpriseAdminIamCommerceService({
@@ -207,7 +253,7 @@ export function createEnterpriseAdminConsoleComposition({
         oauthClients: iamBackendClient.iamOauth.iam.oauth.clients,
         apiKeys: iamBackendClient.iam.apiKeys,
         installations: iamBackendClient.iam.installations,
-      }, { organizationId, tenantId: getSessionTenantId });
+      }, { organizationId, tenantId });
   const modelsService = modelsBackendClient === null
     ? null
     : createEnterpriseAdminModelsService({
@@ -296,7 +342,7 @@ export function createEnterpriseAdminConsoleComposition({
         ...(connectorsService === null ? {} : { connectors: connectorsService }),
         ...(modelsService === null ? {} : { models: modelsService }),
         ...(commerceService === null ? {} : { commerce: commerceService }),
-      }, { organizationId, tenantId: getSessionTenantId, auditEventLimit: 8 });
+      }, { organizationId, tenantId, auditEventLimit: 8 });
   const expertsService = agentsBackendClient === null
     ? null
     : createEnterpriseAdminExpertsService({
@@ -405,6 +451,7 @@ export function createEnterpriseAdminConsoleComposition({
     : createEnterpriseAdminIamService({
         users: iamBackendClient.iam.users,
         roles: iamBackendClient.iam.roles,
+        roleTemplates: iamBackendClient.iam.roleTemplates,
         permissions: iamBackendClient.iam.permissions,
         roleBindings: iamBackendClient.iam.roleBindings,
         auditEvents: iamBackendClient.iam.auditEvents,
@@ -419,13 +466,17 @@ export function createEnterpriseAdminConsoleComposition({
         enterpriseSeatBlacklist: iamBackendClient.iam.enterpriseSeatBlacklist,
       }, { organizationId });
   // Role-visibility pickers read the IAM role directory through this port:
-  // pages stay free of the IAM SDK and only receive {code, label} options.
+  // pages stay free of the IAM SDK. Each option carries the role's
+  // per-locale `labels` plus a canonical `label` already resolved for the
+  // current console locale, so pickers that render `label` directly —
+  // and pickers that resolve `labels` per rendered locale — both show
+  // the role's own localized name instead of its English canonical name.
   // The list is collected page by page (bounded) and de-duplicated by code;
   // a failing directory surfaces in each picker, which falls back to manual
   // role-code entry instead of inventing roles.
   const roleOptionsPort: RoleOptionsPort = {
     async listRoleOptions() {
-      const options: { code: string; label: string }[] = [];
+      const options: RoleVisibilityOption[] = [];
       const seen = new Set<string>();
       for (let page = 1; page <= 50; page += 1) {
         const result = await iamService.listRoles({ page, pageSize: 100 });
@@ -433,7 +484,13 @@ export function createEnterpriseAdminConsoleComposition({
           const code = role.code.trim();
           if (code.length === 0 || seen.has(code)) continue;
           seen.add(code);
-          options.push({ code, label: role.name.trim().length > 0 ? role.name.trim() : code });
+          const labels: Record<string, string> = {};
+          for (const [locale, name] of Object.entries(role.labels)) {
+            const trimmed = name.trim();
+            if (trimmed.length > 0) labels[locale] = trimmed;
+          }
+          const label = localizedRoleName(role, getConsoleLocale()).trim() || code;
+          options.push({ code, label, ...(Object.keys(labels).length > 0 ? { labels } : {}) });
         }
         if (result.items.length === 0 || options.length >= result.total) break;
       }
@@ -444,14 +501,21 @@ export function createEnterpriseAdminConsoleComposition({
     ? createUnavailableOrganizationPort()
     : createEnterpriseAdminOrganizationPort({
         departments: iamBackendClient.iam.departments,
+        departmentTemplates: iamBackendClient.iam.departmentTemplates,
         organizationMemberships: iamBackendClient.iam.organizationMemberships,
         users: iamBackendClient.iam.users,
+        roles: iamBackendClient.iam.roles,
+        roleBindings: iamBackendClient.iam.roleBindings,
+        positions: iamBackendClient.iam.positions,
+        positionAssignments: iamBackendClient.iam.positionAssignments,
+        departmentAssignments: iamBackendClient.iam.departmentAssignments,
       }, organizationId);
   const iamConsolePort = iamBackendClient === null
     ? unavailableConsolePort
     : createEnterpriseAdminIamConsolePort(unavailableConsolePort, {
         users: iamBackendClient.iam.users,
         roles: iamBackendClient.iam.roles,
+        roleTemplates: iamBackendClient.iam.roleTemplates,
         permissions: iamBackendClient.iam.permissions,
         roleBindings: iamBackendClient.iam.roleBindings,
         auditEvents: iamBackendClient.iam.auditEvents,
@@ -472,12 +536,16 @@ export function createEnterpriseAdminConsoleComposition({
   return {
     runtime,
     uploadPort,
+    drivePickerPort,
     consolePort: settingsConsolePort,
     organizationPort,
     iamService,
     roleOptionsPort,
     iamCommerceService,
     commerceService,
+    paymentConfigService,
+    appCenterService,
+    oauthAccountService,
     agentsService,
     automationsService,
     agentsSessionService,
@@ -684,6 +752,8 @@ function createUnavailableIamService(): EnterpriseAdminIamService {
     createRole: unavailable,
     updateRole: unavailable,
     deleteRole: unavailable,
+    listRoleTemplates: unavailable,
+    applyRoleTemplate: unavailable,
     listPermissions: unavailable,
     listPermissionResources: unavailable,
     listRolePermissions: unavailable,
@@ -725,6 +795,7 @@ function createUnavailableOrganizationPort(): OrganizationPort {
   };
   return {
     listDepartments: unavailable,
+    listDepartmentTemplates: unavailable,
     listMembers: unavailable,
     createDepartment: unavailable,
     updateDepartment: unavailable,
@@ -734,5 +805,12 @@ function createUnavailableOrganizationPort(): OrganizationPort {
     removeMember: unavailable,
     addMemberToDepartment: unavailable,
     removeMemberFromDepartment: unavailable,
+    setMemberStatus: unavailable,
+    resetMemberPassword: unavailable,
+    setMemberDepartments: unavailable,
+    listOrganizationRoles: unavailable,
+    setMemberRoles: unavailable,
+    listOrganizationPositions: unavailable,
+    setMemberPositions: unavailable,
   };
 }

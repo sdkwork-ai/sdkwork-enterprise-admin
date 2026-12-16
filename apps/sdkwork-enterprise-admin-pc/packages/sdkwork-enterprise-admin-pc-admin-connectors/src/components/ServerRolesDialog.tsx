@@ -10,7 +10,8 @@ import type { ConnectorsMessages } from '../i18n.ts';
 import { connectorsErrorMessage } from '../connectorsErrors.ts';
 import type { EnterpriseAdminConnectorsService, McpServer } from '../services/enterpriseAdminConnectorsService.ts';
 import { AccessibleDialog } from './AccessibleDialog.tsx';
-import { RoleVisibilityField } from './RoleVisibilityField.tsx';
+import { RoleVisibilityField } from '@sdkwork/enterprise-admin-pc-ui';
+import { connectorsRoleVisibilityLabels } from './roleVisibilityLabels.ts';
 
 /**
  * Row-level quick edit for one MCP server's visible roles: same picker as
@@ -60,8 +61,7 @@ export function ServerRolesDialog({ server, service, messages, busy, error, role
     >
       <header className="ea-drawer-header">
         <div>
-          <h2 id={titleId}>{messages.setVisibleRoles}</h2>
-          <p>{server.name}</p>
+          <h2 id={titleId}>{messages.setVisibleRoles} · {server.name}</h2>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
@@ -76,7 +76,7 @@ export function ServerRolesDialog({ server, service, messages, busy, error, role
             mode={mode}
             codes={codes}
             busy={busy}
-            messages={messages}
+            labels={connectorsRoleVisibilityLabels(messages)}
             {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
             onChange={(nextMode, nextCodes) => { setFormError(null); setMode(nextMode); setCodes(nextCodes); }}
           />

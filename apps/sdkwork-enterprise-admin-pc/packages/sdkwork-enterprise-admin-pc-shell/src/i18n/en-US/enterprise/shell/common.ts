@@ -6,7 +6,7 @@ export const shellCommonEnUs = {
   quickNavigate: 'Quick navigation',
   searchResults: 'Search results',
   noSearchResults: 'No matching features. Try another keyword.',
-  documentTitle: 'SDKWork Enterprise Admin Console',
+  documentTitle: 'Enterprise Admin Console',
   documentDescription: 'Manage members, AI resources, clients and enterprise security policies in one console.',
   runtimeReady: 'Ready',
   runtimeUnconfigured: 'Not configured',
@@ -16,4 +16,5 @@ export const shellCommonEnUs = {
   noPermission: 'No access',
   accessDenied: 'Access denied',
   accessDeniedHint: 'Your account does not have permission to access this page. Contact an administrator to request access.',
+  close: 'Close',
 } as const;

@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "sdkwork-enterprise-admin-flutter-mobile",
-    "displayName": "SDKWork Enterprise Admin Flutter Mobile",
+    "displayName": "Enterprise Admin Flutter Mobile",
     "version": "0.1.0",
     "type": "flutter-app",
     "root": "apps/sdkwork-enterprise-admin-flutter-mobile",

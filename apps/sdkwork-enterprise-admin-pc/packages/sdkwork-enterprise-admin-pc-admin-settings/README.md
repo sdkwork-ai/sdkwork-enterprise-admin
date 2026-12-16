@@ -1,6 +1,6 @@
 # @sdkwork/enterprise-admin-pc-admin-settings
 
-Enterprise settings console support on the SDKWork Enterprise Admin PC surface.
+Enterprise settings console support on the Enterprise Admin PC surface.
 
 ## Ownership
 

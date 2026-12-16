@@ -1,5 +1,5 @@
 export const ENTERPRISE_ADMIN_H5_MESSAGES = {
-  'enterprise.admin.h5.app.title': 'SDKWork Enterprise Admin',
+  'enterprise.admin.h5.app.title': 'Enterprise Admin',
   'enterprise.admin.h5.app.subtitle': 'Mobile administration',
   'enterprise.admin.h5.nav.overview': 'Overview',
   'enterprise.admin.h5.nav.components': 'Components',
@@ -16,7 +16,7 @@ export const ENTERPRISE_ADMIN_H5_MESSAGES = {
   'enterprise.admin.h5.overview.sessionExpiryEmpty': 'Managed by the IAM runtime',
   'enterprise.admin.h5.overview.runtime': 'Runtime profile',
   'enterprise.admin.h5.components.title': 'Connected components',
-  'enterprise.admin.h5.components.body': 'IAM, Appbase, and Drive are composed through canonical SDKWork package boundaries.',
+  'enterprise.admin.h5.components.body': 'IAM, Appbase, and Drive are composed through canonical package boundaries.',
   'enterprise.admin.h5.files.title': 'Drive files',
   'enterprise.admin.h5.files.body': 'Browse recent Drive files and upload new attachments through the Drive app SDK.',
   'enterprise.admin.h5.files.listTitle': 'Recent files',
@@ -54,6 +54,7 @@ export const ENTERPRISE_ADMIN_H5_MESSAGES = {
   'enterprise.admin.h5.auth.selection.personalUnavailable': 'Personal accounts cannot access Enterprise Admin.',
   'enterprise.admin.h5.auth.selection.continue': 'Continue',
   'enterprise.admin.h5.auth.selection.back': 'Back to sign in',
+  'enterprise.admin.h5.common.close': 'Close',
   'enterprise.admin.h5.common.composed': 'SDK composed',
   'enterprise.admin.h5.common.unavailable': 'Unavailable',
 } as const;

@@ -6,11 +6,6 @@ import type { EnterpriseAdminIamService, IamEnterpriseOrder, IamEnterpriseSeat, 
 import { SeatsPage } from '../src/pages/SeatsPage.tsx';
 import { canReleaseSeat } from '../src/seatView.ts';
 
-vi.mock('../src/hooks/useSessionTenant.ts', () => ({
-  useSessionTenant: () => ({ signedIn: true, tenantId: 'tenant-1' }),
-  useSessionPermissionScopes: () => ['iam.enterprise_orders.manage', 'iam.enterprise_seats.export'],
-}));
-
 const order: IamEnterpriseOrder = {
   id: 'order-1', orderNo: 'EO-1001', tenantId: 'publisher-1', applicationId: 'app-1', enterpriseTenantId: 'tenant-1',
   enterpriseOrganizationId: 'org-1', enterpriseName: 'Example', authorizationMode: 'seat',
@@ -69,7 +64,7 @@ afterEach(cleanup);
 describe('seat management workspace', () => {
   it('confirms a single release with the screenshot copy', async () => {
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Release' }));
     expect(await screen.findByText('Release seat')).toBeTruthy();
     expect(screen.getByText(/will release all assigned seats/)).toBeTruthy();
@@ -79,7 +74,7 @@ describe('seat management workspace', () => {
 
   it('supports keyboard tabs and confirms bulk release through the service', async () => {
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByLabelText('Select all seats on this page: Alice'));
     fireEvent.click(screen.getByRole('button', { name: 'Bulk release (1)' }));
     fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
@@ -94,7 +89,7 @@ describe('seat management workspace', () => {
   it('keeps partial assignment feedback and processes every selected member', async () => {
     const service = createService();
     service.assignSeat.mockRejectedValueOnce(new Error('seat already assigned'));
-    const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
+    const view = render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Assign seat' }));
     fireEvent.click(await screen.findByRole('button', { name: /Designated members/ }));
     expect(await screen.findByText('Assign designated members')).toBeTruthy();
@@ -105,16 +100,16 @@ describe('seat management workspace', () => {
     expect(service.assignSeat).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(service.listSeatBlacklist).toHaveBeenCalledTimes(2));
     const loads = service.listSeats.mock.calls.length;
-    view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="zh-CN" permissionScopes={["*"]} />);
-    expect(await screen.findByText(/已成功处理 1 人，1 人失败：Bob: 操作失败/)).toBeTruthy();
-    expect(screen.queryByText(/1 members processed; 1 failed/)).toBeNull();
+    view.rerender(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="zh-CN" tenantId="tenant-1" permissionScopes={["*"]} />);
+    // Toasts are dispatched snapshots: switching locale does not re-resolve already-shown text.
+    expect(await screen.findByText(/1 members processed; 1 failed/)).toBeTruthy();
     expect(service.listSeats).toHaveBeenCalledTimes(loads);
   });
 
   it('surfaces department loading failures instead of hiding them', async () => {
     listDepartments.mockRejectedValueOnce(new Error('department unavailable'));
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={["*"]} />);
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('Operation failed'));
   });
 
@@ -123,7 +118,7 @@ describe('seat management workspace', () => {
       { id: 'orphan', name: 'Unlinked department', parentId: 'missing-parent', sortOrder: 0, memberCount: 1, updatedAt: '' },
     ]);
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
     fireEvent.click((await screen.findAllByRole('button', { name: 'Add policy' }))[0]!);
     expect(await screen.findByRole('checkbox', { name: /Unlinked department/ })).toBeTruthy();
@@ -137,7 +132,7 @@ describe('seat management workspace', () => {
   it('keeps the confirmed batch selection when a release fails', async () => {
     const service = createService();
     service.bulkReleaseSeats.mockRejectedValueOnce(new Error('temporary failure'));
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByLabelText('Select all seats on this page: Alice'));
     fireEvent.click(screen.getByRole('button', { name: 'Bulk release (1)' }));
     fireEvent.click(screen.getByRole('alertdialog').querySelector('button.is-danger')!);
@@ -172,7 +167,7 @@ describe('seat management workspace', () => {
       const start = (query.page - 1) * query.pageSize;
       return { items: policyCatalog.slice(start, start + query.pageSize), total: policyCatalog.length, page: query.page, pageSize: query.pageSize };
     });
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={["*"]} />);
     await waitFor(() => expect(service.listSeatPolicies).toHaveBeenCalledWith('tenant-1', 'order-1', { page: 2, pageSize: 100 }));
     fireEvent.click(screen.getByRole('tab', { name: 'Department policies' }));
     fireEvent.click((await screen.findAllByRole('button', { name: 'Add policy' }))[0]!);
@@ -184,7 +179,7 @@ describe('seat management workspace', () => {
   it('fails closed when the complete policy catalog cannot be loaded', async () => {
     const service = createService();
     service.listSeatPolicies.mockRejectedValue(new Error('catalog unavailable'));
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
     expect(await screen.findByText(/Operation failed/)).toBeTruthy();
     for (const button of screen.getAllByRole('button', { name: 'Add policy' })) {
@@ -194,7 +189,7 @@ describe('seat management workspace', () => {
 
   it('creates a department policy through the injected IAM service', async () => {
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={["*"]} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={["*"]} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
     fireEvent.click((await screen.findAllByRole('button', { name: 'Add policy' }))[0]!);
     fireEvent.click(await screen.findByRole('checkbox', { name: /Product/ }));
@@ -209,7 +204,7 @@ describe('seat management workspace', () => {
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     };
     service.listEnterpriseOrders.mockResolvedValue({ items: [order, second], total: 2, page: 1, pageSize: 100 });
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     expect(await screen.findByText('2 subscriptions')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Basic/ }));
     expect(await screen.findByRole('heading', { name: 'Basic' })).toBeTruthy();
@@ -220,7 +215,7 @@ describe('seat management workspace', () => {
   it('opens a subscription from the unsubscribed state through the subscribe dialog', async () => {
     const service = createService();
     service.listEnterpriseOrders.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     expect(await screen.findByText('No seat subscription yet')).toBeTruthy();
     fireEvent.click((await screen.findAllByRole('button', { name: 'Subscribe now' }))[0]!);
     expect(await screen.findByText('App One')).toBeTruthy();
@@ -235,7 +230,7 @@ describe('seat management workspace', () => {
   it('keeps the subscribe action disabled without the manage permission', async () => {
     const service = createService();
     service.listEnterpriseOrders.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['iam.enterprise_orders.read']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['iam.enterprise_orders.read']} />);
     const buttons = await screen.findAllByRole('button', { name: 'Subscribe now' }) as HTMLButtonElement[];
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) expect(button.disabled).toBe(true);
@@ -243,12 +238,12 @@ describe('seat management workspace', () => {
 
   it('shows the enterprise overview sentence and scoped-admin variant', async () => {
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     expect(await screen.findByText(/Organization-wide: 0 of 10 seats assigned, 10 available/)).toBeTruthy();
     cleanup();
     const scopedService = createService();
     scopedService.listEnterpriseOrders.mockResolvedValue({ items: [{ ...order, managementScope: 'department', scopedActiveSeatCount: 1 }], total: 1, page: 1, pageSize: 100 });
-    render(<SeatsPage service={scopedService as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={scopedService as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     expect(await screen.findByText(/Within your management scope: 1 seats assigned, 10 seats available organization-wide/)).toBeTruthy();
     expect(screen.queryByRole('tab', { name: 'Department policies' })).toBeNull();
     expect(screen.getByText('Assigned seats')).toBeTruthy();
@@ -256,7 +251,7 @@ describe('seat management workspace', () => {
 
   it('assigns through the department chooser with the multi-select policy dialog', async () => {
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Assign seat' }));
     fireEvent.click(await screen.findByRole('button', { name: /Designated departments/ }));
     expect(await screen.findByText('Assign departments')).toBeTruthy();
@@ -275,7 +270,7 @@ describe('seat management workspace', () => {
       allocationType: 'auto', createdBy: 'admin', createdAt: '2026-11-28T09:00:00Z', updatedAt: '2026-11-28T09:00:00Z',
     };
     service.listSeatPolicies.mockResolvedValue({ items: [policy], total: 1, page: 1, pageSize: 20 });
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Department policies' }));
     expect(await screen.findByText('Product')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Select all seats on this page: Product'));
@@ -291,7 +286,7 @@ describe('seat management workspace', () => {
       items: [{ id: 'entry-1', tenantId: 'tenant-1', orderId: order.id, applicationId: order.applicationId, userId: 'user-9', displayName: 'Mallory', oneIdId: 'mallory@example.com', departmentName: 'Product', reason: null, createdBy: 'admin', createdAt: '2026-11-28T09:00:00Z' }],
       total: 1, page: query.page, pageSize: query.pageSize,
     }));
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Member blocklist' }));
     expect(await screen.findByText('Mallory')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Back to seat management' })).toBeTruthy();
@@ -311,14 +306,14 @@ describe('seat management workspace', () => {
     service.listSeats.mockImplementation(async (_tenantId: string, _orderId: string, query: { page: number; pageSize: number }, status?: string) => ({
       items: status === 'released' ? [] : query.page === 1 ? [{ ...seat, allocationMethod: 'department_auto' as const }] : [], total: status === 'released' ? 0 : 1, page: query.page, pageSize: query.pageSize,
     }));
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     const release = await screen.findByRole('button', { name: 'Release' });
     expect(release).toHaveProperty('disabled', true);
   });
 
   it('filters the member list by allocation method from the column header', async () => {
     const service = createService();
-    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" permissionScopes={['*']} />);
+    render(<SeatsPage service={service as unknown as EnterpriseAdminIamService} organizationPort={organizationPort} locale="en-US" tenantId="tenant-1" permissionScopes={['*']} />);
     expect(await screen.findByText('Alice')).toBeTruthy();
     fireEvent.change(await screen.findByLabelText('Allocation method'), { target: { value: 'department_login' } });
     expect(await screen.findByText('No matching seats')).toBeTruthy();

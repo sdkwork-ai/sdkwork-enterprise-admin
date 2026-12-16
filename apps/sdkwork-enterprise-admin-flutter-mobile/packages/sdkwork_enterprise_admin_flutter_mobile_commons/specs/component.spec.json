@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "sdkwork_enterprise_admin_flutter_mobile_commons",
-    "displayName": "SDKWork Enterprise Admin Flutter Mobile Commons",
+    "displayName": "Enterprise Admin Flutter Mobile Commons",
     "version": "0.1.0",
     "type": "flutter-package",
     "root": "apps/sdkwork-enterprise-admin-flutter-mobile/packages/sdkwork_enterprise_admin_flutter_mobile_commons",

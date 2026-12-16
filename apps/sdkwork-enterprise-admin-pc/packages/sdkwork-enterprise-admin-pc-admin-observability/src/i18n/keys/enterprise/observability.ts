@@ -70,6 +70,9 @@ export interface ObservabilityMessages {
   readonly columnApiSurface: string;
   readonly columnStatus: string;
   readonly columnDuration: string;
+  readonly sortAscendingHint: string;
+  readonly sortDescendingHint: string;
+  readonly sortResetHint: string;
   readonly columnUser: string;
   readonly columnActions: string;
 

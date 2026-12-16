@@ -8,6 +8,7 @@ export type {
 } from './components/SkillPickerDialog.tsx';
 export {
   createEnterpriseAdminSkillsService,
+  ENTERPRISE_SKILL_ARCHIVE_MAX_BYTES,
   ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS,
   EnterpriseAdminSkillsServiceError,
   EnterpriseAdminSkillsValidationError,
@@ -15,6 +16,7 @@ export {
   parseEnterpriseFeaturedShelf,
   parseEnterpriseMarketplaceSkill,
   parseEnterpriseSkillPackage,
+  parseEnterpriseUploadedSkillArchive,
   parseEnterpriseVisibilityPolicy,
 } from './services/enterpriseAdminSkillsService.ts';
 export type {
@@ -37,6 +39,8 @@ export type {
   EnterpriseSkillPackage,
   EnterpriseSkillPackageStatus,
   EnterpriseSkillPackageVisibility,
+  EnterpriseSkillArchiveUploadCommand,
+  EnterpriseUploadedSkillArchive,
   EnterpriseBulkSetStatusResult,
   EnterpriseFeaturedShelf,
   EnterpriseFeaturedShelfKind,

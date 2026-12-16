@@ -42,6 +42,56 @@ export interface DriveUploadPort {
   resolveDownloadUrl?(uri: string, options?: { readonly signal?: AbortSignal }): Promise<string>;
 }
 
+export type DrivePickerNodeKind = 'file' | 'folder' | 'shortcut' | 'virtual_reference';
+
+export interface DrivePickerSpace {
+  readonly id: string;
+  readonly displayName: string;
+}
+
+export interface DrivePickerNode {
+  readonly id: string;
+  readonly spaceId: string;
+  readonly parentNodeId: string | null;
+  readonly name: string;
+  readonly kind: DrivePickerNodeKind;
+  /** Latest-version byte size as an int64 decimal string, when the node is a file. */
+  readonly sizeBytes?: string;
+}
+
+/** One completed Drive selection, ready to store as a `drive://` locator. */
+export interface DrivePickerSelection {
+  readonly uri: string;
+  readonly spaceId: string;
+  readonly nodeId: string;
+  readonly name: string;
+  readonly kind: 'file' | 'folder';
+  readonly sizeBytes?: string;
+  readonly checksumSha256?: string;
+}
+
+export interface DrivePickerPortOptions {
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Directory read surface for Drive locator pickers. Pages never type Drive
+ * URIs by hand and never call the Drive SDK directly: the composition root
+ * adapts the generated Drive app client onto this port (spaces list,
+ * per-folder node listing, node lookup, and file-version checksum reads).
+ */
+export interface DrivePickerPort {
+  listSpaces(options?: DrivePickerPortOptions): Promise<readonly DrivePickerSpace[]>;
+  listNodes(spaceId: string, parentNodeId: string | null, options?: DrivePickerPortOptions): Promise<readonly DrivePickerNode[]>;
+  readNode?(nodeId: string, options?: DrivePickerPortOptions): Promise<DrivePickerNode | null>;
+  readNodeChecksum?(nodeId: string, options?: DrivePickerPortOptions): Promise<{ readonly checksumSha256?: string; readonly sizeBytes?: string } | null>;
+}
+
+/** Builds the canonical `drive://spaces/{spaceId}/nodes/{nodeId}` locator for one node. */
+export function driveUriForNode(spaceId: string, nodeId: string): string {
+  return `drive://spaces/${spaceId}/nodes/${nodeId}`;
+}
+
 /** Parses a canonical Drive locator into its space and node identifiers. */
 export function parseDriveUri(uri: string): { readonly spaceId: string; readonly nodeId: string } | null {
   const match = /^drive:\/\/spaces\/([^/]+)\/nodes\/([^/]+)$/u.exec(uri.trim());

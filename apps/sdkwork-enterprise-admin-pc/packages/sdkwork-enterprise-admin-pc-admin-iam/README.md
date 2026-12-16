@@ -1,6 +1,6 @@
 # @sdkwork/enterprise-admin-pc-admin-iam
 
-Backend-admin console support for IAM and enterprise commerce on the SDKWork Enterprise Admin PC surface.
+Backend-admin console support for IAM and enterprise commerce on the Enterprise Admin PC surface.
 
 ## Ownership
 

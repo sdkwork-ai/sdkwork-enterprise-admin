@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ConsoleField, ConsoleLocale, ConsolePort, ConsoleSettings, ConsoleSettingsSection, ConsoleSettingValue } from '@sdkwork/enterprise-admin-pc-core';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { ConsoleIcon } from './ConsoleIcon.js';
 import { useConsoleLocale } from './ConsoleLocaleContext.js';
 import { shellCommonUiZhCn, type ShellCommonUiMessageKey } from '../i18n/zh-CN/enterprise/shell/common-ui.js';
@@ -30,7 +31,6 @@ export function SettingsPage({ title, sections, port }: SettingsPageProps) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<SettingsError>(null);
-  const [saved, setSaved] = useState(false);
   const displayValues = useMemo(() => localizeConsoleSettingsValues(sections, values, locale), [locale, sections, values]);
   const dirty = JSON.stringify(values) !== JSON.stringify(original);
 
@@ -56,15 +56,14 @@ export function SettingsPage({ title, sections, port }: SettingsPageProps) {
   const save = async (): Promise<void> => {
     setSaving(true);
     setError(null);
-    setSaved(false);
     try {
       const saved = await port.saveSettings(values);
       const next = normalizeConsoleSettingsValues(sections, saved.values);
       setValues(next);
       setOriginal(next);
-      setSaved(true);
+      showSuccessToast(messages.operationSuccess, messages.settingsSaved);
     } catch (reason) {
-      setError({ fallback: consoleErrorKey(reason, 'settingsSaveError') });
+      showErrorToast(messages.operationFailed, messages[consoleErrorKey(reason, 'settingsSaveError')]);
     } finally {
       setSaving(false);
     }
@@ -74,7 +73,6 @@ export function SettingsPage({ title, sections, port }: SettingsPageProps) {
     <div className="ea-page-stack">
       <h2 className="ea-sr-only">{title}</h2>
       {error ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{messages[error.fallback]}</p>{loadFailed ? <button className="ea-text-button" type="button" onClick={() => void load()}>{messages.retry}</button> : null}</div> : null}
-      {saved ? <div className="ea-message is-success" role="status"><strong>{messages.operationSuccess}</strong><p>{messages.settingsSaved}</p></div> : null}
       {loading ? <div className="ea-loading"><span className="ea-spinner" /><div><strong>{messages.settingsLoading}</strong><p>{messages.settingsLoadingHint}</p></div></div> : (
         <div className="ea-settings-layout">
           <nav className="ea-section-nav" aria-label={messages.settingsSections}>

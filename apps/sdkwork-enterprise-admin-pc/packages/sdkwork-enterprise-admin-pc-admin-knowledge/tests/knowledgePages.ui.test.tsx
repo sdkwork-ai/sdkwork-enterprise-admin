@@ -4,7 +4,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { KnowledgeBasesPage } from '../src/pages/KnowledgeBasesPage.tsx';
 import { MemoriesPage } from '../src/pages/MemoriesPage.tsx';
 import { MemoryDetailPage } from '../src/pages/MemoryDetailPage.tsx';
-import type { EnterpriseAdminKnowledgeService } from '../src/services/knowledgeService.ts';
+import {
+  EnterpriseAdminKnowledgeServiceError,
+  type EnterpriseAdminKnowledgeService,
+} from '../src/services/knowledgeService.ts';
 import type { EnterpriseAdminMemoryService } from '../src/services/memoryService.ts';
 
 beforeAll(() => {
@@ -27,6 +30,14 @@ function knowledgeService(handlers: Partial<EnterpriseAdminKnowledgeService> = {
       items: byScope[query.scope ?? 'personal'],
       nextCursor: null,
       hasMore: false,
+    })),
+    createSpace: vi.fn(async (input: { name: string; description?: string; scope?: keyof typeof byScope }) => ({
+      id: 'space-created',
+      name: input.name,
+      description: input.description ?? null,
+      status: 'active' as const,
+      okfBundleInitialized: false,
+      scope: input.scope ?? 'personal',
     })),
     ...handlers,
   };
@@ -92,6 +103,73 @@ describe('KnowledgeBasesPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Enterprise knowledge bases' }));
     expect(await screen.findByText('Enterprise KB')).toBeTruthy();
     expect(service.listSpaces).toHaveBeenLastCalledWith({ pageSize: 20, scope: 'enterprise' });
+  });
+
+  it('creates a space from the tabs-right new button under the selected tab scope and refreshes', async () => {
+    const service = knowledgeService();
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    const tablist = screen.getByRole('tablist', { name: 'Knowledge spaces' });
+    const newButton = within(tablist).getByRole('button', { name: /New knowledge base/u });
+    fireEvent.click(screen.getByRole('tab', { name: 'Team knowledge bases' }));
+    expect(await screen.findByText('Team KB')).toBeTruthy();
+    fireEvent.click(newButton);
+    const dialog = await screen.findByRole('dialog', { name: 'New knowledge base' });
+    expect(within(dialog).getByText(/Scope: Team knowledge bases/u)).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('Enter a knowledge base name'), { target: { value: '  New Team KB  ' } });
+    fireEvent.change(screen.getByPlaceholderText('Enter a description (optional)'), { target: { value: 'Team handbook draft' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(await screen.findByText('Team KB')).toBeTruthy();
+    expect(service.createSpace).toHaveBeenCalledWith({
+      name: 'New Team KB',
+      description: 'Team handbook draft',
+      scope: 'team',
+    });
+    expect(screen.queryByRole('dialog', { name: 'New knowledge base' })).toBeNull();
+    expect(service.listSpaces).toHaveBeenLastCalledWith({ pageSize: 20, scope: 'team' });
+  });
+
+  it('validates the create dialog name before calling the service', async () => {
+    const service = knowledgeService();
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /New knowledge base/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'New knowledge base' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(within(dialog).getByText('Enter a knowledge base name.')).toBeTruthy();
+    expect(service.createSpace).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'New knowledge base' })).toBeTruthy();
+  });
+
+  it('shows the mapped permission error in the create dialog and keeps it open', async () => {
+    const createSpace = vi.fn(async () => {
+      throw new EnterpriseAdminKnowledgeServiceError('PERMISSION_DENIED', 'denied');
+    });
+    const service = knowledgeService({ createSpace });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Enterprise knowledge bases' }));
+    expect(await screen.findByText('Enterprise KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /New knowledge base/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'New knowledge base' });
+    fireEvent.change(screen.getByPlaceholderText('Enter a knowledge base name'), { target: { value: 'Official KB' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(await within(dialog).findByText('You do not have knowledge governance permission.')).toBeTruthy();
+    expect(createSpace).toHaveBeenCalledWith({ name: 'Official KB', scope: 'enterprise' });
+    expect(screen.getByRole('dialog', { name: 'New knowledge base' })).toBeTruthy();
+  });
+
+  it('closes the create dialog on cancel without calling the service', async () => {
+    const service = knowledgeService();
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /New knowledge base/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'New knowledge base' });
+    fireEvent.change(screen.getByPlaceholderText('Enter a knowledge base name'), { target: { value: 'Draft KB' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'New knowledge base' })).toBeNull();
+    expect(service.createSpace).not.toHaveBeenCalled();
   });
 
   it('renders the empty state when no spaces exist', async () => {

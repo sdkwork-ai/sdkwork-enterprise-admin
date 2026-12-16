@@ -24,7 +24,7 @@ export const overviewZhCn = {
   today: '今天',
   subscription: '企业订阅',
   active: '生效中',
-  proPlan: 'SDKWork 旗舰版',
+  proPlan: '旗舰版',
   planIcon: '旗舰',
   subscriptionPeriod: '{start} 至 {end}',
   seatsRemaining: '剩余席位',

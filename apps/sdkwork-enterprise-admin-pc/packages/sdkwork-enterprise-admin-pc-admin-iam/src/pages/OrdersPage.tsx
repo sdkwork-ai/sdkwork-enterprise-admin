@@ -21,7 +21,7 @@ import type {
   IamEnterpriseOrderStatus,
 } from '../services/enterpriseAdminIamCommerceService.ts';
 import type { IamEnterpriseOrder, IamPageResult } from '../services/enterpriseAdminIamService.ts';
-import { permissionMatches } from '@sdkwork/enterprise-admin-pc-core';
+import { permissionMatches, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { resolveIamBackendOperationPermission } from '@sdkwork/iam-contracts';
 
 export interface OrdersPageProps {
@@ -67,7 +67,6 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
   const [dialog, setDialog] = useState<DialogState>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
-  const [noticeKey, setNoticeKey] = useState<NoticeKey | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [terminateReason, setTerminateReason] = useState('');
   const listRequest = useRef(0);
@@ -147,12 +146,6 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
     });
   }, [eventsPage, eventsPageSize, revision, selectedApplicationId, selectedId, service]);
 
-  useEffect(() => {
-    if (noticeKey === null) return;
-    const timer = window.setTimeout(() => setNoticeKey(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [noticeKey]);
-
   const openDialog = (next: Exclude<DialogState, null>): void => {
     setActionError(null);
     if (next.kind === 'cancel') setCancelReason('');
@@ -177,7 +170,7 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
     try {
       await action();
       setDialog(null);
-      setNoticeKey(success);
+      showSuccessToast(messages[success]);
       refresh();
     } catch (reason) {
       setActionError(reason);
@@ -224,8 +217,6 @@ export function OrdersPage({ service, locale, permissionScopes = [] }: OrdersPag
   return (
     <div className="ea-page-stack ea-orders-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
-
-      {noticeKey !== null ? <div className="ea-message is-success" role="status">{messages[noticeKey]}<button className="ea-text-button" type="button" onClick={() => setNoticeKey(null)}>{messages.close}</button></div> : null}
 
       <section className="ea-panel ea-table-panel" aria-label={messages.title}>
         <div className="ea-table-toolbar">

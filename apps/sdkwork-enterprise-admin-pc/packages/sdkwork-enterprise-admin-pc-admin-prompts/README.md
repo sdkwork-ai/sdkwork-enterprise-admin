@@ -1,6 +1,6 @@
 # @sdkwork/enterprise-admin-pc-admin-prompts
 
-Backend-admin custom instructions (prompt templates) feature for the SDKWork Enterprise Admin PC
+Backend-admin custom instructions (prompt templates) feature for the Enterprise Admin PC
 surface. The package renders the `instructions` console page against the generated
 `@sdkwork/prompts-backend-sdk` and exposes the typed service port used by the composition root.
 

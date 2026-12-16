@@ -7,7 +7,7 @@
   "sources": [
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/auth/login.json",
-      "sha256": "97783d866c7be2e4e7aedd6583955cdfa08880403ee4cc700ef7797e7dad835c"
+      "sha256": "9cfd5271c8a415b1f8ad63904941addf42676bb88a754f89130fbc973668fb77"
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/auth/organization_selection.json",
@@ -15,7 +15,7 @@
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/components/components.json",
-      "sha256": "335bf4b6acad374b534760ec6271c4f122ebc40e1846ea581b500b9fca2a675e"
+      "sha256": "69a207ae83bf43c39575f1c2374615bcecd7c71e9d6700cbc9f7e8734b5bf0f4"
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/files/files.json",
@@ -23,7 +23,7 @@
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/navigation/navigation.json",
-      "sha256": "d130fe3ddf5c23ca97b9f229d9302a7cc094f48de4948bfbb238f7f5bad9237d"
+      "sha256": "56777afb6de2d72825e2105fefc4fd7687aa7194d6cd2ab6df418816edc01a97"
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/overview/overview.json",
@@ -35,7 +35,7 @@
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/auth/login.json",
-      "sha256": "d15f52065d1c196e06d9df56e692fc0eacedeb1c5c0cba16ac831612bbf4e7a2"
+      "sha256": "94c16be07e31ba8ef9e614c964ee1fca6b66d6fb8a7d5fd9aef6cdbbcf612d38"
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/auth/organization_selection.json",
@@ -43,7 +43,7 @@
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/components/components.json",
-      "sha256": "64bfad3819c836611f609054342355d07e28cd02bf0510d2b0ae19890715d847"
+      "sha256": "f643bf3dfcc64f036f5e56e12db2c04b6b94a772f1a2e1063e41d23ed9f9390b"
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/files/files.json",
@@ -51,7 +51,7 @@
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/navigation/navigation.json",
-      "sha256": "e80730e1616f84b6964989e366eb3d43ab20636ce235a783ca040942103afc3a"
+      "sha256": "84bbd2fffd0d7478e0f1b1dc3ec325abcdbd3031a58a668e6272dcafa93418a0"
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/overview/overview.json",

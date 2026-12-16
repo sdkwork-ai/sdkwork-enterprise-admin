@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import type { OrderDetail, OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
 import type { PaymentAttempt, Refund } from '@sdkwork/payment-backend-sdk';
 import type { AdminMembershipPlanItem, AdminTeamSubscriptionItem } from '@sdkwork/membership-backend-sdk';
@@ -79,10 +80,8 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const [offers, setOffers] = useState<CommercePage<PromotionOffer> | null>(null);
   const [offersState, setOffersState] = useState<LoadState>({ status: 'loading' });
   const [campaignDialog, setCampaignDialog] = useState<{ readonly campaign: PromotionCampaign | null } | null>(null);
-  const [campaignNotice, setCampaignNotice] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PromotionCampaign | null>(null);
   const [review, setReview] = useState<{ readonly request: OrderRefundRequest; readonly action: OrderRefundReviewAction } | null>(null);
-  const [reviewNotice, setReviewNotice] = useState(false);
   const [selected, setSelected] = useState<OrderSummary | null>(null);
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [events, setEvents] = useState<CommercePage<OrderEvent> | null>(null);
@@ -176,7 +175,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
     return () => { current = false; };
   }, [revision, service, tab]);
 
-  const changeTab = (next: Tab): void => { setTab(next); setPage(1); setStatus(''); setSelected(null); setReview(null); setReviewNotice(false); setCampaignNotice(null); };
+  const changeTab = (next: Tab): void => { setTab(next); setPage(1); setStatus(''); setSelected(null); setReview(null); };
   const availableTabs: readonly Tab[] = [
     'orders', 'attempts', 'refunds', 'refundRequests',
     ...(service.membershipsAvailable ? ['memberships' as const] : []),
@@ -212,8 +211,6 @@ export function CommercePage({ service, locale }: CommercePageProps) {
       <div className="ea-tabs ea-commerce-tabs" role="tablist" aria-label={messages.title} onKeyDown={handleTabKeyDown}>
         {availableTabs.map((value) => <button key={value} id={`ea-commerce-tab-${value}`} type="button" role="tab" className={`ea-tab${tab === value ? ' is-active' : ''}`} tabIndex={tab === value ? 0 : -1} aria-selected={tab === value} aria-controls="ea-commerce-panel" onClick={() => changeTab(value)}>{messages[value]}</button>)}
       </div>
-      {reviewNotice ? <div className="ea-message is-success" role="status"><strong>{messages.reviewSuccess}</strong><button className="ea-text-button" type="button" onClick={() => setReviewNotice(false)}>{messages.close}</button></div> : null}
-      {campaignNotice ? <div className="ea-message is-success" role="status"><strong>{campaignNotice}</strong><button className="ea-text-button" type="button" onClick={() => setCampaignNotice(null)}>{messages.close}</button></div> : null}
       <section id="ea-commerce-panel" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby={`ea-commerce-tab-${tab}`}>
         <div className="ea-table-toolbar">
           {tab === 'refundRequests'
@@ -231,7 +228,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
           {tab === 'orders' ? <OrderTable rows={orders?.items ?? []} messages={messages} locale={locale} onSelect={setSelected} /> : null}
           {tab === 'attempts' ? <AttemptTable rows={attempts?.items ?? []} messages={messages} locale={locale} /> : null}
           {tab === 'refunds' ? <RefundTable rows={refunds?.items ?? []} messages={messages} locale={locale} /> : null}
-          {tab === 'refundRequests' ? <OrderRefundRequestTable rows={refundRequests?.items ?? []} messages={messages} onReview={(request, action) => { setReviewNotice(false); setReview({ request, action }); }} /> : null}
+          {tab === 'refundRequests' ? <OrderRefundRequestTable rows={refundRequests?.items ?? []} messages={messages} onReview={(request, action) => setReview({ request, action })} /> : null}
           {tab === 'memberships' ? <TeamSubscriptionTable rows={subscriptions?.items ?? []} messages={messages} /> : null}
           {tab === 'promotions' ? <CampaignTable rows={campaigns?.items ?? []} messages={messages} onEdit={(campaign) => setCampaignDialog({ campaign })} onDelete={setDeleteTarget} /> : null}
         </> : null}
@@ -273,7 +270,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
         messages={messages}
         service={service}
         onClose={() => setReview(null)}
-        onSuccess={() => { setReview(null); setReviewNotice(true); refresh(); }}
+        onSuccess={() => { setReview(null); showSuccessToast(messages.reviewSuccess); refresh(); }}
       /> : null}
       {campaignDialog !== null ? <CampaignDialog
         key={campaignDialog.campaign?.id ?? 'create'}
@@ -281,7 +278,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
         messages={messages}
         service={service}
         onClose={() => setCampaignDialog(null)}
-        onSuccess={(notice) => { setCampaignDialog(null); setCampaignNotice(notice); refresh(); }}
+        onSuccess={(notice) => { setCampaignDialog(null); showSuccessToast(notice); refresh(); }}
       /> : null}
       {deleteTarget !== null ? <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeleteTarget(null); }}>
         <section className="ea-confirm-dialog" role="alertdialog" aria-modal="true" aria-label={messages.confirmDeleteCampaign}>
@@ -293,9 +290,9 @@ export function CommercePage({ service, locale }: CommercePageProps) {
               const target = deleteTarget;
               setDeleteTarget(null);
               void service.deletePromotionCampaign(target.id).then(() => {
-                setCampaignNotice(messages.campaignDeleted);
+                showSuccessToast(messages.campaignDeleted);
                 refresh();
-              }).catch(() => setCampaignNotice(messages.error));
+              }).catch(() => showErrorToast(messages.error));
             }}>{messages.deleteCampaign}</button>
           </div>
         </section>

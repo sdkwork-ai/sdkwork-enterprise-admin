@@ -1,6 +1,6 @@
 # @sdkwork/enterprise-admin-pc-admin-agents
 
-Backend-admin console support for enterprise AI agents on the SDKWork Enterprise Admin PC surface.
+Backend-admin console support for enterprise AI agents on the Enterprise Admin PC surface.
 
 ## Ownership
 

@@ -15,7 +15,7 @@ response bodies, and read a server-side status-class aggregate.
 
 | SDK operation | Purpose |
 | --- | --- |
-| `client.log.requestLogs.list` | Request-log list filtered by path prefix, method, exact HTTP status, status class (`2xx`–`5xx`), trace id, request id, API surface, and created-from/created-to bounds |
+| `client.log.requestLogs.list` | Request-log list filtered by path prefix, method, exact HTTP status, status class (`2xx`–`5xx`), trace id, request id, API surface, and created-from/created-to bounds; ordered by the `sort` clause (`createdAt` / `durationMs` / `statusCode`, `-` prefix descending, default `-createdAt`, unrecorded values last) |
 | `client.log.requestLogs.retrieve` | Read one request-log detail with redacted bodies; trace/request ids are resolved through `list` first |
 | `client.log.requestLogs.statusSummary.retrieve` | Server-side aggregate across all matching rows: total, per-class counts, unclassified count, and duration metrics (count / avg / max / p95) |
 
@@ -32,6 +32,7 @@ response bodies, and read a server-side status-class aggregate.
 - Status-class counts and duration metrics come from the server aggregate; if the aggregate call fails the page labels its fallback explicitly instead of presenting it as a total.
 - Duration metrics are server-side over the same filter window (count / average / max / p95); missing aggregate data renders an explicit not-available state, never a fabricated zero.
 - The page is read-only; it exposes no mutation and writes no request-log data locally.
+- Clicking the Time, Status, or Duration header cycles the server-side sort (descending, ascending, default order); the chosen order is sent as structured sort keys and serialized by the service — never applied to a page sample in the browser.
 
 ## Verification
 

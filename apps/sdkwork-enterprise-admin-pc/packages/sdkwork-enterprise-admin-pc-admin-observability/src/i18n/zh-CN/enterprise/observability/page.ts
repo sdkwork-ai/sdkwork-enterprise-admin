@@ -64,6 +64,9 @@ export const observabilityZhCn = {
   columnApiSurface: '接口面',
   columnStatus: '状态',
   columnDuration: '耗时',
+  sortAscendingHint: '点击升序排序',
+  sortDescendingHint: '点击倒序排序',
+  sortResetHint: '点击恢复默认排序',
   columnUser: '用户',
   columnActions: '操作',
 

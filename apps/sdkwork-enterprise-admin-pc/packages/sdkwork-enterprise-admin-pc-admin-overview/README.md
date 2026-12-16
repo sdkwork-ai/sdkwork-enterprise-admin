@@ -1,6 +1,6 @@
 # @sdkwork/enterprise-admin-pc-admin-overview
 
-Cross-domain organization overview composition page for the SDKWork Enterprise Admin PC surface.
+Cross-domain organization overview composition page for the Enterprise Admin PC surface.
 It implements matrix row 1 (`overview`) of
 `docs/engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md`.
 

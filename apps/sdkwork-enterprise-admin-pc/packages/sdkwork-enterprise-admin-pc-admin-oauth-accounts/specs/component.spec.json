@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-oauth-accounts",
+    "displayName": "Enterprise Admin PC OAuth account center",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-oauth-accounts",
+    "domain": "enterprise",
+    "capability": "admin-oauth-accounts",
+    "surface": "backend-admin",
+    "languages": ["typescript", "react"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and local spec inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "BACKEND_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md",
+      "purpose": "Backend-admin package and generated SDK integration rules."
+    },
+    {
+      "file": "APP_PC_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md",
+      "purpose": "PC package placement and composition rules."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript package rules."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK consumption rules."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Injected service port and page state rules."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Package verification rules."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./page"],
+    "providedPorts": [
+      { "name": "enterprise-admin-oauth-accounts-service", "export": "." },
+      { "name": "enterprise-admin-oauth-accounts-page", "export": "./page" }
+    ],
+    "requiredPorts": [
+      {
+        "name": "iam-backend-sdk",
+        "export": "@sdkwork/iam-backend-sdk",
+        "provider": "@sdkwork/iam-backend-sdk"
+      },
+      {
+        "name": "enterprise-admin-pc-core",
+        "export": "@sdkwork/enterprise-admin-pc-core",
+        "provider": "@sdkwork/enterprise-admin-pc-core"
+      }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-iam-backend-sdk",
+        "permissionModuleId": "iam",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/iam-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "sdkwork-iam owns the unified OAuth resource account aggregate (official_account / mini_program) and its login integrations. Account maintenance operations require a signed-in tenant member; the owning server resolves tenant / organization from the verified credential.",
+    "dependencyPolicy": "Inject the generated IAM backend SDK resourceAccounts (list/create/update/delete) and integrations (list/create/update) namespaces at the composition boundary. This package owns console normalization, the one-click setup orchestration (integration → resource account), validation and the OAuth account center page; it never constructs SDK clients itself.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant/organization selectors, local business persistence, mocks, or generated transport imports are allowed. The list keeps state bounded (200/page, at most 10 pages) because the owning list has no kind filter; the page filters kind client-side and forwards keyword search as server q. AppSecret is write-only and never read back; creating an account refuses a duplicate AppID and reuses or creates the matching WeChat login integration before creating the resource account; deleting removes only the account row."
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-oauth-accounts typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-oauth-accounts test",
+      "cd apps/sdkwork-enterprise-admin-pc && pnpm exec vitest run packages/sdkwork-enterprise-admin-pc-admin-oauth-accounts/tests/oauthAccountsPage.ui.test.tsx"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-12-17" }
+}

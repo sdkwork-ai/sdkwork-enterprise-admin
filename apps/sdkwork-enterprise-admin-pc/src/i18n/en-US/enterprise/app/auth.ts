@@ -1,5 +1,5 @@
 export const authEnUs = {
-  title: 'SDKWork Enterprise Admin',
+  title: 'Enterprise Admin',
   connecting: 'Restoring your secure session',
   unavailable: 'Authentication is unavailable',
   unavailableHint: 'Check the runtime configuration and try again.',

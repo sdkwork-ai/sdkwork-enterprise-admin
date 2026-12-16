@@ -10,6 +10,7 @@ import type {
   EnterpriseVisibilityPolicy,
 } from '../src/services/enterpriseAdminPluginsService.ts';
 import { AdminPluginsPage } from '../src/pages/AdminPluginsPage.tsx';
+import { createStoredZipArchive } from '@sdkwork/enterprise-admin-pc-ui';
 
 const category: EnterprisePluginCategory = {
   id: '3',
@@ -59,6 +60,7 @@ const plugin: EnterprisePlugin = {
   iconUrl: null,
   usageCount: '12',
   repositoryUrl: 'https://github.com/sdkwork/workflow-assistant',
+  source: { kind: 'git', repositoryUrl: 'https://github.com/sdkwork/workflow-assistant.git', repositoryPath: 'plugins/workflow-assistant' },
   starsCount: '8500',
   downloadsCount: '3751218',
   createdAt: '2026-11-01T09:00:00.000Z',
@@ -78,6 +80,19 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   const moveCategory = vi.fn(async (_categoryCode: string, _direction: Parameters<EnterpriseAdminPluginsService['moveCategory']>[1]): Promise<void> => undefined);
   const setCategoriesStatus = vi.fn(async (): Promise<{ updatedCount: number; sourceStatus: string; targetStatus: string }> => ({ updatedCount: 2, sourceStatus: 'active', targetStatus: 'disabled' }));
   const createPlugin = vi.fn(async (_command: Parameters<EnterpriseAdminPluginsService['createPlugin']>[0]): Promise<EnterprisePlugin> => ({ ...plugin, id: 'plugin-2' }));
+  const uploadPluginArchive = vi.fn(async (command: Parameters<EnterpriseAdminPluginsService['uploadPluginArchive']>[0]) => {
+    const checksum = 'e'.repeat(64);
+    return {
+      storageKey: `${checksum}.zip`,
+      checksumSha256: checksum,
+      sizeBytes: '4096',
+      fileName: command.fileName,
+      manifestFilePath: 'plugin.json',
+      name: 'Uploaded plugin',
+      description: 'Does uploaded things.',
+      version: '2.3.0',
+    };
+  });
   const updatePlugin = vi.fn(async (_pluginKey: string, _command: Parameters<EnterpriseAdminPluginsService['updatePlugin']>[1]): Promise<EnterprisePlugin> => plugin);
   const deletePlugin = vi.fn(async (_pluginKey: string): Promise<void> => undefined);
   const setPluginsStatus = vi.fn(async (): Promise<{ updatedCount: number; sourceStatus: string; targetStatus: string }> => ({ updatedCount: 4, sourceStatus: 'disabled', targetStatus: 'active' }));
@@ -117,6 +132,7 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   const service: EnterpriseAdminPluginsService = {
     listPlugins,
     createPlugin,
+    uploadPluginArchive,
     updatePlugin,
     deletePlugin,
     listCategories,
@@ -137,6 +153,7 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     listPlugins,
     listCategories,
     createPlugin,
+    uploadPluginArchive,
     updatePlugin,
     deletePlugin,
     createCategory,
@@ -200,14 +217,108 @@ describe('plugins page', () => {
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fill in manually' }));
     const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
     fireEvent.change(within(dialog).getByLabelText(/Plugin key/u), { target: { value: 'new-plugin' } });
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'New plugin' } });
+    // The picker defaults to the ZIP upload tab; manifest-only creation
+    // explicitly selects the last tab instead.
+    fireEvent.click(within(dialog).getByRole('radio', { name: /No source \(manifest only\)/u }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(createPlugin).toHaveBeenCalledTimes(1));
     expect(createPlugin.mock.calls[0]?.[0]).toMatchObject({ pluginKey: 'new-plugin', name: 'New plugin' });
     expect(await screen.findByText('Plugin created.')).toBeTruthy();
+  });
+
+  it('creates a plugin from an uploaded ZIP and autofills identity fields', async () => {
+    const { service, createPlugin, uploadPluginArchive } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import plugin/u });
+    const blob = createStoredZipArchive([
+      { name: 'plugin.json', data: new TextEncoder().encode(JSON.stringify({ name: 'Uploaded plugin', description: 'Does uploaded things.', version: '2.3.0' })).buffer },
+      { name: 'index.js', data: new TextEncoder().encode('export {}\n').buffer },
+    ]);
+    const file = new File([blob], 'uploaded.zip', { type: 'application/zip' });
+    fireEvent.change(within(importDialog).getByLabelText('Select ZIP file'), { target: { files: [file] } });
+    const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
+    expect(await within(dialog).findByText('Archive stored')).toBeTruthy();
+    expect(uploadPluginArchive).toHaveBeenCalledTimes(1);
+    expect(uploadPluginArchive.mock.calls[0]?.[0].fileName).toBe('uploaded.zip');
+
+    // Manifest name/description/version fill still-empty fields.
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded plugin');
+    expect((within(dialog).getByLabelText(/Plugin key/u) as HTMLInputElement).value).toBe('uploaded-plugin');
+    expect((within(dialog).getByLabelText(/Version label/u) as HTMLInputElement).value).toBe('2.3.0');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(createPlugin).toHaveBeenCalledTimes(1));
+    expect(createPlugin.mock.calls[0]?.[0]).toMatchObject({
+      pluginKey: 'uploaded-plugin',
+      name: 'Uploaded plugin',
+      source: {
+        kind: 'upload',
+        storageKey: `${'e'.repeat(64)}.zip`,
+        checksumSha256: 'e'.repeat(64),
+        sizeBytes: '4096',
+      },
+    });
+    expect(await screen.findByText('Plugin created.')).toBeTruthy();
+  });
+
+  it('imports a plugin folder first, compressing it into the upload ZIP', async () => {
+    const { service, uploadPluginArchive } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import plugin/u });
+    const manifest = new File([JSON.stringify({ name: 'Uploaded plugin', description: 'Does uploaded things.', version: '2.3.0' })], 'plugin.json', { type: 'application/json' });
+    Object.defineProperty(manifest, 'webkitRelativePath', { value: 'my-plugin/plugin.json' });
+    const entry = new File(['export {}\n'], 'index.js', { type: 'text/javascript' });
+    Object.defineProperty(entry, 'webkitRelativePath', { value: 'my-plugin/index.js' });
+    fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [manifest, entry] } });
+
+    const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
+    expect(uploadPluginArchive).toHaveBeenCalledTimes(1);
+    expect(uploadPluginArchive.mock.calls[0]?.[0].fileName).toBe('my-plugin.zip');
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded plugin');
+    expect((within(dialog).getByLabelText(/Plugin key/u) as HTMLInputElement).value).toBe('uploaded-plugin');
+    expect((within(dialog).getByLabelText(/Version label/u) as HTMLInputElement).value).toBe('2.3.0');
+  });
+
+  it('rejects a ZIP without a plugin manifest before uploading', async () => {
+    const { service, uploadPluginArchive } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import plugin/u });
+    const blob = createStoredZipArchive([{ name: 'index.js', data: new TextEncoder().encode('export {}\n').buffer }]);
+    const file = new File([blob], 'no-manifest.zip', { type: 'application/zip' });
+    fireEvent.change(within(importDialog).getByLabelText('Select ZIP file'), { target: { files: [file] } });
+
+    expect(await within(importDialog).findByText('No plugin manifest was found. A plugin folder or ZIP must contain plugin.json or manifest.json.')).toBeTruthy();
+    expect(uploadPluginArchive).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /New plugin/u })).toBeNull();
+  });
+
+  it('rejects a folder manifest without a plugin name', async () => {
+    const { service, uploadPluginArchive } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import plugin/u });
+    const manifest = new File(['{"version":"1.0.0"}'], 'plugin.json', { type: 'application/json' });
+    Object.defineProperty(manifest, 'webkitRelativePath', { value: 'my-plugin/plugin.json' });
+    fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [manifest] } });
+
+    expect(await within(importDialog).findByText('The plugin manifest is missing its name.')).toBeTruthy();
+    expect(uploadPluginArchive).not.toHaveBeenCalled();
   });
 
   it('shows form validation instead of dispatching an invalid create', async () => {
@@ -216,10 +327,12 @@ describe('plugins page', () => {
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fill in manually' }));
     const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(await within(dialog).findByText('Enter a plugin key.')).toBeTruthy();
+    // The summary alert and the inline field error both carry the message.
+    expect((await within(dialog).findAllByText('Enter a plugin key.')).length).toBeGreaterThan(0);
     expect(createPlugin).not.toHaveBeenCalled();
   });
 
@@ -254,10 +367,116 @@ describe('plugins page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
     expect(await within(dialog).findByText(/Catalog role restriction is not enabled yet/u)).toBeTruthy();
-    fireEvent.click(within(dialog).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    // Selections render as tags, never as an inline directory list.
+    expect(within(dialog).getByText(/Organization admin \(org_admin\)/u)).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/Organization auditor \(org_auditor\)/u)).toBeNull();
+
+    // The popup edits a temporary selection: Cancel discards it.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select roles' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select roles' });
+    fireEvent.click(within(picker).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('dialog', { name: /Set visible roles/u })).toBeTruthy();
+    expect(within(dialog).queryByText(/Organization auditor \(org_auditor\)/u)).toBeNull();
+
+    // Confirm applies the popup selection to the tags; the outer Save
+    // is what reaches the service.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select roles' }));
+    const reopenedPicker = await screen.findByRole('dialog', { name: 'Select roles' });
+    fireEvent.click(within(reopenedPicker).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(reopenedPicker).getByRole('button', { name: 'Confirm' }));
+    expect(within(dialog).getByText(/Organization auditor \(org_auditor\)/u)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('workflow-assistant', { allowedRoleCodes: ['org_admin', 'org_auditor'] }));
+  });
+
+  it('filters visible roles by search while keeping hidden selections', async () => {
+    const { service, updatePlugin } = createService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin' },
+        { code: 'org_auditor', label: 'Organization auditor' },
+        { code: 'course_learner', label: 'Course learner' },
+      ]),
+    };
+    render(<AdminPluginsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
+    const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
+    // No inline search or checklist: the directory lives in the popup.
+    expect(within(dialog).queryByLabelText('Search roles by name or code')).toBeNull();
+    expect(within(dialog).queryByLabelText(/Organization auditor \(org_auditor\)/u)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select roles' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select roles' });
+    const search = await within(picker).findByLabelText('Search roles by name or code');
+    expect(within(picker).getByLabelText(/Organization admin \(org_admin\)/u)).toBeTruthy();
+
+    // Label search is case-insensitive and hides non-matches without
+    // dropping the already-selected org_admin grant.
+    fireEvent.change(search, { target: { value: 'AUDITOR' } });
+    expect(within(picker).getByLabelText(/Organization auditor \(org_auditor\)/u)).toBeTruthy();
+    expect(within(picker).queryByLabelText(/Organization admin \(org_admin\)/u)).toBeNull();
+    expect(within(picker).getByText('1 selected')).toBeTruthy();
+
+    // Code search finds the remaining role; select it while filtered.
+    fireEvent.change(search, { target: { value: 'course_learner' } });
+    fireEvent.click(within(picker).getByLabelText(/Course learner \(course_learner\)/u));
+    expect(within(picker).getByText('2 selected')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'no-such-role' } });
+    expect(within(picker).getByText('No roles match the search.')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: '' } });
+    expect(within(picker).getByLabelText(/Organization admin \(org_admin\)/u)).toBeTruthy();
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
+
+    // Confirm returns to the tags; the × on a tag removes that grant.
+    expect(within(dialog).getByText(/Organization admin \(org_admin\)/u)).toBeTruthy();
+    expect(within(dialog).getByText(/Course learner \(course_learner\)/u)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Remove Course learner \(course_learner\)/u }));
+    expect(within(dialog).queryByText(/Course learner \(course_learner\)/u)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('workflow-assistant', { allowedRoleCodes: ['org_admin'] }));
+  });
+
+  it('shows role names in the page locale and searches across locales', async () => {
+    const { service, updatePlugin } = createService();
+    const roleOptionsPort = {
+      listRoleOptions: vi.fn(async () => [
+        { code: 'org_admin', label: 'Organization admin', labels: { 'en-US': 'Organization admin', 'zh-CN': '组织管理员' } },
+        { code: 'course_learner', label: 'Course learner', labels: { 'en-US': 'Course learner', 'zh-CN': '课程学员' } },
+        { code: 'legacy_role', label: 'legacy_role' },
+      ]),
+    };
+    render(<AdminPluginsPage service={service} locale="zh-CN" roleOptionsPort={roleOptionsPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: '设置可见角色' }));
+    const dialog = await screen.findByRole('dialog', { name: /设置可见角色/u });
+    // The zh-CN console tags roles with their zh-CN labels; the canonical
+    // English label stays searchable in the popup but is not displayed.
+    expect(await within(dialog).findByText(/组织管理员 \(org_admin\)/u)).toBeTruthy();
+    expect(within(dialog).queryByText(/Organization admin/u)).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '选择角色' }));
+    const picker = await screen.findByRole('dialog', { name: '选择角色' });
+    // A role without localized labels falls back to its code in the popup.
+    expect(within(picker).getByLabelText('legacy_role')).toBeTruthy();
+    expect(within(picker).queryByLabelText(/Organization admin/u)).toBeNull();
+
+    const search = within(picker).getByLabelText('搜索角色名称或编码');
+    fireEvent.change(search, { target: { value: 'Course learner' } });
+    expect(within(picker).getByLabelText(/课程学员 \(course_learner\)/u)).toBeTruthy();
+    fireEvent.change(search, { target: { value: '组织管理员' } });
+    expect(within(picker).getByLabelText(/组织管理员 \(org_admin\)/u)).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('workflow-assistant', { allowedRoleCodes: ['org_admin'] }));
   });
 
   it('confirms plugin deletion through an accessible dialog', async () => {
@@ -265,7 +484,9 @@ describe('plugins page', () => {
     render(<AdminPluginsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    // Destructive cleanup lives in the more-actions menu, not inline.
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByRole('heading', { name: 'Delete plugin' })).toBeTruthy();
 
@@ -273,6 +494,66 @@ describe('plugins page', () => {
 
     await waitFor(() => expect(deletePlugin).toHaveBeenCalledWith('workflow-assistant'));
     expect(await screen.findByText('Plugin deleted.')).toBeTruthy();
+  });
+
+  it('toggles lifecycle status from the inline row action', async () => {
+    const { service, updatePlugin } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    // The fixture plugin is active: the common flip stays inline.
+    fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    await waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('workflow-assistant', { lifecycleStatus: 'disabled' }));
+  });
+
+  it('toggles lifecycle status from the more-actions menu', async () => {
+    const { service, updatePlugin } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Disable' }));
+    await waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('workflow-assistant', { lifecycleStatus: 'disabled' }));
+  });
+
+  it('edits publishing settings from the more-actions menu', async () => {
+    const { service, updatePlugin } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    // Common operations stay inline; publishing settings is a menu entry.
+    expect(screen.getByRole('button', { name: 'Set visible roles' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Publishing settings' }));
+    const dialog = await screen.findByRole('dialog', { name: /Publishing settings/u });
+    fireEvent.change(within(dialog).getByLabelText(/Visibility/u), { target: { value: 'public' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Status$/u), { target: { value: 'disabled' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('workflow-assistant', expect.objectContaining({
+      visibility: 'public',
+      lifecycleStatus: 'disabled',
+    })));
+  });
+
+  it('edits classification from the more-actions menu', async () => {
+    const { service, updatePlugin } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Classification and tags' }));
+    const dialog = await screen.findByRole('dialog', { name: /Classification and tags/u });
+    fireEvent.change(within(dialog).getByLabelText(/Plugin category/u), { target: { value: 'developer-tools' } });
+    const firstTagField = within(dialog).getByLabelText('Tags 1');
+    fireEvent.change(firstTagField, { target: { value: 'alpha' } });
+    fireEvent.keyDown(firstTagField, { key: 'Enter' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updatePlugin).toHaveBeenCalledWith('workflow-assistant', expect.objectContaining({
+      categoryCode: 'developer-tools',
+      tags: ['alpha'],
+    })));
   });
 
   it('shows the failure state and recovers after retry', async () => {
@@ -303,12 +584,66 @@ describe('plugins page', () => {
     const form = await screen.findByRole('dialog', { name: /New shelf/u });
     fireEvent.change(within(form).getByLabelText(/Shelf code/u), { target: { value: 'featured-main' } });
     fireEvent.change(within(form).getByLabelText(/Shelf title/u), { target: { value: 'Featured main' } });
-    fireEvent.change(within(form).getByLabelText(/Member plugin/u), { target: { value: 'workflow-assistant' } });
+    // Members are chosen one by one in a popup, never from a dropdown.
+    expect(within(form).getByText('No plugin selected')).toBeTruthy();
+    fireEvent.click(within(form).getByRole('button', { name: 'Select plugin' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select plugin' });
+    fireEvent.click(within(picker).getByLabelText(/Workflow assistant/u));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
+    expect(await within(form).findByText('Workflow assistant')).toBeTruthy();
     fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(upsertFeaturedShelf).toHaveBeenCalledTimes(1));
-    expect(upsertFeaturedShelf.mock.calls[0]?.[0]).toMatchObject({ shelfCode: 'featured-main', title: 'Featured main' });
+    expect(upsertFeaturedShelf.mock.calls[0]?.[0]).toMatchObject({
+      shelfCode: 'featured-main',
+      title: 'Featured main',
+      members: [{ itemKey: 'workflow-assistant', sortOrder: 0, installWithCollection: true }],
+    });
     expect(await screen.findByText('Featured shelf created.')).toBeTruthy();
+  });
+
+  it('edits featured shelf members through per-member popups, opening one for each added member', async () => {
+    const secondPlugin: EnterprisePlugin = {
+      ...plugin,
+      id: 'plugin-2',
+      uuid: 'uuid-plugin-2',
+      pluginKey: 'second-plugin',
+      name: 'Second plugin',
+      description: 'The second plugin.',
+    };
+    const { service, upsertFeaturedShelf } = createService([plugin, secondPlugin]);
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Featured plugins' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Edit shelf' }))[0] as HTMLElement);
+    const form = await screen.findByRole('dialog', { name: 'Edit shelf' });
+    expect(await within(form).findByText('Workflow assistant')).toBeTruthy();
+
+    // Change the existing member through its own popup.
+    fireEvent.click(within(form).getByRole('button', { name: 'Change plugin' }));
+    const changePicker = await screen.findByRole('dialog', { name: 'Select plugin' });
+    fireEvent.click(within(changePicker).getByLabelText(/Second plugin/u));
+    fireEvent.click(within(changePicker).getByRole('button', { name: 'Confirm' }));
+    expect(await within(form).findByText('Second plugin')).toBeTruthy();
+
+    // Adding a member appends a row and immediately opens its popup; the
+    // already-added plugin stays listed but disabled with its reason.
+    fireEvent.click(within(form).getByRole('button', { name: /Add member/u }));
+    const addPicker = await screen.findByRole('dialog', { name: 'Select plugin' });
+    expect(within(addPicker).getByText('Already added')).toBeTruthy();
+    fireEvent.click(within(addPicker).getByLabelText(/Workflow assistant/u));
+    fireEvent.click(within(addPicker).getByRole('button', { name: 'Confirm' }));
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(upsertFeaturedShelf).toHaveBeenCalledTimes(1));
+    expect(upsertFeaturedShelf.mock.calls[0]?.[0]).toMatchObject({
+      members: [
+        { itemKey: 'second-plugin', sortOrder: 0, installWithCollection: true },
+        { itemKey: 'workflow-assistant', sortOrder: 1, installWithCollection: true },
+      ],
+    });
+    expect(await screen.findByText('Featured shelf updated.')).toBeTruthy();
   });
 
   it('saves the distribution visibility policy from the policies tab', async () => {

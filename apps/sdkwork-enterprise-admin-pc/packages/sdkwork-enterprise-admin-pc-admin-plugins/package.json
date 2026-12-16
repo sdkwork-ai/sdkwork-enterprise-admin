@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@sdkwork/enterprise-admin-pc-core": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-ui": "workspace:*",
     "@sdkwork/plugins-backend-sdk": "workspace:*"
   },
   "peerDependencies": {

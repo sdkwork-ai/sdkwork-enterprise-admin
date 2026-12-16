@@ -1,6 +1,6 @@
 export const componentsRegistryZhCn = {
   eyebrow: '组件组合',
-  title: '已集成的 SDKWork 组件',
+  title: '已集成的组件',
   description: '组件选择由仓库契约管理。运行时构造位于应用组合根，业务流程通过窄服务端口消费能力。',
   ariaLabel: '已集成组件',
   uploadEyebrow: '上传边界',

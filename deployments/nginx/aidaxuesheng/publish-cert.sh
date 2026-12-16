@@ -1,5 +1,5 @@
 #!/bin/sh
-# Publish a Let's Encrypt lineage into the canonical SDKWork certificate
+# Publish a Let's Encrypt lineage into the canonical certificate
 # inventory (CERTIFICATE_SPEC.md §2/§6.4) and reload nginx.
 #
 # Usage (on the api.aidaxuesheng.com edge, as root via sudo):

@@ -150,6 +150,57 @@ describe('enterprise admin observability page', () => {
     });
   });
 
+  it('sorts by duration on the server when the duration header is clicked', async () => {
+    const listRequests = vi.fn<EnterpriseAdminObservabilityService['listRequests']>(async (query) => {
+      const items = query.sort?.[0]?.direction === 'desc' ? [secondRow, firstRow] : rows;
+      return { items, total: items.length, page: query.page, pageSize: query.pageSize };
+    });
+    const service: EnterpriseAdminObservabilityService = {
+      listRequests,
+      summarizeRequests: vi.fn(async () => serverSummary),
+      retrieveRequest: vi.fn(),
+    };
+    const { container } = render(<AdminObservabilityPage service={service} locale="en-US" />);
+
+    await screen.findByText('/v1/users');
+    const durationHeader = screen.getByRole('columnheader', { name: /Duration/u });
+    const durationButton = screen.getByRole('button', { name: /Duration/u });
+    // Default order is newest first: duration is inactive, time reads descending.
+    expect(durationHeader.getAttribute('aria-sort')).toBe('none');
+    expect(screen.getByRole('columnheader', { name: /Time/u }).getAttribute('aria-sort')).toBe('descending');
+    expect(durationButton.getAttribute('aria-label')).toContain('Click to sort descending');
+
+    // First click: slowest first, applied by the server.
+    fireEvent.click(durationButton);
+    await waitFor(() => {
+      expect(listRequests).toHaveBeenLastCalledWith(expect.objectContaining({
+        sort: [{ field: 'durationMs', direction: 'desc' }],
+        page: 1,
+      }));
+    });
+    expect(durationHeader.getAttribute('aria-sort')).toBe('descending');
+    expect(container.querySelectorAll('tbody tr')[0]?.textContent).toContain('/v1/roles');
+
+    // Second click: fastest first.
+    fireEvent.click(durationButton);
+    await waitFor(() => {
+      expect(listRequests).toHaveBeenLastCalledWith(expect.objectContaining({
+        sort: [{ field: 'durationMs', direction: 'asc' }],
+      }));
+    });
+    expect(durationHeader.getAttribute('aria-sort')).toBe('ascending');
+    expect(container.querySelectorAll('tbody tr')[0]?.textContent).toContain('/v1/users');
+
+    // Third click: back to the default order (no sort parameter sent).
+    fireEvent.click(durationButton);
+    await waitFor(() => {
+      const query = listRequests.mock.lastCall?.[0];
+      expect(query?.sort).toBeUndefined();
+      expect(query?.page).toBe(1);
+    });
+    expect(durationHeader.getAttribute('aria-sort')).toBe('none');
+  });
+
   it('filters the status class on the server and keeps rendering the server aggregate', async () => {
     const listRequests = vi.fn<EnterpriseAdminObservabilityService['listRequests']>(
       async (query) => ({

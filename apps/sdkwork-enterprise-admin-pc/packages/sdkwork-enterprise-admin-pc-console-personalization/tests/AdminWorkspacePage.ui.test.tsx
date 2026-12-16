@@ -108,7 +108,7 @@ describe('AdminWorkspacePage', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: messages.open.replace('{page}', 'Agents') })).toBeNull());
   });
 
-  it('applies density and rolls back failed saves with a dialog', async () => {
+  it('applies density and rolls back failed saves with an error toast', async () => {
     const { service: ready, save } = service();
     renderPage(ready, ['*'], 'en-US');
     await screen.findByText(messages.favoritesEmpty);
@@ -117,7 +117,8 @@ describe('AdminWorkspacePage', () => {
     expect(save).toHaveBeenCalledTimes(1);
     save.mockRejectedValueOnce(new EnterpriseAdminPersonalizationError('SERVER'));
     fireEvent.change(screen.getByLabelText(messages.densityTitle), { target: { value: 'comfortable' } });
-    expect((await screen.findByRole('alertdialog', { name: messages.saveFailed })).textContent).toContain(messages.saveFailed);
+    expect((await screen.findByRole('alert')).textContent).toContain(messages.saveFailed);
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByLabelText(messages.densityTitle)).toHaveProperty('value', 'compact');
   });
 

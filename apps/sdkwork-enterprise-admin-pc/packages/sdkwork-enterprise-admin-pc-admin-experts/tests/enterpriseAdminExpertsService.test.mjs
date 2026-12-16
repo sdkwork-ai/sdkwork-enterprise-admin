@@ -69,6 +69,7 @@ function createTeamRecord(overrides = {}) {
   return {
     teamId: 'team-product',
     divisionCode: 'design',
+    avatarUri: 'drive://spaces/space-1/nodes/avatar-1',
     name: '产品评审团',
     description: '评审产品方案。',
     tags: ['产品'],
@@ -231,7 +232,7 @@ function createExpertsApis(handlers = {}) {
         call('expertTeams.update', teamId, body, params, options);
         return handlers.updateTeam
           ? handlers.updateTeam(teamId, body, params, options)
-          : createTeamRecord({ teamId, name: body.name, members: body.members.map((member) => ({ ...member, expertAgentId: `agent.expert.${member.expertSlug}` })) });
+          : createTeamRecord({ teamId, name: body.name, avatarUri: body.avatarUri ?? null, members: body.members.map((member) => ({ ...member, expertAgentId: `agent.expert.${member.expertSlug}` })) });
       },
       async delete(teamId, options) {
         call('expertTeams.delete', teamId, options);
@@ -562,6 +563,7 @@ test('listTeams forwards the locale and projects ordered members', async () => {
   assert.deepEqual(result[0], {
     teamId: 'team-product',
     divisionCode: 'design',
+    avatarUri: 'drive://spaces/space-1/nodes/avatar-1',
     name: '产品评审团',
     description: '评审产品方案。',
     tags: ['产品'],
@@ -889,6 +891,7 @@ test('createTeam sends the upsert body with the locale and projects the created 
   const result = await service.createTeam({
     teamId: 'team-growth',
     divisionCode: 'design',
+    avatarUri: 'drive://spaces/space-9/nodes/avatar-9',
     name: 'Growth team',
     description: 'Grows activation.',
     goal: 'Grow activation.',
@@ -902,6 +905,8 @@ test('createTeam sends the upsert body with the locale and projects the created 
   assert.equal(calls[0][0], 'expertTeams.create');
   assert.equal(calls[0][1].teamId, 'team-growth');
   assert.equal(calls[0][1].divisionCode, 'design');
+  assert.equal(calls[0][1].avatarUri, 'drive://spaces/space-9/nodes/avatar-9');
+  assert.equal(result.avatarUri, 'drive://spaces/space-9/nodes/avatar-9');
   assert.deepEqual(calls[0][2], { locale: 'en-US' });
   assert.equal(result.teamId, 'team-growth');
   assert.deepEqual(result.members[0], {
@@ -935,6 +940,43 @@ test('createTeam rejects malformed ids, duplicate members, and missing coordinat
     isValidation,
   );
   assert.equal(calls.length, 0);
+});
+
+test('team avatarUri is tri-state on the wire: omitted keeps, empty clears, malformed is rejected', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+  const base = {
+    name: 'Product review team',
+    description: 'Reviews product plans.',
+    goal: 'Reach a verdict.',
+    deliveryRequirements: 'One verdict.',
+    coordinatorMode: 'template',
+    coordinatorTemplateId: 'product',
+    members: [{ expertSlug: 'design-ui', duty: 'Experience', instructions: 'Check the flow.' }],
+  };
+
+  // Omitted avatarUri never reaches the body, so the stored avatar survives.
+  await service.updateTeam('team-product', base, 'en-US');
+  assert.equal(calls[0][0], 'expertTeams.update');
+  assert.equal(Object.hasOwn(calls[0][2], 'avatarUri'), false);
+
+  // An empty avatarUri is the explicit clear and is sent verbatim.
+  const cleared = await service.updateTeam('team-product', { ...base, avatarUri: '  ' }, 'en-US');
+  assert.equal(calls[1][2].avatarUri, '');
+  // The fake echoes the cleared value back as an empty locator, which the
+  // projection normalizes to null (no avatar), never an empty image source.
+  assert.equal(cleared.avatarUri, null);
+
+  const isValidation = (error) => error instanceof EnterpriseAdminExpertsValidationError;
+  await assert.rejects(
+    () => service.updateTeam('team-product', { ...base, avatarUri: 'http://cdn.example.test/a.png' }, 'en-US'),
+    isValidation,
+  );
+  await assert.rejects(
+    () => service.createTeam({ ...base, teamId: 'team-growth', avatarUri: 'drive://spaces/space-1' }, 'en-US'),
+    isValidation,
+  );
+  assert.equal(calls.length, 2);
 });
 
 test('retrieveTeam, updateTeam, deleteTeam, and updateTeamRoles dispatch through the generated namespaces', async () => {

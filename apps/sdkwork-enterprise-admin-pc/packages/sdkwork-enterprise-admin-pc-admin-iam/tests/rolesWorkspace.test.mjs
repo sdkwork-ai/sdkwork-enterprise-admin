@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { rolesZhCn } from '../src/i18n/zh-CN/enterprise/admin-iam/roles/roles-page.ts';
 import { rolesEnUs } from '../src/i18n/en-US/enterprise/admin-iam/roles/roles-page.ts';
-import { isWildcardPermission, nextRoleWorkspaceTab, resolveRoleActionPermissions, ROLE_WORKSPACE_TABS, roleMenuEntriesToPolicy, roleMenuPolicyToEntries, rolePermissionChanges, summarizeRoleMenuAccess } from '../src/pages/roleWorkspaceModel.ts';
+import { formatRoleResourceName, isWildcardPermission, nextRoleWorkspaceTab, resolveRoleActionPermissions, ROLE_WORKSPACE_TABS, roleMenuEntriesToPolicy, roleMenuPolicyToEntries, rolePermissionChanges, summarizeRoleMenuAccess } from '../src/pages/roleWorkspaceModel.ts';
 
 const permissions = [
   { id: 'read', code: 'iam.roles.read', name: 'Read roles', resource: 'iam.roles', action: 'read' },
@@ -37,9 +37,9 @@ test('resource changes contain only additions and removals against persisted gra
 
 test('menu access preview derives allowed and locked pages from granted codes', () => {
   const summary = summarizeRoleMenuAccess(['iam.roles.read', 'iam:self']);
-  // 47 declared pages minus the product-hidden `suites` menu entry.
-  assert.equal(summary.total, 46);
-  assert.equal(summary.allowed + summary.locked, 46);
+  // 50 declared pages minus the product-hidden `suites` menu entry.
+  assert.equal(summary.total, 49);
+  assert.equal(summary.allowed + summary.locked, 49);
   assert.equal(summary.groups.some((group) => group.allowedPageIds.includes('suites')), false);
   const rolesGroup = summary.groups.find((group) => group.groupId === 'roles');
   assert.deepEqual(rolesGroup.allowedPageIds, ['roles']);
@@ -50,10 +50,10 @@ test('menu access preview derives allowed and locked pages from granted codes', 
 
   const none = summarizeRoleMenuAccess([]);
   assert.equal(none.allowed, 0);
-  assert.equal(none.locked, 46);
+  assert.equal(none.locked, 49);
 
   const all = summarizeRoleMenuAccess(['*']);
-  assert.equal(all.allowed, 46);
+  assert.equal(all.allowed, 49);
   assert.equal(all.locked, 0);
   assert.equal(all.groups.some((group) => group.allowedPageIds.includes('suites')), false);
 });
@@ -82,6 +82,14 @@ test('wildcard grants are identified without treating manage as an implicit wild
   assert.equal(isWildcardPermission({ ...permissions[1], code: 'iam.roles.manage' }), false);
 });
 
+test('permission resources get readable labels while technical identifiers stay intact', () => {
+  assert.equal(formatRoleResourceName('iam.roles'), 'IAM Roles');
+  assert.equal(formatRoleResourceName('mcp_servers'), 'MCP Servers');
+  assert.equal(formatRoleResourceName('iam.role_bindings'), 'IAM Role Bindings');
+  assert.equal(formatRoleResourceName('agents'), 'Agents');
+  assert.equal(formatRoleResourceName('  '), '');
+});
+
 test('role actions resolve independently from page read access', () => {
   const readOnly = resolveRoleActionPermissions(['iam.roles.read']);
   assert.deepEqual(readOnly, {
@@ -107,7 +115,7 @@ test('three tabs share one role selector and mount only the active workspace pan
   assert.match(page, /<RoleListPanel[\s\S]*?selectedRoleId=\{selectedRoleId\}[\s\S]*?\/>/);
   assert.match(page, /<RoleWorkspace key=\{selectedRole\.id\}/);
   assert.equal((page.match(/<RoleListPanel/gu) ?? []).length, 1);
-  assert.match(workspace, /<header className="ea-role-workspace-header">\s*<div className="ea-role-tabs" role="tablist"/);
+  assert.match(workspace, /<header className="ea-role-workspace-header">[\s\S]*?<div className="ea-role-tabs" role="tablist"/);
   assert.doesNotMatch(workspace, /<h3>\{role\.name\}<\/h3>/);
   assert.doesNotMatch(workspace, /ea-role-member-code/);
   assert.match(workspace, /role="tablist"/);
@@ -119,6 +127,24 @@ test('three tabs share one role selector and mount only the active workspace pan
   assert.match(workspace, /visitedTabs\.has\(tab\.value\) &&/);
   assert.match(workspace, /setVisitedTabs\(\(current\)[\s\S]*?new Set/);
   for (const panel of ['RoleMembersPanel', 'RoleResourcesPanel', 'RolePermissionsPanel']) assert.match(workspace, new RegExp(`<${panel}`));
+});
+
+test('role list scopes every load to current-organization or system roles from the top tabs', () => {
+  const list = source('RoleListPanel.tsx');
+  assert.match(list, /useState<RoleListScope>\('current-organization'\)/);
+  assert.match(list, /organizationScope: roleScope/);
+  assert.match(list, /role="tablist"/);
+  assert.match(list, /messages\.currentOrganizationTab/);
+  assert.match(list, /messages\.systemRolesTab/);
+  assert.match(list, /roleScope === 'current-organization' \? <button[^>]*is-primary/);
+  assert.match(list, /!isSystemIamRole\(role\) \? <><button[^>]*messages\.edit/);
+  assert.doesNotMatch(list, /!isStandardIamRole\(role\) && !isSystemIamRole\(role\)/);
+  for (const key of ['currentOrganizationTab', 'systemRolesTab', 'systemRoleHint', 'noSystemRoles', 'noSystemRolesHint']) {
+    assert.ok(rolesZhCn[key].trim().length > 0, `zh-CN: ${key}`);
+    assert.ok(rolesEnUs[key].trim().length > 0, `en-US: ${key}`);
+  }
+  assert.equal(rolesZhCn.currentOrganizationTab, '当前组织');
+  assert.equal(rolesZhCn.systemRolesTab, '系统角色');
 });
 
 test('role selection does not refetch the list and deleting the selected role clears its workspace', () => {
@@ -154,7 +180,9 @@ test('resource and permission tabs share an authorization revision', () => {
     assert.match(panel, /observedAuthorizationRevision/);
     assert.match(panel, /onAuthorizationChange\?\.\(\)/);
   }
-  assert.match(resources, /selectedIds: nextAssignedIds/);
+  assert.match(resources, /const \[drafts, setDrafts\]/);
+  assert.match(resources, /setDrafts\(new Map\(\)\)/);
+  assert.match(permissions, /<RoleMenuAccessPanel/);
 });
 
 test('role resource and permission catalogs are complete and non-empty in both locales', () => {

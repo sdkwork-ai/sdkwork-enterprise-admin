@@ -53,6 +53,8 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   'knowledge-bases': { anyOfPermissions: ['knowledge.spaces.read', 'knowledge.platform.manage'] },
   memories: { allOfPermissions: ['memory.backend.spaces.read', 'memory.backend.records.read'] },
   'apps': { requiredPermission: 'appstore.listings.admin.read' },
+  'app-center': { requiredPermission: 'deploy.apps.read' },
+  'oauth-accounts': { requiredPermission: 'iam:self' },
   agents: { requiredPermission: 'agent.business.list' },
   observability: { requiredPermission: 'log.tenant.read' },
   'client-capabilities': { requiredPermission: 'iam:self' },
@@ -81,6 +83,7 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   metering: { requiredPermission: 'enterprise.settings.read' },
   'open-platform': { anyOfPermissions: ['iam.oauth.read', 'iam.api_keys.read'] },
   orders: { requiredPermission: 'iam.enterprise_orders.read' },
+  'payment-config': { requiredPermission: 'commerce.payments.provider_accounts.read' },
   commerce: { anyOfPermissions: ['commerce.orders.read', 'commerce.accountValue.read', 'commerce.payments.attempts.read', 'commerce.memberships.read', 'commerce.marketing.read'] },
 };
 

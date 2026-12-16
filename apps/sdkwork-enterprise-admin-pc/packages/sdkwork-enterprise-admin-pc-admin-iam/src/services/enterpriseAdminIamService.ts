@@ -285,9 +285,19 @@ export const STANDARD_IAM_ROLE_CODES: ReadonlySet<string> = new Set([
   'org_auditor',
   'org_finance',
   'org_operations',
+  'org_seat_admin',
   'platform_system_admin',
   'platform_super_admin',
 ]);
+
+/**
+ * The standard seat-administrator role. Its member bindings carry a department
+ * management scope (whole enterprise / member's department and children / specific
+ * departments) that the IAM backend resolves into the seat management
+ * scope; the roles workspace renders that scope as the preset radio group
+ * in the member drawer instead of the generic scope/data-scope selects.
+ */
+export const ORG_SEAT_ADMIN_ROLE_CODE = 'org_seat_admin';
 
 export interface IamAuditEvent {
   readonly id: string;
@@ -337,13 +347,59 @@ export interface IamUserUpdateCommand {
 
 export interface IamRoleCreateCommand {
   readonly code: string;
-  readonly name: string;
+  /** Canonical English role name (`iam_role.name`, `labels['en-US']`). */
+  readonly nameEn: string;
+  /** Chinese role name (`labels['zh-CN']`). */
+  readonly nameZh: string;
 }
 
 export interface IamRoleUpdateCommand {
   readonly code?: string;
-  readonly name?: string;
+  readonly nameEn?: string;
+  readonly nameZh?: string;
   readonly status?: 'active' | 'disabled';
+}
+
+export interface IamRoleTemplateItem {
+  readonly roleCode: string;
+  readonly name: string;
+  readonly nameEn: string;
+  readonly description: string;
+  readonly descriptionEn: string;
+  readonly sortOrder: number;
+  readonly permissionPatterns: readonly string[];
+}
+
+export interface IamRoleTemplate {
+  readonly id: string;
+  readonly code: string;
+  readonly industryCode: string;
+  readonly industryName: string;
+  readonly industryNameEn: string;
+  readonly name: string;
+  readonly nameEn: string;
+  readonly description: string;
+  readonly descriptionEn: string;
+  readonly status: 'active' | 'disabled';
+  readonly sortOrder: number;
+  readonly builtIn: boolean;
+  readonly items: readonly IamRoleTemplateItem[];
+}
+
+export interface IamRoleTemplateAppliedRole {
+  readonly roleId: string;
+  readonly roleCode: string;
+  readonly name: string;
+  readonly permissionPatterns: readonly string[];
+}
+
+export interface IamRoleTemplateApplyResult {
+  readonly templateId: string;
+  readonly templateCode: string;
+  readonly organizationId: string;
+  readonly created: readonly IamRoleTemplateAppliedRole[];
+  readonly existing: readonly IamRoleTemplateAppliedRole[];
+  readonly permissionGrants: number;
 }
 
 export interface EnterpriseAdminIamService {
@@ -356,6 +412,8 @@ export interface EnterpriseAdminIamService {
   createRole(command: IamRoleCreateCommand): Promise<IamRole>;
   updateRole(roleId: string, command: IamRoleUpdateCommand): Promise<IamRole>;
   deleteRole(roleId: string): Promise<void>;
+  listRoleTemplates(): Promise<readonly IamRoleTemplate[]>;
+  applyRoleTemplate(templateId: string): Promise<IamRoleTemplateApplyResult>;
   listPermissions(query: IamListQuery): Promise<IamPageResult<IamPermission>>;
   listPermissionResources(query: IamListQuery): Promise<IamPageResult<IamPermissionResource>>;
   listRolePermissions(roleId: string, query: IamListQuery): Promise<IamPageResult<IamPermission>>;
@@ -390,6 +448,8 @@ export interface EnterpriseAdminIamService {
   listOrderEvents(tenantId: string, applicationId: string, orderId: string, query: IamListQuery): Promise<IamPageResult<IamEnterpriseOrderEvent>>;
 }
 
+export type IamRoleOrganizationScope = 'current-organization' | 'system';
+
 export interface IamListQuery {
   readonly page: number;
   readonly pageSize: number;
@@ -398,6 +458,13 @@ export interface IamListQuery {
   readonly resource?: string;
   readonly roleId?: string;
   readonly assigned?: boolean;
+  /**
+   * Roles-list organization scope. `current-organization` resolves the
+   * caller's organization server-side from the verified credential;
+   * `system` lists tenant-level roles (`organization_id` 0). Omitted keeps
+   * the IAM legacy combined visibility for directory-style consumers.
+   */
+  readonly organizationScope?: IamRoleOrganizationScope;
 }
 
 export interface EnterpriseAdminIamApis {
@@ -406,6 +473,7 @@ export interface EnterpriseAdminIamApis {
     readonly permissions: Pick<SdkworkBackendClient['iam']['roles']['permissions'], 'list' | 'create' | 'delete'>;
     readonly menuPolicy: Pick<SdkworkBackendClient['iam']['roles']['menuPolicy'], 'retrieve' | 'update'>;
   };
+  readonly roleTemplates: Pick<SdkworkBackendClient['iam']['roleTemplates'], 'list' | 'apply'>;
   readonly permissions: Pick<SdkworkBackendClient['iam']['permissions'], 'list'> & {
     readonly resources: Pick<SdkworkBackendClient['iam']['permissions']['resources'], 'list'>;
   };
@@ -576,6 +644,22 @@ export function parseIamUser(value: unknown): IamUser {
   };
 }
 
+/** Tenant-level (system) roles carry the platform sentinel organization `0`. */
+export function isSystemIamRole(role: Pick<IamRole, 'organizationId'>): boolean {
+  return role.organizationId === '0';
+}
+
+/**
+ * Platform-managed standard roles: tenant-level preset templates
+ * (`organizationId === '0'`) whose code or flag marks them standard.
+ * Enterprise-owned roles keep editable even when they carry a standard
+ * code — organization initialization clones those presets into the
+ * organization, and the owning organization administers its clones.
+ */
+export function isPlatformStandardIamRole(role: Pick<IamRole, 'code' | 'standard' | 'organizationId'>): boolean {
+  return isSystemIamRole(role) && isStandardIamRole(role);
+}
+
 export function isStandardIamRole(role: Pick<IamRole, 'code' | 'standard'>): boolean {
   return role.standard || STANDARD_IAM_ROLE_CODES.has(role.code);
 }
@@ -594,6 +678,122 @@ export function parseIamRole(value: unknown): IamRole {
     labels: localeMap(value.labels),
     descriptions: localeMap(value.descriptions),
   };
+}
+
+function parseIamRoleTemplateItem(value: unknown): IamRoleTemplateItem {
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM role template item is not a valid object.');
+  return {
+    roleCode: requiredText(value.roleCode, 'roleCode'),
+    name: requiredText(value.name, 'name'),
+    nameEn: optionalText(value.nameEn) ?? '',
+    description: optionalText(value.description) ?? '',
+    descriptionEn: optionalText(value.descriptionEn) ?? '',
+    sortOrder: typeof value.sortOrder === 'number' && Number.isFinite(value.sortOrder) ? value.sortOrder : 0,
+    permissionPatterns: Array.isArray(value.permissionPatterns)
+      ? value.permissionPatterns.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+      : [],
+  };
+}
+
+function parseIamRoleTemplate(value: unknown): IamRoleTemplate {
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM role template response is not a valid object.');
+  const status = optionalText(value.status);
+  return {
+    id: requiredText(value.id, 'id'),
+    code: requiredText(value.code, 'code'),
+    industryCode: requiredText(value.industryCode, 'industryCode'),
+    industryName: requiredText(value.industryName, 'industryName'),
+    industryNameEn: optionalText(value.industryNameEn) ?? requiredText(value.industryName, 'industryName'),
+    name: requiredText(value.name, 'name'),
+    nameEn: optionalText(value.nameEn) ?? requiredText(value.name, 'name'),
+    description: optionalText(value.description) ?? '',
+    descriptionEn: optionalText(value.descriptionEn) ?? optionalText(value.description) ?? '',
+    status: status === 'disabled' ? 'disabled' : 'active',
+    sortOrder: typeof value.sortOrder === 'number' && Number.isFinite(value.sortOrder) ? value.sortOrder : 0,
+    builtIn: value.builtIn === true,
+    items: Array.isArray(value.items) ? value.items.map(parseIamRoleTemplateItem) : [],
+  };
+}
+
+function parseIamRoleTemplateAppliedRoles(value: unknown): readonly IamRoleTemplateAppliedRole[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((entry) => {
+    if (!isObject(entry)) throw new EnterpriseAdminIamValidationError('The IAM role template apply entry is not a valid object.');
+    return {
+      roleId: requiredText(entry.roleId, 'roleId'),
+      roleCode: requiredText(entry.roleCode, 'roleCode'),
+      name: optionalText(entry.name) ?? '',
+      permissionPatterns: Array.isArray(entry.permissionPatterns)
+        ? entry.permissionPatterns.filter((pattern): pattern is string => typeof pattern === 'string')
+        : [],
+    };
+  });
+}
+
+function parseIamRoleTemplateApplyResult(value: unknown, templateId: string): IamRoleTemplateApplyResult {
+  if (!isObject(value)) throw new EnterpriseAdminIamValidationError('The IAM role template apply result is not a valid object.');
+  const created = parseIamRoleTemplateAppliedRoles(value.created);
+  const existing = parseIamRoleTemplateAppliedRoles(value.existing);
+  return {
+    templateId: optionalText(value.templateId) ?? templateId,
+    templateCode: optionalText(value.templateCode) ?? '',
+    organizationId: optionalText(value.organizationId) ?? '0',
+    created,
+    existing,
+    permissionGrants: typeof value.permissionGrants === 'number' && Number.isFinite(value.permissionGrants) ? value.permissionGrants : 0,
+  };
+}
+
+/**
+ * Role code shape enforced by the owning IAM module
+ * (`sdkwork-iam` `is_valid_role_code`): 2-64 characters, a lowercase
+ * letter followed by lowercase letters, digits, or underscores.
+ */
+export const IAM_ROLE_CODE_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
+
+/**
+ * Resolves the display name for one locale: the role's localized label
+ * for the locale, then the other authored locale, then the canonical
+ * `name`. Tenant-authored roles always carry both `en-US` and `zh-CN`
+ * labels; standard roles fall back to the canonical name.
+ */
+export function localizedRoleName(role: Pick<IamRole, 'name' | 'labels'>, locale: IamLocale): string {
+  const short = locale === 'zh-CN' ? 'zh' : 'en';
+  return role.labels[locale]
+    ?? role.labels[short]
+    ?? role.labels['en-US']
+    ?? role.labels['zh-CN']
+    ?? role.name;
+}
+
+/**
+ * Mints a role code from the English name for the create form's
+ * click-to-generate action: the name slugified to snake_case plus an
+ * 8-character random suffix, so regenerating (or two same-named roles)
+ * practically never collides with the tenant+organization uniqueness
+ * the backend enforces. The result always matches
+ * `IAM_ROLE_CODE_PATTERN`; the operator may still edit it before saving.
+ */
+export function generateRoleCode(englishName: string): string {
+  const slug = englishName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/_{2,}/g, '_')
+    .slice(0, 40)
+    .replace(/_+$/g, '');
+  const base = slug.length === 0 ? 'role' : /^[a-z]/.test(slug) ? slug : `role_${slug}`;
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const randomText = (): string => {
+    const cryptoApi = globalThis.crypto;
+    if (cryptoApi !== undefined && typeof cryptoApi.getRandomValues === 'function') {
+      const bytes = new Uint8Array(8);
+      cryptoApi.getRandomValues(bytes);
+      return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('');
+    }
+    return Array.from({ length: 8 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+  };
+  return `${base}_${randomText()}`;
 }
 
 export function parseIamPermission(value: unknown): IamPermission {
@@ -914,7 +1114,7 @@ export function toIamRoleRecord(role: IamRole, locale: IamLocale = 'zh-CN'): Con
     ?? role.name;
   return {
     id: role.id,
-    title: role.name,
+    title: localizedRoleName(role, locale),
     subtitle: role.code,
     status: consoleStatus(role.status),
     category: role.standard ? 'system' : role.roleClass ?? 'custom-role',
@@ -1056,19 +1256,36 @@ function userUpdateCommand(command: IamUserUpdateCommand): AppbaseOperationComma
   return result;
 }
 
+function validRoleCode(code: string): string {
+  if (!IAM_ROLE_CODE_PATTERN.test(code)) {
+    throw new EnterpriseAdminIamValidationError('The role code must be 2-64 characters: a lowercase letter followed by lowercase letters, digits, or underscores.');
+  }
+  return code;
+}
+
 function roleCreateCommand(command: IamRoleCreateCommand): AppbaseOperationCommand {
+  const nameEn = requiredCommandText(command.nameEn, 'English role name');
+  const nameZh = requiredCommandText(command.nameZh, 'Chinese role name');
   return {
-    code: trimCommandText(command.code, 'role code', true),
-    name: trimCommandText(command.name, 'role name', true),
+    code: validRoleCode(requiredCommandText(command.code, 'role code')),
+    name: nameEn,
+    labels: { 'en-US': nameEn, 'zh-CN': nameZh },
   };
 }
 
 function roleUpdateCommand(command: IamRoleUpdateCommand): AppbaseOperationCommand {
   const result: AppbaseOperationCommand = {};
   const code = trimCommandText(command.code, 'role code');
-  const name = trimCommandText(command.name, 'role name');
-  if (code !== undefined) result.code = code;
-  if (name !== undefined) result.name = name;
+  const nameEn = trimCommandText(command.nameEn, 'English role name');
+  const nameZh = trimCommandText(command.nameZh, 'Chinese role name');
+  if (code !== undefined) result.code = validRoleCode(code);
+  const labels: Record<string, string> = {};
+  if (nameEn !== undefined) {
+    result.name = nameEn;
+    labels['en-US'] = nameEn;
+  }
+  if (nameZh !== undefined) labels['zh-CN'] = nameZh;
+  if (Object.keys(labels).length > 0) result.labels = labels;
   if (command.status !== undefined) result.status = command.status;
   if (Object.keys(result).length === 0) throw new EnterpriseAdminIamValidationError('There are no IAM role fields to save.');
   return result;
@@ -1188,7 +1405,12 @@ export function createEnterpriseAdminIamService(
     },
     async listRoles(query) {
       return requestIam(async () => {
-        const page = await apis.roles.list(toListParams(query));
+        const page = await apis.roles.list({
+          ...toListParams(query),
+          ...(query.organizationScope !== undefined
+            ? { organizationScope: query.organizationScope === 'current-organization' ? 'current_organization' as const : 'system' as const }
+            : {}),
+        });
         return toTypedListResult(page, page.pageInfo, query, parseIamRole);
       });
     },
@@ -1202,7 +1424,7 @@ export function createEnterpriseAdminIamService(
       return requestIam(async () => {
         const body = roleUpdateCommand(command);
         const current = parseIamRole(await apis.roles.retrieve(roleId));
-        if (isStandardIamRole(current)) {
+        if (isPlatformStandardIamRole(current)) {
           throw new EnterpriseAdminIamValidationError('System preset roles are read-only and cannot be modified.');
         }
         return parseIamRole(await apis.roles.update(roleId, body));
@@ -1211,10 +1433,32 @@ export function createEnterpriseAdminIamService(
     async deleteRole(roleId) {
       await requestIam(async () => {
         const current = parseIamRole(await apis.roles.retrieve(roleId));
-        if (isStandardIamRole(current)) {
+        if (isPlatformStandardIamRole(current)) {
           throw new EnterpriseAdminIamValidationError('System preset roles cannot be deleted.');
         }
         await apis.roles.delete(roleId);
+      });
+    },
+    async listRoleTemplates() {
+      return requestIam(async () => {
+        const templates: IamRoleTemplate[] = [];
+        for (let page = 1; page <= 50; page += 1) {
+          const result = await apis.roleTemplates.list({ page, pageSize: 100 });
+          templates.push(...result.items.map(parseIamRoleTemplate));
+          const totalPages = result.pageInfo.totalPages;
+          if (totalPages !== undefined) {
+            if (page >= totalPages) break;
+            continue;
+          }
+          if (result.pageInfo.hasMore === false || result.items.length === 0) break;
+        }
+        return templates.filter((template) => template.status === 'active');
+      });
+    },
+    async applyRoleTemplate(templateId) {
+      return requestIam(async () => {
+        const id = requiredText(templateId, 'role template ID');
+        return parseIamRoleTemplateApplyResult(await apis.roleTemplates.apply(id, {}), id);
       });
     },
     async listPermissions(query) {
@@ -1239,7 +1483,7 @@ export function createEnterpriseAdminIamService(
       await requestIam(async () => {
         const id = requiredCommandText(permissionId, 'permission ID');
         const current = parseIamRole(await apis.roles.retrieve(roleId));
-        if (isStandardIamRole(current)) {
+        if (isPlatformStandardIamRole(current)) {
           throw new EnterpriseAdminIamValidationError('Permissions of system preset roles cannot be modified.');
         }
         await apis.roles.permissions.create(roleId, { permissionId: id });
@@ -1251,7 +1495,7 @@ export function createEnterpriseAdminIamService(
     async replaceRoleMenuPolicy(roleId, entries) {
       return requestIam(async () => {
         const current = parseIamRole(await apis.roles.retrieve(roleId));
-        if (isStandardIamRole(current)) {
+        if (isPlatformStandardIamRole(current)) {
           throw new EnterpriseAdminIamValidationError('Menu policies of system preset roles cannot be modified.');
         }
         return parseIamRoleMenuPolicy(await apis.roles.menuPolicy.update(roleId, {
@@ -1267,7 +1511,7 @@ export function createEnterpriseAdminIamService(
       await requestIam(async () => {
         const id = requiredCommandText(permissionId, 'permission ID');
         const current = parseIamRole(await apis.roles.retrieve(roleId));
-        if (isStandardIamRole(current)) {
+        if (isPlatformStandardIamRole(current)) {
           throw new EnterpriseAdminIamValidationError('Permissions of system preset roles cannot be modified.');
         }
         await apis.roles.permissions.delete(roleId, id);

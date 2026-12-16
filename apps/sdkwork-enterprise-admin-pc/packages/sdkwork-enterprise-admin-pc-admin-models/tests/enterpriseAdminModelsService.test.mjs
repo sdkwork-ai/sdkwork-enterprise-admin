@@ -349,6 +349,21 @@ test('updateModel rejects empty commands and unsupported statuses', async () => 
   assert.deepEqual(calls, []);
 });
 
+test('updateModel sends a status-only body for the row disable/enable toggle', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelsService(apis);
+
+  const disabled = await service.updateModel('11', { status: 'inactive' });
+  const enabled = await service.updateModel('11', { status: 'active' });
+
+  assert.deepEqual(calls, [
+    ['models.update', '11', { status: 'inactive' }],
+    ['models.update', '11', { status: 'active' }],
+  ]);
+  assert.equal(disabled.status, 'inactive');
+  assert.equal(enabled.status, 'active');
+});
+
 test('updateModel forwards a supported model type and rejects a legacy alias', async () => {
   const { apis, calls } = createApis();
   apis.models.update = async (modelId, body) => {

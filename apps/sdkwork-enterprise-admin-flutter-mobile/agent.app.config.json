@@ -3,10 +3,9 @@
   "kind": "agent.app",
   "app": {
     "key": "sdkwork-enterprise-admin-flutter-mobile",
-    "name": "SDKWork Enterprise Admin Flutter Mobile",
-    "displayName": "SDKWork Enterprise Admin Flutter Mobile",
-    "description": "Flutter mobile administration surface for SDKWork Enterprise Admin.",
-    "vendor": "SDKWork",
+    "name": "Enterprise Admin Flutter Mobile",
+    "displayName": "Enterprise Admin Flutter Mobile",
+    "description": "Flutter mobile administration surface for Enterprise Admin.",
     "officialWebsiteUrl": "https://sdkwork.com/apps/sdkwork-enterprise-admin",
     "supportUrl": "https://sdkwork.com/support",
     "privacyPolicyUrl": "https://sdkwork.com/privacy",

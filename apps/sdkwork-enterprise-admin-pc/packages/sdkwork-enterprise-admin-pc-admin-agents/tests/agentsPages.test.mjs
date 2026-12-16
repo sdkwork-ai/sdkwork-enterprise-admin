@@ -229,7 +229,7 @@ test('media tools view is an accessible tab switch over live directory data with
     'service.updateMediaTool(tool.toolId, { enabled: mediaToolDraft(tool) })',
     'if (!mediaToolChanged(tool) || mediaToolSaving !== null) return;',
     'disabled={!mediaToolChanged(tool) || mediaToolSaving !== null}',
-    "setMediaToolsNotice('mediaToolsSaved')",
+    'showSuccessToast(messages.mediaToolsSaved)',
     'messages.mediaToolsEmpty',
     'messages.mediaToolsLoadFailed',
     'key={tool.toolId}',
@@ -313,7 +313,7 @@ test('pages resolve the injected locale without browser or shell dependencies', 
     'agentIssueMessage(error, messages)',
     'agentIssueMessage(previewError, messages)',
     'configValidationErrorKey(config)',
-    "useState<'duplicate' | 'limit' | null>",
+    '<TagsInput',
   ]);
   excludesAll(agentsPage + editorPage, [
     '[categoryRevision, messages, service]',
@@ -337,7 +337,7 @@ test('pages contain no untranslated Chinese or raw transport calls', () => {
   assert.doesNotMatch(agentsPage + editorPage, /\bany\b/u);
   excludesAll(agentsPage + editorPage, ['key={index}', 'key={agent.name}']);
   includesAll(agentsPage, ['key={agent.agentId}', 'key={category.id}']);
-  includesAll(editorPage, ['key={message.id}', 'key={value}']);
+  includesAll(editorPage, ['key={message.id}']);
 });
 
 test('package styles stay scoped, theme-aware, dense, and responsive', () => {

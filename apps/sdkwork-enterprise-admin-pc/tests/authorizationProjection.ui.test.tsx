@@ -24,6 +24,7 @@ const consolePort: ConsolePort = {
 };
 const organizationPort: OrganizationPort = {
   listDepartments: async () => [],
+  listDepartmentTemplates: async () => [],
   listMembers: async () => ({ items: [], total: 0, page: 1, pageSize: 8 }),
   createDepartment: async () => { throw new Error('unexpected'); },
   updateDepartment: async () => { throw new Error('unexpected'); },
@@ -33,6 +34,13 @@ const organizationPort: OrganizationPort = {
   removeMember: async () => { throw new Error('unexpected'); },
   addMemberToDepartment: async () => { throw new Error('unexpected'); },
   removeMemberFromDepartment: async () => { throw new Error('unexpected'); },
+  setMemberStatus: async () => { throw new Error('unexpected'); },
+  resetMemberPassword: async () => { throw new Error('unexpected'); },
+  setMemberDepartments: async () => { throw new Error('unexpected'); },
+  listOrganizationRoles: async () => [],
+  setMemberRoles: async () => { throw new Error('unexpected'); },
+  listOrganizationPositions: async () => [],
+  setMemberPositions: async () => { throw new Error('unexpected'); },
 };
 
 function account(permissionScopes: readonly string[]): EnterpriseAdminAccount {

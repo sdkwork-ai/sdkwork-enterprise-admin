@@ -86,7 +86,11 @@ const collectionBlueprints = {
       { id: 'status', label: 'collection.roles.columns.status' }, { id: 'meta', label: 'collection.roles.columns.meta' },
     ],
     fields: [
-      { ...nameField, label: 'field.roleName.label' },
+      { ...nameField, label: 'field.roleNameEn.label', placeholder: 'field.roleNameEn.placeholder' },
+      {
+        id: 'titleZh', label: 'field.roleNameZh.label', type: 'text', required: true,
+        placeholder: 'field.roleNameZh.placeholder', defaultValue: '',
+      },
       { ...usernameField, label: 'field.roleCode.label', placeholder: 'field.roleCode.placeholder' },
       {
         id: 'status', label: 'field.status.label', type: 'select', defaultValue: 'active',

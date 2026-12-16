@@ -38,6 +38,8 @@ export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComp
   'knowledge-bases': ConsolePage,
   memories: ConsolePage,
   'apps': ConsolePage,
+  'app-center': ConsolePage,
+  'oauth-accounts': ConsolePage,
   agents: ConsolePage,
   observability: ObservabilityPage,
   'client-capabilities': ClientCapabilitiesPage,
@@ -66,5 +68,6 @@ export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComp
   metering: ConsolePage,
   'open-platform': ConsolePage,
   orders: ConsolePage,
+  'payment-config': ConsolePage,
   commerce: ConsolePage,
 };

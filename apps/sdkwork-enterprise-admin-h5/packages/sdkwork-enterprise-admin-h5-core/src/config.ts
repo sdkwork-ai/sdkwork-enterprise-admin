@@ -19,7 +19,7 @@ export interface H5BrandIdentity {
   readonly brandNames?: Readonly<Record<string, string>>;
 }
 
-export const H5_DEFAULT_BRAND_NAME = 'SDKWork';
+export const H5_DEFAULT_BRAND_NAME = 'Enterprise Admin';
 
 function findLocalizedH5BrandName(
   brand: H5BrandIdentity | undefined,
@@ -95,7 +95,7 @@ function requiredValue(
 ): string {
   const value = environment[key]?.trim();
   if (!value) {
-    throw new H5ConfigurationError('missing-runtime-value', `SDKWork Enterprise Admin H5 requires ${key}.`);
+    throw new H5ConfigurationError('missing-runtime-value', `Enterprise Admin H5 requires ${key}.`);
   }
   return value;
 }

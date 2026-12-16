@@ -1,4 +1,4 @@
-# SDKWork Enterprise Admin PRD
+# Enterprise Admin PRD
 
 Status: active
 Owner: sdkwork-platform
@@ -13,9 +13,9 @@ Specs: REQUIREMENTS_SPEC.md, DOCUMENTATION_SPEC.md
 
 ## 1. Background And Problem
 
-Enterprise organizations need one console to administer their SDKWork workspace: organization structure, roles and permissions, enterprise seats, subscriptions and orders, client policy, AI resources (models, skills, agents, MCP connectors, custom instructions), usage, and audit/request logs.
+Enterprise organizations need one console to administer their workspace: organization structure, roles and permissions, enterprise seats, subscriptions and orders, client policy, AI resources (models, skills, agents, MCP connectors, custom instructions), usage, and audit/request logs.
 
-SDKWork modules already own those capabilities as independent services with generated SDKs. The missing layer is a management console that composes them into one product without reimplementing or caching their business data. `sdkwork-enterprise-admin` is that console: a frontend-only application that renders live owning-module data through injected ports and fails visibly, not silently, when a capability is unavailable.
+The owning independent modules already own those capabilities as services with generated SDKs. The missing layer is a management console that composes them into one product without reimplementing or caching their business data. `sdkwork-enterprise-admin` is that console: a frontend-only application that renders live owning-module data through injected ports and fails visibly, not silently, when a capability is unavailable.
 
 ## 2. Target Users
 
@@ -47,7 +47,7 @@ Non-goals:
 
 ## 4. Scope
 
-### 4.1 Delivered PC Console (46 Pages)
+### 4.1 Delivered PC Console (50 Pages)
 
 The PC console delivers the pages declared by `ConsolePageId` in `@sdkwork/enterprise-admin-pc-core` and recorded page-by-page in the review matrix. Section 8 of the matrix is the current status record: 24 `LIVE`, 5 `READ-ONLY`, 6 `BLOCKED`, 4 `NO-OWNER`, 1 `PLACEHOLDER`, 1 `CFG`, and 1 `DEVICE`.
 
@@ -63,6 +63,7 @@ The PC console delivers the pages declared by `ConsolePageId` in `@sdkwork/enter
 | Logs and observability | `admin-logs`, `conversation-logs`, `observability` | Read-only IAM audit events, agents conversation logs, and `sdkwork-log` request logs |
 | Security and enterprise settings | `security`, `client-security`, `company-info`, `appearance`, `proxy`, `network`, `metering` | Settings-backed, with `appearance` device-local by design |
 | Published applications (应用管理) | `apps` (route `/apps`; legacy `/buddy-apps` redirects) | `sdkwork-appstore` published listings (client preview, inventory, visibility/lifecycle, featured slots/collections, categories, metrics) |
+| Development management (开发管理) | `app-center`, `oauth-accounts`, `payment-config` | Application Center: `sdkwork-deployments` organization-deployed applications (server-side filters/pagination) with per-environment payment account bindings through `app.resourceLinks.*`; bindable accounts from `sdkwork-payment`. OAuth accounts: `sdkwork-iam` official account / mini program login authorization accounts (`iam.oauth.resourceAccounts.*`) with one-click WeChat login integration setup. Payment Center: `sdkwork-payment` enterprise provider accounts — CRUD, connectivity test, masked credential previews and rotation; organization resolved by the owning server |
 
 ### 4.2 Owning-Module Integration
 
@@ -70,7 +71,7 @@ The console integrates ten independent modules through their generated SDKs: `sd
 
 ### 4.3 Multi-Surface Shells
 
-All four architecture roots exist. The PC root is the reference 46-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
+All four architecture roots exist. The PC root is the reference 50-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
 
 ### 4.4 Honest Unavailable States
 
@@ -88,7 +89,7 @@ Two capabilities are reviewed as confirmed no-owner (`account-egress`, `suites`)
 
 ## 6. Success Metrics
 
-- 46 of 46 `ConsolePageId` values are present in, and match, the page SDK matrix; `tests/repository-contract.test.mjs` fails if coverage or a declared SDK package drifts.
+- 50 of 50 `ConsolePageId` values are present in, and match, the page SDK matrix; `tests/repository-contract.test.mjs` fails if coverage or a declared SDK package drifts.
 - 0 production modules contain mock services, seed business data, raw HTTP, manual auth headers, or browser-stored business records; the contract test enforces the scan.
 - 0 pages present non-SDK business data as live data; unavailable capabilities render the explicit no-owner, blocked, or integration-unavailable state.
 - 10 owning modules are wired through generated SDKs with the shared session TokenManager and typed service ports.

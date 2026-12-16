@@ -39,30 +39,47 @@ import {
   type EnterpriseSkillPackageStatus,
   type EnterpriseSkillPackageUpdateCommand,
   type EnterpriseSkillPackageVisibility,
+  type EnterpriseUploadedSkillArchive,
 } from '../services/enterpriseAdminSkillsService.ts';
 import {
-  mergeRoleVisibilityOptions,
-  normalizeRoleVisibilityCodes,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
   validateRoleVisibilitySelection,
+  type DrivePickerPort,
   type RoleOptionsPort,
   type RoleVisibilityMode,
-  type RoleVisibilityOption,
+  showErrorToast,
+  showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  createRoleVisibilityLabels,
+  DropdownMenu,
+  RoleVisibilityField,
+  TagsInput,
+  type RoleVisibilityLabels,
+} from '@sdkwork/enterprise-admin-pc-ui';
 import { messagesFor, type SkillsLocale, type SkillsMessages } from '../i18n/manifest.ts';
 import { formatMessage } from '../i18n/format.ts';
 import { SkillPickerDialog, type SkillPickerItem } from '../components/SkillPickerDialog.tsx';
 import { SkillArtifactFields } from '../components/SkillArtifactFields.tsx';
+import { SkillImportDialog } from '../components/SkillImportDialog.tsx';
+import { SkillArtifactSourceTabs } from '../components/SkillArtifactSourceTabs.tsx';
 import { useDialogFocus } from '../components/useDialogFocus.ts';
 import {
+  EMPTY_ARTIFACT_SOURCE_DRAFTS,
   EMPTY_ARTIFACT_VALUES,
   DRIVE_URI_PATTERN,
+  archiveFileStem,
+  artifactSourcesFromDrafts,
   artifactCommandFromValues,
   artifactSourceKindLabel,
   artifactValidationError,
   formatByteSize,
+  readBlobAsBase64,
+  suggestSkillKey,
+  suggestSkillSlug,
   type ArtifactFormValues,
+  type ArtifactSourceDrafts,
 } from '../skillsArtifactForm.ts';
 import './skills.css';
 
@@ -76,6 +93,8 @@ export interface AdminSkillsPageProps {
   readonly locale: SkillsLocale;
   /** IAM role directory for the visibility pickers; absent means stored codes only. */
   readonly roleOptionsPort?: RoleOptionsPort;
+  /** Drive directory for the artifact source pickers; absent disables picking. */
+  readonly drivePickerPort?: DrivePickerPort;
 }
 
 export type SkillsMessageIssue = { readonly key: keyof SkillsMessages } | { readonly reason: unknown };
@@ -130,73 +149,23 @@ function roleVisibilityBadgeLabel(codes: readonly string[], messages: SkillsMess
 }
 
 /**
- * Role-visibility picker shared by the package form, the featured-shelf form,
- * and the row-level quick-edit dialog: pick "all roles" or tick roles from
- * the injected IAM directory. Codes are never typed by hand; stored codes
- * the directory no longer returns stay listed (checked) so they can be
- * removed explicitly instead of disappearing silently.
+ * Maps this catalog's copy onto the shared picker's label contract. The
+ * picker chrome (select/confirm/search/remove) comes from the shared pc-ui
+ * catalog; only the domain copy above stays here.
  */
-function RoleVisibilityField({ mode, codes, busy, messages, roleOptionsPort, onChange }: {
-  readonly mode: RoleVisibilityMode;
-  readonly codes: readonly string[];
-  readonly busy: boolean;
-  readonly messages: SkillsMessages;
-  readonly roleOptionsPort?: RoleOptionsPort;
-  readonly onChange: (mode: RoleVisibilityMode, codes: readonly string[]) => void;
-}) {
-  const radioName = useId();
-  const [options, setOptions] = useState<readonly RoleVisibilityOption[] | null>(null);
-  const [optionsFailed, setOptionsFailed] = useState(false);
-  useEffect(() => {
-    if (roleOptionsPort === undefined || mode !== 'restricted') return;
-    let current = true;
-    setOptions(null);
-    setOptionsFailed(false);
-    void roleOptionsPort.listRoleOptions().then((next) => {
-      if (current) setOptions(next);
-    }).catch(() => {
-      if (current) setOptionsFailed(true);
-    });
-    return () => { current = false; };
-  }, [mode, roleOptionsPort]);
-  const merged = mergeRoleVisibilityOptions(options ?? [], codes);
-  const selected = new Set(normalizeRoleVisibilityCodes(codes).map((code) => code.toLowerCase()));
-  const toggle = (code: string, checked: boolean): void => {
-    const next = checked
-      ? normalizeRoleVisibilityCodes([...codes, code])
-      : codes.filter((entry) => entry.toLowerCase() !== code.toLowerCase());
-    onChange('restricted', next);
-  };
-  return (
-    <fieldset className="ea-form-field ea-role-visibility-field">
-      <legend>{messages.allowedRoles}</legend>
-      <label className="ea-form-check">
-        <input type="radio" name={radioName} checked={mode === 'all'} disabled={busy} onChange={() => onChange('all', [])} /> <span>{messages.roleVisibilityAll}</span>
-      </label>
-      <label className="ea-form-check">
-        <input type="radio" name={radioName} checked={mode === 'restricted'} disabled={busy} onChange={() => onChange('restricted', codes)} /> <span>{messages.roleVisibilityRestricted}</span>
-      </label>
-      {mode === 'all' ? <small>{messages.roleVisibilityAllHint}</small> : (
-        <>
-          <small>{messages.roleVisibilityRestrictedHint}</small>
-          {roleOptionsPort !== undefined && options === null && !optionsFailed ? <small>{messages.roleVisibilityRolesLoading}</small> : null}
-          {optionsFailed ? <small>{messages.roleVisibilityRolesLoadFailed}</small> : null}
-          {roleOptionsPort === undefined && merged.length === 0 ? <small>{messages.roleVisibilityRolesUnavailable}</small> : null}
-          {merged.map((option) => (
-            <label className="ea-form-check" key={option.code}>
-              <input
-                type="checkbox"
-                checked={selected.has(option.code.toLowerCase())}
-                disabled={busy}
-                onChange={(event) => toggle(option.code, event.currentTarget.checked)}
-              /> <span>{option.label === option.code ? option.code : `${option.label} (${option.code})`}</span>
-            </label>
-          ))}
-        </>
-      )}
-    </fieldset>
-  );
+function skillsRoleVisibilityLabels(messages: SkillsMessages): RoleVisibilityLabels {
+  return createRoleVisibilityLabels(messages.locale, {
+    groupLabel: messages.allowedRoles,
+    allRoles: messages.roleVisibilityAll,
+    allRolesHint: messages.roleVisibilityAllHint,
+    restrictedRoles: messages.roleVisibilityRestricted,
+    restrictedRolesHint: messages.roleVisibilityRestrictedHint,
+    rolesLoading: messages.roleVisibilityRolesLoading,
+    rolesLoadFailed: messages.roleVisibilityRolesLoadFailed,
+    rolesUnavailable: messages.roleVisibilityRolesUnavailable,
+  });
 }
+
 
 function invocationLabel(kind: EnterpriseSkillInvocationKind, messages: SkillsMessages): string {
   const labels: Readonly<Record<EnterpriseSkillInvocationKind, string>> = {
@@ -360,10 +329,6 @@ type CategoryDialogState =
   | { readonly kind: 'edit'; readonly category: EnterpriseSkillCategory }
   | null;
 
-function parseListInput(value: string): readonly string[] {
-  return value.split(/[,;\n]/u).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
-}
-
 /** Parses the `key=value; key=value` attributes field; malformed segments are dropped. */
 function parseCategoryAttributes(value: string): Record<string, string> | undefined {
   const attributes: Record<string, string> = {};
@@ -389,7 +354,7 @@ interface CategoryFormValues {
   readonly parentId: string;
   readonly sortWeight: string;
   readonly iconRef: string;
-  readonly tags: string;
+  readonly tags: readonly string[];
   readonly permissionCode: string;
   readonly attributes: string;
   readonly visible: boolean;
@@ -398,7 +363,7 @@ interface CategoryFormValues {
 
 
 
-export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkillsPageProps) {
+export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerPort }: AdminSkillsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [keyword, setKeyword] = useState('');
@@ -409,7 +374,6 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
   const [result, setResult] = useState<EnterpriseAdminSkillsPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<SkillsMessageIssue | null>(null);
-  const [notice, setNotice] = useState<SkillsNotice | null>(null);
   const [revision, setRevision] = useState(0);
   const [categories, setCategories] = useState<readonly EnterpriseSkillCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -421,15 +385,17 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
   const [pendingDelete, setPendingDelete] = useState<EnterpriseSkillPackage | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [packageDialog, setPackageDialog] = useState<PackageDialogState>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importPrefill, setImportPrefill] = useState<EnterpriseUploadedSkillArchive | null>(null);
   const [rolesTarget, setRolesTarget] = useState<EnterpriseSkillPackage | null>(null);
+  const [publishTarget, setPublishTarget] = useState<EnterpriseSkillPackage | null>(null);
+  const [classificationTarget, setClassificationTarget] = useState<EnterpriseSkillPackage | null>(null);
   const [capabilityDialog, setCapabilityDialog] = useState<CapabilityDialogState>(null);
   const [shelfDialog, setShelfDialog] = useState<ShelfDialogState>(null);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [pendingBulk, setPendingBulk] = useState<BulkConfirmState>(null);
-  const [bulkNotice, setBulkNotice] = useState('');
   const [artifactFor, setArtifactFor] = useState<EnterpriseSkillPackage | null>(null);
   const [formBusy, setFormBusy] = useState(false);
-  const [formError, setFormError] = useState<SkillsMessageIssue | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
   const [activeTopTab, setActiveTopTab] = useState<SkillsTopTab>('list');
   const [featuredShelves, setFeaturedShelves] = useState<readonly EnterpriseFeaturedShelf[]>([]);
@@ -448,7 +414,6 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
   const skillOptionsRequest = useRef(0);
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
-  const noticeMessage = notice === null ? '' : messages[notice];
   const categoriesErrorMessage = issueMessage(categoriesError, messages);
   const packages = result?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
@@ -601,28 +566,25 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
     if (actionBusy) return;
     setActionBusy(true);
     setError(null);
-    setNotice(null);
     try {
       await service.updatePackageStatus(skillPackage.id, status);
-      setNotice(status === 'active' ? 'enabledSuccess' : 'disabledSuccess');
+      showSuccessToast(messages[status === 'active' ? 'enabledSuccess' : 'disabledSuccess']);
       // The featured picker and member table resolve served packages from this
       // catalogue, so a status flip must not leave a stale projection behind.
       invalidateSkillOptions();
       refresh();
     } catch (reason) {
-      setError({ reason });
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
     } finally {
       setActionBusy(false);
     }
   };
 
   const openPackageDialog = (next: PackageDialogState): void => {
-    setFormError(null);
     setPackageDialog(next);
   };
 
   const openCapabilityDialog = (next: CapabilityDialogState): void => {
-    setFormError(null);
     setCapabilityDialog(next);
   };
 
@@ -633,12 +595,13 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
   ): Promise<void> => {
     if (formBusy) return;
     setFormBusy(true);
-    setFormError(null);
-    setNotice(null);
     try {
       await action();
       setPackageDialog(null);
+      setImportPrefill(null);
       setRolesTarget(null);
+      setPublishTarget(null);
+      setClassificationTarget(null);
       setCapabilityDialog(null);
       setShelfDialog(null);
       setCategoryDialog(null);
@@ -646,14 +609,14 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
       setVisibilityOpen(false);
       setPendingBulk(null);
       setArtifactFor(null);
-      setNotice(success);
+      showSuccessToast(messages[success]);
       after?.();
       // A created/renamed skill must be pickable (and resolvable) right away.
       invalidateSkillOptions();
       refresh();
       setCategoryRevision((value) => value + 1);
     } catch (reason) {
-      setFormError({ reason });
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
     } finally {
       setFormBusy(false);
     }
@@ -662,6 +625,11 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
   const submitPackageForm = (values: PackageFormValues): void => {
     if (packageDialog === null) return;
     if (packageDialog.kind === 'create') {
+      const baseArtifact = artifactCommandFromValues(values.artifact);
+      const sourceCommands = values.sources.map((source) => ({
+        ...baseArtifact,
+        source,
+      }));
       const command: EnterpriseSkillPackageCreateCommand = {
         skillKey: values.skillKey.trim(),
         code: values.code.trim(),
@@ -669,15 +637,20 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
         status: values.status,
         visibility: values.visibility,
         featured: values.featured,
-        tags: parseListInput(values.tags),
+        tags: values.tags,
         allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
         ...(values.categories.length > 0 ? { categories: values.categories } : {}),
         ...(values.summary.trim().length > 0 ? { summary: values.summary.trim() } : {}),
         ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
         ...(values.sortWeight.trim().length > 0 ? { sortWeight: Number(values.sortWeight.trim()) } : {}),
-        initialArtifact: artifactCommandFromValues(values.artifact),
+        initialArtifact: sourceCommands[0] ?? baseArtifact,
       };
-      void runFormMutation(() => service.createPackage(command).then(() => undefined), 'createdSuccess');
+      void runFormMutation(async () => {
+        const created = await service.createPackage(command);
+        for (const extra of sourceCommands.slice(1)) {
+          await service.createArtifact(created.id, extra);
+        }
+      }, 'createdSuccess');
       return;
     }
     const command: EnterpriseSkillPackageUpdateCommand = {
@@ -685,7 +658,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
       status: values.status,
       visibility: values.visibility,
       featured: values.featured,
-      tags: parseListInput(values.tags),
+      tags: values.tags,
       allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
       categories: values.categories,
       ...(values.summary.trim().length > 0 ? { summary: values.summary.trim() } : {}),
@@ -699,6 +672,12 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
     }, 'updatedSuccess');
   };
 
+  /** Reads the picked ZIP as base64 and stores it through the owning-module operation. */
+  const uploadSkillArchiveFile = async (file: File): Promise<EnterpriseUploadedSkillArchive> => {
+    const archiveBase64 = await readBlobAsBase64(file);
+    return service.uploadSkillArchive({ fileName: file.name, archiveBase64 });
+  };
+
   const submitArtifactForm = (values: ArtifactFormValues): void => {
     if (artifactFor === null) return;
     const target = artifactFor;
@@ -710,7 +689,6 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
   };
 
   const openShelfDialog = (next: ShelfDialogState): void => {
-    setFormError(null);
     setShelfDialog(next);
   };
 
@@ -727,15 +705,14 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
   const runFeaturedMutation = async (action: () => Promise<void>, success: SkillsNotice): Promise<void> => {
     if (formBusy) return;
     setFormBusy(true);
-    setFormError(null);
     try {
       await action();
       setFeaturedPickerOpen(false);
       setPendingFeaturedRemove(null);
-      setNotice(success);
+      showSuccessToast(messages[success]);
       reloadFeaturedShelves();
     } catch (reason) {
-      setFormError({ reason });
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
     } finally {
       setFormBusy(false);
     }
@@ -784,7 +761,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
       }
     }
     if (additions.length === 0) {
-      setFormError({ key: 'requiredShelfMember' });
+      showErrorToast(messages.operationFailed, issueMessage({ key: 'requiredShelfMember' }, messages));
       return;
     }
     if (primaryFeaturedShelf === null) {
@@ -857,7 +834,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
         code: values.code.trim(),
         name: values.name.trim(),
         categoryType: values.categoryType,
-        tags: parseListInput(values.tags),
+        tags: values.tags,
         visible: values.visible,
         status: values.active ? 1 : 0,
         ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
@@ -873,7 +850,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
     const target = categoryDialog.category;
     const command: EnterpriseSkillCategoryUpdateCommand = {
       name: values.name.trim(),
-      tags: parseListInput(values.tags),
+      tags: values.tags,
       visible: values.visible,
       status: values.active ? 1 : 0,
       parentId: values.parentId.length > 0 ? values.parentId : null,
@@ -887,12 +864,10 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
   };
 
   const runCategoryMove = (category: EnterpriseSkillCategory, direction: EnterpriseSkillCategoryMoveDirection): void => {
-    setFormError(null);
     void runFormMutation(() => service.moveCategory(category.id, direction), 'movedCategorySuccess');
   };
 
   const runCategoryToggleStatus = (category: EnterpriseSkillCategory): void => {
-    setFormError(null);
     void runFormMutation(
       () => service.updateCategory(category.id, { status: category.active ? 0 : 1 }).then(() => undefined),
       'updatedCategorySuccess',
@@ -912,7 +887,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
       const result = target.target === 'packages'
         ? await service.setPackagesStatus(target.status)
         : await service.setCategoriesStatus(target.status);
-      setBulkNotice(formatMessage(messages.bulkResult, {
+      showSuccessToast(formatMessage(messages.bulkResult, {
         count: formatNumber(result.updatedCount),
         source: result.sourceStatus,
         target: result.targetStatus,
@@ -955,15 +930,14 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
     if (pendingDelete === null || actionBusy) return;
     setActionBusy(true);
     setError(null);
-    setNotice(null);
     try {
       await service.deletePackage(pendingDelete.id);
-      setNotice('deletedSuccess');
+      showSuccessToast(messages.deletedSuccess);
       setPendingDelete(null);
       invalidateSkillOptions();
       refresh();
     } catch (reason) {
-      setError({ reason });
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
       setPendingDelete(null);
     } finally {
       setActionBusy(false);
@@ -1022,27 +996,6 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           <button className="ea-text-button" type="button" onClick={() => setError(null)}>{messages.close}</button>
         </div>
       ) : null}
-      {noticeMessage ? (
-        <div className="ea-message is-success" role="status">
-          {noticeMessage}
-          <button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button>
-        </div>
-      ) : null}
-      {bulkNotice ? (
-        <div className="ea-message is-success" role="status">
-          {bulkNotice}
-          <button className="ea-text-button" type="button" onClick={() => setBulkNotice('')}>{messages.close}</button>
-        </div>
-      ) : null}
-      {formError !== null && packageDialog === null && capabilityDialog === null && shelfDialog === null
-        && categoryDialog === null && pendingCategoryDelete === null && pendingBulk === null
-        && !visibilityOpen && artifactFor === null && !featuredPickerOpen && pendingFeaturedRemove === null ? (
-        <div className="ea-message is-error" role="alert">
-          <strong>{messages.operationFailed}</strong>
-          <p>{issueMessage(formError, messages)}</p>
-          <button className="ea-text-button" type="button" onClick={() => setFormError(null)}>{messages.close}</button>
-        </div>
-      ) : null}
       <div className="ea-tabs" role="tablist" aria-label={messages.title} onKeyDown={handleTabKeyDown}>
         {SKILLS_TOP_TABS.map((tab) => (
           <button
@@ -1061,7 +1014,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
         ))}
         <div className="ea-tabs-actions">
           {activeTopTab === 'list' ? (
-            <button className="ea-button is-primary" type="button" onClick={() => openPackageDialog({ kind: 'create' })}>+ {messages.createPackage}</button>
+            <button className="ea-button is-primary" type="button" onClick={() => setImportOpen(true)}>+ {messages.createPackage}</button>
           ) : null}
         </div>
       </div>
@@ -1105,8 +1058,8 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
               {messages.retryCategories}
             </button>
           ) : null}
-          <button className="ea-button" type="button" disabled={loading} onClick={() => { setFormError(null); setPendingBulk({ target: 'packages', status: 'active' }); }}>{messages.bulkEnablePackages}</button>
-          <button className="ea-button" type="button" disabled={loading} onClick={() => { setFormError(null); setPendingBulk({ target: 'packages', status: 'disabled' }); }}>{messages.bulkDisablePackages}</button>
+          <button className="ea-button" type="button" disabled={loading} onClick={() => { setPendingBulk({ target: 'packages', status: 'active' }); }}>{messages.bulkEnablePackages}</button>
+          <button className="ea-button" type="button" disabled={loading} onClick={() => { setPendingBulk({ target: 'packages', status: 'disabled' }); }}>{messages.bulkDisablePackages}</button>
           <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.refresh}</button>
         </div>
         <div className="ea-table-scroll">
@@ -1165,7 +1118,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
                       <>
                         <button type="button" onClick={() => setDetailPackage(skillPackage)}>{messages.open}</button>
                         <button type="button" disabled={actionBusy} onClick={() => openPackageDialog({ kind: 'edit', skillPackage })}>{messages.edit}</button>
-                        <button type="button" disabled={actionBusy} onClick={() => { setFormError(null); setRolesTarget(skillPackage); }}>{messages.setVisibleRoles}</button>
+                        <button type="button" disabled={actionBusy} onClick={() => { setRolesTarget(skillPackage); }}>{messages.setVisibleRoles}</button>
                         {skillPackage.status === 'active' ? (
                           <button
                             type="button"
@@ -1179,12 +1132,21 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
                             onClick={() => void runStatus(skillPackage, 'active')}
                           >{messages.enable}</button>
                         )}
-                        <button
-                          type="button"
-                          className="is-danger"
+                        <DropdownMenu
+                          label={messages.moreActions}
                           disabled={actionBusy}
-                          onClick={() => setPendingDelete(skillPackage)}
-                        >{messages.delete}</button>
+                          items={[
+                            {
+                              id: 'status',
+                              label: skillPackage.status === 'active' ? messages.disable : messages.enable,
+                              disabled: actionBusy,
+                              onSelect: () => { void runStatus(skillPackage, skillPackage.status === 'active' ? 'disabled' : 'active'); },
+                            },
+                            { id: 'classification', label: messages.classificationAndTags, disabled: actionBusy, onSelect: () => setClassificationTarget(skillPackage) },
+                            { id: 'publish', label: messages.publishingSettings, disabled: actionBusy, onSelect: () => setPublishTarget(skillPackage) },
+                            { id: 'delete', label: messages.delete, danger: true, disabled: actionBusy, onSelect: () => setPendingDelete(skillPackage) },
+                          ]}
+                        />
                       </>
                     )}
                   </td>
@@ -1255,9 +1217,9 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
             messages={messages}
             busy={formBusy}
             onRetry={reloadFeaturedShelves}
-            onAdd={() => { setFormError(null); setFeaturedPickerOpen(true); void loadSkillOptions(true); }}
+            onAdd={() => { setFeaturedPickerOpen(true); void loadSkillOptions(true); }}
             onManageShelves={() => openShelfDialog({ kind: 'manage' })}
-            onRemove={(shelf, member, label) => { setFormError(null); setPendingFeaturedRemove({ shelf, member, label }); }}
+            onRemove={(shelf, member, label) => { setPendingFeaturedRemove({ shelf, member, label }); }}
             onMove={moveFeaturedMember}
           />
         </section>
@@ -1272,14 +1234,14 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
             locale={locale}
             busy={formBusy}
             onRetry={() => setCategoryRevision((value) => value + 1)}
-            onCreate={() => { setFormError(null); setCategoryDialog({ kind: 'create' }); }}
-            onEdit={(category) => { setFormError(null); setCategoryDialog({ kind: 'edit', category }); }}
-            onDelete={(category) => { setFormError(null); setPendingCategoryDelete(category); }}
+            onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
+            onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
+            onDelete={(category) => { setPendingCategoryDelete(category); }}
             onMove={runCategoryMove}
             onToggleStatus={runCategoryToggleStatus}
             onViewSkills={viewSkillsInCategory}
-            onBulkEnable={() => { setFormError(null); setPendingBulk({ target: 'categories', status: 'active' }); }}
-            onBulkDisable={() => { setFormError(null); setPendingBulk({ target: 'categories', status: 'disabled' }); }}
+            onBulkEnable={() => { setPendingBulk({ target: 'categories', status: 'active' }); }}
+            onBulkDisable={() => { setPendingBulk({ target: 'categories', status: 'disabled' }); }}
           />
         </section>
       ) : null}
@@ -1287,7 +1249,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
         <section id="ea-skills-toppanel-policies" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-policies">
           <SkillsDistributionPoliciesPanel
             messages={messages}
-            onOpenVisibilityPolicy={() => { setFormError(null); setVisibilityOpen(true); }}
+            onOpenVisibilityPolicy={() => { setVisibilityOpen(true); }}
           />
         </section>
       ) : null}
@@ -1306,20 +1268,36 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           locale={locale}
           onClose={() => setDetailPackage(null)}
           onEdit={(skillPackage) => openPackageDialog({ kind: 'edit', skillPackage })}
-          onSetRoles={(skillPackage) => { setFormError(null); setRolesTarget(skillPackage); }}
-          onAddArtifact={(skillPackage) => { setFormError(null); setArtifactFor(skillPackage); }}
+          onSetRoles={(skillPackage) => { setRolesTarget(skillPackage); }}
+          onPublishSettings={(skillPackage) => { setPublishTarget(skillPackage); }}
+          onClassification={(skillPackage) => { setClassificationTarget(skillPackage); }}
+          onAddArtifact={(skillPackage) => { setArtifactFor(skillPackage); }}
         />
       ) : null}
       {packageDialog !== null ? (
         <SkillPackageFormDialog
           skillPackage={packageDialog.kind === 'edit' ? packageDialog.skillPackage : null}
-          categories={categories}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
-          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
-          onClose={() => { if (!formBusy) setPackageDialog(null); }}
+          error=""
+          onUploadFile={uploadSkillArchiveFile}
+          {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
+          {...(importPrefill === null ? {} : { initialImport: importPrefill })}
+          onClose={() => { if (!formBusy) { setPackageDialog(null); setImportPrefill(null); } }}
           onSubmit={submitPackageForm}
+        />
+      ) : null}
+      {importOpen ? (
+        <SkillImportDialog
+          messages={messages}
+          onClose={() => setImportOpen(false)}
+          onManualCreate={() => { setImportOpen(false); setImportPrefill(null); openPackageDialog({ kind: 'create' }); }}
+          onUploadFile={uploadSkillArchiveFile}
+          onImported={(uploaded) => {
+            setImportPrefill(uploaded);
+            setImportOpen(false);
+            openPackageDialog({ kind: 'create' });
+          }}
         />
       ) : null}
       {rolesTarget !== null ? (
@@ -1328,7 +1306,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           service={service}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!formBusy) setRolesTarget(null); }}
           onSubmit={(codes) => {
@@ -1340,11 +1318,46 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           }}
         />
       ) : null}
+      {publishTarget !== null ? (
+        <SkillPublishSettingsDialog
+          skillPackage={publishTarget}
+          messages={messages}
+          busy={formBusy}
+          error=""
+          onClose={() => { if (!formBusy) setPublishTarget(null); }}
+          onSubmit={(command) => {
+            const target = publishTarget;
+            void runFormMutation(async () => {
+              const updated = await service.updatePackage(target.id, command);
+              setDetailPackage((current) => (current?.id === target.id ? updated : current));
+            }, 'updatedSuccess');
+          }}
+        />
+      ) : null}
+      {classificationTarget !== null ? (
+        <SkillClassificationDialog
+          skillPackage={classificationTarget}
+          categories={categories}
+          messages={messages}
+          busy={formBusy}
+          error=""
+          onClose={() => { if (!formBusy) setClassificationTarget(null); }}
+          onSubmit={(command) => {
+            const target = classificationTarget;
+            void runFormMutation(async () => {
+              const updated = await service.updatePackage(target.id, command);
+              setDetailPackage((current) => (current?.id === target.id ? updated : current));
+            }, 'updatedSuccess');
+          }}
+        />
+      ) : null}
       {artifactFor !== null ? (
         <SkillArtifactFormDialog
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
+          onUploadFile={uploadSkillArchiveFile}
+          {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
           onClose={() => { if (!formBusy) setArtifactFor(null); }}
           onSubmit={submitArtifactForm}
         />
@@ -1364,7 +1377,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           capability={capabilityDialog.kind === 'edit' ? capabilityDialog.capability : null}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setCapabilityDialog({ kind: 'manage' }); }}
           onSubmit={submitCapabilityForm}
         />
@@ -1386,7 +1399,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           service={service}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={() => { if (!formBusy) setShelfDialog({ kind: 'manage' }); }}
           onSubmit={submitShelfForm}
@@ -1397,7 +1410,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           shelf={shelfDialog.shelf}
           busy={formBusy}
           messages={messages}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setShelfDialog({ kind: 'manage' }); }}
           onConfirm={() => {
             const target = shelfDialog.shelf;
@@ -1415,7 +1428,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           categories={[...categories].sort((a, b) => a.sortOrder - b.sortOrder)}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setCategoryDialog(null); }}
           onSubmit={submitCategoryForm}
         />
@@ -1425,7 +1438,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           category={pendingCategoryDelete}
           busy={formBusy}
           messages={messages}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setPendingCategoryDelete(null); }}
           onConfirm={() => {
             const target = pendingCategoryDelete;
@@ -1441,7 +1454,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           skillOptionsError={skillOptionsError !== null ? issueMessage(skillOptionsError, messages) : ''}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setFeaturedPickerOpen(false); }}
           onRetry={() => { void loadSkillOptions(true); }}
           onSubmit={submitFeaturedPicker}
@@ -1452,7 +1465,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           label={pendingFeaturedRemove.label}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setPendingFeaturedRemove(null); }}
           onConfirm={removeFeaturedMember}
         />
@@ -1462,7 +1475,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           service={service}
           messages={messages}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           onClose={() => { if (!formBusy) setVisibilityOpen(false); }}
           onSubmit={(enabled) => {
             void runFormMutation(
@@ -1477,7 +1490,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort }: AdminSkill
           title={messages.bulkConfirmTitle}
           hint={pendingBulk.target === 'packages' ? messages.bulkConfirmPackagesHint : messages.bulkConfirmCategoriesHint}
           busy={formBusy}
-          error={issueMessage(formError, messages)}
+          error=""
           messages={messages}
           onClose={() => { if (!formBusy) setPendingBulk(null); }}
           onConfirm={runBulkConfirm}
@@ -2508,7 +2521,7 @@ function SkillCategoryFormDialog({ category, categories, messages, busy, error, 
     parentId: category?.parentId ?? '',
     sortWeight: category !== null ? String(category.sortOrder) : '',
     iconRef: category?.iconRef ?? '',
-    tags: category?.tags.join(', ') ?? '',
+    tags: category?.tags ?? [],
     permissionCode: category?.permissionCode ?? '',
     attributes: category !== null
       ? Object.entries(category.attributes).map(([key, entry]) => `${key}=${entry}`).join('; ')
@@ -2599,16 +2612,20 @@ function SkillCategoryFormDialog({ category, categories, messages, busy, error, 
                 <input value={values.sortWeight} inputMode="numeric" disabled={busy} onChange={(event) => update({ sortWeight: event.target.value })} />
               </label>
             </div>
-            <div className="ea-form-grid">
-              <label className="ea-form-field">
-                <span>{messages.tags}</span>
-                <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} />
-              </label>
-              <label className="ea-form-field">
-                <span>{messages.categoryIconRef}</span>
-                <input value={values.iconRef} disabled={busy} onChange={(event) => update({ iconRef: event.target.value })} />
-              </label>
-            </div>
+            <label className="ea-form-field">
+              <span>{messages.categoryIconRef}</span>
+              <input value={values.iconRef} disabled={busy} onChange={(event) => update({ iconRef: event.target.value })} />
+            </label>
+            <TagsInput
+              label={messages.tags}
+              hint={messages.tagsHint}
+              placeholder={messages.tagPlaceholder}
+              removeTagLabel={messages.removeTag}
+              duplicateMessage={messages.duplicateTag}
+              values={values.tags}
+              disabled={busy}
+              onChange={(tags) => update({ tags })}
+            />
             <div className="ea-form-grid">
               <label className="ea-form-field">
                 <span>{messages.categoryPermissionCode}</span>
@@ -2751,7 +2768,7 @@ function ArtifactSourceSummary({ source, messages, locale }: {
   );
 }
 
-function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact, onSetRoles }: {
+function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact, onSetRoles, onPublishSettings, onClassification }: {
   readonly skillPackage: EnterpriseSkillPackage;
   readonly service: EnterpriseAdminSkillsService;
   readonly categoryName: (code: string) => string;
@@ -2761,6 +2778,8 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
   readonly onEdit: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onAddArtifact: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onSetRoles: (skillPackage: EnterpriseSkillPackage) => void;
+  readonly onPublishSettings: (skillPackage: EnterpriseSkillPackage) => void;
+  readonly onClassification: (skillPackage: EnterpriseSkillPackage) => void;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -2834,7 +2853,6 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
           <div className="ea-skills-identity">
             <SkillAvatar skillPackage={skillPackage} />
             <div className="ea-skills-detail-heading">
-              <p className="ea-eyebrow">{messages.detailTitle}</p>
               <h2 id={titleId}>{skillPackage.name}</h2>
               <div className="ea-skills-detail-meta">
                 <span className={`ea-status-badge is-${skillPackage.status === 'active' ? 'active' : 'inactive'}`}><i />{packageStatusLabel(skillPackage.status, messages)}</span>
@@ -3003,7 +3021,9 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+          <button className="ea-button" type="button" onClick={() => onClassification(skillPackage)}>{messages.classificationAndTags}</button>
           <button className="ea-button" type="button" onClick={() => onSetRoles(skillPackage)}>{messages.setVisibleRoles}</button>
+          <button className="ea-button" type="button" onClick={() => onPublishSettings(skillPackage)}>{messages.publishingSettings}</button>
           <button className="ea-button is-primary" type="button" onClick={() => onEdit(skillPackage)}>{messages.editPackage}</button>
         </footer>
       </aside>
@@ -3058,8 +3078,7 @@ function SkillPackageRolesDialog({ skillPackage, service, messages, busy, error,
       <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
           <div>
-            <h2 id={titleId}>{messages.setVisibleRoles}</h2>
-            <p>{skillPackage.name}</p>
+            <h2 id={titleId}>{messages.setVisibleRoles} · {skillPackage.name}</h2>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
@@ -3074,9 +3093,170 @@ function SkillPackageRolesDialog({ skillPackage, service, messages, busy, error,
               mode={mode}
               codes={codes}
               busy={busy}
-              messages={messages}
+              labels={skillsRoleVisibilityLabels(messages)}
               {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
               onChange={(nextMode, nextCodes) => { setFormError(null); setMode(nextMode); setCodes(nextCodes); }}
+            />
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Standalone publishing-settings quick edit, launched from the row
+ * more-actions menu (or the detail drawer): status, visibility, sort
+ * weight, and the featured flag live here instead of the create/edit
+ * form, which keeps server defaults on creation. Saving sends only the
+ * publishing fields.
+ */
+function SkillPublishSettingsDialog({ skillPackage, messages, busy, error, onClose, onSubmit }: {
+  readonly skillPackage: EnterpriseSkillPackage;
+  readonly messages: SkillsMessages;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly onSubmit: (command: EnterpriseSkillPackageUpdateCommand) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [status, setStatus] = useState<EnterpriseSkillPackageStatus>(skillPackage.status);
+  const [visibility, setVisibility] = useState<EnterpriseSkillPackageVisibility>(skillPackage.visibility);
+  const [sortWeight, setSortWeight] = useState(String(skillPackage.sortWeight));
+  const [featured, setFeatured] = useState(skillPackage.featured);
+  const [formError, setFormError] = useState<string | null>(null);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    const trimmed = sortWeight.trim();
+    if (trimmed.length > 0) {
+      const parsed = Number(trimmed);
+      if (!Number.isSafeInteger(parsed) || parsed < -2147483648 || parsed > 2147483647) {
+        setFormError(messages.invalidSortWeight);
+        return;
+      }
+    }
+    onSubmit({
+      status,
+      visibility,
+      featured,
+      ...(trimmed.length > 0 ? { sortWeight: Number(trimmed) } : {}),
+    });
+  };
+  const combinedError = formError ?? error;
+  const clearError = (): void => setFormError(null);
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.publishingSettings} · {skillPackage.name}</h2>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.sectionPublishingHint}</p>
+            {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            <div className="ea-form-grid">
+              <label className="ea-form-field">
+                <span>{messages.status}</span>
+                <select value={status} disabled={busy} onChange={(event) => { clearError(); setStatus(event.target.value as EnterpriseSkillPackageStatus); }}>
+                  <option value="draft">{messages.statusDraft}</option>
+                  <option value="active">{messages.statusActive}</option>
+                  <option value="disabled">{messages.statusDisabled}</option>
+                  <option value="archived">{messages.statusArchived}</option>
+                  <option value="deleted">{messages.statusDeleted}</option>
+                </select>
+              </label>
+              <label className="ea-form-field">
+                <span>{messages.visibility}</span>
+                <select value={visibility} disabled={busy} onChange={(event) => { clearError(); setVisibility(event.target.value as EnterpriseSkillPackageVisibility); }}>
+                  <option value="private">{messages.visibilityPrivate}</option>
+                  <option value="tenant">{messages.visibilityTenant}</option>
+                  <option value="organization">{messages.visibilityOrganization}</option>
+                  <option value="public">{messages.visibilityPublic}</option>
+                </select>
+              </label>
+            </div>
+            <label className="ea-form-field">
+              <span>{messages.sortWeightField}</span>
+              <input
+                value={sortWeight}
+                inputMode="numeric"
+                disabled={busy}
+                aria-invalid={formError !== null}
+                onChange={(event) => { clearError(); setSortWeight(event.target.value); }}
+              />
+            </label>
+            <label className="ea-form-check">
+              <input type="checkbox" checked={featured} disabled={busy} onChange={(event) => { clearError(); setFeatured(event.currentTarget.checked); }} /> <span>{messages.featuredField}</span>
+            </label>
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Standalone classification quick edit (categories + tags), launched
+ * from the row more-actions menu or the detail drawer. Kept out of the
+ * create/edit form so creation stays quick; saving sends only the
+ * classification fields.
+ */
+function SkillClassificationDialog({ skillPackage, categories, messages, busy, error, onClose, onSubmit }: {
+  readonly skillPackage: EnterpriseSkillPackage;
+  readonly categories: readonly EnterpriseSkillCategory[];
+  readonly messages: SkillsMessages;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly onClose: () => void;
+  readonly onSubmit: (command: EnterpriseSkillPackageUpdateCommand) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [selected, setSelected] = useState<readonly string[]>(skillPackage.categories);
+  const [tags, setTags] = useState<readonly string[]>(skillPackage.tags);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    onSubmit({ categories: selected, tags });
+  };
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header">
+          <div>
+            <h2 id={titleId}>{messages.classificationAndTags} · {skillPackage.name}</h2>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        <form className="ea-drawer-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-drawer-body">
+            <p className="ea-drawer-hint">{messages.sectionClassificationHint}</p>
+            {error.length > 0 ? <div className="ea-message is-error" role="alert"><p>{error}</p></div> : null}
+            <SkillCategorySelect categories={categories} selected={selected} busy={busy} messages={messages} onChange={setSelected} />
+            <TagsInput
+              label={messages.tags}
+              hint={messages.tagsHint}
+              placeholder={messages.tagPlaceholder}
+              removeTagLabel={messages.removeTag}
+              duplicateMessage={messages.duplicateTag}
+              values={tags}
+              disabled={busy}
+              onChange={setTags}
             />
           </div>
           <footer className="ea-drawer-footer">
@@ -3142,7 +3322,7 @@ interface PackageFormValues {
   readonly summary: string;
   readonly description: string;
   readonly categories: readonly string[];
-  readonly tags: string;
+  readonly tags: readonly string[];
   readonly allowedRoleCodes: readonly string[];
   readonly roleVisibilityMode: RoleVisibilityMode;
   readonly status: EnterpriseSkillPackageStatus;
@@ -3150,6 +3330,8 @@ interface PackageFormValues {
   readonly featured: boolean;
   readonly sortWeight: string;
   readonly artifact: ArtifactFormValues;
+  /** Complete sources from the create form's tabs; the first becomes the initial artifact. */
+  readonly sources: readonly EnterpriseSkillArtifactSourceInput[];
 }
 
 interface CapabilityFormValues {
@@ -3249,13 +3431,15 @@ function SkillCategorySelect({ categories, selected, busy, messages, onChange }:
   );
 }
 
-function SkillPackageFormDialog({ skillPackage, categories, messages, busy, error, roleOptionsPort, onClose, onSubmit }: {
+function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadFile, drivePickerPort, initialImport, onClose, onSubmit }: {
   readonly skillPackage: EnterpriseSkillPackage | null;
-  readonly categories: readonly EnterpriseSkillCategory[];
   readonly messages: SkillsMessages;
   readonly busy: boolean;
   readonly error: string;
-  readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onUploadFile?: (file: File) => Promise<EnterpriseUploadedSkillArchive>;
+  readonly drivePickerPort?: DrivePickerPort;
+  /** Verified import-first upload descriptor prefilling identity and artifact fields on create. */
+  readonly initialImport?: EnterpriseUploadedSkillArchive;
   readonly onClose: () => void;
   readonly onSubmit: (values: PackageFormValues) => void;
 }) {
@@ -3266,26 +3450,51 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
   const skillKeyRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const displayNameRef = useRef<HTMLInputElement>(null);
+  const sortWeightRef = useRef<HTMLInputElement>(null);
   const editing = skillPackage !== null;
   useDialogFocus(true, onClose, dialogRef, closeRef);
-  const [values, setValues] = useState<PackageFormValues>(() => ({
-    skillKey: skillPackage?.skillKey ?? '',
-    code: skillPackage?.code ?? '',
-    displayName: skillPackage?.name ?? '',
-    summary: skillPackage?.summary ?? '',
-    description: skillPackage?.description ?? '',
-    categories: skillPackage?.categories ?? [],
-    tags: skillPackage?.tags.join(', ') ?? '',
-    allowedRoleCodes: skillPackage?.allowedRoleCodes ?? [],
-    roleVisibilityMode: roleVisibilityModeForCodes(skillPackage?.allowedRoleCodes),
-    status: skillPackage?.status ?? 'draft',
-    visibility: skillPackage?.visibility ?? 'organization',
-    featured: skillPackage?.featured ?? false,
-    sortWeight: skillPackage !== null ? String(skillPackage.sortWeight) : '',
-    artifact: EMPTY_ARTIFACT_VALUES,
-  }));
+  const [values, setValues] = useState<PackageFormValues>(() => {
+    const imported = skillPackage === null ? initialImport : undefined;
+    const slugSource = imported?.name ?? (imported !== undefined ? archiveFileStem(imported.fileName) : '');
+    return {
+      skillKey: skillPackage?.skillKey ?? (imported !== undefined ? suggestSkillKey(slugSource) : ''),
+      code: skillPackage?.code ?? (imported !== undefined ? suggestSkillSlug(slugSource) : ''),
+      displayName: skillPackage?.name ?? imported?.name ?? '',
+      summary: skillPackage?.summary ?? imported?.description ?? '',
+      description: skillPackage?.description ?? imported?.description ?? '',
+      categories: skillPackage?.categories ?? [],
+      tags: skillPackage?.tags ?? [],
+      allowedRoleCodes: skillPackage?.allowedRoleCodes ?? [],
+      roleVisibilityMode: roleVisibilityModeForCodes(skillPackage?.allowedRoleCodes),
+      status: skillPackage?.status ?? 'draft',
+      visibility: skillPackage?.visibility ?? 'organization',
+      featured: skillPackage?.featured ?? false,
+      sortWeight: skillPackage !== null ? String(skillPackage.sortWeight) : '',
+      artifact: imported !== undefined
+        ? { ...EMPTY_ARTIFACT_VALUES, entrypoint: imported.skillFilePath }
+        : EMPTY_ARTIFACT_VALUES,
+      sources: [],
+    };
+  });
+  const [artifactSourceDrafts, setArtifactSourceDrafts] =
+    useState<ArtifactSourceDrafts>(() => (skillPackage === null && initialImport !== undefined
+      ? {
+          ...EMPTY_ARTIFACT_SOURCE_DRAFTS,
+          upload: {
+            fileName: initialImport.fileName,
+            storageKey: initialImport.storageKey,
+            checksumSha256: initialImport.checksumSha256,
+            sizeBytes: initialImport.sizeBytes,
+            skillFilePath: initialImport.skillFilePath,
+            detectedName: initialImport.name ?? '',
+            detectedDescription: initialImport.description ?? '',
+          },
+        }
+      : EMPTY_ARTIFACT_SOURCE_DRAFTS));
   const [formError, setFormError] = useState<string | null>(null);
-  const [errorField, setErrorField] = useState<'skillKey' | 'code' | 'displayName' | 'roles' | 'artifact' | null>(null);
+  const [errorField, setErrorField] = useState<'skillKey' | 'code' | 'displayName' | 'roles' | 'artifact' | 'sortWeight' | null>(null);
+  const [touched, setTouched] = useState<Readonly<Record<string, boolean>>>({});
+  const touch = (field: string): void => setTouched((current) => (current[field] ? current : { ...current, [field]: true }));
   const update = (patch: Partial<PackageFormValues>): void => {
     setFormError(null);
     setErrorField(null);
@@ -3296,14 +3505,30 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
     setErrorField(null);
     setValues((current) => ({ ...current, artifact: { ...current.artifact, ...patch } }));
   };
-  const reject = (message: string, field: 'skillKey' | 'code' | 'displayName' | 'roles' | 'artifact'): void => {
+  const reject = (message: string, field: 'skillKey' | 'code' | 'displayName' | 'roles' | 'artifact' | 'sortWeight'): void => {
     setFormError(message);
     setErrorField(field);
+    touch(field);
     if (field === 'skillKey') skillKeyRef.current?.focus();
     else if (field === 'code') codeRef.current?.focus();
     else if (field === 'displayName') displayNameRef.current?.focus();
+    else if (field === 'sortWeight') sortWeightRef.current?.focus();
     else if (field === 'roles') formRef.current?.querySelector<HTMLElement>('.ea-role-visibility-field input')?.focus();
     else formRef.current?.querySelector<HTMLElement>('.ea-skills-artifact-form input:not([type="radio"]), .ea-skills-artifact-form select')?.focus();
+  };
+  const handleArchiveUploaded = (uploaded: EnterpriseUploadedSkillArchive): void => {
+    const slugSource = uploaded.name ?? archiveFileStem(uploaded.fileName);
+    setValues((current) => ({
+      ...current,
+      skillKey: current.skillKey.trim().length > 0 ? current.skillKey : suggestSkillKey(slugSource),
+      code: current.code.trim().length > 0 ? current.code : suggestSkillSlug(slugSource),
+      displayName: current.displayName.trim().length > 0 ? current.displayName : (uploaded.name ?? current.displayName),
+      summary: current.summary.trim().length > 0 ? current.summary : (uploaded.description ?? current.summary),
+      artifact: {
+        ...current.artifact,
+        entrypoint: current.artifact.entrypoint.trim().length > 0 ? current.artifact.entrypoint : uploaded.skillFilePath,
+      },
+    }));
   };
   const hintId = (name: string): string => `${titleId}-${name}-hint`;
   const submit = (event: FormEvent): void => {
@@ -3313,31 +3538,68 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
       if (skillKey.length === 0) { reject(messages.requiredSkillKey, 'skillKey'); return; }
       if (!SKILL_KEY_PATTERN.test(skillKey)) { reject(messages.invalidSkillKey, 'skillKey'); return; }
       if (values.code.trim().length === 0) { reject(messages.requiredCode, 'code'); return; }
-      const artifactError = artifactValidationError(values.artifact, messages);
-      if (artifactError !== null) { reject(artifactError, 'artifact'); return; }
+      if (values.artifact.versionLabel.trim().length === 0) {
+        reject(messages.requiredVersionLabel, 'artifact'); return;
+      }
+      if (values.artifact.entrypoint.trim().length === 0) {
+        reject(messages.requiredEntrypoint, 'artifact'); return;
+      }
+      if (artifactSourcesFromDrafts(artifactSourceDrafts).length === 0) {
+        reject(messages.sourceSummaryEmpty, 'artifact'); return;
+      }
     }
     if (values.displayName.trim().length === 0) { reject(messages.requiredDisplayName, 'displayName'); return; }
+    if (values.sortWeight.trim().length > 0) {
+      const parsed = Number(values.sortWeight.trim());
+      if (!Number.isSafeInteger(parsed) || parsed < -2147483648 || parsed > 2147483647) {
+        reject(messages.invalidSortWeight, 'sortWeight'); return;
+      }
+    }
     if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'SELECTION_REQUIRED') { reject(messages.roleVisibilitySelectRequired, 'roles'); return; }
     if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { reject(messages.validationFailed, 'roles'); return; }
-    onSubmit(values);
+    onSubmit({
+      ...values,
+      sources: editing ? [] : artifactSourcesFromDrafts(artifactSourceDrafts),
+    });
   };
   const combinedError = formError ?? error;
+  const fieldErrorId = (name: string): string => `${titleId}-${name}-error`;
+  const skillKeyTrimmed = values.skillKey.trim();
+  const skillKeyError = editing ? null
+    : skillKeyTrimmed.length === 0
+      ? (touched.skillKey || errorField === 'skillKey') ? messages.requiredSkillKey : null
+      : SKILL_KEY_PATTERN.test(skillKeyTrimmed) ? null : messages.invalidSkillKey;
+  const codeError = !editing && values.code.trim().length === 0 && (touched.code || errorField === 'code')
+    ? messages.requiredCode
+    : null;
+  const displayNameError = values.displayName.trim().length === 0 && (touched.displayName || errorField === 'displayName')
+    ? messages.requiredDisplayName
+    : null;
+  const suggestedKey = !editing && skillKeyTrimmed.length === 0 ? suggestSkillKey(values.displayName) : '';
+  const suggestedCode = !editing && values.code.trim().length === 0 ? suggestSkillSlug(values.displayName) : '';
+  const basicComplete = editing
+    ? values.displayName.trim().length > 0
+    : SKILL_KEY_PATTERN.test(skillKeyTrimmed) && values.code.trim().length > 0 && values.displayName.trim().length > 0;
+  const artifactComplete = editing
+    || (values.artifact.versionLabel.trim().length > 0
+      && values.artifact.entrypoint.trim().length > 0
+      && artifactSourcesFromDrafts(artifactSourceDrafts).length > 0);
+  const sectionBadge = (complete: boolean): ReactNode => (complete ? (
+    <span className="ea-skills-section-complete">✓ {messages.sectionComplete}</span>
+  ) : null);
   return (
     <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <section ref={dialogRef} className="ea-drawer ea-skills-form-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header ea-skills-form-header">
           <div>
-            <p className="ea-eyebrow">{messages.eyebrow}</p>
             <h2 id={titleId}>{editing ? messages.editPackage : messages.createPackage}</h2>
-            <p className="ea-skills-drawer-subtitle">
-              {editing ? messages.packageFormSubtitleEdit : messages.packageFormSubtitleCreate}
-            </p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form ref={formRef} className="ea-drawer-form" onSubmit={submit} aria-busy={busy} noValidate>
           <div className="ea-drawer-body">
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            <p className="ea-drawer-hint">{editing ? messages.packageFormSubtitleEdit : messages.packageFormSubtitleCreate}</p>
             <section className="ea-form-section" aria-label={messages.basicInfo}>
               <div className="ea-skills-form-section-head">
                 <span className="ea-skills-step-index" aria-hidden="true">1</span>
@@ -3345,6 +3607,7 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
                   <h3 className="ea-form-section-title">{messages.basicInfo}</h3>
                   <p>{messages.sectionBasicHint}</p>
                 </div>
+                {sectionBadge(basicComplete)}
               </div>
               {editing && skillPackage !== null ? (
                 <div className="ea-skills-edit-identity">
@@ -3367,11 +3630,18 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
                       placeholder="skill.example.workflow"
                       spellCheck={false}
                       autoComplete="off"
-                      aria-invalid={errorField === 'skillKey'}
-                      aria-describedby={hintId('skill-key')}
+                      aria-invalid={skillKeyError !== null}
+                      aria-describedby={skillKeyError !== null ? `${hintId('skill-key')} ${fieldErrorId('skill-key')}` : hintId('skill-key')}
                       onChange={(event) => update({ skillKey: event.target.value })}
+                      onBlur={() => touch('skillKey')}
                     />
                     <small id={hintId('skill-key')}>{messages.skillKeyHint}</small>
+                    {suggestedKey.length > 0 ? (
+                      <button type="button" className="ea-skills-suggestion" disabled={busy} onClick={() => update({ skillKey: suggestedKey })}>
+                        {formatMessage(messages.suggestedValue, { value: suggestedKey })}
+                      </button>
+                    ) : null}
+                    {skillKeyError !== null ? <small id={fieldErrorId('skill-key')} className="ea-skills-field-error">{skillKeyError}</small> : null}
                   </label>
                   <label className="ea-form-field">
                     <span>{messages.code} <em aria-hidden="true">*</em></span>
@@ -3382,9 +3652,17 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
                       maxLength={128}
                       placeholder="workflow-assistant"
                       autoComplete="off"
-                      aria-invalid={errorField === 'code'}
+                      aria-invalid={codeError !== null}
+                      aria-describedby={codeError !== null ? fieldErrorId('code') : undefined}
                       onChange={(event) => update({ code: event.target.value })}
+                      onBlur={() => touch('code')}
                     />
+                    {suggestedCode.length > 0 ? (
+                      <button type="button" className="ea-skills-suggestion" disabled={busy} onClick={() => update({ code: suggestedCode })}>
+                        {formatMessage(messages.suggestedValue, { value: suggestedCode })}
+                      </button>
+                    ) : null}
+                    {codeError !== null ? <small id={fieldErrorId('code')} className="ea-skills-field-error">{codeError}</small> : null}
                   </label>
                 </div>
               ) : null}
@@ -3396,9 +3674,12 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
                   disabled={busy}
                   maxLength={255}
                   placeholder={messages.displayNameField}
-                  aria-invalid={errorField === 'displayName'}
+                  aria-invalid={displayNameError !== null}
+                  aria-describedby={displayNameError !== null ? fieldErrorId('display-name') : undefined}
                   onChange={(event) => update({ displayName: event.target.value })}
+                  onBlur={() => touch('displayName')}
                 />
+                {displayNameError !== null ? <small id={fieldErrorId('display-name')} className="ea-skills-field-error">{displayNameError}</small> : null}
               </label>
               <label className="ea-form-field">
                 <span>{messages.summary}</span>
@@ -3422,81 +3703,32 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
                 <small id={hintId('description')}>{messages.descriptionFieldHint}</small>
               </label>
             </section>
-            <section className="ea-form-section" aria-label={messages.classificationAndTags}>
-              <div className="ea-skills-form-section-head">
-                <span className="ea-skills-step-index" aria-hidden="true">2</span>
-                <div>
-                  <h3 className="ea-form-section-title">{messages.classificationAndTags}</h3>
-                  <p>{messages.sectionClassificationHint}</p>
-                </div>
-              </div>
-              <SkillCategorySelect categories={categories} selected={values.categories} busy={busy} messages={messages} onChange={(next) => update({ categories: next })} />
-              <label className="ea-form-field">
-                <span>{messages.tags}</span>
-                <input
-                  value={values.tags}
-                  disabled={busy}
-                  aria-describedby={hintId('tags')}
-                  onChange={(event) => update({ tags: event.target.value })}
-                />
-                <small id={hintId('tags')}>{messages.tagsHint}</small>
-              </label>
-              <RoleVisibilityField
-                mode={values.roleVisibilityMode}
-                codes={values.allowedRoleCodes}
-                busy={busy}
-                messages={messages}
-                {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
-                onChange={(mode, codes) => update({ roleVisibilityMode: mode, allowedRoleCodes: codes })}
-              />
-              <label className="ea-form-check">
-                <input type="checkbox" checked={values.featured} disabled={busy} onChange={(event) => update({ featured: event.currentTarget.checked })} /> <span>{messages.featuredField}</span>
-              </label>
-            </section>
-            <section className="ea-form-section" aria-label={messages.publishingSettings}>
-              <div className="ea-skills-form-section-head">
-                <span className="ea-skills-step-index" aria-hidden="true">3</span>
-                <div>
-                  <h3 className="ea-form-section-title">{messages.publishingSettings}</h3>
-                  <p>{messages.sectionPublishingHint}</p>
-                </div>
-              </div>
-              <div className="ea-form-grid">
-                <label className="ea-form-field">
-                  <span>{messages.status}</span>
-                  <select value={values.status} disabled={busy} onChange={(event) => update({ status: event.target.value as EnterpriseSkillPackageStatus })}>
-                    <option value="draft">{messages.statusDraft}</option>
-                    <option value="active">{messages.statusActive}</option>
-                    <option value="disabled">{messages.statusDisabled}</option>
-                    <option value="archived">{messages.statusArchived}</option>
-                    <option value="deleted">{messages.statusDeleted}</option>
-                  </select>
-                </label>
-                <label className="ea-form-field">
-                  <span>{messages.visibility}</span>
-                  <select value={values.visibility} disabled={busy} onChange={(event) => update({ visibility: event.target.value as EnterpriseSkillPackageVisibility })}>
-                    <option value="private">{messages.visibilityPrivate}</option>
-                    <option value="tenant">{messages.visibilityTenant}</option>
-                    <option value="organization">{messages.visibilityOrganization}</option>
-                    <option value="public">{messages.visibilityPublic}</option>
-                  </select>
-                </label>
-              </div>
-              <label className="ea-form-field">
-                <span>{messages.sortWeightField}</span>
-                <input value={values.sortWeight} inputMode="numeric" disabled={busy} onChange={(event) => update({ sortWeight: event.target.value })} />
-              </label>
-            </section>
             {!editing ? (
               <section className="ea-form-section" aria-label={messages.initialArtifactTitle}>
                 <div className="ea-skills-form-section-head">
-                  <span className="ea-skills-step-index" aria-hidden="true">4</span>
+                  <span className="ea-skills-step-index" aria-hidden="true">2</span>
                   <div>
                     <h3 className="ea-form-section-title">{messages.initialArtifactTitle}</h3>
                     <p>{messages.sectionInitialArtifactHint}</p>
                   </div>
+                  {sectionBadge(artifactComplete)}
                 </div>
-                <SkillArtifactFields values={values.artifact} update={updateArtifact} messages={messages} busy={busy} />
+                <SkillArtifactFields
+                  values={values.artifact}
+                  update={updateArtifact}
+                  messages={messages}
+                  busy={busy}
+                  showSource={false}
+                />
+                <SkillArtifactSourceTabs
+                  drafts={artifactSourceDrafts}
+                  onChange={setArtifactSourceDrafts}
+                  messages={messages}
+                  busy={busy}
+                  {...(onUploadFile === undefined ? {} : { onUploadFile })}
+                  {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
+                  onArchiveUploaded={handleArchiveUploaded}
+                />
               </section>
             ) : null}
           </div>
@@ -3513,10 +3745,12 @@ function SkillPackageFormDialog({ skillPackage, categories, messages, busy, erro
   );
 }
 
-function SkillArtifactFormDialog({ messages, busy, error, onClose, onSubmit }: {
+function SkillArtifactFormDialog({ messages, busy, error, onUploadFile, drivePickerPort, onClose, onSubmit }: {
   readonly messages: SkillsMessages;
   readonly busy: boolean;
   readonly error: string;
+  readonly onUploadFile?: (file: File) => Promise<EnterpriseUploadedSkillArchive>;
+  readonly drivePickerPort?: DrivePickerPort;
   readonly onClose: () => void;
   readonly onSubmit: (values: ArtifactFormValues) => void;
 }) {
@@ -3547,17 +3781,23 @@ function SkillArtifactFormDialog({ messages, busy, error, onClose, onSubmit }: {
       <section ref={dialogRef} className="ea-drawer ea-skills-form-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header ea-skills-form-header">
           <div>
-            <p className="ea-eyebrow">{messages.eyebrow}</p>
             <h2 id={titleId}>{messages.addArtifact}</h2>
-            <p className="ea-skills-drawer-subtitle">{messages.artifactFormHint}</p>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <form ref={formRef} className="ea-drawer-form" onSubmit={submit} aria-busy={busy} noValidate>
           <div className="ea-drawer-body">
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+            <p className="ea-drawer-hint">{messages.artifactFormHint}</p>
             <div className="ea-form-section">
-              <SkillArtifactFields values={values} update={update} messages={messages} busy={busy} />
+              <SkillArtifactFields
+                values={values}
+                update={update}
+                messages={messages}
+                busy={busy}
+                {...(onUploadFile === undefined ? {} : { onUploadFile })}
+                {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
+              />
             </div>
           </div>
           <footer className="ea-drawer-footer ea-drawer-footer-split">
@@ -4003,7 +4243,7 @@ function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, r
               mode={roleVisibilityMode}
               codes={allowedRoleCodes}
               busy={busy}
-              messages={messages}
+              labels={skillsRoleVisibilityLabels(messages)}
               {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
               onChange={(mode, codes) => { setFormError(null); setRoleVisibilityMode(mode); setAllowedRoleCodes(codes); }}
             />

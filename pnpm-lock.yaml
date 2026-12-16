@@ -265,6 +265,28 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@25.9.12)(jsdom@29.1.1)(vite@8.1.5(@types/node@25.9.12)(esbuild@0.28.1)(jiti@2.7.0))
 
+  ../sdkwork-deployments/sdks/sdkwork-deployments-app-sdk/sdkwork-deployments-app-sdk-typescript:
+    dependencies:
+      '@sdkwork/drive-app-sdk':
+        specifier: workspace:^
+        version: link:../../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript
+      '@sdkwork/sdk-common':
+        specifier: ^1.0.8
+        version: 1.0.9
+      '@sdkwork/utils':
+        specifier: ^0.11.0
+        version: 0.11.0
+    devDependencies:
+      rollup:
+        specifier: ^4.0.0
+        version: 4.60.1
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 3.2.7(@types/node@25.9.12)(jiti@2.7.0)(jsdom@29.1.1)(lightningcss@1.33.0)(supports-color@8.1.1)
+
   ../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript:
     dependencies:
       '@sdkwork/iam-app-sdk':
@@ -1212,12 +1234,18 @@ importers:
       '@sdkwork/core-pc-react':
         specifier: workspace:*
         version: link:../../../sdkwork-core/sdkwork-core-pc-react
+      '@sdkwork/deployments-app-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-deployments/sdks/sdkwork-deployments-app-sdk/sdkwork-deployments-app-sdk-typescript
       '@sdkwork/drive-app-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript
       '@sdkwork/enterprise-admin-pc-admin-agents':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-agents
+      '@sdkwork/enterprise-admin-pc-admin-app-center':
+        specifier: workspace:*
+        version: link:packages/sdkwork-enterprise-admin-pc-admin-app-center
       '@sdkwork/enterprise-admin-pc-admin-appstore':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-appstore
@@ -1242,12 +1270,18 @@ importers:
       '@sdkwork/enterprise-admin-pc-admin-models':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-models
+      '@sdkwork/enterprise-admin-pc-admin-oauth-accounts':
+        specifier: workspace:*
+        version: link:packages/sdkwork-enterprise-admin-pc-admin-oauth-accounts
       '@sdkwork/enterprise-admin-pc-admin-observability':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-observability
       '@sdkwork/enterprise-admin-pc-admin-overview':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-overview
+      '@sdkwork/enterprise-admin-pc-admin-payment-config':
+        specifier: workspace:*
+        version: link:packages/sdkwork-enterprise-admin-pc-admin-payment-config
       '@sdkwork/enterprise-admin-pc-admin-plugins':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-admin-plugins
@@ -1272,6 +1306,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-shell':
         specifier: workspace:*
         version: link:packages/sdkwork-enterprise-admin-pc-shell
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:packages/sdkwork-enterprise-admin-pc-ui
       '@sdkwork/i18n-pc-react':
         specifier: workspace:*
         version: link:../../../sdkwork-appbase/packages/pc-react/foundation/sdkwork-i18n-pc-react
@@ -1399,6 +1436,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-ui
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -1413,6 +1453,43 @@ importers:
         specifier: ^5.9.0
         version: 5.9.3
 
+  apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-app-center:
+    dependencies:
+      '@sdkwork/deployments-app-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-deployments/sdks/sdkwork-deployments-app-sdk/sdkwork-deployments-app-sdk-typescript
+      '@sdkwork/enterprise-admin-pc-core':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/payment-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-payment/sdks/sdkwork-payment-backend-sdk/sdkwork-payment-backend-sdk-typescript
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      jsdom:
+        specifier: 29.0.1
+        version: 29.0.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.2
+        version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
+
   apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-appstore:
     dependencies:
       '@sdkwork/appstore-backend-sdk':
@@ -1421,6 +1498,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-ui
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -1529,6 +1609,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-ui
       '@sdkwork/mcp-backend-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-mcp/sdks/sdkwork-mcp-backend-sdk/sdkwork-mcp-backend-sdk-typescript
@@ -1569,6 +1652,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-ui
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -1706,6 +1792,40 @@ importers:
         specifier: 4.1.2
         version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
 
+  apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-oauth-accounts:
+    dependencies:
+      '@sdkwork/enterprise-admin-pc-core':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/iam-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-iam/sdks/sdkwork-iam-backend-sdk/sdkwork-iam-backend-sdk-typescript
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      jsdom:
+        specifier: 29.0.1
+        version: 29.0.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.2
+        version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
+
   apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-observability:
     dependencies:
       '@sdkwork/enterprise-admin-pc-core':
@@ -1780,11 +1900,48 @@ importers:
         specifier: 4.1.2
         version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
 
+  apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-payment-config:
+    dependencies:
+      '@sdkwork/enterprise-admin-pc-core':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/payment-backend-sdk':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-payment/sdks/sdkwork-payment-backend-sdk/sdkwork-payment-backend-sdk-typescript
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      jsdom:
+        specifier: 29.0.1
+        version: 29.0.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.2
+        version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
+
   apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-plugins:
     dependencies:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-ui
       '@sdkwork/plugins-backend-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-plugins/sdks/sdkwork-plugins-backend-sdk/sdkwork-plugins-backend-sdk-typescript
@@ -1872,6 +2029,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-ui
       '@sdkwork/skills-backend-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-skills/sdks/sdkwork-skills-backend-sdk/sdkwork-skills-backend-sdk-typescript
@@ -2021,6 +2181,37 @@ importers:
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
+
+  apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-ui:
+    dependencies:
+      '@sdkwork/enterprise-admin-pc-core':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-core
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      jsdom:
+        specifier: 29.0.1
+        version: 29.0.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.2
+        version: 4.1.2(@types/node@24.19.4)(jsdom@29.0.1)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
 
 packages:
 

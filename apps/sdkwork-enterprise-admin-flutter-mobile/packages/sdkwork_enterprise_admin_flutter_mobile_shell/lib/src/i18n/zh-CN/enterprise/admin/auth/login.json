@@ -1,6 +1,6 @@
 {
   "auth.title": "登录",
-  "auth.subtitle": "使用您的 SDKWork 企业账号。",
+  "auth.subtitle": "使用您的企业账号。",
   "auth.accountLabel": "账号",
   "auth.accountHint": "邮箱、手机号或用户名",
   "auth.passwordLabel": "密码",

@@ -86,7 +86,7 @@ export function SeatPolicyDialog({ policy, policies, departments, messages, busy
             </section>
           </div>
           {validation ? <p className="ea-form-error" role="alert">{validation}</p> : null}
-          {creating ? <div className="ea-seat-policy-notes"><h3>{messages.policyAssignNotesTitle}</h3><ul><li>{messages.policyAssignNote1}</li><li>{messages.policyAssignNote2}</li></ul></div> : null}
+          {creating ? <div className="ea-seat-policy-notes"><h3>{messages.policyAssignNotesTitle}</h3><ul><li>{messages.policyAssignNote1}</li><li>{messages.policyAssignNote2}</li><li>{messages.policyAssignNote3}</li><li>{messages.policyAssignNote4}</li></ul></div> : null}
         </div><footer className="ea-drawer-footer"><button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="submit" disabled={busy || selectedIds.size === 0 || validation !== ''}>{busy ? messages.saving : creating ? messages.confirm : messages.save}</button></footer></form>
       </section>
     </div>

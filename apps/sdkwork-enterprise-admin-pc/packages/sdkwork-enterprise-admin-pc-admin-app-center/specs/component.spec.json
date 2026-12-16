@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-app-center",
+    "displayName": "Enterprise Admin PC application center",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-app-center",
+    "domain": "enterprise",
+    "capability": "admin-app-center",
+    "surface": "backend-admin",
+    "languages": ["typescript", "react"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    {
+      "file": "COMPONENT_SPEC.md",
+      "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md",
+      "purpose": "Component contract and local spec inventory."
+    },
+    {
+      "file": "MODULE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/MODULE_SPEC.md",
+      "purpose": "Module ownership and dependency boundaries."
+    },
+    {
+      "file": "BACKEND_UI_SPEC.md",
+      "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md",
+      "purpose": "Backend-admin package and generated SDK integration rules."
+    },
+    {
+      "file": "APP_PC_ARCHITECTURE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_PC_ARCHITECTURE_SPEC.md",
+      "purpose": "PC package placement and composition rules."
+    },
+    {
+      "file": "CODE_STYLE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md",
+      "purpose": "Authored source structure."
+    },
+    {
+      "file": "NAMING_SPEC.md",
+      "path": "../../../../../sdkwork-specs/NAMING_SPEC.md",
+      "purpose": "Canonical naming."
+    },
+    {
+      "file": "TYPESCRIPT_CODE_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md",
+      "purpose": "Strict TypeScript package rules."
+    },
+    {
+      "file": "SDK_SPEC.md",
+      "path": "../../../../../sdkwork-specs/SDK_SPEC.md",
+      "purpose": "Generated SDK consumption rules."
+    },
+    {
+      "file": "APP_SDK_INTEGRATION_SPEC.md",
+      "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md",
+      "purpose": "Injected service port and page state rules."
+    },
+    {
+      "file": "TEST_SPEC.md",
+      "path": "../../../../../sdkwork-specs/TEST_SPEC.md",
+      "purpose": "Package verification rules."
+    }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./page"],
+    "providedPorts": [
+      { "name": "enterprise-admin-app-center-service", "export": "." },
+      { "name": "enterprise-admin-app-center-page", "export": "./page" }
+    ],
+    "requiredPorts": [
+      {
+        "name": "deployments-app-sdk",
+        "export": "@sdkwork/deployments-app-sdk",
+        "provider": "@sdkwork/deployments-app-sdk"
+      },
+      {
+        "name": "payment-backend-sdk",
+        "export": "@sdkwork/payment-backend-sdk",
+        "provider": "@sdkwork/payment-backend-sdk"
+      },
+      {
+        "name": "enterprise-admin-pc-core",
+        "export": "@sdkwork/enterprise-admin-pc-core",
+        "provider": "@sdkwork/enterprise-admin-pc-core"
+      }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      {
+        "workspace": "sdkwork-deployments-app-sdk",
+        "permissionModuleId": "deployments",
+        "surface": "app-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/deployments-app-sdk",
+        "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-payment-backend-sdk",
+        "permissionModuleId": "payment",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/payment-backend-sdk",
+        "architecture": "pc"
+      }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "sdkwork-deployments owns the deployed application ledger, lifecycle environments and the authoritative deploy_application_resource_link bindings; sdkwork-payment owns the payment provider accounts that can be bound. Both owning servers resolve tenant and organization from the verified credential.",
+    "dependencyPolicy": "Inject the generated deploy app SDK operations (app.list, appEnvironment.list, app.resourceLinks.list/update/delete) and the payment backend providerAccounts.list at the composition boundary. This package owns console projection, binding commands, validation and the application center page; it never constructs SDK clients itself.",
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant/organization selectors, local business persistence, mocks, or generated transport imports are allowed. The list narrows to the caller organization's own applications through ownership_scope=ORGANIZATION only (the organization is server-resolved, never sent); payment bindings write resourceRef=accountNo, providerCode and a metadata display snapshot (accountId/accountName/accountMode/environment/settlementCurrency/countryCode/source) through app.resourceLinks.update and retire through app.resourceLinks.delete."
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-app-center typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-app-center test",
+      "cd apps/sdkwork-enterprise-admin-pc && pnpm exec vitest run packages/sdkwork-enterprise-admin-pc-admin-app-center/tests/appCenterPage.ui.test.tsx"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-12-16" }
+}

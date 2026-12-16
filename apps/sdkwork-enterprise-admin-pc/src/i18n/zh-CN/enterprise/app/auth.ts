@@ -1,5 +1,5 @@
 export const authZhCn = {
-  title: 'SDKWork 企业管理',
+  title: '企业管理',
   connecting: '正在恢复安全会话',
   unavailable: '认证服务暂不可用',
   unavailableHint: '请检查运行时配置后重试。',

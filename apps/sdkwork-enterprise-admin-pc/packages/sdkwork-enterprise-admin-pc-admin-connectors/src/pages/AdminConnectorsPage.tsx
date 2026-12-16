@@ -7,7 +7,6 @@ import {
 } from '../i18n.ts';
 import { connectorsErrorMessage } from '../connectorsErrors.ts';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
-import { parseListInput } from '../connectorsView.ts';
 import type {
   ConnectorsPageResult,
   EnterpriseAdminConnectorsService,
@@ -24,8 +23,9 @@ import type {
 } from '../services/enterpriseAdminConnectorsService.ts';
 import { ServerTable } from '../components/ServerTable.tsx';
 import { ConnectorTable } from '../components/ConnectorTable.tsx';
-import { roleVisibilityCodesForMode, type RoleOptionsPort } from '@sdkwork/enterprise-admin-pc-core';
+import { roleVisibilityCodesForMode, showSuccessToast, type RoleOptionsPort } from '@sdkwork/enterprise-admin-pc-core';
 import { ServerFormDialog, type ServerFormValues } from '../components/ServerFormDialog.tsx';
+import { ServerPublishSettingsDialog } from '../components/ServerPublishSettingsDialog.tsx';
 import { ServerRolesDialog } from '../components/ServerRolesDialog.tsx';
 import { ConnectorFormDialog, type ConnectorFormValues } from '../components/ConnectorFormDialog.tsx';
 import {
@@ -59,6 +59,7 @@ type ConnectorsDialog =
   | { readonly kind: 'createServer' }
   | { readonly kind: 'editServer'; readonly server: McpServer }
   | { readonly kind: 'serverRoles'; readonly server: McpServer }
+  | { readonly kind: 'serverPublish'; readonly server: McpServer }
   | { readonly kind: 'deleteServer'; readonly server: McpServer }
   | { readonly kind: 'createCategory' }
   | { readonly kind: 'editCategory'; readonly category: McpServerCategory }
@@ -85,7 +86,7 @@ function serverCreateCommandFromValues(values: ServerFormValues): McpServerCreat
     name: values.name,
     transport: values.transport,
     visibility: values.visibility,
-    tags: parseListInput(values.tags),
+    tags: values.tags,
     allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
     ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
     ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
@@ -98,7 +99,7 @@ function serverUpdateCommandFromValues(values: ServerFormValues): McpServerUpdat
     transport: values.transport,
     visibility: values.visibility,
     lifecycleStatus: values.lifecycleStatus,
-    tags: parseListInput(values.tags),
+    tags: values.tags,
     allowedRoleCodes: roleVisibilityCodesForMode(values.roleVisibilityMode, values.allowedRoleCodes),
     ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
     ...(values.categoryCode.length > 0 ? { categoryCode: values.categoryCode } : {}),
@@ -112,7 +113,7 @@ function categoryCreateCommandFromValues(values: CategoryFormValues): McpServerC
     categoryCode: values.categoryCode.trim(),
     name: values.name.trim(),
     lifecycleStatus: values.lifecycleStatus,
-    tags: parseListInput(values.tags),
+    tags: values.tags,
     ...(values.description.trim().length > 0 ? { description: values.description.trim() } : {}),
     ...(values.parentId.length > 0 ? { parentId: values.parentId } : {}),
     ...(sortOrder.length > 0 ? { sortOrder: Number(sortOrder) } : {}),
@@ -127,7 +128,7 @@ function categoryUpdateCommandFromValues(values: CategoryFormValues): McpServerC
   return {
     name: values.name.trim(),
     lifecycleStatus: values.lifecycleStatus,
-    tags: parseListInput(values.tags),
+    tags: values.tags,
     ...(values.description.trim().length > 0 ? { description: values.description.trim() } : { description: null }),
     ...(values.parentId.length > 0 ? { parentId: values.parentId } : {}),
     ...(sortOrder.length > 0 ? { sortOrder: Number(sortOrder) } : {}),
@@ -187,8 +188,6 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   const [dialog, setDialog] = useState<ConnectorsDialog>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<unknown | null>(null);
-  const [notice, setNotice] = useState<keyof ConnectorsMessages | null>(null);
-  const [bulkNotice, setBulkNotice] = useState('');
 
   useEffect(() => {
     let current = true;
@@ -286,7 +285,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
     try {
       await action();
       setDialog(null);
-      setNotice(success);
+      showSuccessToast(messages[success]);
       after?.();
       refreshLists();
     } catch (reason) {
@@ -307,7 +306,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
     const status = dialog.status;
     void runMutation(async () => {
       const result = await service.setServersStatus(status, serverCategory.length > 0 ? serverCategory : undefined);
-      setBulkNotice(formatConnectorsMessage(messages.bulkResult, {
+      showSuccessToast(formatConnectorsMessage(messages.bulkResult, {
         count: result.updatedCount,
         source: result.sourceStatus,
         target: result.targetStatus,
@@ -320,7 +319,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
     const status = dialog.status;
     void runMutation(async () => {
       const result = await service.setCategoriesStatus(status);
-      setBulkNotice(formatConnectorsMessage(messages.bulkResult, {
+      showSuccessToast(formatConnectorsMessage(messages.bulkResult, {
         count: result.updatedCount,
         source: result.sourceStatus,
         target: result.targetStatus,
@@ -387,19 +386,6 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   return (
     <div className="ea-page-stack ea-connectors-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
-
-      {notice !== null ? (
-        <div className="ea-message is-success" role="status">
-          {messages[notice]}
-          <button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button>
-        </div>
-      ) : null}
-      {bulkNotice ? (
-        <div className="ea-message is-success" role="status">
-          {bulkNotice}
-          <button className="ea-text-button" type="button" onClick={() => setBulkNotice('')}>{messages.close}</button>
-        </div>
-      ) : null}
 
       <div className="ea-tabs" role="tablist" aria-label={messages.title}>
         {VIEWS.map((id) => (
@@ -489,6 +475,15 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             onConnectors={openServerConnectors}
             onEdit={(server) => openDialog({ kind: 'editServer', server })}
             onSetRoles={(server) => openDialog({ kind: 'serverRoles', server })}
+            onToggleStatus={(server) => {
+              void runMutation(async () => {
+                const updated = await service.updateServer(server.serverKey, {
+                  lifecycleStatus: server.lifecycleStatus === 'active' ? 'disabled' : 'active',
+                });
+                setSelectedServer((current) => (current?.id === server.id ? updated : current));
+              }, 'updatedServer');
+            }}
+            onPublishSettings={(server) => openDialog({ kind: 'serverPublish', server })}
             onDelete={(server) => openDialog({ kind: 'deleteServer', server })}
           />
         </section>
@@ -583,7 +578,6 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
           messages={messages}
           busy={dialogBusy}
           error={dialogErrorText}
-          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={closeDialog}
           onSubmit={(values) => { void runMutation(async () => { await service.createServer(serverCreateCommandFromValues(values)); }, 'createdServer'); }}
         />
@@ -596,7 +590,6 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
           messages={messages}
           busy={dialogBusy}
           error={dialogErrorText}
-          {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
           onClose={closeDialog}
           onSubmit={(values) => { void runMutation(async () => { await service.updateServer(dialog.server.serverKey, serverUpdateCommandFromValues(values)); }, 'updatedServer'); }}
         />
@@ -614,6 +607,22 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             const target = dialog.server;
             void runMutation(async () => {
               const updated = await service.updateServer(target.serverKey, { allowedRoleCodes: codes });
+              setSelectedServer((current) => (current?.id === target.id ? updated : current));
+            }, 'updatedServer');
+          }}
+        />
+      ) : null}
+      {dialog?.kind === 'serverPublish' ? (
+        <ServerPublishSettingsDialog
+          server={dialog.server}
+          messages={messages}
+          busy={dialogBusy}
+          error={dialogErrorText}
+          onClose={closeDialog}
+          onSubmit={(values) => {
+            const target = dialog.server;
+            void runMutation(async () => {
+              const updated = await service.updateServer(target.serverKey, values);
               setSelectedServer((current) => (current?.id === target.id ? updated : current));
             }, 'updatedServer');
           }}
@@ -675,6 +684,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
           onClose={closeDialog}
           onEdit={(server) => openDialog({ kind: 'editServer', server })}
           onSetRoles={(server) => openDialog({ kind: 'serverRoles', server })}
+          onPublishSettings={(server) => openDialog({ kind: 'serverPublish', server })}
         />
       ) : null}
       {dialog?.kind === 'manageShelves' ? (

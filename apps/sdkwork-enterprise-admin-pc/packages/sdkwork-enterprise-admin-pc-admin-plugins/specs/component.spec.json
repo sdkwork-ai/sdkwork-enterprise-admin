@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-pc-admin-plugins",
-    "displayName": "SDKWork Enterprise Admin PC admin plugins",
+    "displayName": "Enterprise Admin PC admin plugins",
     "version": "0.1.0",
     "type": "react-package",
     "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-plugins",
@@ -85,6 +85,11 @@
         "name": "enterprise-admin-pc-core",
         "export": "@sdkwork/enterprise-admin-pc-core",
         "provider": "@sdkwork/enterprise-admin-pc-core"
+      },
+      {
+        "name": "tags-input",
+        "export": "@sdkwork/enterprise-admin-pc-ui",
+        "provider": "@sdkwork/enterprise-admin-pc-ui"
       }
     ],
     "runtimeEntrypoints": ["package.json#scripts.typecheck"],
@@ -105,7 +110,7 @@
   },
   "integration": {
     "authority": "The sdkwork-plugins backend API and generated @sdkwork/plugins-backend-sdk remain authoritative.",
-    "dependencyPolicy": "Inject the generated plugins backend SDK at the composition boundary; this package owns console projection of plugins and tenant plugin categories plus the plugins administration page. Plugin categories are scoped to the caller's tenant by the owning module, so the console category-management tab administers them (create/update/delete/move/bulk) per the 2026-12-13 owner decision recorded in the page/SDK matrix; the page otherwise mirrors the experts IA (client preview, featured shelves, live visibility policy, bounded usage ranking).",
+    "dependencyPolicy": "Inject the generated plugins backend SDK at the composition boundary; this package owns console projection of plugins and tenant plugin categories plus the plugins administration page. Plugin categories are scoped to the caller's tenant by the owning module, so the console category-management tab administers them (create/update/delete/move/bulk) per the 2026-12-13 owner decision recorded in the page/SDK matrix; the page otherwise mirrors the experts IA (client preview, featured shelves, live visibility policy, bounded usage ranking). Featured-shelf members are chosen one by one through the shared pc-ui catalog-item picker popup (CatalogItemField + CatalogItemPickerDialog, labels adapted via createCatalogItemPickerLabels) in both create and edit; no member dropdown remains, adding a member opens its popup immediately, and already-added plugins render disabled with a localized reason. Plugin artifact sources mirror the skills contract (drive_file / drive_directory / git / upload); ZIP uploads go through pluginsAdmin.uploadArchive (store-only, content-addressed) and only the returned storageKey/checksumSha256/sizeBytes descriptor is submitted, never a hand-typed checksum.",
     "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, app-surface SDK imports, or generated transport imports are allowed. Plugin lists retain server-side pagination and search."
   },
   "verification": {

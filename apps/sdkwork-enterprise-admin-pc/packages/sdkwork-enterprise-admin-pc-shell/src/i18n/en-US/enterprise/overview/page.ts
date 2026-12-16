@@ -24,7 +24,7 @@ export const overviewEnUs = {
   today: 'Today',
   subscription: 'Enterprise subscription',
   active: 'Active',
-  proPlan: 'SDKWork Pro',
+  proPlan: 'Pro',
   planIcon: 'Pro',
   subscriptionPeriod: '{start} to {end}',
   seatsRemaining: 'Seats remaining',

@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "sdkwork-enterprise-admin",
-    "displayName": "SDKWork Enterprise Admin",
+    "displayName": "Enterprise Admin",
     "version": "0.1.0",
     "type": "application",
     "root": ".",

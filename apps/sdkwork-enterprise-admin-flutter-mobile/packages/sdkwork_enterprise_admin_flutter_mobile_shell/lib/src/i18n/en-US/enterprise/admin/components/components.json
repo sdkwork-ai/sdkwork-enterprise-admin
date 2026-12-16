@@ -1,6 +1,6 @@
 {
   "components.title": "Components",
-  "components.subtitle": "Selected SDKWork foundations and their ownership boundaries.",
+  "components.subtitle": "Selected foundations and their ownership boundaries.",
   "components.iamTitle": "IAM & session",
   "components.iamBody": "Generated app SDK, password login, secure restoration, and refresh.",
   "components.driveTitle": "Drive Uploader",

@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "sdkwork-enterprise-admin-pc",
-    "displayName": "SDKWork Enterprise Admin PC",
+    "displayName": "Enterprise Admin PC",
     "version": "0.1.0",
     "type": "pc-app",
     "root": "apps/sdkwork-enterprise-admin-pc",
@@ -281,6 +281,14 @@
         "credentialMode": "dual-token",
         "packageName": "@sdkwork/payment-backend-sdk",
         "architecture": "pc"
+      },
+      {
+        "workspace": "sdkwork-deployments-app-sdk",
+        "permissionModuleId": "deployments",
+        "surface": "app-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/deployments-app-sdk",
+        "architecture": "pc"
       }
     ],
     "permissionComposition": {
@@ -331,6 +339,12 @@
         {
           "moduleId": "payment",
           "manifestRef": "../../../sdkwork-payment/specs/iam.module.manifest.json",
+          "inheritPermissions": true,
+          "inheritRoles": false
+        },
+        {
+          "moduleId": "deployments",
+          "manifestRef": "../../../sdkwork-deployments/specs/iam.module.manifest.json",
           "inheritPermissions": true,
           "inheritRoles": false
         }
@@ -473,7 +487,8 @@
         ],
         "coverageEvidence": [
           "src/composition/enterpriseAdminConsoleClients.ts",
-          "packages/sdkwork-enterprise-admin-pc-admin-iam/src/services/enterpriseAdminIamService.ts"
+          "packages/sdkwork-enterprise-admin-pc-admin-iam/src/services/enterpriseAdminIamService.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-oauth-accounts/src/services/enterpriseAdminOAuthAccountService.ts"
         ]
       },
       {
@@ -653,7 +668,27 @@
         ],
         "coverageEvidence": [
           "src/composition/enterpriseAdminConsoleClients.ts",
-          "packages/sdkwork-enterprise-admin-pc-admin-commerce/src/services/commerceService.ts"
+          "packages/sdkwork-enterprise-admin-pc-admin-commerce/src/services/commerceService.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-payment-config/src/services/enterpriseAdminPaymentConfigService.ts"
+        ]
+      },
+      {
+        "dependencyWorkspace": "sdkwork-deployments-app-sdk",
+        "sdkFamily": "sdkwork-deployments-app-sdk",
+        "apiAuthority": "sdkwork-deployments-app-api",
+        "surface": "app-api",
+        "apiPrefix": "/app/v3/api",
+        "runtimeMode": "remote-sdk",
+        "executablePublicExport": "@sdkwork/deployments-app-sdk",
+        "requiredBaseUrlKey": "VITE_SDKWORK_API_BASE_URL",
+        "profileCoverage": [
+          "standalone",
+          "cloud"
+        ],
+        "coverageEvidence": [
+          "src/composition/enterpriseAdminConsoleClients.ts",
+          "src/composition/enterpriseAdminAuth.ts",
+          "packages/sdkwork-enterprise-admin-pc-admin-app-center/src/services/enterpriseAdminAppCenterService.ts"
         ]
       }
     ],

@@ -14,7 +14,7 @@ import {
   type EnterpriseExpertShelf,
   type EnterpriseExpertTeam,
 } from '../src/services/enterpriseAdminExpertsService.ts';
-import { AdminExpertsPage, expertPreviewChips, formatExpertUsage } from '../src/pages/AdminExpertsPage.tsx';
+import { AdminExpertsPage, divisionDisplayName, expertPreviewChips, formatExpertUsage } from '../src/pages/AdminExpertsPage.tsx';
 import { messagesFor } from '../src/i18n/manifest.ts';
 
 const division: EnterpriseExpertDivision = {
@@ -45,6 +45,7 @@ const divisionCategory: EnterpriseExpertDivisionCategory = {
 const team: EnterpriseExpertTeam = {
   teamId: 'team-product',
   divisionCode: 'design',
+  avatarUri: null,
   name: 'Product review team',
   description: 'Reviews product plans.',
   tags: ['product'],
@@ -159,7 +160,7 @@ function createService(data: ServiceData = {}) {
   const retrieveExpert = vi.fn(async (): Promise<EnterpriseExpertDetail> => detail);
   const retrieveTeam = vi.fn(async (): Promise<EnterpriseExpertTeam> => team);
   const createTeam = vi.fn(async (_command: Parameters<EnterpriseAdminExpertsService['createTeam']>[0], _locale: Parameters<EnterpriseAdminExpertsService['createTeam']>[1]): Promise<EnterpriseExpertTeam> => team);
-  const updateTeam = vi.fn(async (): Promise<EnterpriseExpertTeam> => team);
+  const updateTeam = vi.fn(async (_teamId: string, _command: Parameters<EnterpriseAdminExpertsService['updateTeam']>[1], _locale: Parameters<EnterpriseAdminExpertsService['updateTeam']>[2]): Promise<EnterpriseExpertTeam> => team);
   const deleteTeam = vi.fn(async (_teamId: string): Promise<void> => undefined);
   const updateTeamRoles = vi.fn(async (): Promise<EnterpriseExpertTeam> => team);
   const listFeaturedShelves = vi.fn(async (): Promise<readonly EnterpriseExpertShelf[]> => [{
@@ -671,6 +672,33 @@ describe('expert catalog page', () => {
     expect(expertPreviewChips(['design'], 'design', divisionName, '')).toEqual([]);
   });
 
+  it('resolves division display names by locale with the default-locale fallback', () => {
+    // Catalog rows carry both display locales (`name` = zh-CN, `nameEn` = en-US);
+    // each console locale must render its own, falling back to zh-CN only when
+    // the English name is absent.
+    expect(divisionDisplayName(division, 'zh-CN')).toBe('设计');
+    expect(divisionDisplayName(division, 'en-US')).toBe('Design');
+    expect(divisionDisplayName({ ...division, nameEn: '' }, 'en-US')).toBe('设计');
+    expect(divisionDisplayName({ ...division, nameEn: '   ' }, 'en-US')).toBe('设计');
+  });
+
+  it('repairs the stale-seed English default-locale division name for zh-CN only', () => {
+    // A catalog seeded before the per-locale translation rows existed serves
+    // the English label in both name fields; the zh-CN console must still
+    // show the seeded Chinese label instead of the English taxonomy.
+    const stale: EnterpriseExpertDivision = { ...division, name: 'Design', nameEn: 'Design' };
+    expect(divisionDisplayName(stale, 'zh-CN')).toBe('设计');
+    expect(divisionDisplayName(stale, 'en-US')).toBe('Design');
+    expect(divisionDisplayName({ ...division, code: 'expert-gis', name: 'GIS', nameEn: 'GIS' }, 'zh-CN')).toBe('地理信息');
+    expect(divisionDisplayName({ ...division, code: 'expert-company', name: 'Company Leadership', nameEn: 'Company Leadership' }, 'zh-CN')).toBe('公司经营');
+
+    // Served names always win once they are localized or tenant-customized:
+    // a tenant rename and a tenant-created division keep their stored text.
+    expect(divisionDisplayName({ ...division, name: '视觉设计', nameEn: 'Visual Design' }, 'zh-CN')).toBe('视觉设计');
+    expect(divisionDisplayName({ ...division, name: 'Visual Design', nameEn: 'Visual Design' }, 'zh-CN')).toBe('Visual Design');
+    expect(divisionDisplayName({ ...division, code: 'expert-growth', name: 'Growth', nameEn: 'Growth' }, 'zh-CN')).toBe('Growth');
+  });
+
   it('manages divisions on the categories tab: toggle, create, and delete', async () => {
     const { service, updateDivisionCategory, createDivisionCategory, deleteDivisionCategory } = createService();
     render(<AdminExpertsPage service={service} locale="en-US" />);
@@ -695,8 +723,9 @@ describe('expert catalog page', () => {
     await waitFor(() => expect(createDivisionCategory).toHaveBeenCalledWith(expect.objectContaining({ code: 'growth', name: 'Growth' })));
     expect(await screen.findByText('Category created.')).toBeTruthy();
 
-    // Delete through the confirmation dialog.
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    // Delete through the confirmation dialog, reached from the row menu.
+    fireEvent.click(within(screen.getByText('expert-design').closest('tr') as HTMLElement).getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     const confirm = await screen.findByRole('alertdialog', { name: /Delete category/u });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleteDivisionCategory).toHaveBeenCalledWith('design'));
@@ -791,6 +820,23 @@ describe('expert catalog page', () => {
     expect((within(dialog).getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('renders the Chinese division name in the category dropdown of the zh-CN create dialog', async () => {
+    const { service } = createService();
+    render(<AdminExpertsPage service={service} locale="zh-CN" />);
+    await screen.findByText('界面设计师');
+
+    fireEvent.click(await screen.findByRole('button', { name: /上传企业专家/u }));
+    const dialog = await screen.findByRole('dialog', { name: /上传企业专家/u });
+    expect(await within(dialog).findByRole('option', { name: '设计' })).toBeTruthy();
+    expect(within(dialog).queryByRole('option', { name: 'Design' })).toBeNull();
+
+    const divisionSelect = within(dialog).getByLabelText(/分类/u) as HTMLSelectElement;
+    fireEvent.change(within(dialog).getByLabelText(/专家名称/u), { target: { value: '测试专家' } });
+    fireEvent.change(divisionSelect, { target: { value: 'design' } });
+    expect(divisionSelect.value).toBe('design');
+    expect((within(dialog).getByRole('button', { name: '下一步' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('explains unavailable divisions inside the create dialog and recovers on retry', async () => {
     const { service, listDivisions } = createService();
     listDivisions.mockRejectedValueOnce(new Error('divisions unavailable'));
@@ -825,9 +871,14 @@ describe('expert catalog page', () => {
     const packageDialog = await screen.findByRole('dialog', { name: /Upload package/u });
     expect(createExpert).toHaveBeenCalledWith(expect.objectContaining({ kind: 'local-execution', runtimeEngine: 'openclaw' }));
     const fileInput = within(packageDialog).getByLabelText('Select a zip package');
-    fireEvent.change(fileInput, {
-      target: { files: [new File(['zip-bytes'], 'expert.zip', { type: 'application/zip' })] },
+    expect(fileInput).toBeTruthy();
+    const dropzone = packageDialog.querySelector('.ea-experts-package-box') as HTMLElement;
+    fireEvent.dragOver(dropzone);
+    expect(dropzone.getAttribute('data-upload-drag-active')).toBe('true');
+    fireEvent.drop(dropzone, {
+      dataTransfer: { files: [new File(['zip-bytes'], 'expert.zip', { type: 'application/zip' })] },
     });
+    expect(dropzone.getAttribute('data-upload-drag-active')).toBeNull();
     fireEvent.click(within(packageDialog).getByRole('button', { name: /Upload and finish/u }));
 
     await waitFor(() => expect(attachExpertPackage).toHaveBeenCalledTimes(1));
@@ -884,7 +935,8 @@ describe('expert catalog page', () => {
     expect(screen.getByRole('button', { name: /New team/u })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Edit team' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Edit roles' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Delete team' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    expect(screen.getByRole('menuitem', { name: 'Delete team' })).toBeTruthy();
   });
 
   it('creates an expert team through the service', async () => {
@@ -900,13 +952,103 @@ describe('expert catalog page', () => {
     fireEvent.change(within(dialog).getByLabelText('Goal'), { target: { value: 'Grow activation.' } });
     fireEvent.change(within(dialog).getByLabelText(/Delivery requirements/u), { target: { value: 'One plan.' } });
     fireEvent.change(within(dialog).getByLabelText('Expert'), { target: { value: 'design-ui' } });
+    const firstTagField = within(dialog).getByLabelText('Tags 1');
+    fireEvent.change(firstTagField, { target: { value: 'alpha' } });
+    fireEvent.keyDown(firstTagField, { key: 'Enter' });
+    const secondTagField = within(dialog).getByLabelText('Tags 2');
+    fireEvent.change(secondTagField, { target: { value: 'beta' } });
+    fireEvent.keyDown(secondTagField, { key: 'Enter' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove beta' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(createTeam).toHaveBeenCalledTimes(1));
     const command = createTeam.mock.calls[0]?.[0];
-    expect(command).toMatchObject({ teamId: 'team-growth', name: 'Growth team' });
+    expect(command).toMatchObject({ teamId: 'team-growth', name: 'Growth team', tags: ['alpha'] });
     expect(command?.members).toEqual([expect.objectContaining({ expertSlug: 'design-ui' })]);
     expect(await screen.findByText('Expert team created.')).toBeTruthy();
+  });
+
+  it('renders the served team avatar in the teams table, resolving Drive references', async () => {
+    const { service, listTeams } = createService();
+    listTeams.mockResolvedValue([{ ...team, avatarUri: 'drive://spaces/space-9/nodes/avatar-3' }]);
+    const uploadPort = {
+      uploadAttachment: vi.fn(async () => ({
+        uploadItemId: 'item-1',
+        uploadSessionId: 'session-1',
+        nodeId: 'node-1',
+        spaceId: 'space-1',
+      })),
+      resolveDownloadUrl: vi.fn(async (uri: string) => {
+        expect(uri).toBe('drive://spaces/space-9/nodes/avatar-3');
+        return 'https://cdn.example.test/teams/avatar-3.png';
+      }),
+    };
+    const { container } = render(<AdminExpertsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Expert teams/u }));
+    expect(await screen.findByText('Product review team')).toBeTruthy();
+
+    await waitFor(() => {
+      const image = container.querySelector('[data-team-avatar="team-product"] img');
+      expect(image?.getAttribute('src')).toBe('https://cdn.example.test/teams/avatar-3.png');
+    });
+  });
+
+  it('uploads a team avatar on create and carries the Drive locator in the command', async () => {
+    const { service, createTeam } = createService();
+    const createObjectUrl = vi.fn(() => 'blob:team-avatar');
+    const revokeObjectUrl = vi.fn();
+    Object.assign(URL, { createObjectURL: createObjectUrl, revokeObjectURL: revokeObjectUrl });
+    const uploadAttachment = vi.fn(async () => ({
+      uploadItemId: 'item-9',
+      uploadSessionId: 'session-9',
+      nodeId: 'node-9',
+      spaceId: 'space-9',
+    }));
+    const uploadPort = { uploadAttachment, resolveDownloadUrl: vi.fn(async () => 'https://cdn.example.test/unused.png') };
+    render(<AdminExpertsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+    await screen.findByText('Interface designer');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Expert teams/u }));
+    fireEvent.click(await screen.findByRole('button', { name: /New team/u }));
+    const dialog = await screen.findByRole('dialog', { name: /New team/u });
+    fireEvent.change(within(dialog).getByLabelText(/Team id/u), { target: { value: 'team-growth' } });
+    fireEvent.change(within(dialog).getByLabelText(/Team name/u), { target: { value: 'Growth team' } });
+    fireEvent.change(within(dialog).getByLabelText('Goal'), { target: { value: 'Grow activation.' } });
+    fireEvent.change(within(dialog).getByLabelText(/Delivery requirements/u), { target: { value: 'One plan.' } });
+    fireEvent.change(within(dialog).getByLabelText('Expert'), { target: { value: 'design-ui' } });
+    const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(fileInput).toBeTruthy();
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['png-bytes'], 'team.png', { type: 'image/png' })] },
+    });
+    expect(await within(dialog).findByText('team.png')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(createTeam).toHaveBeenCalledTimes(1));
+    expect(uploadAttachment).toHaveBeenCalledWith(expect.objectContaining({
+      appResourceType: 'expert-team-avatar',
+      appResourceId: 'team-growth',
+      scene: 'expert-team-avatar',
+    }));
+    const command = createTeam.mock.calls[0]?.[0];
+    expect(command).toMatchObject({ teamId: 'team-growth', avatarUri: 'drive://spaces/space-9/nodes/node-9' });
+  });
+
+  it('clears an existing team avatar through the edit dialog', async () => {
+    const { service, listTeams, updateTeam } = createService();
+    listTeams.mockResolvedValue([{ ...team, avatarUri: 'https://cdn.example.test/teams/product.png' }]);
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Expert teams/u }));
+    await screen.findByText('Product review team');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit team' }));
+    const dialog = await screen.findByRole('dialog', { name: /Edit team/u });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateTeam).toHaveBeenCalledTimes(1));
+    expect(updateTeam.mock.calls[0]?.[1]).toMatchObject({ avatarUri: '' });
   });
 
   it('updates team roles through the roles dialog', async () => {
@@ -923,7 +1065,10 @@ describe('expert catalog page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit roles' }));
     const dialog = await screen.findByRole('dialog', { name: /Edit roles/u });
-    fireEvent.click(await within(dialog).findByLabelText(/Team lead \(team_lead\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select roles' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select roles' });
+    fireEvent.click(await within(picker).findByLabelText(/Team lead \(team_lead\)/u));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updateTeamRoles).toHaveBeenCalledWith('team-product', ['org_admin', 'team_lead'], 'en-US'));
@@ -943,7 +1088,10 @@ describe('expert catalog page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
-    fireEvent.click(await within(dialog).findByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select roles' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select roles' });
+    fireEvent.click(await within(picker).findByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updateExpertRoleVisibility).toHaveBeenCalledWith('agent.expert.design-ui', ['org_admin', 'org_auditor']));
@@ -990,6 +1138,53 @@ describe('expert catalog page', () => {
     expect(await screen.findByText('Expert featured shelf created.')).toBeTruthy();
   });
 
+  it('edits an expert featured shelf through per-expert popups with localized names', async () => {
+    const secondExpert: EnterpriseExpert = {
+      ...expert,
+      slug: 'growth-coach',
+      agentId: 'agent.expert.growth-coach',
+      name: 'Growth coach',
+      nameEn: 'Growth coach',
+      emoji: '📈',
+    };
+    const { service, upsertFeaturedShelf } = createService({ experts: [expert, secondExpert] });
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Featured experts' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Edit shelf' }))[0] as HTMLElement);
+    const form = await screen.findByRole('dialog', { name: 'Edit shelf' });
+    // The en-US drawer shows the expert's English name, not the zh-CN one.
+    expect((await within(form).findAllByText('Interface designer')).length).toBeGreaterThan(0);
+
+    // Change the member through its own popup; searching the Chinese name
+    // still finds the row, which keeps displaying the localized name.
+    fireEvent.click(within(form).getByRole('button', { name: 'Change expert' }));
+    const changePicker = await screen.findByRole('dialog', { name: 'Select expert' });
+    fireEvent.change(within(changePicker).getByLabelText(/Search expert names/u), { target: { value: '界面设计师' } });
+    expect(within(changePicker).getByText('Interface designer')).toBeTruthy();
+    expect(within(changePicker).queryByText('Growth coach')).toBeNull();
+    fireEvent.change(within(changePicker).getByLabelText(/Search expert names/u), { target: { value: '' } });
+    fireEvent.click(within(changePicker).getByLabelText(/Growth coach/u));
+    fireEvent.click(within(changePicker).getByRole('button', { name: 'Confirm' }));
+    expect(await within(form).findByText('Growth coach')).toBeTruthy();
+
+    // Adding a member opens its popup immediately; the already-added
+    // expert is disabled there with its reason.
+    fireEvent.click(within(form).getByRole('button', { name: /Add member/u }));
+    const addPicker = await screen.findByRole('dialog', { name: 'Select expert' });
+    expect(within(addPicker).getByText('Already added')).toBeTruthy();
+    fireEvent.click(within(addPicker).getByLabelText(/Interface designer/u));
+    fireEvent.click(within(addPicker).getByRole('button', { name: 'Confirm' }));
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(upsertFeaturedShelf).toHaveBeenCalledTimes(1));
+    const command = upsertFeaturedShelf.mock.calls[0]?.[0];
+    expect(command?.members.map((member) => member.itemKey)).toEqual(['agent.expert.growth-coach', 'agent.expert.design-ui']);
+    expect(command?.members.map((member) => member.sortOrder)).toEqual([0, 1]);
+    expect(await screen.findByText('Expert featured shelf updated.')).toBeTruthy();
+  });
+
   it('re-reads the pickable catalogue every time the featured picker reopens', async () => {
     const { service, listExperts } = createService();
     render(<AdminExpertsPage service={service} locale="en-US" />);
@@ -1012,7 +1207,8 @@ describe('expert catalog page', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Expert teams/u }));
     await screen.findByText('Product review team');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete team' }));
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete team' }));
     const dialog = await screen.findByRole('alertdialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete team' }));
 

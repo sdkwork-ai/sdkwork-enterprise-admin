@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-h5-commons",
-    "displayName": "SDKWork Enterprise Admin H5 commons",
+    "displayName": "Enterprise Admin H5 commons",
     "version": "0.1.0",
     "type": "react-package",
     "root": "apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-commons",

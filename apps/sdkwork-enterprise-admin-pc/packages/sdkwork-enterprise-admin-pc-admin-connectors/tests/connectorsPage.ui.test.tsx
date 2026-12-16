@@ -287,6 +287,13 @@ describe('AdminConnectorsPage', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText(/Server key/u), { target: { value: 'mcp.gamma' } });
     fireEvent.change(within(dialog).getByLabelText(/^Name$/u), { target: { value: 'Gamma server' } });
+    const firstTagField = within(dialog).getByLabelText('Tags 1');
+    fireEvent.change(firstTagField, { target: { value: 'alpha' } });
+    fireEvent.keyDown(firstTagField, { key: 'Enter' });
+    const secondTagField = within(dialog).getByLabelText('Tags 2');
+    fireEvent.change(secondTagField, { target: { value: 'beta' } });
+    fireEvent.keyDown(secondTagField, { key: 'Enter' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove tag beta' }));
     fireEvent.click(within(dialog).getByRole('button', { name: messages.save }));
     await waitFor(() => expect(service.createServer).toHaveBeenCalledTimes(1));
     expect(service.createServer).toHaveBeenCalledWith(expect.objectContaining({
@@ -294,6 +301,7 @@ describe('AdminConnectorsPage', () => {
       name: 'Gamma server',
       transport: 'streamable-http',
       visibility: 'organization',
+      tags: ['alpha'],
     }));
     expect(await screen.findByText(messages.createdServer)).toBeTruthy();
   });
@@ -302,7 +310,8 @@ describe('AdminConnectorsPage', () => {
     const service = createFakeService();
     render(<AdminConnectorsPage service={service} locale="en-US" />);
     await screen.findByText('Alpha server');
-    fireEvent.click(screen.getByRole('button', { name: `${messages.deleteServerTitle} Alpha server` }));
+    fireEvent.click(within(screen.getByText('Alpha server').closest('tr') as HTMLElement).getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: messages.delete }));
     const dialog = await screen.findByRole('alertdialog');
     const confirm = within(dialog).getByRole('button', { name: messages.confirmDelete });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
@@ -311,6 +320,33 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: messages.confirmDelete }));
     await waitFor(() => expect(service.deleteServer).toHaveBeenCalledWith('mcp.alpha'));
     expect(await screen.findByText(messages.deletedServer)).toBeTruthy();
+  });
+
+  it('toggles lifecycle status from the inline row action', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(screen.getByRole('button', { name: `${messages.disableServer} Alpha server` }));
+    await waitFor(() => expect(service.updateServer).toHaveBeenCalledWith('mcp.alpha', { lifecycleStatus: 'disabled' }));
+  });
+
+  it('edits publishing settings from the more-actions menu', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(within(screen.getByText('Alpha server').closest('tr') as HTMLElement).getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: messages.publishingSettings }));
+    const dialog = await screen.findByRole('dialog', { name: /Publishing settings/u });
+    fireEvent.change(within(dialog).getByLabelText(/^Visibility$/u), { target: { value: 'public' } });
+    fireEvent.change(within(dialog).getByLabelText(/Lifecycle status/u), { target: { value: 'disabled' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: messages.save }));
+
+    await waitFor(() => expect(service.updateServer).toHaveBeenCalledWith('mcp.alpha', expect.objectContaining({
+      visibility: 'public',
+      lifecycleStatus: 'disabled',
+    })));
   });
 
   it('creates a connector against the selected server', async () => {
@@ -666,7 +702,12 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Set visible roles Alpha server/u }));
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
     expect(await within(dialog).findByText(/Catalog role restriction is not enabled yet/u)).toBeTruthy();
-    fireEvent.click(within(dialog).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    // The shared picker confirms into tags; the outer Save reaches the service.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select roles' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select roles' });
+    fireEvent.click(within(picker).getByLabelText(/Organization auditor \(org_auditor\)/u));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
+    expect(within(dialog).getByText(/Organization auditor \(org_auditor\)/u)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: messages.save }));
 
     await waitFor(() => expect(service.updateServer).toHaveBeenCalledWith('mcp.alpha', { allowedRoleCodes: ['org_admin', 'org_auditor'] }));

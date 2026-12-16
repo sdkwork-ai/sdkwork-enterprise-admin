@@ -16,6 +16,7 @@ import {
   usageFiltersToQuery,
   type UsageFilterValues,
 } from '../usageView.ts';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { UsageFilterBar } from '../components/UsageFilterBar.tsx';
 import { UsageTableState } from '../components/UsageTableState.tsx';
 
@@ -42,7 +43,6 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [exporting, setExporting] = useState(false);
-  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const requestRevision = useRef(0);
 
@@ -98,7 +98,6 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
 
   const exportCsv = async (): Promise<void> => {
     setExporting(true);
-    setExportNotice(null);
     setError(null);
     try {
       const result = await service.exportUsageRecords(usageFiltersToQuery(filters));
@@ -109,13 +108,13 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
       anchor.download = 'usage-records.csv';
       anchor.click();
       URL.revokeObjectURL(url);
-      setExportNotice(
+      showSuccessToast(
         result.truncated
           ? messages.exportTruncated
           : formatUsageMessage(messages.exportReady, { count: formatUsageNumber(locale, result.rowCount) }),
       );
     } catch (reason) {
-      setError(reason);
+      showErrorToast(usageErrorMessage(reason, messages));
     } finally {
       setExporting(false);
     }
@@ -128,12 +127,6 @@ export function AdminUsageDetailsPage({ service, locale }: AdminUsageDetailsPage
   return (
     <div className="ea-page-stack ea-fill-page">
       <h2 className="ea-sr-only">{messages.usageDetailsTitle}</h2>
-      {exportNotice !== null ? (
-        <div className="ea-message is-success" role="status">
-          {exportNotice}
-          <button className="ea-text-button" type="button" onClick={() => setExportNotice(null)}>{messages.close}</button>
-        </div>
-      ) : null}
       {error !== null && items.length > 0 ? (
         <div className="ea-message is-error" role="alert">
           <strong>{messages.loadFailed}</strong>

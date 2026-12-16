@@ -5,6 +5,7 @@ import type {
   DriveFilesPort,
   DriveUploadPort,
 } from '@sdkwork/enterprise-admin-h5-core';
+import { showSuccessToast } from '@sdkwork/enterprise-admin-h5-core';
 
 import { useDriveFiles } from '../hooks/useDriveFiles.js';
 import { useDriveUpload } from '../hooks/useDriveUpload.js';
@@ -46,6 +47,12 @@ export function FilesPage({
   useEffect(() => {
     if (state.status === 'completed') void reload();
   }, [reload, state.status]);
+
+  useEffect(() => {
+    if (state.status === 'completed') {
+      showSuccessToast(h5Message('enterprise.admin.h5.files.complete'), state.result.nodeId ?? state.result.uploadItemId);
+    }
+  }, [state]);
 
   return (
     <section className="admin-page" aria-labelledby="files-title">
@@ -120,11 +127,6 @@ export function FilesPage({
           <div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.percent}>
             <span style={{ width: `${state.percent}%` }} />
           </div>
-        ) : null}
-        {state.status === 'completed' ? (
-          <p className="success-copy" role="status">
-            {h5Message('enterprise.admin.h5.files.complete')}: {state.result.nodeId ?? state.result.uploadItemId}
-          </p>
         ) : null}
         {state.status === 'failed' ? (
           <div className="error-copy" role="alert">

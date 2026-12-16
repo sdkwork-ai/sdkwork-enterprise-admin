@@ -23,7 +23,7 @@ class SdkworkRouteContribution {
   /// Business domain segment of the canonical route id.
   final String domain;
 
-  /// Stable SDKWork route id, also used as the Flutter route name.
+  /// Stable route id, also used as the Flutter route name.
   final String id;
 
   /// Permission hints; authorization remains server-owned.

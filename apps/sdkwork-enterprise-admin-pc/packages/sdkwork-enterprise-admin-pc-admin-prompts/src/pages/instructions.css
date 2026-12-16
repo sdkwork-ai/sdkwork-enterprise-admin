@@ -1,0 +1,8 @@
+/*
+ * Custom instructions page layout (page-scoped; shell .ea-* primitives stay
+ * untouched). The list toolbar drops the shell bottom divider (mirrors the
+ * other AI-resource pages and the applications stats toolbar): its own
+ * bottom padding separates it from the table below instead of a line glued
+ * to the table head.
+ */
+.ea-instructions-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }

@@ -209,7 +209,7 @@ describe('agents media tools view', () => {
     fireEvent.click(saveButton);
 
     await waitFor(() => expect(updateMediaTool).toHaveBeenCalledWith('media.image.generate', { enabled: false }));
-    const status = await within(panel).findByRole('status');
+    const status = await screen.findByRole('status', { name: 'Media tool configuration saved.' });
     expect(status.textContent).toContain('Media tool configuration saved.');
     await waitFor(() => expect(within(panel).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true));
   });

@@ -1,4 +1,4 @@
-# SDKWork Enterprise Admin Flutter Mobile Core
+# Enterprise Admin Flutter Mobile Core
 
 Runtime configuration, composition registries, generated SDK factories, route contracts, host ports, the single session service, 401 recovery, and the Drive Uploader adapter.
 

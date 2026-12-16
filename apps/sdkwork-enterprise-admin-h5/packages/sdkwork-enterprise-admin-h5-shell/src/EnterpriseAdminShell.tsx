@@ -11,6 +11,7 @@ import {
 import { FilesPage } from '@sdkwork/enterprise-admin-h5-drive';
 
 import { ComponentsPage } from './pages/ComponentsPage.js';
+import { ToastViewport } from './ToastViewport.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { OverviewPage } from './pages/OverviewPage.js';
 import type { H5RuntimeConfig } from '@sdkwork/enterprise-admin-h5-core';
@@ -102,6 +103,7 @@ export function EnterpriseAdminShell({ config, filesPort, sessionService, upload
           </button>
         ))}
       </nav>
+      <ToastViewport />
     </div>
   );
 }

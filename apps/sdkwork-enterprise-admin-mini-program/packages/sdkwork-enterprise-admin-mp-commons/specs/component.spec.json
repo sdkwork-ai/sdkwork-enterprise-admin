@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-mp-commons",
-    "displayName": "SDKWork Enterprise Admin Mini Program Commons",
+    "displayName": "Enterprise Admin Mini Program Commons",
     "version": "0.1.0",
     "type": "node-package",
     "root": "apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-commons",

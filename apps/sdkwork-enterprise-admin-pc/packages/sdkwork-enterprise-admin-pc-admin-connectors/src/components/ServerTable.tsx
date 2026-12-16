@@ -1,3 +1,4 @@
+import { DropdownMenu } from '@sdkwork/enterprise-admin-pc-ui';
 import type { ConnectorsPageResult, McpServer } from '../services/enterpriseAdminConnectorsService.ts';
 import { formatConnectorsMessage, type ConnectorsLocale, type ConnectorsMessages } from '../i18n.ts';
 import { healthLabel, healthTone, lifecycleLabel, lifecycleTone, transportLabel, visibilityLabel } from '../connectorsView.ts';
@@ -17,6 +18,8 @@ export interface ServerTableProps {
   readonly onConnectors: (server: McpServer) => void;
   readonly onEdit: (server: McpServer) => void;
   readonly onSetRoles: (server: McpServer) => void;
+  readonly onToggleStatus: (server: McpServer) => void;
+  readonly onPublishSettings: (server: McpServer) => void;
   readonly onDelete: (server: McpServer) => void;
 }
 
@@ -34,6 +37,8 @@ export function ServerTable({
   onConnectors,
   onEdit,
   onSetRoles,
+  onToggleStatus,
+  onPublishSettings,
   onDelete,
 }: ServerTableProps) {
   const rows = result?.items ?? [];
@@ -87,7 +92,23 @@ export function ServerTable({
                       <button className="ea-text-button" type="button" aria-label={`${messages.connectorsTab} ${server.name}`} onClick={() => onConnectors(server)}>{messages.connectorsTab}</button>
                       <button className="ea-text-button" type="button" aria-label={`${messages.editServer} ${server.name}`} onClick={() => onEdit(server)}>{messages.edit}</button>
                       <button className="ea-text-button" type="button" aria-label={`${messages.setVisibleRoles} ${server.name}`} onClick={() => onSetRoles(server)}>{messages.setVisibleRoles}</button>
-                      <button className="ea-text-button" type="button" aria-label={`${messages.deleteServerTitle} ${server.name}`} onClick={() => onDelete(server)}>{messages.delete}</button>
+                      {server.lifecycleStatus === 'active' ? (
+                        <button className="ea-text-button" type="button" aria-label={`${messages.disableServer} ${server.name}`} onClick={() => onToggleStatus(server)}>{messages.disableServer}</button>
+                      ) : server.lifecycleStatus === 'disabled' ? (
+                        <button className="ea-text-button" type="button" aria-label={`${messages.enableServer} ${server.name}`} onClick={() => onToggleStatus(server)}>{messages.enableServer}</button>
+                      ) : null}
+                      <DropdownMenu
+                        label={messages.moreActions}
+                        items={[
+                          ...(server.lifecycleStatus === 'active' || server.lifecycleStatus === 'disabled' ? [{
+                            id: 'status',
+                            label: server.lifecycleStatus === 'active' ? messages.disableServer : messages.enableServer,
+                            onSelect: () => onToggleStatus(server),
+                          }] : []),
+                          { id: 'publish', label: messages.publishingSettings, onSelect: () => onPublishSettings(server) },
+                          { id: 'delete', label: messages.delete, danger: true, onSelect: () => onDelete(server) },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>

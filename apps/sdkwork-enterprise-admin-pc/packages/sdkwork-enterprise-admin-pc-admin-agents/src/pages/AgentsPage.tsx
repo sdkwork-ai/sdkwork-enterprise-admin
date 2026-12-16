@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import {
-  mergeRoleVisibilityOptions,
-  normalizeRoleVisibilityCodes,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
   validateRoleVisibilitySelection,
   type DriveUploadPort,
   type RoleOptionsPort,
   type RoleVisibilityMode,
-  type RoleVisibilityOption,
+  showErrorToast,
+  showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  createRoleVisibilityLabels,
+  RoleVisibilityField,
+  TagsInput,
+  type RoleVisibilityLabels,
+} from '@sdkwork/enterprise-admin-pc-ui';
 import {
   ENTERPRISE_DEFAULT_LOCAL_AGENT_ENGINE_ID,
   ENTERPRISE_LOCAL_AGENT_ENGINES,
@@ -141,14 +146,11 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
   const [visibilityBusy, setVisibilityBusy] = useState(false);
   const [visibilityError, setVisibilityError] = useState<AgentsMessageIssue | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkNotice, setBulkNotice] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [result, setResult] = useState<EnterpriseAgentPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AgentsMessageIssue | null>(null);
-  const [operationError, setOperationError] = useState<AgentsMessageIssue | null>(null);
-  const [notice, setNotice] = useState<AgentsNotice | null>(null);
   const [revision, setRevision] = useState(0);
   const [categories, setCategories] = useState<readonly EnterpriseAgentCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -166,15 +168,12 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
   const [mediaTools, setMediaTools] = useState<readonly EnterpriseAdminMediaTool[] | null>(null);
   const [mediaToolsLoading, setMediaToolsLoading] = useState(false);
   const [mediaToolsError, setMediaToolsError] = useState<AgentsMessageIssue | null>(null);
-  const [mediaToolsNotice, setMediaToolsNotice] = useState<'mediaToolsSaved' | null>(null);
   const [mediaToolDrafts, setMediaToolDrafts] = useState<Readonly<Record<string, boolean>>>({});
   const [mediaToolSaving, setMediaToolSaving] = useState<string | null>(null);
   const [mediaToolsRevision, setMediaToolsRevision] = useState(0);
   const requestRevision = useRef(0);
   const viewTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const errorMessage = agentIssueMessage(error, messages);
-  const operationErrorMessage = agentIssueMessage(operationError, messages);
-  const noticeMessage = notice === null ? '' : messages[notice];
   const categoriesErrorMessage = agentIssueMessage(categoriesError, messages);
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
   const activeCategories = useMemo(() => categories.filter((category) => category.active).sort((a, b) => a.sortOrder - b.sortOrder), [categories]);
@@ -241,7 +240,6 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
     let current = true;
     setMediaToolsLoading(true);
     setMediaToolsError(null);
-    setMediaToolsNotice(null);
     void service.listMediaTools(controller.signal).then((next) => {
       if (!current || controller.signal.aborted) return;
       setMediaTools(next);
@@ -257,17 +255,22 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
     };
   }, [mediaToolsRevision, service, view]);
 
+  const showNoticeToast = (key: AgentsNotice): void => {
+    showSuccessToast(messages[key]);
+  };
+  const showOperationErrorToast = (reason: unknown): void => {
+    showErrorToast(messages.operationFailed, agentIssueMessage({ reason }, messages));
+  };
+
   const runStatus = async (agent: EnterpriseAgent, status: 'active' | 'disabled'): Promise<void> => {
     if (actionBusy) return;
     setActionBusy(true);
-    setOperationError(null);
-    setNotice(null);
     try {
       await service.setStatus(agent.agentId, status, agent.version);
-      setNotice(status === 'active' ? 'enabledSuccess' : 'disabledSuccess');
+      showNoticeToast(status === 'active' ? 'enabledSuccess' : 'disabledSuccess');
       refresh();
     } catch (reason) {
-      setOperationError({ reason });
+      showOperationErrorToast(reason);
     } finally {
       setActionBusy(false);
     }
@@ -277,15 +280,14 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
     if (pendingAction === null || actionBusy) return;
     const { agent, action } = pendingAction;
     setActionBusy(true);
-    setOperationError(null);
     try {
       if (action === 'archive') await service.archive(agent.agentId, agent.version);
       else await service.restore(agent.agentId, agent.version);
-      setNotice(action === 'archive' ? 'archivedSuccess' : 'restoredSuccess');
+      showNoticeToast(action === 'archive' ? 'archivedSuccess' : 'restoredSuccess');
       setPendingAction(null);
       refresh();
     } catch (reason) {
-      setOperationError({ reason });
+      showOperationErrorToast(reason);
       setPendingAction(null);
     } finally {
       setActionBusy(false);
@@ -296,22 +298,19 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
     if (bulkPending === null || bulkBusy) return;
     const targetStatus = bulkPending;
     setBulkBusy(true);
-    setOperationError(null);
-    setNotice(null);
-    setBulkNotice('');
     try {
       const outcome = await service.bulkSetStatus({
         targetStatus,
         ...(categoryCode ? { categoryCode } : {}),
       });
-      setBulkNotice(formatMessage(targetStatus === 'active' ? messages.bulkDoneEnable : messages.bulkDoneDisable, {
+      showSuccessToast(formatMessage(targetStatus === 'active' ? messages.bulkDoneEnable : messages.bulkDoneDisable, {
         succeeded: formatNumber(outcome.succeeded),
         failed: formatNumber(outcome.failed),
       }));
       setBulkPending(null);
       refresh();
     } catch (reason) {
-      setOperationError({ reason });
+      showOperationErrorToast(reason);
       setBulkPending(null);
     } finally {
       setBulkBusy(false);
@@ -322,14 +321,12 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
     if (categoryBusy) return;
     setCategoryBusy(true);
     setCategoryFormError(null);
-    setNotice(null);
-    setBulkNotice('');
     try {
       await action();
       setCategoryDialog(null);
       setPendingCategoryDelete(null);
       setPendingCategoryBulk(null);
-      setNotice(success);
+      showNoticeToast(success);
       after?.();
       setCategoryRevision((value) => value + 1);
       refresh();
@@ -364,7 +361,7 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
         parentId: values.parentId.length > 0 ? values.parentId : null,
         sortOrder,
         ...(values.iconRef.trim().length > 0 ? { iconRef: values.iconRef.trim() } : {}),
-        tags: parseCategoryTags(values.tags),
+        tags: values.tags,
         ...(attributes !== undefined ? { attributes } : {}),
         status: values.status,
       };
@@ -379,7 +376,7 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
       parentId: values.parentId.length > 0 ? values.parentId : null,
       sortOrder,
       iconRef: values.iconRef.trim().length > 0 ? values.iconRef.trim() : null,
-      tags: parseCategoryTags(values.tags),
+      tags: values.tags,
       ...(attributes !== undefined ? { attributes } : {}),
       status: values.status,
     });
@@ -402,7 +399,7 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
     const targetStatus = pendingCategoryBulk;
     void runCategoryMutation(async () => {
       const outcome = await service.setCategoriesStatus(targetStatus);
-      setBulkNotice(formatMessage(messages.categoryBulkResult, {
+      showSuccessToast(formatMessage(messages.categoryBulkResult, {
         count: formatNumber(outcome.updatedCount),
         source: outcome.sourceStatus,
         target: outcome.targetStatus,
@@ -425,9 +422,7 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
   ];
   const mediaToolRows = mediaTools ?? [];
   const mediaToolsErrorMessage = agentIssueMessage(mediaToolsError, messages);
-  const mediaToolsNoticeMessage = mediaToolsNotice === null ? '' : messages[mediaToolsNotice];
   const mediaToolsLoadFailed = mediaTools === null && !mediaToolsLoading && mediaToolsError !== null;
-  const mediaToolsActionError = mediaTools !== null && mediaToolsError !== null;
 
   const changeView = (next: AgentsView, index: number): void => {
     setView(next);
@@ -458,14 +453,13 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
     if (!mediaToolChanged(tool) || mediaToolSaving !== null) return;
     setMediaToolSaving(tool.toolId);
     setMediaToolsError(null);
-    setMediaToolsNotice(null);
     try {
       const saved = await service.updateMediaTool(tool.toolId, { enabled: mediaToolDraft(tool) });
       setMediaTools((current) => current === null ? null : current.map((entry) => entry.toolId === saved.toolId ? saved : entry));
       setMediaToolDrafts((current) => Object.fromEntries(Object.entries(current).filter(([toolId]) => toolId !== saved.toolId)));
-      setMediaToolsNotice('mediaToolsSaved');
+      showSuccessToast(messages.mediaToolsSaved);
     } catch (reason) {
-      setMediaToolsError({ reason });
+      showErrorToast(messages.operationFailed, agentIssueMessage({ reason }, messages));
     } finally {
       setMediaToolSaving(null);
     }
@@ -474,9 +468,6 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
   return (
     <div className="ea-page-stack ea-agents-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
-      {operationErrorMessage ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{operationErrorMessage}</p><button className="ea-text-button" type="button" onClick={() => setOperationError(null)}>{messages.close}</button></div> : null}
-      {noticeMessage ? <div className="ea-message is-success" role="status">{noticeMessage}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
-      {bulkNotice ? <div className="ea-message is-success" role="status">{bulkNotice}<button className="ea-text-button" type="button" onClick={() => setBulkNotice('')}>{messages.close}</button></div> : null}
       <div className="ea-tabs" role="tablist" aria-label={messages.views}>
         {AGENTS_VIEWS.map((id, index) => <button ref={(node) => { viewTabRefs.current[index] = node; }} key={id} id={`ea-agents-tab-${id}`} className={`ea-tab${view === id ? ' is-active' : ''}`} type="button" role="tab" tabIndex={view === id ? 0 : -1} aria-selected={view === id} aria-controls={`ea-agents-panel-${id}`} onClick={() => changeView(id, index)} onKeyDown={(event) => handleViewKey(event, index)}>{id === 'agents' ? messages.agentsTab : id === 'mediaTools' ? messages.mediaToolsTab : messages.categoriesTab}</button>)}
         <div className="ea-tabs-actions">
@@ -538,8 +529,6 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
           <span className="ea-toolbar-spacer" />
           <button className="ea-button" type="button" disabled={mediaToolsLoading} onClick={() => setMediaToolsRevision((value) => value + 1)}>{messages.retry}</button>
         </div>
-        {mediaToolsNoticeMessage ? <div className="ea-message is-success" role="status">{mediaToolsNoticeMessage}<button className="ea-text-button" type="button" onClick={() => setMediaToolsNotice(null)}>{messages.close}</button></div> : null}
-        {mediaToolsActionError ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{mediaToolsErrorMessage}</p><button className="ea-text-button" type="button" onClick={() => setMediaToolsError(null)}>{messages.close}</button></div> : null}
         <div className="ea-table-scroll">
           <table className="ea-table ea-agents-media-tools-table">
             <thead><tr><th>{messages.mediaToolName}</th><th>{messages.mediaToolId}</th><th>{messages.mediaToolCategory}</th><th>{messages.mediaToolEnabled}</th><th>{messages.mediaToolConfigured}</th><th>{messages.mediaToolSideEffect}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
@@ -584,16 +573,16 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
           onBulkDisable={() => { setCategoryFormError(null); setPendingCategoryBulk('disabled'); }}
         />
       </section>
-      {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} onCompletedAsDraft={() => { setCreateOpen(false); setNotice('createdDraftSuccess'); refresh(); }} /> : null}
+      {createOpen ? <CreateAgentDialog service={service} {...(uploadPort === undefined ? {} : { uploadPort })} categories={activeCategories} loading={categoriesLoading} error={categoriesErrorMessage} messages={messages} onClose={() => { setCreateOpen(false); refresh(); }} onCreated={(agent) => { setCreateOpen(false); onOpenEditor(agent.agentId); }} onCompletedAsDraft={() => { setCreateOpen(false); showNoticeToast('createdDraftSuccess'); refresh(); }} /> : null}
       {pendingAction ? <ArchiveDialog agent={pendingAction.agent} action={pendingAction.action} busy={actionBusy} messages={messages} onClose={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void runArchiveAction()} /> : null}
       {bulkPending !== null ? <BulkStatusDialog targetStatus={bulkPending} scopeLabel={categoryCode ? formatMessage(messages.bulkScopeCategory, { name: categoryName(categoryCode) }) : messages.bulkScopeAll} busy={bulkBusy} messages={messages} onClose={() => { if (!bulkBusy) setBulkPending(null); }} onConfirm={() => void runBulkStatus()} /> : null}
-      {rolesAgent !== null ? <AgentRolesDialog agent={rolesAgent} service={service} messages={messages} {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })} onClose={() => setRolesAgent(null)} onSaved={() => { setRolesAgent(null); setNotice('rolesSavedSuccess'); refresh(); }} /> : null}
+      {rolesAgent !== null ? <AgentRolesDialog agent={rolesAgent} service={service} messages={messages} {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })} onClose={() => setRolesAgent(null)} onSaved={() => { setRolesAgent(null); showNoticeToast('rolesSavedSuccess'); refresh(); }} /> : null}
       {visibilityOpen ? <AgentVisibilityPolicyDialog service={service} messages={messages} busy={visibilityBusy} error={agentIssueMessage(visibilityError, messages)} onClose={() => { if (!visibilityBusy) setVisibilityOpen(false); }} onSubmit={(enabled) => {
         setVisibilityBusy(true);
         setVisibilityError(null);
         void service.updateVisibilityPolicy(enabled).then(() => {
           setVisibilityOpen(false);
-          setNotice('visibilitySavedSuccess');
+          showNoticeToast('visibilitySavedSuccess');
         }).catch((reason: unknown) => {
           setVisibilityError({ reason });
         }).finally(() => setVisibilityBusy(false));
@@ -769,7 +758,7 @@ function CreateAgentDialog({ service, uploadPort, categories, loading, error, me
 
   return <div className="ea-overlay ea-agents-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) handleClose(); }}>
     <section ref={dialogRef} className="ea-confirm-dialog ea-agents-create-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <header className="ea-agents-dialog-header"><div><h2 id={titleId}>{step === 'package' ? messages.packageStepTitle : messages.createTitle}</h2><p>{step === 'package' ? messages.packageStepHint : messages.createDescription}</p></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy !== null} onClick={handleClose}>×</button></header>
+      <header className="ea-agents-dialog-header"><div><h2 id={titleId}>{step === 'package' ? messages.packageStepTitle : messages.createTitle}</h2></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy !== null} onClick={handleClose}>×</button></header>
       <form onSubmit={(event) => void submit(event)}>
         <div className="ea-agents-dialog-body">
           {formError ? <div className="ea-message is-error" role="alert">{agentIssueMessage(formError, messages)}</div> : null}
@@ -778,6 +767,7 @@ function CreateAgentDialog({ service, uploadPort, categories, loading, error, me
             <li className={step === 'package' ? 'is-current' : ''} aria-current={step === 'package' ? 'step' : undefined}><span>2</span>{messages.stepPackage}</li>
           </ol>
           {step === 'basics' ? <>
+          <p className="ea-agents-field-hint">{messages.createDescription}</p>
           <div className="ea-agents-avatar-field"><Avatar preview={avatarPreview} name={name} label={messages.avatar} /><div><button className="ea-button" type="button" disabled={busy !== null || uploadPort === undefined} onClick={() => fileRef.current?.click()}>{busy === 'avatar' ? messages.avatarUploading : messages.uploadAvatar}</button><input ref={fileRef} className="ea-agents-visually-hidden" type="file" accept="image/*" tabIndex={-1} onChange={(event) => { selectAvatar(event.target.files?.[0]); event.target.value = ''; }} />{avatarPreview ? <button className="ea-text-button" type="button" disabled={busy !== null} onClick={() => { URL.revokeObjectURL(avatarPreview); setAvatarPreview(''); setAvatarName(''); setAvatarFile(null); setUploadedAvatarUri(''); }}>{messages.removeAvatar}</button> : null}<small>{messages.avatarCreateHint}</small>{uploadPort === undefined ? <small>{messages.avatarUnavailable}</small> : null}{avatarName ? <small>{avatarName}</small> : null}</div></div>
           <label className="ea-form-field"><span>{messages.name} <em>*</em></span><input ref={nameRef} value={name} maxLength={120} required disabled={createdAgent !== null} placeholder={messages.namePlaceholder} onChange={(event) => setName(event.target.value)} /></label>
           <fieldset className="ea-agents-kind-fieldset" disabled={busy !== null || createdAgent !== null}><legend>{messages.kind}</legend><div className="ea-agents-kind-grid">
@@ -801,6 +791,7 @@ function CreateAgentDialog({ service, uploadPort, categories, loading, error, me
           </> : <>
           <h3 className="ea-agents-package-title">{messages.packageStepTitle}</h3>
           <p className="ea-agents-package-intro">{messages.packageDraftHint}</p>
+          <p className="ea-agents-package-intro">{messages.packageStepHint}</p>
           <AgentPackageUpload
             messages={messages}
             currentPackage={createdAgent?.localPackage ?? null}
@@ -830,72 +821,24 @@ function BulkStatusDialog({ targetStatus, scopeLabel, busy, messages, onClose, o
 }
 
 /**
- * Role-visibility picker shared by the row-level quick-edit dialog and the
- * agent editor: pick "all roles" or tick roles from the injected IAM
- * directory. Codes are never typed by hand; stored codes the directory no
- * longer returns stay listed (checked) so they can be removed explicitly.
+ * Maps this catalog's copy onto the shared picker's label contract. The
+ * picker chrome (select/confirm/search/remove) comes from the shared pc-ui
+ * catalog; only the domain copy above stays here. Exported for the agent
+ * editor page, which shares this adapter.
  */
-export function RoleVisibilityField({ mode, codes, busy, messages, roleOptionsPort, onChange }: {
-  readonly mode: RoleVisibilityMode;
-  readonly codes: readonly string[];
-  readonly busy: boolean;
-  readonly messages: AgentsMessages;
-  readonly roleOptionsPort?: RoleOptionsPort;
-  readonly onChange: (mode: RoleVisibilityMode, codes: readonly string[]) => void;
-}) {
-  const radioName = useId();
-  const [options, setOptions] = useState<readonly RoleVisibilityOption[] | null>(null);
-  const [optionsFailed, setOptionsFailed] = useState(false);
-  useEffect(() => {
-    if (roleOptionsPort === undefined || mode !== 'restricted') return;
-    let current = true;
-    setOptions(null);
-    setOptionsFailed(false);
-    void roleOptionsPort.listRoleOptions().then((next) => {
-      if (current) setOptions(next);
-    }).catch(() => {
-      if (current) setOptionsFailed(true);
-    });
-    return () => { current = false; };
-  }, [mode, roleOptionsPort]);
-  const merged = mergeRoleVisibilityOptions(options ?? [], codes);
-  const selected = new Set(normalizeRoleVisibilityCodes(codes).map((code) => code.toLowerCase()));
-  const toggle = (code: string, checked: boolean): void => {
-    const next = checked
-      ? normalizeRoleVisibilityCodes([...codes, code])
-      : codes.filter((entry) => entry.toLowerCase() !== code.toLowerCase());
-    onChange('restricted', next);
-  };
-  return (
-    <fieldset className="ea-form-field ea-role-visibility-field">
-      <legend>{messages.allowedRoleCodes}</legend>
-      <label className="ea-form-check">
-        <input type="radio" name={radioName} checked={mode === 'all'} disabled={busy} onChange={() => onChange('all', [])} /> <span>{messages.roleVisibilityAll}</span>
-      </label>
-      <label className="ea-form-check">
-        <input type="radio" name={radioName} checked={mode === 'restricted'} disabled={busy} onChange={() => onChange('restricted', codes)} /> <span>{messages.roleVisibilityRestricted}</span>
-      </label>
-      {mode === 'all' ? <small>{messages.roleVisibilityAllHint}</small> : (
-        <>
-          <small>{messages.roleVisibilityRestrictedHint}</small>
-          {roleOptionsPort !== undefined && options === null && !optionsFailed ? <small>{messages.roleVisibilityRolesLoading}</small> : null}
-          {optionsFailed ? <small>{messages.roleVisibilityRolesLoadFailed}</small> : null}
-          {roleOptionsPort === undefined && merged.length === 0 ? <small>{messages.roleVisibilityRolesUnavailable}</small> : null}
-          {merged.map((option) => (
-            <label className="ea-form-check" key={option.code}>
-              <input
-                type="checkbox"
-                checked={selected.has(option.code.toLowerCase())}
-                disabled={busy}
-                onChange={(event) => toggle(option.code, event.currentTarget.checked)}
-              /> <span>{option.label === option.code ? option.code : `${option.label} (${option.code})`}</span>
-            </label>
-          ))}
-        </>
-      )}
-    </fieldset>
-  );
+export function agentsRoleVisibilityLabels(messages: AgentsMessages): RoleVisibilityLabels {
+  return createRoleVisibilityLabels(messages.locale, {
+    groupLabel: messages.allowedRoleCodes,
+    allRoles: messages.roleVisibilityAll,
+    allRolesHint: messages.roleVisibilityAllHint,
+    restrictedRoles: messages.roleVisibilityRestricted,
+    restrictedRolesHint: messages.roleVisibilityRestrictedHint,
+    rolesLoading: messages.roleVisibilityRolesLoading,
+    rolesLoadFailed: messages.roleVisibilityRolesLoadFailed,
+    rolesUnavailable: messages.roleVisibilityRolesUnavailable,
+  });
 }
+
 
 /**
  * Row-level quick edit for one agent's visible roles. Saving reuses the
@@ -954,8 +897,7 @@ function AgentRolesDialog({ agent, service, messages, roleOptionsPort, onClose, 
       <section ref={dialogRef} className="ea-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-drawer-header">
           <div>
-            <h2 id={titleId}>{messages.setVisibleRoles}</h2>
-            <p>{agent.name}</p>
+            <h2 id={titleId}>{messages.setVisibleRoles} · {agent.name}</h2>
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
@@ -971,7 +913,7 @@ function AgentRolesDialog({ agent, service, messages, roleOptionsPort, onClose, 
               mode={mode}
               codes={codes}
               busy={busy}
-              messages={messages}
+              labels={agentsRoleVisibilityLabels(messages)}
               {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
               onChange={(nextMode, nextCodes) => { setFormError(null); setMode(nextMode); setCodes(nextCodes); }}
             />
@@ -1072,25 +1014,13 @@ interface CategoryFormValues {
   readonly parentId: string;
   readonly sortOrder: string;
   readonly iconRef: string;
-  readonly tags: string;
+  readonly tags: readonly string[];
   readonly attributes: string;
   readonly status: EnterpriseAgentCategoryLifecycleStatus;
 }
 
 const CATEGORY_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,127}$/u;
 const CATEGORY_LIFECYCLES: readonly EnterpriseAgentCategoryLifecycleStatus[] = ['draft', 'active', 'disabled', 'archived'];
-
-function parseCategoryTags(value: string): readonly string[] {
-  const seen = new Set<string>();
-  const tags: string[] = [];
-  for (const entry of value.split(/[,，\n]/u)) {
-    const tag = entry.trim();
-    if (tag.length === 0 || seen.has(tag.toLowerCase())) continue;
-    seen.add(tag.toLowerCase());
-    tags.push(tag);
-  }
-  return tags;
-}
 
 function parseCategoryAttributes(value: string): Readonly<Record<string, string>> | undefined {
   const record: Record<string, string> = {};
@@ -1236,7 +1166,7 @@ function CategoryFormDialog({ category, categories, busy, error, messages, onClo
     parentId: category?.parentId ?? '',
     sortOrder: String(category?.sortOrder ?? 0),
     iconRef: category?.iconRef ?? '',
-    tags: category?.tags.join(', ') ?? '',
+    tags: category?.tags ?? [],
     attributes: category === null ? '' : formatCategoryAttributes(category.attributes),
     status: category !== null && CATEGORY_LIFECYCLES.includes(category.status as EnterpriseAgentCategoryLifecycleStatus)
       ? (category.status as EnterpriseAgentCategoryLifecycleStatus)
@@ -1286,7 +1216,7 @@ function CategoryFormDialog({ category, categories, busy, error, messages, onClo
             <label className="ea-form-field"><span>{messages.status}</span><select value={values.status} disabled={busy} onChange={(event) => update({ status: event.target.value as EnterpriseAgentCategoryLifecycleStatus })}>{CATEGORY_LIFECYCLES.map((status) => <option key={status} value={status}>{statusLabel(status, messages)}</option>)}</select></label>
             <label className="ea-form-field"><span>{messages.categorySortOrder}</span><input type="number" min={0} step={1} inputMode="numeric" value={values.sortOrder} disabled={busy} onChange={(event) => update({ sortOrder: event.target.value })} /></label>
             <label className="ea-form-field"><span>{messages.categoryIconRef}</span><input value={values.iconRef} maxLength={512} disabled={busy} onChange={(event) => update({ iconRef: event.target.value })} /></label>
-            <label className="ea-form-field"><span>{messages.tags}</span><input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} /></label>
+            <TagsInput label={messages.tags} placeholder={messages.tagPlaceholder} removeTagLabel={messages.removeTag} duplicateMessage={messages.duplicateTag} values={values.tags} disabled={busy} onChange={(tags) => update({ tags })} />
             <label className="ea-form-field"><span>{messages.categoryAttributes}</span><textarea value={values.attributes} rows={3} disabled={busy} onChange={(event) => update({ attributes: event.target.value })} /></label>
           </div>
           <footer className="ea-drawer-footer">

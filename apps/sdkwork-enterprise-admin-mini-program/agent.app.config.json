@@ -4,9 +4,8 @@
   "app": {
     "key": "sdkwork-enterprise-admin-mini-program",
     "name": "sdkwork-enterprise-admin-mini-program",
-    "displayName": "SDKWork Enterprise Admin Mini Program",
-    "description": "Native WeChat mini program surface for SDKWork Enterprise Admin.",
-    "vendor": "SDKWork",
+    "displayName": "Enterprise Admin Mini Program",
+    "description": "Native WeChat mini program surface for Enterprise Admin.",
     "officialWebsiteUrl": "https://sdkwork.com/apps/sdkwork-enterprise-admin",
     "supportUrl": "https://sdkwork.com/support",
     "privacyPolicyUrl": "https://sdkwork.com/privacy",
@@ -112,7 +111,7 @@
       {
         "version": "0.1.0",
         "releaseChannel": "DEV",
-        "title": "SDKWork Enterprise Admin Mini Program 0.1.0",
+        "title": "Enterprise Admin Mini Program 0.1.0",
         "summary": "Native WeChat runtime with shared IAM session and Drive upload boundaries.",
         "content": "Initial mini-program surface contracts, runtime packages, host adapters, and environment projections.",
         "highlights": [

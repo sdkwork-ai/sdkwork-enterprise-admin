@@ -53,8 +53,16 @@ describe('enterprise admin account menu', () => {
     expect(within(trigger).getByText('Ada Lovelace')).toBeTruthy();
     expect(screen.getByText('ada@example.com')).toBeTruthy();
     expect(screen.queryByText('Current administrator')).toBeNull();
-    expect(screen.getByLabelText('Current organization').textContent).toContain('Analytical Engines Ltd');
-    expect(screen.getByLabelText('Current organization').querySelector('svg')).toBeNull();
+    const organization = screen.getByLabelText('Current organization');
+    expect(organization.textContent).toContain('Analytical Engines Ltd');
+    expect(organization.querySelector('svg')).toBeNull();
+    // The organization tile and name anchor the top-left header-brand slot,
+    // with the brand name and app name as subtitle; the header context must
+    // not carry a second organization block.
+    expect(container.querySelector('.ea-header-brand')?.contains(organization)).toBe(true);
+    expect(container.querySelector('.ea-header-context')?.contains(organization)).toBe(false);
+    expect(within(organization).getByText('Enterprise Admin Console')).toBeTruthy();
+    expect(organization.querySelector('.ea-org-logo')?.textContent).toBe('A');
     expect(trigger.querySelector('img')?.getAttribute('src')).toBe('https://example.com/avatar.png');
   });
 

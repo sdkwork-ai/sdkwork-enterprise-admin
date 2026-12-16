@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { calculateUploadPercent } from '../src/driveUpload.ts';
+import { calculateUploadPercent, driveUriForNode, parseDriveUri } from '../src/driveUpload.ts';
 
 test('calculateUploadPercent returns a bounded integer', () => {
   assert.equal(calculateUploadPercent({
@@ -25,4 +25,11 @@ test('calculateUploadPercent returns a bounded integer', () => {
     totalParts: 0,
     status: 'prepared',
   }), 0);
+});
+
+test('driveUriForNode round-trips through parseDriveUri', () => {
+  const uri = driveUriForNode('space-9', 'node-3');
+  assert.equal(uri, 'drive://spaces/space-9/nodes/node-3');
+  assert.deepEqual(parseDriveUri(uri), { spaceId: 'space-9', nodeId: 'node-3' });
+  assert.equal(parseDriveUri('https://example.test/file.zip'), null);
 });

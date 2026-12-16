@@ -55,6 +55,10 @@ function createFakeOrganizationPort(): OrganizationPort {
     phone: '13800000001',
     status: 'active',
     departmentIds: ['dept-company'],
+    primaryDepartmentId: 'dept-company',
+    positions: [],
+    roles: [],
+    employeeNo: '',
     lastActiveAt: '2026-11-28T09:42:00.000Z',
     updatedAt: '2026-11-28T09:30:00.000Z',
   }];
@@ -66,6 +70,7 @@ function createFakeOrganizationPort(): OrganizationPort {
   });
   return {
     listDepartments: async () => departments,
+    listDepartmentTemplates: async () => [],
     listMembers: async (query) => pageMembers(query),
     createDepartment: async () => { throw Object.assign(new Error('duplicate_name'), { code: 'duplicate_name' }); },
     updateDepartment: async () => { throw new Error('not implemented in fixture'); },
@@ -75,6 +80,13 @@ function createFakeOrganizationPort(): OrganizationPort {
     removeMember: async () => { throw new Error('not implemented in fixture'); },
     addMemberToDepartment: async () => { throw new Error('not implemented in fixture'); },
     removeMemberFromDepartment: async () => { throw new Error('not implemented in fixture'); },
+    setMemberStatus: async () => { throw new Error('not implemented in fixture'); },
+    resetMemberPassword: async () => { throw new Error('not implemented in fixture'); },
+    setMemberDepartments: async () => { throw new Error('not implemented in fixture'); },
+    listOrganizationRoles: async () => [],
+    setMemberRoles: async () => { throw new Error('not implemented in fixture'); },
+    listOrganizationPositions: async () => [],
+    setMemberPositions: async () => { throw new Error('not implemented in fixture'); },
   };
 }
 
@@ -128,7 +140,7 @@ describe('collection locale switching', () => {
 
     expect(await screen.findByText('林知远')).toBeTruthy();
     const memberLoads = listMembers.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'New root department' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
     const dialog = screen.getByRole('dialog');
     const nameInput = screen.getByLabelText(/^Department name/);
     fireEvent.change(nameInput, { target: { value: 'Duplicate department' } });

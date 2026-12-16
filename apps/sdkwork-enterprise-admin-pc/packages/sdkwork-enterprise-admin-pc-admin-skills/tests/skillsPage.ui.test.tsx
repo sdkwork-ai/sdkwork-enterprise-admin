@@ -16,6 +16,7 @@ import type {
   EnterpriseVisibilityPolicy,
 } from '../src/services/enterpriseAdminSkillsService.ts';
 import { AdminSkillsPage } from '../src/pages/AdminSkillsPage.tsx';
+import { createStoredZipArchive } from '../src/skillZipArchive.ts';
 
 const category: EnterpriseSkillCategory = {
   id: 'category-1',
@@ -77,6 +78,22 @@ const skillPackage: EnterpriseSkillPackage = {
   createdAt: '2026-11-01T09:00:00.000Z',
   updatedAt: '2026-11-20T10:00:00.000Z',
 };
+
+function createFakeDrivePickerPort() {
+  return {
+    listSpaces: vi.fn(async () => [{ id: 'space-1', displayName: 'Team space' }]),
+    listNodes: vi.fn(async (_spaceId: string, parentNodeId: string | null) => (parentNodeId === null
+      ? [
+          { id: 'folder-1', spaceId: 'space-1', parentNodeId: null, name: 'Folder one', kind: 'folder' as const },
+          { id: 'folder-9', spaceId: 'space-1', parentNodeId: null, name: 'Folder nine', kind: 'folder' as const },
+          { id: 'archive-9', spaceId: 'space-1', parentNodeId: null, name: 'archive.zip', kind: 'file' as const, sizeBytes: '2048' },
+        ]
+      : [])),
+    readNodeChecksum: vi.fn(async (nodeId: string) => (nodeId === 'archive-9'
+      ? { checksumSha256: 'a'.repeat(64), sizeBytes: '2048' }
+      : null)),
+  };
+}
 
 function toPage(items: readonly EnterpriseSkillPackage[]): EnterpriseAdminSkillsPage {
   return { items, total: items.length, page: 1, pageSize: 20 };
@@ -141,6 +158,18 @@ function createService(
   const deletePackage = vi.fn(async (_packageId: string): Promise<void> => undefined);
   const retrievePackage = vi.fn(async (_packageId: string, _signal?: AbortSignal): Promise<EnterpriseSkillPackage> => skillPackage);
   const createPackage = vi.fn(async (_command: Parameters<EnterpriseAdminSkillsService['createPackage']>[0]): Promise<EnterpriseSkillPackage> => ({ ...skillPackage, id: 'package-2' }));
+  const uploadSkillArchive = vi.fn(async (command: Parameters<EnterpriseAdminSkillsService['uploadSkillArchive']>[0]) => {
+    const checksum = 'd'.repeat(64);
+    return {
+      storageKey: `${checksum}.zip`,
+      checksumSha256: checksum,
+      sizeBytes: '2048',
+      fileName: command.fileName,
+      skillFilePath: 'SKILL.md',
+      name: 'Uploaded workflow',
+      description: 'Does uploaded things.',
+    };
+  });
   const updatePackage = vi.fn(async (_packageId: string, _command: Parameters<EnterpriseAdminSkillsService['updatePackage']>[1]): Promise<EnterpriseSkillPackage> => skillPackage);
   const retrieveCategory = vi.fn(async (): Promise<EnterpriseSkillCategory> => category);
   const listCapabilities = vi.fn(async (): Promise<readonly EnterpriseSkillCapability[]> => [capability]);
@@ -190,6 +219,7 @@ function createService(
     listMarketplaceSkills,
     retrievePackage,
     createPackage,
+    uploadSkillArchive,
     updatePackage,
     listCategories,
     retrieveCategory,
@@ -227,6 +257,7 @@ function createService(
     updatePackageStatus,
     deletePackage,
     createPackage,
+    uploadSkillArchive,
     updatePackage,
     createCapability,
     updateCapability,
@@ -272,31 +303,32 @@ describe('skill packages page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
     expect(await within(dialog).findByText(/Catalog role restriction is not enabled yet/u)).toBeTruthy();
-    fireEvent.click(within(dialog).getByLabelText(/Organization admin \(org_admin\)/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select roles' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select roles' });
+    fireEvent.click(within(picker).getByLabelText(/Organization admin \(org_admin\)/u));
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
     fireEvent.click(within(dialog).getByLabelText('All roles'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updatePackage).toHaveBeenCalledWith('package-1', { allowedRoleCodes: [] }));
   });
 
-  it('blocks saving the edit form when restricted mode has no role selected', async () => {
+  it('keeps stored role grants out of the edit form', async () => {
     const { service, updatePackage } = createService();
-    const roleOptionsPort = {
-      listRoleOptions: vi.fn(async () => [
-        { code: 'admin', label: 'Administrator' },
-        { code: 'org_admin', label: 'Organization admin' },
-      ]),
-    };
-    render(<AdminSkillsPage service={service} locale="en-US" roleOptionsPort={roleOptionsPort} />);
+    render(<AdminSkillsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog', { name: /Edit skill package/u });
-    fireEvent.click(await within(dialog).findByLabelText(/Administrator \(admin\)/u));
+    // Role visibility is maintained from the row operation, not the form.
+    expect(within(dialog).queryByText(/Administrator \(admin\)/u)).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'Workflow assistant v2' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(await within(dialog).findByText('Select at least one role in specific-roles mode.')).toBeTruthy();
-    expect(updatePackage).not.toHaveBeenCalled();
+    await waitFor(() => expect(updatePackage).toHaveBeenCalledWith('package-1', expect.objectContaining({
+      displayName: 'Workflow assistant v2',
+      allowedRoleCodes: ['admin'],
+    })));
   });
 
   it('requires a selected role in restricted mode from the row operation', async () => {
@@ -306,7 +338,8 @@ describe('skill packages page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Set visible roles' }));
     const dialog = await screen.findByRole('dialog', { name: /Set visible roles/u });
-    fireEvent.click(within(dialog).getByLabelText(/admin/u));
+    expect(await within(dialog).findByText('admin')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove admin' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await within(dialog).findByText('Select at least one role in specific-roles mode.')).toBeTruthy();
@@ -354,7 +387,8 @@ describe('skill packages page', () => {
     const { service, deletePackage } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: /More actions/u }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByRole('heading', { name: 'Delete skill package' })).toBeTruthy();
 
@@ -368,12 +402,33 @@ describe('skill packages page', () => {
     const { service, deletePackage } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: /More actions/u }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(deletePackage).not.toHaveBeenCalled();
+  });
+
+  it('edits publishing settings from the more-actions menu', async () => {
+    const { service, updatePackage } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    // Common operations stay inline; publishing settings is a menu entry.
+    expect(screen.getByRole('button', { name: 'Set visible roles' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Publishing settings' }));
+    const dialog = await screen.findByRole('dialog', { name: /Publishing settings/u });
+    fireEvent.change(within(dialog).getByLabelText(/^Visibility$/u), { target: { value: 'public' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Status$/u), { target: { value: 'archived' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updatePackage).toHaveBeenCalledWith('package-1', expect.objectContaining({
+      visibility: 'public',
+      status: 'archived',
+    })));
   });
 
   it('shows the failure state and recovers after retry', async () => {
@@ -399,17 +454,22 @@ describe('skill packages page', () => {
 
   it('creates a skill package with its initial artifact through the service', async () => {
     const { service, createPackage } = createService();
-    render(<AdminSkillsPage service={service} locale="en-US" />);
+    render(<AdminSkillsPage service={service} locale="en-US" drivePickerPort={createFakeDrivePickerPort()} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fill in manually' }));
     const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
     fireEvent.change(within(dialog).getByLabelText(/Skill key/u), { target: { value: 'skill.new-one' } });
     fireEvent.change(within(dialog).getByLabelText(/^Code\b/u), { target: { value: 'new-one' } });
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'New one' } });
     fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.0.0' } });
     fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
-    fireEvent.change(within(dialog).getByLabelText(/Drive URI/u), { target: { value: 'drive://spaces/space-1/nodes/folder-1' } });
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Drive directory/u }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select folder' }));
+    const picker = await screen.findByRole('dialog', { name: /Select a Drive folder/u });
+    fireEvent.click((await within(picker).findAllByRole('button', { name: 'Select folder' }))[0] as HTMLElement);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(createPackage).toHaveBeenCalledTimes(1));
@@ -419,24 +479,117 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Skill package created.')).toBeTruthy();
   });
 
-  it('selects skill package categories through the dropdown selector', async () => {
-    const { service, createPackage } = createService();
+  it('creates one skill package with every completed source from the tabs', async () => {
+    const { service, createPackage, createArtifact } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" drivePickerPort={createFakeDrivePickerPort()} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fill in manually' }));
+    const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
+    fireEvent.change(within(dialog).getByLabelText(/Skill key/u), { target: { value: 'skill.multi-source' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Code\b/u), { target: { value: 'multi-source' } });
+    fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'Multi source' } });
+    fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.0.0' } });
+    fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
+
+    // Drive-file source picked from the Drive directory popup.
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Drive archive/u }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select file' }));
+    const filePicker = await screen.findByRole('dialog', { name: /Select a Drive file/u });
+    fireEvent.click(await within(filePicker).findByRole('button', { name: /archive\.zip/u }));
+    fireEvent.click(within(filePicker).getByRole('button', { name: 'Confirm' }));
+    // The picker autofills checksum/size from the picked file version.
+    await waitFor(() => expect((within(dialog).getByLabelText(/SHA-256 checksum/u) as HTMLInputElement).value).toBe('a'.repeat(64)));
+
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Git repository/u }));
+    fireEvent.change(within(dialog).getByLabelText(/Git repository URL/u), { target: { value: 'https://git.example.com/team/skills.git' } });
+    fireEvent.change(within(dialog).getByLabelText(/Path in repository/u), { target: { value: 'skills/multi' } });
+
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Drive directory/u }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select folder' }));
+    const folderPicker = await screen.findByRole('dialog', { name: /Select a Drive folder/u });
+    fireEvent.click((await within(folderPicker).findAllByRole('button', { name: 'Select folder' }))[1] as HTMLElement);
+    fireEvent.click(within(folderPicker).getByRole('button', { name: 'Confirm' }));
+
+    // Switching tabs keeps the previously completed sources.
+    expect(dialog.querySelector('[data-artifact-source-count]')?.getAttribute('data-artifact-source-count')).toBe('3');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(createPackage).toHaveBeenCalledTimes(1));
+    expect(createPackage.mock.calls[0]?.[0].initialArtifact.source).toMatchObject({
+      kind: 'drive_file',
+      driveUri: 'drive://spaces/space-1/nodes/archive-9',
+    });
+    await waitFor(() => expect(createArtifact).toHaveBeenCalledTimes(2));
+    expect(createArtifact.mock.calls[0]?.[0]).toBe('package-2');
+    expect(createArtifact.mock.calls.map((call) => call[1].source)).toEqual([
+      {
+        kind: 'git',
+        repositoryUrl: 'https://git.example.com/team/skills.git',
+        repositoryPath: 'skills/multi',
+      },
+      { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-9' },
+    ]);
+    expect(await screen.findByText('Skill package created.')).toBeTruthy();
+  });
+
+  it('creates a skill package from an uploaded ZIP and autofills identity fields', async () => {
+    const { service, createPackage, uploadSkillArchive } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fill in manually' }));
     const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
-    fireEvent.change(within(dialog).getByLabelText(/Skill key/u), { target: { value: 'skill.new-one' } });
-    fireEvent.change(within(dialog).getByLabelText(/^Code\b/u), { target: { value: 'new-one' } });
-    fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'New one' } });
-    fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.0.0' } });
-    fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
-    fireEvent.change(within(dialog).getByLabelText(/Drive URI/u), { target: { value: 'drive://spaces/space-1/nodes/folder-1' } });
+    fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '2.0.0' } });
+
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Uploaded archive/u }));
+    const file = new File(['PKfake-zip-bytes'], 'workflow.zip', { type: 'application/zip' });
+    // Same drag-and-drop path as the plugins zone: hover lights it up,
+    // dropping the file drives the upload.
+    const zone = dialog.querySelector('.ea-skills-upload-zone') as HTMLElement;
+    fireEvent.dragOver(zone);
+    expect(zone.getAttribute('data-upload-drag-active')).toBe('true');
+    fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+    expect(zone.getAttribute('data-upload-drag-active')).toBeNull();
+    expect(await within(dialog).findByText('Archive stored')).toBeTruthy();
+    expect(uploadSkillArchive).toHaveBeenCalledTimes(1);
+
+    // Frontmatter name/description and the detected entrypoint fill empty fields.
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded workflow');
+    expect((within(dialog).getByLabelText(/Entrypoint/u) as HTMLInputElement).value).toBe('SKILL.md');
+    expect((within(dialog).getByLabelText(/Skill key/u) as HTMLInputElement).value).toBe('skill.uploaded-workflow');
+    expect((within(dialog).getByLabelText(/^Code\b/u) as HTMLInputElement).value).toBe('uploaded-workflow');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(createPackage).toHaveBeenCalledTimes(1));
+    const command = createPackage.mock.calls[0]?.[0];
+    expect(command).toMatchObject({ skillKey: 'skill.uploaded-workflow', code: 'uploaded-workflow', displayName: 'Uploaded workflow' });
+    expect(command?.initialArtifact.entrypoint).toBe('SKILL.md');
+    expect(command?.initialArtifact.source).toEqual({
+      kind: 'upload',
+      storageKey: `${'d'.repeat(64)}.zip`,
+      checksumSha256: 'd'.repeat(64),
+      sizeBytes: '2048',
+    });
+    expect(await screen.findByText('Skill package created.')).toBeTruthy();
+  });
+
+  it('selects skill package categories through the dropdown selector', async () => {
+    const { service, updatePackage } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    // Categories moved out of the create/edit form into their own dialog,
+    // reached from the row more-actions menu.
+    fireEvent.click(await screen.findByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Classification and tags' }));
+    const dialog = await screen.findByRole('dialog', { name: /Classification and tags/u });
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Categories' }));
     const option = within(dialog).getByRole('option', { name: /Automation/u });
-    expect(option.getAttribute('aria-selected')).toBe('false');
-    fireEvent.click(within(option).getByLabelText(/Automation/u));
+    // The fixture package already carries the automation category.
     expect(option.getAttribute('aria-selected')).toBe('true');
     expect(within(dialog).getByRole('button', { name: 'Remove category Automation' })).toBeTruthy();
 
@@ -451,9 +604,8 @@ describe('skill packages page', () => {
     fireEvent.click(within(reopenedOption).getByLabelText(/Automation/u));
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(createPackage).toHaveBeenCalledTimes(1));
-    expect(createPackage.mock.calls[0]?.[0]).toMatchObject({ categories: ['automation'] });
-    expect(await screen.findByText('Skill package created.')).toBeTruthy();
+    await waitFor(() => expect(updatePackage).toHaveBeenCalledWith('package-1', expect.objectContaining({ categories: ['automation'] })));
+    expect(await screen.findByText('Skill package updated.')).toBeTruthy();
   });
 
   it('shows form validation instead of dispatching an invalid create', async () => {
@@ -462,10 +614,13 @@ describe('skill packages page', () => {
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fill in manually' }));
     const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(await within(dialog).findByText('Enter a skill key.')).toBeTruthy();
+    // The summary alert and the inline field error both carry the message.
+    expect((await within(dialog).findAllByText('Enter a skill key.')).length).toBeGreaterThan(0);
+    expect(document.getElementById(within(dialog).getByLabelText(/Skill key/u).getAttribute('aria-describedby')?.split(' ').pop() ?? '')?.textContent).toBe('Enter a skill key.');
     expect(document.activeElement).toBe(within(dialog).getByLabelText(/Skill key/u));
     expect(within(dialog).getByLabelText(/Skill key/u).getAttribute('aria-invalid')).toBe('true');
     expect(createPackage).not.toHaveBeenCalled();
@@ -504,9 +659,64 @@ describe('skill packages page', () => {
     expect(await within(detail).findByRole('heading', { name: 'Workflow assistant v2' })).toBeTruthy();
   });
 
+  it('imports a skill folder first, then opens the create form autofilled', async () => {
+    const { service, uploadSkillArchive } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import skill/u });
+    const skillMd = new File(['---\nname: uploaded-workflow\ndescription: Does uploaded things.\n---\n# Uploaded workflow\n'], 'SKILL.md', { type: 'text/markdown' });
+    Object.defineProperty(skillMd, 'webkitRelativePath', { value: 'uploaded-workflow/SKILL.md' });
+    const script = new File(['print(1)\n'], 'run.py', { type: 'text/x-python' });
+    Object.defineProperty(script, 'webkitRelativePath', { value: 'uploaded-workflow/scripts/run.py' });
+    fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [skillMd, script] } });
+
+    const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
+    expect(uploadSkillArchive).toHaveBeenCalledTimes(1);
+    expect(uploadSkillArchive.mock.calls[0]?.[0].fileName).toBe('uploaded-workflow.zip');
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded workflow');
+    expect((within(dialog).getByLabelText(/Skill key/u) as HTMLInputElement).value).toBe('skill.uploaded-workflow');
+    expect((within(dialog).getByLabelText(/^Code\b/u) as HTMLInputElement).value).toBe('uploaded-workflow');
+    expect((within(dialog).getByLabelText(/Summary/u) as HTMLInputElement).value).toBe('Does uploaded things.');
+    expect(await within(dialog).findByText('Archive stored')).toBeTruthy();
+  });
+
+  it('rejects a folder without SKILL.md in the import dialog', async () => {
+    const { service, uploadSkillArchive } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import skill/u });
+    const readme = new File(['# hi\n'], 'README.md', { type: 'text/markdown' });
+    Object.defineProperty(readme, 'webkitRelativePath', { value: 'some-folder/README.md' });
+    fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [readme] } });
+
+    expect(await within(importDialog).findByText('No SKILL.md file was found. A skill folder or ZIP must contain SKILL.md.')).toBeTruthy();
+    expect(uploadSkillArchive).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /New skill package/u })).toBeNull();
+  });
+
+  it('rejects a ZIP without SKILL.md before uploading', async () => {
+    const { service, uploadSkillArchive } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import skill/u });
+    const blob = createStoredZipArchive([{ name: 'README.md', data: new TextEncoder().encode('# hi\n').buffer }]);
+    const file = new File([blob], 'no-skill.zip', { type: 'application/zip' });
+    fireEvent.change(within(importDialog).getByLabelText('Select ZIP file'), { target: { files: [file] } });
+
+    expect(await within(importDialog).findByText('No SKILL.md file was found. A skill folder or ZIP must contain SKILL.md.')).toBeTruthy();
+    expect(uploadSkillArchive).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /New skill package/u })).toBeNull();
+  });
+
   it('creates an artifact from the detail drawer', async () => {
     const { service, createArtifact } = createService();
-    render(<AdminSkillsPage service={service} locale="en-US" />);
+    render(<AdminSkillsPage service={service} locale="en-US" drivePickerPort={createFakeDrivePickerPort()} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /Workflow assistant/u }));
@@ -515,7 +725,11 @@ describe('skill packages page', () => {
     const dialog = await screen.findByRole('dialog', { name: /Add artifact/u });
     fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.2.0' } });
     fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
-    fireEvent.change(within(dialog).getByLabelText(/Drive URI/u), { target: { value: 'drive://spaces/space-1/nodes/folder-1' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Drive directory/u }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select folder' }));
+    const picker = await screen.findByRole('dialog', { name: /Select a Drive folder/u });
+    fireEvent.click((await within(picker).findAllByRole('button', { name: 'Select folder' }))[0] as HTMLElement);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(createArtifact).toHaveBeenCalledTimes(1));
@@ -523,8 +737,8 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Artifact created.')).toBeTruthy();
   });
 
-  it('shows source-specific artifact fields and derives the uploaded archive storage key', async () => {
-    const { service, createArtifact } = createService();
+  it('shows source-specific artifact fields and uploads a ZIP archive through the service', async () => {
+    const { service, createArtifact, uploadSkillArchive } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
@@ -532,20 +746,30 @@ describe('skill packages page', () => {
     const detail = await screen.findByRole('dialog', { name: /Workflow assistant/u });
     fireEvent.click(within(detail).getByRole('button', { name: /Add artifact/u }));
     const dialog = await screen.findByRole('dialog', { name: /Add artifact/u });
-    expect(within(dialog).getByLabelText(/Drive URI/u)).toBeTruthy();
+    // The ZIP upload source is the default (first tab).
+    expect(within(dialog).getByLabelText(/Select ZIP file/u)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Drive directory/u }));
+    expect(within(dialog).getByRole('button', { name: 'Select folder' })).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole('radio', { name: /Git repository/u }));
-    expect(within(dialog).queryByLabelText(/Drive URI/u)).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Select folder' })).toBeNull();
     expect(within(dialog).getByLabelText(/Git repository URL/u)).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole('radio', { name: /Uploaded archive/u }));
+    // No manual checksum/size fields: the descriptor comes from the upload.
+    expect(within(dialog).queryByLabelText(/SHA-256 checksum/u)).toBeNull();
     const checksum = 'd'.repeat(64);
-    fireEvent.change(within(dialog).getByLabelText(/SHA-256 checksum/u), { target: { value: checksum } });
-    fireEvent.change(within(dialog).getByLabelText(/Archive size/u), { target: { value: '2048' } });
-    expect(within(dialog).getByText(`${checksum}.zip`)).toBeTruthy();
+    const file = new File(['PKfake-zip-bytes'], 'workflow.zip', { type: 'application/zip' });
+    fireEvent.change(within(dialog).getByLabelText(/Select ZIP file/u), { target: { files: [file] } });
+    expect(await within(dialog).findByText(`${checksum}.zip`)).toBeTruthy();
+    expect(uploadSkillArchive).toHaveBeenCalledTimes(1);
+    expect(uploadSkillArchive.mock.calls[0]?.[0].fileName).toBe('workflow.zip');
+    expect(uploadSkillArchive.mock.calls[0]?.[0].archiveBase64.length).toBeGreaterThan(0);
 
     fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.3.0' } });
-    fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
+    // The detected SKILL.md path is adopted as the entrypoint suggestion.
+    expect((within(dialog).getByLabelText(/Entrypoint/u) as HTMLInputElement).value).toBe('SKILL.md');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(createArtifact).toHaveBeenCalledTimes(1));
@@ -856,6 +1080,13 @@ describe('skill packages page', () => {
     fireEvent.change(within(dialog).getByLabelText(/Category code/u), { target: { value: 'data-analysis' } });
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'Data analysis' } });
     fireEvent.change(within(dialog).getByLabelText(/Description/u), { target: { value: 'Data skills' } });
+    const firstTagField = within(dialog).getByLabelText('Tags 1');
+    fireEvent.change(firstTagField, { target: { value: 'alpha' } });
+    fireEvent.keyDown(firstTagField, { key: 'Enter' });
+    const secondTagField = within(dialog).getByLabelText('Tags 2');
+    fireEvent.change(secondTagField, { target: { value: 'beta' } });
+    fireEvent.keyDown(secondTagField, { key: 'Enter' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove tag beta' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1));
@@ -864,6 +1095,7 @@ describe('skill packages page', () => {
       name: 'Data analysis',
       categoryType: 'skill_market',
       description: 'Data skills',
+      tags: ['alpha'],
       visible: true,
       status: 1,
     });

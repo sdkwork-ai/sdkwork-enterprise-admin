@@ -3,7 +3,7 @@
   "kind": "sdkwork.component.spec",
   "component": {
     "name": "@sdkwork/enterprise-admin-pc-admin-connectors",
-    "displayName": "SDKWork Enterprise Admin PC admin connectors",
+    "displayName": "Enterprise Admin PC admin connectors",
     "version": "0.1.0",
     "type": "react-package",
     "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-connectors",
@@ -85,6 +85,11 @@
         "name": "enterprise-admin-pc-core",
         "export": "@sdkwork/enterprise-admin-pc-core",
         "provider": "@sdkwork/enterprise-admin-pc-core"
+      },
+      {
+        "name": "tags-input",
+        "export": "@sdkwork/enterprise-admin-pc-ui",
+        "provider": "@sdkwork/enterprise-admin-pc-ui"
       }
     ],
     "runtimeEntrypoints": ["package.json#scripts.typecheck"],

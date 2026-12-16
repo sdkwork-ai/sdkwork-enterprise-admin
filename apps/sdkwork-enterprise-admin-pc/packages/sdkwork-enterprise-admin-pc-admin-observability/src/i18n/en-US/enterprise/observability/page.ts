@@ -64,6 +64,9 @@ export const observabilityEnUs = {
   columnApiSurface: 'API surface',
   columnStatus: 'Status',
   columnDuration: 'Duration',
+  sortAscendingHint: 'Click to sort ascending',
+  sortDescendingHint: 'Click to sort descending',
+  sortResetHint: 'Click to restore the default order',
   columnUser: 'User',
   columnActions: 'Actions',
 

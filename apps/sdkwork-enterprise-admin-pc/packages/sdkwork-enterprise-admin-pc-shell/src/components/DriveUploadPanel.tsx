@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { formatBytes } from '@sdkwork/utils/bytes';
 import { calculateUploadPercent, type DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
 import { useDriveUpload } from '../hooks/useDriveUpload';
@@ -14,6 +15,7 @@ export function DriveUploadPanel({ uploadPort }: { readonly uploadPort: DriveUpl
   const { locale, formatNumber } = useConsoleLocale();
   const messages = locale === 'zh-CN' ? filesUploadZhCn : filesUploadEnUs;
   const percent = upload.progress === null ? 0 : calculateUploadPercent(upload.progress);
+  const [dragActive, setDragActive] = useState(false);
 
   return (
     <section className="ea-upload-panel" aria-labelledby="drive-upload-title">
@@ -26,7 +28,20 @@ export function DriveUploadPanel({ uploadPort }: { readonly uploadPort: DriveUpl
         <span className="ea-upload-profile">{messages.attachment}</span>
       </div>
 
-      <label className="ea-file-drop">
+      <label
+        className={`ea-file-drop${dragActive ? ' is-drag-active' : ''}`}
+        data-upload-drag-active={dragActive || undefined}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragActive(true);
+        }}
+        onDragLeave={() => setDragActive(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragActive(false);
+          if (!upload.isUploading) upload.selectFile(event.dataTransfer.files?.[0] ?? null);
+        }}
+      >
         <input
           type="file"
           onChange={(event) => {

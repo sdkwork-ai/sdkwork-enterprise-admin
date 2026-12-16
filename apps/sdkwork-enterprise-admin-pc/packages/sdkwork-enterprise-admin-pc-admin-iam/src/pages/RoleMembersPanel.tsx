@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { OrganizationDepartment, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  localizedRoleName,
+  ORG_SEAT_ADMIN_ROLE_CODE,
   type EnterpriseAdminIamService,
   type IamPageResult,
   type IamRole,
@@ -22,12 +25,15 @@ export interface RoleMembersPanelProps {
   readonly service: EnterpriseAdminIamService;
   readonly locale: IamLocale;
   readonly permissions: RoleActionPermissions;
+  /** Department directory for the seat-administrator scope picker; absent keeps the raw scope identifier input. */
+  readonly organizationPort?: OrganizationPort;
   readonly onAuthorizationChange?: () => void;
   readonly onNotice: (notice: RoleNotice) => void;
   readonly onError: (error: RolePanelError) => void;
 }
 
-export function RoleMembersPanel({ role, service, locale, permissions, onAuthorizationChange, onNotice, onError }: RoleMembersPanelProps) {
+export function RoleMembersPanel({ role, service, locale, permissions, organizationPort, onAuthorizationChange, onNotice, onError }: RoleMembersPanelProps) {
+  const seatAdminRole = role.code === ORG_SEAT_ADMIN_ROLE_CODE;
   const messages = rolesMessagesFor(locale);
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
@@ -147,7 +153,7 @@ export function RoleMembersPanel({ role, service, locale, permissions, onAuthori
       </div>
       <div className="ea-table-scroll">
         <table className="ea-table ea-role-member-table">
-          <thead><tr><th>{messages.member}</th><th>{messages.principalKind}</th><th>{messages.scope}</th><th>{messages.effect}</th><th>{messages.dataScope}</th><th>{messages.effectiveWindow}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
+          <thead><tr><th>{messages.member}</th><th>{messages.principalKind}</th><th>{messages.scope}</th><th>{messages.effect}</th><th>{seatAdminRole ? messages.departmentScopeTitle : messages.dataScope}</th><th>{messages.effectiveWindow}</th><th className="ea-action-cell">{messages.actions}</th></tr></thead>
           <tbody>
             {loading ? <tr><td colSpan={7}><TableState title={messages.loadingMembers} loading /></td></tr>
               : loadErrorMessage !== null ? <tr><td colSpan={7}><TableState alert title={messages.membersLoadFailed} description={loadErrorMessage} action={<button className="ea-button" type="button" onClick={() => void load()}>{messages.retry}</button>} /></td></tr>
@@ -160,7 +166,7 @@ export function RoleMembersPanel({ role, service, locale, permissions, onAuthori
                     <td>{principalLabel(binding.principalKind, messages)}</td>
                     <td><ScopeLabel binding={binding} messages={messages} /></td>
                     <td><span className={`ea-status-badge is-${binding.effect === 'allow' ? 'active' : 'inactive'}`}><i />{binding.effect === 'allow' ? messages.allow : messages.deny}</span></td>
-                    <td>{dataScopeLabel(binding.dataScopeKind, messages)}</td>
+                    <td>{seatAdminRole ? departmentScopeLabel(binding, messages) : dataScopeLabel(binding.dataScopeKind, messages)}</td>
                     <td><EffectiveWindow binding={binding} locale={locale} /></td>
                     <td className="ea-action-cell"><button type="button" aria-label={format(messages.editMemberAction, { member: `${binding.principalDisplayName ?? binding.principalId} (${binding.principalId})` })} disabled={saving || !permissions.canCreateBinding} onClick={() => setDrawer(binding)}>{messages.edit}</button><button type="button" className="is-danger" aria-label={format(messages.removeMemberAction, { member: `${binding.principalDisplayName ?? binding.principalId} (${binding.principalId})` })} disabled={saving || !permissions.canDeleteBinding} onClick={() => setRemoving(binding)}>{messages.removeMember}</button></td>
                   </tr>;
@@ -169,7 +175,7 @@ export function RoleMembersPanel({ role, service, locale, permissions, onAuthori
         </table>
       </div>
       <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} totalLabel={format(messages.totalMembers, { count: formatRoleNumber(locale, result?.total ?? 0) })} loading={loading} interactionDisabled={saving} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
-      {drawer !== null ? <RoleBindingDrawer key={drawer === 'create' ? 'create' : drawer.id} binding={drawer === 'create' ? null : drawer} role={role} service={service} messages={messages} locale={locale} saving={saving} onClose={() => setDrawer(null)} onSave={save} /> : null}
+      {drawer !== null ? <RoleBindingDrawer key={drawer === 'create' ? 'create' : drawer.id} binding={drawer === 'create' ? null : drawer} role={role} service={service} {...(organizationPort !== undefined ? { organizationPort } : {})} messages={messages} locale={locale} saving={saving} onClose={() => setDrawer(null)} onSave={save} /> : null}
       {removing !== null ? (
         <AccessibleDialog role="alertdialog" labelledBy={removeTitleId} describedBy={removeDescriptionId} busy={saving} initialFocusRef={cancelRemoveRef} onClose={() => setRemoving(null)}>
           <h2 id={removeTitleId}>{messages.removeMemberTitle}</h2>
@@ -184,10 +190,11 @@ export function RoleMembersPanel({ role, service, locale, permissions, onAuthori
   );
 }
 
-function RoleBindingDrawer({ binding, role, service, messages, locale, saving, onClose, onSave }: {
+function RoleBindingDrawer({ binding, role, service, organizationPort, messages, locale, saving, onClose, onSave }: {
   readonly binding: IamRoleBinding | null;
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
+  readonly organizationPort?: OrganizationPort;
   readonly messages: RolesMessages;
   readonly locale: IamLocale;
   readonly saving: boolean;
@@ -216,6 +223,18 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
   const [effectiveFrom, setEffectiveFrom] = useState(toDateTimeLocal(binding?.effectiveFrom));
   const [effectiveTo, setEffectiveTo] = useState(toDateTimeLocal(binding?.effectiveTo));
   const [validation, setValidation] = useState<RoleBindingValidation | null>(null);
+  // Seat-administrator bindings expose the management scope as the
+  // WorkBuddy-style preset (whole enterprise / member department and descendants / specific departments) over the
+  // same scopeKind/dataScopeKind fields; a binding whose stored shape is
+  // not representable as a preset (self only) keeps the generic selects so
+  // saving never silently widens it.
+  const seatAdminRole = role.code === ORG_SEAT_ADMIN_ROLE_CODE;
+  const initialDepartmentScopePreset = seatAdminRole
+    ? departmentScopePresetOf(binding?.scopeKind, binding?.dataScopeKind)
+    : null;
+  const useDepartmentScopePresets = seatAdminRole && initialDepartmentScopePreset !== null;
+  const [departmentScopePreset, setDepartmentScopePreset] = useState<SeatDepartmentScopePreset>(initialDepartmentScopePreset ?? 'all');
+  const [departments, setDepartments] = useState<readonly OrganizationDepartment[]>([]);
   const requestId = useRef(0);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const validationMessage = validation === null ? null
@@ -223,6 +242,41 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
       : validation === 'requiredScope' ? messages.requiredScope
         : messages.invalidEffectiveWindow;
   const dataScopes = DATA_SCOPES_BY_SCOPE[scopeKind];
+
+  const applyDepartmentScopePreset = (preset: SeatDepartmentScopePreset): void => {
+    setDepartmentScopePreset(preset);
+    setValidation(null);
+    if (preset === 'all') {
+      if (organizationScoped) {
+        setScopeKind('organization');
+        setScopeId(role.organizationId);
+        setDataScopeKind('organization');
+      } else {
+        setScopeKind('tenant');
+        setScopeId('0');
+        setDataScopeKind('tenant');
+      }
+      return;
+    }
+    // A scope identifier carried over from the enterprise-wide preset is an
+    // organization id, never a department id; only a department-scoped
+    // binding keeps its chosen department across preset switches.
+    const wasDepartmentScoped = scopeKind === 'department';
+    setScopeKind('department');
+    setDataScopeKind(preset === 'ownTree' ? 'department_and_children' : 'department');
+    setScopeId((current) => (wasDepartmentScoped && current.trim() !== '0' ? current : ''));
+  };
+
+  useEffect(() => {
+    if (organizationPort === undefined) return;
+    let current = true;
+    void organizationPort.listDepartments().then((next) => {
+      if (current) setDepartments(next);
+    }).catch(() => {
+      if (current) setDepartments([]);
+    });
+    return () => { current = false; };
+  }, [organizationPort]);
 
   useEffect(() => {
     const nextKeyword = memberKeyword.trim();
@@ -267,6 +321,7 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
         setScopeId('0');
       }
       setDataScopeKind('scope');
+      if (useDepartmentScopePresets) applyDepartmentScopePreset(departmentScopePreset);
     }
   };
 
@@ -286,6 +341,7 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
     }
     setDataScopeKind('scope');
     setValidation(null);
+    if (useDepartmentScopePresets) applyDepartmentScopePreset(departmentScopePreset);
   };
 
   const changeScopeKind = (kind: IamRoleBindingScopeKind): void => {
@@ -319,7 +375,7 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
         <header className="ea-drawer-header"><div><h2 id={titleId}>{binding === null ? messages.addMember : messages.editMember}</h2></div><button className="ea-icon-button" type="button" aria-label={messages.close} disabled={saving} onClick={onClose}>×</button></header>
         <form className="ea-drawer-form" noValidate onSubmit={(event) => void submit(event)}>
           <div className="ea-drawer-body">
-            <p className="ea-drawer-hint">{role.name} · {role.code}</p>
+            <p className="ea-drawer-hint">{localizedRoleName(role, locale)} · {role.code}</p>
             <p className="ea-drawer-hint">{messages.memberAssignmentHint}</p>
             {validationMessage !== null ? <div id={validationId} className="ea-message is-error" role="alert">{validationMessage}</div> : null}
             {binding === null ? <fieldset id={principalGroupId} className="ea-department-picker" aria-invalid={validation === 'selectMember'} aria-describedby={validation === 'selectMember' ? validationId : undefined}>
@@ -332,15 +388,24 @@ function RoleBindingDrawer({ binding, role, service, messages, locale, saving, o
               </div>
               <MemberPagination page={memberPage} total={memberResult?.total ?? 0} loading={membersLoading} messages={messages} locale={locale} onPage={setMemberPage} />
             </fieldset> : <div className="ea-role-binding-fixed-member"><MemberIdentity name={binding.principalDisplayName ?? binding.principalId} subtitle={`${principalLabel(binding.principalKind, messages)} · ${binding.principalId}`} /><p>{messages.memberFixedHint}</p></div>}
+            {useDepartmentScopePresets ? <fieldset className="ea-department-scope-presets">
+              <legend>{messages.departmentScopeTitle}<em aria-hidden="true">*</em></legend>
+              <div className="ea-role-principal-kinds">{([['all', messages.departmentScopeAll], ['ownTree', messages.departmentScopeOwnTree], ['specific', messages.departmentScopeSpecific]] as const).map(([preset, label]) => <label key={preset}><input type="radio" name={`seat-department-scope-${principalGroupId}`} value={preset} checked={departmentScopePreset === preset} onChange={() => applyDepartmentScopePreset(preset)} />{label}</label>)}</div>
+              <p className="ea-role-binding-hint">{messages.departmentScopeHint}</p>
+            </fieldset> : null}
             <div className="ea-role-binding-form">
-              <label className="ea-form-field"><span>{messages.scopeKind}</span><select value={scopeKind} onChange={(event) => changeScopeKind(event.target.value as IamRoleBindingScopeKind)}><option value="tenant" disabled={organizationScoped}>{messages.tenantScope}</option><option value="organization">{messages.organizationScope}</option><option value="department">{messages.departmentScope}</option></select></label>
-              <label className="ea-form-field"><span>{messages.scopeId}</span><input id={scopeIdInputId} value={scopeId} disabled={scopeKind === 'tenant' || organizationScoped} aria-invalid={validation === 'requiredScope'} aria-describedby={validation === 'requiredScope' ? validationId : undefined} onChange={(event) => setScopeId(event.target.value)} /></label>
+              {!useDepartmentScopePresets ? <>
+                <label className="ea-form-field"><span>{messages.scopeKind}</span><select value={scopeKind} onChange={(event) => changeScopeKind(event.target.value as IamRoleBindingScopeKind)}><option value="tenant" disabled={organizationScoped}>{messages.tenantScope}</option><option value="organization">{messages.organizationScope}</option><option value="department">{messages.departmentScope}</option></select></label>
+                <label className="ea-form-field"><span>{messages.scopeId}</span><input id={scopeIdInputId} value={scopeId} disabled={scopeKind === 'tenant' || organizationScoped} aria-invalid={validation === 'requiredScope'} aria-describedby={validation === 'requiredScope' ? validationId : undefined} onChange={(event) => setScopeId(event.target.value)} /></label>
+              </> : departmentScopePreset !== 'all' ? (organizationPort !== undefined && departments.length > 0
+                ? <label className="ea-form-field"><span>{messages.scopeId}</span><select id={scopeIdInputId} value={scopeId} aria-label={messages.selectDepartmentScope} aria-invalid={validation === 'requiredScope'} aria-describedby={validation === 'requiredScope' ? validationId : undefined} onChange={(event) => setScopeId(event.target.value)}><option value="" disabled>{messages.selectDepartmentScope}</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>
+                : <label className="ea-form-field"><span>{messages.scopeId}</span><input id={scopeIdInputId} value={scopeId} aria-invalid={validation === 'requiredScope'} aria-describedby={validation === 'requiredScope' ? validationId : undefined} onChange={(event) => setScopeId(event.target.value)} /></label>) : null}
               <label className="ea-form-field"><span>{messages.effect}</span><select value={effect} onChange={(event) => setEffect(event.target.value === 'deny' ? 'deny' : 'allow')}><option value="allow">{messages.allow}</option><option value="deny">{messages.deny}</option></select></label>
-              <label className="ea-form-field"><span>{messages.dataScope}</span><select value={dataScopeKind} onChange={(event) => setDataScopeKind(event.target.value as IamRoleBindingDataScope)}>{dataScopes.map((value) => <option key={value} value={value}>{dataScopeLabel(value, messages)}</option>)}</select></label>
+              {!useDepartmentScopePresets ? <label className="ea-form-field"><span>{messages.dataScope}</span><select value={dataScopeKind} onChange={(event) => setDataScopeKind(event.target.value as IamRoleBindingDataScope)}>{dataScopes.map((value) => <option key={value} value={value}>{dataScopeLabel(value, messages)}</option>)}</select></label> : null}
               <label className="ea-form-field"><span>{messages.effectiveFrom}</span><input type="datetime-local" step={1} value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} /></label>
               <label className="ea-form-field"><span>{messages.effectiveTo}</span><input type="datetime-local" step={1} value={effectiveTo} aria-invalid={validation === 'invalidEffectiveWindow'} aria-describedby={validation === 'invalidEffectiveWindow' ? validationId : undefined} onChange={(event) => setEffectiveTo(event.target.value)} /></label>
             </div>
-            <p className="ea-role-binding-hint">{messages.scopeConstraintHint}</p>
+            {!useDepartmentScopePresets ? <p className="ea-role-binding-hint">{messages.scopeConstraintHint}</p> : null}
           </div>
           <footer className="ea-drawer-footer"><button className="ea-button" type="button" disabled={saving} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="submit" disabled={saving}>{saving ? messages.saving : messages.save}</button></footer>
         </form>
@@ -409,6 +474,34 @@ const DATA_SCOPES_BY_SCOPE: Readonly<Record<IamRoleBindingScopeKind, readonly Ia
   organization: ['scope', 'self', 'department', 'department_and_children', 'organization'],
   department: ['scope', 'self', 'department', 'department_and_children'],
 };
+
+type SeatDepartmentScopePreset = 'all' | 'ownTree' | 'specific';
+
+/**
+ * Maps a stored binding shape onto the seat-administrator management-scope
+ * preset the IAM scope resolver derives from it. Returns `null` for shapes
+ * no preset represents (self-only data scope) so the drawer keeps the generic
+ * selects instead of silently widening the binding on save.
+ */
+function departmentScopePresetOf(
+  scopeKind: IamRoleBindingScopeKind | undefined,
+  dataScopeKind: IamRoleBindingDataScope | undefined,
+): SeatDepartmentScopePreset | null {
+  if (scopeKind === undefined && dataScopeKind === undefined) return 'all';
+  if (dataScopeKind === 'department_and_children') return 'ownTree';
+  if (dataScopeKind === 'department') return 'specific';
+  if (dataScopeKind === 'tenant' || dataScopeKind === 'organization') return 'all';
+  if (dataScopeKind === 'scope') return scopeKind === 'department' ? 'specific' : 'all';
+  return null;
+}
+
+function departmentScopeLabel(binding: IamRoleBinding, messages: RolesMessages): string {
+  const preset = departmentScopePresetOf(binding.scopeKind, binding.dataScopeKind);
+  if (preset === 'ownTree') return messages.departmentScopeOwnTree;
+  if (preset === 'specific') return messages.departmentScopeSpecific;
+  if (preset === 'all') return messages.departmentScopeAll;
+  return dataScopeLabel(binding.dataScopeKind, messages);
+}
 
 function dataScopeLabel(value: IamRoleBindingDataScope, messages: RolesMessages): string {
   if (value === 'scope') return messages.dataScopeSame;

@@ -1,8 +1,15 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
+import { createOemBrandingVitePlugin } from '../../tools/oem-branding.mjs';
+
+const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 export default defineConfig({
-  plugins: [react()],
+  // UI suites render the real auth root, whose logo comes from the same
+  // virtual:oem-branding module the Vite build resolves. Without the plugin,
+  // the test transform fails before any assertion can run.
+  plugins: [createOemBrandingVitePlugin({ rootDir: REPOSITORY_ROOT, oemKey: undefined }), react()],
   resolve: {
     dedupe: ['react', 'react-dom', 'react-router-dom', 'lucide-react', '@sdkwork/sdk-common', '@sdkwork/utils'],
   },

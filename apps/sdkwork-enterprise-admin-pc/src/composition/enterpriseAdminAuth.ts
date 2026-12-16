@@ -13,6 +13,7 @@ import type { SdkworkPromptsBackendClient as PromptsBackendClient } from '@sdkwo
 import type { SdkworkAppstoreBackendClient as AppstoreBackendClient } from '@sdkwork/appstore-backend-sdk';
 import type { SdkworkBackendClient as LogBackendClient } from '@sdkwork/log-backend-sdk';
 import type { SdkworkBackendClient as CloudRouterBackendClient } from '@sdkwork/cloudrouter-backend-sdk';
+import type { SdkworkAppClient as DeployAppClient } from '@sdkwork/deployments-app-sdk';
 import { createSdkworkIamRuntimeAuthController, type SdkworkAuthController } from '@sdkwork/auth-pc-react';
 import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk';
 import type { SdkworkBackendClient as IamBackendClient } from '@sdkwork/iam-backend-sdk';
@@ -57,6 +58,7 @@ export interface EnterpriseAdminAuthClients {
   readonly appstoreBackendClient: AppstoreBackendClient | null;
   readonly logBackendClient: LogBackendClient | null;
   readonly cloudRouterBackendClient: CloudRouterBackendClient | null;
+  readonly deployAppClient: DeployAppClient | null;
 }
 
 export interface EnterpriseAdminAuthComposition {

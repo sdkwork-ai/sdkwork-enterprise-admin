@@ -17,7 +17,7 @@ import { shellZhCn } from './i18n/zh-CN/enterprise/shell/shell.js';
 import { shellEnUs } from './i18n/en-US/enterprise/shell/shell.js';
 import { localizeConsoleModule, localizeConsoleNavigation, localizeResolvedConsoleNavigation } from './navigation.js';
 import type { EnterpriseAdminAccount } from './account.js';
-import { resolveConsoleBrandName, type ConsoleBrandIdentity } from './brand.js';
+import { DEFAULT_CONSOLE_BRAND, resolveConsoleBrandName, type ConsoleBrandIdentity } from './brand.js';
 
 interface EnterpriseAdminShellProps {
   readonly activePage: ConsolePageId;
@@ -138,10 +138,13 @@ export function EnterpriseAdminShell({
           )}
         </button>
         <div className="ea-header-brand ea-brand">
-          {brand?.logoUrl
-            ? <img className="ea-brand-mark ea-brand-logo" src={brand.logoUrl} alt="" aria-hidden="true" />
-            : <span className="ea-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="26" height="26"><path fill="currentColor" d="M6 7h7v7H6zm13 0h7v7h-7zM6 20h7v6H6zm13 0h7v6h-7z" /></svg></span>}
-          <span className="ea-brand-copy"><strong>{consoleBrandName}</strong><small>{common.appName}</small></span>
+          {/* The organization tile and name anchor the top-left header slot;
+              the brand name and app name stay as its subtitle, so the header
+              carries one identity block instead of two competing ones. */}
+          <div className="ea-workspace-switcher" aria-label={messages.currentOrganization} title={organizationLabel}>
+            <span className="ea-org-logo" aria-hidden="true">{[...organizationLabel][0] ?? '·'}</span>
+            <span className="ea-org-copy"><strong>{organizationLabel}</strong><small>{consoleBrandName === DEFAULT_CONSOLE_BRAND.brandName ? common.appName : `${consoleBrandName} ${common.appName}`}</small></span>
+          </div>
           <button className="ea-icon-button ea-collapse-button" type="button" aria-label={mobileOpen ? messages.closeNavigation : collapsed ? messages.expandSidebar : messages.collapseSidebar} onClick={toggleSidebar}>
             {mobileOpen ? (
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
@@ -151,11 +154,6 @@ export function EnterpriseAdminShell({
           </button>
         </div>
         <div className="ea-header-context">
-          <div className="ea-workspace-switcher" aria-label={messages.currentOrganization} title={organizationLabel}>
-            <span className="ea-org-logo" aria-hidden="true">{[...organizationLabel][0] ?? '·'}</span>
-            <span className="ea-org-copy"><strong>{organizationLabel}</strong><small>{messages.enterpriseManagement}</small></span>
-          </div>
-          <span className="ea-header-divider" aria-hidden="true" />
           <details className="ea-module-menu">
             <summary className="ea-module-trigger" aria-label={messages.switchModule}>
               <span className="ea-module-trigger-icon"><ConsoleIcon id={activeModule.icon} filled /></span>
@@ -262,7 +260,7 @@ export function EnterpriseAdminShell({
 
         <div className="ea-sidebar-footer">
           <span className="ea-footer-dot" />
-          <span><strong>{messages.sdkworkEnterprise}</strong><small>{messages.controlledBoundaries}</small></span>
+          <span><strong>{messages.productName}</strong><small>{messages.controlledBoundaries}</small></span>
         </div>
       </aside>
 

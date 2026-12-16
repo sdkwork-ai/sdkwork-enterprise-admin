@@ -56,6 +56,7 @@ const ARCHITECTURES = [
 const TYPESCRIPT_PACKAGES = [
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-core', '@sdkwork/enterprise-admin-pc-core', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-shell', '@sdkwork/enterprise-admin-pc-shell', 'pc-react'],
+  ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-ui', '@sdkwork/enterprise-admin-pc-ui', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-console-personalization', '@sdkwork/enterprise-admin-pc-console-personalization', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-agents', '@sdkwork/enterprise-admin-pc-admin-agents', 'pc-react'],
   ['apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-appstore', '@sdkwork/enterprise-admin-pc-admin-appstore', 'pc-react'],
@@ -131,7 +132,7 @@ function profileValue(source, key) {
   return match?.[1]?.trim();
 }
 
-test('repository declares all four SDKWork client architectures', () => {
+test('repository declares all four client architectures', () => {
   const manifest = readJson('agent.app.config.json');
   assert.equal(manifest.schemaVersion, 3);
   assert.equal(manifest.kind, 'agent.app');
@@ -279,7 +280,7 @@ test('component contracts resolve canonical specs and manifests from their decla
   }
 });
 
-test('TypeScript packages expose standard SDKWork contracts and tests', () => {
+test('TypeScript packages expose standard package contracts and tests', () => {
   for (const [packageRoot, name, architecture] of TYPESCRIPT_PACKAGES) {
     const manifest = readJson(`${packageRoot}/package.json`);
     const spec = readJson(`${packageRoot}/specs/component.spec.json`);
@@ -845,9 +846,9 @@ function pageSdkMatrixRows() {
 
 test('every console page declares its owning module and data source in the integration matrix', () => {
   const pageIds = consolePageIdsFromNavigation();
-  assert.equal(pageIds.length, 47, 'navigation.ts must declare 47 console pages');
+  assert.equal(pageIds.length, 50, 'navigation.ts must declare 50 console pages');
   const rows = pageSdkMatrixRows();
-  assert.equal(rows.length, 47, `${PAGE_SDK_MATRIX} must document 47 pages`);
+  assert.equal(rows.length, 50, `${PAGE_SDK_MATRIX} must document 50 pages`);
   assert.equal(new Set(rows.map((row) => row.pageId)).size, rows.length, 'matrix page ids must be unique');
   assert.deepEqual([...rows.map((row) => row.pageId)].sort(), [...pageIds].sort(), 'matrix must cover every console page id');
 
@@ -900,3 +901,21 @@ test('PC production source has no mock services, local business persistence, or 
   }
 });
 
+test('PC production source derives tenant context from the server session projection, never by decoding a JWT', () => {
+  const sources = [
+    ...walkAuthoredSource('apps/sdkwork-enterprise-admin-pc/src', ['.ts', '.tsx']),
+    ...walkAuthoredSource('apps/sdkwork-enterprise-admin-pc/packages', ['.ts', '.tsx']),
+  ];
+  for (const sourcePath of sources) {
+    const source = readText(sourcePath);
+    assert.doesNotMatch(source, /\bparseSessionTenantId\b|\bresolveSessionTenantId\b/u, `${sourcePath}: client JWT tenant decoding is forbidden`);
+    assert.doesNotMatch(source, /\batob\s*\(/u, `${sourcePath}: client JWT payload decoding is forbidden`);
+    assert.doesNotMatch(source, /\bjwtDecode\b|\bjwt-decode\b/u, `${sourcePath}: client JWT decoding is forbidden`);
+  }
+  const runtime = readText('apps/sdkwork-enterprise-admin-pc/src/composition/enterpriseAdminRuntime.ts');
+  assert.doesNotMatch(runtime, /\bgetSessionTenantId\b/u, 'console runtime must use the server-projected tenant id, not token state');
+  const seatsPage = readText('apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-iam/src/pages/SeatsPage.tsx');
+  assert.doesNotMatch(seatsPage, /\buseSessionTenant\b/u, 'SeatsPage must receive the projected tenant id as a prop');
+  const authRoot = readText('apps/sdkwork-enterprise-admin-pc/src/auth/EnterpriseAdminAuthRoot.tsx');
+  assert.match(authRoot, /sessionContext\?\.tenantId/u, 'auth root must project the server session tenant id');
+});

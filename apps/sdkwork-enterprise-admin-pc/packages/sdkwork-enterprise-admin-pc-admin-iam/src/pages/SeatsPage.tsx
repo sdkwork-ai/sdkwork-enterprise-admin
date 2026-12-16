@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   EnterpriseAdminIamService,
   IamEnterpriseOrder,
@@ -11,7 +12,6 @@ import type {
 import { seatsMessagesFor, type IamLocale } from '../i18n.ts';
 import { seatsErrorMessage } from '../iamErrors.ts';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
-import { useSessionTenant } from '../hooks/useSessionTenant.ts';
 import { permissionMatches } from '@sdkwork/enterprise-admin-pc-core';
 import { resolveIamBackendOperationPermission } from '@sdkwork/iam-contracts';
 import { downloadSeatCsv, canBulkReleaseSeat, formatSeatMessage, orderStatusLabel } from '../seatView.ts';
@@ -31,6 +31,12 @@ export interface SeatsPageProps {
   readonly organizationPort: OrganizationPort;
   readonly locale: IamLocale;
   readonly permissionScopes: readonly string[];
+  /**
+   * Tenant id projected by the verified IAM session. The seats admin API uses
+   * a tenant target path; this value is display/target context projected by
+   * the server, never decoded from a token by the console.
+   */
+  readonly tenantId: string | null;
   readonly renderSeatConsumption?: (seat: IamEnterpriseSeat, onClose: () => void) => ReactNode;
 }
 
@@ -60,9 +66,9 @@ type DialogState =
 const DEFAULT_PAGE_SIZE = 20;
 const COLLECT_PAGE_SIZE = 100;
 
-export function SeatsPage({ service, organizationPort, locale, permissionScopes }: SeatsPageProps) {
+export function SeatsPage({ service, organizationPort, locale, permissionScopes, tenantId }: SeatsPageProps) {
   const messages = seatsMessagesFor(locale);
-  const { signedIn, tenantId } = useSessionTenant();
+  const signedIn = tenantId !== null;
   const [orderKeyword, setOrderKeyword] = useState('');
   const debouncedOrderKeyword = useDebouncedValue(orderKeyword.trim());
   const [ordersAll, setOrdersAll] = useState<readonly IamEnterpriseOrder[]>([]);
@@ -110,7 +116,6 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
   const [dialog, setDialog] = useState<DialogState>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<SeatError | null>(null);
-  const [notice, setNotice] = useState<{ readonly key: SeatMessageKey; readonly values?: Readonly<Record<string, string | number>> } | null>(null);
   const [pageError, setPageError] = useState<SeatPageError | null>(null);
   const [revision, setRevision] = useState(0);
   const ordersRequest = useRef(0);
@@ -301,15 +306,24 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
     return () => { current = false; };
   }, [orderId, revision, service, tenantId]);
 
-  // Success notices may fade on their own; errors must stay until the
-  // operator dismisses them. A failed refresh leaves previously loaded
-  // (stale) rows on screen, so silently clearing the error after a few
-  // seconds would present stale data as current.
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+  // Operation outcomes are toasts: successes fade on their own, while
+  // operation failures (including partial batch results with per-member
+  // detail) stay until the operator dismisses them so the detail is not
+  // lost. Load failures above keep their inline page error because they
+  // explain a persistent page state (e.g. assignment staying disabled).
+  const showNoticeToast = (key: SeatMessageKey, values?: Readonly<Record<string, string | number>>): void => {
+    showSuccessToast(values === undefined ? messages[key] : formatSeatMessage(messages[key], values));
+  };
+  const showOperationErrorToast = (operationError: SeatPageError): void => {
+    const description = 'partial' in operationError
+      ? formatSeatMessage(messages.partialSuccess, {
+        success: operationError.succeeded,
+        failed: operationError.failures.length,
+        errors: operationError.failures.map((failure) => `${failure.member}: ${seatErrorText({ reason: failure.reason }, messages)}`).join('; '),
+      })
+      : seatErrorText(operationError, messages);
+    showErrorToast(messages.operationFailed, description, { durationMs: 0 });
+  };
 
   const activeSeatUserIds = useMemo(() => new Set(activeSeatsAll.map((seat) => seat.userId)), [activeSeatsAll]);
   const excludedUserIds = useMemo(() => {
@@ -396,7 +410,7 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
     try {
       await action();
       setDialog(null);
-      setNotice({ key: successMessage });
+      showNoticeToast(successMessage);
       refresh();
     } catch (reason) {
       setDialogError({ reason });
@@ -428,10 +442,10 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
     refresh();
     setDialog(null);
     if (failures.length === 0) {
-      setNotice({ key: successMessage });
+      showNoticeToast(successMessage);
       return;
     }
-    setPageError({ partial: true, succeeded, failures });
+    showOperationErrorToast({ partial: true, succeeded, failures });
   };
   const runPolicyCreates = async (departmentIds: readonly string[], allocationType: 'auto' | 'login'): Promise<void> => {
     if (tenantId === null || selectedOrder === null) return;
@@ -453,10 +467,10 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
     refresh();
     setDialog(null);
     if (failures.length === 0) {
-      setNotice(succeeded > 1 ? { key: 'policiesCreated', values: { count: succeeded } } : { key: 'policyCreated' });
+      showNoticeToast(succeeded > 1 ? 'policiesCreated' : 'policyCreated', succeeded > 1 ? { count: succeeded } : undefined);
       return;
     }
-    setPageError({ partial: true, succeeded, failures });
+    showOperationErrorToast({ partial: true, succeeded, failures });
   };
   const runBatchDeletePolicies = async (batch: readonly IamEnterpriseSeatPolicy[], disposition: 'release' | 'keep'): Promise<void> => {
     if (tenantId === null || selectedOrder === null) return;
@@ -477,10 +491,10 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
     refresh();
     setDialog(null);
     if (failures.length === 0) {
-      setNotice({ key: 'policiesDeleted' });
+      showNoticeToast('policiesDeleted');
       return;
     }
-    setPageError({ partial: true, succeeded, failures });
+    showOperationErrorToast({ partial: true, succeeded, failures });
   };
   const runBatchRemoveBlacklist = async (entries: readonly IamEnterpriseSeatBlacklistEntry[]): Promise<void> => {
     if (tenantId === null || selectedOrder === null) return;
@@ -501,10 +515,10 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
     refresh();
     setDialog(null);
     if (failures.length === 0) {
-      setNotice({ key: 'batchRemoveBlacklistSuccess' });
+      showNoticeToast('batchRemoveBlacklistSuccess');
       return;
     }
-    setPageError({ partial: true, succeeded, failures });
+    showOperationErrorToast({ partial: true, succeeded, failures });
   };
   const exportBlacklist = async (): Promise<void> => {
     if (tenantId === null || selectedOrder === null) return;
@@ -528,9 +542,9 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
         ...collected.map((entry) => [cell(entry.displayName), cell(entry.departmentName), cell(entry.oneIdId ?? entry.userId), cell(entry.createdAt)].join(',')),
       ].join('\n');
       downloadSeatCsv(`${selectedOrder.orderNo}-blacklist.csv`, csv);
-      setNotice({ key: 'blacklistExported' });
+      showNoticeToast('blacklistExported');
     } catch (reason) {
-      setPageError({ reason });
+      showOperationErrorToast({ reason });
     } finally {
       setBlacklistExporting(false);
     }
@@ -542,7 +556,7 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
     try {
       const order = await service.subscribeEnterpriseOrder(tenantId, command);
       setDialog(null);
-      setNotice({ key: 'subscribedSuccess' });
+      showNoticeToast('subscribedSuccess');
       setOrderId(order.id);
       refresh();
     } catch (reason) {
@@ -562,9 +576,9 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
         ...(debouncedKeyword ? { keyword: debouncedKeyword } : {}),
       });
       downloadSeatCsv(result.fileName, result.csv);
-      setNotice({ key: 'exported' });
+      showNoticeToast('exported');
     } catch (reason) {
-      setPageError({ reason });
+      showOperationErrorToast({ reason });
     } finally {
       setDialogBusy(false);
     }
@@ -608,7 +622,6 @@ export function SeatsPage({ service, organizationPort, locale, permissionScopes 
       </header>
       {!signedIn || tenantId === null ? <div className="ea-message is-error" role="alert">{messages.authRequired}</div> : null}
       {pageError ? <div className="ea-message is-error" role="alert"><strong>{messages.operationFailed}</strong><p>{pageErrorText}</p><button className="ea-text-button" type="button" onClick={() => setPageError(null)}>{messages.close}</button></div> : null}
-      {notice ? <div className="ea-message is-success" role="status">{notice.values ? formatSeatMessage(messages[notice.key], notice.values) : messages[notice.key]}<button className="ea-text-button" type="button" onClick={() => setNotice(null)}>{messages.close}</button></div> : null}
 
       {ordersLoading || ordersError !== null || ordersAll.length > 1 ? <SeatPoolPanel
         orders={displayedOrders} statsOrders={ordersAll} selectedOrderId={orderId} loading={ordersLoading} error={ordersErrorText} keyword={orderKeyword}

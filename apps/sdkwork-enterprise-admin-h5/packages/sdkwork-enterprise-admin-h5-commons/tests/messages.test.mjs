@@ -4,7 +4,7 @@ import test from 'node:test';
 import { h5Message } from '../src/index.ts';
 
 test('returns localized shell messages', () => {
-  assert.equal(h5Message('enterprise.admin.h5.app.title'), 'SDKWork Enterprise Admin');
+  assert.equal(h5Message('enterprise.admin.h5.app.title'), 'Enterprise Admin');
   assert.equal(h5Message('enterprise.admin.h5.files.retry'), 'Retry');
   assert.equal(h5Message('enterprise.admin.h5.auth.error'), 'Unable to sign in. Check your credentials and try again.');
 });

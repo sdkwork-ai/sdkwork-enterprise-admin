@@ -3,8 +3,9 @@ import type { knowledgeZhCn } from '../../../zh-CN/enterprise/knowledge/knowledg
 export const knowledgeEnUs: { readonly [Key in keyof typeof knowledgeZhCn]: string } = {
   loading: 'Loading', retry: 'Retry', close: 'Close', error: 'Failed to load', invalid: 'Invalid response data', validation: 'Invalid query', empty: 'No records', loadMore: 'Load more', operationFailed: 'Operation failed.',
   authRequired: 'Your session has expired. Sign in again.', permissionDeniedKnowledge: 'You do not have knowledge governance permission.', permissionDeniedMemory: 'You do not have memory governance permission.', notFoundKnowledge: 'The knowledge space no longer exists.', notFoundMemory: 'The memory space or record no longer exists.', validationFailed: 'The request contained invalid values.', requestFailed: 'The request failed. Retry later.',
-  kbEyebrow: 'Knowledge governance', kbTitle: 'Knowledge spaces', kbDescription: 'Read-only view of enterprise knowledge spaces by scope. The knowledge platform owns space changes; this page offers no writes.',
+  kbEyebrow: 'Knowledge governance', kbTitle: 'Knowledge spaces', kbDescription: 'Enterprise knowledge spaces by scope. Create a new space under the selected scope.',
   kbScopePersonal: 'Personal knowledge bases', kbScopeTeam: 'Team knowledge bases', kbScopePublic: 'Public knowledge bases', kbScopeEnterprise: 'Enterprise knowledge bases',
+  kbNew: 'New knowledge base', kbCreateSubmit: 'Create', kbCreating: 'Creating', cancel: 'Cancel', kbNamePlaceholder: 'Enter a knowledge base name', kbDescriptionPlaceholder: 'Enter a description (optional)', kbNameRequired: 'Enter a knowledge base name.',
   spaceName: 'Name', spaceStatus: 'Status', description: 'Description', okf: 'OKF bundle', okfInitialized: 'Initialized', okfNotInitialized: 'Not initialized',
   provisioning: 'Provisioning', active: 'Active', archived: 'Archived', deleted: 'Deleted',
   spaceId: 'Space ID',

@@ -1,5 +1,5 @@
 import { lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { EnterpriseAdminApp, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
+import { DEFAULT_CONSOLE_BRAND, EnterpriseAdminApp, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
 import { ConsoleLocaleProvider, useConsoleLocale } from '@sdkwork/enterprise-admin-pc-shell/providers';
 import { useConsoleMenuVisibilityPolicy, useWorkspacePreferences } from '@sdkwork/enterprise-admin-pc-console-personalization';
 import { isConsolePageAuthorized, mergeConsoleMenuVisibilityPolicies } from '@sdkwork/enterprise-admin-pc-core';
@@ -31,6 +31,9 @@ const AgentEditorPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-ag
 const ConversationLogsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/conversation-logs').then((module) => ({ default: module.ConversationLogsPage })));
 const AdminClientDownloadsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-appstore/page').then((module) => ({ default: module.AdminClientDownloadsPage })));
 const AdminApplicationsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-appstore/applications').then((module) => ({ default: module.AdminApplicationsPage })));
+const AdminAppCenterPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-app-center/page').then((module) => ({ default: module.AdminAppCenterPage })));
+const AdminPaymentConfigPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-payment-config/page').then((module) => ({ default: module.AdminPaymentConfigPage })));
+const AdminOAuthAccountsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-oauth-accounts/page').then((module) => ({ default: module.AdminOAuthAccountsPage })));
 const AdminConnectorsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-connectors/page').then((module) => ({ default: module.AdminConnectorsPage })));
 const AdminExpertsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-experts/page').then((module) => ({ default: module.AdminExpertsPage })));
 const OpenPlatformPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/open-platform').then((module) => ({ default: module.OpenPlatformPage })));
@@ -62,6 +65,7 @@ function EnterpriseAdminConsoleContent({
   const { locale } = useConsoleLocale();
   const authRuntime = auth.authRuntime;
   const organizationId = account.organization?.id ?? null;
+  const tenantId = account.tenantId ?? null;
   const [composition, setComposition] = useState<EnterpriseAdminConsoleComposition | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -104,7 +108,7 @@ function EnterpriseAdminConsoleContent({
     }
     void createEnterpriseAdminConsoleClients(authRuntime, auth.messagingClient)
       .then((clients) => {
-        if (active) setComposition(createEnterpriseAdminConsoleComposition(clients, auth.runtime, organizationId));
+        if (active) setComposition(createEnterpriseAdminConsoleComposition(clients, auth.runtime, organizationId, tenantId));
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -112,7 +116,7 @@ function EnterpriseAdminConsoleContent({
     return () => {
       active = false;
     };
-  }, [attempt, auth.messagingClient, auth.runtime, authRuntime, organizationId]);
+  }, [attempt, auth.messagingClient, auth.runtime, authRuntime, organizationId, tenantId]);
 
   const authMessages = locale === 'zh-CN' ? authZhCn : authEnUs;
   if (failed) {
@@ -144,11 +148,14 @@ function EnterpriseAdminConsoleContent({
   const memoryService = composition.memoryService;
   const iamCommerceService = composition.iamCommerceService;
   const commerceService = composition.commerceService;
+  const appCenterService = composition.appCenterService;
+  const paymentConfigService = composition.paymentConfigService;
+  const oauthAccountService = composition.oauthAccountService;
   const brandIdentity = readAppBrandIdentity();
   const brand = brandIdentity === undefined && brandLogoUrl === undefined
     ? undefined
     : {
-        brandName: brandIdentity?.brandName ?? 'SDKWork',
+        brandName: brandIdentity?.brandName ?? DEFAULT_CONSOLE_BRAND.brandName,
         ...(brandIdentity?.brandNames === undefined ? {} : { brandNames: brandIdentity.brandNames }),
         ...(brandLogoUrl === undefined ? {} : { logoUrl: brandLogoUrl }),
       };
@@ -179,6 +186,7 @@ function EnterpriseAdminConsoleContent({
         roles: ({ locale: pageLocale, navigationPages }) => (
           <RolesPage
             service={composition.iamService}
+            organizationPort={composition.organizationPort}
             locale={pageLocale}
             permissionScopes={account.authorization.permissionScopes}
             navigationLabels={{
@@ -194,6 +202,7 @@ function EnterpriseAdminConsoleContent({
             organizationPort={composition.organizationPort}
             locale={pageLocale}
             permissionScopes={account.authorization.permissionScopes}
+            tenantId={tenantId}
             {...(composition.seatConsumptionService === null ? {} : {
               renderSeatConsumption: (seat: IamEnterpriseSeat, onClose: () => void) => composition.seatConsumptionService === null ? null : (
                 <SeatConsumptionPanel
@@ -266,10 +275,10 @@ function EnterpriseAdminConsoleContent({
         ...(modelsService === null ? {} : {
           models: ({ locale: pageLocale }) => <AdminModelsPage service={modelsService} groupsService={composition.modelGroupsService ?? undefined} locale={pageLocale} />,
         }),        ...(skillsService === null ? {} : {
-          skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} />,
+          skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} {...(composition.drivePickerPort === null ? {} : { drivePickerPort: composition.drivePickerPort })} />,
         }),
         ...(pluginsService === null ? {} : {
-          plugins: ({ locale: pageLocale }) => <AdminPluginsPage service={pluginsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} />,
+          plugins: ({ locale: pageLocale }) => <AdminPluginsPage service={pluginsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} {...(composition.drivePickerPort === null ? {} : { drivePickerPort: composition.drivePickerPort })} />,
         }),
         ...(connectorsService === null ? {} : {
           connectors: ({ locale: pageLocale }) => <AdminConnectorsPage service={connectorsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} />,
@@ -290,6 +299,25 @@ function EnterpriseAdminConsoleContent({
         }),
         ...(commerceService === null ? {} : {
           commerce: ({ locale: pageLocale }) => <CommercePage service={commerceService} locale={pageLocale} />,
+        }),
+        ...(paymentConfigService === null ? {} : {
+          'payment-config': ({ locale: pageLocale }) => (
+            <AdminPaymentConfigPage service={paymentConfigService} locale={pageLocale} />
+          ),
+        }),
+        ...(appCenterService === null ? {} : {
+          'app-center': ({ locale: pageLocale, onNavigate }) => (
+            <AdminAppCenterPage
+              service={appCenterService}
+              locale={pageLocale}
+              onOpenPaymentConfig={() => onNavigate('payment-config')}
+            />
+          ),
+        }),
+        ...(oauthAccountService === null ? {} : {
+          'oauth-accounts': ({ locale: pageLocale }) => (
+            <AdminOAuthAccountsPage service={oauthAccountService} locale={pageLocale} />
+          ),
         }),
         'admin-logs': ({ locale: pageLocale }) => (
           <AuditLogsPage service={composition.iamService} locale={pageLocale} />

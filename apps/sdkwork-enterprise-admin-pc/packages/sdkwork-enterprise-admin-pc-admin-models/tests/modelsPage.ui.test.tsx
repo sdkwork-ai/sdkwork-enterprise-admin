@@ -230,6 +230,90 @@ describe('admin models page', () => {
     await waitFor(() => expect(service.listModels).toHaveBeenCalledTimes(2));
   });
 
+  it('disables an active model from the row status toggle and refreshes the catalog', async () => {
+    const service = createService();
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    const row = screen.getByRole('button', { name: 'GPT-4o mini' }).closest('tr');
+    expect(row).not.toBeNull();
+    if (row !== null) fireEvent.click(within(row).getByRole('button', { name: 'Disable' }));
+
+    await waitFor(() => expect(service.updateModel).toHaveBeenCalledWith('11', { status: 'inactive' }));
+    await waitFor(() => expect(service.listModels).toHaveBeenCalledTimes(2));
+  });
+
+  it('enables an inactive model from the row status toggle', async () => {
+    const inactiveModel: EnterpriseAdminModel = { ...model, status: 'inactive' };
+    const service = createService({
+      listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => pageOf([inactiveModel])),
+    });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+    expect(screen.getByText('Inactive')).toBeTruthy();
+
+    const row = screen.getByRole('button', { name: 'GPT-4o mini' }).closest('tr');
+    expect(row).not.toBeNull();
+    if (row !== null) fireEvent.click(within(row).getByRole('button', { name: 'Enable' }));
+
+    await waitFor(() => expect(service.updateModel).toHaveBeenCalledWith('11', { status: 'active' }));
+    await waitFor(() => expect(service.listModels).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps the row and re-enables the status toggle when the toggle fails', async () => {
+    const updateModel = vi.fn(async (): Promise<EnterpriseAdminModel> => {
+      throw new EnterpriseAdminModelsServiceError('SERVER_FAILED', 'toggle unavailable', undefined);
+    });
+    const service = createService({ updateModel });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    const row = screen.getByRole('button', { name: 'GPT-4o mini' }).closest('tr');
+    expect(row).not.toBeNull();
+    if (row !== null) fireEvent.click(within(row).getByRole('button', { name: 'Disable' }));
+
+    await waitFor(() => expect(updateModel).toHaveBeenCalledWith('11', { status: 'inactive' }));
+    // No refresh after a failed toggle: the served row stays the evidence.
+    expect(service.listModels).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Active')).toBeTruthy();
+    if (row !== null) {
+      await waitFor(() => expect((within(row).getByRole('button', { name: 'Disable' }) as HTMLButtonElement).disabled).toBe(false));
+    }
+  });
+
+  it('disables every row action while a status toggle is in flight', async () => {
+    let resolveUpdate: ((updated: EnterpriseAdminModel) => void) | undefined;
+    const updateModel = vi.fn((): Promise<EnterpriseAdminModel> => new Promise((resolve) => {
+      resolveUpdate = resolve;
+    }));
+    const service = createService({ updateModel });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    const row = screen.getByRole('button', { name: 'GPT-4o mini' }).closest('tr');
+    expect(row).not.toBeNull();
+    if (row !== null) fireEvent.click(within(row).getByRole('button', { name: 'Disable' }));
+
+    if (row !== null) {
+      expect((within(row).getByRole('button', { name: 'Disable' }) as HTMLButtonElement).disabled).toBe(true);
+      expect((within(row).getByRole('button', { name: 'Edit' }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    resolveUpdate?.({ ...model, status: 'inactive' });
+
+    await waitFor(() => expect(service.listModels).toHaveBeenCalledTimes(2));
+    if (row !== null) {
+      expect((within(row).getByRole('button', { name: 'Disable' }) as HTMLButtonElement).disabled).toBe(false);
+    }
+  });
+
+  it('labels the row status toggle in zh-CN', async () => {
+    const service = createService();
+    render(<AdminModelsPage service={service} locale="zh-CN" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    expect(screen.getByRole('button', { name: '禁用' })).toBeTruthy();
+  });
+
   it('edits a model through the dialog and refreshes the catalog', async () => {
     const service = createService();
     render(<AdminModelsPage service={service} locale="en-US" />);

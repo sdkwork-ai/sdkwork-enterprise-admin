@@ -6,7 +6,7 @@ export const shellCommonZhCn = {
   quickNavigate: '快速前往',
   searchResults: '搜索结果',
   noSearchResults: '没有找到匹配功能，请尝试其他关键词。',
-  documentTitle: 'SDKWork 企业管理控制台',
+  documentTitle: '企业管理控制台',
   documentDescription: '统一管理成员、AI 资源、客户端与企业安全策略。',
   runtimeReady: '已就绪',
   runtimeUnconfigured: '未配置',
@@ -16,4 +16,5 @@ export const shellCommonZhCn = {
   noPermission: '无权限',
   accessDenied: '无权限访问',
   accessDeniedHint: '当前账号没有访问此页面的权限，请联系管理员申请授权。',
+  close: '关闭',
 } as const;

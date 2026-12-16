@@ -75,7 +75,14 @@ function paginationItems(page: number, pageCount: number): readonly (number | 'l
   return items;
 }
 
-export function RoleIdentity({ role }: { readonly role: { readonly name: string; readonly code: string } }) {
-  return <div className="ea-member-identity"><span className="ea-member-avatar">{role.name.slice(0, 1).toUpperCase()}</span><span><strong>{role.name}</strong><small>{role.code}</small></span></div>;
+export function RoleIdentity({ role, secondaryName }: {
+  readonly role: { readonly name: string; readonly code: string };
+  /** The other authored locale's name, shown after the code when it differs. */
+  readonly secondaryName?: string | undefined;
+}) {
+  const secondary = secondaryName !== undefined && secondaryName.trim().length > 0 && secondaryName !== role.name
+    ? secondaryName
+    : null;
+  return <div className="ea-member-identity"><span className="ea-member-avatar">{role.name.slice(0, 1).toUpperCase()}</span><span><strong>{role.name}</strong><small>{role.code}{secondary !== null ? ` · ${secondary}` : ''}</small></span></div>;
 }
 

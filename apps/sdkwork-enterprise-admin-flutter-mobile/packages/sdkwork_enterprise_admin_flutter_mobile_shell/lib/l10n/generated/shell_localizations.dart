@@ -209,7 +209,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get auth_submitting => "Signing in…";
 
   @override
-  String get auth_subtitle => "Use your SDKWork enterprise account.";
+  String get auth_subtitle => "Use your enterprise account.";
 
   @override
   String get auth_title => "Sign in";
@@ -250,7 +250,7 @@ class ShellMessagesEnUs extends ShellMessages {
 
   @override
   String get components_subtitle =>
-      "Selected SDKWork foundations and their ownership boundaries.";
+      "Selected foundations and their ownership boundaries.";
 
   @override
   String get components_title => "Components";
@@ -323,7 +323,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get files_uploading => "Uploading…";
 
   @override
-  String get navigation_appTitle => "SDKWork Enterprise Admin";
+  String get navigation_appTitle => "Enterprise Admin";
 
   @override
   String get navigation_components => "Components";
@@ -547,7 +547,7 @@ class ShellMessagesZhCn extends ShellMessages {
   String get auth_submitting => "正在登录…";
 
   @override
-  String get auth_subtitle => "使用您的 SDKWork 企业账号。";
+  String get auth_subtitle => "使用您的企业账号。";
 
   @override
   String get auth_title => "登录";
@@ -583,7 +583,7 @@ class ShellMessagesZhCn extends ShellMessages {
   String get components_iamTitle => "IAM 与会话";
 
   @override
-  String get components_subtitle => "已选用的 SDKWork 基础能力及其职责边界。";
+  String get components_subtitle => "已选用的基础能力及其职责边界。";
 
   @override
   String get components_title => "组件";
@@ -652,7 +652,7 @@ class ShellMessagesZhCn extends ShellMessages {
   String get files_uploading => "正在上传…";
 
   @override
-  String get navigation_appTitle => "SDKWork 企业管理";
+  String get navigation_appTitle => "企业管理";
 
   @override
   String get navigation_components => "组件";

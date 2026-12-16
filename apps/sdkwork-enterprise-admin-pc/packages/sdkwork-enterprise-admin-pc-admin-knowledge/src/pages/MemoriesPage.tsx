@@ -310,7 +310,7 @@ export function MemoriesPage({ service, locale, onOpenMemory }: MemoriesPageProp
             </button>
           ))}
         </div>
-        <label className="ea-memory-filter-field">
+        <label className="ea-select-field">
           <span>{messages.lifecycle}</span>
           <select
             value={retentionFilter}
@@ -322,7 +322,7 @@ export function MemoriesPage({ service, locale, onOpenMemory }: MemoriesPageProp
             <option value="working">{messages.retentionWorking}</option>
           </select>
         </label>
-        <label className="ea-memory-filter-field">
+        <label className="ea-select-field">
           <span>{messages.memoryType}</span>
           <select
             value={typeFilter}
@@ -335,7 +335,7 @@ export function MemoriesPage({ service, locale, onOpenMemory }: MemoriesPageProp
             ))}
           </select>
         </label>
-        <label className="ea-memory-filter-field">
+        <label className="ea-select-field">
           <span>{messages.memoryStatus}</span>
           <select
             value={statusFilter}

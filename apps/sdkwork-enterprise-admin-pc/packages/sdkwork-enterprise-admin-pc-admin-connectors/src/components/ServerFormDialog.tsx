@@ -1,21 +1,18 @@
 import { useId, useState, type FormEvent } from 'react';
 import {
-  MCP_LIFECYCLE_STATUSES,
   MCP_TRANSPORTS,
-  MCP_VISIBILITIES,
   type McpServer,
   type McpServerCategory,
 } from '../services/enterpriseAdminConnectorsService.ts';
 import {
   roleVisibilityModeForCodes,
   validateRoleVisibilitySelection,
-  type RoleOptionsPort,
   type RoleVisibilityMode,
 } from '@sdkwork/enterprise-admin-pc-core';
+import { TagsInput } from '@sdkwork/enterprise-admin-pc-ui';
 import type { ConnectorsMessages } from '../i18n.ts';
-import { lifecycleLabel, transportLabel, visibilityLabel } from '../connectorsView.ts';
+import { transportLabel } from '../connectorsView.ts';
 import { AccessibleDialog } from './AccessibleDialog.tsx';
-import { RoleVisibilityField } from './RoleVisibilityField.tsx';
 
 export interface ServerFormValues {
   readonly serverKey: string;
@@ -24,7 +21,7 @@ export interface ServerFormValues {
   readonly transport: string;
   readonly visibility: string;
   readonly categoryCode: string;
-  readonly tags: string;
+  readonly tags: readonly string[];
   readonly allowedRoleCodes: readonly string[];
   readonly roleVisibilityMode: RoleVisibilityMode;
   readonly lifecycleStatus: string;
@@ -37,7 +34,6 @@ interface ServerFormDialogProps {
   readonly messages: ConnectorsMessages;
   readonly busy: boolean;
   readonly error: string;
-  readonly roleOptionsPort?: RoleOptionsPort;
   readonly onClose: () => void;
   readonly onSubmit: (values: ServerFormValues) => void;
 }
@@ -65,7 +61,7 @@ function initialValues(server: McpServer | null): ServerFormValues {
     transport: server?.transport ?? 'streamable-http',
     visibility: server?.visibility ?? 'organization',
     categoryCode: server?.categoryCode ?? '',
-    tags: server?.tags.join(', ') ?? '',
+    tags: server?.tags ?? [],
     allowedRoleCodes: server?.allowedRoleCodes ?? [],
     roleVisibilityMode: roleVisibilityModeForCodes(server?.allowedRoleCodes),
     lifecycleStatus: server?.lifecycleStatus ?? 'draft',
@@ -79,7 +75,6 @@ export function ServerFormDialog({
   messages,
   busy,
   error,
-  roleOptionsPort,
   onClose,
   onSubmit,
 }: ServerFormDialogProps) {
@@ -101,7 +96,6 @@ export function ServerFormDialog({
     }
     onSubmit(values);
   };
-  const hintId = useId();
   const combinedError = formError ?? error;
   return (
     <AccessibleDialog
@@ -143,43 +137,24 @@ export function ServerFormDialog({
                 {MCP_TRANSPORTS.map((transport) => <option key={transport} value={transport}>{transportLabel(transport, messages)}</option>)}
               </select>
             </label>
-            <label className="ea-form-field">
-              <span>{messages.visibility}</span>
-              <select value={values.visibility} disabled={busy} onChange={(event) => update({ visibility: event.target.value })}>
-                {MCP_VISIBILITIES.map((visibility) => <option key={visibility} value={visibility}>{visibilityLabel(visibility, messages)}</option>)}
-              </select>
-            </label>
           </div>
-          <div className="ea-form-grid">
-            <label className="ea-form-field">
-              <span>{messages.category}</span>
-              <select value={values.categoryCode} disabled={busy} onChange={(event) => update({ categoryCode: event.target.value })}>
-                <option value="">{messages.categoryNone}</option>
-                {categories.map((category) => <option key={category.id} value={category.categoryCode}>{category.name}</option>)}
-              </select>
-            </label>
-            {editing ? (
-              <label className="ea-form-field">
-                <span>{messages.lifecycleStatus}</span>
-                <select value={values.lifecycleStatus} disabled={busy} onChange={(event) => update({ lifecycleStatus: event.target.value })}>
-                  {MCP_LIFECYCLE_STATUSES.map((status) => <option key={status} value={status}>{lifecycleLabel(status, messages)}</option>)}
-                </select>
-              </label>
-            ) : null}
-          </div>
-          {categoriesError.length > 0 ? <p className="ea-form-error" role="alert">{categoriesError}</p> : null}
           <label className="ea-form-field">
-            <span>{messages.tags}</span>
-            <input value={values.tags} disabled={busy} onChange={(event) => update({ tags: event.target.value })} aria-describedby={hintId} />
-            <small id={hintId}>{messages.tagsHint}</small>
+            <span>{messages.category}</span>
+            <select value={values.categoryCode} disabled={busy} onChange={(event) => update({ categoryCode: event.target.value })}>
+              <option value="">{messages.categoryNone}</option>
+              {categories.map((category) => <option key={category.id} value={category.categoryCode}>{category.name}</option>)}
+            </select>
           </label>
-          <RoleVisibilityField
-            mode={values.roleVisibilityMode}
-            codes={values.allowedRoleCodes}
-            busy={busy}
-            messages={messages}
-            {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
-            onChange={(mode, codes) => update({ roleVisibilityMode: mode, allowedRoleCodes: codes })}
+          {categoriesError.length > 0 ? <p className="ea-form-error" role="alert">{categoriesError}</p> : null}
+          <TagsInput
+            label={messages.tags}
+            hint={messages.tagsHint}
+            placeholder={messages.tagPlaceholder}
+            removeTagLabel={messages.removeTag}
+            duplicateMessage={messages.duplicateTag}
+            values={values.tags}
+            disabled={busy}
+            onChange={(tags) => update({ tags })}
           />
         </div>
         <footer className="ea-drawer-footer">

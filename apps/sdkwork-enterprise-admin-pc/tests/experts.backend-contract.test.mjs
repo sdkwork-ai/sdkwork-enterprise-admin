@@ -226,9 +226,10 @@ test('the generated DTOs carry every field the console parsers read', () => {
   assertProperties('backend-agent-usage-group.ts', ['key', 'label', 'turnCount', 'sessionCount']);
   assertProperties('backend-agent-usage-export.ts', ['csv', 'rowCount', 'truncated']);
   assertProperties('expert-team-record.ts', [
-    'teamId', 'name', 'description', 'tags', 'goal', 'constraints', 'deliveryRequirements',
+    'teamId', 'avatarUri', 'name', 'description', 'tags', 'goal', 'constraints', 'deliveryRequirements',
     'examples', 'coordinatorMode', 'coordinatorTemplateId', 'coordinatorPrompt', 'locale', 'members',
   ]);
+  assertProperties('expert-team-upsert-request.ts', ['teamId', 'divisionCode', 'avatarUri', 'name', 'members']);
   assertProperties('expert-team-member.ts', ['expertSlug', 'expertAgentId', 'duty', 'instructions']);
   assertProperties('expert-persona-record.ts', ['expertSlug', 'agentId', 'locale', 'persona', 'contentSha256']);
   assertProperties('expert-collection-record.ts', [
@@ -291,6 +292,7 @@ test('parsers project a DTO built from the owning module schema without inventin
   const teamRecord = {
     teamId: 'team-product',
     divisionCode: 'design',
+    avatarUri: 'drive://spaces/space-1/nodes/avatar-1',
     name: 'Product review team',
     description: 'Reviews product plans.',
     tags: ['product'],

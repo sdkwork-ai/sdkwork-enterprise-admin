@@ -7,6 +7,7 @@ import {
   type ConsoleAppearance,
   type ConsoleBackgroundType,
 } from '../appearance.js';
+import { showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { useConsoleLocale } from '../components/ConsoleLocaleContext.js';
 import { useConsoleThemeContext } from '../components/ConsoleThemeContext.js';
 import { appearanceEnUs } from '../i18n/en-US/enterprise/appearance/page.ts';
@@ -26,7 +27,6 @@ export function AppearancePage() {
   const theme = useConsoleThemeContext();
   const [draft, setDraft] = useState<ConsoleAppearance>(theme.appearance);
   const original = useRef(theme.appearance);
-  const [notice, setNotice] = useState<'saved' | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(original.current);
   const activeBackgroundColor = theme.resolvedMode === 'dark' ? draft.darkBackgroundColor : draft.lightBackgroundColor;
   const invalidImage = draft.backgroundType === 'image' && draft.imageUrl.trim().length > 0 && normalizeConsoleImageUrl(draft.imageUrl).length === 0;
@@ -62,7 +62,6 @@ export function AppearancePage() {
     const next = { ...draft, ...patch };
     setDraft(next);
     theme.previewAppearance(next);
-    setNotice(null);
   };
 
   const save = (): void => {
@@ -70,20 +69,18 @@ export function AppearancePage() {
     theme.saveAppearance(normalized);
     original.current = normalized;
     setDraft(normalized);
-    setNotice('saved');
+    showSuccessToast(messages.savedTitle, messages.savedNotice);
   };
 
   const discard = (): void => {
     setDraft(original.current);
     theme.previewAppearance(original.current);
-    setNotice(null);
   };
 
   return (
     <div className="ea-page-stack ea-appearance-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
-      {notice === 'saved' ? <div className="ea-message is-success" role="status"><strong>{messages.savedTitle}</strong><p>{messages.savedNotice}</p></div> : null}
       {invalidImage ? <div className="ea-message is-error" role="alert"><strong>{messages.invalidImageTitle}</strong><p>{messages.invalidImageDescription}</p></div> : null}
 
       <div className="ea-appearance-layout">

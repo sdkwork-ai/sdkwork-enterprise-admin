@@ -15,7 +15,10 @@ import {
 } from '@sdkwork/auth-pc-react';
 import { SdkworkI18nProvider } from '@sdkwork/i18n-pc-react';
 import { resolveSessionLoginScope, resolveSessionOrganizationId } from '@sdkwork/auth-runtime-pc-react';
-import { normalizeConsoleMenuVisibilityPolicy } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  normalizeConsoleMenuVisibilityPolicy,
+  setProjectedSessionTenantId,
+} from '@sdkwork/enterprise-admin-pc-core';
 import { ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE } from '../composition/authSession';
 import type { OrganizationReader } from '../composition/authOrganization';
 import {
@@ -244,6 +247,14 @@ function AuthenticatedConsole({
     && resolveSessionLoginScope(sessionContext) === 'ORGANIZATION'
     ? resolveSessionOrganizationId(sessionContext)
     : null;
+  const tenantId = typeof sessionContext?.tenantId === 'string'
+    && sessionContext.tenantId.trim().length > 0
+    ? sessionContext.tenantId.trim()
+    : undefined;
+  useEffect(() => {
+    setProjectedSessionTenantId(tenantId ?? null);
+    return () => setProjectedSessionTenantId(null);
+  }, [tenantId]);
 
   useEffect(() => {
     if (!state.isAuthenticated) {
@@ -308,6 +319,7 @@ function AuthenticatedConsole({
     },
     error: profileStatus === 'error',
     isSigningOut: state.isBusy,
+    ...(tenantId === undefined ? {} : { tenantId }),
     retry,
     signOut: () => controller.signOut(),
     status: profileStatus,

@@ -11,6 +11,7 @@ import type {
   IamOauthClient,
 } from '../services/enterpriseAdminIamCommerceService.ts';
 import type { IamPageResult } from '../services/enterpriseAdminIamService.ts';
+import { showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 
 export interface OpenPlatformPageProps {
   readonly service: EnterpriseAdminIamCommerceService;
@@ -54,7 +55,12 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
+  // Notices carrying a one-time secret stay inline (the operator must copy
+  // the credential); plain operation successes are toasts.
   const [notice, setNotice] = useState<{ readonly key: NoticeKey; readonly secret: IamApiKeySecret | null } | null>(null);
+  const showNoticeToast = (key: NoticeKey): void => {
+    showSuccessToast(messages[key]);
+  };
   const [integrationId, setIntegrationId] = useState('');
   const [providerCode, setProviderCode] = useState('');
   const [clientCode, setClientCode] = useState('');
@@ -181,7 +187,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
         ...(tenant.length > 0 ? { providerTenantId: tenant } : {}),
       });
       refreshClients();
-      setNotice({ key: 'clientCreated', secret: null });
+      showNoticeToast('clientCreated');
     });
   };
 
@@ -225,7 +231,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
     <div className="ea-page-stack ea-open-platform-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
 
-      {notice !== null ? (
+      {notice !== null && notice.secret !== null ? (
         <div className="ea-message is-success" role="status">
           <strong>{messages[notice.key]}</strong>
           {notice.secret !== null ? (
@@ -442,7 +448,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
             <button className="ea-button is-danger" type="button" disabled={busy} onClick={() => void runAction(async () => {
               await service.deleteOauthClient(dialog.client.id);
               refreshClients();
-              setNotice({ key: 'clientDeleted', secret: null });
+              showNoticeToast('clientDeleted');
             })}>{busy ? messages.deleting : messages.confirmDelete}</button>
           </div>
         </AccessibleDialog>
@@ -459,7 +465,7 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
             <button className="ea-button is-danger" type="button" disabled={busy} onClick={() => void runAction(async () => {
               await service.revokeApiKey(dialog.key.id);
               refreshKeys();
-              setNotice({ key: 'keyRevoked', secret: null });
+              showNoticeToast('keyRevoked');
             })}>{busy ? messages.revoking : messages.confirmRevoke}</button>
           </div>
         </AccessibleDialog>

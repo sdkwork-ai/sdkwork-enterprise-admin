@@ -80,7 +80,7 @@
 .ea-plugins-categories-table { min-width: 860px; }
 .ea-plugins-usage-table { min-width: 700px; }
 .ea-plugins-row-actions { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
-.ea-plugins-row-actions button {
+.ea-plugins-row-actions > button {
   padding: 2px 0;
   border: 0;
   background: transparent;
@@ -89,9 +89,9 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.ea-plugins-row-actions button:hover { text-decoration: underline; }
-.ea-plugins-row-actions button.is-danger { color: var(--ea-error); }
-.ea-plugins-row-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+.ea-plugins-row-actions > button:hover { text-decoration: underline; }
+.ea-plugins-row-actions > button.is-danger { color: var(--ea-error); }
+.ea-plugins-row-actions > button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Long drawers (shelf forms) get more room than the 480px detail drawer. */
 .ea-plugins-drawer-wide { width: min(640px, 100%); }
@@ -116,7 +116,27 @@
    glyphs hug the panel border. Mirrors .ea-skills-manage-intro. */
 .ea-table-panel > .ea-plugins-manage-intro { margin: 0; padding: 16px 18px 0; }
 .ea-plugins-panel-body { padding: 18px; }
-.ea-plugins-panel-body .ea-table-toolbar { padding: 0 0 14px; }
+/* Panel-body toolbars sit inside the padded body, not the full-bleed table
+   panel, so they drop the shell bottom divider (mirrors the applications
+   stats toolbar): the 14px bottom padding alone separates them from the
+   toolbar, cards, or table below instead of a line glued to that element. */
+.ea-plugins-panel-body .ea-table-toolbar { padding: 0 0 14px; border-bottom: 0; }
+/* Table-panel toolbars (the list tab) drop the shell divider for the same
+   reason: their own bottom padding separates them from the table below
+   instead of a line glued to the table head. */
+.ea-plugins-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }
+/* The plugins list tabpanel stacks the metric cards over the table panel.
+   The shell tabpanel rule makes it a gap-less flex column, so it carries the
+   14px page-stack rhythm itself (mirrors .ea-agents-view); without it the
+   cards sit flush against the list panel below. */
+.ea-plugins-list-tabpanel { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 14px; }
+/* Card rows stack directly over a table list inside the gap-less panel body:
+   the featured shelf cards (mirrors .ea-experts-shelf-cards) and the usage
+   metric cards keep the panel rhythm above the list instead of touching it.
+   The direct-child scope leaves the preview catalog's shelf grid untouched;
+   its heading below already carries the separation. */
+.ea-plugins-panel-body > .ea-plugins-preview-shelf-grid { margin-bottom: 16px; }
+.ea-plugins-panel-body > .ea-metric-grid { margin-bottom: 14px; }
 /* Client preview: the member market's catalog anatomy at the embedded
    density — one-row category strip, featured shelf cards, the popular
    heading, and a three-column card grid. Cards are flat washed surfaces
@@ -456,4 +476,201 @@
 
 @media (max-width: 720px) {
   .ea-plugins-categories-table .ea-action-cell { width: 220px; }
+}
+
+/* Create/edit drawer sections, artifact source picker, and ZIP upload zone. */
+.ea-drawer.ea-plugins-form-drawer { width: min(880px, 100%); }
+.ea-plugins-form-section-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 15px; }
+.ea-plugins-form-section-head .ea-form-section-title { margin: 1px 0 0; }
+.ea-plugins-form-section-head p { margin: 4px 0 0; color: var(--ea-muted); font-size: 11px; line-height: 1.55; }
+.ea-plugins-step-index {
+  display: grid;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 999px;
+  place-items: center;
+  background: var(--ea-surface-hover);
+  color: var(--ea-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+.ea-plugins-section-complete {
+  margin-left: auto;
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ea-surface-soft);
+  border: 1px solid var(--ea-line);
+  color: var(--ea-text-secondary);
+  font-size: 11px;
+  font-weight: 620;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.ea-plugins-required-note { color: var(--ea-muted); font-size: 11px; line-height: 1.5; }
+.ea-plugins-field-error { color: var(--ea-error) !important; font-weight: 550; }
+.ea-plugins-suggestion {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ea-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ea-plugins-suggestion:hover:not(:disabled) { text-decoration: underline; }
+.ea-plugins-suggestion:disabled { opacity: 0.5; cursor: default; }
+.ea-plugins-form-drawer .ea-form-field > span > em { margin-left: 2px; color: var(--ea-error); font-style: normal; }
+.ea-plugins-form-drawer .ea-form-field input[aria-invalid='true'],
+.ea-plugins-form-drawer .ea-form-field select[aria-invalid='true'],
+.ea-plugins-form-drawer .ea-form-field textarea[aria-invalid='true'] {
+  border-color: var(--ea-error);
+}
+
+.ea-plugins-artifact-form { display: grid; gap: 14px; }
+.ea-plugins-field-hint { margin: 0 0 10px; color: var(--ea-muted); font-size: 11px; line-height: 1.55; }
+.ea-plugins-source-picker { margin: 0; padding: 0; border: 0; }
+.ea-plugins-source-picker legend { margin-bottom: 8px; color: var(--ea-text); font-size: 12px; font-weight: 650; }
+/* One non-wrapping tab row for the mutually exclusive source kinds; only
+   the selected kind's description renders, below the strip, so tab labels
+   stay single-line (the form drawer width below leaves them room instead
+   of squeezing or wrapping the row). */
+.ea-plugins-source-tabs { display: flex; flex-wrap: nowrap; gap: 8px; }
+.ea-plugins-source-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--ea-line);
+  border-radius: 999px;
+  background: var(--ea-surface);
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ea-plugins-source-tab.is-selected { border-color: var(--ea-line-strong); background: var(--ea-surface-hover); color: var(--ea-text); }
+.ea-plugins-source-tab input { flex: none; margin: 0; accent-color: var(--ea-accent-solid); }
+.ea-plugins-source-tab > span { overflow: hidden; text-overflow: ellipsis; }
+.ea-plugins-source-description { margin: 8px 2px 0; color: var(--ea-muted); font-size: 11px; line-height: 1.55; }
+.ea-plugins-size-preview { color: var(--ea-text-secondary); font-weight: 600; }
+
+.ea-plugins-upload-field { display: grid; gap: 8px; }
+/* Import-first plugin creation: dashed folder/ZIP dropzone mirroring the
+   skills import dialog, with the harness plugin manifest requirements. */
+.ea-plugins-import-dialog { width: min(640px, calc(100% - 32px)); }
+.ea-plugins-import-body { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 18px 24px; }
+.ea-plugins-import-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 52px 20px;
+  border: 1.5px dashed var(--ea-line-strong);
+  border-radius: 12px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-text-secondary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.ea-plugins-import-zone.is-drag-active { border-color: var(--ea-text-secondary); border-style: solid; background: var(--ea-surface); color: var(--ea-text); }
+.ea-plugins-import-icon { font-size: 28px; line-height: 1; }
+.ea-plugins-import-zone small { color: var(--ea-muted); font-size: 11px; }
+.ea-plugins-import-requirements h3 { margin: 0 0 8px; color: var(--ea-text); font-size: 13px; font-weight: 650; }
+.ea-plugins-import-requirements p { margin: 4px 0; color: var(--ea-text-secondary); font-size: 12px; line-height: 1.6; }
+.ea-plugins-import-footer { align-items: center; }
+.ea-plugins-import-link { text-decoration: underline; text-underline-offset: 3px; }
+.ea-plugins-visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
+.ea-plugins-upload-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px;
+  border: 1.5px dashed var(--ea-line-strong);
+  border-radius: 12px;
+  background: var(--ea-surface-soft);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.ea-plugins-upload-zone.is-drag-active { border-color: var(--ea-text-secondary); border-style: solid; background: var(--ea-surface); }
+.ea-plugins-upload-zone.is-stored { border-style: solid; }
+.ea-plugins-upload-copy { display: grid; gap: 3px; min-width: 0; }
+.ea-plugins-upload-copy strong { color: var(--ea-text); font-size: 13px; font-weight: 650; }
+.ea-plugins-upload-copy small { color: var(--ea-muted); font-size: 11px; line-height: 1.55; }
+.ea-plugins-upload-select { flex: none; cursor: pointer; }
+.ea-plugins-upload-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.ea-plugins-upload-file-card {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 12px 36px 12px 14px;
+  border: 1px solid var(--ea-line);
+  border-radius: 10px;
+  background: var(--ea-surface);
+}
+.ea-plugins-upload-file-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.ea-plugins-upload-file-name {
+  overflow: hidden;
+  color: var(--ea-text);
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ea-plugins-upload-file-main small { color: var(--ea-muted); font-size: 11px; }
+.ea-plugins-upload-stored-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ea-surface-soft);
+  border: 1px solid var(--ea-line);
+  color: var(--ea-text-secondary) !important;
+  font-weight: 620;
+}
+.ea-plugins-upload-meta { display: grid; gap: 3px; margin: 0; }
+.ea-plugins-upload-meta > div { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+.ea-plugins-upload-meta dt { flex: none; width: 92px; color: var(--ea-muted); font-size: 11px; font-weight: 600; }
+.ea-plugins-upload-meta dd { margin: 0; overflow-wrap: anywhere; color: var(--ea-text-secondary); font-size: 11px; line-height: 1.55; }
+.ea-plugins-upload-meta code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.ea-plugins-upload-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  place-items: center;
+  background: transparent;
+  color: var(--ea-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ea-plugins-upload-remove:hover:not(:disabled) { background: var(--ea-surface-hover); color: var(--ea-text); }
+.ea-plugins-upload-remove:disabled { opacity: 0.5; cursor: default; }
+
+@media (max-width: 640px) {
+  .ea-plugins-upload-zone { flex-direction: column; align-items: stretch; }
+  .ea-plugins-section-complete { margin-left: 0; }
+  .ea-drawer.ea-plugins-form-drawer .ea-drawer-footer-split { flex-wrap: wrap; align-items: stretch; }
+  .ea-drawer.ea-plugins-form-drawer .ea-drawer-footer-split > div { width: 100%; }
+  .ea-drawer.ea-plugins-form-drawer .ea-drawer-footer-split > div .ea-button { flex: 1; }
 }

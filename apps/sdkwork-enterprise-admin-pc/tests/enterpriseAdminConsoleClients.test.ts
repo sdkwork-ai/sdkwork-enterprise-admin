@@ -47,9 +47,11 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.promotionBackendClient).toBeNull();
     expect(clients.knowledgebaseBackendClient).toBeNull();
     expect(clients.memoryBackendClient).toBeNull();
-    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(2);
+    expect(clients.deployAppClient).not.toBeNull();
+    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(3);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.driveClient);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.settingsAppClient);
+    expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.deployAppClient);
   });
 
   it('constructs and attaches every owning-module backend client for a backend-API-only runtime', async () => {
@@ -62,6 +64,7 @@ describe('enterprise admin real SDK client construction', () => {
     const clients = await createEnterpriseAdminConsoleClients(runtime, null);
 
     expect(clients.driveClient).toBeNull();
+    expect(clients.deployAppClient).toBeNull();
     expect(clients.settingsClient).not.toBeNull();
     expect(clients.iamBackendClient).not.toBeNull();
     expect(clients.agentsBackendClient).not.toBeNull();
@@ -98,7 +101,8 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.agentsBackendClient).not.toBeNull();
     expect(clients.modelsBackendClient).not.toBeNull();
     expect(clients.settingsAppClient).not.toBeNull();
-    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT + 2);
+    expect(clients.deployAppClient).not.toBeNull();
+    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT + 3);
   });
 
   it('constructs no SDK clients when neither API surface is configured', async () => {
@@ -110,6 +114,7 @@ describe('enterprise admin real SDK client construction', () => {
     const clients = await createEnterpriseAdminConsoleClients(runtime, null);
 
     expect(clients.driveClient).toBeNull();
+    expect(clients.deployAppClient).toBeNull();
     expect(clients.settingsClient).toBeNull();
     expect(clients.settingsAppClient).toBeNull();
     expect(clients.iamBackendClient).toBeNull();

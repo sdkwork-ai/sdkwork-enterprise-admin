@@ -2,12 +2,14 @@ export { messagesFor } from './i18n/manifest.ts';
 export type { PluginsLocale, PluginsMessages } from './i18n/manifest.ts';
 export {
   createEnterpriseAdminPluginsService,
+  ENTERPRISE_PLUGIN_ARCHIVE_MAX_BYTES,
   EnterpriseAdminPluginsServiceError,
   EnterpriseAdminPluginsValidationError,
   parseEnterpriseBulkSetStatusResult,
   parseEnterpriseFeaturedShelf,
   parseEnterprisePlugin,
   parseEnterprisePluginCategory,
+  parseEnterpriseUploadedPluginArchive,
   parseEnterpriseVisibilityPolicy,
 } from './services/enterpriseAdminPluginsService.ts';
 export type {
@@ -27,6 +29,9 @@ export type {
   EnterprisePluginLifecycleStatus,
   EnterprisePluginUpdateCommand,
   EnterprisePluginVisibility,
+  EnterprisePluginArchiveUploadCommand,
+  EnterprisePluginArtifactSourceInput,
+  EnterpriseUploadedPluginArchive,
   EnterpriseBulkSetStatusResult,
   EnterpriseFeaturedShelf,
   EnterpriseFeaturedShelfKind,

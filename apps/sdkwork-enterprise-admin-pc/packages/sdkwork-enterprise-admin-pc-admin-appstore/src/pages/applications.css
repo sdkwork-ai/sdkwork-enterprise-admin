@@ -15,9 +15,16 @@
 .ea-applications-panel-title { min-width: 0; }
 .ea-applications-panel-title h3 { margin: 0 0 4px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
 .ea-applications-panel-title p { margin: 0; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
-.ea-applications-panel-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+/* The title row heads its table inside the panel body; the 14px bottom
+   margin keeps the table (or its empty state) off the heading row. */
+.ea-applications-panel-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; margin-bottom: 14px; }
 .ea-applications-panel-title-row:first-of-type { margin-top: 0; }
 .ea-applications-section-title { margin: 4px 0 10px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
+/* Table-panel toolbars (list and categories tabs) drop the shell divider,
+   as the stats toolbar below already does: their own bottom padding
+   separates them from the toolbar or table below instead of a line glued
+   to the next element. */
+.ea-applications-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }
 .ea-applications-muted { color: var(--ea-muted); font-size: 12px; line-height: 1.65; }
 
 .ea-applications-state { padding: 22px 18px; color: var(--ea-muted); font-size: 12px; line-height: 1.65; }

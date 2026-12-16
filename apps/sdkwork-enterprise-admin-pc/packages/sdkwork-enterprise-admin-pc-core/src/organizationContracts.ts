@@ -15,6 +15,47 @@ export interface OrganizationDepartmentInput {
   readonly sortOrder: number;
 }
 
+export interface OrganizationDepartmentTemplateNode {
+  readonly nameZh: string;
+  readonly nameEn: string;
+  readonly children?: readonly OrganizationDepartmentTemplateNode[];
+}
+
+/**
+ * One industry department template served by the IAM template catalog. The
+ * backend owns the catalog; the console only renders and instantiates it.
+ */
+export interface OrganizationDepartmentTemplate {
+  readonly id: string;
+  readonly code: string;
+  readonly industryCode: string;
+  readonly industryZh: string;
+  readonly industryEn: string;
+  readonly nameZh: string;
+  readonly nameEn: string;
+  readonly descriptionZh: string;
+  readonly descriptionEn: string;
+  readonly sortOrder: number;
+  readonly status: 'active' | 'disabled';
+  readonly builtIn: boolean;
+  readonly root: OrganizationDepartmentTemplateNode;
+}
+
+export interface OrganizationMemberPosition {
+  readonly id: string;
+  readonly name: string;
+  readonly departmentId: string;
+  readonly isPrimary: boolean;
+}
+
+export interface OrganizationMemberRole {
+  readonly bindingId: string;
+  readonly roleId: string;
+  readonly roleCode: string;
+  readonly scopeKind: string;
+  readonly scopeId: string;
+}
+
 export interface OrganizationMember {
   readonly id: string;
   readonly name: string;
@@ -23,8 +64,24 @@ export interface OrganizationMember {
   readonly phone: string;
   readonly status: OrganizationMemberStatus;
   readonly departmentIds: readonly string[];
+  readonly primaryDepartmentId: string | null;
+  readonly positions: readonly OrganizationMemberPosition[];
+  readonly roles: readonly OrganizationMemberRole[];
+  readonly employeeNo: string;
   readonly lastActiveAt: string;
   readonly updatedAt: string;
+}
+
+export interface OrganizationRoleOption {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+}
+
+export interface OrganizationPositionOption {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
 }
 
 export interface OrganizationMemberInput {
@@ -62,12 +119,14 @@ export type OrganizationErrorCode =
   | 'duplicate_email'
   | 'invalid_parent'
   | 'department_has_children'
+  | 'department_has_members'
   | 'invalid_department'
   | 'invalid_member'
   | 'invalid_status';
 
 export interface OrganizationPort {
   listDepartments(): Promise<readonly OrganizationDepartment[]>;
+  listDepartmentTemplates(): Promise<readonly OrganizationDepartmentTemplate[]>;
   listMembers(query: OrganizationMemberQuery): Promise<OrganizationListResult<OrganizationMember>>;
   createDepartment(input: OrganizationDepartmentInput): Promise<OrganizationDepartment>;
   updateDepartment(id: string, input: OrganizationDepartmentInput): Promise<OrganizationDepartment>;
@@ -77,4 +136,11 @@ export interface OrganizationPort {
   removeMember(id: string): Promise<void>;
   addMemberToDepartment(departmentId: string, memberId: string): Promise<OrganizationMember>;
   removeMemberFromDepartment(departmentId: string, memberId: string): Promise<OrganizationMember>;
+  setMemberStatus(memberId: string, status: OrganizationMemberStatus): Promise<OrganizationMember>;
+  resetMemberPassword(memberId: string, password: string): Promise<OrganizationMember>;
+  setMemberDepartments(memberId: string, departmentIds: readonly string[], primaryDepartmentId: string | null): Promise<OrganizationMember>;
+  listOrganizationRoles(): Promise<readonly OrganizationRoleOption[]>;
+  setMemberRoles(memberId: string, roleIds: readonly string[]): Promise<OrganizationMember>;
+  listOrganizationPositions(): Promise<readonly OrganizationPositionOption[]>;
+  setMemberPositions(memberId: string, departmentId: string, positionIds: readonly string[]): Promise<OrganizationMember>;
 }

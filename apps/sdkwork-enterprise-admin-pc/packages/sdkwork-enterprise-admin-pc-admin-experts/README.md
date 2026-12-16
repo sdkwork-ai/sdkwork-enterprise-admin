@@ -18,11 +18,20 @@ Backend-admin expert catalog service and read-only page for the Enterprise Admin
   persona content SHA-256) and also lists the expert team membership from the Agents catalog. The
   seeded catalog itself stays read-only; tenant experts are created through the shared managed-agent
   flow (system-generated expert slug, visible roles), tenant teams and featured shelves are managed,
-  and call statistics present turn usage joined to catalog experts. The featured picker is the reusable
+  and call statistics present turn usage joined to catalog experts. Expert teams carry their own
+  avatar (`avatarUri`, a Drive locator or `https://` URL): the team form uploads it through the Drive
+  port before the upsert (tri-state on the wire — omitted keeps the stored avatar, an explicit removal
+  clears it) and the teams table and client preview render the served image, falling back to a
+  deterministic team-initial/glyph when none was uploaded. The featured picker is the reusable
   centered `ExpertPickerDialog` exported from the package entrypoint (multi-select by default,
   `multiple={false}` for single-select, `children` slot for the new shelf's title/code fields, own
   stylesheet): picks submit in click order, the catalogue is re-read every time the dialog opens, and
-  load failures render with a retry action. Distribution policies render an
+  load failures render with a retry action. Shelf editing picks each member
+  expert through the shared pc-ui `CatalogItemField`/`CatalogItemPickerDialog`
+  popup (no dropdowns): names render via `expertLocalizedName` for the active
+  locale while the other locale's name/description stay searchable, adding a
+  member opens its popup, and already-added experts are disabled with a
+  localized reason. Distribution policies render an
   honest unavailable state: the owning backend publishes no such operation yet (see the page SDK
   matrix §8.2).
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.

@@ -127,7 +127,7 @@ export const shellSettingsZhCn = {
     'Product & Technology, Marketing': '产品技术中心、市场部',
     'Customer Success': '客户成功部',
     'Executive Management, Human Resources': '管理层、人力资源部',
-    'SDKWork Enterprise': 'SDKWork 企业版',
+    'Enterprise Admin': '企业管理',
     'Make AI your work partner': '让 AI 成为你的工作伙伴',
     'Connect enterprise knowledge, data and workflows to complete every task within secure boundaries.': '连接企业知识、数据与工作流，在安全边界内完成每一次任务。',
     'Improved enterprise knowledge search and client startup performance.': '优化企业知识检索与客户端启动性能。',

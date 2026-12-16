@@ -212,6 +212,55 @@ test('listRequests omits empty filters and accepts ISO-8601 range bounds', async
   assert.equal(params.createdTo, String(Math.floor(Date.parse('2026-11-30T12:00:00.000Z') / 1000)));
 });
 
+test('listRequests serializes sort keys onto the server sort parameter', async () => {
+  const { apis, calls } = createRequestLogsApis();
+  const service = createEnterpriseAdminObservabilityService(apis);
+
+  await service.listRequests({
+    page: 1,
+    pageSize: 10,
+    sort: [
+      { field: 'durationMs', direction: 'desc' },
+      { field: 'statusCode', direction: 'asc' },
+    ],
+  });
+  assert.equal(calls[0][1].sort, '-durationMs,statusCode');
+
+  await service.listRequests({ page: 1, pageSize: 10, sort: [{ field: 'durationMs', direction: 'asc' }] });
+  assert.equal(calls[1][1].sort, 'durationMs');
+
+  // An empty sort list omits the parameter so the server default order applies.
+  await service.listRequests({ page: 1, pageSize: 10, sort: [] });
+  assert.equal('sort' in calls[2][1], false);
+});
+
+test('listRequests rejects invalid sort keys before dispatch', async () => {
+  const { apis, calls } = createRequestLogsApis({ list: async () => { throw new Error('must not dispatch'); } });
+  const service = createEnterpriseAdminObservabilityService(apis);
+
+  const invalidSorts = [
+    [{ field: 'bogus', direction: 'desc' }],
+    [{ field: 'durationMs', direction: 'up' }],
+    [
+      { field: 'durationMs', direction: 'desc' },
+      { field: 'durationMs', direction: 'asc' },
+    ],
+    [
+      { field: 'durationMs', direction: 'desc' },
+      { field: 'createdAt', direction: 'desc' },
+      { field: 'statusCode', direction: 'asc' },
+      { field: 'createdAt', direction: 'asc' },
+    ],
+  ];
+  for (const sort of invalidSorts) {
+    await assert.rejects(
+      service.listRequests({ page: 1, pageSize: 10, sort }),
+      EnterpriseAdminObservabilityValidationError,
+    );
+  }
+  assert.deepEqual(calls, []);
+});
+
 test('listRequests projects only request-log fields the SDK returns', async () => {
   const { apis } = createRequestLogsApis({
     list: async () => createListPage([

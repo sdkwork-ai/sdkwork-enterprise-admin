@@ -17,10 +17,10 @@ import {
   resolveConsolePageId,
 } from '../src/navigation.ts';
 
-test('enterprise navigation exposes 16 groups and unique page routes', () => {
+test('enterprise navigation exposes 17 groups and unique page routes', () => {
   const pages = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
-  assert.equal(consoleNavigation.length, 16);
-  assert.equal(pages.length, 47);
+  assert.equal(consoleNavigation.length, 17);
+  assert.equal(pages.length, 50);
   assert.equal(new Set(pages).size, pages.length);
   assert.equal(isConsolePageId('client-downloads'), true);
   assert.equal(isConsolePageId('appearance'), true);
@@ -123,6 +123,19 @@ test('automations are listed last in the AI resources group', () => {
   // instructions sit directly above automations, in the AI resources menu.
   assert.equal(pageIds.indexOf('apps'), pageIds.indexOf('connectors') + 1);
   assert.equal(pageIds.indexOf('instructions'), pageIds.indexOf('playbooks') - 1);
+});
+
+test('the development management group owns the Application Center, OAuth accounts and the Payment Center', () => {
+  const group = consoleNavigation.find((entry) => entry.id === 'development');
+  assert.equal(group?.label, 'Development management');
+  assert.deepEqual(group?.children.map((entry) => entry.id), ['app-center', 'oauth-accounts', 'payment-config']);
+  assert.equal(resolveConsoleNavigation('app-center').group.id, 'development');
+  assert.equal(resolveConsoleNavigation('oauth-accounts').group.id, 'development');
+  assert.equal(resolveConsoleNavigation('payment-config').group.id, 'development');
+  assert.equal(resolveConsoleNavigation('payment-config').item.id, 'payment-config');
+
+  const ordersGroup = consoleNavigation.find((entry) => entry.id === 'orders');
+  assert.deepEqual(ordersGroup?.children.map((entry) => entry.id), ['orders', 'commerce']);
 });
 
 test('account navigation uses the organization and member product naming', () => {

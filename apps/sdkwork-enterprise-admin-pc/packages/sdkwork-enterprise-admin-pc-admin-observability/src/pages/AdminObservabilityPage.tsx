@@ -18,6 +18,8 @@ import {
   type EnterpriseAdminRequestLogFilterQuery,
   type EnterpriseAdminRequestLogListQuery,
   type EnterpriseAdminRequestLogPage,
+  type EnterpriseAdminRequestLogSort,
+  type EnterpriseAdminRequestLogSortField,
   type EnterpriseAdminRequestStatusSummary,
 } from '../services/enterpriseAdminObservabilityService.ts';
 import { messagesFor, type ObservabilityMessages } from '../i18n/manifest.ts';
@@ -258,6 +260,8 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
   const [to, setTo] = useState('');
   const [method, setMethod] = useState('');
   const [statusClass, setStatusClass] = useState<StatusClassFilter>('');
+  // Server-side sort keys; `null` is the documented default (-createdAt).
+  const [sort, setSort] = useState<readonly EnterpriseAdminRequestLogSort[] | null>(null);
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
@@ -305,6 +309,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
       pageSize,
       signal: controller.signal,
       ...filterQuery({ keyword: debouncedKeyword, method, from, to, statusClass }, true),
+      ...(sort === null ? {} : { sort }),
     };
     void service.listRequests(query).then((next) => {
       if (request !== requestRevision.current || controller.signal.aborted) return;
@@ -317,7 +322,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
       if (request === requestRevision.current && !controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [debouncedKeyword, from, method, page, pageSize, rangeInvalid, revision, service, statusClass, to]);
+  }, [debouncedKeyword, from, method, page, pageSize, rangeInvalid, revision, service, sort, statusClass, to]);
 
   // Server-side status-class aggregate for the active filters. It intentionally excludes the
   // page and the status-class selector so the metric cards keep describing the whole filtered
@@ -387,7 +392,46 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
     setMethod('');
     setStatusClass('');
     setKeyword('');
+    setSort(null);
     setPage(1);
+  };
+
+  /**
+   * Header-click sorting cycle: inactive column -> descending (for duration:
+   * slowest first), active descending -> ascending, active ascending -> the
+   * default order. The default order is `-createdAt`, so activating the time
+   * column from the default state moves straight to ascending.
+   */
+  const cycleSort = (field: EnterpriseAdminRequestLogSortField): void => {
+    const active = sort?.[0];
+    if (sort === null) {
+      setSort([{ field, direction: field === 'createdAt' ? 'asc' : 'desc' }]);
+    } else if (active?.field !== field) {
+      setSort([{ field, direction: 'desc' }]);
+    } else if (active.direction === 'desc') {
+      setSort([{ field, direction: 'asc' }]);
+    } else {
+      setSort(null);
+    }
+    setPage(1);
+  };
+
+  const sortHeaderState = (
+    field: EnterpriseAdminRequestLogSortField,
+  ): { readonly ariaSort: 'ascending' | 'descending' | 'none'; readonly hint: string; readonly arrow: string } => {
+    const active = sort?.[0];
+    const effective = active?.field === field
+      ? active.direction
+      : field === 'createdAt' && sort === null
+        ? 'desc'
+        : null;
+    if (effective === 'desc') {
+      return { ariaSort: 'descending', hint: messages.sortAscendingHint, arrow: '↓' };
+    }
+    if (effective === 'asc') {
+      return { ariaSort: 'ascending', hint: messages.sortResetHint, arrow: '↑' };
+    }
+    return { ariaSort: 'none', hint: messages.sortDescendingHint, arrow: '↕' };
   };
 
   const rows = result?.items ?? [];
@@ -440,7 +484,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
 
       <section className="ea-panel ea-table-panel" aria-label={messages.title}>
         <div className="ea-table-toolbar">
-          <label className="ea-form-field">
+          <label className="ea-select-field">
             <span>{messages.filterFrom}</span>
             <input
               type="date"
@@ -452,7 +496,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
               }}
             />
           </label>
-          <label className="ea-form-field">
+          <label className="ea-select-field">
             <span>{messages.filterTo}</span>
             <input
               type="date"
@@ -509,7 +553,7 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
             className="ea-button"
             type="button"
             onClick={resetFilters}
-            disabled={!hasFilters && keyword.trim() === ''}
+            disabled={!hasFilters && sort === null && keyword.trim() === ''}
           >
             {messages.resetFilters}
           </button>
@@ -521,12 +565,27 @@ export function AdminObservabilityPage({ service, locale }: AdminObservabilityPa
           <table className="ea-table ea-observability-requests-table">
             <thead>
               <tr>
-                <th>{messages.columnTime}</th>
+                <SortableHeader
+                  label={messages.columnTime}
+                  state={sortHeaderState('createdAt')}
+                  disabled={loading}
+                  onSort={() => cycleSort('createdAt')}
+                />
                 <th>{messages.columnMethod}</th>
                 <th>{messages.columnPath}</th>
                 <th>{messages.columnApiSurface}</th>
-                <th>{messages.columnStatus}</th>
-                <th>{messages.columnDuration}</th>
+                <SortableHeader
+                  label={messages.columnStatus}
+                  state={sortHeaderState('statusCode')}
+                  disabled={loading}
+                  onSort={() => cycleSort('statusCode')}
+                />
+                <SortableHeader
+                  label={messages.columnDuration}
+                  state={sortHeaderState('durationMs')}
+                  disabled={loading}
+                  onSort={() => cycleSort('durationMs')}
+                />
                 <th>{messages.columnUser}</th>
                 <th className="ea-action-cell">{messages.columnActions}</th>
               </tr>
@@ -670,6 +729,42 @@ function statusClassLabel(statusClass: StatusClass, messages: ObservabilityMessa
 
 function statusClassFilterValue(value: string): StatusClassFilter {
   return STATUS_CLASSES.find((candidate) => candidate === value) ?? '';
+}
+
+/**
+ * A sortable column header: the button cycles descending -> ascending ->
+ * default order, `aria-sort` on the header cell carries the effective state
+ * (the default order counts as descending time), and the arrow is decorative.
+ */
+function SortableHeader({
+  label,
+  state,
+  disabled,
+  onSort,
+}: {
+  readonly label: string;
+  readonly state: {
+    readonly ariaSort: 'ascending' | 'descending' | 'none';
+    readonly hint: string;
+    readonly arrow: string;
+  };
+  readonly disabled: boolean;
+  readonly onSort: () => void;
+}) {
+  return (
+    <th aria-sort={state.ariaSort}>
+      <button
+        type="button"
+        className="ea-sort-button"
+        disabled={disabled}
+        aria-label={`${label}: ${state.hint}`}
+        onClick={onSort}
+      >
+        {label}
+        <span aria-hidden="true">{state.arrow}</span>
+      </button>
+    </th>
+  );
 }
 
 function TableState({
