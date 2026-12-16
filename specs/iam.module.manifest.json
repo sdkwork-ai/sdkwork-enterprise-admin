@@ -15,7 +15,8 @@
         "action": "read",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "enterprise.enterprise_settings_settings"
       },
       {
         "code": "enterprise.settings.update",
@@ -24,10 +25,22 @@
         "action": "update",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "enterprise.enterprise_settings_settings"
       }
     ],
-    "openapiAuthorities": []
+    "openapiAuthorities": [],
+    "groups": [
+      {
+        "code": "enterprise.enterprise_settings_settings",
+        "name": "Settings",
+        "description": "Permission bundle owned by enterprise-settings for settings",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      }
+    ]
   },
   "roles": {
     "domainStandardRoles": [],
