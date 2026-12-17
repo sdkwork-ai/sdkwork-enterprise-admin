@@ -64,7 +64,8 @@
     "providedPorts": [
       { "name": "role-visibility-field", "export": "." },
       { "name": "catalog-item-picker", "export": "." },
-      { "name": "tags-input", "export": "." }
+      { "name": "tags-input", "export": "." },
+      { "name": "transfer-list", "export": "." }
     ],
     "requiredPorts": [
       {
@@ -82,7 +83,7 @@
   },
   "integration": {
     "authority": "Root SDKWork specs remain authoritative.",
-    "dependencyPolicy": "Feature admin packages consume this package through its public entrypoint only; this package depends on pc-core contracts (RoleOptionsPort and the role-visibility model) and never on a feature package, the shell package, or any generated SDK. The reusable role-visibility picker lives here exactly once: directory loading, localized labels, search, removable tags, and the selection popup are inherited unchanged by every catalog page, while each host adapts its own catalog strings to RoleVisibilityLabels. The generic catalog-item picker (CatalogItemField + CatalogItemPickerDialog) also lives here exactly once: hosts pass plain localized items plus a CatalogItemPickerLabels adapter and receive confirmed keys; the component owns search, focus trapping, and loading/empty/error states and knows nothing about plugins, experts, or any generated SDK.",
+    "dependencyPolicy": "Feature admin packages consume this package through its public entrypoint only; this package depends on pc-core contracts (RoleOptionsPort and the role-visibility model) and never on a feature package, the shell package, or any generated SDK. The reusable role-visibility picker lives here exactly once: directory loading, localized labels, search, removable tags, and the selection popup are inherited unchanged by every catalog page, while each host adapts its own catalog strings to RoleVisibilityLabels. The generic catalog-item picker (CatalogItemField + CatalogItemPickerDialog) also lives here exactly once: hosts pass plain localized items plus a CatalogItemPickerLabels adapter and receive confirmed keys; the component owns search, focus trapping, and loading/empty/error states and knows nothing about plugins, experts, or any generated SDK. The domain-neutral Transfer primitive takes plain items, ids and localized labels, owns dual-panel search/selection/movement, and leaves role semantics and persistence to the host.",
     "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Role options arrive through the injected core RoleOptionsPort."
   },
   "verification": {

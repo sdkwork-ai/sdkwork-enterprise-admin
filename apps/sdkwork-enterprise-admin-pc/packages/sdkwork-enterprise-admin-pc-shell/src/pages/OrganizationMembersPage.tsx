@@ -23,6 +23,7 @@ import {
   showErrorToast,
   showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
+import { Transfer, type TransferItem, type TransferLabels } from '@sdkwork/enterprise-admin-pc-ui';
 import { ConsoleIcon } from '../components/ConsoleIcon.js';
 import { useConsoleLocale } from '../components/ConsoleLocaleContext.js';
 import { organizationMembersEnUs } from '../i18n/en-US/enterprise/organization-members/page.ts';
@@ -1707,8 +1708,7 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
   const [options, setOptions] = useState<readonly OrganizationRoleOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [keyword, setKeyword] = useState('');
-  const [selected, setSelected] = useState<readonly string[]>([...new Set(member.roles.map((role) => role.roleId))]);
+  const [selected, setSelected] = useState<readonly string[]>([...new Set(member.roles.map((role) => role.roleId).filter((id) => id.length > 0))]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -1728,12 +1728,53 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
 
   useEffect(() => { void load(); }, [load]);
 
-  const filtered = keyword.trim().length === 0
-    ? options
-    : options.filter((option) => option.name.toLowerCase().includes(keyword.trim().toLowerCase()) || option.code.toLowerCase().includes(keyword.trim().toLowerCase()));
-  const toggle = (id: string): void => {
-    setSelected((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]);
-  };
+  const transferItems = useMemo<readonly TransferItem[]>(() => {
+    const seen = new Set<string>();
+    const result: TransferItem[] = [];
+    for (const option of options) {
+      if (option.id.length === 0 || seen.has(option.id)) continue;
+      seen.add(option.id);
+      result.push({
+        id: option.id,
+        title: option.name,
+        description: option.code,
+        leading: option.name.trim().charAt(0).toUpperCase(),
+      });
+    }
+    for (const role of member.roles) {
+      if (role.roleId.length === 0 || seen.has(role.roleId)) continue;
+      seen.add(role.roleId);
+      const title = role.roleCode.length > 0 ? role.roleCode : role.roleId;
+      result.push({
+        id: role.roleId,
+        title,
+        description: messages.roleOptionUnavailable,
+        leading: title.trim().charAt(0).toUpperCase(),
+      });
+    }
+    return result;
+  }, [member.roles, messages, options]);
+
+  const transferLabels = useMemo<TransferLabels>(() => ({
+    sourceTitle: messages.rolesAvailable,
+    targetTitle: messages.rolesAssigned,
+    sourceSearchPlaceholder: messages.searchAvailableRoles,
+    targetSearchPlaceholder: messages.searchAssignedRoles,
+    clearSearch: messages.clearSearch,
+    sourceEmpty: messages.noAvailableRoles,
+    targetEmpty: messages.noAssignedRoles,
+    sourceNoMatches: messages.noMatchingAvailableRoles,
+    targetNoMatches: messages.noMatchingAssignedRoles,
+    selectAll: messages.selectAllRoles,
+    clearSelection: messages.clearRoleSelection,
+    moveSelectedToTarget: messages.grantSelectedRoles,
+    moveAllToTarget: messages.grantAllRoles,
+    moveSelectedToSource: messages.revokeSelectedRoles,
+    moveAllToSource: messages.revokeAllRoles,
+    sourceSummary: messages.rolesSelectionSummary,
+    targetSummary: messages.rolesSelectionSummary,
+  }), [messages]);
+
   const save = async (): Promise<void> => {
     setSaving(true);
     setError(null);
@@ -1746,19 +1787,11 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
   };
 
   return (
-    <ModalFrame title={messages.setRoles} closeRef={closeRef} onClose={onClose}>
+    <ModalFrame title={messages.setRoles} closeRef={closeRef} onClose={onClose} wide>
       <div className="ea-modal-body">
         {error !== null ? <div className="ea-message is-error" role="alert">{toErrorMessage(error, messages, locale)}</div> : null}
         <MemberSettingsStrip member={member} statusLabel={statusLabel} />
         <p className="ea-settings-hint">{messages.rolesSettingsHint}</p>
-        <div className="ea-role-settings-toolbar">
-          <label className="ea-search-field">
-            <SearchIcon />
-            <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.searchRoles} aria-label={messages.searchRoles} />
-            {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}
-          </label>
-          {selected.length > 0 ? <button type="button" className="ea-text-button" onClick={() => setSelected([])}>{messages.clearSelection}</button> : null}
-        </div>
         {loading ? (
           <div className="ea-role-settings-state" role="status"><span className="ea-spinner" /><span>{messages.loadingOptions}</span></div>
         ) : failed ? (
@@ -1767,25 +1800,14 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
             <button className="ea-button" type="button" onClick={() => void load()}>{messages.retry}</button>
           </div>
         ) : (
-          <div className="ea-role-settings-list">
-            {filtered.map((option) => {
-              const isSelected = selected.includes(option.id);
-              return (
-                <label key={option.id} className={`ea-role-option${isSelected ? ' is-selected' : ''}`}>
-                  <input type="checkbox" checked={isSelected} onChange={() => toggle(option.id)} />
-                  <span className="ea-role-option-avatar" aria-hidden="true">{option.name.trim().charAt(0)}</span>
-                  <span className="ea-role-option-copy"><strong>{option.name}</strong><small>{option.code}</small></span>
-                  <span className="ea-role-option-checkmark" aria-hidden="true">✓</span>
-                </label>
-              );
-            })}
-            {filtered.length === 0 ? (
-              <div className="ea-role-settings-state ea-role-settings-state-compact">
-                <span>{messages.noRoles}</span>
-                {keyword.length > 0 ? <button type="button" className="ea-text-button" onClick={() => setKeyword('')}>{messages.resetFilters}</button> : null}
-              </div>
-            ) : null}
-          </div>
+          <Transfer
+            items={transferItems}
+            value={selected}
+            labels={transferLabels}
+            ariaLabel={messages.roleTransferLabel}
+            disabled={saving}
+            onChange={(next) => setSelected(next)}
+          />
         )}
       </div>
       <footer className="ea-modal-footer ea-modal-footer-split">

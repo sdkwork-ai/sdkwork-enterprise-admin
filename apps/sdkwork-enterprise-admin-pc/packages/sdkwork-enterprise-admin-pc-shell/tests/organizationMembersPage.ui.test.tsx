@@ -1,5 +1,5 @@
 import type { OrganizationDepartment, OrganizationDepartmentTemplate, OrganizationDepartmentTemplateNode, OrganizationMember, OrganizationMemberQuery, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConsoleLocaleProvider } from '../src/components/ConsoleLocaleContext';
 import { ConsoleToastViewport } from '../src/components/ConsoleToastViewport';
@@ -753,22 +753,28 @@ describe('organization member removal', () => {
     );
   });
 
-  it('saves role settings through the dropdown menu', async () => {
+  it('grants and revokes roles through the transfer and saves the result', async () => {
     setConsoleLocale('en-US');
     const setMemberRoles = vi.fn().mockResolvedValue(member);
     renderPage(createPort({ setMemberRoles }));
 
     fireEvent.click(await openMemberMenuItem(/Role settings/));
     const dialog = await screen.findByRole('dialog', { name: 'Role settings' });
-    const admin = await within(dialog).findByRole('checkbox', { name: /Organization admin/ });
-    expect(admin).toHaveProperty('checked', true);
+    const available = await within(dialog).findByRole('region', { name: 'Available roles' });
+    const assigned = within(dialog).getByRole('region', { name: 'Assigned roles' });
+    const admin = within(assigned).getByRole('checkbox', { name: /Organization admin/ });
+    expect(admin).toHaveProperty('checked', false);
     fireEvent.click(admin);
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Developer/ }));
-    expect(within(dialog).getByText('1 selected')).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }));
-    expect(within(dialog).getByText('0 selected')).toBeTruthy();
-    expect(within(dialog).getByRole('checkbox', { name: /Developer/ })).toHaveProperty('checked', false);
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Developer/ }));
+    expect(admin).toHaveProperty('checked', true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke selected roles' }));
+    expect(within(assigned).getByText('No roles assigned yet')).toBeTruthy();
+    expect(within(dialog).getByText('0 assigned')).toBeTruthy();
+
+    fireEvent.click(within(available).getByRole('checkbox', { name: /Developer/ }));
+    expect(within(available).getByText('1 of 2 selected')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Grant selected roles' }));
+    expect(within(assigned).getByText('Developer')).toBeTruthy();
+    expect(within(dialog).getByText('1 assigned')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(setMemberRoles).toHaveBeenCalledWith('user-1', ['role-2']));
@@ -776,6 +782,61 @@ describe('organization member removal', () => {
       'textContent',
       expect.stringContaining('Role settings saved'),
     );
+  });
+
+  it('shows the role loading state until options resolve and retries a failed load', async () => {
+    setConsoleLocale('en-US');
+    let resolveRoles!: (roles: readonly { readonly id: string; readonly code: string; readonly name: string }[]) => void;
+    const listOrganizationRoles = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRoles = resolve; }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([
+        { id: 'role-1', code: 'org_admin', name: 'Organization admin' },
+        { id: 'role-2', code: 'developer', name: 'Developer' },
+      ]);
+    renderPage(createPort({ listOrganizationRoles }));
+
+    fireEvent.click(await openMemberMenuItem(/Role settings/));
+    const dialog = await screen.findByRole('dialog', { name: 'Role settings' });
+    expect(within(dialog).getByText('Loading settings options')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+
+    await act(async () => {
+      resolveRoles([
+        { id: 'role-1', code: 'org_admin', name: 'Organization admin' },
+        { id: 'role-2', code: 'developer', name: 'Developer' },
+      ]);
+    });
+    expect(await within(dialog).findByRole('region', { name: 'Available roles' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await openMemberMenuItem(/Role settings/));
+    const retryDialog = await screen.findByRole('dialog', { name: 'Role settings' });
+    expect(await within(retryDialog).findByText('Failed to load settings options')).toBeTruthy();
+    expect(within(retryDialog).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    fireEvent.click(within(retryDialog).getByRole('button', { name: 'Reload' }));
+    expect(await within(retryDialog).findByRole('region', { name: 'Available roles' })).toBeTruthy();
+  });
+
+  it('keeps assigned roles visible when they are missing from the selectable role list', async () => {
+    setConsoleLocale('en-US');
+    const memberWithUnavailableRole: OrganizationMember = {
+      ...member,
+      roles: [
+        ...member.roles,
+        { bindingId: 'binding-legacy', roleId: 'role-legacy', roleCode: 'legacy_admin', scopeKind: 'organization', scopeId: 'org-1' },
+      ],
+    };
+    renderPage(createPort({
+      listMembers: vi.fn().mockResolvedValue({ items: [memberWithUnavailableRole], total: 1, page: 1, pageSize: 8 }),
+    }));
+
+    fireEvent.click(await openMemberMenuItem(/Role settings/));
+    const dialog = await screen.findByRole('dialog', { name: 'Role settings' });
+    const assigned = await within(dialog).findByRole('region', { name: 'Assigned roles' });
+    expect(within(assigned).getByText('legacy_admin')).toBeTruthy();
+    expect(within(assigned).getByText('Granted, but not in the available role list')).toBeTruthy();
   });
 
   it('saves position settings for the selected department through the dropdown menu', async () => {

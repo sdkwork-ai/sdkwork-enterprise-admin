@@ -119,6 +119,11 @@
         "name": "enterprise-admin-organization-port",
         "export": "@sdkwork/enterprise-admin-pc-core",
         "provider": "@sdkwork/enterprise-admin-pc-core"
+      },
+      {
+        "name": "enterprise-admin-pc-ui",
+        "export": "@sdkwork/enterprise-admin-pc-ui",
+        "provider": "@sdkwork/enterprise-admin-pc-ui"
       }
     ],
     "runtimeEntrypoints": [

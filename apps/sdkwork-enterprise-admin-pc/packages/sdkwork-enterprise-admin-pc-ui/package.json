@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Shared React UI components for the Enterprise Admin PC surface (role-visibility picker and per-tag input rows).",
+  "description": "Shared React UI components for the Enterprise Admin PC surface (transfer lists, pickers, menus, and form fields).",
   "exports": {
     ".": {
       "types": "./src/index.ts",

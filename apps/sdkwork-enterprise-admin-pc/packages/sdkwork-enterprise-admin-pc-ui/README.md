@@ -17,6 +17,11 @@ the component owns behavior and chrome copy only, never catalog data. It also ho
 tag-list field for every create/edit form: each tag renders in its own
 input row with a × remove button, Enter in the trailing field creates a
 new empty field, × deletes a tag, and stored tags echo back as rows.
+It also hosts `Transfer`, the domain-neutral dual-list shuttle: two searchable
+panels, per-panel multi-selection, select-all, and explicit grant/revoke
+actions. Hosts pass plain `{id, title, description}` items and localized
+`TransferLabels`; the component owns filtering, selection, movement, and
+accessible control names, and leaves persistence to the host.
 
 Host packages keep ownership of their catalogs: each maps its own messages
 to the component's narrow `RoleVisibilityLabels` contract once (see

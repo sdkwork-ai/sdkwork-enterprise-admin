@@ -28,7 +28,8 @@
   "dependencies": {
     "@sdkwork/drive-app-sdk": "workspace:*",
     "@sdkwork/utils": "workspace:*",
-    "@sdkwork/enterprise-admin-pc-core": "workspace:*"
+    "@sdkwork/enterprise-admin-pc-core": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-ui": "workspace:*"
   },
   "peerDependencies": {
     "react": ">=19.0.0 <20.0.0"

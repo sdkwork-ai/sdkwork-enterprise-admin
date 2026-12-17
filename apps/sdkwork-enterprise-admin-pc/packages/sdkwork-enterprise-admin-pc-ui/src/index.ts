@@ -23,6 +23,8 @@ export type { DropdownMenuItem, DropdownMenuProps } from './DropdownMenu.tsx';
 export { RoleVisibilityField, RoleVisibilityPickerDialog } from './RoleVisibilityField.tsx';
 export { TagsInput } from './TagsInput.tsx';
 export type { TagsInputProps } from './TagsInput.tsx';
+export { Transfer } from './Transfer.tsx';
+export type { TransferItem, TransferLabels, TransferProps } from './Transfer.tsx';
 export type { RoleVisibilityFieldProps, RoleVisibilityPickerDialogProps } from './RoleVisibilityField.tsx';
 export {
   createRoleVisibilityLabels,
