@@ -102,6 +102,10 @@ function createApis() {
         calls.push(['suppliers.create', body, params]);
         return { ...supplierItem, ...body, version: '8' };
       },
+      async initialize() {
+        calls.push(['suppliers.initialize']);
+        return { total: 44, created: 28, updated: 3, skipped: 13 };
+      },
       async update(id, body, params) {
         calls.push(['suppliers.update', id, body, params]);
         return { ...supplierItem, ...body, id };
@@ -222,6 +226,30 @@ test('listSuppliers forwards pagination/search and maps official suppliers', asy
     { protocolCode: 'openai_chat_completions', baseUrl: 'https://api.openai.com/v1' },
   ]);
   assert.deepEqual(supplier.modelWhitelist, [{ vendorCode: 'openai', models: ['gpt-4o'] }]);
+});
+
+test('listSuppliers forwards supplier type and vendor filters', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await service.listSuppliers({ page: 2, pageSize: 50, supplierType: 'relay', vendorCode: ' openai ' });
+
+  assert.deepEqual(calls, [['suppliers.list', {
+    page: 2,
+    pageSize: 50,
+    supplierType: 'relay',
+    vendorCode: 'openai',
+  }]]);
+});
+
+test('initializeSuppliers calls the idempotent bootstrap operation and validates counts', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const result = await service.initializeSuppliers();
+
+  assert.deepEqual(calls, [['suppliers.initialize']]);
+  assert.deepEqual(result, { total: 44, created: 28, updated: 3, skipped: 13 });
 });
 
 test('createSupplier sends an idempotency key and a typed relay command', async () => {

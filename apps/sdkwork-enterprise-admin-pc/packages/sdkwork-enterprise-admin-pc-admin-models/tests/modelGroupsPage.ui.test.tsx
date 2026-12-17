@@ -153,6 +153,7 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
   const service: EnterpriseAdminModelGroupsService = {
     listSuppliers: vi.fn(async () => ({ items: [supplier], total: 1, page: 1, pageSize: 20 })),
     createSupplier: vi.fn(async () => supplier),
+    initializeSuppliers: vi.fn(async () => ({ total: 44, created: 28, updated: 3, skipped: 13 })),
     updateSupplier: vi.fn(async () => supplier),
     deleteSupplier: vi.fn(async () => undefined),
     listAccountGroups: vi.fn(async () => ({ items: [group], total: 1, page: 1, pageSize: 100 })),
@@ -213,7 +214,7 @@ describe('admin models page with account groups', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
     expect(await screen.findByText('openai-official')).toBeTruthy();
-    expect(screen.getByText('Official')).toBeTruthy();
+    expect(within(screen.getByRole('table')).getByText('Official')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add supplier' }));
     const dialog = await screen.findByRole('dialog');
@@ -285,6 +286,25 @@ describe('admin models page with account groups', () => {
       ],
     })));
     expect(await screen.findByText('Supplier created.')).toBeTruthy();
+  });
+
+  it('initializes bundled suppliers and filters the list by supplier type', async () => {
+    const groupsService = createGroupsService();
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
+    expect(await screen.findByText('openai-official')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Initialize suppliers' }));
+    await waitFor(() => expect(groupsService.initializeSuppliers).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Suppliers initialized: 44 total, 28 created/u)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Supplier type'), { target: { value: 'relay' } });
+    await waitFor(() => expect(groupsService.listSuppliers).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 1,
+      supplierType: 'relay',
+    })));
   });
 
   it('updates an account cost multiplier from the account table', async () => {

@@ -171,7 +171,18 @@ export interface EnterpriseAdminUpstreamListQuery {
   readonly page: number;
   readonly pageSize: number;
   readonly keyword?: string;
+  /** Supplier-list only: official or relay. */
+  readonly supplierType?: EnterpriseAdminSupplierType;
+  /** Supplier-list only: keep suppliers declaring this vendor code. */
+  readonly vendorCode?: string;
   readonly signal?: AbortSignal;
+}
+
+export interface EnterpriseAdminSupplierInitialization {
+  readonly total: number;
+  readonly created: number;
+  readonly updated: number;
+  readonly skipped: number;
 }
 
 export interface EnterpriseAdminSupplierCommand {
@@ -251,7 +262,7 @@ export interface EnterpriseAdminUpstreamAccountCommand {
 }
 
 export interface EnterpriseAdminModelGroupsApis {
-  readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'update' | 'delete'>;
+  readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'initialize' | 'update' | 'delete'>;
   readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete' | 'initializationPreview'>;
   readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list' | 'create' | 'update' | 'delete'>;
   readonly members: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['members'], 'list' | 'update'>;
@@ -266,6 +277,7 @@ export interface EnterpriseAdminModelGroupsApis {
 export interface EnterpriseAdminModelGroupsService {
   listSuppliers(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminUpstreamSuppliersPage>;
   createSupplier(command: EnterpriseAdminSupplierCommand): Promise<EnterpriseAdminUpstreamSupplier>;
+  initializeSuppliers(): Promise<EnterpriseAdminSupplierInitialization>;
   updateSupplier(id: string, version: string, command: EnterpriseAdminSupplierCommand): Promise<EnterpriseAdminUpstreamSupplier>;
   deleteSupplier(id: string, version: string): Promise<void>;
   listAccountGroups(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminAccountGroupsPage>;
@@ -409,6 +421,14 @@ function optionalInteger(value: unknown): number | null {
     return Number.isSafeInteger(parsed) ? parsed : null;
   }
   return null;
+}
+
+function nonNegativeInteger(value: unknown, field: string): number {
+  const parsed = optionalInteger(value);
+  if (parsed === null || parsed < 0) {
+    throw new EnterpriseAdminModelGroupsValidationError(`The upstream response has an invalid field: ${field}.`);
+  }
+  return parsed;
 }
 
 function upstreamStatus(value: unknown): EnterpriseAdminUpstreamStatus {
@@ -906,7 +926,15 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
   return {
     async listSuppliers(query) {
       return requestGroups(async () => {
-        const page = await apis.suppliers.list(listParams(query), query.signal === undefined ? undefined : { signal: query.signal });
+        const keyword = query.keyword?.trim();
+        const params = {
+          ...(keyword !== undefined && keyword.length > 0 ? { q: keyword } : {}),
+          page: query.page,
+          pageSize: query.pageSize,
+          ...(query.supplierType !== undefined ? { supplierType: query.supplierType } : {}),
+          ...(query.vendorCode !== undefined && query.vendorCode.trim().length > 0 ? { vendorCode: query.vendorCode.trim() } : {}),
+        };
+        const page = await apis.suppliers.list(params, query.signal === undefined ? undefined : { signal: query.signal });
         return parseListPage(page, query, parseEnterpriseAdminUpstreamSupplier);
       });
     },
@@ -915,6 +943,21 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
       return requestGroups(async () => {
         const body = supplierBody(command, false) as CreateUpstreamSupplierRequest;
         return parseEnterpriseAdminUpstreamSupplier(await apis.suppliers.create(body, { idempotencyKey: createIdempotencyKey('create-upstream-supplier') }));
+      });
+    },
+
+    async initializeSuppliers() {
+      return requestGroups(async () => {
+        const result = await apis.suppliers.initialize();
+        if (!isObject(result)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The supplier initialization response is invalid.');
+        }
+        return {
+          total: nonNegativeInteger(result.total, 'supplierInitialization.total'),
+          created: nonNegativeInteger(result.created, 'supplierInitialization.created'),
+          updated: nonNegativeInteger(result.updated, 'supplierInitialization.updated'),
+          skipped: nonNegativeInteger(result.skipped, 'supplierInitialization.skipped'),
+        };
       });
     },
 

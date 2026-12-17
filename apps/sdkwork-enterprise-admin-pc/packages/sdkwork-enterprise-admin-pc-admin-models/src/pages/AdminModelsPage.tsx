@@ -35,6 +35,7 @@ import {
   type EnterpriseAdminSupplierCommand,
   type EnterpriseAdminSupplierModelEntry,
   type EnterpriseAdminSupplierProtocolCode,
+  type EnterpriseAdminSupplierType,
   type EnterpriseAdminUpstreamAccount,
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
@@ -1637,6 +1638,7 @@ function SuppliersPanel({
 } & SupplierPanelCallbacks) {
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
+  const [supplierType, setSupplierType] = useState<'' | EnterpriseAdminSupplierType>('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [result, setResult] = useState<Awaited<ReturnType<EnterpriseAdminModelGroupsService['listSuppliers']>> | null>(null);
@@ -1646,6 +1648,7 @@ function SuppliersPanel({
   const [dialog, setDialog] = useState<'create' | EnterpriseAdminUpstreamSupplier | null>(null);
   const [pendingDelete, setPendingDelete] = useState<EnterpriseAdminUpstreamSupplier | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [initializeBusy, setInitializeBusy] = useState(false);
   const requestRevision = useRef(0);
   const errorMessage = groupsIssueMessage(error, messages);
   const suppliers = result?.items ?? [];
@@ -1670,6 +1673,7 @@ function SuppliersPanel({
       pageSize,
       signal: controller.signal,
       ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
+      ...(supplierType !== '' ? { supplierType } : {}),
     }).then((next) => {
       if (request !== requestRevision.current || controller.signal.aborted) return;
       setResult(next);
@@ -1681,7 +1685,32 @@ function SuppliersPanel({
       if (request === requestRevision.current && !controller.signal.aborted) setLoading(false);
     });
     return () => { controller.abort(); };
-  }, [debouncedKeyword, page, pageSize, revision, service]);
+  }, [debouncedKeyword, page, pageSize, revision, service, supplierType]);
+
+  const resetFilters = (): void => {
+    setKeyword('');
+    setSupplierType('');
+    setPage(1);
+  };
+
+  const initializeSuppliers = async (): Promise<void> => {
+    if (initializeBusy) return;
+    setInitializeBusy(true);
+    try {
+      const initialized = await service.initializeSuppliers();
+      showSuccessToast(formatMessage(messages.suppliersInitializedSuccess, {
+        total: initialized.total,
+        created: initialized.created,
+        updated: initialized.updated,
+        skipped: initialized.skipped,
+      }));
+      refresh();
+    } catch (reason) {
+      onError(reason);
+    } finally {
+      setInitializeBusy(false);
+    }
+  };
 
   const confirmDelete = async (): Promise<void> => {
     if (pendingDelete === null || deleteBusy) return;
@@ -1709,10 +1738,28 @@ function SuppliersPanel({
             aria-label={messages.search}
             onChange={(event) => setKeyword(event.target.value)}
           />
-          {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => { setKeyword(''); setPage(1); }}>×</button> : null}
+          {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={resetFilters}>×</button> : null}
+        </label>
+        <label className="ea-form-field ea-inline-filter">
+          <select
+            aria-label={messages.supplierTypeLabel}
+            value={supplierType}
+            disabled={loading}
+            onChange={(event) => {
+              setSupplierType(event.target.value === 'official' || event.target.value === 'relay' ? event.target.value : '');
+              setPage(1);
+            }}
+          >
+            <option value="">{messages.tabAll}</option>
+            <option value="official">{messages.supplierOfficial}</option>
+            <option value="relay">{messages.supplierRelay}</option>
+          </select>
         </label>
         <span className="ea-toolbar-spacer" />
         <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
+        <button className="ea-button" type="button" disabled={loading || initializeBusy} onClick={() => void initializeSuppliers()}>
+          {initializeBusy ? messages.initializingSuppliers : messages.initializeSuppliers}
+        </button>
         <button className="ea-button is-primary" type="button" onClick={() => setDialog('create')}>+ {messages.createSupplier}</button>
       </div>
       <div className="ea-table-scroll">
@@ -1760,8 +1807,11 @@ function SuppliersPanel({
               <tr>
                 <td colSpan={7}>
                   <TableState
-                    title={debouncedKeyword.length > 0 ? messages.noResults : messages.suppliersEmpty}
-                    description={debouncedKeyword.length > 0 ? messages.noResultsHint : messages.suppliersEmptyHint}
+                    title={debouncedKeyword.length > 0 || supplierType.length > 0 ? messages.noResults : messages.suppliersEmpty}
+                    description={debouncedKeyword.length > 0 || supplierType.length > 0 ? messages.noResultsHint : messages.suppliersEmptyHint}
+                    action={debouncedKeyword.length > 0 || supplierType.length > 0
+                      ? <button className="ea-button" type="button" onClick={resetFilters}>{messages.resetFilters}</button>
+                      : undefined}
                   />
                 </td>
               </tr>
