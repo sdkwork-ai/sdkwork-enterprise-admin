@@ -64,6 +64,11 @@ Cloud Router design.
 - `src/styles.css`: imports `@sdkwork/ui-pc-react/styles.css` and adds `@source` for the shared
   team surface and shared UI source so the shared Tailwind classes and variables are
   available in the console.
+- Subscription layout: the shared `SdkworkTeamPlanCards` grid is four plan columns per row
+  (`md:grid-cols-4`, data attribute `data-team-plan-grid`), and the billing-cycle tabs plus the
+  audience tabs are single-row (`flex-nowrap` with horizontal overflow) so a row is never
+  wrapped early. The same four-column grid is used by the Cloud Router team page and the admin
+  organization subscription grant dialog.
 - New zh-CN/en-US `teamSurface.ts` copy bundles: extracted from Cloud Router's
   `consoleTokenPlanTeamMessages` plus the shared surface defaults for keys Cloud Router has not
   translated yet (quarterly/single-month labels, checkout-organization copy, pagination).
