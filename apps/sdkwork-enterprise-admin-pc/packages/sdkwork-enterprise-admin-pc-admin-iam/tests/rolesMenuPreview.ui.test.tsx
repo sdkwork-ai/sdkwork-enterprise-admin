@@ -10,7 +10,7 @@ const role: IamRole = {
   code: 'qa_operator',
   name: 'QA Operator',
   status: 'active',
-  organizationId: '0',
+  organizationId: 'org-1',
   roleClass: null,
   standard: false,
   labels: {},
@@ -63,12 +63,13 @@ describe('role menu access preview', () => {
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Menu access' }));
     expect(await screen.findByText('Menu access preview')).toBeTruthy();
-    // iam.roles.read + iam:self => roles plus the four remaining iam:self
-    // pages (workspace, account-egress, client-capabilities, appearance)
-    // allowed (5); `suites` is product-hidden from the menu, and apps
-    // now requires appstore.listings.admin.read, so it is locked with the
-    // other 40 pages.
-    expect(await screen.findByText('6 allowed · 43 locked')).toBeTruthy();
+    // iam.roles.read + iam:self => roles plus the six visible iam:self pages
+    // (workspace, account-egress, oauth-official-accounts,
+    // oauth-mini-program-accounts, client-capabilities, appearance) allowed
+    // (7); `suites` is product-hidden from the menu (51 declared pages -
+    // `suites` = 50 visible), and apps now requires
+    // appstore.listings.admin.read, so it is locked with the other 43 pages.
+    expect(await screen.findByText('7 allowed · 43 locked')).toBeTruthy();
     expect(screen.getByText('Role management', { selector: 'dt > span' }).closest('dt')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Role management (1/1)');
     expect(screen.getByText('Enterprise settings', { selector: 'dt > span' }).closest('dt')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Enterprise settings (2/6)');
     expect(screen.getByText(/Personal workspace, Theme & appearance/)).toBeTruthy();
@@ -97,8 +98,8 @@ describe('role menu access preview', () => {
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Menu access' }));
     expect(await screen.findByText('Role menu policy')).toBeTruthy();
-    // Server policy hides seats: preview totals drop it (5 allowed, 40 locked).
-    expect(await screen.findByText('6 allowed · 42 locked')).toBeTruthy();
+    // Server policy hides seats: preview totals drop it (7 allowed, 42 locked).
+    expect(await screen.findByText('7 allowed · 42 locked')).toBeTruthy();
 
     const saveButton = screen.getByRole('button', { name: 'Save menu policy' });
     expect(saveButton.hasAttribute('disabled')).toBe(true);
@@ -112,8 +113,8 @@ describe('role menu access preview', () => {
     expect(entries).toContainEqual({ targetKind: 'page', targetId: 'seats', visibility: 'hidden' });
     expect(entries).toContainEqual({ targetKind: 'page', targetId: 'roles', visibility: 'hidden' });
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ key: 'menuPolicySaved' }));
-    // Roles page now hidden too (it was allowed): 4 allowed, 40 locked of 45 visible.
-    expect(await screen.findByText('5 allowed · 42 locked')).toBeTruthy();
+    // Roles page now hidden too (it was allowed): 6 allowed, 42 locked of 48 visible.
+    expect(await screen.findByText('6 allowed · 42 locked')).toBeTruthy();
   });
 
   it('keeps permission grants visible by default and opens menu access as a separate tab', async () => {
