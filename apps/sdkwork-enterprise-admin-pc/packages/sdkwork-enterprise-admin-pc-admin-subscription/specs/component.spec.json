@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.component.spec",
+  "component": {
+    "name": "@sdkwork/enterprise-admin-pc-admin-subscription",
+    "displayName": "Enterprise Admin PC Token Plan subscription and seats",
+    "version": "0.1.0",
+    "type": "react-package",
+    "root": "apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-subscription",
+    "domain": "enterprise",
+    "capability": "admin-subscription",
+    "surface": "backend-admin",
+    "languages": ["typescript", "react"],
+    "generated": false,
+    "private": true,
+    "status": "ready",
+    "manifests": ["package.json"]
+  },
+  "canonicalSpecs": [
+    { "file": "COMPONENT_SPEC.md", "path": "../../../../../sdkwork-specs/COMPONENT_SPEC.md", "purpose": "Component contract." },
+    { "file": "MODULE_SPEC.md", "path": "../../../../../sdkwork-specs/MODULE_SPEC.md", "purpose": "Module ownership." },
+    { "file": "BACKEND_UI_SPEC.md", "path": "../../../../../sdkwork-specs/BACKEND_UI_SPEC.md", "purpose": "Admin package shape." },
+    { "file": "CODE_STYLE_SPEC.md", "path": "../../../../../sdkwork-specs/CODE_STYLE_SPEC.md", "purpose": "Authored source." },
+    { "file": "NAMING_SPEC.md", "path": "../../../../../sdkwork-specs/NAMING_SPEC.md", "purpose": "Naming." },
+    { "file": "TYPESCRIPT_CODE_SPEC.md", "path": "../../../../../sdkwork-specs/TYPESCRIPT_CODE_SPEC.md", "purpose": "Strict TypeScript." },
+    { "file": "FRONTEND_CODE_SPEC.md", "path": "../../../../../sdkwork-specs/FRONTEND_CODE_SPEC.md", "purpose": "Frontend implementation rules." },
+    { "file": "APP_SDK_INTEGRATION_SPEC.md", "path": "../../../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md", "purpose": "Generated SDK ports." }
+  ],
+  "contracts": {
+    "layerRole": "frontend-feature",
+    "publicExports": [".", "./seats", "./subscription", "./checkout"],
+    "providedPorts": [
+      { "name": "enterprise-admin-team-subscription-service", "export": "." }
+    ],
+    "requiredPorts": [
+      { "name": "membership-app-sdk", "export": "@sdkwork/membership-app-sdk", "provider": "@sdkwork/membership-app-sdk" },
+      { "name": "order-app-sdk", "export": "@sdkwork/order-app-sdk", "provider": "@sdkwork/order-app-sdk" },
+      { "name": "order-service", "export": "@sdkwork/order-service", "provider": "@sdkwork/order-service" },
+      { "name": "enterprise-admin-pc-core", "export": "@sdkwork/enterprise-admin-pc-core", "provider": "@sdkwork/enterprise-admin-pc-core" }
+    ],
+    "runtimeEntrypoints": ["package.json#scripts.typecheck"],
+    "routeManifest": null,
+    "sdkClients": [],
+    "sdkDependencies": [
+      { "workspace": "sdkwork-membership-app-sdk", "permissionModuleId": "membership", "surface": "app-api", "credentialMode": "dual-token", "packageName": "@sdkwork/membership-app-sdk", "architecture": "pc" },
+      { "workspace": "sdkwork-order-app-sdk", "permissionModuleId": "order", "surface": "app-api", "credentialMode": "dual-token", "packageName": "@sdkwork/order-app-sdk", "architecture": "pc" }
+    ],
+    "events": [],
+    "configKeys": ["package.json#sdkwork"]
+  },
+  "integration": {
+    "authority": "sdkwork-membership owns the Token Plan team subscription and its seat ledger; sdkwork-order owns the membership checkout order and payment; sdkwork-iam owns the organization roster and resolves the caller's organization from the verified credential. sdkwork-iam enterprise application authorization orders are a different subject and are not this subscription.",
+    "dependencyPolicy": "Inject the generated membership app API namespaces (teamSubscription, teamSeats, packages) and the order-owned membership checkout through the console composition. The organization, tenant and membership role are server-resolved from the verified ORGANIZATION session; the browser sends no tenant or organization selector. Organization roster data comes from the existing injected organization port (IAM backend). No raw HTTP, local business persistence or mocks in production.",
+    "sdkPolicy": "Team package purchase and add-seats use `memberships.orders.create` with the selected seat quantity and paymentMethod/paymentProduct; status polling uses `orders.paymentSuccess.retrieve`. Seat list/create/delete/reconcile/allocate and the seat policy update stay on the membership app API. Money is rendered from the catalog's per-seat CNY price; the browser never re-prices an order."
+  },
+  "verification": {
+    "commands": [
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-subscription typecheck",
+      "pnpm --filter @sdkwork/enterprise-admin-pc-admin-subscription test"
+    ]
+  },
+  "metadata": { "standardVersion": "2026-11-30" }
+}

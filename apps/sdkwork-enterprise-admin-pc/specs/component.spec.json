@@ -109,6 +109,11 @@
         "provider": "@sdkwork/enterprise-admin-pc-admin-iam"
       },
       {
+        "name": "enterprise-admin-pc-admin-subscription",
+        "export": "@sdkwork/enterprise-admin-pc-admin-subscription",
+        "provider": "@sdkwork/enterprise-admin-pc-admin-subscription"
+      },
+      {
         "name": "enterprise-admin-pc-console-personalization",
         "export": "@sdkwork/enterprise-admin-pc-console-personalization",
         "provider": "@sdkwork/enterprise-admin-pc-console-personalization"

@@ -1,4 +1,4 @@
-import { lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_CONSOLE_BRAND, EnterpriseAdminApp, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
 import { ConsoleLocaleProvider, useConsoleLocale } from '@sdkwork/enterprise-admin-pc-shell/providers';
 import { useConsoleMenuVisibilityPolicy, useWorkspacePreferences } from '@sdkwork/enterprise-admin-pc-console-personalization';
@@ -12,8 +12,7 @@ import { createEnterpriseAdminConsoleClients } from './composition/enterpriseAdm
 import { readAppBrandIdentity } from './appbase/runtime';
 import type { EnterpriseAdminAuthComposition } from './composition/enterpriseAdminAuth';
 import { AuthStatus } from './auth/EnterpriseAdminAuthRoot';
-import { SeatConsumptionPanel } from '@sdkwork/enterprise-admin-pc-admin-cloudrouter';
-import type { IamEnterpriseSeat } from '@sdkwork/enterprise-admin-pc-admin-iam';
+import { teamSubscriptionMessagesFor } from '@sdkwork/enterprise-admin-pc-admin-subscription';
 import { authEnUs } from './i18n/en-US/enterprise/app/auth';
 import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
 import { brandLogoUrl } from 'virtual:oem-branding';
@@ -38,10 +37,10 @@ const AdminConnectorsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admi
 const AdminExpertsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-experts/page').then((module) => ({ default: module.AdminExpertsPage })));
 const OpenPlatformPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/open-platform').then((module) => ({ default: module.OpenPlatformPage })));
 const OrdersPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/orders').then((module) => ({ default: module.OrdersPage })));
-const SubscriptionPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/subscription').then((module) => ({ default: module.SubscriptionPage })));
+const TeamSubscriptionPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-subscription/subscription').then((module) => ({ default: module.TeamSubscriptionPage })));
+const TeamSeatsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-subscription/seats').then((module) => ({ default: module.TeamSeatsPage })));
 const AuditLogsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/audit-logs').then((module) => ({ default: module.AuditLogsPage })));
 const RolesPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/roles').then((module) => ({ default: module.RolesPage })));
-const SeatsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/seats').then((module) => ({ default: module.SeatsPage })));
 const AdminModelsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-models/page').then((module) => ({ default: module.AdminModelsPage })));
 const AdminObservabilityPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-observability/page').then((module) => ({ default: module.AdminObservabilityPage })));
 const AdminOverviewPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-overview/page').then((module) => ({ default: module.AdminOverviewPage })));
@@ -198,23 +197,22 @@ function EnterpriseAdminConsoleContent({
           />
         ),
         seats: ({ locale: pageLocale }) => (
-          <SeatsPage
-            service={composition.iamService}
-            organizationPort={composition.organizationPort}
-            locale={pageLocale}
-            permissionScopes={account.authorization.permissionScopes}
-            tenantId={tenantId}
-            {...(composition.seatConsumptionService === null ? {} : {
-              renderSeatConsumption: (seat: IamEnterpriseSeat, onClose: () => void) => composition.seatConsumptionService === null ? null : (
-                <SeatConsumptionPanel
-                  service={composition.seatConsumptionService}
-                  target={{ seatId: seat.id, enterpriseOrderId: seat.orderId, userId: seat.userId, displayName: seat.displayName }}
-                  locale={pageLocale}
-                  onClose={onClose}
-                />
-              ),
-            })}
-          />
+          <TeamSubscriptionServiceBoundary service={composition.teamSubscriptionService} locale={pageLocale}>
+            <TeamSeatsPage
+              service={composition.teamSubscriptionService!}
+              organizationPort={composition.organizationPort}
+              locale={pageLocale}
+            />
+          </TeamSubscriptionServiceBoundary>
+        ),
+        subscription: ({ locale: pageLocale, onNavigate }) => (
+          <TeamSubscriptionServiceBoundary service={composition.teamSubscriptionService} locale={pageLocale}>
+            <TeamSubscriptionPage
+              service={composition.teamSubscriptionService!}
+              locale={pageLocale}
+              onManageSeats={() => onNavigate('seats')}
+            />
+          </TeamSubscriptionServiceBoundary>
         ),
         playbooks: ({ locale: pageLocale }) => (
           <PlaybooksPage service={composition.automationsService} locale={pageLocale} />
@@ -295,7 +293,6 @@ function EnterpriseAdminConsoleContent({
         }),
         ...(iamCommerceService === null ? {} : {
           orders: ({ locale: pageLocale }) => <OrdersPage service={iamCommerceService} locale={pageLocale} permissionScopes={account.authorization.permissionScopes} />,
-          subscription: ({ locale: pageLocale }) => <SubscriptionPage service={iamCommerceService} locale={pageLocale} />,
           'open-platform': ({ locale: pageLocale }) => <OpenPlatformPage service={iamCommerceService} locale={pageLocale} />,
         }),
         ...(commerceService === null ? {} : {
@@ -346,6 +343,33 @@ function EnterpriseAdminConsoleContent({
         }),
       }}
     />
+  );
+}
+
+/**
+ * Renders the Token Plan surfaces only when the owning membership/order clients
+ * are composed. An absent client is an honest unavailable state, never the
+ * removed IAM application-order subscription flow.
+ */
+function TeamSubscriptionServiceBoundary({
+  service,
+  locale,
+  children,
+}: {
+  readonly service: EnterpriseAdminConsoleComposition['teamSubscriptionService'];
+  readonly locale: 'zh-CN' | 'en-US';
+  readonly children: ReactNode;
+}) {
+  if (service !== null) {
+    return <>{children}</>;
+  }
+  const messages = teamSubscriptionMessagesFor(locale);
+  return (
+    <div className="ea-page-stack ea-fill-page">
+      <div className="ea-message is-error" role="alert">
+        <strong>{messages.loadFailed}</strong>
+      </div>
+    </div>
   );
 }
 

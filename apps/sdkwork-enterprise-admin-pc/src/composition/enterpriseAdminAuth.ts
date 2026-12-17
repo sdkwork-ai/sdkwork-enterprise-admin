@@ -20,6 +20,8 @@ import type { SdkworkBackendClient as IamBackendClient } from '@sdkwork/iam-back
 import type { SdkworkBackendClient as OrderBackendClient } from '@sdkwork/order-backend-sdk';
 import type { SdkworkBackendClient as PaymentBackendClient } from '@sdkwork/payment-backend-sdk';
 import type { SdkworkBackendClient as MembershipBackendClient } from '@sdkwork/membership-backend-sdk';
+import type { SdkworkAppClient as MembershipAppClient } from '@sdkwork/membership-app-sdk';
+import type { SdkworkAppClient as OrderAppClient } from '@sdkwork/order-app-sdk';
 import type { SdkworkBackendClient as PromotionBackendClient } from '@sdkwork/promotion-backend-sdk';
 import type { SdkworkKnowledgebaseBackendClient as KnowledgebaseBackendClient } from '@sdkwork/knowledgebase-backend-sdk';
 import type { SdkworkBackendClient as MemoryBackendClient } from '@sdkwork/memory-backend-sdk';
@@ -45,6 +47,8 @@ export interface EnterpriseAdminAuthClients {
   readonly orderBackendClient: OrderBackendClient | null;
   readonly paymentBackendClient: PaymentBackendClient | null;
   readonly membershipBackendClient: MembershipBackendClient | null;
+  readonly membershipAppClient: MembershipAppClient | null;
+  readonly orderAppClient: OrderAppClient | null;
   readonly promotionBackendClient: PromotionBackendClient | null;
   readonly knowledgebaseBackendClient: KnowledgebaseBackendClient | null;
   readonly memoryBackendClient: MemoryBackendClient | null;

@@ -1916,6 +1916,19 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-subscribe-options { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; padding: 5px; border: 1px solid var(--ea-line); border-radius: 9px; }
 .ea-seat-method-filter select { color: transparent; }
 
+/* Token Plan enterprise subscription and seats (membership-owned). */
+.ea-team-payment-qr { display: flex; justify-content: center; padding: 8px 0; }
+.ea-team-payment-overlay { z-index: 110; }
+.ea-team-payment-qr img { border: 1px solid var(--ea-line); border-radius: 10px; background: #fff; padding: 6px; }
+.ea-seat-policy-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+.ea-seat-policy-row .ea-form-field { min-width: 220px; margin: 0; }
+.ea-check-field { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; }
+.ea-team-member-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--ea-line); border-radius: 9px; overflow: hidden; }
+.ea-team-member-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--ea-line); }
+.ea-team-member-list li:last-child { border-bottom: 0; }
+.ea-team-member-list li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ea-team-member-list small { color: var(--ea-muted); font-size: 12px; overflow-wrap: anywhere; }
+
 @media (max-width: 920px) {
   .ea-seat-overview { grid-template-columns: minmax(0, 1fr); }
   .ea-seat-overview-facts { border-top: 1px solid var(--ea-line); border-left: 0; }
@@ -1988,6 +2001,7 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-usage-dimension-table { min-width: 620px; }
 .ea-usage-series-table { min-width: 520px; }
 .ea-usage-details-table { min-width: 940px; }
+.ea-team-seats-table { min-width: 780px; }
 
 /* Request paths are long identifiers: they get a bounded reading width and
    ellipsise instead of widening the whole request table. */

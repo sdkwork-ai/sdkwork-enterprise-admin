@@ -43,6 +43,11 @@ import {
   type EnterpriseAdminCommerceService,
 } from '@sdkwork/enterprise-admin-pc-admin-commerce';
 import {
+  createEnterpriseAdminTeamSubscriptionService,
+  type EnterpriseAdminTeamSubscriptionService,
+} from '@sdkwork/enterprise-admin-pc-admin-subscription';
+import { createEnterpriseAdminTeamCheckout } from '@sdkwork/enterprise-admin-pc-admin-subscription/checkout';
+import {
   createEnterpriseAdminConnectorsService,
   type EnterpriseAdminConnectorsService,
 } from '@sdkwork/enterprise-admin-pc-admin-connectors';
@@ -110,6 +115,7 @@ import {
 import { appRuntimeZhCn } from '../i18n/zh-CN/enterprise/app/runtime.js';
 import { appRuntimeEnUs } from '../i18n/en-US/enterprise/app/runtime.js';
 import type { EnterpriseAdminAuthClients } from './enterpriseAdminAuth.js';
+import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 
 export interface EnterpriseAdminConsoleComposition {
   readonly runtime: EnterpriseAdminRuntimeStatus;
@@ -123,6 +129,8 @@ export interface EnterpriseAdminConsoleComposition {
   readonly roleOptionsPort: RoleOptionsPort;
   readonly iamCommerceService: EnterpriseAdminIamCommerceService | null;
   readonly commerceService: EnterpriseAdminCommerceService | null;
+  /** Token Plan enterprise subscription and seat management for this organization. */
+  readonly teamSubscriptionService: EnterpriseAdminTeamSubscriptionService | null;
   readonly paymentConfigService: EnterpriseAdminPaymentConfigService | null;
   readonly appCenterService: EnterpriseAdminAppCenterService | null;
   readonly oauthAccountService: EnterpriseAdminOAuthAccountService | null;
@@ -157,6 +165,8 @@ export function createEnterpriseAdminConsoleComposition({
   orderBackendClient,
   paymentBackendClient,
   membershipBackendClient,
+  membershipAppClient,
+  orderAppClient,
   promotionBackendClient,
   knowledgebaseBackendClient,
   memoryBackendClient,
@@ -218,6 +228,18 @@ export function createEnterpriseAdminConsoleComposition({
             offers: promotionBackendClient.promotions.offers,
           },
         }),
+      });
+  // Token Plan enterprise subscription and seats are owned by sdkwork-membership
+  // and billed through sdkwork-order. The organization is resolved by the
+  // owning service from the verified session; no tenant/org selector is sent.
+  const teamSubscriptionService = membershipAppClient === null || orderAppClient === null
+    ? null
+    : createEnterpriseAdminTeamSubscriptionService({
+        memberships: membershipAppClient.memberships,
+        checkout: createEnterpriseAdminTeamCheckout(
+          orderAppClient,
+          () => sessionTokenManager.getTokens(),
+        ),
       });
   // Enterprise payment configuration: the sdkwork-payment provider-account
   // contract is already scoped to the caller's organization by the owning
@@ -552,6 +574,7 @@ export function createEnterpriseAdminConsoleComposition({
     roleOptionsPort,
     iamCommerceService,
     commerceService,
+    teamSubscriptionService,
     paymentConfigService,
     appCenterService,
     oauthAccountService,

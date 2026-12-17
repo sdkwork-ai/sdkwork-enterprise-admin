@@ -28,6 +28,8 @@ describe('enterprise admin runtime availability', () => {
       orderBackendClient: null,
       paymentBackendClient: null,
       membershipBackendClient: null,
+      membershipAppClient: null,
+      orderAppClient: null,
       promotionBackendClient: null,
       knowledgebaseBackendClient: null,
       memoryBackendClient: null,

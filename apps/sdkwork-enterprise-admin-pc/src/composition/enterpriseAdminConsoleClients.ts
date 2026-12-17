@@ -4,6 +4,8 @@ import type {
 } from '@sdkwork/auth-runtime-pc-react';
 import type { SdkworkAppClient as SettingsAppClient } from '@sdkwork/settings-app-sdk';
 import type { SdkworkAppClient as MessagingAppClient } from '@sdkwork/messaging-app-sdk';
+import type { SdkworkAppClient as MembershipAppClient } from '@sdkwork/membership-app-sdk';
+import type { SdkworkAppClient as OrderAppClient } from '@sdkwork/order-app-sdk';
 import { getConsoleLocale, normalizeOptionalText } from '@sdkwork/enterprise-admin-pc-core';
 import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 import { readAppRuntimeEnvironment } from '../appbase/runtime';
@@ -21,7 +23,7 @@ export async function createEnterpriseAdminConsoleClients(
   const environment = readAppRuntimeEnvironment();
   const apiBaseUrl = normalizeOptionalText(environment.apiBaseUrl);
   const backendApiBaseUrl = normalizeOptionalText(environment.backendApiBaseUrl);
-  const [driveSdk, settingsAppSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, pluginsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk, membershipSdk, promotionSdk, knowledgebaseSdk, memorySdk, deployAppSdk] = await Promise.all([
+  const [driveSdk, settingsAppSdk, settingsSdk, iamSdk, agentsSdk, modelsSdk, skillsSdk, pluginsSdk, mcpSdk, promptsSdk, appstoreSdk, logSdk, cloudRouterSdk, orderSdk, paymentSdk, membershipSdk, promotionSdk, knowledgebaseSdk, memorySdk, deployAppSdk, membershipAppSdk, orderAppSdk] = await Promise.all([
     apiBaseUrl === null ? null : import('@sdkwork/drive-app-sdk'),
     apiBaseUrl === null ? null : import('@sdkwork/settings-app-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/settings-backend-sdk'),
@@ -42,6 +44,8 @@ export async function createEnterpriseAdminConsoleClients(
     backendApiBaseUrl === null ? null : import('@sdkwork/knowledgebase-backend-sdk'),
     backendApiBaseUrl === null ? null : import('@sdkwork/memory-backend-sdk'),
     apiBaseUrl === null ? null : import('@sdkwork/deployments-app-sdk'),
+    apiBaseUrl === null ? null : import('@sdkwork/membership-app-sdk'),
+    apiBaseUrl === null ? null : import('@sdkwork/order-app-sdk'),
   ]);
 
   const driveClient = apiBaseUrl === null || driveSdk === null
@@ -112,6 +116,12 @@ export async function createEnterpriseAdminConsoleClients(
   const deployAppClient = apiBaseUrl === null || deployAppSdk === null
     ? null
     : attachClient(authRuntime, deployAppSdk.createClient({ baseUrl: apiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const membershipAppClient: MembershipAppClient | null = apiBaseUrl === null || membershipAppSdk === null
+    ? null
+    : attachClient(authRuntime, membershipAppSdk.createClient({ baseUrl: apiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
+  const orderAppClient: OrderAppClient | null = apiBaseUrl === null || orderAppSdk === null
+    ? null
+    : attachClient(authRuntime, orderAppSdk.createClient({ baseUrl: apiBaseUrl, ...DUAL_TOKEN_CLIENT_CONFIG }));
 
   return {
     driveClient,
@@ -121,6 +131,8 @@ export async function createEnterpriseAdminConsoleClients(
     orderBackendClient,
     paymentBackendClient,
     membershipBackendClient,
+    membershipAppClient,
+    orderAppClient,
     promotionBackendClient,
     knowledgebaseBackendClient,
     memoryBackendClient,

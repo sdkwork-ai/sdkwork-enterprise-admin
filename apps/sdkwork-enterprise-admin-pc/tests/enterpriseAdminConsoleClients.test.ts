@@ -48,10 +48,14 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.knowledgebaseBackendClient).toBeNull();
     expect(clients.memoryBackendClient).toBeNull();
     expect(clients.deployAppClient).not.toBeNull();
-    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(3);
+    expect(clients.membershipAppClient).not.toBeNull();
+    expect(clients.orderAppClient).not.toBeNull();
+    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(5);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.driveClient);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.settingsAppClient);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.deployAppClient);
+    expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.membershipAppClient);
+    expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.orderAppClient);
   });
 
   it('constructs and attaches every owning-module backend client for a backend-API-only runtime', async () => {
@@ -81,6 +85,8 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.promotionBackendClient).not.toBeNull();
     expect(clients.knowledgebaseBackendClient).not.toBeNull();
     expect(clients.memoryBackendClient).not.toBeNull();
+    expect(clients.membershipAppClient).toBeNull();
+    expect(clients.orderAppClient).toBeNull();
     expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.iamBackendClient);
     expect(runtime.attachSdkClient).toHaveBeenCalledWith(clients.modelsBackendClient);
@@ -102,7 +108,9 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.modelsBackendClient).not.toBeNull();
     expect(clients.settingsAppClient).not.toBeNull();
     expect(clients.deployAppClient).not.toBeNull();
-    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT + 3);
+    expect(clients.membershipAppClient).not.toBeNull();
+    expect(clients.orderAppClient).not.toBeNull();
+    expect(runtime.attachSdkClient).toHaveBeenCalledTimes(BACKEND_CLIENT_COUNT + 5);
   });
 
   it('constructs no SDK clients when neither API surface is configured', async () => {
@@ -132,6 +140,8 @@ describe('enterprise admin real SDK client construction', () => {
     expect(clients.promotionBackendClient).toBeNull();
     expect(clients.knowledgebaseBackendClient).toBeNull();
     expect(clients.memoryBackendClient).toBeNull();
+    expect(clients.membershipAppClient).toBeNull();
+    expect(clients.orderAppClient).toBeNull();
     expect(runtime.attachSdkClient).not.toHaveBeenCalled();
   });
 });
