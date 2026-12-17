@@ -277,6 +277,13 @@ export interface EnterpriseAdminModelGroupsApis {
 export interface EnterpriseAdminModelGroupsService {
   listSuppliers(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminUpstreamSuppliersPage>;
   createSupplier(command: EnterpriseAdminSupplierCommand): Promise<EnterpriseAdminUpstreamSupplier>;
+  /**
+   * Dispatch the backend-owned idempotent supplier bootstrap. The official and
+   * third-party catalog definitions, tenant/organization scope, backfill and
+   * persistence live in sdkwork-cloudrouter's Rust backend; this console only
+   * calls the single generated `upstreamSuppliers.initialize` operation and
+   * renders the returned counts.
+   */
   initializeSuppliers(): Promise<EnterpriseAdminSupplierInitialization>;
   updateSupplier(id: string, version: string, command: EnterpriseAdminSupplierCommand): Promise<EnterpriseAdminUpstreamSupplier>;
   deleteSupplier(id: string, version: string): Promise<void>;

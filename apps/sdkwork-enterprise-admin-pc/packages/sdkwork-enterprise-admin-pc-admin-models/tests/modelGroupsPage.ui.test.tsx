@@ -153,7 +153,7 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
   const service: EnterpriseAdminModelGroupsService = {
     listSuppliers: vi.fn(async () => ({ items: [supplier], total: 1, page: 1, pageSize: 20 })),
     createSupplier: vi.fn(async () => supplier),
-    initializeSuppliers: vi.fn(async () => ({ total: 44, created: 28, updated: 3, skipped: 13 })),
+    initializeSuppliers: vi.fn(async () => ({ total: 47, created: 31, updated: 2, skipped: 14 })),
     updateSupplier: vi.fn(async () => supplier),
     deleteSupplier: vi.fn(async () => undefined),
     listAccountGroups: vi.fn(async () => ({ items: [group], total: 1, page: 1, pageSize: 100 })),
@@ -298,7 +298,7 @@ describe('admin models page with account groups', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Initialize suppliers' }));
     await waitFor(() => expect(groupsService.initializeSuppliers).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(/Suppliers initialized: 44 total, 28 created/u)).toBeTruthy();
+    expect(await screen.findByText(/Suppliers initialized: 47 total, 31 created/u)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Supplier type'), { target: { value: 'relay' } });
     await waitFor(() => expect(groupsService.listSuppliers).toHaveBeenLastCalledWith(expect.objectContaining({

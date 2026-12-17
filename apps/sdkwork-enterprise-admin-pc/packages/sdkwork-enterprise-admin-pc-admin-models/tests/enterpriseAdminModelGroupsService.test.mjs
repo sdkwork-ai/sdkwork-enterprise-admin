@@ -104,7 +104,7 @@ function createApis() {
       },
       async initialize() {
         calls.push(['suppliers.initialize']);
-        return { total: 44, created: 28, updated: 3, skipped: 13 };
+        return { total: 47, created: 31, updated: 2, skipped: 14 };
       },
       async update(id, body, params) {
         calls.push(['suppliers.update', id, body, params]);
@@ -249,7 +249,7 @@ test('initializeSuppliers calls the idempotent bootstrap operation and validates
   const result = await service.initializeSuppliers();
 
   assert.deepEqual(calls, [['suppliers.initialize']]);
-  assert.deepEqual(result, { total: 44, created: 28, updated: 3, skipped: 13 });
+  assert.deepEqual(result, { total: 47, created: 31, updated: 2, skipped: 14 });
 });
 
 test('createSupplier sends an idempotency key and a typed relay command', async () => {
