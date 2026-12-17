@@ -87,6 +87,16 @@ export type {
   EnterpriseAdminVendorCatalogRegionEntry,
   EnterpriseAdminVendorProtocolDefaultUrl,
 } from './services/enterpriseAdminVendorCatalog.ts';
+export {
+  buildOfficialGroupInitializationPlan,
+  groupSatisfiesOfficialPlan,
+  loadOfficialGroupInitializationPlan,
+} from './services/officialGroupInitialization.ts';
+export type {
+  OfficialGroupInitializationCopy,
+  OfficialGroupInitializationPlan,
+  OfficialGroupPlanItem,
+} from './services/officialGroupInitialization.ts';
 export { AdminModelsPage } from './pages/AdminModelsPage.tsx';
 export { modelsMessagesFor } from './i18n/index.ts';
 export type { ModelsLocale, ModelsPageMessages } from './i18n/index.ts';

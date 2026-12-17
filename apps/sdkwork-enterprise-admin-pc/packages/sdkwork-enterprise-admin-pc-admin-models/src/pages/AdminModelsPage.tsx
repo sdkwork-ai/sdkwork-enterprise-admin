@@ -2662,6 +2662,7 @@ export function AdminModelsPage({ service, groupsService, locale }: {
         ) : (
           <AccountsWorkspace
             service={groupsService}
+            modelsService={service}
             groups={groups}
             groupsState={groupsState === 'unavailable' ? 'failed' : groupsState}
             messages={messages}

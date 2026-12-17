@@ -11,6 +11,11 @@ import {
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
 } from '../services/enterpriseAdminModelGroupsService.ts';
+import type { EnterpriseAdminModelsService } from '../services/enterpriseAdminModelsService.ts';
+import {
+  loadOfficialGroupInitializationPlan,
+  type OfficialGroupInitializationPlan,
+} from '../services/officialGroupInitialization.ts';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 
 type AccountEditorMode = 'create' | 'edit' | 'copy';
@@ -402,6 +407,7 @@ function ConfirmAccountDelete({
 
 export function AccountsWorkspace({
   service,
+  modelsService,
   groups,
   groupsState,
   messages,
@@ -409,6 +415,7 @@ export function AccountsWorkspace({
   onGroupChanged,
 }: {
   readonly service: EnterpriseAdminModelGroupsService;
+  readonly modelsService: EnterpriseAdminModelsService;
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly groupsState: 'loading' | 'ready' | 'failed';
   readonly messages: ModelsPageMessages;
@@ -434,6 +441,13 @@ export function AccountsWorkspace({
   const [costTarget, setCostTarget] = useState<EnterpriseAdminUpstreamAccount | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [initOpen, setInitOpen] = useState(false);
+  const [initLoading, setInitLoading] = useState(false);
+  const [initPlan, setInitPlan] = useState<OfficialGroupInitializationPlan | null>(null);
+  const [initError, setInitError] = useState<string | null>(null);
+  const [initRunning, setInitRunning] = useState(false);
+  const [initProgress, setInitProgress] = useState({ done: 0, total: 0 });
+  const [initResult, setInitResult] = useState<{ readonly created: number; readonly failures: readonly { readonly name: string; readonly message: string }[] } | null>(null);
 
   const reload = useCallback((): void => setRevision((value) => value + 1), []);
 
@@ -599,12 +613,93 @@ export function AccountsWorkspace({
     }
   };
 
+  const prepareInitialization = async (): Promise<void> => {
+    setInitLoading(true);
+    setInitError(null);
+    setInitPlan(null);
+    setInitResult(null);
+    setInitProgress({ done: 0, total: 0 });
+    try {
+      const plan = await loadOfficialGroupInitializationPlan({
+        modelsService,
+        existingGroups: groups,
+        copy: {
+          modalityLabels: {
+            llm: messages.officialModalityLlm,
+            image: messages.officialModalityImage,
+            video: messages.officialModalityVideo,
+            audio: messages.officialModalityAudio,
+            music: messages.officialModalityMusic,
+            other: messages.officialModalityOther,
+          },
+          groupNameTemplate: messages.officialGroupName,
+          descriptionTemplate: messages.officialGroupDescription,
+        },
+      });
+      setInitPlan(plan);
+    } catch (reason) {
+      setInitError(reason instanceof Error && reason.message.trim() !== '' ? reason.message : messages.initializeGroupsLoadFailed);
+    } finally {
+      setInitLoading(false);
+    }
+  };
+
+  const openInitialization = (): void => {
+    setInitOpen(true);
+    void prepareInitialization();
+  };
+
+  const runInitialization = async (): Promise<void> => {
+    if (initPlan === null || initRunning) return;
+    const items = initPlan.planned;
+    if (items.length === 0) return;
+    setInitRunning(true);
+    setInitError(null);
+    setInitResult(null);
+    setInitProgress({ done: 0, total: items.length });
+    let nextIndex = 0;
+    let done = 0;
+    let created = 0;
+    const failures: { readonly name: string; readonly message: string }[] = [];
+    const worker = async (): Promise<void> => {
+      for (;;) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const item = items[index];
+        if (item === undefined) return;
+        try {
+          await service.createAccountGroup(item.command);
+          created += 1;
+        } catch (reason: unknown) {
+          failures.push({
+            name: item.groupName,
+            message: reason instanceof Error && reason.message.trim() !== '' ? reason.message : messages.operationFailed,
+          });
+        }
+        done += 1;
+        setInitProgress({ done, total: items.length });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, items.length) }, () => worker()));
+    setInitRunning(false);
+    setInitResult({ created, failures });
+    refreshAll();
+    if (failures.length === 0) {
+      notify(format(messages.initializeGroupsSuccess, { count: created }));
+    } else {
+      showErrorToast(messages.operationFailed, format(messages.initializeGroupsPartial, { created, failed: failures.length }));
+    }
+  };
+
   return (
     <div className="ea-accounts-workspace">
       <aside className="ea-panel ea-accounts-sidebar">
         <div className="ea-accounts-sidebar-head">
           <strong>{messages.accountsPanelTitle}</strong>
-          <button type="button" className="ea-icon-button" aria-label={messages.createGroup} title={messages.createGroup} disabled={groupsState === 'loading'} onClick={() => setGroupEditor(null)}>＋</button>
+          <div className="ea-accounts-sidebar-actions">
+            <button type="button" className="ea-button ea-init-groups-button" disabled={groupsState !== 'ready' || initRunning} onClick={openInitialization}>{messages.initializeGroups}</button>
+            <button type="button" className="ea-icon-button" aria-label={messages.createGroup} title={messages.createGroup} disabled={groupsState === 'loading'} onClick={() => setGroupEditor(null)}>＋</button>
+          </div>
         </div>
         <label className="ea-search-field">
           <input value={groupQuery} aria-label={messages.groupSearchTitle} placeholder={messages.groupSearchTitle} onChange={(event) => setGroupQuery(event.target.value)} />
@@ -786,6 +881,86 @@ export function AccountsWorkspace({
             refreshAll();
           }}
         />
+      ) : null}
+      {initOpen ? (
+        <EnterpriseAdminModal
+          role="dialog"
+          labelledBy="ea-init-groups-title"
+          className="ea-confirm-dialog ea-init-groups-dialog"
+          busy={initRunning}
+          onClose={() => { if (!initRunning) setInitOpen(false); }}
+        >
+          <header className="ea-drawer-header">
+            <h2 id="ea-init-groups-title">{messages.initializeGroupsTitle}</h2>
+            <button type="button" className="ea-icon-button" aria-label={messages.close} disabled={initRunning} onClick={() => setInitOpen(false)}>×</button>
+          </header>
+          <div className="ea-drawer-body ea-init-groups-body">
+            <p className="ea-drawer-hint">{messages.initializeGroupsHint}</p>
+            {initLoading ? <div className="ea-table-state is-loading"><strong>{messages.initializeGroupsLoading}</strong></div> : null}
+            {initError !== null && !initLoading ? (
+              <div className="ea-message is-error" role="alert">
+                <span>{format(messages.initializeGroupsLoadFailed, {})} {initError}</span>
+                <button type="button" className="ea-button" onClick={() => void prepareInitialization()}>{messages.initializeGroupsRetry}</button>
+              </div>
+            ) : null}
+            {initPlan !== null && !initRunning && initResult === null ? (
+              <>
+                <div className="ea-init-groups-summary">
+                  <strong>{format(messages.initializeGroupsSummary, { count: initPlan.planned.length })}</strong>
+                  {initPlan.skipped.length > 0 ? <span>{format(messages.initializeGroupsExisting, { count: initPlan.skipped.length })}</span> : null}
+                </div>
+                {initPlan.planned.length === 0 ? (
+                  <div className="ea-table-state"><strong>{messages.initializeGroupsNothing}</strong></div>
+                ) : (
+                  <>
+                    <strong className="ea-init-groups-list-title">{messages.initializeGroupsPlanTitle}</strong>
+                    <ul className="ea-init-groups-list">
+                      {initPlan.planned.map((item) => (
+                        <li key={item.key}>
+                          <span>{item.groupName}</span>
+                          <small>{item.vendorCode} · {item.groupCode}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </>
+            ) : null}
+            {initRunning ? (
+              <div className="ea-init-groups-progress" role="status">
+                <strong>{format(messages.initializeGroupsRunning, initProgress)}</strong>
+                <div aria-hidden="true"><span style={{ width: initProgress.total === 0 ? '0%' : `${(initProgress.done / initProgress.total) * 100}%` }} /></div>
+              </div>
+            ) : null}
+            {initResult !== null ? (
+              <div className={`ea-init-groups-result${initResult.failures.length > 0 ? ' has-failures' : ''}`} role={initResult.failures.length > 0 ? 'alert' : 'status'}>
+                <strong>
+                  {initResult.failures.length === 0
+                    ? format(messages.initializeGroupsSuccess, { count: initResult.created })
+                    : format(messages.initializeGroupsPartial, { created: initResult.created, failed: initResult.failures.length })}
+                </strong>
+                {initResult.failures.length > 0 ? (
+                  <ul>
+                    {initResult.failures.map((failure) => (
+                      <li key={failure.name}>{format(messages.initializeGroupsFailure, { name: failure.name, message: failure.message })}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          <footer className="ea-drawer-footer">
+            {initResult !== null && initResult.failures.length > 0 ? (
+              <button type="button" className="ea-button" disabled={initRunning} onClick={() => void prepareInitialization()}>{messages.initializeGroupsRetry}</button>
+            ) : null}
+            <button type="button" className="ea-button" disabled={initRunning} onClick={() => setInitOpen(false)}>{messages.initializeGroupsClose}</button>
+            {initPlan !== null && initPlan.planned.length > 0 && initResult === null ? (
+              <button type="button" className="ea-button is-primary" disabled={initLoading || initRunning} onClick={() => void runInitialization()}>
+                {initRunning ? format(messages.initializeGroupsRunning, initProgress) : messages.initializeGroupsStart}
+              </button>
+            ) : null}
+          </footer>
+        </EnterpriseAdminModal>
       ) : null}
     </div>
   );

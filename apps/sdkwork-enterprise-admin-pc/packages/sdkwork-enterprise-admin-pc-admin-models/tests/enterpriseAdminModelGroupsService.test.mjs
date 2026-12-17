@@ -5,6 +5,7 @@ import {
   EnterpriseAdminModelGroupsServiceError,
   EnterpriseAdminModelGroupsValidationError,
 } from '../src/services/enterpriseAdminModelGroupsService.ts';
+import { buildOfficialGroupInitializationPlan } from '../src/services/officialGroupInitialization.ts';
 
 const pageInfo = {
   mode: 'offset',
@@ -424,6 +425,56 @@ test('account list mutations and credential rotation use generated SDK contracts
     ['supplierAuthMethods.list', 'sup-1'],
     ['accounts.delete', 'acc-1', { ifMatch: '3' }],
   ]);
+});
+
+test('official group initialization plans one 1.0 group per vendor and modality and skips equivalents', () => {
+  const plans = buildOfficialGroupInitializationPlan({
+    copy: {
+      modalityLabels: { llm: 'LLM', image: '图片', video: '视频', audio: '音频', music: '音乐', other: '向量嵌入' },
+      groupNameTemplate: '{vendor}官方{modality}1.0倍率分组',
+      descriptionTemplate: '依据 sdkwork-models 厂商目录初始化的官方 {modality} 1.0 倍率分组。',
+    },
+    vendors: [
+      { vendorCode: 'deepseek', name: 'DeepSeek' },
+      { vendorCode: 'bytedance', name: 'Seedance' },
+      { vendorCode: 'openai', name: 'OpenAI' },
+    ],
+    models: [
+      { vendorCode: 'deepseek', model: 'deepseek-chat', type: 'chat' },
+      { vendorCode: 'bytedance', model: 'seedance-1-0-pro', type: 'video' },
+      { vendorCode: 'openai', model: 'gpt-4o', type: 'chat' },
+      { vendorCode: 'openai', model: 'gpt-image-1', type: 'image' },
+      { vendorCode: 'openai', model: 'tts-1', type: 'audio' },
+      { vendorCode: 'openai', model: 'sfx-1', type: 'sound-effect' },
+      { vendorCode: 'openai', model: 'text-embedding-3-large', type: 'embedding' },
+    ],
+    existingGroups: [
+      { groupCode: 'deepseek.text', groupType: 'llm', saleMultiplier: '1.0', supportedVendors: ['deepseek'], supportedModels: [], modelWhitelist: [] },
+      { groupCode: 'openai.video', groupType: 'video', saleMultiplier: '0.9', supportedVendors: ['openai'], supportedModels: [], modelWhitelist: [] },
+    ],
+  });
+
+  const deepseek = plans.planned.find((item) => item.vendorCode === 'deepseek' && item.groupType === 'llm');
+  assert.equal(deepseek, undefined);
+  assert.equal(plans.skipped.some((item) => item.vendorCode === 'deepseek' && item.groupType === 'llm'), true);
+
+  const seedance = plans.planned.find((item) => item.vendorCode === 'bytedance' && item.groupType === 'video');
+  assert.equal(seedance.groupName, 'Seedance官方视频1.0倍率分组');
+  assert.equal(seedance.groupCode, 'official.bytedance.video.1x');
+  assert.equal(seedance.command.saleMultiplier, '1.0');
+  assert.equal(seedance.command.routeStrategy, undefined);
+  assert.equal(seedance.command.routingStrategy, 'least_cost');
+  assert.deepEqual(seedance.command.supportedVendors, ['bytedance']);
+  assert.deepEqual(seedance.command.supportedModels, [{ vendorCode: 'bytedance', models: ['seedance-1-0-pro'] }]);
+
+  const openaiAudio = plans.planned.find((item) => item.vendorCode === 'openai' && item.groupType === 'audio');
+  assert.deepEqual(openaiAudio.command.supportedModels, [{ vendorCode: 'openai', models: ['tts-1', 'sfx-1'] }]);
+  assert.deepEqual(openaiAudio.command.modalities, ['audio']);
+
+  const openaiEmbedding = plans.planned.find((item) => item.vendorCode === 'openai' && item.groupType === 'other');
+  assert.equal(openaiEmbedding.command.saleMultiplier, '1.0');
+  assert.equal(openaiEmbedding.command.tags.includes('official'), true);
+  assert.equal(plans.planned.every((item) => item.command.saleMultiplier === '1.0'), true);
 });
 
 test('listAccounts and listMembers map pool candidates and members', async () => {
