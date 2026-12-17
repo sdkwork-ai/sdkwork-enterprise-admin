@@ -208,3 +208,44 @@ AGENTS alignment and the enterprise-admin page-backed dual-login isolation
 implementation are closed with the evidence above. Items 2–4 are owning-module
 release follow-ups (classification acceptance, live PostgreSQL regression and
 regenerating an ignored bundle), tracked in the Timeline.
+
+## 2026-12-17 Follow-Up
+
+- `sdkwork-specs` now registers the only permitted cross-scope read model in
+  `API_SPEC.md` §10.4.1 (`agents.usage.summary.retrieve`,
+  `agents.usage.records.list`, `agents.usage.exports.create`): a `TENANT` login
+  aggregates every organization row of the verified tenant, an `ORGANIZATION`
+  login binds only its own organization. The managed tenant block was bumped to
+  v3 and the `README.md` task matrix gained a tenant/organization isolation
+  route. `node ../sdkwork-specs/tools/sync-agent-tenant-identity-standard.mjs
+  --workspace .. --recursive --check` reports 362 targets / 362 aligned.
+- `sdkwork-iam` publisher-side enterprise order reads now bind the
+  server-resolved `organization_id`: the tenant-wide and application-scoped
+  publisher lists, retrieve, cancel, termination request and lifecycle events
+  only expose the caller's organization, and an `ORGANIZATION` session creates
+  only inside its own organization. The self-service subscription route moved
+  to the command path `POST .../enterprise_orders/subscribe` (200 response,
+  unchanged operationId) so the API operation-pattern gate passes. See
+  `sdkwork-iam/docs/engineering/reviews/REVIEW-20261217-enterprise-order-organization-scope.md`.
+- On the subscription pages (`/subscription`), the enterprise grant list is
+  served by `enterpriseGrants.list` → `list_enterprise_orders_for_enterprise`,
+  which already filters `enterprise_organization_id` by the resolved scope; the
+  publisher-side operations used by orders, seats and overview are now scoped
+  as well.
+- Verification: `node ../sdkwork-specs/tools/check-api-operation-patterns.mjs
+  --workspace .` passed for `sdkwork-iam`, `sdkwork-appstore`, `sdkwork-agents`
+  and `sdkwork-memory`; `check-tenant-isolation-sql.mjs --root .` reports `ok`
+  for `sdkwork-iam`, `sdkwork-appstore`, `sdkwork-memory` and
+  `sdkwork-enterprise-admin` (the two `sdkwork-agents` DB091 findings are the
+  pre-existing `SQL_LIST_AGENT`/`SQL_COUNT_AGENT` entries recorded above).
+  `cargo test -p sdkwork-routes-iam-backend-api --lib` → 123 passed, 0 failed;
+  `cargo test -p sdkwork-appstore-repository-sqlx --tests`,
+  `-appstore-routes-common --lib` and `-appstore-listing-service --lib` are
+  green (13 test-result groups, 0 failed). The one `sdkwork-iam-web-adapter`
+  failure is the pre-existing `iam_session` source assertion.
+- Known cross-repo drift found while re-running
+  `tests/repository-contract.test.mjs`: `commerce.marketing.read` is declared
+  by the promotion OpenAPI authority but is absent from
+  `sdkwork-iam/iam/modules/commerce/iam.module.manifest.json`. The failure is
+  outside the tenant/organization changes (no manifest or promotion contract
+  was touched) and requires an IAM permission-catalog decision.
