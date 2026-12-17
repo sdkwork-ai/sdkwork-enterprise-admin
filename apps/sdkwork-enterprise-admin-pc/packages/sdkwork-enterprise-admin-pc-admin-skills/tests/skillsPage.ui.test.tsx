@@ -286,7 +286,10 @@ function createService(
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  delete (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker;
+  cleanup();
+});
 
 describe('skill packages page', () => {
   it('renders live skill packages from the injected service', async () => {
@@ -683,7 +686,7 @@ describe('skill packages page', () => {
     expect(await within(detail).findByRole('heading', { name: 'Workflow assistant v2' })).toBeTruthy();
   });
 
-  it('opens the single-file ZIP picker when the import dropzone is clicked', async () => {
+  it('opens the folder picker from the dropzone and keeps the ZIP picker explicit', async () => {
     const { service } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
@@ -697,16 +700,41 @@ describe('skill packages page', () => {
     zipInput.addEventListener('click', openZipPicker);
     folderInput.addEventListener('click', openFolderPicker);
 
-    fireEvent.click(within(importDialog).getByRole('button', { name: 'Drag a folder here, or click to upload a ZIP' }));
+    fireEvent.click(within(importDialog).getByRole('button', { name: 'Drag a folder or ZIP here, or click to choose a folder' }));
 
+    await waitFor(() => expect(openFolderPicker).toHaveBeenCalledTimes(1));
+    expect(openZipPicker).not.toHaveBeenCalled();
+
+    // The ZIP picker stays explicit in the footer.
+    fireEvent.click(within(importDialog).getByRole('button', { name: 'Select ZIP file' }));
     expect(openZipPicker).toHaveBeenCalledTimes(1);
-    expect(openFolderPicker).not.toHaveBeenCalled();
-
-    // Folder picking stays available from the footer; the browser's directory
-    // upload confirmation for that path is unavoidable.
-    fireEvent.click(within(importDialog).getByRole('button', { name: 'Select folder' }));
-    expect(openFolderPicker).toHaveBeenCalledTimes(1);
     expect(folderInput.getAttribute('webkitdirectory')).not.toBeNull();
+  });
+
+  it('reads a folder through the browser directory picker when available', async () => {
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    const skillMd = new File(['---\nname: picker-skill\ndescription: Picked with the directory API.\n---\n# Skill\n'], 'SKILL.md', { type: 'text/markdown' });
+    const root = {
+      kind: 'directory' as const,
+      name: 'my-skill',
+      async *values() {
+        yield { kind: 'file' as const, name: 'SKILL.md', getFile: async () => skillMd };
+      },
+    };
+    Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: vi.fn(async () => root) });
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import skill/u });
+    fireEvent.click(within(importDialog).getByRole('button', { name: 'Drag a folder or ZIP here, or click to choose a folder' }));
+
+    const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('my-skill.zip');
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('picker-skill');
+    expect((within(dialog).getByLabelText(/Entrypoint/u) as HTMLInputElement).value).toBe('SKILL.md');
   });
 
   it('imports a skill folder first, then opens the create form autofilled', async () => {

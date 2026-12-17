@@ -173,7 +173,10 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  delete (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker;
+  cleanup();
+});
 
 describe('plugins page', () => {
   it('renders live plugins from the injected service', async () => {
@@ -277,7 +280,7 @@ describe('plugins page', () => {
     expect(await screen.findByText('Plugin created.')).toBeTruthy();
   });
 
-  it('opens the single-file ZIP picker when the import dropzone is clicked', async () => {
+  it('opens the folder picker from the dropzone and keeps the ZIP picker explicit', async () => {
     const { service } = createService();
     render(<AdminPluginsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
@@ -291,16 +294,41 @@ describe('plugins page', () => {
     zipInput.addEventListener('click', openZipPicker);
     folderInput.addEventListener('click', openFolderPicker);
 
-    fireEvent.click(within(importDialog).getByRole('button', { name: 'Drag a folder here, or click to upload a ZIP' }));
+    fireEvent.click(within(importDialog).getByRole('button', { name: 'Drag a folder or ZIP here, or click to choose a folder' }));
 
+    await waitFor(() => expect(openFolderPicker).toHaveBeenCalledTimes(1));
+    expect(openZipPicker).not.toHaveBeenCalled();
+
+    // The ZIP picker stays explicit in the footer.
+    fireEvent.click(within(importDialog).getByRole('button', { name: 'Select ZIP file' }));
     expect(openZipPicker).toHaveBeenCalledTimes(1);
-    expect(openFolderPicker).not.toHaveBeenCalled();
-
-    // Folder picking stays available from the footer; the browser's directory
-    // upload confirmation for that path is unavoidable.
-    fireEvent.click(within(importDialog).getByRole('button', { name: 'Select folder' }));
-    expect(openFolderPicker).toHaveBeenCalledTimes(1);
     expect(folderInput.getAttribute('webkitdirectory')).not.toBeNull();
+  });
+
+  it('reads a folder through the browser directory picker when available', async () => {
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    const manifest = new File([JSON.stringify({ name: 'Picker plugin', version: '1.2.0' })], 'plugin.json', { type: 'application/json' });
+    const root = {
+      kind: 'directory' as const,
+      name: 'my-plugin',
+      async *values() {
+        yield { kind: 'file' as const, name: 'plugin.json', getFile: async () => manifest };
+      },
+    };
+    Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: vi.fn(async () => root) });
+    render(<AdminPluginsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import plugin/u });
+    fireEvent.click(within(importDialog).getByRole('button', { name: 'Drag a folder or ZIP here, or click to choose a folder' }));
+
+    const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('my-plugin.zip');
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Picker plugin');
+    expect((within(dialog).getByLabelText(/Version label/u) as HTMLInputElement).value).toBe('1.2.0');
   });
 
   it('imports a plugin folder first, compressing it into the upload ZIP', async () => {

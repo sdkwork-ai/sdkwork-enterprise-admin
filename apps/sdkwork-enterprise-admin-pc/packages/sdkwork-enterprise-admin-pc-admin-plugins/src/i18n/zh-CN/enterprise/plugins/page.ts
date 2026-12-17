@@ -150,7 +150,7 @@ export const pluginsZhCn: PluginsMessages = {
   uploadRemoveFile: '移除已上传文件',
   uploadingArchive: '正在上传并校验归档…',
   importPluginTitle: '导入插件',
-  importDropHint: '拖拽文件夹，或点击上传 ZIP',
+  importDropHint: '拖拽文件夹或 ZIP，或点击选择文件夹',
   importRequirementsTitle: '文件要求',
   importRequirementManifest: '文件夹或者 .zip 需要包含 plugin.json 或 manifest.json 清单文件',
   importRequirementManifestName: '清单需包含插件名称，描述与版本将自动填充',

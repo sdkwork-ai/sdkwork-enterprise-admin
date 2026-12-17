@@ -17,6 +17,8 @@ export type { DriveUriFieldChromeLabels, DriveUriFieldHostLabels, DriveUriFieldL
 export { DropdownMenu } from './DropdownMenu.tsx';
 export { createStoredZipArchive, findZipEntryByBasename, listZipEntryNames, readZipEntryBytes } from './zipArchive.ts';
 export type { ZipEntryInput } from './zipArchive.ts';
+export { getBrowserDirectoryPicker, pickDirectoryFilesWithBrowser } from './directorySelection.ts';
+export type { PickedDirectoryFile } from './directorySelection.ts';
 export type { DropdownMenuItem, DropdownMenuProps } from './DropdownMenu.tsx';
 export { RoleVisibilityField, RoleVisibilityPickerDialog } from './RoleVisibilityField.tsx';
 export { TagsInput } from './TagsInput.tsx';

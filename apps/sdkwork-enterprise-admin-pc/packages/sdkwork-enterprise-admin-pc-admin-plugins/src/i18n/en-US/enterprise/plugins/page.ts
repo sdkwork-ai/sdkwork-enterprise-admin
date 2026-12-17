@@ -150,7 +150,7 @@ export const pluginsEnUs: PluginsMessages = {
   uploadRemoveFile: 'Remove uploaded file',
   uploadingArchive: 'Uploading and inspecting the archive…',
   importPluginTitle: 'Import plugin',
-  importDropHint: 'Drag a folder here, or click to upload a ZIP',
+  importDropHint: 'Drag a folder or ZIP here, or click to choose a folder',
   importRequirementsTitle: 'File requirements',
   importRequirementManifest: 'A folder or .zip must contain a plugin.json or manifest.json manifest file',
   importRequirementManifestName: 'The manifest must contain the plugin name; description and version are filled in automatically',

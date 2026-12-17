@@ -53,6 +53,7 @@ import {
   createStoredZipArchive,
   DropdownMenu,
   listZipEntryNames,
+  pickDirectoryFilesWithBrowser,
   RoleVisibilityField,
   TagsInput,
   type CatalogItemPickerItem,
@@ -2546,9 +2547,11 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
   const zipInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [pickedName, setPickedName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useDialogFocus(true, onClose, dialogRef, zoneRef);
+  const busy = uploading || preparing;
 
   const upload = async (file: File): Promise<void> => {
     setError(null);
@@ -2622,12 +2625,55 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
     await upload(file);
   };
 
+  const runFolderImport = async (collected: readonly { readonly file: File; readonly path: string }[]): Promise<void> => {
+    setPreparing(true);
+    try {
+      await handleFolderFiles(collected);
+    } catch {
+      setError(messages.uploadFailed);
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  /**
+   * "选择文件夹" prefers the browser directory picker (File System Access
+   * API), a real directory dialog that cannot be confused with the ZIP file
+   * picker. Without it (or when a cross-origin iframe rejects it) the hidden
+   * `<input webkitdirectory>` input is used as before.
+   */
+  const chooseFolder = async (): Promise<void> => {
+    if (busy) return;
+    setError(null);
+    let collected: readonly { readonly file: File; readonly path: string }[] | null;
+    try {
+      collected = await pickDirectoryFilesWithBrowser();
+    } catch (reason) {
+      if (reason instanceof DOMException && reason.name === 'AbortError') return;
+      if (reason instanceof DOMException && reason.name === 'SecurityError') {
+        folderInputRef.current?.click();
+        return;
+      }
+      setError(messages.uploadFailed);
+      return;
+    }
+    if (collected === null) {
+      folderInputRef.current?.click();
+      return;
+    }
+    if (collected.length === 0) {
+      setError(messages.importMissingManifest);
+      return;
+    }
+    await runFolderImport(collected);
+  };
+
   return (
-    <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !uploading) onClose(); }}>
+    <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <section ref={dialogRef} className="ea-modal ea-plugins-import-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ea-modal-header">
           <h2 id={titleId}>{messages.importPluginTitle}</h2>
-          <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={uploading} onClick={onClose}>×</button>
+          <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
         <div className="ea-plugins-import-body">
           <button
@@ -2635,8 +2681,8 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
             className={`ea-plugins-import-zone${dragActive ? ' is-drag-active' : ''}`}
             type="button"
             data-upload-drag-active={dragActive || undefined}
-            disabled={uploading}
-            onClick={() => zipInputRef.current?.click()}
+            disabled={busy}
+            onClick={() => { void chooseFolder(); }}
             onDragOver={(event) => {
               event.preventDefault();
               setDragActive(true);
@@ -2645,21 +2691,25 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
             onDrop={(event) => {
               event.preventDefault();
               setDragActive(false);
-              if (uploading) return;
+              if (busy) return;
               void (async () => {
-                const collected = await collectDroppedPluginFiles(event.dataTransfer);
-                const first = collected[0];
-                if (first === undefined) return;
-                if (collected.length === 1 && first.file.name.toLowerCase().endsWith('.zip') && !first.path.includes('/')) {
-                  await handleZipFile(first.file);
-                } else {
-                  await handleFolderFiles(collected);
+                try {
+                  const collected = await collectDroppedPluginFiles(event.dataTransfer);
+                  const first = collected[0];
+                  if (first === undefined) return;
+                  if (collected.length === 1 && first.file.name.toLowerCase().endsWith('.zip') && !first.path.includes('/')) {
+                    await handleZipFile(first.file);
+                  } else {
+                    await runFolderImport(collected);
+                  }
+                } catch {
+                  setError(messages.uploadFailed);
                 }
               })();
             }}
           >
             <span className="ea-plugins-import-icon" aria-hidden="true">⇧</span>
-            <strong>{uploading ? messages.uploadingArchive : messages.importDropHint}</strong>
+            <strong>{busy ? messages.uploadingArchive : messages.importDropHint}</strong>
             {pickedName !== null ? <small>{pickedName}</small> : null}
           </button>
           <input
@@ -2682,7 +2732,7 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
                 setError(messages.importFolderUnsupported);
                 return;
               }
-              void handleFolderFiles(files.map((file) => ({
+              void runFolderImport(files.map((file) => ({
                 file,
                 path: (file as File & { readonly webkitRelativePath?: string }).webkitRelativePath || file.name,
               })));
@@ -2711,17 +2761,17 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
           <button
             className="ea-text-button ea-plugins-import-link"
             type="button"
-            disabled={uploading}
-            onClick={() => folderInputRef.current?.click()}
+            disabled={busy}
+            onClick={() => { void chooseFolder(); }}
           >{messages.importSelectFolder}</button>
           <button
             className="ea-text-button ea-plugins-import-link"
             type="button"
-            disabled={uploading}
+            disabled={busy}
             onClick={() => zipInputRef.current?.click()}
           >{messages.importSelectZip}</button>
           <span className="ea-toolbar-spacer" />
-          <button className="ea-button" type="button" disabled={uploading} onClick={onManualCreate}>{messages.importManualCreate}</button>
+          <button className="ea-button" type="button" disabled={busy} onClick={onManualCreate}>{messages.importManualCreate}</button>
         </footer>
       </section>
     </div>

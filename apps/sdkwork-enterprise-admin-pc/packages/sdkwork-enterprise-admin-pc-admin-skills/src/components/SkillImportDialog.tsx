@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { pickDirectoryFilesWithBrowser } from '@sdkwork/enterprise-admin-pc-ui';
 import type { SkillsMessages } from '../i18n/manifest.ts';
 import { zipFileValidationError } from '../skillsArtifactForm.ts';
 import {
@@ -99,9 +100,11 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
   const zipInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [pickedName, setPickedName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useDialogFocus(true, onClose, dialogRef, zoneRef);
+  const busy = uploading || preparing;
 
   const upload = async (file: File): Promise<void> => {
     setError(null);
@@ -161,7 +164,49 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
     await upload(file);
   };
 
-  const busy = uploading;
+  const runFolderImport = async (collected: readonly CollectedFile[]): Promise<void> => {
+    setPreparing(true);
+    try {
+      await handleFolderFiles(collected);
+    } catch {
+      setError(messages.uploadFailed);
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  /**
+   * "选择文件夹" prefers the browser directory picker (File System Access
+   * API), which is a real directory dialog and avoids treating a folder as a
+   * file. Without that API (or in a context that rejects it, such as a
+   * cross-origin iframe) it falls back to the `<input webkitdirectory>` input.
+   */
+  const chooseFolder = async (): Promise<void> => {
+    if (busy) return;
+    setError(null);
+    let collected: readonly CollectedFile[] | null;
+    try {
+      collected = await pickDirectoryFilesWithBrowser();
+    } catch (reason) {
+      if (reason instanceof DOMException && reason.name === 'AbortError') return;
+      if (reason instanceof DOMException && reason.name === 'SecurityError') {
+        folderInputRef.current?.click();
+        return;
+      }
+      setError(messages.uploadFailed);
+      return;
+    }
+    if (collected === null) {
+      folderInputRef.current?.click();
+      return;
+    }
+    if (collected.length === 0) {
+      setError(messages.importMissingSkillMd);
+      return;
+    }
+    await runFolderImport(collected);
+  };
+
   return (
     <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <section ref={dialogRef} className="ea-modal ea-skills-import-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
@@ -176,7 +221,7 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
             type="button"
             data-upload-drag-active={dragActive || undefined}
             disabled={busy}
-            onClick={() => zipInputRef.current?.click()}
+            onClick={() => { void chooseFolder(); }}
             onDragOver={(event) => {
               event.preventDefault();
               setDragActive(true);
@@ -187,20 +232,24 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
               setDragActive(false);
               if (busy) return;
               void (async () => {
-                const collected = await collectDroppedFiles(event.dataTransfer);
-                const first = collected[0];
-                if (first === undefined) return;
-                if (collected.length === 1 && first.file.name.toLowerCase().endsWith('.zip')
-                  && !first.path.includes('/')) {
-                  await handleZipFile(first.file);
-                } else {
-                  await handleFolderFiles(collected);
+                try {
+                  const collected = await collectDroppedFiles(event.dataTransfer);
+                  const first = collected[0];
+                  if (first === undefined) return;
+                  if (collected.length === 1 && first.file.name.toLowerCase().endsWith('.zip')
+                    && !first.path.includes('/')) {
+                    await handleZipFile(first.file);
+                  } else {
+                    await runFolderImport(collected);
+                  }
+                } catch {
+                  setError(messages.uploadFailed);
                 }
               })();
             }}
           >
             <span className="ea-skills-import-icon" aria-hidden="true">⇧</span>
-            <strong>{uploading ? messages.uploadingArchive : messages.importDropHint}</strong>
+            <strong>{busy ? messages.uploadingArchive : messages.importDropHint}</strong>
             {pickedName !== null ? <small>{pickedName}</small> : null}
           </button>
           <input
@@ -223,7 +272,7 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
                 setError(messages.importFolderUnsupported);
                 return;
               }
-              void handleFolderFiles(files.map((file) => ({
+              void runFolderImport(files.map((file) => ({
                 file,
                 path: (file as FileWithRelativePath).webkitRelativePath || file.name,
               })));
@@ -253,7 +302,7 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
             className="ea-text-button ea-skills-import-link"
             type="button"
             disabled={busy}
-            onClick={() => folderInputRef.current?.click()}
+            onClick={() => { void chooseFolder(); }}
           >{messages.importSelectFolder}</button>
           <button
             className="ea-text-button ea-skills-import-link"

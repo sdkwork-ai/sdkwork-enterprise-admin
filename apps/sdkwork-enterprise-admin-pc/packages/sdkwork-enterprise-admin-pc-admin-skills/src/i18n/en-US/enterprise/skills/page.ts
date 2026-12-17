@@ -156,7 +156,7 @@ export const skillsEnUs: SkillsMessages = {
   uploadRemoveFile: 'Remove uploaded file',
   uploadingArchive: 'Uploading and inspecting the archive…',
   importSkillTitle: 'Import skill',
-  importDropHint: 'Drag a folder here, or click to upload a ZIP',
+  importDropHint: 'Drag a folder or ZIP here, or click to choose a folder',
   importRequirementsTitle: 'File requirements',
   importRequirementSkillMd: 'A folder or .zip must contain a SKILL.md file',
   importRequirementFrontmatter: 'SKILL.md must contain YAML frontmatter with a skill name and description',
