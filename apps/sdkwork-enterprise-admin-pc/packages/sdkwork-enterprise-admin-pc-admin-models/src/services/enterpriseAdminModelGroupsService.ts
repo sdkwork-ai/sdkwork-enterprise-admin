@@ -2,10 +2,13 @@ import type {
   CreateUpstreamAccountGroupRequest,
   CreateUpstreamSupplierRequest,
   LlmProtocolConfig,
+  OfficialPricingRate,
   SdkworkBackendClient,
   UpdateUpstreamAccountGroupRequest,
   UpdateUpstreamSupplierRequest,
   UpstreamAccountGroupModelListEntry,
+  UpstreamAccountGroupResourcePrice,
+  UpstreamAccountGroupResourcePriceInput,
 } from '@sdkwork/cloudrouter-backend-sdk';
 import type { ConsoleListResult } from '@sdkwork/enterprise-admin-pc-core';
 
@@ -100,6 +103,7 @@ export interface EnterpriseAdminUpstreamAccountGroup {
   readonly groupCode: string;
   readonly groupName: string;
   readonly groupType: EnterpriseAdminAccountGroupType;
+  readonly environment: number;
   readonly modalities: readonly EnterpriseAdminAccountGroupModality[];
   readonly supportedVendors: readonly string[];
   readonly supportedModels: readonly EnterpriseAdminSupplierModelEntry[];
@@ -188,6 +192,7 @@ export interface EnterpriseAdminAccountGroupCommand {
   readonly groupName?: string;
   readonly groupCode?: string;
   readonly groupType?: EnterpriseAdminAccountGroupType;
+  readonly environment?: number;
   readonly modalities?: readonly EnterpriseAdminAccountGroupModality[];
   readonly supportedVendors?: readonly string[];
   readonly supportedModels?: readonly EnterpriseAdminSupplierModelEntry[];
@@ -212,9 +217,13 @@ export interface EnterpriseAdminAccountGroupMemberCommand {
 
 export interface EnterpriseAdminModelGroupsApis {
   readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'update' | 'delete'>;
-  readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete'>;
+  readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete' | 'initializationPreview'>;
   readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list'>;
   readonly members: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['members'], 'list' | 'update'>;
+  readonly prices: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['prices'], 'list' | 'update'>;
+  readonly groupTags: Pick<SdkworkBackendClient['ai']['upstreamAccountGroupTags'], 'list'>;
+  readonly officialRates: Pick<SdkworkBackendClient['pricing']['officialRates'], 'list'>;
+  readonly resourceCatalog: Pick<SdkworkBackendClient['ai']['upstreamResourceCatalog'], 'retrieve'>;
 }
 
 export interface EnterpriseAdminModelGroupsService {
@@ -229,6 +238,29 @@ export interface EnterpriseAdminModelGroupsService {
   listAccounts(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminUpstreamAccountsPage>;
   listMembers(groupId: string, signal?: AbortSignal): Promise<readonly EnterpriseAdminAccountGroupMember[]>;
   replaceMembers(groupId: string, version: string, members: readonly EnterpriseAdminAccountGroupMemberCommand[]): Promise<readonly EnterpriseAdminAccountGroupMember[]>;
+  previewGroupModels(groupType: EnterpriseAdminAccountGroupType, vendorCodes: readonly string[]): Promise<readonly EnterpriseAdminSupplierModelEntry[]>;
+  listGroupPrices(groupId: string, signal?: AbortSignal): Promise<readonly EnterpriseAdminGroupPrice[]>;
+  replaceGroupPrices(groupId: string, version: string, items: readonly EnterpriseAdminGroupPriceInput[]): Promise<void>;
+  listGroupTags(signal?: AbortSignal): Promise<readonly EnterpriseAdminAccountGroupTagOption[]>;
+  listOfficialRates(signal?: AbortSignal): Promise<readonly EnterpriseAdminGroupOfficialRate[]>;
+  listResourceVendors(signal?: AbortSignal): Promise<readonly EnterpriseAdminResourceVendor[]>;
+}
+
+export type EnterpriseAdminGroupPrice = UpstreamAccountGroupResourcePrice;
+export type EnterpriseAdminGroupPriceInput = UpstreamAccountGroupResourcePriceInput;
+export type EnterpriseAdminGroupOfficialRate = OfficialPricingRate;
+
+export interface EnterpriseAdminAccountGroupTagOption {
+  readonly code: string;
+  readonly labels: Readonly<Record<string, string>>;
+  readonly color: string;
+  readonly status: number;
+  readonly system: boolean;
+}
+
+export interface EnterpriseAdminResourceVendor {
+  readonly code: string;
+  readonly label: string;
 }
 
 export type EnterpriseAdminModelGroupsServiceErrorCode =
@@ -444,6 +476,7 @@ export function parseEnterpriseAdminAccountGroup(value: unknown): EnterpriseAdmi
     groupCode: requiredText(value.groupCode, 'groupCode'),
     groupName: requiredText(value.groupName, 'groupName'),
     groupType: groupType(value.groupType),
+    environment: optionalInteger(value.environment) ?? 1,
     modalities: groupModalities(value.modalities),
     supportedVendors: textList(value.supportedVendors),
     supportedModels: parseModelEntries(value.supportedModels),
@@ -492,6 +525,33 @@ export function parseEnterpriseAdminAccountGroupMember(value: unknown): Enterpri
     priority: optionalInteger(value.priority) ?? 0,
     routingWeight: optionalInteger(value.routingWeight) ?? 0,
     status: optionalInteger(value.status) ?? 0,
+  };
+}
+
+function parseTagLabels(value: unknown): Readonly<Record<string, string>> {
+  if (typeof value !== 'string' || value.trim().length === 0) return {};
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!isObject(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+    );
+  } catch {
+    // A malformed label dictionary degrades to the raw tag code.
+    return {};
+  }
+}
+
+export function parseEnterpriseAdminAccountGroupTagOption(value: unknown): EnterpriseAdminAccountGroupTagOption {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream response has an invalid account group tag.');
+  }
+  return {
+    code: requiredText(value.tagCode, 'tagCode'),
+    labels: parseTagLabels(value.labelI18n),
+    color: optionalText(value.colorToken) || 'slate',
+    status: optionalInteger(value.status) ?? 1,
+    system: value.system === true,
   };
 }
 
@@ -670,6 +730,8 @@ function accountGroupBody(command: EnterpriseAdminAccountGroupCommand, partial: 
     }
     body.groupType = command.groupType;
   }
+  const environment = nonNegativeCommandInteger(command.environment, 'environment');
+  if (environment !== undefined) body.environment = environment;
   if (command.modalities !== undefined) {
     for (const modality of command.modalities) {
       if (!(ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES as readonly string[]).includes(modality)) {
@@ -861,6 +923,78 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
           throw new EnterpriseAdminModelGroupsValidationError('The upstream member update response is invalid.');
         }
         return response.items.map(parseEnterpriseAdminAccountGroupMember);
+      });
+    },
+
+    async previewGroupModels(groupType, vendorCodes) {
+      return requestGroups(async () => {
+        const response = await apis.accountGroups.initializationPreview({
+          groupType,
+          vendorCodes: [...new Set(vendorCodes.map((code) => code.trim().toLowerCase()).filter(Boolean))],
+        });
+        if (!isObject(response) || !Array.isArray(response.models)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream model preview response is invalid.');
+        }
+        return parseModelEntries(response.models);
+      });
+    },
+
+    async listGroupPrices(groupId, signal) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(groupId, 'account group id');
+        const response: unknown = await apis.prices.list(id, signal === undefined ? undefined : { signal });
+        if (!isObject(response) || !Array.isArray(response.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream group price list response is invalid.');
+        }
+        return response.items as readonly UpstreamAccountGroupResourcePrice[];
+      });
+    },
+
+    async replaceGroupPrices(groupId, version, items) {
+      await requestGroups(async () => {
+        const id = requiredCommandText(groupId, 'account group id');
+        const ifMatch = requiredCommandText(version, 'account group version');
+        await apis.prices.update(id, { items: [...items] }, { ifMatch });
+      });
+    },
+
+    async listGroupTags(signal) {
+      return requestGroups(async () => {
+        const response: unknown = await apis.groupTags.list({ includeDisabled: true }, signal === undefined ? undefined : { signal });
+        if (!isObject(response) || !Array.isArray(response.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream group tag list response is invalid.');
+        }
+        return response.items.map(parseEnterpriseAdminAccountGroupTagOption);
+      });
+    },
+
+    async listOfficialRates(signal) {
+      return requestGroups(async () => {
+        const response: unknown = await apis.officialRates.list({ page: 1, pageSize: 200 }, signal === undefined ? undefined : { signal });
+        if (!isObject(response) || !Array.isArray(response.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream official rate list response is invalid.');
+        }
+        return response.items as readonly OfficialPricingRate[];
+      });
+    },
+
+    async listResourceVendors(signal) {
+      return requestGroups(async () => {
+        const response: unknown = await apis.resourceCatalog.retrieve(signal === undefined ? undefined : { signal });
+        if (!isObject(response) || !Array.isArray(response.resources)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream resource catalog response is invalid.');
+        }
+        const vendors = new Map<string, EnterpriseAdminResourceVendor>();
+        for (const resource of response.resources) {
+          if (!isObject(resource) || resource.resourceType !== 'vendor') continue;
+          const code = typeof resource.vendorCode === 'string' ? resource.vendorCode.trim() : '';
+          if (code === '') continue;
+          const label = typeof resource.displayName === 'string' && resource.displayName.trim() !== ''
+            ? resource.displayName.trim()
+            : code;
+          vendors.set(code.toLowerCase(), { code, label });
+        }
+        return [...vendors.values()].sort((left, right) => left.label.localeCompare(right.label));
       });
     },
   };

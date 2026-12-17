@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   EnterpriseAdminAccountGroupMember,
+  EnterpriseAdminGroupOfficialRate,
   EnterpriseAdminModelGroupsService,
   EnterpriseAdminUpstreamAccount,
   EnterpriseAdminUpstreamAccountGroup,
@@ -41,6 +42,7 @@ const group: EnterpriseAdminUpstreamAccountGroup = {
   groupCode: 'flagship-chat',
   groupName: 'Flagship Chat',
   groupType: 'llm',
+  environment: 1,
   modalities: ['text'],
   supportedVendors: ['openai'],
   supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
@@ -151,6 +153,12 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
     listAccounts: vi.fn(async () => ({ items: [account], total: 1, page: 1, pageSize: 100 })),
     listMembers: vi.fn(async () => [member]),
     replaceMembers: vi.fn(async () => [member]),
+    previewGroupModels: vi.fn(async () => []),
+    listGroupPrices: vi.fn(async () => []),
+    replaceGroupPrices: vi.fn(async () => undefined),
+    listGroupTags: vi.fn(async () => []),
+    listOfficialRates: vi.fn(async () => []),
+    listResourceVendors: vi.fn(async () => []),
   };
   return { ...service, ...overrides };
 }
@@ -317,11 +325,71 @@ describe('admin models page with account groups', () => {
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
     fireEvent.change(form.getByLabelText(/Group name/u), { target: { value: 'Image Group' } });
-    fireEvent.click(form.getByRole('button', { name: 'New group' }));
+    fireEvent.click(form.getByRole('button', { name: 'Create account group' }));
 
     await waitFor(() => expect(groupsService.createAccountGroup).toHaveBeenCalledWith(expect.objectContaining({
       groupName: 'Image Group',
     })));
+    expect(await screen.findByText('Account group created.')).toBeTruthy();
+  });
+
+  it('creates a group with the cloudrouter model access, sale multiplier, and price override', async () => {
+    const groupsService = createGroupsService({
+      listOfficialRates: vi.fn(async () => [{
+        catalogKey: 'openai/gpt-4o',
+        vendorCode: 'openai',
+        productDisplayName: 'GPT-4o',
+        meterCode: 'input_tokens',
+        meterDisplayName: 'Input tokens',
+        regionCode: 'global',
+        unitCode: 'token',
+        unitSize: '1000000',
+        currencyCode: 'USD',
+        unitPrice: '2.5',
+        rateVariant: 'standard',
+      } as EnterpriseAdminGroupOfficialRate]),
+      listGroupTags: vi.fn(async () => [{ code: 'stable', labels: { 'en-US': 'Stable' }, color: 'emerald', status: 1, system: true }]),
+      previewGroupModels: vi.fn(async () => [{ vendorCode: 'openai', models: ['gpt-4o'] }]),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
+    fireEvent.click(await screen.findByRole('button', { name: '+ New group' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    expect(form.getByRole('tab', { name: 'Allowed models' })).toBeTruthy();
+    expect(form.getByRole('tab', { name: 'Blocked models' })).toBeTruthy();
+    expect(form.getByRole('tab', { name: 'Pricing' })).toBeTruthy();
+    expect((form.getByLabelText(/Sale multiplier/u) as HTMLInputElement).value).toBe('1');
+    expect((form.getByLabelText('Environment') as HTMLSelectElement).value).toBe('1');
+    fireEvent.change(form.getByLabelText(/Group name/u), { target: { value: 'Cloud Group' } });
+    fireEvent.change(form.getByLabelText(/Sale multiplier/u), { target: { value: '1.5' } });
+
+    await waitFor(() => expect((form.getByLabelText('Select provider') as HTMLSelectElement).disabled).toBe(false));
+    fireEvent.change(form.getByLabelText('Select provider'), { target: { value: 'openai' } });
+    fireEvent.click(form.getByRole('button', { name: '+ Add provider' }));
+    expect(await form.findByText('gpt-4o')).toBeTruthy();
+
+    fireEvent.click(form.getByRole('tab', { name: 'Pricing' }));
+    expect(await form.findByText('GPT-4o')).toBeTruthy();
+    fireEvent.change(form.getByLabelText('Configure'), { target: { value: 'multiplier' } });
+    fireEvent.change(form.getByLabelText('Multiplier'), { target: { value: '1.25' } });
+    fireEvent.click(form.getByRole('button', { name: 'Create account group' }));
+
+    await waitFor(() => expect(groupsService.createAccountGroup).toHaveBeenCalledWith(expect.objectContaining({
+      groupName: 'Cloud Group',
+      environment: 1,
+      saleMultiplier: '1.5',
+      supportedVendors: ['openai'],
+      supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+      modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+    })));
+    await waitFor(() => expect(groupsService.replaceGroupPrices).toHaveBeenCalledWith(
+      'grp-2',
+      '1',
+      [expect.objectContaining({ catalogKey: 'openai/gpt-4o', priceMode: 'multiplier', multiplier: '1.25' })],
+    ));
     expect(await screen.findByText('Account group created.')).toBeTruthy();
   });
 

@@ -127,6 +127,10 @@ function createApis() {
         calls.push(['accountGroups.delete', id, params]);
         return undefined;
       },
+      async initializationPreview(body) {
+        calls.push(['accountGroups.initializationPreview', body]);
+        return { vendors: ['openai'], models: [{ vendorCode: 'openai', models: ['gpt-4o'] }] };
+      },
     },
     accounts: {
       async list(params) {
@@ -142,6 +146,34 @@ function createApis() {
       async update(groupId, body, params) {
         calls.push(['members.update', groupId, body, params]);
         return { id: groupId, items: [memberItem] };
+      },
+    },
+    prices: {
+      async list(groupId) {
+        calls.push(['prices.list', groupId]);
+        return { items: [{ id: 'price-1', resourceType: 'model', catalogKey: 'openai/gpt-4o', operationCode: '', meterCode: 'input_tokens', regionCode: 'global', providerCode: '', priceMode: 'multiplier', multiplier: '1.5', markupAmount: '0', unitPriceOverride: null, currencyCode: 'USD', effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] };
+      },
+      async update(groupId, body, params) {
+        calls.push(['prices.update', groupId, body, params]);
+        return { items: [] };
+      },
+    },
+    groupTags: {
+      async list(params) {
+        calls.push(['groupTags.list', params]);
+        return { items: [{ tagCode: 'stable', labelI18n: '{"zh-CN":"稳定","en-US":"Stable"}', colorToken: 'emerald', status: 1, system: true }] };
+      },
+    },
+    officialRates: {
+      async list(params) {
+        calls.push(['officialRates.list', params]);
+        return { items: [{ catalogKey: 'openai/gpt-4o', vendorCode: 'openai', meterCode: 'input_tokens', currencyCode: 'USD', unitPrice: '1' }] };
+      },
+    },
+    resourceCatalog: {
+      async retrieve() {
+        calls.push(['resourceCatalog.retrieve']);
+        return { resources: [{ resourceType: 'vendor', vendorCode: 'openai', displayName: 'OpenAI' }, { resourceType: 'model', vendorCode: 'anthropic' }], resourceGroups: [] };
       },
     },
   };
@@ -303,6 +335,33 @@ test('updateAccountGroup sends If-Match and rejects empty commands', async () =>
 
   assert.deepEqual(calls, [
     ['accountGroups.update', 'grp-1', { groupName: 'Renamed Group', isDefault: true }, { ifMatch: '11' }],
+  ]);
+});
+
+test('group editor operations use generated SDK contracts and loaded versions', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const preview = await service.previewGroupModels('llm', [' OpenAI ', 'openai']);
+  const prices = await service.listGroupPrices('grp-1');
+  await service.replaceGroupPrices('grp-1', '11', [{ resourceType: 'model', catalogKey: 'openai/gpt-4o', meterCode: 'input_tokens', regionCode: 'global', priceMode: 'multiplier', multiplier: '1.5' }]);
+  const tags = await service.listGroupTags();
+  const rates = await service.listOfficialRates();
+  const vendors = await service.listResourceVendors();
+
+  assert.deepEqual(preview, [{ vendorCode: 'openai', models: ['gpt-4o'] }]);
+  assert.equal(prices[0].saleMultiplier, undefined);
+  assert.equal(prices[0].priceMode, 'multiplier');
+  assert.deepEqual(tags[0].labels, { 'zh-CN': '稳定', 'en-US': 'Stable' });
+  assert.equal(rates[0].catalogKey, 'openai/gpt-4o');
+  assert.deepEqual(vendors, [{ code: 'openai', label: 'OpenAI' }]);
+  assert.deepEqual(calls, [
+    ['accountGroups.initializationPreview', { groupType: 'llm', vendorCodes: ['openai'] }],
+    ['prices.list', 'grp-1'],
+    ['prices.update', 'grp-1', { items: [{ resourceType: 'model', catalogKey: 'openai/gpt-4o', meterCode: 'input_tokens', regionCode: 'global', priceMode: 'multiplier', multiplier: '1.5' }] }, { ifMatch: '11' }],
+    ['groupTags.list', { includeDisabled: true }],
+    ['officialRates.list', { page: 1, pageSize: 200 }],
+    ['resourceCatalog.retrieve'],
   ]);
 });
 

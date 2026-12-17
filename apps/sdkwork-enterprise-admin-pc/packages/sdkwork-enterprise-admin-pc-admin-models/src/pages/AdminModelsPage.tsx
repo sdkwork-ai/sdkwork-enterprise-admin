@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
+import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 import { modelsMessagesFor, type ModelsPageMessages } from '../i18n/index.ts';
 import {
   ENTERPRISE_ADMIN_MODEL_CREATE_TYPES,
@@ -1835,7 +1836,7 @@ function GroupsWorkspace({
   const [keyword, setKeyword] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rightView, setRightView] = useState<'pool' | 'config'>('pool');
-  const [createOpen, setCreateOpen] = useState(false);
+  const [editor, setEditor] = useState<EnterpriseAdminUpstreamAccountGroup | null | undefined>(undefined);
 
   const filteredGroups = useMemo(() => {
     const term = keyword.trim().toLowerCase();
@@ -1866,7 +1867,7 @@ function GroupsWorkspace({
       <section className="ea-panel ea-groups-list-panel">
         <div className="ea-groups-list-header">
           <strong>{messages.viewGroups}</strong>
-          <button className="ea-button is-primary" type="button" disabled={groupsState === 'loading'} onClick={() => setCreateOpen(true)}>
+          <button className="ea-button is-primary" type="button" disabled={groupsState === 'loading'} onClick={() => setEditor(null)}>
             + {messages.createGroup}
           </button>
         </div>
@@ -1894,7 +1895,10 @@ function GroupsWorkspace({
                 onClick={() => selectGroup(group.id)}
               >
                 <strong>{group.groupName}</strong>
-                <small>{group.groupCode}{group.isDefault ? ` · ${messages.isDefaultLabel}` : ''}</small>
+                <small>
+                  <span className="ea-group-list-multiplier">×{group.saleMultiplier || '1'}</span>
+                  {group.groupCode}{group.isDefault ? ` · ${messages.isDefaultLabel}` : ''}
+                </small>
               </button>
             ))}
           </div>
@@ -1912,7 +1916,7 @@ function GroupsWorkspace({
               <strong>{selectedGroup.groupName}</strong>
               <span className="ea-toolbar-spacer" />
               {rightView === 'pool' ? (
-                <button className="ea-button" type="button" onClick={() => setRightView('config')}>{messages.edit}</button>
+                <button className="ea-button" type="button" onClick={() => setEditor(selectedGroup)}>{messages.edit}</button>
               ) : (
                 <button className="ea-button" type="button" onClick={() => setRightView('pool')}>{messages.viewPool}</button>
               )}
@@ -1949,14 +1953,17 @@ function GroupsWorkspace({
           </section>
         )}
       </section>
-      {createOpen ? (
-        <GroupDialog
+      {editor !== undefined ? (
+        <AccountGroupDialog
+          key={editor?.id ?? 'new-group'}
           service={service}
+          group={editor}
           messages={messages}
-          onClose={() => setCreateOpen(false)}
-          onCreated={(group) => {
-            setCreateOpen(false);
-            onNotice('groupCreatedSuccess');
+          locale={messages.locale === 'en-US' ? 'en-US' : 'zh-CN'}
+          onClose={() => setEditor(undefined)}
+          onSaved={(group, created) => {
+            setEditor(undefined);
+            onNotice(created ? 'groupCreatedSuccess' : 'groupUpdatedSuccess');
             setSelectedId(group.id);
             setRightView('pool');
             onGroupChanged();
@@ -2435,81 +2442,6 @@ function GroupFormFields({
         <textarea value={state.description} rows={4} maxLength={2048} disabled={busy} placeholder={messages.descriptionPlaceholder} onChange={(event) => onChange({ description: event.target.value })} />
       </label>
     </>
-  );
-}
-
-function GroupDialog({
-  service,
-  messages,
-  onClose,
-  onCreated,
-}: {
-  readonly service: EnterpriseAdminModelGroupsService;
-  readonly messages: ModelsPageMessages;
-  readonly onClose: () => void;
-  readonly onCreated: (group: EnterpriseAdminUpstreamAccountGroup) => void;
-}) {
-  const titleId = useId();
-  const nameRef = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState<GroupFormState>(() => groupFormState(null));
-  const [busy, setBusy] = useState(false);
-  const [formIssue, setFormIssue] = useState<MessageIssue | null>(null);
-  const formErrorMessage = issueMessage(formIssue, messages);
-  const patch = (next: Partial<GroupFormState>): void => setForm((previous) => ({ ...previous, ...next }));
-
-  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    if (busy) return;
-    if (form.groupName.trim().length === 0) {
-      setFormIssue({ key: 'groupNameRequired' });
-      nameRef.current?.focus();
-      return;
-    }
-    const command = groupCommandFromState(form, false);
-    if (command === null) {
-      setFormIssue({ key: 'validationFailed' });
-      return;
-    }
-    setBusy(true);
-    setFormIssue(null);
-    try {
-      const created = await service.createAccountGroup(command);
-      onCreated(created);
-    } catch (reason) {
-      setFormIssue({ reason });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <EnterpriseAdminModal
-      role="dialog"
-      labelledBy={titleId}
-      className="ea-drawer"
-      overlayClassName="ea-drawer-overlay"
-      busy={busy}
-      initialFocusRef={nameRef}
-      onClose={onClose}
-    >
-      <header className="ea-drawer-header">
-        <div>
-          <h2 id={titleId}>{messages.createGroupTitle}</h2>
-        </div>
-        <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
-      </header>
-      <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
-        <div className="ea-drawer-body">
-          <p className="ea-drawer-hint">{messages.groupDescription}</p>
-          {formErrorMessage.length > 0 ? <div className="ea-message is-error" role="alert">{formErrorMessage}</div> : null}
-          <GroupFormFields state={form} onChange={patch} editing={false} busy={busy} messages={messages} />
-        </div>
-        <footer className="ea-drawer-footer">
-          <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
-          <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.creating : messages.createGroup}</button>
-        </footer>
-      </form>
-    </EnterpriseAdminModal>
   );
 }
 

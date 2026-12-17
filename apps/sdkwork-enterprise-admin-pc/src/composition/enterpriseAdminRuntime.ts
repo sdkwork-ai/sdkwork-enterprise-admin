@@ -291,6 +291,10 @@ export function createEnterpriseAdminConsoleComposition({
         accountGroups: cloudRouterBackendClient.ai.upstreamAccountGroups,
         accounts: cloudRouterBackendClient.ai.upstreamAccounts,
         members: cloudRouterBackendClient.ai.upstreamAccountGroups.members,
+        prices: cloudRouterBackendClient.ai.upstreamAccountGroups.prices,
+        groupTags: cloudRouterBackendClient.ai.upstreamAccountGroupTags,
+        officialRates: cloudRouterBackendClient.pricing.officialRates,
+        resourceCatalog: cloudRouterBackendClient.ai.upstreamResourceCatalog,
       });
   const skillsService = skillsBackendClient === null
     ? null
