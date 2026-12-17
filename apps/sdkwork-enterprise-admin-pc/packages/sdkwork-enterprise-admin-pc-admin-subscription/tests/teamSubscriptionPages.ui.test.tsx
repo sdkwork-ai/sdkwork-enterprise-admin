@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { OrganizationMember, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
-import {
-  type EnterpriseAdminTeamSubscriptionService,
-  type TeamSubscriptionPackageOption,
-} from '../src/index.ts';
+import type { SdkworkTeamSubscriptionPort } from '@sdkwork/membership-pc-subscription/team';
+import type { EnterpriseAdminTeamSubscriptionService } from '../src/index.ts';
 import { TeamSubscriptionPage } from '../src/pages/TeamSubscriptionPage.tsx';
 import { TeamSeatsPage } from '../src/pages/TeamSeatsPage.tsx';
 
@@ -14,7 +12,8 @@ const overview = {
   organizationId: 'org-1',
   organizationBindingStatus: 'bound' as const,
   hasSubscription: true,
-  planName: 'Team',
+  planId: 'plan-basic',
+  planName: 'Team Basic',
   status: 'active',
   expiresAt: '2027-01-01T00:00:00Z',
   seatsPurchased: 5,
@@ -38,20 +37,91 @@ const seats = [
   { userId: 'user-1', membershipId: 'm-1', seatNo: 1, assignedAt: '2026-12-01T00:00:00Z' },
 ];
 
-const teamPackage: TeamSubscriptionPackageOption = {
-  id: '1002',
-  name: 'Team Annual',
-  planName: 'Team',
-  planRank: '2',
+function sharedPackage(overrides: Record<string, unknown>) {
+  return {
+    packageGroupId: 'group-year',
+    planId: 'plan-basic',
+    planName: 'Team Basic',
+    planRank: '1',
+    recurrenceCycle: 'year',
+    seatMin: '3',
+    seatMax: '100',
+    seatPointsAmount: '5000',
+    recommended: true,
+    sortWeight: '1',
+    ...overrides,
+  };
+}
+
+const annualPackage = sharedPackage({
+  id: 'pkg-year',
+  packageGroupId: 'group-year',
+  name: 'Team Basic Annual',
   price: '99',
+  originalPrice: '109',
   recurrenceCycle: 'year',
-  durationDays: '365',
-  seatMin: '2',
-  seatMax: '100',
-  seatPointsAmount: '5000',
-  recommended: true,
+});
+
+const monthlyPackage = sharedPackage({
+  id: 'pkg-month',
+  packageGroupId: 'group-month',
+  name: 'Team Basic Monthly',
+  price: '12',
+  recurrenceCycle: 'month',
+  seatPointsAmount: '500',
   sortWeight: '2',
-};
+});
+
+const packageGroups = [
+  {
+    id: 'group-year',
+    name: 'Continuous annual',
+    description: '9.7折',
+    billingCycle: 'year',
+    durationDays: '365',
+    packages: [annualPackage],
+  },
+  {
+    id: 'group-month',
+    name: 'Continuous monthly',
+    description: '9.9折',
+    billingCycle: 'month',
+    durationDays: '30',
+    packages: [monthlyPackage],
+  },
+];
+
+function createPort(overrides: Record<string, unknown> = {}): SdkworkTeamSubscriptionPort {
+  return {
+    getOverview: vi.fn(async () => emptyOverview),
+    listSeatAssignments: vi.fn(async () => []),
+    listRosterPage: vi.fn(async () => ({ hasMore: false, items: [], page: 1, pageSize: 200, total: 0 })),
+    listOwnMemberships: vi.fn(async () => [
+      { organizationId: 'org-1', isPrimary: true, role: 'admin' as const, status: 'active' },
+    ]),
+    listPackages: vi.fn(async () => [annualPackage, monthlyPackage]),
+    listPackageGroups: vi.fn(async () => packageGroups),
+    loadOrganizationName: vi.fn(async () => 'Acme'),
+    assignSeat: vi.fn(async (userId: string) => ({ userId, seatNo: 3, assignedAt: '2026-12-17T00:00:00Z' })),
+    revokeSeat: vi.fn(async () => undefined),
+    updateSeatPolicy: vi.fn(async (input: { seatPolicy: 'strict' | 'flex_overflow'; autoAssignSeat: boolean }) => ({
+      ...overview,
+      ...input,
+    })),
+    reconcileSeats: vi.fn(async () => ({ revokedCount: 0, seatsUsed: 2, seatsPurchased: 5 })),
+    allocateSeats: vi.fn(async () => []),
+    bindOrganization: vi.fn(async () => overview),
+    startCheckout: vi.fn(async () => ({
+      status: 'pending' as const,
+      orderId: 'order-1',
+      qrCode: 'weixin://pay/1',
+      amountCny: 297,
+    })),
+    getCheckoutStatus: vi.fn(async (orderId: string) => ({ status: 'completed' as const, orderId })),
+    switchOrganization: vi.fn(async () => undefined),
+    ...overrides,
+  } as unknown as SdkworkTeamSubscriptionPort;
+}
 
 function createService(overrides: Record<string, unknown> = {}) {
   return {
@@ -65,7 +135,8 @@ function createService(overrides: Record<string, unknown> = {}) {
     })),
     reconcileSeats: vi.fn(async () => ({ revokedCount: 0, seatsUsed: 2, seatsPurchased: 5 })),
     allocateSeats: vi.fn(async () => [{ userId: 'user-2', seatNo: 3, assignedAt: '2026-12-17T00:00:00Z' }]),
-    listTeamPackages: vi.fn(async () => [teamPackage]),
+    listTeamPackages: vi.fn(async () => []),
+    listTeamPackageGroups: vi.fn(async () => []),
     startCheckout: vi.fn(async () => ({ status: 'pending' as const, orderId: 'order-1', qrCode: 'weixin://pay/1' })),
     getCheckoutStatus: vi.fn(async (orderId: string) => ({ status: 'completed' as const, orderId })),
     ...overrides,
@@ -96,36 +167,52 @@ function createOrganizationPort(items: readonly OrganizationMember[]): Organizat
   } as unknown as OrganizationPort;
 }
 
-describe('TeamSubscriptionPage', () => {
-  it('renders the organization Token Plan team subscription from membership', async () => {
-    const service = createService();
-    render(<TeamSubscriptionPage service={service} locale="en-US" />);
-    expect(await screen.findByText('Team')).toBeTruthy();
-    expect(screen.getByText('Seats purchased')).toBeTruthy();
-    expect(screen.getAllByText('5').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Add seats' })).toBeTruthy();
+describe('TeamSubscriptionPage (shared Cloud Router team design)', () => {
+  it('renders the membership billing-cycle groups, plan cards and organization header', async () => {
+    const port = createPort();
+    render(<TeamSubscriptionPage port={port} locale="en-US" />);
+
+    expect((await screen.findAllByText('Continuous annual')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Continuous monthly')).toBeTruthy();
+    expect(screen.getByText('Team Basic')).toBeTruthy();
+    expect(screen.getByText('¥99')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Subscribe 3 seats' })).toBeTruthy();
+    expect(screen.getByText('Acme')).toBeTruthy();
+    expect(port.listPackages).toHaveBeenCalled();
+    expect(port.listPackageGroups).toHaveBeenCalled();
   });
 
-  it('shows the empty state and buys seats through the order-owned checkout', async () => {
-    const service = createService({
-      getSubscription: vi.fn(async () => emptyOverview),
-    });
-    render(<TeamSubscriptionPage service={service} locale="en-US" />);
-    const cta = await screen.findAllByRole('button', { name: 'Subscribe now' });
-    fireEvent.click(cta[0]!);
+  it('buys the package of the selected billing cycle with one known organization and no organization picker', async () => {
+    const port = createPort();
+    render(<TeamSubscriptionPage port={port} locale="en-US" />);
+    await screen.findAllByText('Continuous annual');
 
-    expect(await screen.findByText('Subscribe to Token Plan for this enterprise')).toBeTruthy();
-    expect((await screen.findAllByText(/Team Annual/u)).length).toBeGreaterThan(0);
-    const seatInput = screen.getByRole('spinbutton');
-    fireEvent.change(seatInput, { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
+    fireEvent.click(screen.getByText('Continuous monthly'));
+    fireEvent.click(screen.getByRole('button', { name: 'Subscribe 3 seats' }));
 
-    await waitFor(() => expect(service.startCheckout).toHaveBeenCalledWith({
+    await waitFor(() => expect(port.startCheckout).toHaveBeenCalledWith({
       action: 'purchase',
-      packageId: '1002',
+      packageId: 'pkg-month',
       seats: 3,
     }));
+    expect(port.listOwnMemberships).toHaveBeenCalled();
+    expect(screen.queryByText('Confirm billing organization')).toBeNull();
     expect(await screen.findByText('Pay for the Token Plan enterprise subscription')).toBeTruthy();
+  });
+
+  it('expands an active subscription by adding seats for the current plan', async () => {
+    const port = createPort({
+      getOverview: vi.fn(async () => overview),
+    });
+    render(<TeamSubscriptionPage port={port} locale="en-US" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy more seats' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 5 seats' }));
+    await waitFor(() => expect(port.startCheckout).toHaveBeenCalledWith({
+      action: 'add_seats',
+      packageId: 'pkg-year',
+      seats: 5,
+    }));
   });
 });
 
@@ -136,7 +223,15 @@ describe('TeamSeatsPage', () => {
       member('user-1', 'Alice'),
       member('user-2', 'Bob'),
     ]);
-    render(<TeamSeatsPage service={service} organizationPort={organizationPort} locale="en-US" />);
+    const onOpenSubscription = vi.fn();
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={organizationPort}
+        locale="en-US"
+        onOpenSubscription={onOpenSubscription}
+      />,
+    );
 
     expect(await screen.findByText('Alice')).toBeTruthy();
     expect(screen.getByText('Seat #1')).toBeTruthy();
@@ -166,19 +261,22 @@ describe('TeamSeatsPage', () => {
     await waitFor(() => expect(service.revokeSeat).toHaveBeenCalledWith('user-1'));
   });
 
-  it('shows the no-subscription state with a subscribe action', async () => {
+  it('sends subscription actions to the shared team package page', async () => {
     const service = createService({
       getSubscription: vi.fn(async () => emptyOverview),
       listSeats: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 100 })),
     });
+    const onOpenSubscription = vi.fn();
     render(
       <TeamSeatsPage
         service={service}
         organizationPort={createOrganizationPort([])}
         locale="en-US"
+        onOpenSubscription={onOpenSubscription}
       />,
     );
     expect(await screen.findByText('No Token Plan enterprise subscription yet')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Subscribe now' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Subscribe now' }));
+    expect(onOpenSubscription).toHaveBeenCalled();
   });
 });

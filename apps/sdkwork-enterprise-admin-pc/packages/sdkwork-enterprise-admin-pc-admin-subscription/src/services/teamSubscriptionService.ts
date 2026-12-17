@@ -22,7 +22,10 @@ export type TeamSubscriptionSeatPolicy = TeamSeatPolicyCommand['seatPolicy'];
 export interface TeamSubscriptionPackageOption {
   /** Catalog package id (int64 decimal string). */
   readonly id: string;
+  /** Billing-cycle group this package belongs to. */
+  readonly packageGroupId?: string;
   readonly name: string;
+  readonly planId: string;
   readonly planName: string;
   readonly planRank: string;
   /** Per-seat price for one billing period, in CNY. */
@@ -36,6 +39,16 @@ export interface TeamSubscriptionPackageOption {
   readonly seatPointsAmount: string;
   readonly recommended: boolean;
   readonly sortWeight: string;
+}
+
+/** One billing-cycle group of team packages (continuous monthly, single month, ...). */
+export interface TeamSubscriptionPackageGroupOption {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly billingCycle: string | null;
+  readonly durationDays: string;
+  readonly packages: readonly TeamSubscriptionPackageOption[];
 }
 
 export interface TeamSubscriptionSeatPage {
@@ -75,6 +88,7 @@ export interface EnterpriseAdminTeamSubscriptionService {
   reconcileSeats(): Promise<TeamSeatReconciliation>;
   allocateSeats(): Promise<readonly TeamSeatAssignment[]>;
   listTeamPackages(): Promise<readonly TeamSubscriptionPackageOption[]>;
+  listTeamPackageGroups(): Promise<readonly TeamSubscriptionPackageGroupOption[]>;
   startCheckout(input: TeamSubscriptionCheckoutInput): Promise<TeamSubscriptionCheckoutPayment>;
   getCheckoutStatus(orderId: string): Promise<TeamSubscriptionCheckoutPayment>;
 }
@@ -82,7 +96,7 @@ export interface EnterpriseAdminTeamSubscriptionService {
 export interface EnterpriseAdminTeamSubscriptionApis {
   readonly memberships: Pick<
     MembershipAppClient['memberships'],
-    'teamSubscription' | 'teamSeats' | 'packages'
+    'teamSubscription' | 'teamSeats' | 'packages' | 'packageGroups'
   >;
   readonly checkout: TeamCheckoutGateway;
 }
@@ -122,7 +136,9 @@ const TEAM_PACKAGE_MAX_PAGES = 5;
 /** Structural shape shared by the generated package row and the SDK facade. */
 interface MembershipPackageRecord {
   readonly id: string | number;
+  readonly packageGroupId?: string | number;
   readonly name: string;
+  readonly planId?: string;
   readonly planName?: string;
   readonly planRank: string;
   readonly price: string;
@@ -134,6 +150,15 @@ interface MembershipPackageRecord {
   readonly seatPointsAmount: string;
   readonly recommended: boolean;
   readonly sortWeight: string | number;
+}
+
+interface MembershipPackageGroupRecord {
+  readonly id: string | number;
+  readonly name: string;
+  readonly description?: string;
+  readonly billingCycle?: string | null;
+  readonly durationDays?: string | number;
+  readonly packages?: readonly MembershipPackageRecord[];
 }
 
 export function createEnterpriseAdminTeamSubscriptionService(
@@ -210,6 +235,30 @@ export function createEnterpriseAdminTeamSubscriptionService(
         .sort(comparePackages);
     },
 
+    async listTeamPackageGroups() {
+      const groups: MembershipPackageGroupRecord[] = [];
+      for (let page = 1; page <= TEAM_PACKAGE_MAX_PAGES; page += 1) {
+        const result = await memberships.packageGroups.list({
+          audience: 'team',
+          category: 'token',
+          page,
+          pageSize: TEAM_PACKAGE_PAGE_SIZE,
+        });
+        groups.push(...result.items);
+        if (result.pageInfo?.hasMore !== true) {
+          break;
+        }
+      }
+      return groups.map((group) => ({
+        id: String(group.id),
+        name: group.name,
+        ...(group.description === undefined ? {} : { description: group.description }),
+        billingCycle: group.billingCycle ?? null,
+        durationDays: String(group.durationDays ?? ''),
+        packages: (group.packages ?? []).map(toTeamPackageOption),
+      }));
+    },
+
     async startCheckout(input) {
       const seats = validSeatCount(input.seats);
       const packageId = readPackageNumericId(input.packageId);
@@ -238,7 +287,9 @@ export function createEnterpriseAdminTeamSubscriptionService(
 function toTeamPackageOption(pkg: MembershipPackageRecord): TeamSubscriptionPackageOption {
   return {
     id: String(pkg.id),
+    ...(pkg.packageGroupId === undefined ? {} : { packageGroupId: String(pkg.packageGroupId) }),
     name: pkg.name,
+    planId: pkg.planId ?? pkg.name,
     planName: pkg.planName ?? pkg.name,
     planRank: pkg.planRank,
     price: pkg.price,

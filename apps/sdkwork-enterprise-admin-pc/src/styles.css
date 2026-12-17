@@ -1,6 +1,9 @@
 @import "tailwindcss";
+@import "@sdkwork/ui-pc-react/styles.css";
 @source "../packages";
 @source "../../../../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-auth-pc-react/src";
+@source "../../../../sdkwork-ui/sdkwork-ui-pc-react/src";
+@source "../../../../sdkwork-membership/apps/sdkwork-membership-pc/packages/sdkwork-membership-pc-subscription/src/team";
 
 @variant dark (&:is([data-sdk-color-mode="dark"] *));
 

@@ -64,6 +64,7 @@ function EnterpriseAdminConsoleContent({
   const { locale } = useConsoleLocale();
   const authRuntime = auth.authRuntime;
   const organizationId = account.organization?.id ?? null;
+  const organizationName = account.organization?.name ?? null;
   const tenantId = account.tenantId ?? null;
   const [composition, setComposition] = useState<EnterpriseAdminConsoleComposition | null>(null);
   const [failed, setFailed] = useState(false);
@@ -107,7 +108,7 @@ function EnterpriseAdminConsoleContent({
     }
     void createEnterpriseAdminConsoleClients(authRuntime, auth.messagingClient)
       .then((clients) => {
-        if (active) setComposition(createEnterpriseAdminConsoleComposition(clients, auth.runtime, organizationId, tenantId));
+        if (active) setComposition(createEnterpriseAdminConsoleComposition(clients, auth.runtime, organizationId, tenantId, organizationName ?? undefined));
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -115,7 +116,7 @@ function EnterpriseAdminConsoleContent({
     return () => {
       active = false;
     };
-  }, [attempt, auth.messagingClient, auth.runtime, authRuntime, organizationId, tenantId]);
+  }, [attempt, auth.messagingClient, auth.runtime, authRuntime, organizationId, organizationName, tenantId]);
 
   const authMessages = locale === 'zh-CN' ? authZhCn : authEnUs;
   if (failed) {
@@ -196,21 +197,21 @@ function EnterpriseAdminConsoleContent({
             onAuthorizationChange={refreshAuthorization}
           />
         ),
-        seats: ({ locale: pageLocale }) => (
-          <TeamSubscriptionServiceBoundary service={composition.teamSubscriptionService} locale={pageLocale}>
+        seats: ({ locale: pageLocale, onNavigate }) => (
+          <TeamSubscriptionServiceBoundary available={composition.teamSubscriptionService !== null} locale={pageLocale}>
             <TeamSeatsPage
               service={composition.teamSubscriptionService!}
               organizationPort={composition.organizationPort}
               locale={pageLocale}
+              onOpenSubscription={() => onNavigate('subscription')}
             />
           </TeamSubscriptionServiceBoundary>
         ),
-        subscription: ({ locale: pageLocale, onNavigate }) => (
-          <TeamSubscriptionServiceBoundary service={composition.teamSubscriptionService} locale={pageLocale}>
+        subscription: ({ locale: pageLocale }) => (
+          <TeamSubscriptionServiceBoundary available={composition.teamSubscriptionPort !== null} locale={pageLocale}>
             <TeamSubscriptionPage
-              service={composition.teamSubscriptionService!}
+              port={composition.teamSubscriptionPort!}
               locale={pageLocale}
-              onManageSeats={() => onNavigate('seats')}
             />
           </TeamSubscriptionServiceBoundary>
         ),
@@ -352,15 +353,15 @@ function EnterpriseAdminConsoleContent({
  * removed IAM application-order subscription flow.
  */
 function TeamSubscriptionServiceBoundary({
-  service,
+  available,
   locale,
   children,
 }: {
-  readonly service: EnterpriseAdminConsoleComposition['teamSubscriptionService'];
+  readonly available: boolean;
   readonly locale: 'zh-CN' | 'en-US';
   readonly children: ReactNode;
 }) {
-  if (service !== null) {
+  if (available) {
     return <>{children}</>;
   }
   const messages = teamSubscriptionMessagesFor(locale);

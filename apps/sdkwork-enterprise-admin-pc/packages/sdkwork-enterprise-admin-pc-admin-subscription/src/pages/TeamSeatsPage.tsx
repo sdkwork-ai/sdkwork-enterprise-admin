@@ -3,7 +3,6 @@ import type { TeamSeatAssignment, TeamSubscriptionOverview } from '@sdkwork/memb
 import type { OrganizationMember, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
 import { teamSubscriptionMessagesFor, type TeamSubscriptionLocale, type TeamSubscriptionMessages } from '../i18n/index.ts';
 import type { EnterpriseAdminTeamSubscriptionService } from '../services/teamSubscriptionService.ts';
-import { TeamPurchaseDialog } from '../components/TeamPurchaseDialog.tsx';
 import { TeamSubscriptionSummary, formatCopy, formatDate } from '../components/TeamSubscriptionSummary.tsx';
 
 const SEAT_PAGE_SIZE = 100;
@@ -15,6 +14,8 @@ export interface TeamSeatsPageProps {
   readonly service: EnterpriseAdminTeamSubscriptionService;
   readonly organizationPort: OrganizationPort;
   readonly locale: TeamSubscriptionLocale;
+  /** Opens the subscription page where the shared team package catalogue is. */
+  readonly onOpenSubscription: () => void;
 }
 
 /**
@@ -22,7 +23,7 @@ export interface TeamSeatsPageProps {
  * subscription subject and its active members can hold seats; everything is
  * resolved from the authenticated principal by the owning membership service.
  */
-export function TeamSeatsPage({ service, organizationPort, locale }: TeamSeatsPageProps) {
+export function TeamSeatsPage({ service, organizationPort, locale, onOpenSubscription }: TeamSeatsPageProps) {
   const messages = teamSubscriptionMessagesFor(locale);
   const [overview, setOverview] = useState<TeamSubscriptionOverview | null>(null);
   const [seats, setSeats] = useState<readonly TeamSeatAssignment[]>([]);
@@ -33,7 +34,6 @@ export function TeamSeatsPage({ service, organizationPort, locale }: TeamSeatsPa
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [releaseTarget, setReleaseTarget] = useState<TeamSeatAssignment | null>(null);
   const [seatPolicy, setSeatPolicy] = useState<'strict' | 'flex_overflow'>('strict');
@@ -140,7 +140,7 @@ export function TeamSeatsPage({ service, organizationPort, locale }: TeamSeatsPa
           <>
             <button className="ea-button" type="button" disabled={busy} onClick={reconcile}>{messages.reconcile}</button>
             <button className="ea-button" type="button" disabled={busy || available <= 0} onClick={allocate}>{messages.allocate}</button>
-            <button className="ea-button" type="button" disabled={busy} onClick={() => setPurchaseOpen(true)}>{messages.buyMoreSeats}</button>
+            <button className="ea-button" type="button" disabled={busy} onClick={onOpenSubscription}>{messages.buyMoreSeats}</button>
             <button
               className="ea-button is-primary"
               type="button"
@@ -184,7 +184,7 @@ export function TeamSeatsPage({ service, organizationPort, locale }: TeamSeatsPa
         <section className="ea-seat-empty-card">
           <h3>{messages.noSubscriptionTitle}</h3>
           <p>{messages.noSubscriptionHint}</p>
-          <button className="ea-button is-primary" type="button" onClick={() => setPurchaseOpen(true)}>{messages.subscribeNow}</button>
+          <button className="ea-button is-primary" type="button" onClick={onOpenSubscription}>{messages.subscribeNow}</button>
         </section>
       ) : null}
 
@@ -271,17 +271,6 @@ export function TeamSeatsPage({ service, organizationPort, locale }: TeamSeatsPa
             )}
           </section>
         </>
-      ) : null}
-
-      {purchaseOpen && overview !== null ? (
-        <TeamPurchaseDialog
-          service={service}
-          messages={messages}
-          mode={overview.hasSubscription ? 'add_seats' : 'purchase'}
-          currentSeats={overview.hasSubscription ? overview.seatsPurchased : undefined}
-          onClose={() => setPurchaseOpen(false)}
-          onCompleted={refresh}
-        />
       ) : null}
 
       {assignOpen ? (

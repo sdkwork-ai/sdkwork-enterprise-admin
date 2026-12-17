@@ -44,9 +44,11 @@ import {
 } from '@sdkwork/enterprise-admin-pc-admin-commerce';
 import {
   createEnterpriseAdminTeamSubscriptionService,
+  createEnterpriseAdminTeamSubscriptionPort,
   type EnterpriseAdminTeamSubscriptionService,
 } from '@sdkwork/enterprise-admin-pc-admin-subscription';
 import { createEnterpriseAdminTeamCheckout } from '@sdkwork/enterprise-admin-pc-admin-subscription/checkout';
+import type { SdkworkTeamSubscriptionPort } from '@sdkwork/membership-pc-subscription/team';
 import {
   createEnterpriseAdminConnectorsService,
   type EnterpriseAdminConnectorsService,
@@ -131,6 +133,11 @@ export interface EnterpriseAdminConsoleComposition {
   readonly commerceService: EnterpriseAdminCommerceService | null;
   /** Token Plan enterprise subscription and seat management for this organization. */
   readonly teamSubscriptionService: EnterpriseAdminTeamSubscriptionService | null;
+  /**
+   * Port consumed by the shared membership team subscription surface (the same
+   * surface Cloud Router renders): fixed current organization, no org picker.
+   */
+  readonly teamSubscriptionPort: SdkworkTeamSubscriptionPort | null;
   readonly paymentConfigService: EnterpriseAdminPaymentConfigService | null;
   readonly appCenterService: EnterpriseAdminAppCenterService | null;
   readonly oauthAccountService: EnterpriseAdminOAuthAccountService | null;
@@ -180,7 +187,7 @@ export function createEnterpriseAdminConsoleComposition({
   logBackendClient,
   cloudRouterBackendClient,
   deployAppClient,
-}: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string, tenantId: string | null): EnterpriseAdminConsoleComposition {
+}: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string, tenantId: string | null, organizationName?: string): EnterpriseAdminConsoleComposition {
   const uploadPort = driveClient === null ? null : createDriveUploadPort(driveClient);
   const drivePickerPort = driveClient === null ? null : createDrivePickerPort(driveClient);
   const agentsService = agentsBackendClient === null
@@ -240,6 +247,17 @@ export function createEnterpriseAdminConsoleComposition({
           orderAppClient,
           () => sessionTokenManager.getTokens(),
         ),
+      });
+  const teamSubscriptionPort = teamSubscriptionService === null
+    || membershipAppClient === null
+    || iamBackendClient === null
+    ? null
+    : createEnterpriseAdminTeamSubscriptionPort({
+        service: teamSubscriptionService,
+        teamSubscription: membershipAppClient.memberships.teamSubscription,
+        organizationId,
+        organizationName: organizationName ?? organizationId,
+        roster: iamBackendClient.iam.organizationMemberships.roster,
       });
   // Enterprise payment configuration: the sdkwork-payment provider-account
   // contract is already scoped to the caller's organization by the owning
@@ -581,6 +599,7 @@ export function createEnterpriseAdminConsoleComposition({
     iamCommerceService,
     commerceService,
     teamSubscriptionService,
+    teamSubscriptionPort,
     paymentConfigService,
     appCenterService,
     oauthAccountService,

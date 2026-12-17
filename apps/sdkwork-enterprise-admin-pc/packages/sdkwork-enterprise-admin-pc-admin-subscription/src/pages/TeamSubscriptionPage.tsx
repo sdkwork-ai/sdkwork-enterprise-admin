@@ -1,108 +1,86 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { TeamSubscriptionOverview } from '@sdkwork/membership-app-sdk';
-import { teamSubscriptionMessagesFor, type TeamSubscriptionLocale } from '../i18n/index.ts';
-import type { EnterpriseAdminTeamSubscriptionService } from '../services/teamSubscriptionService.ts';
-import { TeamPurchaseDialog } from '../components/TeamPurchaseDialog.tsx';
-import { TeamSubscriptionSummary } from '../components/TeamSubscriptionSummary.tsx';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  SdkworkTeamSurfaceProvider,
+  SdkworkTeamSubscriptionSurface,
+  type SdkworkTeamSubscriptionPort,
+  type SdkworkTeamSurfaceRuntime,
+} from '@sdkwork/membership-pc-subscription/team';
+import {
+  teamSubscriptionMessagesFor,
+  teamSurfaceMessagesFor,
+  type TeamSubscriptionLocale,
+} from '../i18n/index.ts';
+import {
+  TeamSurfaceCheckoutModal,
+  type TeamSurfaceCheckoutModalProps,
+} from '../components/TeamSurfaceCheckoutModal.tsx';
 
 export interface TeamSubscriptionPageProps {
-  readonly service: EnterpriseAdminTeamSubscriptionService;
+  readonly port: SdkworkTeamSubscriptionPort;
   readonly locale: TeamSubscriptionLocale;
-  /** Opens the seat management page of the same console. */
-  readonly onManageSeats?: () => void;
 }
 
+type BoundCheckoutModalProps = Omit<TeamSurfaceCheckoutModalProps, 'messages'>;
+
 /**
- * Token Plan enterprise subscription surface for the console's organization.
- * The subscription subject is the enterprise organization resolved from the
- * verified session; the operator tenant provides the service.
+ * Token Plan enterprise subscription page.
+ *
+ * Renders the shared membership team subscription surface that Cloud Router
+ * uses: the same billing-cycle tabs (continuous monthly/quarterly/annual and
+ * single month), the same per-plan/per-seat package catalog, the same
+ * organization-bound subscription overview and the same membership checkout.
+ * The enterprise is already fixed by the verified session, so the port exposes
+ * exactly one organization and the shared surface never asks to choose one.
  */
-export function TeamSubscriptionPage({ service, locale, onManageSeats }: TeamSubscriptionPageProps) {
+export function TeamSubscriptionPage({ port, locale }: TeamSubscriptionPageProps) {
   const messages = teamSubscriptionMessagesFor(locale);
-  const [overview, setOverview] = useState<TeamSubscriptionOverview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const [purchaseOpen, setPurchaseOpen] = useState(false);
-  const request = useRef(0);
+  const surfaceCopy = teamSurfaceMessagesFor(locale);
+  const [notice, setNotice] = useState<{ readonly message: string; readonly tone: 'error' | 'info' | 'success' } | null>(null);
 
-  useEffect(() => {
-    const id = ++request.current;
-    setLoading(true);
-    setError(false);
-    void service.getSubscription().then((next) => {
-      if (id === request.current) setOverview(next);
-    }).catch(() => {
-      if (id === request.current) setError(true);
-    }).finally(() => {
-      if (id === request.current) setLoading(false);
-    });
-  }, [revision, service]);
-
-  const refresh = useCallback((): void => {
-    setRevision((value) => value + 1);
+  const translate = useCallback(
+    (key: string, defaultValue?: string): string => surfaceCopy[key] ?? defaultValue ?? key,
+    [surfaceCopy],
+  );
+  const onNotify = useCallback((message: string, tone: 'error' | 'info' | 'success'): void => {
+    setNotice({ message, tone });
   }, []);
+  const onLoginRequired = useCallback((): void => undefined, []);
 
-  const hasSubscription = overview?.hasSubscription === true;
+  const CheckoutModal = useMemo(() => {
+    return function ConsoleTeamCheckoutModal(props: BoundCheckoutModalProps) {
+      return <TeamSurfaceCheckoutModal {...props} messages={messages} />;
+    };
+  }, [messages]);
+
+  const runtime = useMemo<SdkworkTeamSurfaceRuntime>(() => ({
+    port,
+    translate,
+    onLoginRequired,
+    onNotify,
+    checkoutModal: CheckoutModal,
+    signedIn: true,
+    locale,
+  }), [CheckoutModal, locale, onLoginRequired, onNotify, port, translate]);
 
   return (
-    <div className="ea-page-stack ea-seats-page ea-fill-page">
+    <div className="ea-page-stack ea-fill-page">
       <header className="ea-seats-page-header">
         <div>
           <h2>{messages.titleSubscription}</h2>
           <p>{messages.descriptionSubscription}</p>
         </div>
-        <span className="ea-toolbar-spacer" />
-        {hasSubscription && onManageSeats ? (
-          <button className="ea-button" type="button" onClick={onManageSeats}>{messages.titleSeats}</button>
-        ) : null}
-        {!loading && !error && overview !== null ? (
-          <button className="ea-button is-primary" type="button" onClick={() => setPurchaseOpen(true)}>
-            {hasSubscription ? messages.buyMoreSeats : messages.subscribeNow}
-          </button>
-        ) : null}
       </header>
-
-      {loading && overview === null ? (
-        <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div>
-      ) : null}
-
-      {error && overview === null ? (
-        <div className="ea-message is-error" role="alert">
-          <strong>{messages.loadFailed}</strong>
-          <button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>
+      {notice === null ? null : (
+        <div
+          className={`ea-message${notice.tone === 'error' ? ' is-error' : notice.tone === 'info' ? '' : ''}`}
+          role={notice.tone === 'error' ? 'alert' : 'status'}
+        >
+          {notice.message}
         </div>
-      ) : null}
-
-      {error && overview !== null ? (
-        <div className="ea-message is-error" role="alert">
-          <strong>{messages.loadFailed}</strong>
-          <button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>
-        </div>
-      ) : null}
-
-      {!loading && !error && overview !== null && !overview.hasSubscription ? (
-        <section className="ea-seat-empty-card">
-          <h3>{messages.noSubscriptionTitle}</h3>
-          <p>{messages.noSubscriptionHint}</p>
-          <button className="ea-button is-primary" type="button" onClick={() => setPurchaseOpen(true)}>{messages.subscribeNow}</button>
-        </section>
-      ) : null}
-
-      {overview !== null && overview.hasSubscription ? (
-        <TeamSubscriptionSummary overview={overview} messages={messages} locale={locale} />
-      ) : null}
-
-      {purchaseOpen && overview !== null ? (
-        <TeamPurchaseDialog
-          service={service}
-          messages={messages}
-          mode={overview.hasSubscription ? 'add_seats' : 'purchase'}
-          currentSeats={overview.hasSubscription ? overview.seatsPurchased : undefined}
-          onClose={() => setPurchaseOpen(false)}
-          onCompleted={refresh}
-        />
-      ) : null}
+      )}
+      <SdkworkTeamSurfaceProvider value={runtime}>
+        <SdkworkTeamSubscriptionSurface />
+      </SdkworkTeamSurfaceProvider>
     </div>
   );
 }

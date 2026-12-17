@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createEnterpriseAdminTeamSubscriptionService } from '../src/index.ts';
+import { createEnterpriseAdminTeamSubscriptionService } from '../src/services/teamSubscriptionService.ts';
 
 function overview(overrides = {}) {
   return {
@@ -68,7 +68,9 @@ function createApis(options = {}) {
             items: options.packages ?? [
               {
                 id: '1002',
+                packageGroupId: 'group-year',
                 name: 'Team Annual',
+                planId: 'team',
                 planName: 'Team',
                 planRank: '2',
                 price: '99',
@@ -82,7 +84,9 @@ function createApis(options = {}) {
               },
               {
                 id: '1001',
+                packageGroupId: 'group-month',
                 name: 'Team Monthly',
+                planId: 'team',
                 planName: 'Team',
                 planRank: '2',
                 price: '12',
@@ -93,6 +97,41 @@ function createApis(options = {}) {
                 seatPointsAmount: '500',
                 recommended: false,
                 sortWeight: '1',
+              },
+            ],
+            pageInfo: { mode: 'offset', hasMore: false },
+          };
+        },
+      },
+      packageGroups: {
+        list: async (params) => {
+          calls.push(['listPackageGroups', params]);
+          return {
+            items: options.packageGroups ?? [
+              {
+                id: 'group-year',
+                name: '连续包年',
+                description: '9.7折',
+                billingCycle: 'year',
+                durationDays: '365',
+                packages: [
+                  {
+                    id: '1002',
+                    packageGroupId: 'group-year',
+                    name: 'Team Annual',
+                    planId: 'team',
+                    planName: 'Team',
+                    planRank: '2',
+                    price: '99',
+                    recurrenceCycle: 'year',
+                    durationDays: '365',
+                    seatMin: '2',
+                    seatMax: '100',
+                    seatPointsAmount: '5000',
+                    recommended: true,
+                    sortWeight: '2',
+                  },
+                ],
               },
             ],
             pageInfo: { mode: 'offset', hasMore: false },
@@ -161,6 +200,24 @@ test('lists only active team token packages and sorts them by rank and weight', 
     page: 1,
     pageSize: 200,
   }]);
+});
+
+test('lists the team package groups with their billing cycle and packages', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const groups = await service.listTeamPackageGroups();
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].id, 'group-year');
+  assert.equal(groups[0].billingCycle, 'year');
+  assert.equal(groups[0].packages[0].packageGroupId, 'group-year');
+  assert.ok(apis.calls.some(([name]) => name === 'listPackageGroups'));
+  const call = apis.calls.find(([name]) => name === 'listPackageGroups');
+  assert.deepEqual(call[1], {
+    audience: 'team',
+    category: 'token',
+    page: 1,
+    pageSize: 200,
+  });
 });
 
 test('starts a team checkout with the seat quantity and reads the payment status', async () => {

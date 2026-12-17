@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { teamSubscriptionEnUs, teamSubscriptionZhCn } from '../src/index.ts';
+import {
+  teamSubscriptionEnUs,
+  teamSubscriptionZhCn,
+  teamSurfaceMessagesFor,
+} from '../src/i18n/index.ts';
 
 test('the team subscription locales declare the same keys', () => {
   assert.deepEqual(Object.keys(teamSubscriptionZhCn).sort(), Object.keys(teamSubscriptionEnUs).sort());
@@ -18,5 +22,16 @@ test('the team subscription copy keeps placeholders aligned across locales', () 
     const en = teamSubscriptionEnUs[key];
     const placeholders = (value) => [...value.matchAll(/\{[a-zA-Z]+\}/gu)].map((match) => match[0]).sort();
     assert.deepEqual(placeholders(en), placeholders(zh), `${key} placeholders must match`);
+  }
+});
+
+test('the shared team surface copy has the same keys and placeholders in both locales', () => {
+  const en = teamSurfaceMessagesFor('en-US');
+  const zh = teamSurfaceMessagesFor('zh-CN');
+  assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort());
+  for (const key of Object.keys(zh)) {
+    assert.equal(/[\u4e00-\u9fff]/u.test(en[key]), false, `${key} must be English`);
+    const placeholders = (value) => [...value.matchAll(/\{[a-zA-Z]+\}/gu)].map((match) => match[0]).sort();
+    assert.deepEqual(placeholders(en[key]), placeholders(zh[key]), `${key} placeholders must match`);
   }
 });
