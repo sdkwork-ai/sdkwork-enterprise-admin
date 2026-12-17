@@ -1740,7 +1740,7 @@ function SuppliersPanel({
           />
           {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={resetFilters}>×</button> : null}
         </label>
-        <label className="ea-form-field ea-inline-filter">
+        <label className="ea-select-field ea-inline-filter">
           <select
             aria-label={messages.supplierTypeLabel}
             value={supplierType}

@@ -295,12 +295,16 @@ describe('admin models page with account groups', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
     expect(await screen.findByText('openai-official')).toBeTruthy();
+    const supplierType = screen.getByLabelText('Supplier type');
+    expect(supplierType.closest('.ea-select-field')).not.toBeNull();
+    expect(supplierType.closest('.ea-form-field')).toBeNull();
+    expect(supplierType.closest('.ea-table-toolbar')?.querySelector('.ea-search-field')).not.toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Initialize suppliers' }));
     await waitFor(() => expect(groupsService.initializeSuppliers).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/Suppliers initialized: 47 total, 31 created/u)).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('Supplier type'), { target: { value: 'relay' } });
+    fireEvent.change(supplierType, { target: { value: 'relay' } });
     await waitFor(() => expect(groupsService.listSuppliers).toHaveBeenLastCalledWith(expect.objectContaining({
       page: 1,
       supplierType: 'relay',
