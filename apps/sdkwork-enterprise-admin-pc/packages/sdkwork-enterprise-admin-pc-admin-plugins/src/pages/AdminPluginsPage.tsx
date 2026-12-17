@@ -2601,7 +2601,7 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
             type="button"
             data-upload-drag-active={dragActive || undefined}
             disabled={uploading}
-            onClick={() => folderInputRef.current?.click()}
+            onClick={() => zipInputRef.current?.click()}
             onDragOver={(event) => {
               event.preventDefault();
               setDragActive(true);
@@ -2665,6 +2665,12 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
           </div>
         </div>
         <footer className="ea-drawer-footer ea-plugins-import-footer">
+          <button
+            className="ea-text-button ea-plugins-import-link"
+            type="button"
+            disabled={uploading}
+            onClick={() => folderInputRef.current?.click()}
+          >{messages.importSelectFolder}</button>
           <button
             className="ea-text-button ea-plugins-import-link"
             type="button"

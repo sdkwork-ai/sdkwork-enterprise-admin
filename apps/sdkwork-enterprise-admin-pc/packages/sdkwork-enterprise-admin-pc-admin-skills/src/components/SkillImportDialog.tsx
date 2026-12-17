@@ -176,7 +176,7 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
             type="button"
             data-upload-drag-active={dragActive || undefined}
             disabled={busy}
-            onClick={() => folderInputRef.current?.click()}
+            onClick={() => zipInputRef.current?.click()}
             onDragOver={(event) => {
               event.preventDefault();
               setDragActive(true);
@@ -241,6 +241,12 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
           </div>
         </div>
         <footer className="ea-drawer-footer ea-skills-import-footer">
+          <button
+            className="ea-text-button ea-skills-import-link"
+            type="button"
+            disabled={busy}
+            onClick={() => folderInputRef.current?.click()}
+          >{messages.importSelectFolder}</button>
           <button
             className="ea-text-button ea-skills-import-link"
             type="button"

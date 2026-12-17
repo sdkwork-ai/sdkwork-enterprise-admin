@@ -156,7 +156,7 @@ export const skillsZhCn: SkillsMessages = {
   uploadRemoveFile: '移除已上传文件',
   uploadingArchive: '正在上传并校验归档…',
   importSkillTitle: '导入技能',
-  importDropHint: '拖拽文件夹或点击上传',
+  importDropHint: '拖拽文件夹，或点击上传 ZIP',
   importRequirementsTitle: '文件要求',
   importRequirementSkillMd: '文件夹或者 .zip 需要包含 SKILL.md 文件',
   importRequirementFrontmatter: 'SKILL.md 需包含 YAML 格式的技能名称和描述',
