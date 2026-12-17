@@ -291,6 +291,8 @@ export function createEnterpriseAdminConsoleComposition({
         accountGroups: cloudRouterBackendClient.ai.upstreamAccountGroups,
         accounts: cloudRouterBackendClient.ai.upstreamAccounts,
         members: cloudRouterBackendClient.ai.upstreamAccountGroups.members,
+        accountCredentials: cloudRouterBackendClient.ai.upstreamAccounts.credentials,
+        supplierAuthMethods: cloudRouterBackendClient.ai.upstreamSuppliers.authMethods,
         prices: cloudRouterBackendClient.ai.upstreamAccountGroups.prices,
         groupTags: cloudRouterBackendClient.ai.upstreamAccountGroupTags,
         officialRates: cloudRouterBackendClient.pricing.officialRates,

@@ -1,9 +1,12 @@
 import type {
+  CreateUpstreamAccountCredentialRequest,
+  CreateUpstreamAccountRequest,
   CreateUpstreamAccountGroupRequest,
   CreateUpstreamSupplierRequest,
   LlmProtocolConfig,
   OfficialPricingRate,
   SdkworkBackendClient,
+  UpdateUpstreamAccountRequest,
   UpdateUpstreamAccountGroupRequest,
   UpdateUpstreamSupplierRequest,
   UpstreamAccountGroupModelListEntry,
@@ -127,6 +130,14 @@ export interface EnterpriseAdminUpstreamAccount {
   readonly supplierCode: string;
   readonly supplierId: string;
   readonly authMethodCode: string;
+  readonly accountType: string;
+  readonly contractCostMultiplier: string;
+  readonly defaultBaseUrl: string | null;
+  readonly quotaLimit: string | null;
+  readonly quotaUsed: string | null;
+  readonly rpmLimit: string | null;
+  readonly mockEnabled: boolean;
+  readonly timeoutMs: number | null;
   readonly regionCode: string | null;
   readonly status: EnterpriseAdminUpstreamStatus;
   readonly healthStatus: number;
@@ -215,11 +226,37 @@ export interface EnterpriseAdminAccountGroupMemberCommand {
   readonly routingWeight?: number;
 }
 
+export interface EnterpriseAdminSupplierAuthMethod {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly type: 'api_key' | 'bearer_token' | 'custom';
+  readonly status: number;
+}
+
+export interface EnterpriseAdminUpstreamAccountCommand {
+  readonly accountName?: string;
+  readonly accountCode?: string;
+  readonly accountType?: string;
+  readonly supplierId?: string;
+  readonly authMethodCode?: string;
+  readonly contractCostMultiplier?: string;
+  readonly quotaLimit?: string | null;
+  readonly rpmLimit?: string | null;
+  readonly timeoutMs?: number | null;
+  readonly status?: EnterpriseAdminUpstreamStatus;
+  readonly mockEnabled?: boolean;
+  readonly defaultBaseUrl?: string | null;
+  readonly apiKey?: string;
+}
+
 export interface EnterpriseAdminModelGroupsApis {
   readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'update' | 'delete'>;
   readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete' | 'initializationPreview'>;
-  readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list'>;
+  readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list' | 'create' | 'update' | 'delete'>;
   readonly members: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['members'], 'list' | 'update'>;
+  readonly accountCredentials: Pick<SdkworkBackendClient['ai']['upstreamAccounts']['credentials'], 'create'>;
+  readonly supplierAuthMethods: Pick<SdkworkBackendClient['ai']['upstreamSuppliers']['authMethods'], 'list'>;
   readonly prices: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['prices'], 'list' | 'update'>;
   readonly groupTags: Pick<SdkworkBackendClient['ai']['upstreamAccountGroupTags'], 'list'>;
   readonly officialRates: Pick<SdkworkBackendClient['pricing']['officialRates'], 'list'>;
@@ -236,6 +273,10 @@ export interface EnterpriseAdminModelGroupsService {
   updateAccountGroup(id: string, version: string, command: EnterpriseAdminAccountGroupCommand): Promise<EnterpriseAdminUpstreamAccountGroup>;
   deleteAccountGroup(id: string, version: string): Promise<void>;
   listAccounts(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminUpstreamAccountsPage>;
+  createAccount(command: EnterpriseAdminUpstreamAccountCommand): Promise<EnterpriseAdminUpstreamAccount>;
+  updateAccount(id: string, version: string, command: EnterpriseAdminUpstreamAccountCommand): Promise<EnterpriseAdminUpstreamAccount>;
+  deleteAccount(id: string, version: string): Promise<void>;
+  listSupplierAuthMethods(supplierId: string): Promise<readonly EnterpriseAdminSupplierAuthMethod[]>;
   listMembers(groupId: string, signal?: AbortSignal): Promise<readonly EnterpriseAdminAccountGroupMember[]>;
   replaceMembers(groupId: string, version: string, members: readonly EnterpriseAdminAccountGroupMemberCommand[]): Promise<readonly EnterpriseAdminAccountGroupMember[]>;
   previewGroupModels(groupType: EnterpriseAdminAccountGroupType, vendorCodes: readonly string[]): Promise<readonly EnterpriseAdminSupplierModelEntry[]>;
@@ -505,6 +546,14 @@ export function parseEnterpriseAdminUpstreamAccount(value: unknown): EnterpriseA
     supplierCode: requiredText(value.supplierCode, 'supplierCode'),
     supplierId: requiredText(value.supplierId, 'supplierId'),
     authMethodCode: optionalText(value.authMethodCode),
+    accountType: optionalText(value.accountType) || 'api_key',
+    contractCostMultiplier: optionalText(value.contractCostMultiplier) || '1',
+    defaultBaseUrl: nullableText(value.defaultBaseUrl),
+    quotaLimit: nullableText(value.quotaLimit),
+    quotaUsed: nullableText(value.quotaUsed),
+    rpmLimit: nullableText(value.rpmLimit),
+    mockEnabled: value.mockEnabled === true,
+    timeoutMs: optionalInteger(value.timeoutMs),
     regionCode: nullableText(value.regionCode),
     status: upstreamStatus(value.status),
     healthStatus: optionalInteger(value.healthStatus) ?? 0,
@@ -786,6 +835,43 @@ function accountGroupBody(command: EnterpriseAdminAccountGroupCommand, partial: 
   return body as unknown as CreateUpstreamAccountGroupRequest;
 }
 
+function accountBody(command: EnterpriseAdminUpstreamAccountCommand, partial: boolean): CreateUpstreamAccountRequest | UpdateUpstreamAccountRequest {
+  const body: Record<string, unknown> = {};
+  const accountName = command.accountName === undefined ? undefined : requiredCommandText(command.accountName, 'account name');
+  if (accountName !== undefined) body.accountName = accountName;
+  else if (!partial) throw new EnterpriseAdminModelGroupsValidationError('Enter the account name.');
+  if (!partial) {
+    const accountCode = optionalCommandText(command.accountCode);
+    if (accountCode !== undefined && accountCode !== null) body.accountCode = accountCode;
+  }
+  const supplierId = command.supplierId === undefined ? undefined : requiredCommandText(command.supplierId, 'supplier');
+  if (supplierId !== undefined) body.supplierId = supplierId;
+  else if (!partial) throw new EnterpriseAdminModelGroupsValidationError('Select a supplier.');
+  const authMethodCode = command.authMethodCode === undefined ? undefined : requiredCommandText(command.authMethodCode, 'authentication method');
+  if (authMethodCode !== undefined) body.authMethodCode = authMethodCode;
+  else if (!partial) throw new EnterpriseAdminModelGroupsValidationError('Select an authentication method.');
+  if (command.accountType !== undefined) body.accountType = requiredCommandText(command.accountType, 'account type');
+  if (command.contractCostMultiplier !== undefined) {
+    const multiplier = decimalText(command.contractCostMultiplier, 'cost multiplier');
+    if (multiplier !== undefined) body.contractCostMultiplier = multiplier;
+  } else if (!partial) {
+    body.contractCostMultiplier = '1';
+  }
+  const quotaLimit = optionalCommandText(command.quotaLimit);
+  if (quotaLimit !== undefined) body.quotaLimit = quotaLimit;
+  const rpmLimit = optionalCommandText(command.rpmLimit);
+  if (rpmLimit !== undefined) body.rpmLimit = rpmLimit;
+  if (command.timeoutMs !== undefined) {
+    body.timeoutMs = command.timeoutMs === null ? null : nonNegativeCommandInteger(command.timeoutMs, 'timeout');
+  }
+  if (command.status !== undefined) body.status = statusCode(command.status);
+  if (command.mockEnabled !== undefined) body.mockEnabled = command.mockEnabled;
+  const defaultBaseUrl = optionalCommandText(command.defaultBaseUrl);
+  if (defaultBaseUrl !== undefined) body.defaultBaseUrl = defaultBaseUrl;
+  if (!partial && command.apiKey !== undefined && command.apiKey.trim() !== '') body.apiKey = command.apiKey.trim();
+  return body as unknown as CreateUpstreamAccountRequest;
+}
+
 function createIdempotencyKey(scope: string): string {
   return `${scope}-${globalThis.crypto.randomUUID()}`;
 }
@@ -890,6 +976,67 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
       return requestGroups(async () => {
         const page = await apis.accounts.list(listParams(query), query.signal === undefined ? undefined : { signal: query.signal });
         return parseListPage(page, query, parseEnterpriseAdminUpstreamAccount);
+      });
+    },
+
+    async createAccount(command) {
+      return requestGroups(async () => {
+        const body = accountBody(command, false) as CreateUpstreamAccountRequest;
+        return parseEnterpriseAdminUpstreamAccount(await apis.accounts.create(body, { idempotencyKey: createIdempotencyKey('create-upstream-account') }));
+      });
+    },
+
+    async updateAccount(id, version, command) {
+      return requestGroups(async () => {
+        const accountId = requiredCommandText(id, 'account id');
+        const ifMatch = requiredCommandText(version, 'account version');
+        const body = accountBody(command, true) as UpdateUpstreamAccountRequest;
+        if (Object.keys(body).length === 0 && (command.apiKey === undefined || command.apiKey.trim() === '')) {
+          throw new EnterpriseAdminModelGroupsValidationError('There are no account fields to save.');
+        }
+        const updated = parseEnterpriseAdminUpstreamAccount(await apis.accounts.update(accountId, body, { ifMatch }));
+        const apiKey = command.apiKey?.trim();
+        if (apiKey !== undefined && apiKey !== '') {
+          const credential: CreateUpstreamAccountCredentialRequest = {
+            credentialName: 'primary',
+            secret: apiKey,
+            priority: 100,
+          };
+          await apis.accountCredentials.create(updated.id, credential, { idempotencyKey: createIdempotencyKey('create-upstream-account-credential') });
+        }
+        return updated;
+      });
+    },
+
+    async deleteAccount(id, version) {
+      await requestGroups(async () => {
+        const accountId = requiredCommandText(id, 'account id');
+        const ifMatch = requiredCommandText(version, 'account version');
+        await apis.accounts.delete(accountId, { ifMatch });
+      });
+    },
+
+    async listSupplierAuthMethods(supplierId) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(supplierId, 'supplier id');
+        const response: unknown = await apis.supplierAuthMethods.list(id);
+        if (!isObject(response) || !Array.isArray(response.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The supplier authentication method response is invalid.');
+        }
+        return response.items.map((value): EnterpriseAdminSupplierAuthMethod => {
+          if (!isObject(value)) {
+            throw new EnterpriseAdminModelGroupsValidationError('The supplier authentication method entry is invalid.');
+          }
+          const method = value;
+          const authType = method.authType === 'bearer_token' || method.authType === 'custom' ? method.authType : 'api_key';
+          return {
+            id: requiredText(method.id, 'authMethod.id'),
+            code: requiredText(method.authMethodCode, 'authMethod.code'),
+            name: requiredText(method.authMethodName, 'authMethod.name'),
+            type: authType,
+            status: optionalInteger(method.status) ?? 1,
+          };
+        });
       });
     },
 

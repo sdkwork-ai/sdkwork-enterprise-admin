@@ -137,6 +137,30 @@ function createApis() {
         calls.push(['accounts.list', params]);
         return { items: [accountItem], pageInfo };
       },
+      async create(body, params) {
+        calls.push(['accounts.create', body, params]);
+        return { ...accountItem, ...body, id: 'acc-2', accountCode: body.accountCode ?? 'generated-account', version: '1' };
+      },
+      async update(id, body, params) {
+        calls.push(['accounts.update', id, body, params]);
+        return { ...accountItem, ...body, id };
+      },
+      async delete(id, params) {
+        calls.push(['accounts.delete', id, params]);
+        return undefined;
+      },
+    },
+    accountCredentials: {
+      async create(accountId, body, params) {
+        calls.push(['accountCredentials.create', accountId, body, params]);
+        return { id: 'cred-1', credentialName: body.credentialName, priority: body.priority ?? 100 };
+      },
+    },
+    supplierAuthMethods: {
+      async list(supplierId) {
+        calls.push(['supplierAuthMethods.list', supplierId]);
+        return { items: [{ id: 'auth-1', authMethodCode: 'api_key', authMethodName: 'API Key', authType: 'api_key', status: 1 }] };
+      },
     },
     members: {
       async list(groupId) {
@@ -362,6 +386,43 @@ test('group editor operations use generated SDK contracts and loaded versions', 
     ['groupTags.list', { includeDisabled: true }],
     ['officialRates.list', { page: 1, pageSize: 200 }],
     ['resourceCatalog.retrieve'],
+  ]);
+});
+
+test('account list mutations and credential rotation use generated SDK contracts', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const created = await service.createAccount({
+    accountName: 'OpenAI Backup',
+    accountCode: 'openai-backup',
+    supplierId: 'sup-1',
+    authMethodCode: 'api_key',
+    contractCostMultiplier: '1.2',
+    quotaLimit: '100',
+    rpmLimit: '60',
+    status: 'active',
+    mockEnabled: false,
+    apiKey: 'secret-token',
+  });
+  assert.equal(created.accountName, 'OpenAI Backup');
+  assert.equal(created.contractCostMultiplier, '1.2');
+  assert.equal(created.mockEnabled, false);
+
+  await service.updateAccount('acc-1', '3', { contractCostMultiplier: '1.25', apiKey: 'rotated-secret' });
+  const methods = await service.listSupplierAuthMethods('sup-1');
+  await service.deleteAccount('acc-1', '3');
+
+  assert.deepEqual(methods, [{ id: 'auth-1', code: 'api_key', name: 'API Key', type: 'api_key', status: 1 }]);
+  assert.equal(calls[0][0], 'accounts.create');
+  assert.match(String(calls[0][2].idempotencyKey), /^create-upstream-account-/u);
+  assert.equal(calls[0][1].apiKey, 'secret-token');
+  assert.deepEqual(calls[1], ['accounts.update', 'acc-1', { contractCostMultiplier: '1.25' }, { ifMatch: '3' }]);
+  assert.deepEqual(calls[2], ['accountCredentials.create', 'acc-1', { credentialName: 'primary', secret: 'rotated-secret', priority: 100 }, calls[2][3]]);
+  assert.match(String(calls[2][3].idempotencyKey), /^create-upstream-account-credential-/u);
+  assert.deepEqual(calls.slice(3), [
+    ['supplierAuthMethods.list', 'sup-1'],
+    ['accounts.delete', 'acc-1', { ifMatch: '3' }],
   ]);
 });
 

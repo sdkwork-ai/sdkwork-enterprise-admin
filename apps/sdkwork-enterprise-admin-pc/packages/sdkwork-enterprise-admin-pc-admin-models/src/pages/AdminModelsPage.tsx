@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
+import { AccountsWorkspace } from './AccountsWorkspace.tsx';
 import { modelsMessagesFor, type ModelsPageMessages } from '../i18n/index.ts';
 import {
   ENTERPRISE_ADMIN_MODEL_CREATE_TYPES,
@@ -2659,13 +2660,11 @@ export function AdminModelsPage({ service, groupsService, locale }: {
             onError={showErrorToastForGroups}
           />
         ) : (
-          <GroupsWorkspace
+          <AccountsWorkspace
             service={groupsService}
             groups={groups}
             groupsState={groupsState === 'unavailable' ? 'failed' : groupsState}
             messages={messages}
-            onNotice={showNoticeToast}
-            onError={showErrorToastForGroups}
             onRetryGroups={refreshGroups}
             onGroupChanged={refreshGroups}
           />

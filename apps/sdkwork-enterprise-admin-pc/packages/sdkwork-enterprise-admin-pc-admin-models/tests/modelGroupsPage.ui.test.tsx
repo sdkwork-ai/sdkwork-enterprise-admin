@@ -92,6 +92,14 @@ const account: EnterpriseAdminUpstreamAccount = {
   supplierCode: 'openai-official',
   supplierId: 'sup-1',
   authMethodCode: 'api_key',
+  accountType: 'api_key',
+  contractCostMultiplier: '1',
+  defaultBaseUrl: null,
+  quotaLimit: null,
+  quotaUsed: null,
+  rpmLimit: null,
+  mockEnabled: false,
+  timeoutMs: null,
   regionCode: 'us',
   status: 'active',
   healthStatus: 1,
@@ -151,6 +159,10 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
     updateAccountGroup: vi.fn(async () => group),
     deleteAccountGroup: vi.fn(async () => undefined),
     listAccounts: vi.fn(async () => ({ items: [account], total: 1, page: 1, pageSize: 100 })),
+    createAccount: vi.fn(async (command) => ({ ...account, id: 'acc-2', accountName: command.accountName ?? account.accountName, version: '1' })),
+    updateAccount: vi.fn(async () => account),
+    deleteAccount: vi.fn(async () => undefined),
+    listSupplierAuthMethods: vi.fn(async () => [{ id: 'auth-1', code: 'api_key', name: 'API Key', type: 'api_key' as const, status: 1 }]),
     listMembers: vi.fn(async () => [member]),
     replaceMembers: vi.fn(async () => [member]),
     previewGroupModels: vi.fn(async () => []),
@@ -166,13 +178,13 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
 afterEach(cleanup);
 
 describe('admin models page with account groups', () => {
-  it('renders the view tabs and lists account groups under the Groups tab', async () => {
+  it('renders the Groups & accounts tab with group counts and the account table', async () => {
     const { container } = render(<AdminModelsPage service={createModelsService()} groupsService={createGroupsService()} locale="en-US" />);
 
     expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
     expect((screen.getByRole('tab', { name: 'Model catalog' }) as HTMLElement).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tab', { name: 'Suppliers' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Groups' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Groups & accounts' })).toBeTruthy();
     // Groups are listed in the panel, not as scope tabs; the create action
     // lives in the list toolbar, not the tab bar.
     expect(screen.queryByRole('tab', { name: 'Flagship Chat' })).toBeNull();
@@ -181,14 +193,16 @@ describe('admin models page with account groups', () => {
     // The full-height workspace opt-out applies only on the Groups view.
     expect(container.querySelector('.ea-models-groups-page')).toBeNull();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
-    expect(await screen.findByRole('button', { name: /Flagship Chat/u })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups & accounts' }));
+    expect(await screen.findByRole('button', { name: /^Flagship Chat/u })).toBeTruthy();
     expect(container.querySelector('.ea-models-groups-page')).not.toBeNull();
     expect(screen.getByRole('tabpanel').className).toContain('ea-models-tabpanel');
-    expect(container.querySelector('.ea-groups-workspace')).not.toBeNull();
-    expect(screen.getByRole('button', { name: '+ New group' })).toBeTruthy();
-    // Master-detail: the selected group's accounts render on the right.
-    expect(await screen.findByText('OpenAI Main')).toBeTruthy();
+    expect(container.querySelector('.ea-accounts-workspace')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'New group' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^All accounts/u })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Flagship Chat/u })).toBeTruthy();
+    // The selected group's accounts render on the right.
+    expect(await screen.findByRole('button', { name: /OpenAI Main/u })).toBeTruthy();
   });
 
   it('shows supplier management with official/relay types and creates a relay supplier', async () => {
@@ -272,26 +286,56 @@ describe('admin models page with account groups', () => {
     expect(await screen.findByText('Supplier created.')).toBeTruthy();
   });
 
-  it('loads the account pool for the selected group and saves member changes', async () => {
+  it('updates an account cost multiplier from the account table', async () => {
     const groupsService = createGroupsService();
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('button', { name: 'GPT-4o mini' });
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
-
-    expect(await screen.findByText('OpenAI Main')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '+ Add account' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups & accounts' }));
+    expect(await screen.findByRole('button', { name: /OpenAI Main/u })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit cost multiplier' }));
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
-    await form.findByText(/OpenAI Main/u);
+    fireEvent.change(form.getByLabelText('Cost multiplier'), { target: { value: '1.25' } });
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
 
+    await waitFor(() => expect(groupsService.updateAccount).toHaveBeenCalledWith(
+      'acc-1',
+      '3',
+      { contractCostMultiplier: '1.25' },
+    ));
+    expect(await screen.findByText('Cost multiplier updated.')).toBeTruthy();
+  });
+
+  it('creates a provider account and assigns it to the selected group', async () => {
+    const groupsService = createGroupsService();
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups & accounts' }));
+    fireEvent.click(await screen.findByRole('button', { name: /New account/u }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    fireEvent.change(form.getByLabelText(/Account name/u), { target: { value: 'OpenAI Backup' } });
+    await waitFor(() => expect((form.getByLabelText(/Authentication method/u) as HTMLSelectElement).disabled).toBe(false));
+    fireEvent.change(form.getByLabelText(/Authentication method/u), { target: { value: 'api_key' } });
+    fireEvent.change(form.getByLabelText(/API Key/u), { target: { value: 'secret-token' } });
+    fireEvent.change(form.getByLabelText(/Cost multiplier/u), { target: { value: '1.2' } });
+    fireEvent.click(form.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() => expect(groupsService.createAccount).toHaveBeenCalledWith(expect.objectContaining({
+      accountName: 'OpenAI Backup',
+      supplierId: 'sup-1',
+      authMethodCode: 'api_key',
+      contractCostMultiplier: '1.2',
+      apiKey: 'secret-token',
+    })));
     await waitFor(() => expect(groupsService.replaceMembers).toHaveBeenCalledWith(
       'grp-1',
       '11',
-      [expect.objectContaining({ accountId: 'acc-1', enabled: true, priority: 2, routingWeight: 80 })],
+      expect.arrayContaining([expect.objectContaining({ accountId: 'acc-2' })]),
     ));
-    expect(await screen.findByText('Account pool updated.')).toBeTruthy();
+    expect(await screen.findByText('Account created.')).toBeTruthy();
   });
 
   it('saves group capability configuration with the loaded version', async () => {
@@ -299,9 +343,9 @@ describe('admin models page with account groups', () => {
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('button', { name: 'GPT-4o mini' });
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
-    await screen.findByText('OpenAI Main');
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups & accounts' }));
+    await screen.findByRole('button', { name: /OpenAI Main/u });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit group Flagship Chat' }));
 
     const panel = screen.getByLabelText(/Group name/u);
     fireEvent.change(panel, { target: { value: 'Flagship Chat v2' } });
@@ -320,8 +364,8 @@ describe('admin models page with account groups', () => {
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('button', { name: 'GPT-4o mini' });
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
-    fireEvent.click(await screen.findByRole('button', { name: '+ New group' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups & accounts' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New group' }));
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
     fireEvent.change(form.getByLabelText(/Group name/u), { target: { value: 'Image Group' } });
@@ -354,8 +398,8 @@ describe('admin models page with account groups', () => {
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('button', { name: 'GPT-4o mini' });
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
-    fireEvent.click(await screen.findByRole('button', { name: '+ New group' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups & accounts' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New group' }));
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
     expect(form.getByRole('tab', { name: 'Allowed models' })).toBeTruthy();
@@ -403,12 +447,12 @@ describe('admin models page with account groups', () => {
     expect(screen.queryByText('No account groups yet')).toBeNull();
     expect(screen.getByRole('tab', { name: 'Model catalog' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Suppliers' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Groups' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '+ New group' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Groups & accounts' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'New group' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Groups' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Groups & accounts' }));
     expect(await screen.findByText('No account groups yet')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '+ New group' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'New group' })).toBeTruthy();
   });
 
   it('shows the honest unavailable state when the groups service is not wired', async () => {
