@@ -47,7 +47,10 @@ import {
   createEnterpriseAdminTeamSubscriptionPort,
   type EnterpriseAdminTeamSubscriptionService,
 } from '@sdkwork/enterprise-admin-pc-admin-subscription';
-import { createEnterpriseAdminTeamCheckout } from '@sdkwork/enterprise-admin-pc-admin-subscription/checkout';
+import {
+  createEnterpriseAdminSubscriptionCommerce,
+  type EnterpriseAdminSubscriptionCommerce,
+} from '@sdkwork/enterprise-admin-pc-admin-subscription/checkout';
 import type { SdkworkTeamSubscriptionPort } from '@sdkwork/membership-pc-subscription/team';
 import {
   createEnterpriseAdminConnectorsService,
@@ -138,6 +141,10 @@ export interface EnterpriseAdminConsoleComposition {
    * surface Cloud Router renders): fixed current organization, no org picker.
    */
   readonly teamSubscriptionPort: SdkworkTeamSubscriptionPort | null;
+  /** Order-owned points recharge and coupon exchange used by the subscription page. */
+  readonly teamSubscriptionCommerce: EnterpriseAdminSubscriptionCommerce | null;
+  /** Reads the signed-in member's membership-points balance for the recharge dialog. */
+  readonly readTeamSubscriptionPointsBalance: (() => Promise<number | null>) | null;
   readonly paymentConfigService: EnterpriseAdminPaymentConfigService | null;
   readonly appCenterService: EnterpriseAdminAppCenterService | null;
   readonly oauthAccountService: EnterpriseAdminOAuthAccountService | null;
@@ -239,14 +246,30 @@ export function createEnterpriseAdminConsoleComposition({
   // Token Plan enterprise subscription and seats are owned by sdkwork-membership
   // and billed through sdkwork-order. The organization is resolved by the
   // owning service from the verified session; no tenant/org selector is sent.
-  const teamSubscriptionService = membershipAppClient === null || orderAppClient === null
+  const teamSubscriptionCommerce = orderAppClient === null
+    ? null
+    : createEnterpriseAdminSubscriptionCommerce(
+      orderAppClient,
+      () => sessionTokenManager.getTokens(),
+    );
+  const readTeamSubscriptionPointsBalance: (() => Promise<number | null>) | null = membershipAppClient === null
+    ? null
+    : async () => {
+      try {
+        const balance = await membershipAppClient.memberships.points.balance.retrieve();
+        const value = Number(balance?.availablePoints ?? balance?.points);
+        return Number.isFinite(value) ? value : null;
+      } catch {
+        // The page keeps the action usable; the dialog shows "--" when the
+        // balance cannot be read and still refreshes after a successful top-up.
+        return null;
+      }
+    };
+  const teamSubscriptionService = membershipAppClient === null || teamSubscriptionCommerce === null
     ? null
     : createEnterpriseAdminTeamSubscriptionService({
         memberships: membershipAppClient.memberships,
-        checkout: createEnterpriseAdminTeamCheckout(
-          orderAppClient,
-          () => sessionTokenManager.getTokens(),
-        ),
+        checkout: teamSubscriptionCommerce.checkout,
       });
   const teamSubscriptionPort = teamSubscriptionService === null
     || membershipAppClient === null
@@ -600,6 +623,8 @@ export function createEnterpriseAdminConsoleComposition({
     commerceService,
     teamSubscriptionService,
     teamSubscriptionPort,
+    teamSubscriptionCommerce,
+    readTeamSubscriptionPointsBalance,
     paymentConfigService,
     appCenterService,
     oauthAccountService,

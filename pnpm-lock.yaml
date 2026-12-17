@@ -820,6 +820,74 @@ importers:
         specifier: workspace:*
         version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript
 
+  ../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-checkout:
+    dependencies:
+      lucide-react:
+        specifier: 'catalog:'
+        version: 0.468.0(react@19.3.1)
+      qrcode:
+        specifier: 'catalog:'
+        version: 1.5.4
+    devDependencies:
+      '@sdkwork/ui-pc-react':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-ui/sdkwork-ui-pc-react
+      '@types/qrcode':
+        specifier: 'catalog:'
+        version: 1.5.6
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.3)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  ../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-recharge:
+    dependencies:
+      '@sdkwork/order-service':
+        specifier: workspace:*
+        version: link:../../../sdkwork-order-common/packages/sdkwork-order-service
+      '@sdkwork/ui-pc-react':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-ui/sdkwork-ui-pc-react
+      '@sdkwork/utils':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript
+      lucide-react:
+        specifier: 'catalog:'
+        version: 0.468.0(react@19.3.1)
+      qrcode:
+        specifier: 'catalog:'
+        version: 1.5.4
+    devDependencies:
+      '@types/qrcode':
+        specifier: 'catalog:'
+        version: 1.5.6
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.3)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
   ../sdkwork-order/sdks/sdkwork-order-app-sdk/sdkwork-order-app-sdk-typescript:
     dependencies:
       '@sdkwork/sdk-common':
@@ -1918,6 +1986,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-ui
       '@sdkwork/iam-backend-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-iam/sdks/sdkwork-iam-backend-sdk/sdkwork-iam-backend-sdk-typescript
@@ -2307,15 +2378,18 @@ importers:
       '@sdkwork/order-app-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-order/sdks/sdkwork-order-app-sdk/sdkwork-order-app-sdk-typescript
+      '@sdkwork/order-pc-checkout':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-checkout
+      '@sdkwork/order-pc-recharge':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-recharge
       '@sdkwork/order-service':
         specifier: workspace:*
         version: link:../../../../../sdkwork-order/apps/sdkwork-order-common/packages/sdkwork-order-service
       '@sdkwork/ui-pc-react':
         specifier: workspace:*
         version: link:../../../../../sdkwork-ui/sdkwork-ui-pc-react
-      qrcode:
-        specifier: 'catalog:'
-        version: 1.5.4
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -2326,9 +2400,6 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
-      '@types/qrcode':
-        specifier: 'catalog:'
-        version: 1.5.6
       '@types/react':
         specifier: ^19.2.0
         version: 19.3.3
@@ -2446,6 +2517,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-ui
       '@sdkwork/utils':
         specifier: workspace:*
         version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript

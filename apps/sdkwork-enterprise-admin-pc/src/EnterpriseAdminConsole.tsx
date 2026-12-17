@@ -210,7 +210,10 @@ function EnterpriseAdminConsoleContent({
         subscription: ({ locale: pageLocale }) => (
           <TeamSubscriptionServiceBoundary available={composition.teamSubscriptionPort !== null} locale={pageLocale}>
             <TeamSubscriptionPage
+              couponRedemptionService={composition.teamSubscriptionCommerce?.couponRedemption ?? null}
               port={composition.teamSubscriptionPort!}
+              pointsRechargeService={composition.teamSubscriptionCommerce?.pointsRecharge ?? null}
+              readPointsBalance={composition.readTeamSubscriptionPointsBalance}
               locale={pageLocale}
             />
           </TeamSubscriptionServiceBoundary>

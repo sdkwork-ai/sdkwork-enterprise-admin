@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { OrganizationMember, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
 import type { SdkworkTeamSubscriptionPort } from '@sdkwork/membership-pc-subscription/team';
+import type {
+  SdkworkCouponRedemptionService,
+  SdkworkPointsRechargeService,
+} from '@sdkwork/order-pc-recharge';
 import type { EnterpriseAdminTeamSubscriptionService } from '../src/index.ts';
 import { TeamSubscriptionPage } from '../src/pages/TeamSubscriptionPage.tsx';
 import { TeamSeatsPage } from '../src/pages/TeamSeatsPage.tsx';
@@ -211,6 +215,112 @@ describe('TeamSubscriptionPage (shared Cloud Router team design)', () => {
     expect(port.listOwnMemberships).toHaveBeenCalled();
     expect(screen.queryByText('Confirm billing organization')).toBeNull();
     expect(await screen.findByText('Pay for the Token Plan enterprise subscription')).toBeTruthy();
+    // The purchase is the shared order Modal, not the console's old Drawer.
+    await waitFor(() => expect(document.querySelector('.sdkwork-order-checkout-dialog')).toBeTruthy());
+    expect(document.querySelector('.ea-drawer')).toBeNull();
+  });
+
+  it('shows the points balance and opens the shared points-recharge and coupon Modals', async () => {
+    const pointsRecharge = {
+      listPackages: vi.fn(async () => [
+        {
+          id: 'points-pkg-1',
+          priceAmount: 10,
+          currencyCode: 'CNY',
+          bonusPoints: 0,
+          grantAmount: 1000,
+          points: 1_000_000_000,
+        },
+      ]),
+      createOrder: vi.fn(),
+      getOrderStatus: vi.fn(),
+      readSettings: vi.fn(async () => null),
+    } as unknown as SdkworkPointsRechargeService;
+    const couponRedemption = {
+      redeem: vi.fn(async () => ({
+        benefitKind: 'points_credit' as const,
+        grantPoints: 50,
+        orderId: 'coupon-order-1',
+        replayed: false,
+        status: 'completed' as const,
+      })),
+    } as unknown as SdkworkCouponRedemptionService;
+    const readPointsBalance = vi.fn(async () => 120);
+    render(
+      <TeamSubscriptionPage
+        couponRedemptionService={couponRedemption}
+        locale="en-US"
+        pointsRechargeService={pointsRecharge}
+        port={createPort()}
+        readPointsBalance={readPointsBalance}
+      />,
+    );
+
+    expect(await screen.findByText('120')).toBeTruthy();
+    expect(screen.getByText('Points balance')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Top up points' }));
+    await waitFor(() => expect(pointsRecharge.listPackages).toHaveBeenCalled());
+    expect(await screen.findByText('Top up membership points')).toBeTruthy();
+    expect(document.querySelector('.sdkwork-points-recharge-dialog')).toBeTruthy();
+    expect(document.querySelector('.ea-drawer')).toBeNull();
+    fireEvent.click(within(document.querySelector<HTMLElement>('.sdkwork-points-recharge-dialog')!).getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Redeem coupon' }));
+    const couponDialog = await waitFor(() => {
+      const dialog = document.querySelector<HTMLElement>('.sdkwork-coupon-redemption');
+      expect(dialog).toBeTruthy();
+      return dialog!;
+    });
+    expect(within(couponDialog).getByPlaceholderText('Enter the redemption code')).toBeTruthy();
+    fireEvent.change(within(couponDialog).getByLabelText('Redemption code'), { target: { value: 'GIFT-2026' } });
+    fireEvent.click(within(couponDialog).getByRole('button', { name: 'Redeem now' }));
+
+    await waitFor(() => expect(couponRedemption.redeem).toHaveBeenCalled());
+    expect(couponRedemption.redeem.mock.calls[0]?.[0]).toBe('GIFT-2026');
+    expect(await within(couponDialog).findByText('Membership points credited')).toBeTruthy();
+    await waitFor(() => expect(readPointsBalance.mock.calls.length).toBeGreaterThanOrEqual(2));
+  });
+
+  it('refreshes the team subscription after a coupon activates one', async () => {
+    const port = createPort({ getOverview: vi.fn(async () => overview) });
+    const couponRedemption = {
+      redeem: vi.fn(async () => ({
+        benefitKind: 'subscription' as const,
+        dailyQuota: 100,
+        durationDays: 30,
+        expiresAt: '2027-02-01T00:00:00Z',
+        orderId: 'coupon-order-2',
+        packageId: 'points-pkg-1',
+        period: 'month' as const,
+        productId: 'product-1',
+        replayed: false,
+        skuId: 'sku-1',
+        startsAt: '2027-01-01T00:00:00Z',
+        status: 'completed' as const,
+        subscriptionId: 'sub-1',
+        totalQuota: 3000,
+      })),
+    } as unknown as SdkworkCouponRedemptionService;
+    render(
+      <TeamSubscriptionPage
+        couponRedemptionService={couponRedemption}
+        locale="en-US"
+        port={port}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Redeem coupon' }));
+    const dialog = await waitFor(() => {
+      const node = document.querySelector<HTMLElement>('.sdkwork-coupon-redemption');
+      expect(node).toBeTruthy();
+      return node!;
+    });
+    fireEvent.change(within(dialog).getByLabelText('Redemption code'), { target: { value: 'TEAM-30' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Redeem now' }));
+
+    await waitFor(() => expect(port.getOverview.mock.calls.length).toBeGreaterThanOrEqual(2));
+    expect(await within(dialog).findByText('Subscription activated')).toBeTruthy();
   });
 
   it('expands an active subscription by adding seats for the current plan', async () => {

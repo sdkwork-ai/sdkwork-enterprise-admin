@@ -39,9 +39,10 @@
     "@sdkwork/membership-app-sdk": "workspace:*",
     "@sdkwork/membership-pc-subscription": "workspace:*",
     "@sdkwork/order-app-sdk": "workspace:*",
+    "@sdkwork/order-pc-checkout": "workspace:*",
+    "@sdkwork/order-pc-recharge": "workspace:*",
     "@sdkwork/order-service": "workspace:*",
-    "@sdkwork/ui-pc-react": "workspace:*",
-    "qrcode": "catalog:"
+    "@sdkwork/ui-pc-react": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.2.0"
@@ -49,7 +50,6 @@
   "devDependencies": {
     "@testing-library/react": "16.3.2",
     "@types/node": "^24.0.0",
-    "@types/qrcode": "catalog:",
     "@types/react": "^19.2.0",
     "jsdom": "29.0.1",
     "react-dom": "^19.3.1",

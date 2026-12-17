@@ -223,3 +223,112 @@ body,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Token Plan subscription commerce header: points balance, top-up and coupon redemption. */
+.ea-subscription-page-header {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ea-subscription-commerce-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ea-subscription-points {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 10px 4px 12px;
+  border: 1px solid var(--ea-line);
+  border-radius: 999px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ea-subscription-points strong {
+  color: var(--ea-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .ea-subscription-page-header {
+    flex-direction: column;
+  }
+
+  .ea-subscription-commerce-actions {
+    margin-left: 0;
+  }
+}
+
+/*
+ * Shared order dialogs (purchase, membership-points top-up, coupon redemption)
+ * come from sdkwork-order. Bind their semantic colour tokens to the console
+ * theme so the three Modals read as one system in both light and dark mode.
+ */
+html .sdkwork-order-checkout-dialog,
+html .sdkwork-points-recharge-dialog,
+html .sdkwork-coupon-redemption {
+  --sdk-color-brand-primary: var(--ea-accent);
+  --sdk-color-brand-primary-hover: var(--ea-accent-strong);
+  --sdk-color-brand-primary-soft: var(--ea-accent-soft);
+  --sdk-color-surface-base: var(--ea-surface-soft);
+  --sdk-color-surface-canvas: var(--ea-surface-soft);
+  --sdk-color-surface-panel: var(--ea-surface);
+  --sdk-color-surface-panel-muted: var(--ea-surface-soft);
+  --sdk-color-surface-elevated: var(--ea-surface);
+  --sdk-color-border-default: var(--ea-line);
+  --sdk-color-border-strong: var(--ea-line-strong);
+  --sdk-color-border-subtle: var(--ea-line);
+  --sdk-color-text-primary: var(--ea-text);
+  --sdk-color-text-secondary: var(--ea-text-secondary);
+  --sdk-color-text-muted: var(--ea-muted);
+  --sdk-color-state-success: var(--ea-success);
+  --sdk-color-state-warning: var(--ea-warning);
+  --sdk-color-state-danger: var(--ea-error);
+  --sdk-color-state-info: var(--ea-info);
+  --sdk-color-status-danger: var(--ea-error);
+}
+
+html .sdkwork-points-recharge-dialog {
+  background: var(--ea-surface);
+  color: var(--ea-text);
+}
+
+html .sdkwork-points-recharge-dialog .sdkwork-points-recharge-dialog__body {
+  background: var(--ea-surface);
+  color: var(--ea-text);
+}
+
+html .sdkwork-points-recharge-dialog__payment-empty button {
+  background: var(--ea-accent-solid) !important;
+  border-color: var(--ea-accent-solid) !important;
+  color: var(--ea-accent-contrast) !important;
+}
+
+html .sdkwork-points-recharge-dialog__payment-empty button:hover:not(:disabled) {
+  background: var(--ea-accent-solid-hover) !important;
+  border-color: var(--ea-accent-solid-hover) !important;
+}
+
+html .sdkwork-points-recharge-dialog__qr .sdkwork-points-recharge-dialog__agreement-accepted {
+  color: var(--ea-muted);
+}
+
+html .sdkwork-points-recharge-dialog__agreement-check {
+  color: var(--ea-accent-contrast);
+}
+
+html .sdkwork-coupon-redemption {
+  background: var(--ea-surface);
+  color: var(--ea-text);
+}

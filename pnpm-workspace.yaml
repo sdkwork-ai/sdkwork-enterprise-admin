@@ -52,6 +52,8 @@ packages:
   - "../sdkwork-membership/apps/sdkwork-membership-common/packages/sdkwork-membership-service"
   - "../sdkwork-order/sdks/sdkwork-order-app-sdk/sdkwork-order-app-sdk-typescript"
   - "../sdkwork-order/apps/sdkwork-order-common/packages/sdkwork-order-service"
+  - "../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-checkout"
+  - "../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-recharge"
   - "../sdkwork-promotion/sdks/sdkwork-promotion-backend-sdk/sdkwork-promotion-backend-sdk-typescript"
   - "../sdkwork-promotion/apps/sdkwork-promotion-pc/packages/sdkwork-promotion-pc-core"
   - "../sdkwork-promotion/apps/sdkwork-promotion-pc/packages/sdkwork-promotion-pc-coupon"
