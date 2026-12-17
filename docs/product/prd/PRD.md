@@ -3,12 +3,13 @@
 Status: active
 Owner: sdkwork-platform
 Application: enterprise-admin
-Updated: 2026-11-29
+Updated: 2026-12-18
 Specs: REQUIREMENTS_SPEC.md, DOCUMENTATION_SPEC.md
 
 ## Document Map
 
 - Add `PRD-<topic>.md` shards in this directory when the PRD grows beyond one reviewable screen.
+- Reference study: [WorkBuddy 企业版席位管理业务 PRD](PRD-workbuddy-seat-management.md) — external-product business baseline, target seat-management requirements, acceptance scenarios, and open decisions. This is a research/reference shard, not an expansion of the current `enterprise-admin` product scope until adopted.
 - Page-level delivery evidence: [Enterprise Admin Page → Owning Module → SDK Matrix](../../engineering/reviews/REVIEW-20261129-enterprise-admin-page-sdk-matrix.md).
 
 ## 1. Background And Problem
