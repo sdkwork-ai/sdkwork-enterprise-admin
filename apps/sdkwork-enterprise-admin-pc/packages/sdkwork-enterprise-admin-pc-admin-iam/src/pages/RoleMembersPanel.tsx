@@ -27,12 +27,14 @@ export interface RoleMembersPanelProps {
   readonly permissions: RoleActionPermissions;
   /** Department directory for the seat-administrator scope picker; absent keeps the raw scope identifier input. */
   readonly organizationPort?: OrganizationPort;
+  /** Verified ORGANIZATION session's organization; pins bindings to it. */
+  readonly sessionOrganizationId?: string | null;
   readonly onAuthorizationChange?: () => void;
   readonly onNotice: (notice: RoleNotice) => void;
   readonly onError: (error: RolePanelError) => void;
 }
 
-export function RoleMembersPanel({ role, service, locale, permissions, organizationPort, onAuthorizationChange, onNotice, onError }: RoleMembersPanelProps) {
+export function RoleMembersPanel({ role, service, locale, permissions, organizationPort, sessionOrganizationId, onAuthorizationChange, onNotice, onError }: RoleMembersPanelProps) {
   const seatAdminRole = role.code === ORG_SEAT_ADMIN_ROLE_CODE;
   const messages = rolesMessagesFor(locale);
   const [keyword, setKeyword] = useState('');
@@ -175,7 +177,7 @@ export function RoleMembersPanel({ role, service, locale, permissions, organizat
         </table>
       </div>
       <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} totalLabel={format(messages.totalMembers, { count: formatRoleNumber(locale, result?.total ?? 0) })} loading={loading} interactionDisabled={saving} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
-      {drawer !== null ? <RoleBindingDrawer key={drawer === 'create' ? 'create' : drawer.id} binding={drawer === 'create' ? null : drawer} role={role} service={service} {...(organizationPort !== undefined ? { organizationPort } : {})} messages={messages} locale={locale} saving={saving} onClose={() => setDrawer(null)} onSave={save} /> : null}
+      {drawer !== null ? <RoleBindingDrawer key={drawer === 'create' ? 'create' : drawer.id} binding={drawer === 'create' ? null : drawer} role={role} service={service} {...(organizationPort !== undefined ? { organizationPort } : {})} {...(sessionOrganizationId !== undefined ? { sessionOrganizationId } : {})} messages={messages} locale={locale} saving={saving} onClose={() => setDrawer(null)} onSave={save} /> : null}
       {removing !== null ? (
         <AccessibleDialog role="alertdialog" labelledBy={removeTitleId} describedBy={removeDescriptionId} busy={saving} initialFocusRef={cancelRemoveRef} onClose={() => setRemoving(null)}>
           <h2 id={removeTitleId}>{messages.removeMemberTitle}</h2>
@@ -190,11 +192,12 @@ export function RoleMembersPanel({ role, service, locale, permissions, organizat
   );
 }
 
-function RoleBindingDrawer({ binding, role, service, organizationPort, messages, locale, saving, onClose, onSave }: {
+function RoleBindingDrawer({ binding, role, service, organizationPort, sessionOrganizationId, messages, locale, saving, onClose, onSave }: {
   readonly binding: IamRoleBinding | null;
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly organizationPort?: OrganizationPort;
+  readonly sessionOrganizationId?: string | null;
   readonly messages: RolesMessages;
   readonly locale: IamLocale;
   readonly saving: boolean;
@@ -213,11 +216,19 @@ function RoleBindingDrawer({ binding, role, service, organizationPort, messages,
   const [memberResult, setMemberResult] = useState<IamPageResult<IamRolePrincipalCandidate> | null>(null);
   const [membersLoading, setMembersLoading] = useState(binding === null);
   const [membersFailed, setMembersFailed] = useState(false);
-  // Organization-scoped roles can only be bound inside their own
-  // organization (enforced server-side); pin the form to that scope.
-  const organizationScoped = role.organizationId !== '0';
+  // A verified ORGANIZATION session can only bind inside its own
+  // organization, for organization-owned roles and tenant-level system roles
+  // alike; a TENANT session keeps the tenant-level scope for system roles.
+  const sessionOrganization = sessionOrganizationId !== undefined
+    && sessionOrganizationId !== null
+    && sessionOrganizationId.trim().length > 0
+    && sessionOrganizationId.trim() !== '0'
+    ? sessionOrganizationId.trim()
+    : null;
+  const pinnedOrganizationId = role.organizationId !== '0' ? role.organizationId : sessionOrganization;
+  const organizationScoped = pinnedOrganizationId !== null;
   const [scopeKind, setScopeKind] = useState<IamRoleBindingScopeKind>(binding?.scopeKind ?? 'organization');
-  const [scopeId, setScopeId] = useState(binding?.scopeId ?? (organizationScoped ? role.organizationId : ''));
+  const [scopeId, setScopeId] = useState(binding?.scopeId ?? (pinnedOrganizationId ?? ''));
   const [effect, setEffect] = useState<IamRoleBindingEffect>(binding?.effect ?? 'allow');
   const [dataScopeKind, setDataScopeKind] = useState<IamRoleBindingDataScope>(binding?.dataScopeKind ?? 'scope');
   const [effectiveFrom, setEffectiveFrom] = useState(toDateTimeLocal(binding?.effectiveFrom));
@@ -249,7 +260,7 @@ function RoleBindingDrawer({ binding, role, service, organizationPort, messages,
     if (preset === 'all') {
       if (organizationScoped) {
         setScopeKind('organization');
-        setScopeId(role.organizationId);
+        setScopeId(pinnedOrganizationId ?? '');
         setDataScopeKind('organization');
       } else {
         setScopeKind('tenant');
@@ -312,7 +323,7 @@ function RoleBindingDrawer({ binding, role, service, organizationPort, messages,
     if (binding === null) {
       if (organizationScoped) {
         setScopeKind('organization');
-        setScopeId(role.organizationId);
+        setScopeId(pinnedOrganizationId ?? '');
       } else if (member.kind === 'organization_membership' && member.organizationId !== null) {
         setScopeKind('organization');
         setScopeId(member.organizationId);
@@ -334,7 +345,7 @@ function RoleBindingDrawer({ binding, role, service, organizationPort, messages,
     setMemberResult(null);
     if (organizationScoped) {
       setScopeKind('organization');
-      setScopeId(role.organizationId);
+        setScopeId(pinnedOrganizationId ?? '');
     } else {
       setScopeKind(kind === 'organization_membership' ? 'organization' : 'tenant');
       setScopeId(kind === 'organization_membership' ? '' : '0');

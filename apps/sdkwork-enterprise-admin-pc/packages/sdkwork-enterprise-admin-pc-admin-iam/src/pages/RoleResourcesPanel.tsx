@@ -38,8 +38,8 @@ interface PermissionDraft {
 
 export function RoleResourcesPanel({ role, service, locale, permissions, authorizationRevision = 0, onAuthorizationChange, onNotice, onError }: RoleResourcesPanelProps) {
   const messages = rolesMessagesFor(locale);
-  const standard = isPlatformStandardIamRole(role);
-  const readOnly = standard || role.status === 'disabled';
+const standard = isPlatformStandardIamRole(role);
+ const readOnly = role.organizationId === '0' || standard || role.status === 'disabled';
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [permissionKeyword, setPermissionKeyword] = useState('');

@@ -34,7 +34,9 @@ interface PermissionQuery {
 export function RolePermissionsPanel({ role, service, locale, permissions, authorizationRevision = 0, navigationLabels, onAuthorizationChange, onNotice, onError }: RolePermissionsPanelProps) {
   const messages = rolesMessagesFor(locale);
   const standard = isPlatformStandardIamRole(role);
-  const readOnly = standard || role.status === 'disabled';
+  // Every tenant-level ('0') role is a system role and read-only for this
+  // organization-facing console; only the role's own organization can edit it.
+  const readOnly = role.organizationId === '0' || standard || role.status === 'disabled';
   const [assignedKeyword, setAssignedKeyword] = useState('');
   const [catalogKeyword, setCatalogKeyword] = useState('');
   const [debouncedAssigned, setDebouncedAssigned] = useState('');

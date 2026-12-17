@@ -50,8 +50,8 @@ interface RoleMenuAccessPanelProps {
 }
 
 export function RoleMenuAccessPanel({ role, service, locale, messages, permissions, navigationLabels, authorizationRevision = 0, onAuthorizationChange, onNotice, onError }: RoleMenuAccessPanelProps) {
-  const standard = isPlatformStandardIamRole(role);
-  const readOnly = standard || role.status === 'disabled';
+const standard = isPlatformStandardIamRole(role);
+ const readOnly = role.organizationId === '0' || standard || role.status === 'disabled';
   const [preview, setPreview] = useState<MenuPreviewState>({ kind: 'loading' });
   const [policyState, setPolicyState] = useState<MenuPolicyState>({ kind: 'loading' });
   const [policyDraft, setPolicyDraft] = useState<ConsoleMenuVisibilityPolicy>({ defaultVisibility: 'locked' });

@@ -658,6 +658,50 @@ describe('role members', () => {
     }
   });
 
+  it('pins a system role binding to the verified organization session', async () => {
+    const service = roleMembersService();
+    service.listRoleBindings.mockResolvedValue(bindingPage([], { page: 1, pageSize: 20 }));
+    service.listRolePrincipalCandidates.mockResolvedValue({
+      items: [{
+        id: 'membership-1',
+        kind: 'organization_membership',
+        displayName: 'Organization user',
+        subtitle: 'user',
+        organizationId: 'org-session',
+      }],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    });
+    service.createRoleBinding.mockResolvedValue(
+      roleBinding(systemRole.id, 'membership-1', 'Organization user', null, 'organization_membership'),
+    );
+    render(
+      <RoleMembersPanel
+        role={systemRole}
+        service={service as unknown as EnterpriseAdminIamService}
+        locale="en-US"
+        permissions={fullRolePermissions}
+        sessionOrganizationId="org-session"
+        onNotice={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    await screen.findByText('No role members yet');
+
+    fireEvent.click(screen.getByRole('button', { name: /Add member/ }));
+    const drawer = await screen.findByRole('dialog', { name: 'Add member' });
+    fireEvent.click(await within(drawer).findByRole('radio', { name: /Organization user/ }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(service.createRoleBinding).toHaveBeenLastCalledWith(systemRole.id, expect.objectContaining({
+      principalKind: 'organization_membership',
+      principalId: 'membership-1',
+      scopeKind: 'organization',
+      scopeId: 'org-session',
+    })));
+  });
+
   it('keeps assignment time precision and localized timezone context', async () => {
     const service = roleMembersService();
     const original = roleBinding(role.id, 'membership-1', 'Alice Example', 'alice');

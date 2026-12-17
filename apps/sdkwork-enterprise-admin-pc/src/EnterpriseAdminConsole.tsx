@@ -187,6 +187,7 @@ function EnterpriseAdminConsoleContent({
           <RolesPage
             service={composition.iamService}
             organizationPort={composition.organizationPort}
+            sessionOrganizationId={organizationId}
             locale={pageLocale}
             permissionScopes={account.authorization.permissionScopes}
             navigationLabels={{

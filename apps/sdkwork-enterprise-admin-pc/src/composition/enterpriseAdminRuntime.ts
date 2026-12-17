@@ -478,21 +478,30 @@ export function createEnterpriseAdminConsoleComposition({
     async listRoleOptions() {
       const options: RoleVisibilityOption[] = [];
       const seen = new Set<string>();
-      for (let page = 1; page <= 50; page += 1) {
-        const result = await iamService.listRoles({ page, pageSize: 100 });
-        for (const role of result.items) {
-          const code = role.code.trim();
-          if (code.length === 0 || seen.has(code)) continue;
-          seen.add(code);
-          const labels: Record<string, string> = {};
-          for (const [locale, name] of Object.entries(role.labels)) {
-            const trimmed = name.trim();
-            if (trimmed.length > 0) labels[locale] = trimmed;
+      // An ORGANIZATION session reads its own organization's roles plus the
+      // read-only tenant-level system roles, each through an explicit scope;
+      // the roles.list default no longer merges the two scopes.
+      const sessionOrganization = organizationId.trim();
+      const scopes = sessionOrganization.length > 0 && sessionOrganization !== '0'
+        ? ['current-organization' as const, 'system' as const]
+        : ['system' as const];
+      for (const organizationScope of scopes) {
+        for (let page = 1; page <= 50; page += 1) {
+          const result = await iamService.listRoles({ page, pageSize: 100, organizationScope });
+          for (const role of result.items) {
+            const code = role.code.trim();
+            if (code.length === 0 || seen.has(code)) continue;
+            seen.add(code);
+            const labels: Record<string, string> = {};
+            for (const [locale, name] of Object.entries(role.labels)) {
+              const trimmed = name.trim();
+              if (trimmed.length > 0) labels[locale] = trimmed;
+            }
+            const label = localizedRoleName(role, getConsoleLocale()).trim() || code;
+            options.push({ code, label, ...(Object.keys(labels).length > 0 ? { labels } : {}) });
           }
-          const label = localizedRoleName(role, getConsoleLocale()).trim() || code;
-          options.push({ code, label, ...(Object.keys(labels).length > 0 ? { labels } : {}) });
+          if (result.items.length === 0 || page * result.pageSize >= result.total) break;
         }
-        if (result.items.length === 0 || options.length >= result.total) break;
       }
       return options;
     },

@@ -1580,6 +1580,23 @@ export function createEnterpriseAdminIamService(
           };
         }
         if (kind === 'user') {
+          const sessionOrganizationId = options.organizationId?.trim();
+          if (sessionOrganizationId !== undefined && sessionOrganizationId.length > 0 && sessionOrganizationId !== '0') {
+            // An ORGANIZATION session picks role-binding users from its own
+            // organization's roster; the tenant-wide user directory is not
+            // exposed as a candidate source for another organization's admin.
+            const result = await listOrganizationMembers(query);
+            return {
+              ...result,
+              items: result.items.map((member) => ({
+                id: member.userId,
+                kind,
+                displayName: member.displayName,
+                subtitle: [member.username, member.email].filter((entry): entry is string => entry !== null && entry.length > 0).join(' · '),
+                organizationId: member.organizationId,
+              })),
+            };
+          }
           const page = await apis.users.list(toListParams(query));
           return toTypedListResult(page, page.pageInfo, query, (value) => parseIamRolePrincipalCandidate(parseIamUser(value), kind));
         }

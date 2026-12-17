@@ -764,7 +764,7 @@ test('loads all supported role principal types through their generated SDK names
   assert.equal(serviceAccount.items[0].subtitle, 'release-bot');
   assert.deepEqual(calls, [
     ['organizationMemberships.list', { page: 1, pageSize: 8, q: 'eng', organizationId: 'iamorg-1' }],
-    ['users.list', { page: 1, pageSize: 8, q: 'eng' }],
+    ['organizationMemberships.list', { page: 1, pageSize: 8, q: 'eng', organizationId: 'iamorg-1' }],
     ['groups.list', { page: 1, pageSize: 8, q: 'eng' }],
     ['serviceAccounts.list', { page: 1, pageSize: 8, q: 'eng' }],
   ]);
