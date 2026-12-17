@@ -12,7 +12,6 @@ import type {
   UpdateSkillCategoryCommand,
   UpdateSkillPackageCommand,
   UpdateVisibilityPolicyCommand,
-  UploadSkillArchiveCommand,
   UpsertFeaturedShelfCommand,
 } from '@sdkwork/skills-backend-sdk';
 
@@ -139,22 +138,17 @@ export interface EnterpriseSkillArtifactCreateCommand {
  */
 export const ENTERPRISE_SKILL_ARCHIVE_MAX_BYTES = 10 * 1024 * 1024;
 
-/** Console command for `skillPackages.uploadArchive` (store-only ZIP upload). */
-export interface EnterpriseSkillArchiveUploadCommand {
-  readonly fileName: string;
-  /** Base64 of the ZIP archive bytes. */
-  readonly archiveBase64: string;
-}
-
 /**
- * Verified descriptor of a stored skill archive (`skillPackages.uploadArchive`).
- * Attach it as an `upload` artifact source; `skillFilePath` is the detected
- * entrypoint suggestion and `name`/`description` come from SKILL.md frontmatter.
+ * Verified descriptor of a skill archive that the browser uploaded to
+ * sdkwork-drive through the generated Drive uploader. The Drive node is
+ * attached as a `drive_file` artifact source; `skillFilePath` is the entry
+ * found inside the ZIP and `name`/`description` come from its SKILL.md
+ * frontmatter. `checksumSha256` is computed locally over the same bytes.
  */
 export interface EnterpriseUploadedSkillArchive {
-  readonly storageKey: string;
+  readonly driveUri: string;
   readonly checksumSha256: string;
-  /** Decimal-string byte count exactly as served; never converted to number. */
+  /** Decimal-string byte count of the uploaded archive. */
   readonly sizeBytes: string;
   readonly fileName: string;
   readonly skillFilePath: string;
@@ -349,7 +343,7 @@ export interface EnterpriseAdminSkillsApis {
   >;
   readonly packages: Pick<
     SdkworkBackendClient['skills']['skillPackages'],
-    'list' | 'retrieve' | 'create' | 'update' | 'delete' | 'uploadArchive'
+    'list' | 'retrieve' | 'create' | 'update' | 'delete'
   > & {
     readonly artifacts: Pick<SdkworkBackendClient['skills']['skillPackages']['artifacts'], 'list' | 'create'>;
     readonly bulkStatus: Pick<SdkworkBackendClient['skills']['skillPackages']['bulkStatus'], 'update'>;
@@ -380,8 +374,6 @@ export interface EnterpriseAdminSkillsService {
   listMarketplaceSkills(query: EnterpriseMarketplaceSkillsQuery): Promise<EnterpriseMarketplaceSkillsPage>;
   retrievePackage(packageId: string, signal?: AbortSignal): Promise<EnterpriseSkillPackage>;
   createPackage(command: EnterpriseSkillPackageCreateCommand): Promise<EnterpriseSkillPackage>;
-  /** Store one ZIP archive and return its verified descriptor for an `upload` artifact source. */
-  uploadSkillArchive(command: EnterpriseSkillArchiveUploadCommand, signal?: AbortSignal): Promise<EnterpriseUploadedSkillArchive>;
   updatePackage(packageId: string, command: EnterpriseSkillPackageUpdateCommand): Promise<EnterpriseSkillPackage>;
   /**
    * Tenant skill categories managed on the categories tab (mirroring the
@@ -827,43 +819,6 @@ function parseEnterpriseSkillArtifactSource(value: unknown): EnterpriseSkillArti
   }
 }
 
-function nullableText(value: unknown, field: string): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== 'string') {
-    throw new EnterpriseAdminSkillsValidationError(`The skill service response field is invalid: ${field}.`);
-  }
-  return value;
-}
-
-/**
- * Parses the `skillPackages.uploadArchive` descriptor strictly: the storage
- * key must be the checksum plus `.zip`, the size must stay a decimal string
- * inside the archive bound, and the detected skill file must be named.
- */
-export function parseEnterpriseUploadedSkillArchive(value: unknown): EnterpriseUploadedSkillArchive {
-  if (!isObject(value)) {
-    throw new EnterpriseAdminSkillsValidationError('The uploaded skill archive response is not an object.');
-  }
-  const storageKey = requiredText(value.storageKey, 'storageKey');
-  const checksumSha256 = requiredText(value.checksumSha256, 'checksumSha256');
-  const sizeBytes = requiredText(value.sizeBytes, 'sizeBytes');
-  if (!SHA256_PATTERN.test(checksumSha256) || storageKey !== `${checksumSha256}.zip`) {
-    throw new EnterpriseAdminSkillsValidationError('The uploaded archive storageKey must match its checksum.');
-  }
-  if (!/^\d+$/u.test(sizeBytes) || BigInt(sizeBytes) < 1n || BigInt(sizeBytes) > BigInt(ENTERPRISE_SKILL_ARCHIVE_MAX_BYTES)) {
-    throw new EnterpriseAdminSkillsValidationError('The uploaded archive sizeBytes is outside the supported range.');
-  }
-  return {
-    storageKey,
-    checksumSha256,
-    sizeBytes,
-    fileName: requiredText(value.fileName, 'fileName'),
-    skillFilePath: requiredText(value.skillFilePath, 'skillFilePath'),
-    name: nullableText(value.name, 'name'),
-    description: nullableText(value.description, 'description'),
-  };
-}
-
 interface PageContainer {
   readonly items: readonly unknown[];
   readonly pageInfo: {
@@ -990,21 +945,6 @@ function artifactSourceCommand(source: EnterpriseSkillArtifactSourceInput): Skil
       return { kind: 'upload', storageKey, checksumSha256, sizeBytes };
     }
   }
-}
-
-function uploadArchiveCommand(command: EnterpriseSkillArchiveUploadCommand): UploadSkillArchiveCommand {
-  const fileName = requiredCommandText(command.fileName, 'fileName');
-  if (fileName.length > 255 || !/\.zip$/iu.test(fileName)) {
-    throw new EnterpriseAdminSkillsValidationError('The uploaded archive fileName must be a .zip file name.');
-  }
-  const archive = command.archiveBase64.trim();
-  // The owning module caps the decoded archive at 10 MiB, which is at most
-  // ceil(10MiB / 3) * 4 base64 characters; reject larger payloads before dispatch.
-  const maxEncodedLength = Math.ceil(ENTERPRISE_SKILL_ARCHIVE_MAX_BYTES / 3) * 4;
-  if (archive.length === 0 || archive.length > maxEncodedLength) {
-    throw new EnterpriseAdminSkillsValidationError('The uploaded archive exceeds the maximum supported size.');
-  }
-  return { fileName, archive };
 }
 
 function artifactCreateCommand(command: EnterpriseSkillArtifactCreateCommand): CreateSkillArtifactCommand {
@@ -1313,12 +1253,6 @@ export function createEnterpriseAdminSkillsService(
 
     async createPackage(command) {
       return requestSkills(async () => parseEnterpriseSkillPackage(await apis.packages.create(packageCreateCommand(command))));
-    },
-
-    async uploadSkillArchive(command, signal) {
-      return requestSkills(async () => parseEnterpriseUploadedSkillArchive(
-        await apis.packages.uploadArchive(uploadArchiveCommand(command), requestOptions(signal)),
-      ));
     },
 
     async updatePackage(packageId, command) {

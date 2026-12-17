@@ -276,10 +276,10 @@ function EnterpriseAdminConsoleContent({
         ...(modelsService === null ? {} : {
           models: ({ locale: pageLocale }) => <AdminModelsPage service={modelsService} groupsService={composition.modelGroupsService ?? undefined} locale={pageLocale} />,
         }),        ...(skillsService === null ? {} : {
-          skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} {...(composition.drivePickerPort === null ? {} : { drivePickerPort: composition.drivePickerPort })} />,
+          skills: ({ locale: pageLocale }) => <AdminSkillsPage service={skillsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} {...(composition.drivePickerPort === null ? {} : { drivePickerPort: composition.drivePickerPort })} {...(uploadPort === null ? {} : { uploadPort })} />,
         }),
         ...(pluginsService === null ? {} : {
-          plugins: ({ locale: pageLocale }) => <AdminPluginsPage service={pluginsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} {...(composition.drivePickerPort === null ? {} : { drivePickerPort: composition.drivePickerPort })} />,
+          plugins: ({ locale: pageLocale }) => <AdminPluginsPage service={pluginsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} {...(composition.drivePickerPort === null ? {} : { drivePickerPort: composition.drivePickerPort })} {...(uploadPort === null ? {} : { uploadPort })} />,
         }),
         ...(connectorsService === null ? {} : {
           connectors: ({ locale: pageLocale }) => <AdminConnectorsPage service={connectorsService} locale={pageLocale} roleOptionsPort={composition.roleOptionsPort} />,

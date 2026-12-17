@@ -5,6 +5,8 @@ import { formatByteSize } from '../pluginsArtifactForm.ts';
 
 export interface PluginArchiveUploadFieldProps {
   readonly fileName: string;
+  readonly driveUri: string;
+  /** Legacy server-stored key, shown only for artifacts created before Drive direct upload. */
   readonly storageKey: string;
   readonly checksumSha256: string;
   readonly sizeBytes: string;
@@ -19,12 +21,13 @@ export interface PluginArchiveUploadFieldProps {
 
 /**
  * ZIP archive picker for the plugin artifact source. The operator picks (or
- * drops) a `.zip`; the parent uploads it to `pluginsAdmin.uploadArchive` and
- * feeds the verified descriptor back through the props, so checksum and size
- * are always server-derived.
+ * drops) a `.zip`; the parent uploads it straight to sdkwork-drive through
+ * the generated Drive uploader and feeds the verified descriptor back through
+ * the props, so checksum and size come from the uploaded bytes.
  */
 export function PluginArchiveUploadField({
   fileName,
+  driveUri,
   storageKey,
   checksumSha256,
   sizeBytes,
@@ -40,7 +43,7 @@ export function PluginArchiveUploadField({
   const inputId = `${id}-file`;
   const [dragActive, setDragActive] = useState(false);
   const disabled = busy || uploading;
-  const hasFile = fileName.trim().length > 0 || storageKey.trim().length > 0;
+  const hasFile = fileName.trim().length > 0 || driveUri.trim().length > 0 || storageKey.trim().length > 0;
   const sizeDisplay = formatByteSize(sizeBytes, messages.locale);
   const shortChecksum = checksumSha256.length > 16
     ? `${checksumSha256.slice(0, 12)}…${checksumSha256.slice(-4)}`
@@ -53,7 +56,7 @@ export function PluginArchiveUploadField({
   return (
     <div className="ea-plugins-upload-field">
       <div
-        className={`ea-plugins-upload-zone${dragActive ? ' is-drag-active' : ''}${storageKey.length > 0 ? ' is-stored' : ''}`}
+        className={`ea-plugins-upload-zone${dragActive ? ' is-drag-active' : ''}${driveUri.length > 0 || storageKey.length > 0 ? ' is-stored' : ''}`}
         data-upload-drag-active={dragActive || undefined}
         onDragOver={(event) => {
           event.preventDefault();
@@ -90,13 +93,13 @@ export function PluginArchiveUploadField({
       {hasFile ? (
         <div className="ea-plugins-upload-file-card">
           <div className="ea-plugins-upload-file-main">
-            <span className="ea-plugins-upload-file-name" title={fileName}>{fileName || storageKey}</span>
+            <span className="ea-plugins-upload-file-name" title={fileName}>{fileName || driveUri || storageKey}</span>
             {sizeDisplay !== null ? (
               <small>{formatMessage(messages.sizeBytesPreview, { size: sizeDisplay.compact })}</small>
             ) : null}
             {uploading ? (
               <small role="status">{messages.uploadingArchive}</small>
-            ) : storageKey.length > 0 ? (
+            ) : driveUri.length > 0 || storageKey.length > 0 ? (
               <small className="ea-plugins-upload-stored-badge">{messages.uploadStored}</small>
             ) : null}
           </div>
@@ -107,7 +110,12 @@ export function PluginArchiveUploadField({
                 <dd><code title={checksumSha256}>{shortChecksum}</code></dd>
               </div>
             ) : null}
-            {storageKey.length > 0 ? (
+            {driveUri.length > 0 ? (
+              <div>
+                <dt>{messages.driveUri}</dt>
+                <dd><code>{driveUri}</code></dd>
+              </div>
+            ) : storageKey.length > 0 ? (
               <div>
                 <dt>{messages.storageKey}</dt>
                 <dd><code>{storageKey}</code></dd>

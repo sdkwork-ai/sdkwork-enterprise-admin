@@ -16,7 +16,6 @@ export {
   parseEnterpriseFeaturedShelf,
   parseEnterpriseMarketplaceSkill,
   parseEnterpriseSkillPackage,
-  parseEnterpriseUploadedSkillArchive,
   parseEnterpriseVisibilityPolicy,
 } from './services/enterpriseAdminSkillsService.ts';
 export type {
@@ -39,7 +38,6 @@ export type {
   EnterpriseSkillPackage,
   EnterpriseSkillPackageStatus,
   EnterpriseSkillPackageVisibility,
-  EnterpriseSkillArchiveUploadCommand,
   EnterpriseUploadedSkillArchive,
   EnterpriseBulkSetStatusResult,
   EnterpriseFeaturedShelf,

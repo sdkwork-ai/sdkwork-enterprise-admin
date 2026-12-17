@@ -11,6 +11,7 @@ import type {
 } from '../src/services/enterpriseAdminPluginsService.ts';
 import { AdminPluginsPage } from '../src/pages/AdminPluginsPage.tsx';
 import { createStoredZipArchive } from '@sdkwork/enterprise-admin-pc-ui';
+import { sha256HexOfBytes, type DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
 
 const category: EnterprisePluginCategory = {
   id: '3',
@@ -71,6 +72,26 @@ function toPage(items: readonly EnterprisePlugin[]): EnterpriseAdminPluginsPage 
   return { items, total: items.length, page: 1, pageSize: 20 };
 }
 
+const uploadedArchiveNode = {
+  uploadItemId: 'upload-item-1',
+  uploadSessionId: 'upload-session-1',
+  nodeId: 'node-upload-1',
+  spaceId: 'space-1',
+} as const;
+
+function createFakeDriveUploadPort() {
+  return {
+    uploadAttachment: vi.fn(async (
+      _input: Parameters<DriveUploadPort['uploadAttachment']>[0],
+      _options?: Parameters<DriveUploadPort['uploadAttachment']>[1],
+    ) => uploadedArchiveNode),
+  } satisfies DriveUploadPort;
+}
+
+async function fileSha256(file: File): Promise<string> {
+  return sha256HexOfBytes(new Uint8Array(await file.arrayBuffer()));
+}
+
 function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   const listPlugins = vi.fn(async (): Promise<EnterpriseAdminPluginsPage> => toPage(initialItems));
   const listCategories = vi.fn(async (): Promise<readonly EnterprisePluginCategory[]> => [category, childCategory]);
@@ -80,19 +101,6 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   const moveCategory = vi.fn(async (_categoryCode: string, _direction: Parameters<EnterpriseAdminPluginsService['moveCategory']>[1]): Promise<void> => undefined);
   const setCategoriesStatus = vi.fn(async (): Promise<{ updatedCount: number; sourceStatus: string; targetStatus: string }> => ({ updatedCount: 2, sourceStatus: 'active', targetStatus: 'disabled' }));
   const createPlugin = vi.fn(async (_command: Parameters<EnterpriseAdminPluginsService['createPlugin']>[0]): Promise<EnterprisePlugin> => ({ ...plugin, id: 'plugin-2' }));
-  const uploadPluginArchive = vi.fn(async (command: Parameters<EnterpriseAdminPluginsService['uploadPluginArchive']>[0]) => {
-    const checksum = 'e'.repeat(64);
-    return {
-      storageKey: `${checksum}.zip`,
-      checksumSha256: checksum,
-      sizeBytes: '4096',
-      fileName: command.fileName,
-      manifestFilePath: 'plugin.json',
-      name: 'Uploaded plugin',
-      description: 'Does uploaded things.',
-      version: '2.3.0',
-    };
-  });
   const updatePlugin = vi.fn(async (_pluginKey: string, _command: Parameters<EnterpriseAdminPluginsService['updatePlugin']>[1]): Promise<EnterprisePlugin> => plugin);
   const deletePlugin = vi.fn(async (_pluginKey: string): Promise<void> => undefined);
   const setPluginsStatus = vi.fn(async (): Promise<{ updatedCount: number; sourceStatus: string; targetStatus: string }> => ({ updatedCount: 4, sourceStatus: 'disabled', targetStatus: 'active' }));
@@ -132,7 +140,6 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   const service: EnterpriseAdminPluginsService = {
     listPlugins,
     createPlugin,
-    uploadPluginArchive,
     updatePlugin,
     deletePlugin,
     listCategories,
@@ -153,7 +160,6 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     listPlugins,
     listCategories,
     createPlugin,
-    uploadPluginArchive,
     updatePlugin,
     deletePlugin,
     createCategory,
@@ -231,9 +237,10 @@ describe('plugins page', () => {
     expect(await screen.findByText('Plugin created.')).toBeTruthy();
   });
 
-  it('creates a plugin from an uploaded ZIP and autofills identity fields', async () => {
-    const { service, createPlugin, uploadPluginArchive } = createService();
-    render(<AdminPluginsPage service={service} locale="en-US" />);
+  it('uploads a plugin ZIP through the Drive client and autofills identity fields', async () => {
+    const { service, createPlugin } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminPluginsPage service={service} locale="en-US" uploadPort={uploadPort} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
@@ -246,8 +253,9 @@ describe('plugins page', () => {
     fireEvent.change(within(importDialog).getByLabelText('Select ZIP file'), { target: { files: [file] } });
     const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
     expect(await within(dialog).findByText('Archive stored')).toBeTruthy();
-    expect(uploadPluginArchive).toHaveBeenCalledTimes(1);
-    expect(uploadPluginArchive.mock.calls[0]?.[0].fileName).toBe('uploaded.zip');
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('uploaded.zip');
+    expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].appResourceType).toBe('plugin-archive');
 
     // Manifest name/description/version fill still-empty fields.
     expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded plugin');
@@ -260,10 +268,10 @@ describe('plugins page', () => {
       pluginKey: 'uploaded-plugin',
       name: 'Uploaded plugin',
       source: {
-        kind: 'upload',
-        storageKey: `${'e'.repeat(64)}.zip`,
-        checksumSha256: 'e'.repeat(64),
-        sizeBytes: '4096',
+        kind: 'drive_file',
+        driveUri: 'drive://spaces/space-1/nodes/node-upload-1',
+        checksumSha256: await fileSha256(file),
+        sizeBytes: String(file.size),
       },
     });
     expect(await screen.findByText('Plugin created.')).toBeTruthy();
@@ -296,8 +304,9 @@ describe('plugins page', () => {
   });
 
   it('imports a plugin folder first, compressing it into the upload ZIP', async () => {
-    const { service, uploadPluginArchive } = createService();
-    render(<AdminPluginsPage service={service} locale="en-US" />);
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminPluginsPage service={service} locale="en-US" uploadPort={uploadPort} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
@@ -309,16 +318,17 @@ describe('plugins page', () => {
     fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [manifest, entry] } });
 
     const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
-    expect(uploadPluginArchive).toHaveBeenCalledTimes(1);
-    expect(uploadPluginArchive.mock.calls[0]?.[0].fileName).toBe('my-plugin.zip');
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('my-plugin.zip');
     expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded plugin');
     expect((within(dialog).getByLabelText(/Plugin key/u) as HTMLInputElement).value).toBe('uploaded-plugin');
     expect((within(dialog).getByLabelText(/Version label/u) as HTMLInputElement).value).toBe('2.3.0');
   });
 
   it('rejects a ZIP without a plugin manifest before uploading', async () => {
-    const { service, uploadPluginArchive } = createService();
-    render(<AdminPluginsPage service={service} locale="en-US" />);
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminPluginsPage service={service} locale="en-US" uploadPort={uploadPort} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
@@ -328,13 +338,14 @@ describe('plugins page', () => {
     fireEvent.change(within(importDialog).getByLabelText('Select ZIP file'), { target: { files: [file] } });
 
     expect(await within(importDialog).findByText('No plugin manifest was found. A plugin folder or ZIP must contain plugin.json or manifest.json.')).toBeTruthy();
-    expect(uploadPluginArchive).not.toHaveBeenCalled();
+    expect(uploadPort.uploadAttachment).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: /New plugin/u })).toBeNull();
   });
 
   it('rejects a folder manifest without a plugin name', async () => {
-    const { service, uploadPluginArchive } = createService();
-    render(<AdminPluginsPage service={service} locale="en-US" />);
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminPluginsPage service={service} locale="en-US" uploadPort={uploadPort} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
@@ -344,7 +355,7 @@ describe('plugins page', () => {
     fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [manifest] } });
 
     expect(await within(importDialog).findByText('The plugin manifest is missing its name.')).toBeTruthy();
-    expect(uploadPluginArchive).not.toHaveBeenCalled();
+    expect(uploadPort.uploadAttachment).not.toHaveBeenCalled();
   });
 
   it('shows form validation instead of dispatching an invalid create', async () => {

@@ -33,10 +33,13 @@ import {
   type EnterpriseVisibilityPolicy,
 } from '../services/enterpriseAdminPluginsService.ts';
 import {
+  driveUriForNode,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
+  sha256HexOfBytes,
   validateRoleVisibilitySelection,
   type DrivePickerPort,
+  type DriveUploadPort,
   type RoleOptionsPort,
   type RoleVisibilityMode,
   showErrorToast,
@@ -61,12 +64,12 @@ import { PluginArtifactSourceFields } from '../components/PluginArtifactSourceFi
 import {
   archiveFileStem,
   findPluginManifestEntry,
+  inspectPluginArchive,
   parsePluginManifest,
   pluginArtifactSourceFromValues,
   pluginArtifactSourceLabel,
   pluginArtifactValidationError,
   pluginArtifactValuesFromSource,
-  readBlobAsBase64,
   suggestPluginKey,
   uploadedPluginArchiveDraft,
   zipFileValidationError,
@@ -84,6 +87,8 @@ export interface AdminPluginsPageProps {
   readonly roleOptionsPort?: RoleOptionsPort;
   /** Drive directory for the artifact source picker; absent disables picking. */
   readonly drivePickerPort?: DrivePickerPort;
+  /** sdkwork-drive client uploader; the ZIP archive is uploaded directly to Drive. */
+  readonly uploadPort?: DriveUploadPort;
 }
 
 /**
@@ -335,7 +340,7 @@ function pluginsRoleVisibilityLabels(messages: PluginsMessages): RoleVisibilityL
   });
 }
 
-export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePickerPort }: AdminPluginsPageProps) {
+export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePickerPort, uploadPort }: AdminPluginsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [activeTopTab, setActiveTopTab] = useState<PluginsTopTab>('plugins');
@@ -508,10 +513,39 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
     }
   };
 
-  /** Reads the picked ZIP as base64 and stores it through the owning-module operation. */
+  /**
+   * Uploads the picked ZIP straight to sdkwork-drive through the injected
+   * Drive uploader (the server creates the signed upload URLs; bytes never
+   * pass through the plugins backend) and derives the descriptor the create
+   * form needs from the bytes locally.
+   */
   const uploadPluginArchiveFile = async (file: File): Promise<EnterpriseUploadedPluginArchive> => {
-    const archiveBase64 = await readBlobAsBase64(file);
-    return service.uploadPluginArchive({ fileName: file.name, archiveBase64 });
+    if (uploadPort === undefined) throw new Error('Drive upload is unavailable');
+    const archive = await file.arrayBuffer();
+    const inspection = await inspectPluginArchive(archive);
+    if (inspection.manifestFilePath === null) throw new Error('The archive contains no plugin manifest');
+    const uploaded = await uploadPort.uploadAttachment({
+      file,
+      fileName: file.name,
+      contentType: 'application/zip',
+      appResourceType: 'plugin-archive',
+      appResourceId: `plugin-archive:${crypto.randomUUID()}`,
+      scene: 'plugin-archive',
+      source: 'enterprise-admin',
+    });
+    if (uploaded.nodeId === null || uploaded.spaceId === undefined || uploaded.spaceId.length === 0) {
+      throw new Error('Incomplete Drive upload resource');
+    }
+    return {
+      driveUri: driveUriForNode(uploaded.spaceId, uploaded.nodeId),
+      checksumSha256: sha256HexOfBytes(new Uint8Array(archive)),
+      sizeBytes: String(file.size),
+      fileName: file.name,
+      manifestFilePath: inspection.manifestFilePath,
+      name: inspection.name ?? null,
+      description: inspection.description ?? null,
+      version: inspection.version ?? null,
+    };
   };
 
   const submitPluginForm = (values: PluginFormValues): void => {

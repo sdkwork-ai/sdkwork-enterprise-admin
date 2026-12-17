@@ -3,8 +3,9 @@
  * flows (skills, plugins). A picked folder is compressed client-side into
  * one `.zip` that then goes through the same upload path as a picked ZIP;
  * stored (uncompressed) entries keep the writer dependency-free, and the
- * reader only walks the central directory to list entry names for the
- * pre-upload manifest/entrypoint presence check.
+ * reader walks the central directory to list entry names for the pre-upload
+ * manifest/entrypoint presence check and can inflate one small declared entry
+ * (SKILL.md / plugin manifest) for client-side metadata.
  */
 
 export interface ZipEntryInput {
@@ -138,4 +139,98 @@ export function findZipEntryByBasename(names: readonly string[], basename: strin
     if (last.toLowerCase() === wanted && segments.length <= 2) return name;
   }
   return null;
+}
+
+/** Upper bound of one entry inflated for metadata, mirroring the owning modules. */
+const MAX_METADATA_ENTRY_BYTES = 256 * 1024;
+
+async function inflateRawEntry(bytes: Uint8Array): Promise<Uint8Array> {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('This browser cannot decompress ZIP entries.');
+  }
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const reader = new Blob([copy.buffer]).stream()
+    .pipeThrough(new DecompressionStream('deflate-raw'))
+    .getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_METADATA_ENTRY_BYTES) {
+      await reader.cancel();
+      throw new Error('The ZIP entry exceeds the metadata size limit.');
+    }
+    chunks.push(value);
+  }
+  const inflated = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    inflated.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return inflated;
+}
+
+/**
+ * Reads one small entry (declared size at most 256 KiB) from a ZIP archive.
+ * Stored entries are returned as-is; deflate entries are inflated with the
+ * browser's native DecompressionStream. Throws when the entry is missing,
+ * the archive is corrupt, the compression method is unsupported, or the
+ * declared size exceeds the metadata budget.
+ */
+export async function readZipEntryBytes(data: ArrayBuffer, entryName: string): Promise<Uint8Array> {
+  const view = new DataView(data);
+  const bytes = new Uint8Array(data);
+  if (data.byteLength < 22) throw new Error('Archive is too small to be a ZIP file.');
+  let endOffset = -1;
+  for (let index = data.byteLength - 22; index >= 0; index -= 1) {
+    if (view.getUint32(index, true) === 0x06054b50) {
+      endOffset = index;
+      break;
+    }
+  }
+  if (endOffset < 0) throw new Error('ZIP end-of-central-directory record not found.');
+  const count = view.getUint16(endOffset + 10, true);
+  const centralOffset = view.getUint32(endOffset + 16, true);
+  const decoder = new TextDecoder();
+  let cursor = centralOffset;
+  for (let index = 0; index < count; index += 1) {
+    if (cursor + 46 > data.byteLength || view.getUint32(cursor, true) !== 0x02014b50) {
+      throw new Error('Corrupt ZIP central directory.');
+    }
+    const method = view.getUint16(cursor + 10, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const uncompressedSize = view.getUint32(cursor + 24, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const commentLength = view.getUint16(cursor + 32, true);
+    const localOffset = view.getUint32(cursor + 42, true);
+    const name = decoder.decode(new Uint8Array(data, cursor + 46, nameLength));
+    cursor += 46 + nameLength + extraLength + commentLength;
+    if (name.replaceAll('\\', '/') !== entryName.replaceAll('\\', '/')) continue;
+    if (uncompressedSize > MAX_METADATA_ENTRY_BYTES) {
+      throw new Error('The ZIP entry exceeds the metadata size limit.');
+    }
+    if (localOffset + 30 > data.byteLength || view.getUint32(localOffset, true) !== 0x04034b50) {
+      throw new Error('Corrupt ZIP local file header.');
+    }
+    const localNameLength = view.getUint16(localOffset + 26, true);
+    const localExtraLength = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > data.byteLength) throw new Error('Truncated ZIP entry data.');
+    const compressed = bytes.subarray(dataStart, dataEnd);
+    if (method === 0) {
+      if (compressedSize > MAX_METADATA_ENTRY_BYTES) {
+        throw new Error('The ZIP entry exceeds the metadata size limit.');
+      }
+      return compressed.slice();
+    }
+    if (method === 8) return inflateRawEntry(compressed);
+    throw new Error(`Unsupported ZIP compression method ${method}.`);
+  }
+  throw new Error(`ZIP entry not found: ${entryName}`);
 }

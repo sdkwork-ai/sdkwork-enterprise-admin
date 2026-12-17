@@ -15,7 +15,7 @@ export type { DrivePickerDialogProps, DriveUriFieldProps } from './DriveUriField
 export { createDriveUriFieldLabels, driveUriChromeLabels } from './i18n/drivePickerLabels.ts';
 export type { DriveUriFieldChromeLabels, DriveUriFieldHostLabels, DriveUriFieldLabels } from './i18n/drivePickerLabels.ts';
 export { DropdownMenu } from './DropdownMenu.tsx';
-export { createStoredZipArchive, findZipEntryByBasename, listZipEntryNames } from './zipArchive.ts';
+export { createStoredZipArchive, findZipEntryByBasename, listZipEntryNames, readZipEntryBytes } from './zipArchive.ts';
 export type { ZipEntryInput } from './zipArchive.ts';
 export type { DropdownMenuItem, DropdownMenuProps } from './DropdownMenu.tsx';
 export { RoleVisibilityField, RoleVisibilityPickerDialog } from './RoleVisibilityField.tsx';

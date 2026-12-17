@@ -1,6 +1,6 @@
-import { findZipEntryByBasename } from '@sdkwork/enterprise-admin-pc-ui/zipArchive';
+import { findZipEntryByBasename, listZipEntryNames, readZipEntryBytes } from '@sdkwork/enterprise-admin-pc-ui/zipArchive';
 
-export { createStoredZipArchive, listZipEntryNames } from '@sdkwork/enterprise-admin-pc-ui/zipArchive';
+export { createStoredZipArchive, listZipEntryNames, readZipEntryBytes } from '@sdkwork/enterprise-admin-pc-ui/zipArchive';
 export type { ZipEntryInput } from '@sdkwork/enterprise-admin-pc-ui/zipArchive';
 
 /**
@@ -38,4 +38,23 @@ export function parseSkillMarkdownFrontmatter(markdown: string): SkillMarkdownFr
     if (key === 'description' && raw.length > 0) result.description = raw;
   }
   return result;
+}
+
+export interface SkillArchiveInspection extends SkillMarkdownFrontmatter {
+  /** Entry name of the skill document inside the ZIP (`SKILL.md` or `<folder>/SKILL.md`). */
+  readonly skillFilePath: string;
+}
+
+/**
+ * Locates SKILL.md in a ZIP and reads the frontmatter used to prefill the
+ * create form. Returns null when the archive has no discoverable SKILL.md.
+ * The entry budget (256 KiB) mirrors the owning module's metadata bound.
+ */
+export async function inspectSkillArchive(data: ArrayBuffer): Promise<SkillArchiveInspection | null> {
+  const names = listZipEntryNames(data);
+  const skillFilePath = findSkillMarkdownEntry(names);
+  if (skillFilePath === null) return null;
+  const bytes = await readZipEntryBytes(data, skillFilePath);
+  const frontmatter = parseSkillMarkdownFrontmatter(new TextDecoder().decode(bytes));
+  return { skillFilePath, ...frontmatter };
 }

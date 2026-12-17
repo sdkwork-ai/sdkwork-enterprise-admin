@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sha256HexOfBytes, type DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   EnterpriseAdminSkillsPage,
   EnterpriseAdminSkillsService,
@@ -95,6 +96,35 @@ function createFakeDrivePickerPort() {
   };
 }
 
+const uploadedArchiveNode = {
+  uploadItemId: 'upload-item-1',
+  uploadSessionId: 'upload-session-1',
+  nodeId: 'node-upload-1',
+  spaceId: 'space-1',
+} as const;
+
+function createFakeDriveUploadPort() {
+  return {
+    uploadAttachment: vi.fn(async (
+      _input: Parameters<DriveUploadPort['uploadAttachment']>[0],
+      _options?: Parameters<DriveUploadPort['uploadAttachment']>[1],
+    ) => uploadedArchiveNode),
+  } satisfies DriveUploadPort;
+}
+
+const uploadedSkillMarkdown = '---\nname: uploaded-workflow\ndescription: Does uploaded things.\n---\n# Uploaded workflow\n';
+
+function uploadedSkillArchiveFile(name = 'workflow.zip'): File {
+  const blob = createStoredZipArchive([
+    { name: 'SKILL.md', data: new TextEncoder().encode(uploadedSkillMarkdown).buffer },
+  ]);
+  return new File([blob], name, { type: 'application/zip' });
+}
+
+async function fileSha256(file: File): Promise<string> {
+  return sha256HexOfBytes(new Uint8Array(await file.arrayBuffer()));
+}
+
 function toPage(items: readonly EnterpriseSkillPackage[]): EnterpriseAdminSkillsPage {
   return { items, total: items.length, page: 1, pageSize: 20 };
 }
@@ -158,18 +188,6 @@ function createService(
   const deletePackage = vi.fn(async (_packageId: string): Promise<void> => undefined);
   const retrievePackage = vi.fn(async (_packageId: string, _signal?: AbortSignal): Promise<EnterpriseSkillPackage> => skillPackage);
   const createPackage = vi.fn(async (_command: Parameters<EnterpriseAdminSkillsService['createPackage']>[0]): Promise<EnterpriseSkillPackage> => ({ ...skillPackage, id: 'package-2' }));
-  const uploadSkillArchive = vi.fn(async (command: Parameters<EnterpriseAdminSkillsService['uploadSkillArchive']>[0]) => {
-    const checksum = 'd'.repeat(64);
-    return {
-      storageKey: `${checksum}.zip`,
-      checksumSha256: checksum,
-      sizeBytes: '2048',
-      fileName: command.fileName,
-      skillFilePath: 'SKILL.md',
-      name: 'Uploaded workflow',
-      description: 'Does uploaded things.',
-    };
-  });
   const updatePackage = vi.fn(async (_packageId: string, _command: Parameters<EnterpriseAdminSkillsService['updatePackage']>[1]): Promise<EnterpriseSkillPackage> => skillPackage);
   const retrieveCategory = vi.fn(async (): Promise<EnterpriseSkillCategory> => category);
   const listCapabilities = vi.fn(async (): Promise<readonly EnterpriseSkillCapability[]> => [capability]);
@@ -219,7 +237,6 @@ function createService(
     listMarketplaceSkills,
     retrievePackage,
     createPackage,
-    uploadSkillArchive,
     updatePackage,
     listCategories,
     retrieveCategory,
@@ -257,7 +274,6 @@ function createService(
     updatePackageStatus,
     deletePackage,
     createPackage,
-    uploadSkillArchive,
     updatePackage,
     createCapability,
     updateCapability,
@@ -534,9 +550,10 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Skill package created.')).toBeTruthy();
   });
 
-  it('creates a skill package from an uploaded ZIP and autofills identity fields', async () => {
-    const { service, createPackage, uploadSkillArchive } = createService();
-    render(<AdminSkillsPage service={service} locale="en-US" />);
+  it('uploads a skill ZIP through the Drive client and autofills identity fields', async () => {
+    const { service, createPackage } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
@@ -545,7 +562,7 @@ describe('skill packages page', () => {
     fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '2.0.0' } });
 
     fireEvent.click(within(dialog).getByRole('tab', { name: /Uploaded archive/u }));
-    const file = new File(['PKfake-zip-bytes'], 'workflow.zip', { type: 'application/zip' });
+    const file = uploadedSkillArchiveFile();
     // Same drag-and-drop path as the plugins zone: hover lights it up,
     // dropping the file drives the upload.
     const zone = dialog.querySelector('.ea-skills-upload-zone') as HTMLElement;
@@ -554,10 +571,17 @@ describe('skill packages page', () => {
     fireEvent.drop(zone, { dataTransfer: { files: [file] } });
     expect(zone.getAttribute('data-upload-drag-active')).toBeNull();
     expect(await within(dialog).findByText('Archive stored')).toBeTruthy();
-    expect(uploadSkillArchive).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledWith(expect.objectContaining({
+      file,
+      fileName: 'workflow.zip',
+      contentType: 'application/zip',
+      appResourceType: 'skill-archive',
+      source: 'enterprise-admin',
+    }));
 
     // Frontmatter name/description and the detected entrypoint fill empty fields.
-    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded workflow');
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('uploaded-workflow');
     expect((within(dialog).getByLabelText(/Entrypoint/u) as HTMLInputElement).value).toBe('SKILL.md');
     expect((within(dialog).getByLabelText(/Skill key/u) as HTMLInputElement).value).toBe('skill.uploaded-workflow');
     expect((within(dialog).getByLabelText(/^Code\b/u) as HTMLInputElement).value).toBe('uploaded-workflow');
@@ -565,13 +589,13 @@ describe('skill packages page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(createPackage).toHaveBeenCalledTimes(1));
     const command = createPackage.mock.calls[0]?.[0];
-    expect(command).toMatchObject({ skillKey: 'skill.uploaded-workflow', code: 'uploaded-workflow', displayName: 'Uploaded workflow' });
+    expect(command).toMatchObject({ skillKey: 'skill.uploaded-workflow', code: 'uploaded-workflow', displayName: 'uploaded-workflow' });
     expect(command?.initialArtifact.entrypoint).toBe('SKILL.md');
     expect(command?.initialArtifact.source).toEqual({
-      kind: 'upload',
-      storageKey: `${'d'.repeat(64)}.zip`,
-      checksumSha256: 'd'.repeat(64),
-      sizeBytes: '2048',
+      kind: 'drive_file',
+      driveUri: 'drive://spaces/space-1/nodes/node-upload-1',
+      checksumSha256: await fileSha256(file),
+      sizeBytes: String(file.size),
     });
     expect(await screen.findByText('Skill package created.')).toBeTruthy();
   });
@@ -686,8 +710,9 @@ describe('skill packages page', () => {
   });
 
   it('imports a skill folder first, then opens the create form autofilled', async () => {
-    const { service, uploadSkillArchive } = createService();
-    render(<AdminSkillsPage service={service} locale="en-US" />);
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
@@ -699,9 +724,9 @@ describe('skill packages page', () => {
     fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [skillMd, script] } });
 
     const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
-    expect(uploadSkillArchive).toHaveBeenCalledTimes(1);
-    expect(uploadSkillArchive.mock.calls[0]?.[0].fileName).toBe('uploaded-workflow.zip');
-    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded workflow');
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('uploaded-workflow.zip');
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('uploaded-workflow');
     expect((within(dialog).getByLabelText(/Skill key/u) as HTMLInputElement).value).toBe('skill.uploaded-workflow');
     expect((within(dialog).getByLabelText(/^Code\b/u) as HTMLInputElement).value).toBe('uploaded-workflow');
     expect((within(dialog).getByLabelText(/Summary/u) as HTMLInputElement).value).toBe('Does uploaded things.');
@@ -709,8 +734,9 @@ describe('skill packages page', () => {
   });
 
   it('rejects a folder without SKILL.md in the import dialog', async () => {
-    const { service, uploadSkillArchive } = createService();
-    render(<AdminSkillsPage service={service} locale="en-US" />);
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
@@ -720,13 +746,14 @@ describe('skill packages page', () => {
     fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [readme] } });
 
     expect(await within(importDialog).findByText('No SKILL.md file was found. A skill folder or ZIP must contain SKILL.md.')).toBeTruthy();
-    expect(uploadSkillArchive).not.toHaveBeenCalled();
+    expect(uploadPort.uploadAttachment).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: /New skill package/u })).toBeNull();
   });
 
   it('rejects a ZIP without SKILL.md before uploading', async () => {
-    const { service, uploadSkillArchive } = createService();
-    render(<AdminSkillsPage service={service} locale="en-US" />);
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
@@ -736,7 +763,7 @@ describe('skill packages page', () => {
     fireEvent.change(within(importDialog).getByLabelText('Select ZIP file'), { target: { files: [file] } });
 
     expect(await within(importDialog).findByText('No SKILL.md file was found. A skill folder or ZIP must contain SKILL.md.')).toBeTruthy();
-    expect(uploadSkillArchive).not.toHaveBeenCalled();
+    expect(uploadPort.uploadAttachment).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: /New skill package/u })).toBeNull();
   });
 
@@ -763,9 +790,10 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Artifact created.')).toBeTruthy();
   });
 
-  it('shows source-specific artifact fields and uploads a ZIP archive through the service', async () => {
-    const { service, createArtifact, uploadSkillArchive } = createService();
-    render(<AdminSkillsPage service={service} locale="en-US" />);
+  it('shows source-specific artifact fields and uploads a ZIP archive through the Drive client', async () => {
+    const { service, createArtifact } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('button', { name: /Workflow assistant/u }));
@@ -785,13 +813,12 @@ describe('skill packages page', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: /Uploaded archive/u }));
     // No manual checksum/size fields: the descriptor comes from the upload.
     expect(within(dialog).queryByLabelText(/SHA-256 checksum/u)).toBeNull();
-    const checksum = 'd'.repeat(64);
-    const file = new File(['PKfake-zip-bytes'], 'workflow.zip', { type: 'application/zip' });
+    const file = uploadedSkillArchiveFile();
+    const checksum = await fileSha256(file);
     fireEvent.change(within(dialog).getByLabelText(/Select ZIP file/u), { target: { files: [file] } });
-    expect(await within(dialog).findByText(`${checksum}.zip`)).toBeTruthy();
-    expect(uploadSkillArchive).toHaveBeenCalledTimes(1);
-    expect(uploadSkillArchive.mock.calls[0]?.[0].fileName).toBe('workflow.zip');
-    expect(uploadSkillArchive.mock.calls[0]?.[0].archiveBase64.length).toBeGreaterThan(0);
+    expect(await within(dialog).findByText('drive://spaces/space-1/nodes/node-upload-1')).toBeTruthy();
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('workflow.zip');
 
     fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.3.0' } });
     // The detected SKILL.md path is adopted as the entrypoint suggestion.
@@ -800,10 +827,10 @@ describe('skill packages page', () => {
 
     await waitFor(() => expect(createArtifact).toHaveBeenCalledTimes(1));
     expect(createArtifact.mock.calls[0]?.[1].source).toEqual({
-      kind: 'upload',
-      storageKey: `${checksum}.zip`,
+      kind: 'drive_file',
+      driveUri: 'drive://spaces/space-1/nodes/node-upload-1',
       checksumSha256: checksum,
-      sizeBytes: '2048',
+      sizeBytes: String(file.size),
     });
   });
 

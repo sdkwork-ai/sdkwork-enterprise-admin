@@ -3,6 +3,7 @@ import {
   type EnterprisePluginArtifactSourceInput,
   type EnterpriseUploadedPluginArchive,
 } from './services/enterpriseAdminPluginsService.ts';
+import { listZipEntryNames, readZipEntryBytes } from '@sdkwork/enterprise-admin-pc-ui/zipArchive';
 import type { PluginsMessages } from './i18n/manifest.ts';
 import { formatMessage } from './i18n/format.ts';
 
@@ -24,7 +25,13 @@ export interface PluginArtifactFormValues {
   readonly gitRef: string;
   /** Selected ZIP file name for the upload source; empty until a file is picked. */
   readonly uploadFileName: string;
-  /** Server-issued storage key after upload; empty means no bytes are stored yet. */
+  /** Drive URI of an archive uploaded directly to sdkwork-drive; empty until uploaded. */
+  readonly uploadDriveUri: string;
+  /**
+   * Legacy server-stored storage key. Only populated when editing a plugin
+   * whose artifact already used the retired `upload` source; new uploads use
+   * `uploadDriveUri` and submit a `drive_file` source.
+   */
   readonly uploadStorageKey: string;
   /** Detected manifest path returned by the upload, when the archive declares one. */
   readonly uploadManifestFilePath: string;
@@ -45,6 +52,7 @@ export const EMPTY_PLUGIN_ARTIFACT_VALUES: PluginArtifactFormValues = {
   repositoryPath: '.',
   gitRef: '',
   uploadFileName: '',
+  uploadDriveUri: '',
   uploadStorageKey: '',
   uploadManifestFilePath: '',
   uploadDetectedName: '',
@@ -113,6 +121,16 @@ export function pluginArtifactValidationError(
       return values.repositoryPath.trim().length === 0 ? messages.requiredRepositoryPath : null;
     }
     case 'upload': {
+      const driveUri = values.uploadDriveUri.trim();
+      if (driveUri.length > 0) {
+        if (!DRIVE_URI_PATTERN.test(driveUri)) return messages.invalidDriveUri;
+        if (!SHA256_PATTERN.test(values.checksumSha256.trim())) return messages.invalidChecksum;
+        return NON_NEGATIVE_INTEGER_PATTERN.test(values.sizeBytes.trim())
+          && BigInt(values.sizeBytes.trim()) >= 1n
+          && BigInt(values.sizeBytes.trim()) <= BigInt(ENTERPRISE_PLUGIN_ARCHIVE_MAX_BYTES)
+          ? null
+          : messages.requiredSizeBytes;
+      }
       const storageKey = values.uploadStorageKey.trim().length > 0
         ? values.uploadStorageKey.trim()
         : values.checksumSha256.trim().length > 0
@@ -170,6 +188,19 @@ export function pluginArtifactSourceFromValues(
       };
     }
     case 'upload': {
+      const uploadDriveUri = values.uploadDriveUri.trim();
+      if (uploadDriveUri.length > 0) {
+        const checksumSha256 = values.checksumSha256.trim();
+        const sizeBytes = values.sizeBytes.trim();
+        if (!DRIVE_URI_PATTERN.test(uploadDriveUri)
+          || !SHA256_PATTERN.test(checksumSha256)
+          || !NON_NEGATIVE_INTEGER_PATTERN.test(sizeBytes)
+          || BigInt(sizeBytes) < 1n
+          || BigInt(sizeBytes) > BigInt(ENTERPRISE_PLUGIN_ARCHIVE_MAX_BYTES)) {
+          return null;
+        }
+        return { kind: 'drive_file', driveUri: uploadDriveUri, checksumSha256, sizeBytes };
+      }
       const storageKey = values.uploadStorageKey.trim();
       const checksumSha256 = values.checksumSha256.trim();
       const sizeBytes = values.sizeBytes.trim();
@@ -222,27 +253,6 @@ export function zipFileValidationError(
     return formatMessage(messages.archiveTooLarge, { limit: limit?.compact ?? String(ENTERPRISE_PLUGIN_ARCHIVE_MAX_BYTES) });
   }
   return null;
-}
-
-/** Reads a picked file as base64 in chunks, so large archives never overflow the call stack. */
-export async function readBlobAsBase64(blob: Blob): Promise<string> {
-  if (typeof blob.arrayBuffer === 'function') {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const chunkSize = 0x8000;
-    let binary = '';
-    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-    }
-    return btoa(binary);
-  }
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(reader.error ?? new Error('file read failed'));
-    reader.readAsDataURL(blob);
-  });
-  const comma = dataUrl.indexOf(',');
-  return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
 }
 
 /**
@@ -311,14 +321,35 @@ export function parsePluginManifest(text: string): PluginManifestFacts {
   };
 }
 
+export interface PluginArchiveInspection extends PluginManifestFacts {
+  /** Entry name of the manifest inside the ZIP, or null when none is discoverable. */
+  readonly manifestFilePath: string | null;
+}
+
+/**
+ * Locates the plugin manifest inside a ZIP and reads its name/description/
+ * version facts in the browser (the upload no longer passes bytes through
+ * the plugins backend). The 256 KiB entry budget mirrors the owning module's
+ * metadata bound.
+ */
+export async function inspectPluginArchive(data: ArrayBuffer): Promise<PluginArchiveInspection> {
+  const names = listZipEntryNames(data);
+  const manifestFilePath = findPluginManifestEntry(names);
+  if (manifestFilePath === null) return { manifestFilePath: null };
+  const bytes = await readZipEntryBytes(data, manifestFilePath);
+  const facts = parsePluginManifest(new TextDecoder().decode(bytes));
+  return { manifestFilePath, ...facts };
+}
+
 /** Maps a stored-archive descriptor onto upload draft fields. */
 export function uploadedPluginArchiveDraft(
   fileName: string,
   uploaded: EnterpriseUploadedPluginArchive,
-): Pick<PluginArtifactFormValues, 'uploadFileName' | 'uploadStorageKey' | 'uploadManifestFilePath' | 'uploadDetectedName' | 'uploadDetectedDescription' | 'uploadDetectedVersion' | 'checksumSha256' | 'sizeBytes'> {
+): Pick<PluginArtifactFormValues, 'uploadFileName' | 'uploadDriveUri' | 'uploadStorageKey' | 'uploadManifestFilePath' | 'uploadDetectedName' | 'uploadDetectedDescription' | 'uploadDetectedVersion' | 'checksumSha256' | 'sizeBytes'> {
   return {
     uploadFileName: fileName,
-    uploadStorageKey: uploaded.storageKey,
+    uploadDriveUri: uploaded.driveUri,
+    uploadStorageKey: '',
     uploadManifestFilePath: uploaded.manifestFilePath ?? '',
     uploadDetectedName: uploaded.name ?? '',
     uploadDetectedDescription: uploaded.description ?? '',

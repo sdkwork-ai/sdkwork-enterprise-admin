@@ -27,8 +27,8 @@ export interface ArtifactFormValues {
   readonly gitRef: string;
   /** Selected ZIP file name for the upload source; empty until a file is picked. */
   readonly uploadFileName: string;
-  /** Server-issued storage key after upload; empty means no bytes are stored yet. */
-  readonly uploadStorageKey: string;
+  /** Drive URI of the uploaded archive; empty means no bytes are stored yet. */
+  readonly uploadDriveUri: string;
   /** Detected SKILL.md path returned by the upload, used as entrypoint suggestion. */
   readonly uploadSkillFilePath: string;
   /** SKILL.md frontmatter name returned by the upload, when declared. */
@@ -51,7 +51,7 @@ export const EMPTY_ARTIFACT_VALUES: ArtifactFormValues = {
   repositoryPath: '.',
   gitRef: '',
   uploadFileName: '',
-  uploadStorageKey: '',
+  uploadDriveUri: '',
   uploadSkillFilePath: '',
   uploadDetectedName: '',
   uploadDetectedDescription: '',
@@ -76,7 +76,7 @@ const NON_NEGATIVE_INTEGER_PATTERN = /^\d+$/u;
  */
 export interface ArtifactUploadDraft {
   readonly fileName: string;
-  readonly storageKey: string;
+  readonly driveUri: string;
   readonly checksumSha256: string;
   readonly sizeBytes: string;
   readonly skillFilePath: string;
@@ -86,7 +86,7 @@ export interface ArtifactUploadDraft {
 
 export const EMPTY_ARTIFACT_UPLOAD_DRAFT: ArtifactUploadDraft = {
   fileName: '',
-  storageKey: '',
+  driveUri: '',
   checksumSha256: '',
   sizeBytes: '',
   skillFilePath: '',
@@ -140,11 +140,9 @@ export function artifactSourceDraftError(
       return drafts.git.repositoryPath.trim().length === 0 ? messages.requiredEntrypoint : null;
     }
     case 'upload':
-      if (drafts.upload.storageKey.trim().length === 0) return messages.uploadNotStored;
-      if (!SHA256_PATTERN.test(drafts.upload.checksumSha256.trim())
-        || drafts.upload.storageKey.trim() !== `${drafts.upload.checksumSha256.trim()}.zip`) {
-        return messages.invalidStorageKey;
-      }
+      if (drafts.upload.driveUri.trim().length === 0) return messages.uploadNotStored;
+      if (!DRIVE_URI_PATTERN.test(drafts.upload.driveUri.trim())) return messages.invalidDriveUri;
+      if (!SHA256_PATTERN.test(drafts.upload.checksumSha256.trim())) return messages.invalidChecksum;
       return NON_NEGATIVE_INTEGER_PATTERN.test(drafts.upload.sizeBytes.trim())
         && BigInt(drafts.upload.sizeBytes.trim()) >= 1n
         && BigInt(drafts.upload.sizeBytes.trim()) <= BigInt(ENTERPRISE_SKILL_ARCHIVE_MAX_BYTES)
@@ -171,7 +169,7 @@ export function artifactSourceDraftTouched(
         || drafts.git.gitRef.trim().length > 0;
     case 'upload':
       return drafts.upload.fileName.trim().length > 0
-        || drafts.upload.storageKey.trim().length > 0
+        || drafts.upload.driveUri.trim().length > 0
         || drafts.upload.checksumSha256.trim().length > 0
         || drafts.upload.sizeBytes.trim().length > 0;
   }
@@ -214,38 +212,54 @@ export function artifactSourceFromDraft(
       };
     }
     case 'upload': {
-      const storageKey = drafts.upload.storageKey.trim();
+      const driveUri = drafts.upload.driveUri.trim();
       const checksumSha256 = drafts.upload.checksumSha256.trim();
       const sizeBytes = drafts.upload.sizeBytes.trim();
-      if (!SHA256_PATTERN.test(checksumSha256)
-        || storageKey !== `${checksumSha256}.zip`
+      if (!DRIVE_URI_PATTERN.test(driveUri)
+        || !SHA256_PATTERN.test(checksumSha256)
         || !NON_NEGATIVE_INTEGER_PATTERN.test(sizeBytes)
         || BigInt(sizeBytes) < 1n
         || BigInt(sizeBytes) > BigInt(ENTERPRISE_SKILL_ARCHIVE_MAX_BYTES)) {
         return null;
       }
-      return { kind: 'upload', storageKey, checksumSha256, sizeBytes };
+      // The archive bytes live in sdkwork-drive after the direct client
+      // upload, so the artifact carries the canonical Drive reference.
+      return { kind: 'drive_file', driveUri, checksumSha256, sizeBytes };
     }
   }
 }
 
+export interface ArtifactSourceEntry {
+  /** The tab that produced this source; both `upload` and `drive_file` submit a Drive file source. */
+  readonly tab: ArtifactSourceTabKind;
+  readonly source: EnterpriseSkillArtifactSourceInput;
+}
+
 /**
- * Every complete source across the tabs, in artifact-priority order: ZIP-backed
- * sources first (Drive archive, uploaded archive), then Git, then a Drive folder.
- * The caller creates the package with the first source and attaches the rest.
+ * Every complete source across the tabs, with the tab that produced it, in
+ * artifact-priority order: ZIP-backed sources first (Drive archive, uploaded
+ * archive), then Git, then a Drive folder. The caller creates the package
+ * with the first source and attaches the rest.
  */
-export function artifactSourcesFromDrafts(
+export function artifactSourceEntriesFromDrafts(
   drafts: ArtifactSourceDrafts,
-): readonly EnterpriseSkillArtifactSourceInput[] {
+): readonly ArtifactSourceEntry[] {
   const order: readonly ArtifactSourceTabKind[] = [
     'drive_file', 'upload', 'git', 'drive_directory',
   ];
-  const sources: EnterpriseSkillArtifactSourceInput[] = [];
+  const entries: ArtifactSourceEntry[] = [];
   for (const kind of order) {
     const source = artifactSourceFromDraft(kind, drafts);
-    if (source !== null) sources.push(source);
+    if (source !== null) entries.push({ tab: kind, source });
   }
-  return sources;
+  return entries;
+}
+
+/** Every complete source across the tabs; see `artifactSourceEntriesFromDrafts`. */
+export function artifactSourcesFromDrafts(
+  drafts: ArtifactSourceDrafts,
+): readonly EnterpriseSkillArtifactSourceInput[] {
+  return artifactSourceEntriesFromDrafts(drafts).map((entry) => entry.source);
 }
 
 export function artifactSourceTabLabel(
@@ -301,16 +315,9 @@ export function artifactValidationError(values: ArtifactFormValues, messages: Sk
       break;
     }
     case 'upload': {
-      const storageKey = (values.uploadStorageKey.trim().length > 0
-        ? values.uploadStorageKey.trim()
-        : values.checksumSha256.trim().length > 0
-          ? `${values.checksumSha256.trim()}.zip`
-          : '');
-      if (storageKey.length === 0) return messages.uploadNotStored;
-      if (!SHA256_PATTERN.test(values.checksumSha256.trim())
-        || storageKey !== `${values.checksumSha256.trim()}.zip`) {
-        return messages.invalidStorageKey;
-      }
+      if (values.uploadDriveUri.trim().length === 0) return messages.uploadNotStored;
+      if (!DRIVE_URI_PATTERN.test(values.uploadDriveUri.trim())) return messages.invalidDriveUri;
+      if (!SHA256_PATTERN.test(values.checksumSha256.trim())) return messages.invalidChecksum;
       if (values.sizeBytes.trim().length === 0) return messages.requiredSizeBytes;
       break;
     }
@@ -336,14 +343,11 @@ export function artifactSourceFromValues(values: ArtifactFormValues): Enterprise
       };
     case 'upload': {
       const checksumSha256 = values.checksumSha256.trim();
-      const storageKey = values.uploadStorageKey.trim().length > 0
-        ? values.uploadStorageKey.trim()
-        : `${checksumSha256}.zip`;
       return {
-        kind: 'upload',
-        storageKey,
+        kind: 'drive_file',
+        driveUri: values.uploadDriveUri.trim(),
         checksumSha256,
-        sizeBytes: values.sizeBytes.trim(),
+        ...(values.sizeBytes.trim().length > 0 ? { sizeBytes: values.sizeBytes.trim() } : {}),
       };
     }
     case 'drive_directory':
@@ -402,33 +406,11 @@ export function zipFileValidationError(
   return null;
 }
 
-/** Reads a picked file as base64 in chunks, so large archives never overflow the call stack. */
-export async function readBlobAsBase64(blob: Blob): Promise<string> {
-  if (typeof blob.arrayBuffer === 'function') {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const chunkSize = 0x8000;
-    let binary = '';
-    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-    }
-    return btoa(binary);
-  }
-  // Environments without Blob.arrayBuffer (older jsdom) read via FileReader.
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(reader.error ?? new Error('file read failed'));
-    reader.readAsDataURL(blob);
-  });
-  const comma = dataUrl.indexOf(',');
-  return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
-}
-
-/** Maps a stored-archive descriptor onto the upload draft fields. */
+/** Maps an uploaded-archive descriptor onto the upload draft fields. */
 export function uploadedArchiveDraft(fileName: string, uploaded: EnterpriseUploadedSkillArchive): ArtifactUploadDraft {
   return {
     fileName,
-    storageKey: uploaded.storageKey,
+    driveUri: uploaded.driveUri,
     checksumSha256: uploaded.checksumSha256,
     sizeBytes: uploaded.sizeBytes,
     skillFilePath: uploaded.skillFilePath,

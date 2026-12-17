@@ -9,7 +9,6 @@ import type {
   UpdatePluginCategoryCommand,
   UpdatePluginCommand,
   UpdateVisibilityPolicyCommand,
-  UploadPluginArchiveCommand,
   UpsertFeaturedShelfCommand,
 } from '@sdkwork/plugins-backend-sdk';
 
@@ -39,20 +38,14 @@ export type EnterprisePluginArtifactSourceInput =
  */
 export const ENTERPRISE_PLUGIN_ARCHIVE_MAX_BYTES = 10 * 1024 * 1024;
 
-/** Console command for `pluginsAdmin.uploadArchive` (store-only ZIP upload). */
-export interface EnterprisePluginArchiveUploadCommand {
-  readonly fileName: string;
-  /** Base64 of the ZIP archive bytes. */
-  readonly archiveBase64: string;
-}
-
 /**
- * Verified descriptor of a stored plugin archive (`pluginsAdmin.uploadArchive`).
- * Attach it as an `upload` artifact source. Manifest facts are null when the
- * archive declares no `plugin.json`/`manifest.json` name/description/version.
+ * Verified descriptor of a plugin archive that the browser uploaded to
+ * sdkwork-drive through the generated Drive uploader. The Drive node is
+ * attached as a `drive_file` artifact source. Manifest facts are null when
+ * the archive declares no `plugin.json`/`manifest.json` name/description/version.
  */
 export interface EnterpriseUploadedPluginArchive {
-  readonly storageKey: string;
+  readonly driveUri: string;
   readonly checksumSha256: string;
   /** Decimal-string byte count exactly as served; never converted to number. */
   readonly sizeBytes: string;
@@ -269,7 +262,6 @@ export interface EnterpriseAdminPluginsApis {
     SdkworkBackendClient['pluginsAdmin'],
     | 'listPlugins'
     | 'createPlugin'
-    | 'uploadArchive'
     | 'updatePlugin'
     | 'deletePlugin'
     | 'listCategories'
@@ -291,8 +283,6 @@ export interface EnterpriseAdminPluginsApis {
 export interface EnterpriseAdminPluginsService {
   listPlugins(query: EnterpriseAdminPluginsListQuery): Promise<EnterpriseAdminPluginsPage>;
   createPlugin(command: EnterprisePluginCreateCommand): Promise<EnterprisePlugin>;
-  /** Store one ZIP archive and return its verified descriptor for an `upload` artifact source. */
-  uploadPluginArchive(command: EnterprisePluginArchiveUploadCommand, signal?: AbortSignal): Promise<EnterpriseUploadedPluginArchive>;
   updatePlugin(pluginKey: string, command: EnterprisePluginUpdateCommand): Promise<EnterprisePlugin>;
   deletePlugin(pluginKey: string): Promise<void>;
   /**
@@ -532,44 +522,6 @@ function parseEnterprisePluginArtifactSource(value: unknown): EnterprisePluginAr
     default:
       throw new EnterpriseAdminPluginsValidationError('The plugin artifact source kind is not supported.');
   }
-}
-
-function nullableArchiveText(value: unknown, field: string): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== 'string') {
-    throw new EnterpriseAdminPluginsValidationError(`The plugin service response field is invalid: ${field}.`);
-  }
-  return value;
-}
-
-/**
- * Parses the `pluginsAdmin.uploadArchive` descriptor strictly: the storage
- * key must be the checksum plus `.zip` and the size must stay a decimal
- * string inside the archive bound.
- */
-export function parseEnterpriseUploadedPluginArchive(value: unknown): EnterpriseUploadedPluginArchive {
-  if (!isObject(value)) {
-    throw new EnterpriseAdminPluginsValidationError('The uploaded plugin archive response is not an object.');
-  }
-  const storageKey = requiredText(value.storageKey, 'storageKey');
-  const checksumSha256 = requiredText(value.checksumSha256, 'checksumSha256');
-  const sizeBytes = requiredText(value.sizeBytes, 'sizeBytes');
-  if (!/^[0-9a-f]{64}$/u.test(checksumSha256) || storageKey !== `${checksumSha256}.zip`) {
-    throw new EnterpriseAdminPluginsValidationError('The uploaded archive storageKey must match its checksum.');
-  }
-  if (!/^\d+$/u.test(sizeBytes) || BigInt(sizeBytes) < 1n || BigInt(sizeBytes) > BigInt(ENTERPRISE_PLUGIN_ARCHIVE_MAX_BYTES)) {
-    throw new EnterpriseAdminPluginsValidationError('The uploaded archive sizeBytes is outside the supported range.');
-  }
-  return {
-    storageKey,
-    checksumSha256,
-    sizeBytes,
-    fileName: requiredText(value.fileName, 'fileName'),
-    manifestFilePath: nullableArchiveText(value.manifestFilePath, 'manifestFilePath'),
-    name: nullableArchiveText(value.name, 'name'),
-    description: nullableArchiveText(value.description, 'description'),
-    version: nullableArchiveText(value.version, 'version'),
-  };
 }
 
 export function parseEnterprisePlugin(value: unknown): EnterprisePlugin {
@@ -838,19 +790,6 @@ function pluginArtifactSourceCommand(source: EnterprisePluginArtifactSourceInput
   }
 }
 
-function uploadPluginArchiveCommand(command: EnterprisePluginArchiveUploadCommand): UploadPluginArchiveCommand {
-  const fileName = requiredCommandText(command.fileName, 'fileName');
-  if (fileName.length > 255 || !/\.zip$/iu.test(fileName)) {
-    throw new EnterpriseAdminPluginsValidationError('The uploaded archive fileName must be a .zip file name.');
-  }
-  const archive = command.archiveBase64.trim();
-  const maxEncodedLength = Math.ceil(ENTERPRISE_PLUGIN_ARCHIVE_MAX_BYTES / 3) * 4;
-  if (archive.length === 0 || archive.length > maxEncodedLength) {
-    throw new EnterpriseAdminPluginsValidationError('The uploaded archive exceeds the maximum supported size.');
-  }
-  return { fileName, archive };
-}
-
 function pluginCreateCommand(command: EnterprisePluginCreateCommand): CreatePluginCommand {
   const pluginKey = requiredCommandText(command.pluginKey, 'pluginKey');
   if (!PLUGIN_KEY_PATTERN.test(pluginKey)) {
@@ -1087,12 +1026,6 @@ export function createEnterpriseAdminPluginsService(
 
     async createPlugin(command) {
       return requestPlugins(async () => parseEnterprisePlugin(await apis.pluginsAdmin.createPlugin(pluginCreateCommand(command))));
-    },
-
-    async uploadPluginArchive(command, signal) {
-      return requestPlugins(async () => parseEnterpriseUploadedPluginArchive(
-        await apis.pluginsAdmin.uploadArchive(uploadPluginArchiveCommand(command), requestOptions(signal)),
-      ));
     },
 
     async updatePlugin(pluginKey, command) {

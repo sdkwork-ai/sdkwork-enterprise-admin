@@ -9,7 +9,6 @@ export {
   parseEnterpriseFeaturedShelf,
   parseEnterprisePlugin,
   parseEnterprisePluginCategory,
-  parseEnterpriseUploadedPluginArchive,
   parseEnterpriseVisibilityPolicy,
 } from './services/enterpriseAdminPluginsService.ts';
 export type {
@@ -29,7 +28,6 @@ export type {
   EnterprisePluginLifecycleStatus,
   EnterprisePluginUpdateCommand,
   EnterprisePluginVisibility,
-  EnterprisePluginArchiveUploadCommand,
   EnterprisePluginArtifactSourceInput,
   EnterpriseUploadedPluginArchive,
   EnterpriseBulkSetStatusResult,

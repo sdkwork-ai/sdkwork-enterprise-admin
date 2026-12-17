@@ -97,6 +97,7 @@ export function PluginArtifactSourceFields({
     setUploading(true);
     update({
       uploadFileName: file.name,
+      uploadDriveUri: '',
       uploadStorageKey: '',
       uploadManifestFilePath: '',
       uploadDetectedName: '',
@@ -255,6 +256,7 @@ export function PluginArtifactSourceFields({
       {values.sourceKind === 'upload' ? (
         <PluginArchiveUploadField
           fileName={values.uploadFileName}
+          driveUri={values.uploadDriveUri}
           storageKey={values.uploadStorageKey}
           checksumSha256={values.checksumSha256}
           sizeBytes={values.sizeBytes}
@@ -268,6 +270,7 @@ export function PluginArtifactSourceFields({
             setUploadError(null);
             update({
               uploadFileName: '',
+              uploadDriveUri: '',
               uploadStorageKey: '',
               uploadManifestFilePath: '',
               uploadDetectedName: '',

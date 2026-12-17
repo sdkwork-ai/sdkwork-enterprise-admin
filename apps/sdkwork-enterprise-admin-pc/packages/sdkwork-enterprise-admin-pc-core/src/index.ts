@@ -2,6 +2,7 @@ export * from './workspacePreferences.ts';
 export * from './authorization.ts';
 export * from './consoleContracts.ts';
 export * from './driveUpload.ts';
+export * from './hash.ts';
 export * from './locale.ts';
 export * from './navigation.ts';
 export * from './organizationContracts.ts';

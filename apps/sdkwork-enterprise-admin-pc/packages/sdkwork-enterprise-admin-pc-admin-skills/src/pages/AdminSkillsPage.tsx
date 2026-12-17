@@ -42,10 +42,13 @@ import {
   type EnterpriseUploadedSkillArchive,
 } from '../services/enterpriseAdminSkillsService.ts';
 import {
+  driveUriForNode,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
+  sha256HexOfBytes,
   validateRoleVisibilitySelection,
   type DrivePickerPort,
+  type DriveUploadPort,
   type RoleOptionsPort,
   type RoleVisibilityMode,
   showErrorToast,
@@ -65,6 +68,7 @@ import { SkillArtifactFields } from '../components/SkillArtifactFields.tsx';
 import { SkillImportDialog } from '../components/SkillImportDialog.tsx';
 import { SkillArtifactSourceTabs } from '../components/SkillArtifactSourceTabs.tsx';
 import { useDialogFocus } from '../components/useDialogFocus.ts';
+import { inspectSkillArchive } from '../skillZipArchive.ts';
 import {
   EMPTY_ARTIFACT_SOURCE_DRAFTS,
   EMPTY_ARTIFACT_VALUES,
@@ -75,7 +79,6 @@ import {
   artifactSourceKindLabel,
   artifactValidationError,
   formatByteSize,
-  readBlobAsBase64,
   suggestSkillKey,
   suggestSkillSlug,
   type ArtifactFormValues,
@@ -95,6 +98,8 @@ export interface AdminSkillsPageProps {
   readonly roleOptionsPort?: RoleOptionsPort;
   /** Drive directory for the artifact source pickers; absent disables picking. */
   readonly drivePickerPort?: DrivePickerPort;
+  /** sdkwork-drive client uploader; the ZIP archive is uploaded directly to Drive. */
+  readonly uploadPort?: DriveUploadPort;
 }
 
 export type SkillsMessageIssue = { readonly key: keyof SkillsMessages } | { readonly reason: unknown };
@@ -363,7 +368,7 @@ interface CategoryFormValues {
 
 
 
-export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerPort }: AdminSkillsPageProps) {
+export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerPort, uploadPort }: AdminSkillsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [keyword, setKeyword] = useState('');
@@ -672,10 +677,38 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
     }, 'updatedSuccess');
   };
 
-  /** Reads the picked ZIP as base64 and stores it through the owning-module operation. */
+  /**
+   * Uploads the picked ZIP straight to sdkwork-drive through the injected
+   * Drive uploader (the server creates the signed upload URLs; bytes never
+   * pass through the skills backend) and derives the descriptor the create
+   * form needs from the bytes locally.
+   */
   const uploadSkillArchiveFile = async (file: File): Promise<EnterpriseUploadedSkillArchive> => {
-    const archiveBase64 = await readBlobAsBase64(file);
-    return service.uploadSkillArchive({ fileName: file.name, archiveBase64 });
+    if (uploadPort === undefined) throw new Error('Drive upload is unavailable');
+    const archive = await file.arrayBuffer();
+    const inspection = await inspectSkillArchive(archive);
+    if (inspection === null) throw new Error('The archive contains no SKILL.md');
+    const uploaded = await uploadPort.uploadAttachment({
+      file,
+      fileName: file.name,
+      contentType: 'application/zip',
+      appResourceType: 'skill-archive',
+      appResourceId: `skill-archive:${crypto.randomUUID()}`,
+      scene: 'skill-archive',
+      source: 'enterprise-admin',
+    });
+    if (uploaded.nodeId === null || uploaded.spaceId === undefined || uploaded.spaceId.length === 0) {
+      throw new Error('Incomplete Drive upload resource');
+    }
+    return {
+      driveUri: driveUriForNode(uploaded.spaceId, uploaded.nodeId),
+      checksumSha256: sha256HexOfBytes(new Uint8Array(archive)),
+      sizeBytes: String(file.size),
+      fileName: file.name,
+      skillFilePath: inspection.skillFilePath,
+      name: inspection.name ?? null,
+      description: inspection.description ?? null,
+    };
   };
 
   const submitArtifactForm = (values: ArtifactFormValues): void => {
@@ -3482,7 +3515,7 @@ function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadF
           ...EMPTY_ARTIFACT_SOURCE_DRAFTS,
           upload: {
             fileName: initialImport.fileName,
-            storageKey: initialImport.storageKey,
+            driveUri: initialImport.driveUri,
             checksumSha256: initialImport.checksumSha256,
             sizeBytes: initialImport.sizeBytes,
             skillFilePath: initialImport.skillFilePath,

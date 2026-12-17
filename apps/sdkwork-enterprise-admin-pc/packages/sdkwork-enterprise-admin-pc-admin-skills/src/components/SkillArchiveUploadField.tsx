@@ -5,7 +5,7 @@ import { formatByteSize } from '../skillsArtifactForm.ts';
 
 export interface SkillArchiveUploadFieldProps {
   readonly fileName: string;
-  readonly storageKey: string;
+  readonly driveUri: string;
   readonly checksumSha256: string;
   readonly sizeBytes: string;
   readonly skillFilePath: string;
@@ -20,12 +20,13 @@ export interface SkillArchiveUploadFieldProps {
 /**
  * ZIP archive picker shared by the multi-source tabs and the single-source
  * artifact form. The operator picks (or drops) a `.zip`; the parent uploads
- * it to `skillPackages.uploadArchive` and feeds the verified descriptor back
- * through the props, so checksum/size/skill-file are always server-derived.
+ * it to sdkwork-drive through the generated Drive uploader and feeds the
+ * resulting Drive reference and locally computed checksum/size back through
+ * the props.
  */
 export function SkillArchiveUploadField({
   fileName,
-  storageKey,
+  driveUri,
   checksumSha256,
   sizeBytes,
   skillFilePath,
@@ -40,7 +41,7 @@ export function SkillArchiveUploadField({
   const inputId = `${id}-file`;
   const [dragActive, setDragActive] = useState(false);
   const disabled = busy || uploading;
-  const hasFile = fileName.trim().length > 0 || storageKey.trim().length > 0;
+  const hasFile = fileName.trim().length > 0 || driveUri.trim().length > 0;
   const sizeDisplay = formatByteSize(sizeBytes, messages.locale);
   const shortChecksum = checksumSha256.length > 16
     ? `${checksumSha256.slice(0, 12)}…${checksumSha256.slice(-4)}`
@@ -53,7 +54,7 @@ export function SkillArchiveUploadField({
   return (
     <div className="ea-skills-upload-field">
       <div
-        className={`ea-skills-upload-zone${dragActive ? ' is-drag-active' : ''}${storageKey.length > 0 ? ' is-stored' : ''}`}
+        className={`ea-skills-upload-zone${dragActive ? ' is-drag-active' : ''}${driveUri.length > 0 ? ' is-stored' : ''}`}
         data-upload-drag-active={dragActive || undefined}
         onDragOver={(event) => {
           event.preventDefault();
@@ -90,13 +91,13 @@ export function SkillArchiveUploadField({
       {hasFile ? (
         <div className="ea-skills-upload-file-card">
           <div className="ea-skills-upload-file-main">
-            <span className="ea-skills-upload-file-name" title={fileName}>{fileName || storageKey}</span>
+            <span className="ea-skills-upload-file-name" title={fileName}>{fileName || driveUri}</span>
             {sizeDisplay !== null ? (
               <small>{formatMessage(messages.sizeBytesPreview, { size: sizeDisplay.compact })}</small>
             ) : null}
             {uploading ? (
               <small role="status">{messages.uploadingArchive}</small>
-            ) : storageKey.length > 0 ? (
+            ) : driveUri.length > 0 ? (
               <small className="ea-skills-upload-stored-badge">{messages.uploadStored}</small>
             ) : null}
           </div>
@@ -107,10 +108,10 @@ export function SkillArchiveUploadField({
                 <dd><code title={checksumSha256}>{shortChecksum}</code></dd>
               </div>
             ) : null}
-            {storageKey.length > 0 ? (
+            {driveUri.length > 0 ? (
               <div>
-                <dt>{messages.storageKey}</dt>
-                <dd><code>{storageKey}</code></dd>
+                <dt>{messages.driveUri}</dt>
+                <dd><code>{driveUri}</code></dd>
               </div>
             ) : null}
             {skillFilePath.length > 0 ? (

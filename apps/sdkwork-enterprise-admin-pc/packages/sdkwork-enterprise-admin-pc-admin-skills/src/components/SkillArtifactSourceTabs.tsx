@@ -8,9 +8,9 @@ import {
   EMPTY_ARTIFACT_UPLOAD_DRAFT,
   artifactSourceDraftError,
   artifactSourceDraftTouched,
+  artifactSourceEntriesFromDrafts,
   artifactSourceTabHint,
   artifactSourceTabLabel,
-  artifactSourcesFromDrafts,
   uploadedArchiveDraft,
   zipFileValidationError,
   type ArtifactSourceDrafts,
@@ -61,8 +61,8 @@ export function SkillArtifactSourceTabs({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fieldId = (name: string): string => `${id}-${name}`;
   const errorId = (name: string): string => `${fieldId(name)}-error`;
-  const sources = artifactSourcesFromDrafts(drafts);
-  const included = new Set(sources.map((source) => source.kind));
+  const entries = artifactSourceEntriesFromDrafts(drafts);
+  const included = new Set(entries.map((entry) => entry.tab));
 
   const tabIncluded = (kind: ArtifactSourceTabKind): boolean => included.has(kind);
   const tabTouched = (kind: ArtifactSourceTabKind): boolean => artifactSourceDraftTouched(kind, drafts);
@@ -257,7 +257,7 @@ export function SkillArtifactSourceTabs({
           {kind === 'upload' ? (
             <SkillArchiveUploadField
               fileName={drafts.upload.fileName}
-              storageKey={drafts.upload.storageKey}
+              driveUri={drafts.upload.driveUri}
               checksumSha256={drafts.upload.checksumSha256}
               sizeBytes={drafts.upload.sizeBytes}
               skillFilePath={drafts.upload.skillFilePath}
@@ -284,27 +284,27 @@ export function SkillArtifactSourceTabs({
       <div className="ea-skills-source-summary" aria-live="polite">
         <div className="ea-skills-source-summary-head">
           <strong>{messages.sourceSummaryTitle}</strong>
-          <span data-artifact-source-count={sources.length}>
-            {formatMessage(messages.sourceSummaryCount, { count: String(sources.length) })}
+          <span data-artifact-source-count={entries.length}>
+            {formatMessage(messages.sourceSummaryCount, { count: String(entries.length) })}
           </span>
         </div>
-        {sources.length === 0 ? (
+        {entries.length === 0 ? (
           <p className="ea-skills-field-hint">{messages.sourceSummaryEmpty}</p>
         ) : (
           <ul className="ea-skills-source-summary-list">
-            {sources.map((source) => (
-              <li key={source.kind}>
-                <span>{artifactSourceTabLabel(source.kind as ArtifactSourceTabKind, messages)}</span>
+            {entries.map((entry) => (
+              <li key={entry.tab}>
+                <span>{artifactSourceTabLabel(entry.tab, messages)}</span>
                 <button
                   type="button"
                   disabled={busy}
                   aria-label={formatMessage(messages.sourceRemoveLabel, {
-                    source: artifactSourceTabLabel(source.kind as ArtifactSourceTabKind, messages),
+                    source: artifactSourceTabLabel(entry.tab, messages),
                   })}
                   onClick={() => {
-                    if (source.kind === 'drive_file') updateDriveFile({ driveUri: '', checksumSha256: '', sizeBytes: '' });
-                    else if (source.kind === 'git') updateGit({ repositoryUrl: '', repositoryPath: '.', gitRef: '' });
-                    else if (source.kind === 'drive_directory') updateDriveDirectory('');
+                    if (entry.tab === 'drive_file') updateDriveFile({ driveUri: '', checksumSha256: '', sizeBytes: '' });
+                    else if (entry.tab === 'git') updateGit({ repositoryUrl: '', repositoryPath: '.', gitRef: '' });
+                    else if (entry.tab === 'drive_directory') updateDriveDirectory('');
                     else { setUploadError(null); onChange({ ...drafts, upload: EMPTY_ARTIFACT_UPLOAD_DRAFT }); }
                   }}
                 >

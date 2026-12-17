@@ -125,7 +125,7 @@ export function SkillArtifactFields({
     setUploading(true);
     update({
       uploadFileName: file.name,
-      uploadStorageKey: '',
+      uploadDriveUri: '',
       uploadSkillFilePath: '',
       uploadDetectedName: '',
       uploadDetectedDescription: '',
@@ -137,7 +137,7 @@ export function SkillArtifactFields({
       const draft = uploadedArchiveDraft(file.name, uploaded);
       update({
         uploadFileName: draft.fileName,
-        uploadStorageKey: draft.storageKey,
+        uploadDriveUri: draft.driveUri,
         uploadSkillFilePath: draft.skillFilePath,
         uploadDetectedName: draft.detectedName,
         uploadDetectedDescription: draft.detectedDescription,
@@ -345,7 +345,7 @@ export function SkillArtifactFields({
         {values.sourceKind === 'upload' ? (
           <SkillArchiveUploadField
             fileName={values.uploadFileName}
-            storageKey={values.uploadStorageKey}
+            driveUri={values.uploadDriveUri}
             checksumSha256={values.checksumSha256}
             sizeBytes={values.sizeBytes}
             skillFilePath={values.uploadSkillFilePath}
@@ -357,8 +357,8 @@ export function SkillArtifactFields({
             onRemove={() => {
               setUploadError(null);
               update({
-                uploadFileName: '',
-                uploadStorageKey: '',
+              uploadFileName: '',
+              uploadDriveUri: '',
                 uploadSkillFilePath: '',
                 uploadDetectedName: '',
                 uploadDetectedDescription: '',
