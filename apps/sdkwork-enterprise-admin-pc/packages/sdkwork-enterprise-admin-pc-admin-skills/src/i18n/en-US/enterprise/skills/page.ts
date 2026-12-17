@@ -162,6 +162,7 @@ export const skillsEnUs: SkillsMessages = {
   importRequirementFrontmatter: 'SKILL.md must contain YAML frontmatter with a skill name and description',
   importSelectZip: 'Select ZIP file',
   importSelectFolder: 'Select folder',
+  importFolderUnsupported: 'This browser did not return the selected folder paths, so the folder cannot be packaged locally. Use “Select ZIP file” instead, or drag the folder onto the upload area.',
   importManualCreate: 'Fill in manually',
   importMissingSkillMd: 'No SKILL.md file was found. A skill folder or ZIP must contain SKILL.md.',
   importInvalidFrontmatter: 'SKILL.md is missing YAML frontmatter with a name and a description.',

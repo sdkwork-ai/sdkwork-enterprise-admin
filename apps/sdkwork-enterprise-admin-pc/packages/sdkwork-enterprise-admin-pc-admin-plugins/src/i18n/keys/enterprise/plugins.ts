@@ -156,6 +156,7 @@ export interface PluginsMessages {
   readonly importRequirementManifestName: string;
   readonly importSelectZip: string;
   readonly importSelectFolder: string;
+  readonly importFolderUnsupported: string;
   readonly importManualCreate: string;
   readonly importMissingManifest: string;
   readonly importInvalidManifest: string;

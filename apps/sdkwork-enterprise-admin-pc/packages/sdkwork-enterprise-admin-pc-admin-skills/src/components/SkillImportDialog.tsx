@@ -5,7 +5,6 @@ import {
   createStoredZipArchive,
   findSkillMarkdownEntry,
   listZipEntryNames,
-  parseSkillMarkdownFrontmatter,
 } from '../skillZipArchive.ts';
 import type { EnterpriseUploadedSkillArchive } from '../services/enterpriseAdminSkillsService.ts';
 import { useDialogFocus } from './useDialogFocus.ts';
@@ -72,9 +71,15 @@ async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<Collecte
   return [...dataTransfer.files].map((file) => ({ file, path: (file as FileWithRelativePath).webkitRelativePath || file.name }));
 }
 
+function normalizeArchivePath(path: string): string {
+  return path.replaceAll('\\', '/').replace(/^\/+/u, '');
+}
+
 function stripRootSegment(path: string): string {
-  const segments = path.split('/').filter((segment) => segment.length > 0);
-  return segments.length > 1 ? segments.slice(1).join('/') : path;
+  const segments = normalizeArchivePath(path)
+    .split('/')
+    .filter((segment) => segment.length > 0 && segment !== '.');
+  return segments.length > 1 ? segments.slice(1).join('/') : segments[0] ?? '';
 }
 
 /**
@@ -82,10 +87,9 @@ function stripRootSegment(path: string): string {
  * dashed dropzone for a skill folder (compressed client-side into a ZIP)
  * or a picked `.zip`, the Agents skill file requirements, then the create
  * drawer with identity fields autofilled from the inspected archive.
- * Validation runs before upload (SKILL.md presence, ZIP readability,
- * frontmatter name/description for folders) and again on the upload
- * descriptor (server-detected entrypoint/name/description); failures
- * surface inline instead of opening the form.
+ * A selected folder is zipped in the browser and then goes through exactly
+ * the same path as a picked ZIP: SKILL.md may sit at the root or inside the
+ * single top-level folder. Failures surface inline instead of opening the form.
  */
 export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadFile, onImported }: SkillImportDialogProps) {
   const titleId = useId();
@@ -118,27 +122,23 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
   };
 
   const handleFolderFiles = async (collected: readonly CollectedFile[]): Promise<void> => {
-    const entries = collected
-      .map((entry) => ({ ...entry, path: stripRootSegment(entry.path) }))
-      .filter((entry) => entry.path.length > 0 && !entry.path.endsWith('/'));
-    const skillEntry = entries.find((entry) => entry.path.toLowerCase() === 'skill.md');
-    if (skillEntry === undefined) {
+    if (collected.length === 0) {
       setError(messages.importMissingSkillMd);
       return;
     }
-    const frontmatter = parseSkillMarkdownFrontmatter(await skillEntry.file.text());
-    if (frontmatter.name === undefined || frontmatter.description === undefined) {
-      setError(messages.importInvalidFrontmatter);
-      return;
-    }
-    const rootName = collected[0]?.path.split('/')[0] ?? 'skill';
+    const entries = collected
+      .map((entry) => ({ ...entry, path: stripRootSegment(entry.path) }))
+      .filter((entry) => entry.path.length > 0 && !entry.path.endsWith('/'));
+    const rootName = normalizeArchivePath(collected[0]?.path ?? '').split('/')[0] || 'skill';
     const zipEntries = await Promise.all(entries.map(async (entry) => ({
       name: entry.path,
       data: await entry.file.arrayBuffer(),
       modifiedAt: entry.file.lastModified,
     })));
     const blob = createStoredZipArchive(zipEntries);
-    await upload(new File([blob], `${rootName}.zip`, { type: 'application/zip' }));
+    // Same validation and upload path as a picked ZIP: the selected folder is
+    // always packaged locally first (the bytes never go through the server).
+    await handleZipFile(new File([blob], `${rootName}.zip`, { type: 'application/zip' }));
   };
 
   const handleZipFile = async (file: File): Promise<void> => {
@@ -215,6 +215,14 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
             onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = '';
+              const hasRelativePath = files.some((file) => {
+                const relative = (file as FileWithRelativePath).webkitRelativePath;
+                return typeof relative === 'string' && relative.length > 0;
+              });
+              if (files.length > 0 && !hasRelativePath) {
+                setError(messages.importFolderUnsupported);
+                return;
+              }
               void handleFolderFiles(files.map((file) => ({
                 file,
                 path: (file as FileWithRelativePath).webkitRelativePath || file.name,

@@ -2569,9 +2569,10 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
   };
 
   const handleFolderFiles = async (collected: readonly { readonly file: File; readonly path: string }[]): Promise<void> => {
+    const normalize = (path: string): string => path.replaceAll('\\', '/').replace(/^\/+/u, '');
     const stripRoot = (path: string): string => {
-      const segments = path.split('/').filter((segment) => segment.length > 0);
-      return segments.length > 1 ? segments.slice(1).join('/') : path;
+      const segments = normalize(path).split('/').filter((segment) => segment.length > 0 && segment !== '.');
+      return segments.length > 1 ? segments.slice(1).join('/') : segments[0] ?? '';
     };
     const entries = collected
       .map((entry) => ({ ...entry, path: stripRoot(entry.path) }))
@@ -2591,7 +2592,7 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
       setError(messages.importInvalidManifest);
       return;
     }
-    const rootName = collected[0]?.path.split('/')[0] ?? 'plugin';
+    const rootName = normalize(collected[0]?.path ?? '').split('/')[0] || 'plugin';
     const zipEntries = await Promise.all(entries.map(async (entry) => ({
       name: entry.path,
       data: await entry.file.arrayBuffer(),
@@ -2673,6 +2674,14 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
             onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = '';
+              const hasRelativePath = files.some((file) => {
+                const relative = (file as File & { readonly webkitRelativePath?: string }).webkitRelativePath;
+                return typeof relative === 'string' && relative.length > 0;
+              });
+              if (files.length > 0 && !hasRelativePath) {
+                setError(messages.importFolderUnsupported);
+                return;
+              }
               void handleFolderFiles(files.map((file) => ({
                 file,
                 path: (file as File & { readonly webkitRelativePath?: string }).webkitRelativePath || file.name,

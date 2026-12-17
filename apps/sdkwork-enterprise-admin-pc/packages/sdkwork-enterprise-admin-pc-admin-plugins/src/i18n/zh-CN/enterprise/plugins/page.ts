@@ -156,6 +156,7 @@ export const pluginsZhCn: PluginsMessages = {
   importRequirementManifestName: '清单需包含插件名称，描述与版本将自动填充',
   importSelectZip: '选择 ZIP 文件',
   importSelectFolder: '选择文件夹',
+  importFolderUnsupported: '当前浏览器没有返回所选文件夹的路径信息，无法在本地打包。请改用“选择 ZIP 文件”，或把文件夹直接拖到上传区域。',
   importManualCreate: '手动填写信息',
   importMissingManifest: '未找到插件清单文件。插件文件夹或 ZIP 必须包含 plugin.json 或 manifest.json。',
   importInvalidManifest: '插件清单缺少插件名称。',

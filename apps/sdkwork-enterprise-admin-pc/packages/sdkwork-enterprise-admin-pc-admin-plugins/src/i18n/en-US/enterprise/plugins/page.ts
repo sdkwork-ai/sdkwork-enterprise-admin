@@ -156,6 +156,7 @@ export const pluginsEnUs: PluginsMessages = {
   importRequirementManifestName: 'The manifest must contain the plugin name; description and version are filled in automatically',
   importSelectZip: 'Select ZIP file',
   importSelectFolder: 'Select folder',
+  importFolderUnsupported: 'This browser did not return the selected folder paths, so the folder cannot be packaged locally. Use “Select ZIP file” instead, or drag the folder onto the upload area.',
   importManualCreate: 'Fill in manually',
   importMissingManifest: 'No plugin manifest was found. A plugin folder or ZIP must contain plugin.json or manifest.json.',
   importInvalidManifest: 'The plugin manifest is missing its name.',

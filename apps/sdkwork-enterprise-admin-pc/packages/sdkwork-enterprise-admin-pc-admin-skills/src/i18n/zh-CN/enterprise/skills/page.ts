@@ -162,6 +162,7 @@ export const skillsZhCn: SkillsMessages = {
   importRequirementFrontmatter: 'SKILL.md 需包含 YAML 格式的技能名称和描述',
   importSelectZip: '选择 ZIP 文件',
   importSelectFolder: '选择文件夹',
+  importFolderUnsupported: '当前浏览器没有返回所选文件夹的路径信息，无法在本地打包。请改用“选择 ZIP 文件”，或把文件夹直接拖到上传区域。',
   importManualCreate: '手动填写信息',
   importMissingSkillMd: '未找到 SKILL.md 文件。技能文件夹或 ZIP 必须包含 SKILL.md。',
   importInvalidFrontmatter: 'SKILL.md 缺少包含名称与描述的 YAML 前置信息。',

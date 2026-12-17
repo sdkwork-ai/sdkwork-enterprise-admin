@@ -733,6 +733,43 @@ describe('skill packages page', () => {
     expect(await within(dialog).findByText('Archive stored')).toBeTruthy();
   });
 
+  it('packages a selected folder that wraps the skill in one top-level directory', async () => {
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import skill/u });
+    const skillMd = new File(['---\nname: parent-skill\ndescription: Packaged in a top-level folder.\n---\n# Parent skill\n'], 'SKILL.md', { type: 'text/markdown' });
+    Object.defineProperty(skillMd, 'webkitRelativePath', { value: 'skills/my-skill/SKILL.md' });
+    const script = new File(['print(1)\n'], 'run.py', { type: 'text/x-python' });
+    Object.defineProperty(script, 'webkitRelativePath', { value: 'skills/my-skill/scripts/run.py' });
+    fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [skillMd, script] } });
+
+    const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('skills.zip');
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('parent-skill');
+    expect((within(dialog).getByLabelText(/Entrypoint/u) as HTMLInputElement).value).toBe('my-skill/SKILL.md');
+  });
+
+  it('guides instead of uploading when the browser does not provide folder paths', async () => {
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import skill/u });
+    const skillMd = new File(['---\nname: plain-skill\ndescription: No folder paths.\n---\n'], 'SKILL.md', { type: 'text/markdown' });
+    fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [skillMd] } });
+
+    expect(await within(importDialog).findByText(/did not return the selected folder paths/u)).toBeTruthy();
+    expect(uploadPort.uploadAttachment).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /New skill package/u })).toBeNull();
+  });
+
   it('rejects a folder without SKILL.md in the import dialog', async () => {
     const { service } = createService();
     const uploadPort = createFakeDriveUploadPort();

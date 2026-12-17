@@ -162,6 +162,7 @@ export interface SkillsMessages {
   readonly importRequirementFrontmatter: string;
   readonly importSelectZip: string;
   readonly importSelectFolder: string;
+  readonly importFolderUnsupported: string;
   readonly importManualCreate: string;
   readonly importMissingSkillMd: string;
   readonly importInvalidFrontmatter: string;

@@ -325,6 +325,43 @@ describe('plugins page', () => {
     expect((within(dialog).getByLabelText(/Version label/u) as HTMLInputElement).value).toBe('2.3.0');
   });
 
+  it('packages a selected folder that wraps the plugin in one top-level directory', async () => {
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminPluginsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import plugin/u });
+    const manifest = new File([JSON.stringify({ name: 'Nested plugin', description: 'Inside a top-level folder.', version: '1.5.0' })], 'plugin.json', { type: 'application/json' });
+    Object.defineProperty(manifest, 'webkitRelativePath', { value: 'plugins/my-plugin/plugin.json' });
+    const entry = new File(['export {}\n'], 'index.js', { type: 'text/javascript' });
+    Object.defineProperty(entry, 'webkitRelativePath', { value: 'plugins/my-plugin/index.js' });
+    fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [manifest, entry] } });
+
+    const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
+    expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
+    expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('plugins.zip');
+    expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Nested plugin');
+    expect((within(dialog).getByLabelText(/Version label/u) as HTMLInputElement).value).toBe('1.5.0');
+  });
+
+  it('guides instead of uploading when the browser does not provide folder paths', async () => {
+    const { service } = createService();
+    const uploadPort = createFakeDriveUploadPort();
+    render(<AdminPluginsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import plugin/u });
+    const manifest = new File(['{"name":"Plain plugin"}'], 'plugin.json', { type: 'application/json' });
+    fireEvent.change(within(importDialog).getByLabelText('Select folder'), { target: { files: [manifest] } });
+
+    expect(await within(importDialog).findByText(/did not return the selected folder paths/u)).toBeTruthy();
+    expect(uploadPort.uploadAttachment).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /New plugin/u })).toBeNull();
+  });
+
   it('rejects a ZIP without a plugin manifest before uploading', async () => {
     const { service } = createService();
     const uploadPort = createFakeDriveUploadPort();
