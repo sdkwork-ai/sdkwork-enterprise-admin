@@ -101,3 +101,39 @@ Cloud Router design.
   modal adapter.
 - The port exposes the session organization's seat-management capability as the admin role for
   presentation; the membership service remains the authority for seat writes.
+
+## 2026-12-18 layout follow-up
+
+The first layout pass reported the shared package grid was still three columns, the page showed
+a duplicate "所属组织 … 重试" strip above the console's own "订阅管理" heading, and the content
+was clipped without a scrollbar.
+
+- **Root cause of the stale layout:** the ignored shared package source tree contained an old
+  emitted JS/declaration layer (`src/**/*.js`, `*.d.ts`, maps from a previous `tsc` emit).
+  Vite resolves `.js` before `.tsx`, so consumers ran the old compiled team surface while only
+  the CSS scanner saw the new `.tsx`. All 184 untracked generated files in
+  `packages/sdkwork-membership-pc-subscription/src` were removed; the source of truth is now the
+  `.tsx`/`.ts` source again. Do not run `tsc` without `--noEmit` inside that package.
+- **Plan grid:** the shared team plan grid uses a dedicated
+  `.sdkwork-team-plan-grid[data-team-plan-grid]` rule with a higher specificity than Tailwind's
+  utilities, plus an inline `--sdkwork-team-plan-columns` value computed from the actual plan
+  group count, capped at four. Three plans render as three equal columns on tablet/desktop, four
+  as four; a fifth wraps to the next row. On narrow screens it stays one column. The same rule
+  lives in the Cloud Router stylesheet so the public team surface and the admin grant dialog
+  match.
+- **Top strip:** `SdkworkTeamSurfaceRuntime` gained an optional `showOrganizationHeader`
+  (default shown). The enterprise console passes `false`, so the shared "所属组织 / 管理员 /
+  重试" header is not rendered above the console's own "订阅管理" title; failed-load retry stays
+  in the load-error notice.
+- **Scrolling:** the subscription page no longer uses `ea-fill-page`. That class makes
+  `.ea-content` `overflow: hidden` and expects internally scrolling table panels; the shared
+  plan/seat surface has no such child scroll container, so overflowing content was clipped. With
+  a normal `ea-page-stack` the console's `.ea-content` (`overflow-y: auto`) scrolls when the
+  plan cards or checkout content exceed the viewport.
+- **Tests:** `teamSubscriptionPages.ui.test.tsx` now asserts the console heading, absence of the
+  shared `data-team-plan-header`, absence of `ea-fill-page`, the four-column-cap grid class and
+  the dynamic column count variable. UI tests: 10 pass. Node service/i18n tests: 11 pass.
+  Cloudrouter admin grant DOM test: 3 pass.
+- **Build check:** rebuilt `cloud.development`; the built CSS contains the dedicated
+  `--sdkwork-team-plan-columns` media rule after the Tailwind utilities, and the built
+  `TeamSubscriptionPage` chunk passes `showOrganizationHeader: false`.

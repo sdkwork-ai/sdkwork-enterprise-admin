@@ -7,6 +7,25 @@
 
 @variant dark (&:is([data-sdk-color-mode="dark"] *));
 
+/*
+ * Shared team plan grid layout.
+ *
+ * Tailwind may emit the responsive `.md:grid-cols-*` utilities before the base
+ * `.grid-cols-1` utility, so the later single-column rule would override the
+ * team plan grid. Use a dedicated, higher-specificity class so the cards stay
+ * on one row sized to the actual plan count (at most four columns; a fifth
+ * plan wraps) and still collapse to one column on narrow viewports.
+ */
+.sdkwork-team-plan-grid[data-team-plan-grid] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 48rem) {
+  .sdkwork-team-plan-grid[data-team-plan-grid] {
+    grid-template-columns: repeat(var(--sdkwork-team-plan-columns, 4), minmax(0, 1fr));
+  }
+}
+
 :root {
   /* The IAM auth package reads its primary button color from this brand var;
      tie it to the console solid accent so auth buttons follow the selected

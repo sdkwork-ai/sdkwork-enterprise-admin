@@ -59,11 +59,14 @@ export function TeamSubscriptionPage({ port, locale }: TeamSubscriptionPageProps
     onNotify,
     checkoutModal: CheckoutModal,
     signedIn: true,
+    // The console page already renders its own title/description header; the
+    // shared surface's organization header ("所属组织 / … / 重试") is omitted.
+    showOrganizationHeader: false,
     locale,
   }), [CheckoutModal, locale, onLoginRequired, onNotify, port, translate]);
 
   return (
-    <div className="ea-page-stack ea-fill-page">
+    <div className="ea-page-stack">
       <header className="ea-seats-page-header">
         <div>
           <h2>{messages.titleSubscription}</h2>

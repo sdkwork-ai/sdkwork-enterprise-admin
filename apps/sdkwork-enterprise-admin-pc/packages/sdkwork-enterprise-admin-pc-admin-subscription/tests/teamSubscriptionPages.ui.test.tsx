@@ -168,16 +168,29 @@ function createOrganizationPort(items: readonly OrganizationMember[]): Organizat
 }
 
 describe('TeamSubscriptionPage (shared Cloud Router team design)', () => {
-  it('renders the membership billing-cycle groups, plan cards and organization header', async () => {
+  it('renders the membership billing-cycle groups and plan cards without the shared organization header', async () => {
     const port = createPort();
-    render(<TeamSubscriptionPage port={port} locale="en-US" />);
+    const { container } = render(<TeamSubscriptionPage port={port} locale="en-US" />);
 
     expect((await screen.findAllByText('Continuous annual')).length).toBeGreaterThan(0);
     expect(screen.getByText('Continuous monthly')).toBeTruthy();
     expect(screen.getByText('Team Basic')).toBeTruthy();
     expect(screen.getByText('¥99')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Subscribe 3 seats' })).toBeTruthy();
-    expect(screen.getByText('Acme')).toBeTruthy();
+    // The console page owns its heading; the shared "所属组织 … 重试" strip is omitted.
+    expect(screen.getByRole('heading', { name: 'Subscription management' })).toBeTruthy();
+    expect(container.querySelector('[data-team-plan-header]')).toBeNull();
+    // The page grows with its content and scrolls with the console content pane.
+    expect(container.querySelector('.ea-fill-page')).toBeNull();
+    // Plan cards are laid out by the four-column team grid on one row.
+    const grid = container.querySelector<HTMLElement>('[data-team-plan-grid]');
+    expect(grid).toBeTruthy();
+    expect(grid?.className).toContain('md:grid-cols-4');
+    // A dedicated class (defined with higher specificity in the console CSS)
+    // keeps four columns even when Tailwind emits `.grid-cols-1` last.
+    expect(grid?.className).toContain('sdkwork-team-plan-grid');
+    // Columns follow the actual plan count (1..4); a fifth plan wraps.
+    expect(grid?.style.getPropertyValue('--sdkwork-team-plan-columns')).toBe('1');
     expect(port.listPackages).toHaveBeenCalled();
     expect(port.listPackageGroups).toHaveBeenCalled();
   });
