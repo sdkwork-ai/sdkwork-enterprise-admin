@@ -111,7 +111,7 @@ export const pluginsZhCn: PluginsMessages = {
   suggestedValue: '建议：{value}',
   invalidFeaturedOrder: '精选排序须为整数。',
   artifactSourceSection: '制品来源',
-  artifactSourceHint: '选择插件包内容来源；上传的 ZIP 会先存入插件服务，校验值与大小由服务端回填。',
+  artifactSourceHint: '选择插件包内容来源；上传的 ZIP 通过 Drive 客户端直传 sdkwork-drive，校验值与大小由客户端回填。',
   sourceNone: '无来源（仅清单）',
   sourceNoneHint: '仅保存插件清单信息，不关联任何制品包。',
   sourceDriveFile: 'Drive 归档',

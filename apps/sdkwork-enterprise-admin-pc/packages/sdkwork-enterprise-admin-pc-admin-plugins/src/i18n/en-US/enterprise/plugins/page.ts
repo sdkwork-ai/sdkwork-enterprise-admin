@@ -111,7 +111,7 @@ export const pluginsEnUs: PluginsMessages = {
   suggestedValue: 'Suggested: {value}',
   invalidFeaturedOrder: 'Featured order must be an integer.',
   artifactSourceSection: 'Artifact source',
-  artifactSourceHint: 'Choose the plugin package source. An uploaded ZIP is stored first; checksum and size come back from the server.',
+  artifactSourceHint: 'Choose the plugin package source. An uploaded ZIP goes straight to sdkwork-drive through the Drive client; checksum and size are computed in the browser.',
   sourceNone: 'No source (manifest only)',
   sourceNoneHint: 'Save manifest metadata only, without linking any package archive.',
   sourceDriveFile: 'Drive archive',
