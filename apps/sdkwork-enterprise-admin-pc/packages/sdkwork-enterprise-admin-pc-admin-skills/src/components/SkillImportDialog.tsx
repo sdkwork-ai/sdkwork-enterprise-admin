@@ -204,7 +204,10 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
             {pickedName !== null ? <small>{pickedName}</small> : null}
           </button>
           <input
-            ref={(element) => { element?.setAttribute('webkitdirectory', ''); }}
+            ref={(element) => {
+              folderInputRef.current = element;
+              element?.setAttribute('webkitdirectory', '');
+            }}
             className="ea-skills-visually-hidden"
             type="file"
             multiple

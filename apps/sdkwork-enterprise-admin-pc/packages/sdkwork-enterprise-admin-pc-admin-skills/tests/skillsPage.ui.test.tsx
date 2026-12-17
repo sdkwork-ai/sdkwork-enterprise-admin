@@ -659,6 +659,23 @@ describe('skill packages page', () => {
     expect(await within(detail).findByRole('heading', { name: 'Workflow assistant v2' })).toBeTruthy();
   });
 
+  it('opens the folder picker when the import dropzone is clicked', async () => {
+    const { service } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import skill/u });
+    const folderInput = within(importDialog).getByLabelText('Select folder') as HTMLInputElement;
+    const openPicker = vi.fn();
+    folderInput.addEventListener('click', openPicker);
+
+    fireEvent.click(within(importDialog).getByRole('button', { name: 'Drag a folder here or click to upload' }));
+
+    expect(openPicker).toHaveBeenCalledTimes(1);
+    expect(folderInput.getAttribute('webkitdirectory')).not.toBeNull();
+  });
+
   it('imports a skill folder first, then opens the create form autofilled', async () => {
     const { service, uploadSkillArchive } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);

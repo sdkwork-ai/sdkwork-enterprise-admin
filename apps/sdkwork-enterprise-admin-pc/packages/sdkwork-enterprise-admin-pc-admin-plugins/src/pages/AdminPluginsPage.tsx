@@ -2628,7 +2628,10 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
             {pickedName !== null ? <small>{pickedName}</small> : null}
           </button>
           <input
-            ref={(element) => { element?.setAttribute('webkitdirectory', ''); }}
+            ref={(element) => {
+              folderInputRef.current = element;
+              element?.setAttribute('webkitdirectory', '');
+            }}
             className="ea-plugins-visually-hidden"
             type="file"
             multiple

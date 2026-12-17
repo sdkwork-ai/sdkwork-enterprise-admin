@@ -269,6 +269,23 @@ describe('plugins page', () => {
     expect(await screen.findByText('Plugin created.')).toBeTruthy();
   });
 
+  it('opens the folder picker when the import dropzone is clicked', async () => {
+    const { service } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
+    const importDialog = await screen.findByRole('dialog', { name: /Import plugin/u });
+    const folderInput = within(importDialog).getByLabelText('Select folder') as HTMLInputElement;
+    const openPicker = vi.fn();
+    folderInput.addEventListener('click', openPicker);
+
+    fireEvent.click(within(importDialog).getByRole('button', { name: 'Drag a folder here or click to upload' }));
+
+    expect(openPicker).toHaveBeenCalledTimes(1);
+    expect(folderInput.getAttribute('webkitdirectory')).not.toBeNull();
+  });
+
   it('imports a plugin folder first, compressing it into the upload ZIP', async () => {
     const { service, uploadPluginArchive } = createService();
     render(<AdminPluginsPage service={service} locale="en-US" />);
