@@ -71,6 +71,7 @@ function createFakeOrganizationPort(): OrganizationPort {
   return {
     listDepartments: async () => departments,
     listDepartmentTemplates: async () => [],
+    applyDepartmentTemplate: async () => ({ templateId: 'internet', rootDepartmentId: 'dept-1', createdCount: 0 }),
     listMembers: async (query) => pageMembers(query),
     createDepartment: async () => { throw Object.assign(new Error('duplicate_name'), { code: 'duplicate_name' }); },
     updateDepartment: async () => { throw new Error('not implemented in fixture'); },

@@ -25,6 +25,7 @@ const consolePort: ConsolePort = {
 const organizationPort: OrganizationPort = {
   listDepartments: async () => [],
   listDepartmentTemplates: async () => [],
+  applyDepartmentTemplate: async () => ({ templateId: 'internet', rootDepartmentId: 'dept-1', createdCount: 0 }),
   listMembers: async () => ({ items: [], total: 0, page: 1, pageSize: 8 }),
   createDepartment: async () => { throw new Error('unexpected'); },
   updateDepartment: async () => { throw new Error('unexpected'); },

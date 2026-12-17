@@ -163,6 +163,25 @@ export interface EnterpriseAdminAccountGroupsPage extends Omit<ConsoleListResult
   readonly items: readonly EnterpriseAdminUpstreamAccountGroup[];
 }
 
+export type EnterpriseAdminOfficialGroupType = 'llm' | 'image' | 'video' | 'audio' | 'music' | 'other';
+
+export interface EnterpriseAdminOfficialGroupPlanItem {
+  readonly groupCode: string;
+  readonly groupName: string;
+  readonly vendorCode: string;
+  readonly vendorName: string;
+  readonly groupType: EnterpriseAdminOfficialGroupType;
+}
+
+export interface EnterpriseAdminOfficialGroupInitialization {
+  readonly dryRun: boolean;
+  readonly locale: string;
+  readonly planned: readonly EnterpriseAdminOfficialGroupPlanItem[];
+  readonly skipped: readonly EnterpriseAdminOfficialGroupPlanItem[];
+  readonly created: readonly EnterpriseAdminOfficialGroupPlanItem[];
+  readonly createdCount: number;
+}
+
 export interface EnterpriseAdminUpstreamAccountsPage extends Omit<ConsoleListResult, 'items'> {
   readonly items: readonly EnterpriseAdminUpstreamAccount[];
 }
@@ -263,7 +282,7 @@ export interface EnterpriseAdminUpstreamAccountCommand {
 
 export interface EnterpriseAdminModelGroupsApis {
   readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'initialize' | 'update' | 'delete'>;
-  readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete' | 'initializationPreview'>;
+  readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete' | 'initializationPreview' | 'initializeOfficial'>;
   readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list' | 'create' | 'update' | 'delete'>;
   readonly members: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['members'], 'list' | 'update'>;
   readonly accountCredentials: Pick<SdkworkBackendClient['ai']['upstreamAccounts']['credentials'], 'create'>;
@@ -288,6 +307,8 @@ export interface EnterpriseAdminModelGroupsService {
   updateSupplier(id: string, version: string, command: EnterpriseAdminSupplierCommand): Promise<EnterpriseAdminUpstreamSupplier>;
   deleteSupplier(id: string, version: string): Promise<void>;
   listAccountGroups(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminAccountGroupsPage>;
+  previewOfficialGroups(locale: string, signal?: AbortSignal): Promise<EnterpriseAdminOfficialGroupInitialization>;
+  initializeOfficialGroups(locale: string): Promise<EnterpriseAdminOfficialGroupInitialization>;
   createAccountGroup(command: EnterpriseAdminAccountGroupCommand): Promise<EnterpriseAdminUpstreamAccountGroup>;
   updateAccountGroup(id: string, version: string, command: EnterpriseAdminAccountGroupCommand): Promise<EnterpriseAdminUpstreamAccountGroup>;
   deleteAccountGroup(id: string, version: string): Promise<void>;
@@ -559,6 +580,48 @@ export function parseEnterpriseAdminAccountGroup(value: unknown): EnterpriseAdmi
     isDefault: value.isDefault === true,
     description: nullableText(value.description),
     version: requiredText(value.version, 'version'),
+  };
+}
+
+const OFFICIAL_GROUP_TYPES: readonly EnterpriseAdminOfficialGroupType[] = ['llm', 'image', 'video', 'audio', 'music', 'other'];
+
+function parseOfficialGroupPlanItem(value: unknown): EnterpriseAdminOfficialGroupPlanItem {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The official group initialization response contains an invalid plan item.');
+  }
+  if (typeof value.groupType !== 'string' || !(OFFICIAL_GROUP_TYPES as readonly string[]).includes(value.groupType)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The official group initialization response contains an unsupported group type.');
+  }
+  return {
+    groupCode: requiredText(value.groupCode, 'groupCode'),
+    groupName: requiredText(value.groupName, 'groupName'),
+    vendorCode: requiredText(value.vendorCode, 'vendorCode'),
+    vendorName: requiredText(value.vendorName, 'vendorName'),
+    groupType: value.groupType as EnterpriseAdminOfficialGroupType,
+  };
+}
+
+function parseOfficialGroupPlanList(value: unknown, field: string): readonly EnterpriseAdminOfficialGroupPlanItem[] {
+  if (!Array.isArray(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError(`The official group initialization response is missing ${field}.`);
+  }
+  return value.map(parseOfficialGroupPlanItem);
+}
+
+export function parseEnterpriseAdminOfficialGroupInitialization(value: unknown): EnterpriseAdminOfficialGroupInitialization {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The official group initialization response is invalid.');
+  }
+  if (typeof value.dryRun !== 'boolean') {
+    throw new EnterpriseAdminModelGroupsValidationError('The official group initialization response is missing dryRun.');
+  }
+  return {
+    dryRun: value.dryRun,
+    locale: requiredText(value.locale, 'locale'),
+    planned: parseOfficialGroupPlanList(value.planned, 'planned'),
+    skipped: parseOfficialGroupPlanList(value.skipped, 'skipped'),
+    created: parseOfficialGroupPlanList(value.created, 'created'),
+    createdCount: nonNegativeInteger(value.createdCount, 'officialGroupInitialization.createdCount'),
   };
 }
 
@@ -992,6 +1055,26 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
       return requestGroups(async () => {
         const page = await apis.accountGroups.list(listParams(query), query.signal === undefined ? undefined : { signal: query.signal });
         return parseListPage(page, query, parseEnterpriseAdminAccountGroup);
+      });
+    },
+
+    async previewOfficialGroups(locale, signal) {
+      return requestGroups(async () => {
+        const response = await apis.accountGroups.initializeOfficial(
+          { dryRun: true, locale: locale.trim().length > 0 ? locale.trim() : 'en-US' },
+          signal === undefined ? undefined : { signal },
+        );
+        return parseEnterpriseAdminOfficialGroupInitialization(response);
+      });
+    },
+
+    async initializeOfficialGroups(locale) {
+      return requestGroups(async () => {
+        const response = await apis.accountGroups.initializeOfficial({
+          dryRun: false,
+          locale: locale.trim().length > 0 ? locale.trim() : 'en-US',
+        });
+        return parseEnterpriseAdminOfficialGroupInitialization(response);
       });
     },
 

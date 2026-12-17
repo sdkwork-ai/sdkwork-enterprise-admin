@@ -97,7 +97,7 @@ describe('ownerless pages', () => {
         <ClientCapabilitiesPage
           pageId="client-capabilities"
           port={{ list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), readSettings: vi.fn(), saveSettings: vi.fn() }}
-          organizationPort={{ listDepartments: vi.fn(), listDepartmentTemplates: vi.fn(), listMembers: vi.fn(), createDepartment: vi.fn(), updateDepartment: vi.fn(), removeDepartment: vi.fn(), createMember: vi.fn(), updateMember: vi.fn(), removeMember: vi.fn(), addMemberToDepartment: vi.fn(), removeMemberFromDepartment: vi.fn(), setMemberStatus: vi.fn(), resetMemberPassword: vi.fn(), setMemberDepartments: vi.fn(), listOrganizationRoles: vi.fn(), setMemberRoles: vi.fn(), listOrganizationPositions: vi.fn(), setMemberPositions: vi.fn() }}
+          organizationPort={{ listDepartments: vi.fn(), listDepartmentTemplates: vi.fn(), applyDepartmentTemplate: vi.fn(), listMembers: vi.fn(), createDepartment: vi.fn(), updateDepartment: vi.fn(), removeDepartment: vi.fn(), createMember: vi.fn(), updateMember: vi.fn(), removeMember: vi.fn(), addMemberToDepartment: vi.fn(), removeMemberFromDepartment: vi.fn(), setMemberStatus: vi.fn(), resetMemberPassword: vi.fn(), setMemberDepartments: vi.fn(), listOrganizationRoles: vi.fn(), setMemberRoles: vi.fn(), listOrganizationPositions: vi.fn(), setMemberPositions: vi.fn() }}
           runtime={runtimeStatus}
           onNavigate={vi.fn()}
         />

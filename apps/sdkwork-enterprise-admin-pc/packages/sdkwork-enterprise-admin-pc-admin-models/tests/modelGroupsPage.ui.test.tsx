@@ -5,6 +5,7 @@ import type {
   EnterpriseAdminAccountGroupMember,
   EnterpriseAdminGroupOfficialRate,
   EnterpriseAdminModelGroupsService,
+  EnterpriseAdminOfficialGroupInitialization,
   EnterpriseAdminUpstreamAccount,
   EnterpriseAdminUpstreamAccountGroup,
   EnterpriseAdminUpstreamSupplier,
@@ -13,7 +14,6 @@ import type {
   EnterpriseAdminModel,
   EnterpriseAdminModelsPage,
   EnterpriseAdminModelsService,
-  EnterpriseAdminModelVendor,
 } from '../src/services/enterpriseAdminModelsService.ts';
 import { AdminModelsPage } from '../src/pages/AdminModelsPage.tsx';
 
@@ -157,6 +157,12 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
     updateSupplier: vi.fn(async () => supplier),
     deleteSupplier: vi.fn(async () => undefined),
     listAccountGroups: vi.fn(async () => ({ items: [group], total: 1, page: 1, pageSize: 100 })),
+    previewOfficialGroups: vi.fn(async () => ({
+      dryRun: true, locale: 'en-US', planned: [], skipped: [], created: [], createdCount: 0,
+    })),
+    initializeOfficialGroups: vi.fn(async () => ({
+      dryRun: false, locale: 'en-US', planned: [], skipped: [], created: [], createdCount: 0,
+    })),
     createAccountGroup: vi.fn(async (command) => ({ ...group, id: 'grp-2', groupName: command.groupName ?? group.groupName, version: '1' })),
     updateAccountGroup: vi.fn(async () => group),
     deleteAccountGroup: vi.fn(async () => undefined),
@@ -482,27 +488,19 @@ describe('admin models page with account groups', () => {
 
   it('initializes official 1.0 groups for every vendor and modality from the model catalog', async () => {
     const groupsService = createGroupsService();
-    const modelsService = createModelsService();
-    const videoModel: EnterpriseAdminModel = {
-      ...model,
-      id: '12',
-      vendorId: '2',
-      vendorCode: 'bytedance',
-      model: 'seedance-1-0-pro',
-      name: 'seedance-1-0-pro',
-      displayName: 'Seedance 1.0 Pro',
-      type: 'video',
+    const planned = [
+      { groupCode: 'official.openai.llm.1x', groupName: 'OpenAI Official LLM 1.0x Group', vendorCode: 'openai', vendorName: 'OpenAI', groupType: 'llm' as const },
+      { groupCode: 'official.bytedance.video.1x', groupName: 'Seedance Official Video 1.0x Group', vendorCode: 'bytedance', vendorName: 'Seedance', groupType: 'video' as const },
+    ];
+    const preview: EnterpriseAdminOfficialGroupInitialization = {
+      dryRun: true, locale: 'en-US', planned, skipped: [], created: [], createdCount: 0,
     };
-    vi.mocked(modelsService.listModels).mockImplementation(async (query) => {
-      const items = (query.type === 'video' ? [videoModel] : query.type === 'chat' ? [model] : [model, videoModel]);
-      return { items, total: items.length, page: query.page, pageSize: query.pageSize };
+    vi.mocked(groupsService.previewOfficialGroups).mockResolvedValue(preview);
+    vi.mocked(groupsService.initializeOfficialGroups).mockResolvedValue({
+      ...preview, dryRun: false, created: planned, createdCount: 2,
     });
-    vi.mocked(modelsService.listVendors).mockResolvedValue([
-      { id: 'vendor-openai', vendorCode: 'openai', name: 'OpenAI', status: 'active', color: '', description: '', supportedProtocols: [], modelCount: 1 },
-      { id: 'vendor-bytedance', vendorCode: 'bytedance', name: 'Seedance', status: 'active', color: '', description: '', supportedProtocols: [], modelCount: 1 },
-    ] satisfies EnterpriseAdminModelVendor[]);
 
-    render(<AdminModelsPage service={modelsService} groupsService={groupsService} locale="en-US" />);
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('button', { name: 'GPT-4o mini' });
     fireEvent.click(screen.getByRole('tab', { name: 'Groups & accounts' }));
     const initialize = await screen.findByRole('button', { name: 'Initialize groups' }) as HTMLButtonElement;
@@ -515,22 +513,8 @@ describe('admin models page with account groups', () => {
     expect(within(dialog).getByText('Seedance Official Video 1.0x Group')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start initialization' }));
 
-    await waitFor(() => expect(groupsService.createAccountGroup).toHaveBeenCalledTimes(2));
-    expect(groupsService.createAccountGroup).toHaveBeenCalledWith(expect.objectContaining({
-      groupName: 'OpenAI Official LLM 1.0x Group',
-      groupType: 'llm',
-      saleMultiplier: '1.0',
-      supportedVendors: ['openai'],
-      supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o-mini'] }],
-      tags: ['official'],
-    }));
-    expect(groupsService.createAccountGroup).toHaveBeenCalledWith(expect.objectContaining({
-      groupName: 'Seedance Official Video 1.0x Group',
-      groupType: 'video',
-      saleMultiplier: '1.0',
-      supportedVendors: ['bytedance'],
-      supportedModels: [{ vendorCode: 'bytedance', models: ['seedance-1-0-pro'] }],
-    }));
+    await waitFor(() => expect(groupsService.initializeOfficialGroups).toHaveBeenCalledWith('en-US'));
+    expect(groupsService.createAccountGroup).not.toHaveBeenCalled();
     expect(await screen.findByText('Initialized 2 official 1.0x groups.')).toBeTruthy();
   });
 

@@ -29,6 +29,7 @@ export const organizationMembersZhCn = {
   mountModeExisting: '挂载到已有部门',
   mountTarget: '挂载部门',
   templateMountConflict: '目标部门下已存在「{name}」，请先处理冲突或更换挂载部门。',
+  templateMountConflictGeneric: '目标部门下已存在同名子部门，请先处理冲突或更换挂载部门。',
   excludeFromTemplate: '不创建此部门',
   searchDepartment: '搜索部门',
   departmentTree: '组织架构',

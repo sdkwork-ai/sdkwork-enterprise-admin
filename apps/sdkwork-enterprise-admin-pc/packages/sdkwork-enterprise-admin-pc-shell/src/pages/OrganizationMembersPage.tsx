@@ -62,38 +62,6 @@ interface DepartmentNode {
   readonly children: readonly DepartmentNode[];
 }
 
-class TemplateCreationError extends Error {
-  readonly createdCount: number;
-  readonly failedName: string;
-
-  constructor(createdCount: number, failedName: string, cause: unknown) {
-    super('Department template creation failed.', { cause });
-    this.name = 'TemplateCreationError';
-    this.createdCount = createdCount;
-    this.failedName = failedName;
-  }
-}
-
-class TemplateRootExistsError extends Error {
-  readonly rootName: string;
-
-  constructor(rootName: string) {
-    super('A root department with this name already exists.');
-    this.name = 'TemplateRootExistsError';
-    this.rootName = rootName;
-  }
-}
-
-class TemplateMountConflictError extends Error {
-  readonly conflictName: string;
-
-  constructor(conflictName: string) {
-    super('A department with this name already exists under the target department.');
-    this.name = 'TemplateMountConflictError';
-    this.conflictName = conflictName;
-  }
-}
-
 function templateNodeName(node: { readonly nameZh: string; readonly nameEn: string }, locale: string): string {
   return locale.toLowerCase().startsWith('zh') ? node.nameZh : node.nameEn;
 }
@@ -281,59 +249,28 @@ export function OrganizationMembersPage({ organizationPort }: OrganizationMember
     onProgress: (created: number, total: number) => void,
     options: { readonly mountParentId: string | null; readonly excludedTopLevelIndexes: readonly number[] },
   ): Promise<string> => {
-    // The backend enforces unique department codes (the service mints a UUID
-    // per department) but not unique names, so re-running a template would
-    // silently duplicate the whole tree. Guard the root name — or, when
-    // mounting under an existing department, its direct child names — up front.
-    const existingDepartments = await organizationPort.listDepartments();
     const excluded = new Set(options.excludedTopLevelIndexes);
     const includedChildren = (template.root.children ?? []).filter((_, index) => !excluded.has(index));
     const subtreeCount = (node: DepartmentTemplate['root']): number => flattenDepartmentTemplate(node).length;
-    const isMounting = options.mountParentId !== null;
-    if (isMounting) {
-      const target = existingDepartments.find((department) => department.id === options.mountParentId);
-      if (target === undefined) throw new Error('The selected parent department no longer exists.');
-      const siblingNames = new Set(existingDepartments.filter((department) => department.parentId === target.id).map((department) => department.name.trim()));
-      for (const child of includedChildren) {
-        const childName = templateNodeName(child, locale);
-        if (siblingNames.has(childName)) throw new TemplateMountConflictError(childName);
-      }
-    } else if (existingDepartments.some((department) => department.parentId === null && department.name.trim() === rootName)) {
-      throw new TemplateRootExistsError(rootName);
-    }
-    const total = (isMounting ? 0 : 1) + includedChildren.reduce((sum, child) => sum + subtreeCount(child), 0);
-    let created = 0;
-    let currentName = rootName;
-    const createNode = async (node: DepartmentTemplate['root'], parentId: string | null, sortOrder: number, nameOverride?: string): Promise<string> => {
-      const name = nameOverride ?? templateNodeName(node, locale);
-      currentName = name;
-      const createdDepartment = await organizationPort.createDepartment({ name, parentId, sortOrder });
-      created += 1;
-      onProgress(created, total);
-      const children = node === template.root ? includedChildren : (node.children ?? []);
-      for (const [index, child] of children.entries()) {
-        await createNode(child, createdDepartment.id, index);
-      }
-      return createdDepartment.id;
-    };
+    const total = (options.mountParentId === null ? 1 : 0) + includedChildren.reduce((sum, child) => sum + subtreeCount(child), 0);
+    onProgress(0, total);
     try {
-      let resultId: string;
-      if (isMounting) {
-        resultId = options.mountParentId as string;
-        for (const [index, child] of includedChildren.entries()) {
-          await createNode(child, resultId, index);
-        }
-      } else {
-        resultId = await createNode(template.root, null, 0, rootName);
-      }
+      const applied = await organizationPort.applyDepartmentTemplate({
+        templateId: template.id,
+        rootName,
+        mountParentId: options.mountParentId,
+        excludedTopLevelIndexes: options.excludedTopLevelIndexes,
+        locale,
+      });
+      onProgress(applied.createdCount, applied.createdCount);
       setModal(null);
-      showNoticeToast('templateCreated', { count: formatNumber(created) });
+      showNoticeToast('templateCreated', { count: formatNumber(applied.createdCount) });
       await loadDepartments();
-      setSelectedId(resultId);
-      return resultId;
+      setSelectedId(applied.rootDepartmentId);
+      return applied.rootDepartmentId;
     } catch (reason) {
       await loadDepartments();
-      throw new TemplateCreationError(created, currentName, reason);
+      throw reason;
     }
   };
 
@@ -938,7 +875,6 @@ function DepartmentTemplatesDialog({ messages, departments, templates, loading, 
   const [creating, setCreating] = useState(false);
   const [progress, setProgress] = useState<{ readonly created: number; readonly total: number } | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [partialFailure, setPartialFailure] = useState(false);
   const [mountMode, setMountMode] = useState<'root' | 'existing'>('root');
   const [mountTargetId, setMountTargetId] = useState<string | null>(null);
   const [excludedIndexes, setExcludedIndexes] = useState<readonly number[]>([]);
@@ -963,7 +899,6 @@ function DepartmentTemplatesDialog({ messages, departments, templates, loading, 
 
   const selectTemplate = (id: string): void => {
     setSelectedId(id);
-    setPartialFailure(false);
   };
   const closeRef = useRef<HTMLButtonElement>(null);
   const handleClose = useCallback((): void => { if (!creating) onClose(); }, [creating, onClose]);
@@ -996,16 +931,16 @@ function DepartmentTemplatesDialog({ messages, departments, templates, loading, 
         excludedTopLevelIndexes: excludedIndexes,
       });
     } catch (reason) {
-      if (reason instanceof TemplateRootExistsError) {
-        setErrorText(formatMessage(messages.templateRootExists, { name: reason.rootName }));
-      } else if (reason instanceof TemplateMountConflictError) {
-        setErrorText(formatMessage(messages.templateMountConflict, { name: reason.conflictName }));
-      } else if (reason instanceof TemplateCreationError) {
-        setErrorText(formatMessage(messages.templateCreatePartialFailed, { count: formatNumber(reason.createdCount), name: reason.failedName }));
-        // Already-created departments stay in the tree; retrying the same
-        // template would duplicate them, so creation stays disabled until
-        // the operator picks another template.
-        if (reason.createdCount > 0) setPartialFailure(true);
+      const codeText = reason !== null && typeof reason === 'object'
+        ? [Reflect.get(reason, 'code'), Reflect.get(reason, 'message'), Reflect.get(reason, 'detail'), Reflect.get(reason, 'title')]
+          .filter((value): value is string => typeof value === 'string')
+          .join(' ')
+          .toLowerCase()
+        : '';
+      if (codeText.includes('iam_department_template_root_exists')) {
+        setErrorText(formatMessage(messages.templateRootExists, { name: rootName.trim() }));
+      } else if (codeText.includes('iam_department_template_mount_conflict')) {
+        setErrorText(messages.templateMountConflictGeneric);
       } else {
         setErrorText(toErrorMessage(reason, messages, locale));
       }
@@ -1036,9 +971,9 @@ function DepartmentTemplatesDialog({ messages, departments, templates, loading, 
             {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}
           </label>
           <div className="ea-dept-template-filters" role="group" aria-label={messages.allIndustries}>
-            <button type="button" className={`ea-dept-template-chip${industryKey === null ? ' is-active' : ''}`} aria-pressed={industryKey === null} disabled={creating} onClick={() => { setIndustryKey(null); setPartialFailure(false); }}>{messages.allIndustries}</button>
+              <button type="button" className={`ea-dept-template-chip${industryKey === null ? ' is-active' : ''}`} aria-pressed={industryKey === null} disabled={creating} onClick={() => { setIndustryKey(null); }}>{messages.allIndustries}</button>
             {industries.map((industry) => (
-              <button key={industry.key} type="button" className={`ea-dept-template-chip${industryKey === industry.key ? ' is-active' : ''}`} aria-pressed={industryKey === industry.key} disabled={creating} onClick={() => { setIndustryKey(industry.key); setPartialFailure(false); }}>{industry.label}</button>
+              <button key={industry.key} type="button" className={`ea-dept-template-chip${industryKey === industry.key ? ' is-active' : ''}`} aria-pressed={industryKey === industry.key} disabled={creating} onClick={() => { setIndustryKey(industry.key); }}>{industry.label}</button>
             ))}
           </div>
         </div>
@@ -1139,7 +1074,7 @@ function DepartmentTemplatesDialog({ messages, departments, templates, loading, 
         </span>
         <div>
           <button className="ea-button" type="button" disabled={creating} onClick={onClose}>{messages.cancel}</button>
-          <button className="ea-button is-primary" type="button" disabled={creating || partialFailure || selected === null || (mountMode === 'root' ? rootName.trim().length === 0 : mountTargetId === null)} onClick={() => void create()}>
+            <button className="ea-button is-primary" type="button" disabled={creating || selected === null || (mountMode === 'root' ? rootName.trim().length === 0 : mountTargetId === null)} onClick={() => void create()}>
             {creating && progress !== null
               ? formatMessage(messages.creatingDepartments, { current: formatNumber(progress.created), total: formatNumber(progress.total) })
               : messages.createFromTemplate}

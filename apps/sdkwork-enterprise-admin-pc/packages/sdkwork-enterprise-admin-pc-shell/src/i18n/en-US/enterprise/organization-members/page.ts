@@ -29,6 +29,7 @@ export const organizationMembersEnUs = {
   mountModeExisting: 'Attach to existing department',
   mountTarget: 'Parent department',
   templateMountConflict: '“{name}” already exists under the target department. Resolve the conflict or choose another target.',
+  templateMountConflictGeneric: 'A department under the target already exists. Resolve the conflict or choose another target.',
   excludeFromTemplate: 'Do not create this department',
   searchDepartment: 'Search departments',
   departmentTree: 'Organization tree',

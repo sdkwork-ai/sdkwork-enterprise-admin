@@ -93,6 +93,11 @@
         "name": "enterprise-admin-pc-core",
         "export": "@sdkwork/enterprise-admin-pc-core",
         "provider": "@sdkwork/enterprise-admin-pc-core"
+      },
+      {
+        "name": "dropdown-menu",
+        "export": "@sdkwork/enterprise-admin-pc-ui",
+        "provider": "@sdkwork/enterprise-admin-pc-ui"
       }
     ],
     "runtimeEntrypoints": ["package.json#scripts.typecheck"],
@@ -114,7 +119,7 @@
   "integration": {
     "authority": "Root SDKWork specs and the IAM backend implementation remain authoritative.",
     "dependencyPolicy": "Inject the IAM backend SDK at the composition boundary; this package owns console projection, typed IAM commands, organization membership projection, and the organization port adapter. Role membership CRUD uses iam_role_binding through the backend SDK and resolves organization memberships, users, groups, and service accounts through their generated IAM namespaces; resource configuration uses iam_role_permission and the permission catalog.",
-    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Role member lists must send the backend roleId filter and retain server-side pagination."
+    "sdkPolicy": "No fetch, raw HTTP client, credential headers, URL construction, tenant selectors, or generated transport imports are allowed. Role member lists must send the backend roleId filter and retain server-side pagination. Organization department-template initialization is backend-owned: the console calls departmentTemplates.apply with the selected template, root name, mount parent, excluded top-level indexes and locale; IAM validates duplicate roots/mount conflicts, generates department codes/paths/sort order, writes closure rows and the audit record in one transaction. The browser keeps no per-node department creation loop."
   },
   "verification": {
     "commands": [

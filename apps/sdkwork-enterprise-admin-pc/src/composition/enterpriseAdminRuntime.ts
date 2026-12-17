@@ -853,6 +853,7 @@ function createUnavailableOrganizationPort(): OrganizationPort {
   return {
     listDepartments: unavailable,
     listDepartmentTemplates: unavailable,
+    applyDepartmentTemplate: unavailable,
     listMembers: unavailable,
     createDepartment: unavailable,
     updateDepartment: unavailable,

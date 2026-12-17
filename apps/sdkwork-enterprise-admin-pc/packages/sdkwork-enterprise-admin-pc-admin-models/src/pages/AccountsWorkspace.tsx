@@ -5,17 +5,13 @@ import type { ModelsPageMessages } from '../i18n/index.ts';
 import {
   type EnterpriseAdminAccountGroupMember,
   type EnterpriseAdminModelGroupsService,
+  type EnterpriseAdminOfficialGroupInitialization,
   type EnterpriseAdminSupplierAuthMethod,
   type EnterpriseAdminUpstreamAccount,
   type EnterpriseAdminUpstreamAccountCommand,
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
 } from '../services/enterpriseAdminModelGroupsService.ts';
-import type { EnterpriseAdminModelsService } from '../services/enterpriseAdminModelsService.ts';
-import {
-  loadOfficialGroupInitializationPlan,
-  type OfficialGroupInitializationPlan,
-} from '../services/officialGroupInitialization.ts';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 
 type AccountEditorMode = 'create' | 'edit' | 'copy';
@@ -407,18 +403,18 @@ function ConfirmAccountDelete({
 
 export function AccountsWorkspace({
   service,
-  modelsService,
   groups,
   groupsState,
   messages,
+  locale,
   onRetryGroups,
   onGroupChanged,
 }: {
   readonly service: EnterpriseAdminModelGroupsService;
-  readonly modelsService: EnterpriseAdminModelsService;
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly groupsState: 'loading' | 'ready' | 'failed';
   readonly messages: ModelsPageMessages;
+  readonly locale: 'zh-CN' | 'en-US';
   readonly onRetryGroups: () => void;
   readonly onGroupChanged: () => void;
 }) {
@@ -443,7 +439,7 @@ export function AccountsWorkspace({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [initOpen, setInitOpen] = useState(false);
   const [initLoading, setInitLoading] = useState(false);
-  const [initPlan, setInitPlan] = useState<OfficialGroupInitializationPlan | null>(null);
+  const [initPlan, setInitPlan] = useState<EnterpriseAdminOfficialGroupInitialization | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
   const [initRunning, setInitRunning] = useState(false);
   const [initProgress, setInitProgress] = useState({ done: 0, total: 0 });
@@ -620,22 +616,7 @@ export function AccountsWorkspace({
     setInitResult(null);
     setInitProgress({ done: 0, total: 0 });
     try {
-      const plan = await loadOfficialGroupInitializationPlan({
-        modelsService,
-        existingGroups: groups,
-        copy: {
-          modalityLabels: {
-            llm: messages.officialModalityLlm,
-            image: messages.officialModalityImage,
-            video: messages.officialModalityVideo,
-            audio: messages.officialModalityAudio,
-            music: messages.officialModalityMusic,
-            other: messages.officialModalityOther,
-          },
-          groupNameTemplate: messages.officialGroupName,
-          descriptionTemplate: messages.officialGroupDescription,
-        },
-      });
+      const plan = await service.previewOfficialGroups(locale);
       setInitPlan(plan);
     } catch (reason) {
       setInitError(reason instanceof Error && reason.message.trim() !== '' ? reason.message : messages.initializeGroupsLoadFailed);
@@ -657,37 +638,18 @@ export function AccountsWorkspace({
     setInitError(null);
     setInitResult(null);
     setInitProgress({ done: 0, total: items.length });
-    let nextIndex = 0;
-    let done = 0;
-    let created = 0;
-    const failures: { readonly name: string; readonly message: string }[] = [];
-    const worker = async (): Promise<void> => {
-      for (;;) {
-        const index = nextIndex;
-        nextIndex += 1;
-        const item = items[index];
-        if (item === undefined) return;
-        try {
-          await service.createAccountGroup(item.command);
-          created += 1;
-        } catch (reason: unknown) {
-          failures.push({
-            name: item.groupName,
-            message: reason instanceof Error && reason.message.trim() !== '' ? reason.message : messages.operationFailed,
-          });
-        }
-        done += 1;
-        setInitProgress({ done, total: items.length });
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(4, items.length) }, () => worker()));
-    setInitRunning(false);
-    setInitResult({ created, failures });
-    refreshAll();
-    if (failures.length === 0) {
+    try {
+      const applied = await service.initializeOfficialGroups(locale);
+      const created = applied.createdCount;
+      setInitProgress({ done: created, total: created });
+      setInitResult({ created, failures: [] });
       notify(format(messages.initializeGroupsSuccess, { count: created }));
-    } else {
-      showErrorToast(messages.operationFailed, format(messages.initializeGroupsPartial, { created, failed: failures.length }));
+      refreshAll();
+    } catch (reason) {
+      setInitError(reason instanceof Error && reason.message.trim() !== '' ? reason.message : messages.operationFailed);
+      refreshAll();
+    } finally {
+      setInitRunning(false);
     }
   };
 
@@ -916,7 +878,7 @@ export function AccountsWorkspace({
                     <strong className="ea-init-groups-list-title">{messages.initializeGroupsPlanTitle}</strong>
                     <ul className="ea-init-groups-list">
                       {initPlan.planned.map((item) => (
-                        <li key={item.key}>
+                        <li key={item.groupCode}>
                           <span>{item.groupName}</span>
                           <small>{item.vendorCode} · {item.groupCode}</small>
                         </li>

@@ -41,6 +41,21 @@ export interface OrganizationDepartmentTemplate {
   readonly root: OrganizationDepartmentTemplateNode;
 }
 
+export interface OrganizationDepartmentTemplateApplyInput {
+  readonly templateId: string;
+  readonly rootName: string;
+  readonly mountParentId: string | null;
+  readonly excludedTopLevelIndexes: readonly number[];
+  /** Console locale used for the template's localized department names. */
+  readonly locale: string;
+}
+
+export interface OrganizationDepartmentTemplateApplyResult {
+  readonly templateId: string;
+  readonly rootDepartmentId: string;
+  readonly createdCount: number;
+}
+
 export interface OrganizationMemberPosition {
   readonly id: string;
   readonly name: string;
@@ -127,6 +142,7 @@ export type OrganizationErrorCode =
 export interface OrganizationPort {
   listDepartments(): Promise<readonly OrganizationDepartment[]>;
   listDepartmentTemplates(): Promise<readonly OrganizationDepartmentTemplate[]>;
+  applyDepartmentTemplate(input: OrganizationDepartmentTemplateApplyInput): Promise<OrganizationDepartmentTemplateApplyResult>;
   listMembers(query: OrganizationMemberQuery): Promise<OrganizationListResult<OrganizationMember>>;
   createDepartment(input: OrganizationDepartmentInput): Promise<OrganizationDepartment>;
   updateDepartment(id: string, input: OrganizationDepartmentInput): Promise<OrganizationDepartment>;

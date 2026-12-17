@@ -109,6 +109,7 @@ function createOrganizationPort(): OrganizationPort {
   return {
     listDepartments: async () => [],
     listDepartmentTemplates: async () => [],
+    applyDepartmentTemplate: async () => ({ templateId: 'internet', rootDepartmentId: 'dept-1', createdCount: 0 }),
     listMembers: async () => ({ items: [], total: 0, page: 1, pageSize: 8 }),
     createDepartment: notExpected('OrganizationPort.createDepartment'),
     updateDepartment: notExpected('OrganizationPort.updateDepartment'),

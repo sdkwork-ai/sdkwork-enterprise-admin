@@ -32,6 +32,7 @@ export {
   ENTERPRISE_ADMIN_SUPPLIER_TYPES,
   EnterpriseAdminModelGroupsServiceError,
   EnterpriseAdminModelGroupsValidationError,
+  parseEnterpriseAdminOfficialGroupInitialization,
   parseEnterpriseAdminAccountGroup,
   parseEnterpriseAdminUpstreamAccount,
   parseEnterpriseAdminUpstreamSupplier,
@@ -54,6 +55,9 @@ export type {
   EnterpriseAdminModelGroupsApis,
   EnterpriseAdminModelGroupsService,
   EnterpriseAdminModelGroupsServiceErrorCode,
+  EnterpriseAdminOfficialGroupInitialization,
+  EnterpriseAdminOfficialGroupPlanItem,
+  EnterpriseAdminOfficialGroupType,
   EnterpriseAdminSupplierCommand,
   EnterpriseAdminSupplierModelEntry,
   EnterpriseAdminSupplierAuthMethod,
@@ -87,13 +91,7 @@ export type {
   EnterpriseAdminVendorCatalogRegionEntry,
   EnterpriseAdminVendorProtocolDefaultUrl,
 } from './services/enterpriseAdminVendorCatalog.ts';
-export {
-  buildOfficialGroupInitializationPlan,
-  groupSatisfiesOfficialPlan,
-  loadOfficialGroupInitializationPlan,
-} from './services/officialGroupInitialization.ts';
 export type {
-  OfficialGroupInitializationCopy,
   OfficialGroupInitializationPlan,
   OfficialGroupPlanItem,
 } from './services/officialGroupInitialization.ts';

@@ -90,6 +90,7 @@ function createPort(overrides: Partial<OrganizationPort> = {}): OrganizationPort
   return {
     listDepartments: vi.fn().mockResolvedValue([department]),
     listDepartmentTemplates: vi.fn().mockResolvedValue(DEPARTMENT_TEMPLATES),
+    applyDepartmentTemplate: vi.fn().mockResolvedValue({ templateId: 'internet', rootDepartmentId: 'dept-tpl-root', createdCount: 0 }),
     listMembers: vi.fn().mockResolvedValue({ items: [member], total: 1, page: 1, pageSize: 8 }),
     createDepartment: vi.fn(),
     updateDepartment: vi.fn(),
@@ -318,20 +319,13 @@ describe('organization member removal', () => {
     setConsoleLocale('en-US');
     const internet = DEPARTMENT_TEMPLATES.find((template) => template.id === 'internet');
     if (internet === undefined) throw new Error('Missing internet template');
-    let sequence = 0;
-    const createDepartment = vi.fn(async (input: { name: string; parentId: string | null; sortOrder: number }) => {
-      sequence += 1;
-      return {
-        id: sequence === 1 ? 'dept-tpl-root' : `dept-tpl-${sequence}`,
-        name: input.name,
-        parentId: input.parentId,
-        sortOrder: input.sortOrder,
-        memberCount: 0,
-        updatedAt: '',
-      };
-    });
+    const applyDepartmentTemplate = vi.fn(async (input: { templateId: string }) => ({
+      templateId: input.templateId,
+      rootDepartmentId: 'dept-tpl-root',
+      createdCount: countTemplateDepartments(internet),
+    }));
     const listDepartments = vi.fn().mockResolvedValue([department]);
-    renderPage(createPort({ createDepartment, listDepartments }));
+    renderPage(createPort({ applyDepartmentTemplate, listDepartments }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Initialize departments' }));
     const dialog = await screen.findByRole('dialog', { name: 'Department templates' });
@@ -347,10 +341,13 @@ describe('organization member removal', () => {
     fireEvent.change(within(dialog).getByLabelText(/Root department name/), { target: { value: 'Acme Inc' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create departments' }));
 
-    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(countTemplateDepartments(internet)));
-    expect(createDepartment.mock.calls[0]?.[0]).toEqual({ name: 'Acme Inc', parentId: null, sortOrder: 0 });
-    expect(createDepartment.mock.calls[1]?.[0]).toEqual({ name: 'Product', parentId: 'dept-tpl-root', sortOrder: 0 });
-    expect(createDepartment.mock.calls[2]?.[0]).toEqual({ name: 'Product Design', parentId: 'dept-tpl-2', sortOrder: 0 });
+    await waitFor(() => expect(applyDepartmentTemplate).toHaveBeenCalledWith({
+      templateId: 'internet',
+      rootName: 'Acme Inc',
+      mountParentId: null,
+      excludedTopLevelIndexes: [],
+      locale: 'en-US',
+    }));
     expect(await screen.findByRole('status')).toHaveProperty(
       'textContent',
       expect.stringContaining(`Created ${countTemplateDepartments(internet)} departments from template`),
@@ -362,12 +359,12 @@ describe('organization member removal', () => {
     setConsoleLocale('en-US');
     const finance = DEPARTMENT_TEMPLATES.find((template) => template.id === 'finance');
     if (finance === undefined) throw new Error('Missing finance template');
-    let sequence = 0;
-    const createDepartment = vi.fn(async (input: { name: string; parentId: string | null; sortOrder: number }) => {
-      sequence += 1;
-      return { id: `fin-${sequence}`, name: input.name, parentId: input.parentId, sortOrder: input.sortOrder, memberCount: 0, updatedAt: '' };
-    });
-    renderPage(createPort({ createDepartment }));
+    const applyDepartmentTemplate = vi.fn(async (input: { templateId: string }) => ({
+      templateId: input.templateId,
+      rootDepartmentId: 'fin-1',
+      createdCount: countTemplateDepartments(finance),
+    }));
+    renderPage(createPort({ applyDepartmentTemplate }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Initialize departments' }));
     const dialog = await screen.findByRole('dialog', { name: 'Department templates' });
@@ -381,15 +378,18 @@ describe('organization member removal', () => {
     expect(within(dialog).getByText('Risk Management')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create departments' }));
 
-    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(countTemplateDepartments(finance)));
-    expect(createDepartment.mock.calls[0]?.[0]).toEqual({ name: 'Financial Group', parentId: null, sortOrder: 0 });
+    await waitFor(() => expect(applyDepartmentTemplate).toHaveBeenCalledTimes(1));
   });
 
   it('blocks template initialization when the root department already exists', async () => {
     setConsoleLocale('en-US');
     const createDepartment = vi.fn();
+    const applyDepartmentTemplate = vi.fn().mockRejectedValue(Object.assign(new Error('a root department with this name already exists'), {
+      code: 'iam_department_template_root_exists',
+    }));
     renderPage(createPort({
       createDepartment,
+      applyDepartmentTemplate,
       listDepartments: vi.fn().mockResolvedValue([{ ...department, name: 'Head Office' }]),
     }));
 
@@ -400,15 +400,17 @@ describe('organization member removal', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create departments' }));
 
     expect(await within(dialog).findByText(/A root department named “Head Office” already exists/)).toBeTruthy();
+    expect(applyDepartmentTemplate).toHaveBeenCalledTimes(1);
     expect(createDepartment).not.toHaveBeenCalled();
   });
 
-  it('disables template creation after a partial failure instead of duplicating departments', async () => {
+  it('surfaces a backend initialization error and creates no departments locally', async () => {
     setConsoleLocale('en-US');
-    const createDepartment = vi.fn()
-      .mockResolvedValueOnce({ id: 'dept-tpl-root', name: 'Head Office', parentId: null, sortOrder: 0, memberCount: 0, updatedAt: '' })
-      .mockRejectedValueOnce(new Error('backend rejected'));
-    renderPage(createPort({ createDepartment }));
+    const createDepartment = vi.fn();
+    const applyDepartmentTemplate = vi.fn().mockRejectedValue(Object.assign(new Error('backend rejected'), {
+      code: 'iam_department_template_apply_failed',
+    }));
+    renderPage(createPort({ createDepartment, applyDepartmentTemplate }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Initialize departments' }));
     const dialog = await screen.findByRole('dialog', { name: 'Department templates' });
@@ -416,21 +418,24 @@ describe('organization member removal', () => {
     fireEvent.change(within(dialog).getByLabelText(/Root department name/), { target: { value: 'Head Office' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create departments' }));
 
-    expect(await within(dialog).findByText(/Created 1 departments, then failed on “Human Resources”/)).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: 'Create departments' })).toHaveProperty('disabled', true);
-    expect(createDepartment).toHaveBeenCalledTimes(2);
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(applyDepartmentTemplate).toHaveBeenCalledTimes(1);
+    expect(createDepartment).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole('button', { name: 'Create departments' })).toHaveProperty('disabled', false);
   });
 
   it('mounts a template under an existing department and skips excluded units', async () => {
     setConsoleLocale('en-US');
     const internet = DEPARTMENT_TEMPLATES.find((template) => template.id === 'internet');
     if (internet === undefined) throw new Error('Missing internet template');
-    let sequence = 0;
-    const createDepartment = vi.fn(async (input: { name: string; parentId: string | null; sortOrder: number }) => {
-      sequence += 1;
-      return { id: `dept-mount-${sequence}`, name: input.name, parentId: input.parentId, sortOrder: input.sortOrder, memberCount: 0, updatedAt: '' };
-    });
-    renderPage(createPort({ createDepartment }));
+    const createDepartment = vi.fn();
+    const expectedTotal = countTemplateDepartments(internet) - 2;
+    const applyDepartmentTemplate = vi.fn(async (input: { templateId: string }) => ({
+      templateId: input.templateId,
+      rootDepartmentId: 'dept-1',
+      createdCount: expectedTotal,
+    }));
+    renderPage(createPort({ createDepartment, applyDepartmentTemplate }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Initialize departments' }));
     const dialog = await screen.findByRole('dialog', { name: 'Department templates' });
@@ -442,19 +447,27 @@ describe('organization member removal', () => {
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /Do not create this department: Data/ }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create departments' }));
 
-    const expectedTotal = countTemplateDepartments(internet) - 2;
-    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(expectedTotal));
-    expect(createDepartment.mock.calls[0]?.[0]).toEqual({ name: 'Product', parentId: 'dept-1', sortOrder: 0 });
-    expect(createDepartment.mock.calls.some(([input]) => input.name === 'Data')).toBe(false);
-    expect(createDepartment.mock.calls.some(([input]) => input.name === 'Head Office')).toBe(false);
+    const excludedIndex = (internet.root.children ?? []).findIndex((child) => child.nameEn === 'Data');
+    await waitFor(() => expect(applyDepartmentTemplate).toHaveBeenCalledWith({
+      templateId: 'internet',
+      rootName: 'Head Office',
+      mountParentId: 'dept-1',
+      excludedTopLevelIndexes: [excludedIndex],
+      locale: 'en-US',
+    }));
+    expect(createDepartment).not.toHaveBeenCalled();
   });
 
   it('blocks template mounting when a child name already exists under the target', async () => {
     setConsoleLocale('en-US');
     const createDepartment = vi.fn();
+    const applyDepartmentTemplate = vi.fn().mockRejectedValue(Object.assign(new Error('mount conflict'), {
+      code: 'iam_department_template_mount_conflict',
+    }));
     const existingChild: OrganizationDepartment = { ...department, id: 'dept-2', name: 'Product', parentId: 'dept-1' };
     renderPage(createPort({
       createDepartment,
+      applyDepartmentTemplate,
       listDepartments: vi.fn().mockResolvedValue([department, existingChild]),
     }));
 
@@ -466,7 +479,8 @@ describe('organization member removal', () => {
     fireEvent.change(within(dialog).getByLabelText(/Parent department/), { target: { value: 'dept-1' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create departments' }));
 
-    expect(await within(dialog).findByText(/already exists under the target department/)).toBeTruthy();
+    expect(await within(dialog).findByText(/A department under the target already exists/)).toBeTruthy();
+    expect(applyDepartmentTemplate).toHaveBeenCalledTimes(1);
     expect(createDepartment).not.toHaveBeenCalled();
   });
 

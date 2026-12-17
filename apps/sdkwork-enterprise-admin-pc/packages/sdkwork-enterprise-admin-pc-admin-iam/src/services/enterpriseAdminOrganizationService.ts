@@ -2,6 +2,8 @@ import type { AppbaseOperationCommand, SdkworkBackendClient } from '@sdkwork/iam
 import type {
   OrganizationDepartment,
   OrganizationDepartmentTemplate,
+  OrganizationDepartmentTemplateApplyInput,
+  OrganizationDepartmentTemplateApplyResult,
   OrganizationDepartmentTemplateNode,
   OrganizationListResult,
   OrganizationMember,
@@ -17,7 +19,7 @@ import type {
 
 export interface EnterpriseAdminOrganizationApis {
   readonly departments: Pick<SdkworkBackendClient['iam']['departments'], 'list' | 'create' | 'update' | 'delete'>;
-  readonly departmentTemplates: Pick<SdkworkBackendClient['iam']['departmentTemplates'], 'list'>;
+  readonly departmentTemplates: Pick<SdkworkBackendClient['iam']['departmentTemplates'], 'list' | 'apply'>;
   readonly organizationMemberships: Pick<
     SdkworkBackendClient['iam']['organizationMemberships'],
     'list' | 'create' | 'update' | 'delete'
@@ -293,6 +295,27 @@ export function createEnterpriseAdminOrganizationPort(
       return templates
         .map(parseDepartmentTemplate)
         .filter((template) => template.status === 'active');
+    },
+    async applyDepartmentTemplate(input: OrganizationDepartmentTemplateApplyInput): Promise<OrganizationDepartmentTemplateApplyResult> {
+      const organizationId = await resolveOrganizationId();
+      const templateId = input.templateId.trim();
+      if (templateId.length === 0) {
+        throw new EnterpriseAdminOrganizationError('Choose a department template to apply.');
+      }
+      const body: AppbaseOperationCommand = {
+        organizationId,
+        rootName: input.rootName.trim(),
+        mountParentId: input.mountParentId,
+        excludedTopLevelIndexes: [...input.excludedTopLevelIndexes],
+        locale: input.locale,
+      };
+      const result = await apis.departmentTemplates.apply(templateId, body);
+      const rootDepartmentId = requiredText(result, 'rootDepartmentId');
+      const createdValue = isRecord(result) ? result.createdCount : undefined;
+      if (typeof createdValue !== 'number' || !Number.isSafeInteger(createdValue) || createdValue < 0) {
+        throw new EnterpriseAdminOrganizationError('IAM response is missing a valid field: createdCount');
+      }
+      return { templateId, rootDepartmentId, createdCount: createdValue };
     },
     listMembers,
     async createDepartment(input): Promise<OrganizationDepartment> {

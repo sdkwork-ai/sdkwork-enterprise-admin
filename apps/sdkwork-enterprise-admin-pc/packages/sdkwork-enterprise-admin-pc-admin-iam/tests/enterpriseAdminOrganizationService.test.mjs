@@ -117,6 +117,10 @@ function createApis(overrides = {}) {
           { id: 'tpl-2', code: 'old', industryCode: 'general', industryName: '通用', name: '旧模板', status: 'disabled', sortOrder: 0, builtIn: false, root: { name: '总部', nameEn: 'HQ' } },
         ]);
       },
+      async apply(templateId, body) {
+        calls.push(['departmentTemplates.apply', templateId, body]);
+        return { templateId, rootDepartmentId: 'dept-new-root', createdCount: 4 };
+      },
     },
     ...overrides,
   };
@@ -151,6 +155,30 @@ test('maps IAM organization departments and member counts', async () => {
   assert.deepEqual(calls[0], ['departments.list', { organizationId: 'org-1', page: 1, pageSize: 100 }]);
   assert.ok(calls.every(([name]) => name !== 'organizations.list'));
   assert.ok(calls.every(([, params]) => !('tenantId' in (params ?? {}))));
+});
+
+test('applies a department template through the backend-owned IAM operation', async () => {
+  const { apis, calls } = createApis();
+  const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
+  const result = await port.applyDepartmentTemplate({
+    templateId: ' internet ',
+    rootName: 'Acme Inc',
+    mountParentId: null,
+    excludedTopLevelIndexes: [1],
+    locale: 'en-US',
+  });
+  assert.deepEqual(result, {
+    templateId: 'internet',
+    rootDepartmentId: 'dept-new-root',
+    createdCount: 4,
+  });
+  assert.deepEqual(calls, [['departmentTemplates.apply', 'internet', {
+    organizationId: 'org-1',
+    rootName: 'Acme Inc',
+    mountParentId: null,
+    excludedTopLevelIndexes: [1],
+    locale: 'en-US',
+  }]]);
 });
 
 test('uses server roster pagination for unfiltered member queries', async () => {
