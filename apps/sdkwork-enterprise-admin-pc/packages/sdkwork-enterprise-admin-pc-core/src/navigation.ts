@@ -18,7 +18,8 @@ export type ConsolePageId =
   | 'memories'
   | 'apps'
   | 'app-center'
-  | 'oauth-accounts'
+  | 'oauth-official-accounts'
+  | 'oauth-mini-program-accounts'
   | 'agents'
   | 'observability'
   | 'client-capabilities'
@@ -263,9 +264,10 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
     label: 'Development management',
     icon: 'development',
     children: [
-      item('app-center', 'Application Center', 'Manage organization-deployed applications and their payment account bindings', 'application', 'deployed', 'payment account', 'deployment'),
-      item('oauth-accounts', 'OAuth accounts', 'Manage official account and mini program login authorization accounts', 'oauth', 'official account', 'mini program', 'AppID', 'AppSecret'),
-      item('payment-config', 'Payment Center', 'Configure enterprise payment accounts, credentials and connectivity', 'payment', 'provider account', 'credential', 'configuration'),
+      item('app-center', 'Deployed applications', 'Manage organization-deployed applications and their payment account bindings', 'application', 'deployed', 'payment account', 'deployment'),
+      item('oauth-official-accounts', 'Official accounts', 'Manage official account login authorization accounts (AppID / AppSecret)', 'oauth', 'official account', 'AppID', 'AppSecret', 'WeChat login'),
+      item('oauth-mini-program-accounts', 'Mini programs', 'Manage mini program login authorization accounts (AppID / AppSecret)', 'oauth', 'mini program', 'AppID', 'AppSecret', 'WeChat login'),
+      item('payment-config', 'Payment configuration', 'Configure enterprise payment accounts, credentials and connectivity', 'payment', 'provider account', 'credential', 'configuration'),
     ],
   },
   {
@@ -331,9 +333,13 @@ export function isConsolePageId(value: string): value is ConsolePageId {
  * URL/persistence aliases kept after a page-id rename. They are read-only:
  * no alias is ever a `ConsolePageId`, so every consumer canonicalizes first.
  * `/buddy-apps` (the former published-applications route) lands on `/apps`.
+ * `/oauth-accounts` predates the split of the former tabbed OAuth account
+ * center into two menu pages; it lands on the official-account page, which
+ * was the former default tab.
  */
 const legacyConsolePageIdAliases: Readonly<Record<string, ConsolePageId>> = {
   'buddy-apps': 'apps',
+  'oauth-accounts': 'oauth-official-accounts',
 };
 
 /**

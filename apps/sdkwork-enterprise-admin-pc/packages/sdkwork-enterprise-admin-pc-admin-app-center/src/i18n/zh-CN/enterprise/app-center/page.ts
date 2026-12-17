@@ -121,7 +121,7 @@ export interface AppCenterMessages {
 
 export const appCenterZhCn: AppCenterMessages = {
   locale: 'zh-CN',
-  title: '应用中心',
+  title: '部署应用',
   subtitle: '管理组织自己部署的应用，并为每个部署环境关联企业支付配置中的支付账号（收款账户）。',
   search: '搜索',
   searchPlaceholder: '搜索应用名称或 slug',

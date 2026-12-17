@@ -1,10 +1,9 @@
 export interface OAuthAccountsMessages {
   readonly locale: string;
-  readonly title: string;
-  readonly subtitle: string;
-  readonly tabOfficial: string;
-  readonly tabMiniProgram: string;
-  readonly tabsLabel: string;
+  readonly titleOfficial: string;
+  readonly titleMiniProgram: string;
+  readonly subtitleOfficial: string;
+  readonly subtitleMiniProgram: string;
   readonly search: string;
   readonly searchPlaceholder: string;
   readonly statusFilter: string;
@@ -113,11 +112,10 @@ export interface OAuthAccountsMessages {
 
 export const oauthAccountsZhCn: OAuthAccountsMessages = {
   locale: 'zh-CN',
-  title: 'OAuth 账号',
-  subtitle: '管理企业公众号与小程序的登录授权账号（AppID / AppSecret）。保存时会自动创建或复用对应的微信登录集成。',
-  tabOfficial: '公众号',
-  tabMiniProgram: '小程序',
-  tabsLabel: 'OAuth 账号类型',
+  titleOfficial: '公众号账号',
+  titleMiniProgram: '小程序账号',
+  subtitleOfficial: '管理企业公众号的登录授权账号（AppID / AppSecret）。保存时会自动创建或复用对应的微信登录集成。',
+  subtitleMiniProgram: '管理企业小程序的登录授权账号（AppID / AppSecret）。保存时会自动创建或复用对应的微信登录集成。',
   search: '搜索',
   searchPlaceholder: '搜索账号名称、AppID 或原始 ID',
   statusFilter: '状态',

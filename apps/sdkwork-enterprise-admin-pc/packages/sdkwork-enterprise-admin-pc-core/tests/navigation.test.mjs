@@ -20,7 +20,7 @@ import {
 test('enterprise navigation exposes 17 groups and unique page routes', () => {
   const pages = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
   assert.equal(consoleNavigation.length, 17);
-  assert.equal(pages.length, 50);
+  assert.equal(pages.length, 51);
   assert.equal(new Set(pages).size, pages.length);
   assert.equal(isConsolePageId('client-downloads'), true);
   assert.equal(isConsolePageId('appearance'), true);
@@ -125,12 +125,32 @@ test('automations are listed last in the AI resources group', () => {
   assert.equal(pageIds.indexOf('instructions'), pageIds.indexOf('playbooks') - 1);
 });
 
-test('the development management group owns the Application Center, OAuth accounts and the Payment Center', () => {
+test('the OAuth account center is split into separate official-account and mini-program menu pages', () => {
+  assert.equal(createConsolePath('oauth-official-accounts'), '/oauth-official-accounts');
+  assert.equal(createConsolePath('oauth-mini-program-accounts'), '/oauth-mini-program-accounts');
+  assert.equal(parseConsolePath('/oauth-official-accounts'), 'oauth-official-accounts');
+  assert.equal(parseConsolePath('/oauth-mini-program-accounts'), 'oauth-mini-program-accounts');
+  assert.equal(isConsolePageId('oauth-official-accounts'), true);
+  assert.equal(isConsolePageId('oauth-mini-program-accounts'), true);
+  // The former combined route is a read-only alias landing on the former
+  // default tab (official accounts); it is no longer a page id itself.
+  assert.equal(isConsolePageId('oauth-accounts'), false);
+  assert.equal(resolveConsolePageId('oauth-accounts'), 'oauth-official-accounts');
+  assert.equal(parseConsolePath('/oauth-accounts'), 'oauth-official-accounts');
+  assert.equal(canonicalizeConsolePath('/oauth-accounts'), '/oauth-official-accounts');
+  assert.equal(canonicalizeConsolePath('/oauth-official-accounts'), '/oauth-official-accounts');
+  assert.equal(canonicalizeConsolePath('/oauth-mini-program-accounts'), '/oauth-mini-program-accounts');
+});
+
+test('the development management group owns Deployed applications, the two OAuth account pages and Payment configuration', () => {
   const group = consoleNavigation.find((entry) => entry.id === 'development');
   assert.equal(group?.label, 'Development management');
-  assert.deepEqual(group?.children.map((entry) => entry.id), ['app-center', 'oauth-accounts', 'payment-config']);
+  assert.deepEqual(group?.children.map((entry) => entry.id), ['app-center', 'oauth-official-accounts', 'oauth-mini-program-accounts', 'payment-config']);
+  assert.equal(resolveConsoleNavigation('app-center').item.label, 'Deployed applications');
+  assert.equal(resolveConsoleNavigation('payment-config').item.label, 'Payment configuration');
   assert.equal(resolveConsoleNavigation('app-center').group.id, 'development');
-  assert.equal(resolveConsoleNavigation('oauth-accounts').group.id, 'development');
+  assert.equal(resolveConsoleNavigation('oauth-official-accounts').group.id, 'development');
+  assert.equal(resolveConsoleNavigation('oauth-mini-program-accounts').group.id, 'development');
   assert.equal(resolveConsoleNavigation('payment-config').group.id, 'development');
   assert.equal(resolveConsoleNavigation('payment-config').item.id, 'payment-config');
 

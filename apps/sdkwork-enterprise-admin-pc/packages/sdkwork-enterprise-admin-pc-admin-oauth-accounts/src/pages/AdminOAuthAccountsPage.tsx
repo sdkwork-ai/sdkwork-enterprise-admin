@@ -13,7 +13,6 @@ import {
 import { oauthAccountsMessagesFor, type OAuthAccountsMessages } from '../i18n/index.ts';
 import { OAuthAccountDialog } from '../components/OAuthAccountDialog.tsx';
 import {
-  ENTERPRISE_ADMIN_OAUTH_ACCOUNT_KINDS,
   EnterpriseAdminOAuthAccountServiceError,
   EnterpriseAdminOAuthAccountValidationError,
   type EnterpriseAdminOAuthAccount,
@@ -35,6 +34,8 @@ const ORIGINAL_ID_PATTERN = /^gh_[A-Za-z0-9]+$/u;
 export interface AdminOAuthAccountsPageProps {
   readonly service: EnterpriseAdminOAuthAccountService;
   readonly locale: ConsoleLocale;
+  /** The one account kind this menu page manages; fixed for the page's lifetime. */
+  readonly kind: EnterpriseAdminOAuthAccountKind;
 }
 
 /** Fill `{name}`-style placeholders with the values a message declares. */
@@ -421,9 +422,8 @@ function DeleteDialog({ account, service, messages, onDeleted, onClose }: Delete
   );
 }
 
-export function AdminOAuthAccountsPage({ service, locale }: AdminOAuthAccountsPageProps) {
+export function AdminOAuthAccountsPage({ service, locale, kind }: AdminOAuthAccountsPageProps) {
   const messages = oauthAccountsMessagesFor(locale);
-  const [activeKind, setActiveKind] = useState<EnterpriseAdminOAuthAccountKind>('official_account');
   const [keyword, setKeyword] = useState('');
   const [appliedKeyword, setAppliedKeyword] = useState('');
   const [enabledFilter, setEnabledFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
@@ -446,16 +446,25 @@ export function AdminOAuthAccountsPage({ service, locale }: AdminOAuthAccountsPa
     return () => clearTimeout(timer);
   }, [keyword]);
 
+  // A reused instance mounted for the other menu page must not leak the
+  // previous kind's filters, page window, or rows into the new kind.
+  useEffect(() => {
+    setKeyword('');
+    setAppliedKeyword('');
+    setEnabledFilter('all');
+    setPage(1);
+  }, [kind]);
+
   useEffect(() => {
     setPage(1);
-  }, [activeKind, appliedKeyword, enabledFilter, pageSize]);
+  }, [appliedKeyword, enabledFilter, pageSize]);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
     const query: EnterpriseAdminOAuthAccountsQuery = {
-      kind: activeKind,
+      kind,
       page,
       pageSize,
       ...(appliedKeyword.length > 0 ? { q: appliedKeyword } : {}),
@@ -474,16 +483,7 @@ export function AdminOAuthAccountsPage({ service, locale }: AdminOAuthAccountsPa
         setLoading(false);
       });
     return () => controller.abort();
-  }, [service, activeKind, page, pageSize, appliedKeyword, enabledFilter, reloadToken]);
-
-  const switchKind = (kind: EnterpriseAdminOAuthAccountKind): void => {
-    if (kind === activeKind) return;
-    setActiveKind(kind);
-    setKeyword('');
-    setAppliedKeyword('');
-    setEnabledFilter('all');
-    setPage(1);
-  };
+  }, [service, kind, page, pageSize, appliedKeyword, enabledFilter, reloadToken]);
 
   const submitForm = async (
     values: OAuthAccountFormValues,
@@ -545,36 +545,18 @@ export function AdminOAuthAccountsPage({ service, locale }: AdminOAuthAccountsPa
   const items = result?.items ?? [];
   const canPrevious = page > 1 && !loading;
   const canNext = result?.hasMore === true && !loading;
-  const createLabel = activeKind === 'official_account' ? messages.createOfficial : messages.createMiniProgram;
-  const emptyTitle = activeKind === 'official_account' ? messages.emptyOfficial : messages.emptyMiniProgram;
-  const emptyHint = activeKind === 'official_account' ? messages.emptyHintOfficial : messages.emptyHintMiniProgram;
+  const isOfficial = kind === 'official_account';
+  const pageTitle = isOfficial ? messages.titleOfficial : messages.titleMiniProgram;
+  const pageSubtitle = isOfficial ? messages.subtitleOfficial : messages.subtitleMiniProgram;
+  const createLabel = isOfficial ? messages.createOfficial : messages.createMiniProgram;
+  const emptyTitle = isOfficial ? messages.emptyOfficial : messages.emptyMiniProgram;
+  const emptyHint = isOfficial ? messages.emptyHintOfficial : messages.emptyHintMiniProgram;
 
   return (
     <div className="ea-page-stack ea-oauth-accounts-page">
-      <h2 className="ea-sr-only">{messages.title}</h2>
-      <p className="ea-oauth-subtitle">{messages.subtitle}</p>
-      <div className="ea-tabs" role="tablist" aria-label={messages.tabsLabel}>
-        {ENTERPRISE_ADMIN_OAUTH_ACCOUNT_KINDS.map((kind) => (
-          <button
-            key={kind}
-            id={`ea-oauth-tab-${kind}`}
-            className={`ea-tab${activeKind === kind ? ' is-active' : ''}`}
-            type="button"
-            role="tab"
-            aria-selected={activeKind === kind}
-            aria-controls={`ea-oauth-panel-${kind}`}
-            onClick={() => switchKind(kind)}
-          >
-            {kind === 'official_account' ? messages.tabOfficial : messages.tabMiniProgram}
-          </button>
-        ))}
-      </div>
-      <section
-        id={`ea-oauth-panel-${activeKind}`}
-        className="ea-panel ea-table-panel"
-        role="tabpanel"
-        aria-labelledby={`ea-oauth-tab-${activeKind}`}
-      >
+      <h2 className="ea-sr-only">{pageTitle}</h2>
+      <p className="ea-oauth-subtitle">{pageSubtitle}</p>
+      <section className="ea-panel ea-table-panel">
         <div className="ea-table-toolbar">
           <label className="ea-search-field">
             <input
@@ -603,7 +585,7 @@ export function AdminOAuthAccountsPage({ service, locale }: AdminOAuthAccountsPa
           <button
             className="ea-button is-primary"
             type="button"
-            onClick={() => setFormTarget({ kind: activeKind, account: null })}
+            onClick={() => setFormTarget({ kind, account: null })}
           >
             {createLabel}
           </button>
@@ -613,7 +595,7 @@ export function AdminOAuthAccountsPage({ service, locale }: AdminOAuthAccountsPa
         ) : null}
         <div className="ea-table-scroll">
           <table className="ea-table ea-oauth-accounts-table">
-            <caption className="ea-sr-only">{messages.title}</caption>
+            <caption className="ea-sr-only">{pageTitle}</caption>
             <thead>
               <tr>
                 <th>{messages.colAccount}</th>
@@ -713,7 +695,7 @@ export function AdminOAuthAccountsPage({ service, locale }: AdminOAuthAccountsPa
                           <button
                             className="ea-button is-primary"
                             type="button"
-                            onClick={() => setFormTarget({ kind: activeKind, account: null })}
+                            onClick={() => setFormTarget({ kind, account: null })}
                           >
                             {createLabel}
                           </button>

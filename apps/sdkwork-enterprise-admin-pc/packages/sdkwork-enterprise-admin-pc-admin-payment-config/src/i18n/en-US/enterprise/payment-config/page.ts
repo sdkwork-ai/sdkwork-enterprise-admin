@@ -2,7 +2,7 @@ import type { PaymentConfigMessages } from '../../../zh-CN/enterprise/payment-co
 
 export const paymentConfigEnUs: PaymentConfigMessages = {
   locale: 'en-US',
-  title: 'Payment Center',
+  title: 'Payment configuration',
   subtitle: 'Configure the enterprise payment accounts (provider merchant accounts). Payment channels and routing reference these accounts; credentials are write-only and only a masked preview is returned after saving.',
   search: 'Search',
   searchPlaceholder: 'Search account name, account number or merchant id',
@@ -18,7 +18,7 @@ export const paymentConfigEnUs: PaymentConfigMessages = {
   loadFailed: 'Failed to load payment accounts',
   retry: 'Retry',
   empty: 'No payment accounts yet',
-  emptyHint: 'Add a payment account, then bind it to an application in the Application Center.',
+  emptyHint: 'Add a payment account, then bind it to an application in Deployed applications.',
   noResults: 'No payment accounts match the current filters',
   resetFilters: 'Reset filters',
   colAccount: 'Account',

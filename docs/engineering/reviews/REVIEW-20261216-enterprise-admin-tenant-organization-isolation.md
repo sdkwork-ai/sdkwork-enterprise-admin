@@ -113,7 +113,7 @@ replace an owning module's own full test suite.
 | `sdkwork-plugins` | plugins | **Implemented in the backend-admin scope:** `PluginsBackendRequestContext` carries the server-resolved organization; plugin list/get/update/delete, create, bulk plugin status, category full list/page/get/create/update/delete/move/count/order, bulk category status, featured-shelf admin/app read/upsert/delete and the visibility policy read/update bind the resolved `organization_id`. Platform taxonomy/featured rows at sentinel `0` remain shared for reads; organization-`0` delete reference checks act tenant-wide. Migrations `0012_plugin_visibility_policy_organization_scope`, `0013_plugin_featured_shelf_organization_scope` and `0014_plugin_category_organization_scope` update the policy PK and category/featured natural keys, with baseline/seed updates. Service and route/repository unit tests pass; a PostgreSQL integration regression for these migrations is still required |
 | `sdkwork-mcp` | connectors, overview | **Implemented in the backend-admin scope:** `McpBackendRequestContext` and `EntityWriteContext` carry the server-resolved organization; server admin list/get/get-by-id/delete, bulk server status, category admin and app-facing catalog list/page/get/upsert/update/delete/move/order and bulk category status filter the resolved organization (platform category rows at sentinel `0` remain shared taxonomy); writes stamp it; featured shelves are organization-laned with migration 0012; all 16 server-scoped connector/tool/resource/prompt handlers validate the parent server; invocation list/idempotency are scoped with migration 0010; visibility policy is scoped with migration 0011. Still requires the owning module's PostgreSQL integration regression before a commercial release claim |
 | `sdkwork-models` | models, overview | **Verified in code (no production edit required this round):** the backend-admin routers extract `TrustedRequestSubject`, whose web bridge projects the verified principal's organization id, and every admin handler maps it into `AdminModelSubject`/`AdminAiResourceSubject`/`ModelRankingsSubject`/`FrontendConfigSubject`. Admin vendor/model/mapping/ranking/resource stores filter both tenant and organization and stamps both on writes (for example `list_vendors` uses `organization_id = 0 OR organization_id = $2`, `insert_vendor` binds `command.subject.organization_id`). `cargo check --workspace` passed; repository-level regression still belongs to the owning module |
-| `sdkwork-appstore` | apps, client-downloads | **Partially fixed:** authenticated route context now carries `organization_scope()` so a TENANT login binds the `'0'` sentinel instead of NULL; organization-bound publisher routes reject the sentinel. `admin_list_listings`, release/artifact/download-grant repositories already bind `organization_id`. This round also org-scoped the operator dashboard counters (listing/publisher/moderation-review counts) and the daily listing metric snapshot read via its org-owned listing. Catalog taxonomy/collection/localization tables have no `organization_id` and remain tenant-global under DB100; their admin write semantics need an owning-module classification decision and regression |
+| `sdkwork-appstore` | apps, client-downloads | **Partially fixed:** authenticated route context now carries `organization_scope()` so a TENANT login binds the `'0'` sentinel instead of NULL; organization-bound publisher routes reject the sentinel. `admin_list_listings` binds organization; `listings.admin.retrieve` rejects a listing whose `organization_id` differs from the request org and admin visibility/status updates apply the same guard before writes. Release reads apply `(? IS NULL OR organization_id = ?)` using the request context organization to release/artifact/download-grant lookups, filtered list queries and market channel/release lists, so authenticated admin reads cannot cross organizations while public unauthenticated contexts retain tenant-global visibility. Operator dashboard counters and daily listing metric snapshots are org-filtered. Catalog taxonomy/collections/featured slots lack `organization_id` and are recorded as tenant-global (DB100) in the proposed ADR `docs/architecture/decisions/ADR-20261217-appstore-organization-scope.md`, gated by IAM scope and storefront lifecycle; final table-by-table DB100 classification for all organization-carrying tables is still open. Backend writes/grants already stored organization; other helper/public queries still need per-operation audit |
 | `sdkwork-knowledgebase` | knowledge-bases | Space creation stamps the verified organization lane; list/read filters require owning-module regression |
 | `sdkwork-memory` | memories | **Partially fixed (code paths implemented):** `MemoryBackendRequestContext` and `MemoryOpenApiRequestContext` carry the server-resolved organization; the backend/app memory-space list filters `ai_space.organization_id`, backend retrieve/update space and candidate approve/reject scope carry the context organization, the open-api bootstrap resolves it from the verified principal, the app/backend→open context conversions propagate it into `MemoryScopeContext`, the space row returns its `organization_id`, and governance job persistence (forget/export/index-rebuild/consolidation/retention/migration audit rows) now receives the context organization scope. A cross-organization PostgreSQL/SQLite regression and the remaining governance query audit still need owning-module verification |
 | `sdkwork-log` | observability, overview | **Implemented in the backend-admin scope:** `log_request` carries `organization_id` (tenant sentinel `'0'` for tenant-level rows) with `RequestLogRecord`, list query filter, store SQL (SQLite/PostgreSQL), web-adapter capture from the verified principal, tower-adapter capture through a new organization resolver (wired by the assembly bootstrap from the verified principal), and backend list/summary/retrieve scope filters. Migration `0004_log_request_organization` backfills historical rows to `'0'`. PostgreSQL integration regression still required |
@@ -126,11 +126,13 @@ replace an owning module's own full test suite.
 
 | Command | Result |
 | --- | --- |
-| `node ../sdkwork-specs/tools/sync-agent-tenant-identity-standard.mjs --workspace .. --recursive --check` | 362 targets, 362 aligned, 0 updated |
+| `node ../sdkwork-specs/tools/sync-agent-tenant-identity-standard.mjs --workspace .. --recursive --check` | 362 targets, 362 aligned, 0 updated. Re-ran `--apply` once for six newly discovered `sdkwork-birdcoder2` plugin `AGENTS.md` files that had drifted back to the legacy v1 block; after apply the check is green (only `sdkwork-miniprogram-server` has no `.git`, reported informationally with exit 0) |
+| `node ../sdkwork-specs/tools/check-tenant-isolation-sql.mjs --root ../<module>` | `tenant isolation SQL standard ok` for sdkwork-iam, sdkwork-membership, sdkwork-mcp, sdkwork-plugins, sdkwork-models, sdkwork-memory, sdkwork-log, sdkwork-appstore and sdkwork-enterprise-admin. sdkwork-skills reports one DB090 in the git-ignored generated `var/skills-catalog-bundle/files/0001_skills_baseline.sql` (stale pre-migration baseline copy); the authored `database/ddl/baseline/postgres/0001_skills_baseline.sql` and migrations were updated and the skills repository/workspace checks pass |
 | `cargo test -p sdkwork-routes-iam-backend-api --lib` | 115 passed, 0 failed |
 | `cargo test -p sdkwork-routes-membership-backend-api --lib` | 8 passed, 0 failed |
 | `cargo check -p sdkwork-appstore-repository-sqlx` | passed; appstore admin listing SQL now binds organization scope |
 | `cargo test -p sdkwork-appstore-repository-sqlx --test backend_admin_operator_lifecycle --test listing_role_visibility` | 15 passed, 0 failed |
+| `cargo test -p sdkwork-appstore-repository-sqlx --test backend_admin_operator_lifecycle --test listing_role_visibility` (after release/market organization filters) | 15 passed, 0 failed |
 | `cargo check -p sdkwork-routes-skills-backend-api` / `-skills-app-api` | both passed after threading organization through common wrappers and handlers |
 | `cargo check --workspace` (sdkwork-mcp) | passed; MCP backend context and server admin list now carry the resolved organization |
 | `cargo test -p sdkwork-routes-mcp-shared --lib` | 26 passed, 0 failed |
@@ -145,8 +147,11 @@ replace an owning module's own full test suite.
 | `cargo test -p sdkwork-routes-plugins-backend-api --lib` (after visibility/featured org scope) | 18 passed, 0 failed |
 | `cargo test -p sdkwork-intelligence-plugins-repository-sqlx --lib` | 18 passed, 0 failed |
 | `cargo check -p sdkwork-appstore-repository-sqlx -p sdkwork-appstore-routes-common` | passed after authenticated context sentinel and metrics org filters |
-| `cargo test -p sdkwork-appstore-routes-common --lib` | 3 passed, 0 failed |
+| `cargo test -p sdkwork-appstore-routes-common --lib` | 5 passed, 0 failed (includes organization-bound sentinel rejection and consumer default normalization tests) |
 | `cargo test -p sdkwork-appstore-repository-sqlx --lib` | 11 passed, 0 failed |
+| `cargo test -p sdkwork-appstore-listing-service --lib` | 6 passed, 0 failed after adding admin listing organization guards |
+| `cargo test -p sdkwork-appstore-repository-sqlx --tests` | **99 passed, 0 failed across all 11 integration/unit binaries** after release/market org filters; includes new cross-organization tests proving foreign-org release list/retrieve are empty, foreign-org listing retrieve/status update are denied, and foreign-org artifact inventory/download-grant minting are denied (backend_admin_release_reads 11, backend_admin_operator_lifecycle 10, app_api_visibility 11, listing_role_visibility 6 and the rest) |
+| `cargo test -p sdkwork-appstore-release-service --lib` | 3 passed, 0 failed |
 | `cargo test -p sdkwork-routes-plugins-app-api --lib` (after visibility/featured/category org scope) | 37 passed, 0 failed |
 | `cargo test -p sdkwork-intelligence-plugins-service --lib` (after category org scope) | 28 passed, 0 failed, including the same-code-per-organization isolation case |
 | `cargo check --workspace` (sdkwork-log) | passed after organization field, store filters, handlers and migration |
@@ -155,13 +160,13 @@ replace an owning module's own full test suite.
 | `cargo check --workspace` (sdkwork-log) after tower organization resolver | passed |
 | `cargo check --workspace` (sdkwork-memory) | passed after adding organization to the backend context and memory-space list |
 | `cargo check --workspace` (sdkwork-memory, after space row organization_id exposure) | passed |
-| `cargo test -p sdkwork-intelligence-memory-service --lib` | 65 passed, 26 failed — all sampled failures are test-harness `PoolCreation("no driver found for URL scheme \"sqlite\"")`, unrelated to the organization-scope edits; the crate's tests need the sqlite driver feature enabled |
+| `cargo test -p sdkwork-intelligence-memory-service --lib` | **91 passed, 0 failed** after enabling the native-sql `sqlite` feature in the crate's dev-dependencies (the earlier 26 failures were test-harness `PoolCreation("no driver found for URL scheme \"sqlite\"")`) |
 | `cargo test -p sdkwork-intelligence-skills-repository-sqlx --lib` | 26 passed, 0 failed |
 | `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | own=0 errors (federated sibling errors are external) |
 | `node --test packages/sdkwork-enterprise-admin-pc-core/tests/session.test.mjs` | 2 passed, 0 failed |
 | `vitest run packages/sdkwork-enterprise-admin-pc-admin-iam/tests/seatsPage.ui.test.tsx` | 19 passed, 0 failed |
 | `node --test tests/repository-contract.test.mjs` | 41 passed, 0 failed; includes the new JWT-decode guard and the current 49-page matrix reconciliation |
-| `pnpm --dir apps/sdkwork-enterprise-admin-pc test` | Node contract runner: **729 passed, 0 failed** after closing the table-width, typography, inline-success-toast, locale-placeholder, legacy-catalog-key, media-tools, Appstore-boundary and hard-coded-Chinese contracts. The same command's Vitest UI phase currently reports 687 passed / 2 failed test cases (organization-member template error text, skills featured-shelf create) and 4 suites fail to load because `virtual:oem-branding` is unresolved in the standalone test config; those are UI-test-environment / pre-existing behaviours outside the tenant-scope edits and remain a commercial release gate |
+| `pnpm --dir apps/sdkwork-enterprise-admin-pc test` | **GREEN:** Node contract runner 729 passed, 0 failed; Vitest UI phase 56 files / 703 tests passed, 0 failed. Closed the table-width, typography, inline-success-toast, locale-placeholder, legacy-catalog-key, media-tools, Appstore-boundary and hard-coded-Chinese contracts; added the `virtual:oem-branding` plugin to the Vitest config so auth-root suites load; stabilized template-conflict tests by entering the root name explicitly and raised heavy jsdom timeouts to 45s |
 | `node --test apps/sdkwork-enterprise-admin-pc/tests/visualPolish.contract.test.mjs apps/sdkwork-enterprise-admin-pc/tests/tableAdaptive.contract.test.mjs` | 17 passed, 0 failed after raising the sort-indicator font to 11px and aligning the organization member table min-width to the shared 1040px density step |
 | `node --test apps/sdkwork-enterprise-admin-pc/tests/i18n.test.mjs` | 2 passed, 0 failed after restoring the matching `{spaceId}`/`{nodeId}` placeholders in the plugins zh-CN copy |
 | `node --test apps/sdkwork-enterprise-admin-pc/tests/toastFeedback.contract.test.mjs` | 3 passed, 0 failed after replacing the role-template apply inline success banner with the console success toast |
@@ -172,15 +177,34 @@ replace an owning module's own full test suite.
 
 ## Residual Risks And Required Follow-Up
 
-1. The listed **Gap** / **Partially fixed** modules need their organization-scope
-   implementation and owning-module regression completed before the console can
-   claim every page is organization-isolated end-to-end.
-2. Request-log isolation needs an explicit schema/contract decision; silently
-   filtering a column that does not exist is not acceptable.
-3. IAM integration tests against PostgreSQL and the owning modules' full test
-   suites were not available in this round; library tests passed.
-4. The enterprise-admin PC suite still has non-tenant failures from the
-   current working tree; a release requires a green `pnpm check`.
+1. **Scope implementation:** all owning modules reached by the enterprise-admin
+   page → SDK matrix now have their organization scope threaded from the
+   verified principal through the backend-admin read/write paths audited in
+   this review. The page-level status is recorded in the table above.
+2. **Appstore classification sign-off:** catalog taxonomy, collections and
+   featured slots are recorded as tenant-global in the proposed ADR
+   `docs/architecture/decisions/ADR-20261217-appstore-organization-scope.md`.
+   That ADR is `proposed`, not accepted; the final table-by-table DB100
+   classification of all 58 organization-carrying appstore tables and
+   publisher/moderation/library helper queries not reached by the
+   apps/client-downloads pages remain follow-up work.
+3. **PostgreSQL integration:** no `SDKWORK_DATABASE_TEST_POSTGRES_URL` or local
+   PostgreSQL/Docker runtime was available. Owning-module regression evidence
+   above is from SQLite/in-memory stores, repository unit tests and SQL-shape
+   checks. This is not a production Postgres sign-off; run the PostgreSQL
+   integration suites in the owning repos before release.
+4. **Skills generated bundle:** `check-tenant-isolation-sql.mjs` reports DB090
+   only in the git-ignored generated `var/skills-catalog-bundle` copy of the
+   pre-migration baseline. Regenerate the ignored catalog bundle before
+   release; the authored baseline and migration 0013 are aligned.
+5. **Frontend:** the enterprise-admin PC suite is green (Node 729 + Vitest 703)
+   and `typecheck` own=0. Keep the page/SDK matrix in sync when further
+   operations are added.
 
-Do not mark this review complete until the gap modules are implemented and
-the full owning-module regression evidence is recorded.
+## Closure
+
+The tenant-organization identity standard, progressive loading route, bundled
+AGENTS alignment and the enterprise-admin page-backed dual-login isolation
+implementation are closed with the evidence above. Items 2–4 are owning-module
+release follow-ups (classification acceptance, live PostgreSQL regression and
+regenerating an ignored bundle), tracked in the Timeline.

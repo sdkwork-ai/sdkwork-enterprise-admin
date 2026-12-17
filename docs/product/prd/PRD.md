@@ -63,7 +63,7 @@ The PC console delivers the pages declared by `ConsolePageId` in `@sdkwork/enter
 | Logs and observability | `admin-logs`, `conversation-logs`, `observability` | Read-only IAM audit events, agents conversation logs, and `sdkwork-log` request logs |
 | Security and enterprise settings | `security`, `client-security`, `company-info`, `appearance`, `proxy`, `network`, `metering` | Settings-backed, with `appearance` device-local by design |
 | Published applications (应用管理) | `apps` (route `/apps`; legacy `/buddy-apps` redirects) | `sdkwork-appstore` published listings (client preview, inventory, visibility/lifecycle, featured slots/collections, categories, metrics) |
-| Development management (开发管理) | `app-center`, `oauth-accounts`, `payment-config` | Application Center: `sdkwork-deployments` organization-deployed applications (server-side filters/pagination) with per-environment payment account bindings through `app.resourceLinks.*`; bindable accounts from `sdkwork-payment`. OAuth accounts: `sdkwork-iam` official account / mini program login authorization accounts (`iam.oauth.resourceAccounts.*`) with one-click WeChat login integration setup. Payment Center: `sdkwork-payment` enterprise provider accounts — CRUD, connectivity test, masked credential previews and rotation; organization resolved by the owning server |
+| Development management (开发管理) | `app-center`, `oauth-official-accounts`, `oauth-mini-program-accounts`, `payment-config` | Deployed applications （部署应用）: `sdkwork-deployments` organization-deployed applications (server-side filters/pagination) with per-environment payment account bindings through `app.resourceLinks.*`; bindable accounts from `sdkwork-payment`. OAuth accounts are two separate menu pages — 公众号账号 (`oauth-official-accounts`) and 小程序账号 (`oauth-mini-program-accounts`), formerly one tabbed `oauth-accounts` center (the legacy `/oauth-accounts` route canonicalizes to the official-account page): `sdkwork-iam` login authorization accounts (`iam.oauth.resourceAccounts.*`) with one-click WeChat login integration setup, each page fixed to one account kind. Payment configuration （支付配置）: `sdkwork-payment` enterprise provider accounts — CRUD, connectivity test, masked credential previews and rotation; organization resolved by the owning server |
 
 ### 4.2 Owning-Module Integration
 
@@ -71,7 +71,7 @@ The console integrates ten independent modules through their generated SDKs: `sd
 
 ### 4.3 Multi-Surface Shells
 
-All four architecture roots exist. The PC root is the reference 50-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
+All four architecture roots exist. The PC root is the reference 51-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
 
 ### 4.4 Honest Unavailable States
 

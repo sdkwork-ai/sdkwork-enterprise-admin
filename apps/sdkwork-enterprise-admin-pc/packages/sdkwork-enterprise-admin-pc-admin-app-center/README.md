@@ -1,7 +1,7 @@
 # @sdkwork/enterprise-admin-pc-admin-app-center
 
 Backend-admin feature package for the Enterprise Admin PC `app-center` page
-(enterprise application center). It consumes the generated
+（部署应用 / Deployed applications). It consumes the generated
 `@sdkwork/deployments-app-sdk` and `@sdkwork/payment-backend-sdk` through injected
 service ports and never constructs an SDK client, raw HTTP request, or credential header
 itself.

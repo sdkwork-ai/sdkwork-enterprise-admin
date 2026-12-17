@@ -63,9 +63,10 @@ export const shellNavigationZhCn = {
     } },
     'open-platform': { label: '开放平台', items: { 'open-platform': ['自建应用', '管理自建应用、凭证与 API 权限', '应用 API 凭证'] } },
     development: { label: '开发管理', items: {
-      'app-center': ['应用中心', '管理组织部署的应用并关联企业支付账号', '应用 部署 支付账号 收款'],
-      'oauth-accounts': ['OAuth 账号', '管理公众号与小程序的登录授权账号（AppID / AppSecret）', 'oauth 公众号 小程序 AppID AppSecret 账号'],
-      'payment-config': ['支付中心', '配置企业支付账号、凭据与连通性校验', '支付 支付账号 凭据 配置'],
+      'app-center': ['部署应用', '管理组织部署的应用并关联企业支付账号', '部署应用 应用 部署 支付账号 收款'],
+      'oauth-official-accounts': ['公众号账号', '管理公众号登录授权账号（AppID / AppSecret）', 'oauth 公众号 公众号账号 AppID AppSecret 微信登录'],
+      'oauth-mini-program-accounts': ['小程序账号', '管理小程序登录授权账号（AppID / AppSecret）', 'oauth 小程序 小程序账号 AppID AppSecret 微信登录'],
+      'payment-config': ['支付配置', '配置企业支付账号、凭据与连通性校验', '支付配置 支付 支付账号 凭据 配置'],
     } },
     orders: { label: '订单管理', items: {
 orders: ['企业授权订单', '查询企业授权订单与生命周期事件', '订单 授权 企业'],

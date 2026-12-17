@@ -2,7 +2,7 @@ import type { AppCenterMessages } from '../../../zh-CN/enterprise/app-center/pag
 
 export const appCenterEnUs: AppCenterMessages = {
   locale: 'en-US',
-  title: 'Application Center',
+  title: 'Deployed applications',
   subtitle: 'Manage the applications the organization deployed and bind an enterprise payment account to each deployment environment.',
   search: 'Search',
   searchPlaceholder: 'Search application name or slug',

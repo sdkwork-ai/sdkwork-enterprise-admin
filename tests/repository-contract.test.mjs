@@ -846,9 +846,9 @@ function pageSdkMatrixRows() {
 
 test('every console page declares its owning module and data source in the integration matrix', () => {
   const pageIds = consolePageIdsFromNavigation();
-  assert.equal(pageIds.length, 50, 'navigation.ts must declare 50 console pages');
+  assert.equal(pageIds.length, 51, 'navigation.ts must declare 51 console pages');
   const rows = pageSdkMatrixRows();
-  assert.equal(rows.length, 50, `${PAGE_SDK_MATRIX} must document 50 pages`);
+  assert.equal(rows.length, 51, `${PAGE_SDK_MATRIX} must document 51 pages`);
   assert.equal(new Set(rows.map((row) => row.pageId)).size, rows.length, 'matrix page ids must be unique');
   assert.deepEqual([...rows.map((row) => row.pageId)].sort(), [...pageIds].sort(), 'matrix must cover every console page id');
 

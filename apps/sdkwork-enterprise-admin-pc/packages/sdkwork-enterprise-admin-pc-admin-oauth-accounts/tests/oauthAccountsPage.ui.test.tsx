@@ -87,7 +87,7 @@ describe('admin OAuth accounts page', () => {
       pending.resolve = resolve;
     }));
     const service = createService({ listAccounts });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="official_account" />);
 
     expect(screen.getByText('Loading OAuth accounts…')).toBeTruthy();
     expect(listAccounts).toHaveBeenCalledWith(expect.objectContaining({ kind: 'official_account', page: 1, pageSize: 20 }));
@@ -99,9 +99,9 @@ describe('admin OAuth accounts page', () => {
     expect(screen.getByText('1 accounts in total')).toBeTruthy();
   });
 
-  it('shows the empty state for the active tab and creates from there', async () => {
+  it('shows the empty state for the page kind and creates from there', async () => {
     const service = createService({ listAccounts: vi.fn(async () => pageOf([])) });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="official_account" />);
 
     expect(await screen.findByText('No official account yet')).toBeTruthy();
     expect(screen.getByText('Add an official account to use it for WeChat login, web authorization and JSAPI payment.')).toBeTruthy();
@@ -113,7 +113,7 @@ describe('admin OAuth accounts page', () => {
       .mockRejectedValueOnce(new EnterpriseAdminOAuthAccountServiceError('PERMISSION_DENIED', 'denied', undefined))
       .mockResolvedValueOnce(pageOf([official]));
     const service = createService({ listAccounts });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="official_account" />);
 
     expect(await screen.findByText('Failed to load OAuth accounts')).toBeTruthy();
     expect(screen.getByText('This account cannot manage OAuth accounts.')).toBeTruthy();
@@ -122,24 +122,25 @@ describe('admin OAuth accounts page', () => {
     expect(listAccounts).toHaveBeenCalledTimes(2);
   });
 
-  it('switches to the mini program tab and loads that kind', async () => {
+  it('loads only mini programs on the mini program page, with no kind tabs', async () => {
     const listAccounts = vi.fn(async (query: EnterpriseAdminOAuthAccountsQuery): Promise<EnterpriseAdminOAuthAccountsPage> => (
       query.kind === 'official_account' ? pageOf([official]) : pageOf([mini])
     ));
     const service = createService({ listAccounts });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
-    await screen.findByText('Enterprise Official');
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="mini_program" />);
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Mini programs' }));
     expect(await screen.findByText('Enterprise Mini')).toBeTruthy();
     await waitFor(() => expect(listAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'mini_program', page: 1 })));
     expect(screen.getByText('wx456')).toBeTruthy();
+    expect(screen.queryByText('Enterprise Official')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
   });
 
   it('forwards the search keyword and enabled filter to the service', async () => {
     const listAccounts = vi.fn(async (_query: EnterpriseAdminOAuthAccountsQuery) => pageOf([official]));
     const service = createService({ listAccounts });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="official_account" />);
     await screen.findByText('Enterprise Official');
 
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: '  wx123 ' } });
@@ -151,7 +152,7 @@ describe('admin OAuth accounts page', () => {
   it('creates an official account with validated input', async () => {
     const createAccount = vi.fn(async (_input: EnterpriseAdminOAuthAccountCreateInput): Promise<EnterpriseAdminOAuthAccount> => official);
     const service = createService({ createAccount });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="official_account" />);
     await screen.findByText('Enterprise Official');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add official account' }));
@@ -189,7 +190,7 @@ describe('admin OAuth accounts page', () => {
   it('validates the original ID format in the form', async () => {
     const createAccount = vi.fn(async (): Promise<EnterpriseAdminOAuthAccount> => official);
     const service = createService({ createAccount });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="official_account" />);
     await screen.findByText('Enterprise Official');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add official account' }));
@@ -207,10 +208,7 @@ describe('admin OAuth accounts page', () => {
   it('creates a mini program without official-account-only fields', async () => {
     const createAccount = vi.fn(async (_input: EnterpriseAdminOAuthAccountCreateInput): Promise<EnterpriseAdminOAuthAccount> => mini);
     const service = createService({ createAccount });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
-    await screen.findByText('Enterprise Official');
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Mini programs' }));
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="mini_program" />);
     await screen.findByText('Enterprise Mini');
     fireEvent.click(screen.getByRole('button', { name: 'Add mini program' }));
     const dialog = await screen.findByRole('dialog');
@@ -237,7 +235,7 @@ describe('admin OAuth accounts page', () => {
   it('edits an official account without resending a blank secret', async () => {
     const updateAccount = vi.fn(async (): Promise<EnterpriseAdminOAuthAccount> => official);
     const service = createService({ updateAccount });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="official_account" />);
     await screen.findByText('Enterprise Official');
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -264,7 +262,7 @@ describe('admin OAuth accounts page', () => {
     const setAccountEnabled = vi.fn(async (): Promise<void> => undefined);
     const deleteAccount = vi.fn(async (): Promise<void> => undefined);
     const service = createService({ setAccountEnabled, deleteAccount });
-    render(<AdminOAuthAccountsPage service={service} locale="en-US" />);
+    render(<AdminOAuthAccountsPage service={service} locale="en-US" kind="official_account" />);
     await screen.findByText('Enterprise Official');
 
     fireEvent.click(screen.getByRole('button', { name: 'Disable' }));

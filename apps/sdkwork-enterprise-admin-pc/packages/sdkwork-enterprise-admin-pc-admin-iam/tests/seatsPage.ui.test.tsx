@@ -43,7 +43,7 @@ function createService() {
     updateEnterpriseOrder: vi.fn(async () => order),
     subscribeEnterpriseOrder: vi.fn(async () => order),
     listEnterpriseApplications: vi.fn(async (_tenantId: string, query: { page: number; pageSize: number }): Promise<{ items: { publisherTenantId: string; applicationId: string; displayName: string }[]; total: number; page: number; pageSize: number }> => ({
-      items: [{ publisherTenantId: 'publisher-1', applicationId: 'app-1', displayName: 'App One' }],
+      items: [{ publisherTenantId: 'tenant-1', applicationId: 'app-1', displayName: 'App One' }],
       total: 1, page: query.page, pageSize: query.pageSize,
     })),
     listOrderEvents: vi.fn(async (_tenantId: string, _applicationId: string, _orderId: string, query: { page: number; pageSize: number }) => ({
@@ -222,7 +222,7 @@ describe('seat management workspace', () => {
     fireEvent.change(screen.getByLabelText('Seat count'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Open subscription' }));
     await waitFor(() => expect(service.subscribeEnterpriseOrder).toHaveBeenCalledWith('tenant-1', {
-      publisherTenantId: 'publisher-1', applicationId: 'app-1', seatName: 'App One', seatCount: 5, durationMonths: 12,
+      publisherTenantId: 'tenant-1', applicationId: 'app-1', seatName: 'App One', seatCount: 5, durationMonths: 12,
     }));
     expect(await screen.findByText('Seat subscription opened.')).toBeTruthy();
   });

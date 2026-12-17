@@ -413,6 +413,7 @@ describe('organization member removal', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Initialize departments' }));
     const dialog = await screen.findByRole('dialog', { name: 'Department templates' });
     await within(dialog).findByRole('button', { name: 'All industries' });
+    fireEvent.change(within(dialog).getByLabelText(/Root department name/), { target: { value: 'Head Office' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create departments' }));
 
     expect(await within(dialog).findByText(/Created 1 departments, then failed on “Human Resources”/)).toBeTruthy();

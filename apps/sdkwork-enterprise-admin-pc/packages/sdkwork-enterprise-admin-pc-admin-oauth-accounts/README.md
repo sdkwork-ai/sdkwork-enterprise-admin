@@ -1,6 +1,9 @@
 # @sdkwork/enterprise-admin-pc-admin-oauth-accounts
 
-Backend-admin feature package for the Enterprise Admin PC `oauth-accounts` page (OAuth 账号 / OAuth accounts).
+Backend-admin feature package for the Enterprise Admin PC `oauth-official-accounts` and
+`oauth-mini-program-accounts` pages （公众号账号 / 小程序账号）. The two kinds are separate menu pages
+in the Development management group — not tabs on one page. The legacy `/oauth-accounts` route
+canonicalizes to the official-account page (the former default tab).
 It manages the tenant's official-account and mini-program login authorization accounts, mirroring the
 CloudRouter OAuth account center. It consumes the generated `@sdkwork/iam-backend-sdk` through an injected
 service port and never constructs an SDK client, raw HTTP request, or credential header itself.
@@ -34,10 +37,12 @@ NETWORK_FAILED | TIMEOUT | SERVER_FAILED`. Contract-shape problems raise
 
 ## Page
 
-`AdminOAuthAccountsPage({ service, locale })` exports the React page for the console shell:
+`AdminOAuthAccountsPage({ service, locale, kind })` exports the React page for the console shell.
+`kind` fixes the page to one account kind for its lifetime (`official_account` on the 公众号账号 menu
+page, `mini_program` on the 小程序账号 menu page); there is no in-page kind switcher:
 
 - localized `zh-CN` / `en-US` copy,
-- 公众号 / 小程序 tabs; per-tab server keyword search, enabled-status filter and pagination,
+- per-page server keyword search, enabled-status filter and pagination,
 - account table: account name + type/original ID, AppID, type, enabled badge, authorization status,
   last verified time, updated time, row actions 编辑 / 启用·停用 / 删除,
 - create/edit dialog: account name, AppID, AppSecret (required on create, optional replacement on edit),

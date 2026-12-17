@@ -315,8 +315,11 @@ function EnterpriseAdminConsoleContent({
           ),
         }),
         ...(oauthAccountService === null ? {} : {
-          'oauth-accounts': ({ locale: pageLocale }) => (
-            <AdminOAuthAccountsPage service={oauthAccountService} locale={pageLocale} />
+          'oauth-official-accounts': ({ locale: pageLocale }) => (
+            <AdminOAuthAccountsPage service={oauthAccountService} locale={pageLocale} kind="official_account" />
+          ),
+          'oauth-mini-program-accounts': ({ locale: pageLocale }) => (
+            <AdminOAuthAccountsPage service={oauthAccountService} locale={pageLocale} kind="mini_program" />
           ),
         }),
         'admin-logs': ({ locale: pageLocale }) => (

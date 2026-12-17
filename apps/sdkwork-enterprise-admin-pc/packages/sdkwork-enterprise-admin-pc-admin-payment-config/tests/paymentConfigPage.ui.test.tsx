@@ -94,7 +94,7 @@ describe('admin payment configuration page', () => {
     render(<AdminPaymentConfigPage service={service} locale="en-US" />);
 
     expect(await screen.findByText('No payment accounts yet')).toBeTruthy();
-    expect(screen.getByText('Add a payment account, then bind it to an application in the Application Center.')).toBeTruthy();
+    expect(screen.getByText('Add a payment account, then bind it to an application in Deployed applications.')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Add payment account' }).length).toBeGreaterThan(0);
   });
 

@@ -63,9 +63,10 @@ export const shellNavigationEnUs = {
     } },
     'open-platform': { label: 'Open platform', items: { 'open-platform': ['Custom applications', 'Manage custom apps, credentials and API permissions', 'application API credential'] } },
     development: { label: 'Development management', items: {
-      'app-center': ['Application Center', 'Manage organization-deployed applications and their payment account bindings', 'application deployed payment account deployment'],
-      'oauth-accounts': ['OAuth accounts', 'Manage official account and mini program login authorization accounts', 'oauth official account mini program AppID AppSecret'],
-      'payment-config': ['Payment Center', 'Configure enterprise payment accounts, credentials and connectivity', 'payment provider account credential configuration'],
+      'app-center': ['Deployed applications', 'Manage organization-deployed applications and their payment account bindings', 'deployed applications application deployed payment account deployment'],
+      'oauth-official-accounts': ['Official accounts', 'Manage official account login authorization accounts (AppID / AppSecret)', 'oauth official account AppID AppSecret WeChat login'],
+      'oauth-mini-program-accounts': ['Mini programs', 'Manage mini program login authorization accounts (AppID / AppSecret)', 'oauth mini program AppID AppSecret WeChat login'],
+      'payment-config': ['Payment configuration', 'Configure enterprise payment accounts, credentials and connectivity', 'payment configuration payment provider account credential configuration'],
     } },
     orders: { label: 'Order management', items: {
       orders: ['Enterprise authorization orders', 'View enterprise authorization orders and lifecycle events', 'order authorization enterprise'],

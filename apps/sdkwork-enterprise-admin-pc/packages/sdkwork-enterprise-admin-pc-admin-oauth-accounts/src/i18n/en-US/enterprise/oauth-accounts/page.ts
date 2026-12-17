@@ -2,11 +2,10 @@ import type { OAuthAccountsMessages } from '../../../zh-CN/enterprise/oauth-acco
 
 export const oauthAccountsEnUs: OAuthAccountsMessages = {
   locale: 'en-US',
-  title: 'OAuth accounts',
-  subtitle: 'Manage the login authorization accounts (AppID / AppSecret) for the enterprise official accounts and mini programs. Saving creates or reuses the matching WeChat login integration automatically.',
-  tabOfficial: 'Official accounts',
-  tabMiniProgram: 'Mini programs',
-  tabsLabel: 'OAuth account type',
+  titleOfficial: 'Official accounts',
+  titleMiniProgram: 'Mini programs',
+  subtitleOfficial: 'Manage the login authorization accounts (AppID / AppSecret) for enterprise official accounts. Saving creates or reuses the matching WeChat login integration automatically.',
+  subtitleMiniProgram: 'Manage the login authorization accounts (AppID / AppSecret) for enterprise mini programs. Saving creates or reuses the matching WeChat login integration automatically.',
   search: 'Search',
   searchPlaceholder: 'Search account name, AppID or original ID',
   statusFilter: 'Status',

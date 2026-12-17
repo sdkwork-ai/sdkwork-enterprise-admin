@@ -18,8 +18,10 @@ export default defineConfig({
     // UI suites render the full console shell with many lazy module pages; a
     // cold transform under parallel CI load can exceed the 5s default without
     // indicating a real regression.
-    testTimeout: 15000,
-    hookTimeout: 15000,
+    // Some page suites mount the full console and several dialogs; under the
+    // bounded two-worker run their cold transform can take tens of seconds.
+    testTimeout: 45000,
+    hookTimeout: 45000,
     // Bounded workers keep heavy jsdom page suites from starving each other on
     // small CI runners; the whole suite still runs well under the job budget.
     maxWorkers: 2,

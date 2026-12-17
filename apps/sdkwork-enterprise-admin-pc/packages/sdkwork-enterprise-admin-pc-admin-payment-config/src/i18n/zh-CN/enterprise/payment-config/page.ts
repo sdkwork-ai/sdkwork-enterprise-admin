@@ -240,7 +240,7 @@ export interface PaymentConfigMessages {
 
 export const paymentConfigZhCn: PaymentConfigMessages = {
   locale: 'zh-CN',
-  title: '支付中心',
+  title: '支付配置',
   subtitle: '配置企业自己的支付账号（服务商机构账户）。支付通道与路由会引用这些账号；凭据只写不读，保存后仅返回掩码预览。',
   search: '搜索',
   searchPlaceholder: '搜索账号名称、账号编号或商户号',
@@ -256,7 +256,7 @@ export const paymentConfigZhCn: PaymentConfigMessages = {
   loadFailed: '支付账号加载失败',
   retry: '重试',
   empty: '暂无支付账号',
-  emptyHint: '新增一个支付账号后，即可在应用中心为应用关联收款账号。',
+  emptyHint: '新增一个支付账号后，即可在部署应用中为应用关联收款账号。',
   noResults: '没有符合条件的支付账号',
   resetFilters: '重置筛选',
   colAccount: '账号',
