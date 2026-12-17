@@ -67,4 +67,8 @@ See `sdkwork-iam/docs/engineering/reviews/REVIEW-20261217-iam-roles-organization
 
 - The `系统角色` tab stays readable as the shared read-only system catalog; it is never
   writable from an organization session.
-- PostgreSQL integration suites for IAM remain `#[ignore]`d without `SDKWORK_DATABASE_URL`.
+- The IAM PostgreSQL integration suites were run against a local cluster
+  (`SDKWORK_DATABASE_URL=postgres://postgres@127.0.0.1:55432/postgres`):
+  `enterprise_order_cancel_postgres` 3 passed, `enterprise_authorization_postgres`
+  2 passed, `enterprise_seat_management_postgres` 8 passed (0 failed). The other
+  IAM PostgreSQL suites remain opt-in (`#[ignore]`).

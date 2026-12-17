@@ -243,9 +243,12 @@ regenerating an ignored bundle), tracked in the Timeline.
   `-appstore-routes-common --lib` and `-appstore-listing-service --lib` are
   green (13 test-result groups, 0 failed). The one `sdkwork-iam-web-adapter`
   failure is the pre-existing `iam_session` source assertion.
-- Known cross-repo drift found while re-running
-  `tests/repository-contract.test.mjs`: `commerce.marketing.read` is declared
-  by the promotion OpenAPI authority but is absent from
-  `sdkwork-iam/iam/modules/commerce/iam.module.manifest.json`. The failure is
-  outside the tenant/organization changes (no manifest or promotion contract
-  was touched) and requires an IAM permission-catalog decision.
+- Resolved 2026-12-17: the `commerce.marketing.read` / `commerce.marketing.manage`
+  permissions declared by the promotion OpenAPI were absent from
+  `sdkwork-iam/iam/modules/commerce/iam.module.manifest.json`. The IAM canonical
+  manifest now publishes both permissions and the `commerce.commerce_marketing`
+  group; `tests/repository-contract.test.mjs` is **41 passed, 0 failed**. See
+  `sdkwork-iam/docs/engineering/reviews/REVIEW-20261217-iam-session-cas-and-commerce-permissions.md`.
+  The same round restored the IAM session compare-and-set refresh (the
+  `iam_session` regression test now passes; web-adapter lib 448 passed) and ran
+  the PostgreSQL enterprise-order integration suites green (13 passed).
