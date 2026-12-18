@@ -380,6 +380,19 @@ export interface EnterpriseAdminExpertsListQuery {
   readonly signal?: AbortSignal;
 }
 
+/** Server-side filter scope for the tenant-wide expert summary. */
+export interface EnterpriseAdminExpertsSummaryQuery {
+  readonly keyword?: string;
+  readonly divisionCode?: string;
+  readonly signal?: AbortSignal;
+}
+
+/** Counts of every expert matching the filters, independent of pagination. */
+export interface EnterpriseExpertSummary {
+  readonly total: number;
+  readonly featured: number;
+}
+
 export interface EnterpriseAdminExpertsPage {
   readonly items: readonly EnterpriseExpert[];
   readonly total: number;
@@ -441,6 +454,7 @@ export interface EnterpriseAdminExpertsApis {
       SdkworkBackendClient['ai']['agents']['experts']['divisions'],
       'list'
     >;
+    readonly summary: Pick<SdkworkBackendClient['ai']['agents']['experts']['summary'], 'retrieve'>;
   };
   /**
    * Managed agent categories behind division administration. Expert
@@ -509,6 +523,8 @@ export interface EnterpriseAdminExpertsApis {
  */
 export interface EnterpriseAdminExpertsService {
   listExperts(query: EnterpriseAdminExpertsListQuery): Promise<EnterpriseAdminExpertsPage>;
+  /** Tenant-wide expert counts matching the same filters as {@link listExperts}. */
+  retrieveExpertSummary(query: EnterpriseAdminExpertsSummaryQuery): Promise<EnterpriseExpertSummary>;
   retrieveExpert(
     slug: string,
     locale: EnterpriseAdminExpertsLocale,
@@ -1293,6 +1309,28 @@ function pageNumbers(
   };
 }
 
+/** Parses one int64-string aggregate counter while keeping it a safe JS integer. */
+function summaryCount(value: string, field: string): number {
+  if (!/^\d+$/u.test(value)) {
+    throw new EnterpriseAdminExpertsValidationError(`The expert summary ${field} count is invalid.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new EnterpriseAdminExpertsValidationError(`The expert summary ${field} count exceeds the supported range.`);
+  }
+  return parsed;
+}
+
+function parseEnterpriseExpertSummary(value: {
+  readonly total: string;
+  readonly featured: string;
+}): EnterpriseExpertSummary {
+  return {
+    total: summaryCount(value.total, 'total'),
+    featured: summaryCount(value.featured, 'featured'),
+  };
+}
+
 const TEAM_ID_PATTERN = /^team-[a-z][a-z0-9-]{0,63}$/u;
 /** Avatar locators the owning contract accepts: a Drive node reference or an `https://` URL. */
 const TEAM_AVATAR_URI_PATTERN = /^(?:drive:\/\/spaces\/[^/\s]+\/nodes\/[^/\s]+|https:\/\/\S+)$/u;
@@ -1673,6 +1711,21 @@ export function createEnterpriseAdminExpertsService(
           page: numbers.page,
           pageSize: numbers.pageSize,
         };
+      });
+    },
+
+    async retrieveExpertSummary(query) {
+      return requestCatalog(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const divisionCode = query.divisionCode?.trim() ?? '';
+        const result = await apis.experts.summary.retrieve(
+          {
+            ...(keyword.length > 0 ? { q: keyword } : {}),
+            ...(divisionCode.length > 0 ? { division: divisionCode } : {}),
+          },
+          requestOptions(query.signal),
+        );
+        return parseEnterpriseExpertSummary(result);
       });
     },
 

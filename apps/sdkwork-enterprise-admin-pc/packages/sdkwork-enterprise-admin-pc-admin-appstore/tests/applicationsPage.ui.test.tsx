@@ -61,6 +61,12 @@ const pageOf = (items: readonly PublishedApplication[]): ApplicationPage => ({ i
 function createService(overrides: Partial<EnterpriseAdminApplicationsService> = {}): EnterpriseAdminApplicationsService {
   return {
     listApplications: vi.fn(async () => pageOf([application])),
+    retrieveApplicationSummary: vi.fn(async () => ({
+      total: 88,
+      published: 31,
+      inReview: 4,
+      featured: 9,
+    })),
     retrieveApplication: vi.fn(async () => application),
     updateApplicationVisibility: vi.fn(async () => undefined),
     updateApplicationStatus: vi.fn(async () => undefined),
@@ -195,6 +201,87 @@ describe('AdminApplicationsPage', () => {
     expect(screen.getByText(en.manageIntro)).toBeTruthy();
     expect(screen.getByRole('button', { name: en.open })).toBeTruthy();
     expect(service.listApplications).toHaveBeenCalledWith(expect.objectContaining({ pageSize: 20 }));
+  });
+
+  it('renders application metrics from the server summary, including when pageInfo omits a total', async () => {
+    const reviewed: PublishedApplication = {
+      ...application,
+      id: 'listing-2',
+      displayName: 'Reviewed App',
+      listingStatus: 'suspended',
+      reviewStatus: 'in_review',
+      storefrontVisibility: 'featured',
+    };
+    const draft: PublishedApplication = {
+      ...application,
+      id: 'listing-3',
+      displayName: 'Draft App',
+      listingStatus: 'draft',
+      reviewStatus: 'in_review',
+      storefrontVisibility: 'hidden',
+    };
+    const rows = [application, reviewed, draft];
+    const service = createService({
+      listApplications: vi.fn(async () => ({
+        items: rows,
+        pageInfo: { ...pageInfo, totalItems: 42 },
+      })),
+      retrieveApplicationSummary: vi.fn(async () => ({
+        total: 88,
+        published: 31,
+        inReview: 4,
+        featured: 9,
+      })),
+    });
+    const first = render(<AdminApplicationsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Notes App')).toBeTruthy();
+    const metrics = screen.getByRole('region', { name: en.title });
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    // Three rows render on this page, but every card shows the server aggregate.
+    expect(cardText(en.metricTotalApplications)).toContain('88');
+    expect(cardText(en.metricPublished)).toContain('31');
+    expect(cardText(en.metricInReview)).toContain('4');
+    expect(cardText(en.metricFeatured)).toContain('9');
+    expect(within(metrics).getAllByText(en.summaryHint)).toHaveLength(4);
+    first.unmount();
+
+    const unknownTotal = createService({
+      listApplications: vi.fn(async () => ({
+        items: rows,
+        pageInfo: { ...pageInfo, totalItems: null },
+      })),
+      retrieveApplicationSummary: vi.fn(async () => ({
+        total: 88,
+        published: 31,
+        inReview: 4,
+        featured: 9,
+      })),
+    });
+    render(<AdminApplicationsPage service={unknownTotal} locale="en-US" />);
+    expect(await screen.findByText('Notes App')).toBeTruthy();
+    const fallbackMetrics = screen.getByRole('region', { name: en.title });
+    const totalCard = within(fallbackMetrics).getByText(en.metricTotalApplications).closest('article')?.textContent ?? '';
+    await waitFor(() => expect(totalCard).toContain('88'));
+    expect(unknownTotal.retrieveApplicationSummary).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  });
+
+  it('shows an honest unavailable summary instead of page-derived counts', async () => {
+    const service = createService({
+      retrieveApplicationSummary: vi.fn(async () => {
+        throw new Error('summary unavailable');
+      }),
+    });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Notes App')).toBeTruthy();
+
+    const metrics = screen.getByRole('region', { name: en.title });
+    await waitFor(() => expect(within(metrics).getAllByText(en.summaryFailed).length).toBeGreaterThan(0));
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    expect(cardText(en.metricPublished)).toContain('—');
+    expect(cardText(en.metricInReview)).toContain('—');
+    expect(cardText(en.metricFeatured)).toContain('—');
   });
 
   it('renders the honest empty state when no applications are published', async () => {

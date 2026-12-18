@@ -27,6 +27,7 @@ import {
   APPLICATION_VISIBILITIES,
   EnterpriseAdminApplicationsServiceError,
   EnterpriseAdminApplicationsValidationError,
+  type ApplicationListingSummary,
   type ApplicationCategory,
   type ApplicationCollection,
   type ApplicationFeaturedSlot,
@@ -270,6 +271,8 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
   const [result, setResult] = useState<ApplicationPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<IssueState | null>(null);
+  const [applicationSummary, setApplicationSummary] = useState<ApplicationListingSummary | null>(null);
+  const [summaryError, setSummaryError] = useState<unknown | null>(null);
   const [revision, setRevision] = useState(0);
   const [featuredSlots, setFeaturedSlots] = useState<readonly ApplicationFeaturedSlot[]>([]);
   const [collections, setCollections] = useState<readonly ApplicationCollection[]>([]);
@@ -349,6 +352,29 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
     });
     return () => { controller.abort(); };
   }, [cursors, debouncedKeyword, pageSize, reviewFilter, revision, service, statusFilter]);
+
+  // Header counters describe every listing matching the current filters, not
+  // just the cursor page on screen; the server aggregate is the authority.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setApplicationSummary(null);
+    setSummaryError(null);
+    void service.retrieveApplicationSummary({
+      signal: controller.signal,
+      ...(debouncedKeyword ? { q: debouncedKeyword } : {}),
+      ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+      ...(reviewFilter !== 'all' ? { reviewStatus: reviewFilter } : {}),
+    }).then((next) => {
+      if (current && !controller.signal.aborted) setApplicationSummary(next);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setSummaryError(reason);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [debouncedKeyword, reviewFilter, revision, service, statusFilter]);
 
   // Featured slots and collections feed both the client preview and the
   // featured tab, so they load lazily the first time either surface shows.
@@ -479,6 +505,36 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
 
   const canGoPrevious = cursors.length > 1 && !loading;
   const canGoNext = (result?.pageInfo.hasMore ?? false) && result?.pageInfo.nextCursor != null && !loading;
+  // The admin list is cursor-paged; the summary endpoint is the aggregate
+  // authority for all cards and also supplies a true total when pageInfo omits it.
+  const totalApplications = result?.pageInfo.totalItems ?? null;
+  const summaryMetricHint = summaryError !== null
+    ? messages.summaryFailed
+    : applicationSummary === null
+      ? messages.summaryLoading
+      : messages.summaryHint;
+  const applicationMetrics = [
+    {
+      label: messages.metricTotalApplications,
+      value: applicationSummary?.total ?? totalApplications,
+      hint: totalApplications === null && applicationSummary === null ? summaryMetricHint : messages.summaryHint,
+    },
+    {
+      label: messages.metricPublished,
+      value: applicationSummary?.published ?? null,
+      hint: summaryMetricHint,
+    },
+    {
+      label: messages.metricInReview,
+      value: applicationSummary?.inReview ?? null,
+      hint: summaryMetricHint,
+    },
+    {
+      label: messages.metricFeatured,
+      value: applicationSummary?.featured ?? null,
+      hint: summaryMetricHint,
+    },
+  ];
 
   return (
     <div className="ea-page-stack ea-applications-page ea-fill-page">
@@ -527,6 +583,22 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
       ) : null}
 
       {activeTab === 'list' ? (
+        <>
+        <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
+          {applicationMetrics.map((metric) => (
+            <article className="ea-metric-card" key={metric.label}>
+              <span>{metric.label}</span>
+              <strong>{metric.value === null ? '—' : formatNumber(metric.value, locale)}</strong>
+              <small>{metric.hint}</small>
+            </article>
+          ))}
+        </section>
+        {summaryError !== null ? (
+          <p className="ea-muted" role="status">
+            {messages.summaryFailed}{' '}
+            <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
+          </p>
+        ) : null}
         <section id="ea-applications-toppanel-list" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-applications-toptab-list">
           <p className="ea-applications-manage-intro">{messages.manageIntro}</p>
           <div className="ea-table-toolbar">
@@ -693,6 +765,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
             </button>
           </div>
         </section>
+        </>
       ) : null}
 
       {activeTab === 'featured' ? (

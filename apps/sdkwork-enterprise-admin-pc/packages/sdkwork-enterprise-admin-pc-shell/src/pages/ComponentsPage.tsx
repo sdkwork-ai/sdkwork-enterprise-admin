@@ -35,7 +35,6 @@ export function ComponentsPage({ runtime }: { readonly runtime: EnterpriseAdminR
 
       <section className="ea-callout">
         <div>
-          <p className="ea-eyebrow">{messages.uploadEyebrow}</p>
           <h3>{messages.uploadTitle}</h3>
           <p>{messages.uploadDescription}</p>
         </div>

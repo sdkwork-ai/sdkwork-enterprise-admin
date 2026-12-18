@@ -158,6 +158,11 @@ function pageOf<T>(items: readonly T[], page = 1, pageSize = 20): ConnectorsPage
 function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> = {}): EnterpriseAdminConnectorsService {
   return {
     listServers: vi.fn<EnterpriseAdminConnectorsService['listServers']>(async () => pageOf([server, secondServer])),
+    retrieveServerSummary: vi.fn<EnterpriseAdminConnectorsService['retrieveServerSummary']>(async () => ({
+      total: 57,
+      active: 31,
+      disabled: 4,
+    })),
     listCategories: vi.fn<EnterpriseAdminConnectorsService['listCategories']>(async () => [category]),
     createServer: vi.fn<EnterpriseAdminConnectorsService['createServer']>(async (command) => ({
       ...server,
@@ -258,6 +263,48 @@ describe('AdminConnectorsPage', () => {
     expect(screen.getByText('Beta server')).toBeTruthy();
     expect(service.listServers).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
     expect(service.listCategories).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders tenant-wide server summary metrics instead of current-page rows', async () => {
+    const service = createFakeService({
+      listServers: vi.fn<EnterpriseAdminConnectorsService['listServers']>(async () => ({
+        ...pageOf([server, secondServer]),
+        total: 42,
+      })),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Alpha server')).toBeTruthy();
+
+    const metrics = screen.getByRole('region', { name: messages.title });
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    await waitFor(() => expect(cardText(messages.totalCategories)).toContain('1'));
+    expect(cardText(messages.totalServers)).toContain('57');
+    expect(cardText(messages.serversActive)).toContain('31');
+    expect(cardText(messages.serversDisabled)).toContain('4');
+    expect(within(metrics).getAllByText(messages.summaryHint).length).toBeGreaterThanOrEqual(3);
+    expect(service.retrieveServerSummary).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.any(AbortSignal) }));
+
+    fireEvent.click(screen.getByRole('tab', { name: messages.connectorsTab }));
+    expect(await screen.findByText('north')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: messages.title })).toBeNull();
+  });
+
+  it('shows an honest unavailable server summary instead of page-derived counts', async () => {
+    const service = createFakeService({
+      retrieveServerSummary: vi.fn<EnterpriseAdminConnectorsService['retrieveServerSummary']>(async () => {
+        throw new Error('summary unavailable');
+      }),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Alpha server')).toBeTruthy();
+
+    const metrics = screen.getByRole('region', { name: messages.title });
+    await waitFor(() => expect(within(metrics).getAllByText(messages.summaryFailed).length).toBeGreaterThan(0));
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    expect(cardText(messages.serversActive)).toContain('—');
+    expect(cardText(messages.serversDisabled)).toContain('—');
   });
 
   it('renders the honest empty state when the backend has no servers', async () => {

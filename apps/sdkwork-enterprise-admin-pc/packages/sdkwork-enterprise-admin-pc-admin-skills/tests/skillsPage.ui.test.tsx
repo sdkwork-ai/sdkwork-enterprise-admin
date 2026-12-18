@@ -13,6 +13,7 @@ import type {
   EnterpriseSkillCapability,
   EnterpriseSkillCategory,
   EnterpriseSkillPackage,
+  EnterpriseSkillPackageSummary,
   EnterpriseSkillPackageStatus,
   EnterpriseVisibilityPolicy,
 } from '../src/services/enterpriseAdminSkillsService.ts';
@@ -166,6 +167,12 @@ function createService(
   initialMarketplace: readonly EnterpriseMarketplaceSkill[] = [marketplaceSkill],
 ) {
   const listPackages = vi.fn(async (): Promise<EnterpriseAdminSkillsPage> => toPage(initialItems));
+  const retrievePackageSummary = vi.fn(async (): Promise<EnterpriseSkillPackageSummary> => ({
+    total: 57,
+    active: 31,
+    disabled: 4,
+    featured: 9,
+  }));
   const listMarketplaceSkills = vi.fn(async (_query: EnterpriseMarketplaceSkillsQuery): Promise<EnterpriseMarketplaceSkillsPage> => ({
     items: initialMarketplace,
     total: initialMarketplace.length,
@@ -234,6 +241,7 @@ function createService(
   }));
   const service: EnterpriseAdminSkillsService = {
     listPackages,
+    retrievePackageSummary,
     listMarketplaceSkills,
     retrievePackage,
     createPackage,
@@ -263,6 +271,7 @@ function createService(
   return {
     service,
     listPackages,
+    retrievePackageSummary,
     listMarketplaceSkills,
     listCategories,
     createCategory,
@@ -298,13 +307,45 @@ describe('skill packages page', () => {
 
     expect(await screen.findByText('Workflow assistant')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Skill packages' })).toBeTruthy();
+    // Mirrors the plugins page: no visible page header, metrics live in the list tab.
+    expect(screen.queryByText('Enterprise capabilities')).toBeNull();
+    expect(screen.queryByText('Manage enterprise skill packages, categories, publication status, and artifact versions.')).toBeNull();
+    const metrics = screen.getByRole('region', { name: 'Skill packages' });
+    expect(within(metrics).getAllByRole('article')).toHaveLength(4);
+    expect(within(metrics).getByText('Total skill packages')).toBeTruthy();
+    expect(within(metrics).getByText('Enabled')).toBeTruthy();
+    expect(within(metrics).getByText('Disabled')).toBeTruthy();
+    expect(within(metrics).getByText('Featured')).toBeTruthy();
+    expect(within(metrics).getAllByText('All filtered results')).toHaveLength(4);
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    // Counts come from the server aggregate, not the single row rendered on this page.
+    expect(cardText('Total skill packages')).toContain('57');
+    expect(cardText('Enabled')).toContain('31');
+    expect(cardText('Disabled')).toContain('4');
+    expect(cardText('Featured')).toContain('9');
     expect(screen.getByText('Code workflow-assistant')).toBeTruthy();
     // The optimistic-concurrency version is an internal token, never a user-facing label.
     expect(screen.queryByText(/Version 7/u)).toBeNull();
     expect(screen.getByText('Code workflow-assistant').closest('.ea-skills-identity')).toBeTruthy();
-    expect(screen.getByText('Enabled')).toBeTruthy();
+    expect(screen.getAllByText('Enabled').length).toBeGreaterThan(0);
     expect(screen.getByText('Organization')).toBeTruthy();
     expect(listCategories).toHaveBeenCalled();
+  });
+
+  it('shows an honest unavailable summary instead of page-derived counts', async () => {
+    const { service, retrievePackageSummary } = createService();
+    retrievePackageSummary.mockRejectedValueOnce(new Error('summary unavailable'));
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    const metrics = screen.getByRole('region', { name: 'Skill packages' });
+    await waitFor(() => expect(within(metrics).getAllByText('Summary failed to load').length).toBeGreaterThan(0));
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    expect(cardText('Enabled')).toContain('—');
+    expect(cardText('Disabled')).toContain('—');
+    expect(cardText('Featured')).toContain('—');
   });
 
   it('changes visible roles from the row operation and clears grants in all-roles mode', async () => {
@@ -1129,7 +1170,7 @@ describe('skill packages page', () => {
       version: '2',
       updatedAt: '2026-11-01T09:00:00.000Z',
     };
-    const { service } = createService([skillPackage], [], [featuredShelfFixture], [category], [newerLowUsage, olderHighUsage]);
+    const { service } = createService([skillPackage], [], [featuredShelfFixture], [category], [olderHighUsage, newerLowUsage]);
     render(<AdminSkillsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
@@ -1138,10 +1179,15 @@ describe('skill packages page', () => {
     const gridCardIds = (): (string | null)[] =>
       Array.from(document.querySelectorAll('[data-skills-grid] [data-skill-card]'))
         .map((element) => element.getAttribute('data-skill-card'));
-    // Comprehensive keeps the served order for equally unfeatured rows.
+    // No explicit sort configuration: the newest skill leads the grid.
+    expect(screen.getByRole('button', { name: 'Latest' }).getAttribute('aria-pressed')).toBe('true');
     expect(gridCardIds()).toEqual(['skill-low', 'skill-high']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Usage' }));
+    await waitFor(() => expect(gridCardIds()).toEqual(['skill-high', 'skill-low']));
+
+    // Comprehensive keeps the served order for equally unfeatured rows.
+    fireEvent.click(screen.getByRole('button', { name: 'Comprehensive' }));
     await waitFor(() => expect(gridCardIds()).toEqual(['skill-high', 'skill-low']));
 
     fireEvent.click(screen.getByRole('button', { name: 'Latest' }));

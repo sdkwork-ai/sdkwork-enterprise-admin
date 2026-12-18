@@ -42,8 +42,21 @@ export function createEnterpriseAdminSubscriptionCommerce(
   readSessionTokens: SdkworkOrderSessionTokenProvider,
 ): EnterpriseAdminSubscriptionCommerce {
   const appService = buildOrderAppService(orderClient, readSessionTokens);
+  const membershipCheckout = createSdkworkMembershipCheckoutService({ appService });
+  const checkout: TeamCheckoutGateway = {
+    createCheckout: (input) => membershipCheckout.createCheckout(input),
+    getCheckoutStatus: (orderId) => membershipCheckout.getCheckoutStatus(orderId),
+    seatShrink: (input) => orderClient.memberships.orders.seatShrink(
+      {
+        subscriptionId: input.subscriptionId,
+        expectedVersion: input.expectedVersion,
+        targetSeats: input.targetSeats,
+      },
+      { idempotencyKey: input.idempotencyKey },
+    ),
+  };
   return {
-    checkout: createSdkworkMembershipCheckoutService({ appService }),
+    checkout,
     pointsRecharge: createSdkworkPointsRechargeService({ appService }),
     couponRedemption: createSdkworkCouponRechargeService({ appService }),
   };

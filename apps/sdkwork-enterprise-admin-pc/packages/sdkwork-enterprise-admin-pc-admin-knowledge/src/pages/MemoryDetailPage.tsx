@@ -172,7 +172,6 @@ export function MemoryDetailPage({ service, locale, spaceId, memoryId, onBack }:
         </button>
       </nav>
       <div>
-        <p className="ea-eyebrow">{`${messages.memorySpace}: ${spaceLabel}`}</p>
         <h1 className="ea-memory-detail-title">{title}</h1>
       </div>
       <div className="ea-memory-detail-meta">

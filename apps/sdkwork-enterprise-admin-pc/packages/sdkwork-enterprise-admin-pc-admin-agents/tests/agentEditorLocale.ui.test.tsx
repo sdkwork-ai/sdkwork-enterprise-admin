@@ -77,6 +77,7 @@ describe('agent editor locale switching', () => {
   it('retranslates labels and numbers while preserving unsaved input, focus, and loaded state', async () => {
     const service: EnterpriseAdminAgentsService = {
       list: vi.fn(),
+      retrieveAgentSummary: vi.fn().mockResolvedValue({ total: 0, active: 0, localExecution: 0, archived: 0 }),
       retrieve: vi.fn().mockResolvedValue(agent),
       create: vi.fn(),
       update: vi.fn(),

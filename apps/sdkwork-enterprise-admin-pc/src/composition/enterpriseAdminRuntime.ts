@@ -45,6 +45,8 @@ import {
 import {
   createEnterpriseAdminTeamSubscriptionService,
   createEnterpriseAdminTeamSubscriptionPort,
+  resolveTeamSeatCapabilities,
+  type TeamSeatCapabilities,
   type EnterpriseAdminTeamSubscriptionService,
 } from '@sdkwork/enterprise-admin-pc-admin-subscription';
 import {
@@ -136,6 +138,8 @@ export interface EnterpriseAdminConsoleComposition {
   readonly commerceService: EnterpriseAdminCommerceService | null;
   /** Token Plan enterprise subscription and seat management for this organization. */
   readonly teamSubscriptionService: EnterpriseAdminTeamSubscriptionService | null;
+  /** Seat capabilities resolved from the verified session permission projection. */
+  readonly teamSeatCapabilities: TeamSeatCapabilities;
   /**
    * Port consumed by the shared membership team subscription surface (the same
    * surface Cloud Router renders): fixed current organization, no org picker.
@@ -194,7 +198,8 @@ export function createEnterpriseAdminConsoleComposition({
   logBackendClient,
   cloudRouterBackendClient,
   deployAppClient,
-}: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string, tenantId: string | null, organizationName?: string): EnterpriseAdminConsoleComposition {
+}: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string, tenantId: string | null, organizationName?: string, permissionScopes: readonly string[] = []): EnterpriseAdminConsoleComposition {
+  const teamSeatCapabilities = resolveTeamSeatCapabilities(permissionScopes);
   const uploadPort = driveClient === null ? null : createDriveUploadPort(driveClient);
   const drivePickerPort = driveClient === null ? null : createDrivePickerPort(driveClient);
   const agentsService = agentsBackendClient === null
@@ -281,6 +286,7 @@ export function createEnterpriseAdminConsoleComposition({
         organizationId,
         organizationName: organizationName ?? organizationId,
         roster: iamBackendClient.iam.organizationMemberships.roster,
+        seatCapabilities: teamSeatCapabilities,
       });
   // Enterprise payment configuration: the sdkwork-payment provider-account
   // contract is already scoped to the caller's organization by the owning
@@ -622,6 +628,7 @@ export function createEnterpriseAdminConsoleComposition({
     iamCommerceService,
     commerceService,
     teamSubscriptionService,
+    teamSeatCapabilities,
     teamSubscriptionPort,
     teamSubscriptionCommerce,
     readTeamSubscriptionPointsBalance,
@@ -778,6 +785,7 @@ function createUnavailableAgentsService(): EnterpriseAdminAgentsService {
   };
   return {
     list: unavailable,
+    retrieveAgentSummary: unavailable,
     retrieve: unavailable,
     create: unavailable,
     update: unavailable,

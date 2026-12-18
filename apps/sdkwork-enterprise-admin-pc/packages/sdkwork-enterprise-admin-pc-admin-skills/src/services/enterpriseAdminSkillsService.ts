@@ -288,6 +288,21 @@ export interface EnterpriseAdminSkillsListQuery {
   readonly signal?: AbortSignal;
 }
 
+/** Server-side filter scope for the tenant-wide package summary. */
+export interface EnterpriseAdminSkillsSummaryQuery {
+  readonly keyword?: string;
+  readonly categoryCode?: string;
+  readonly signal?: AbortSignal;
+}
+
+/** Counts of every package matching the filters, independent of pagination. */
+export interface EnterpriseSkillPackageSummary {
+  readonly total: number;
+  readonly active: number;
+  readonly disabled: number;
+  readonly featured: number;
+}
+
 export interface EnterpriseAdminSkillsPage {
   readonly items: readonly EnterpriseSkillPackage[];
   readonly total: number;
@@ -347,6 +362,7 @@ export interface EnterpriseAdminSkillsApis {
   > & {
     readonly artifacts: Pick<SdkworkBackendClient['skills']['skillPackages']['artifacts'], 'list' | 'create'>;
     readonly bulkStatus: Pick<SdkworkBackendClient['skills']['skillPackages']['bulkStatus'], 'update'>;
+    readonly summary: Pick<SdkworkBackendClient['skills']['skillPackages']['summary'], 'retrieve'>;
   };
   readonly categories: Pick<
     SdkworkBackendClient['skills']['skillCategories'],
@@ -370,6 +386,8 @@ export interface EnterpriseAdminSkillsApis {
 
 export interface EnterpriseAdminSkillsService {
   listPackages(query: EnterpriseAdminSkillsListQuery): Promise<EnterpriseAdminSkillsPage>;
+  /** Tenant-wide package counts matching the same filters as {@link listPackages}. */
+  retrievePackageSummary(query: EnterpriseAdminSkillsSummaryQuery): Promise<EnterpriseSkillPackageSummary>;
   /** Client-facing catalog rows (`marketplace.list`) backing the client preview grid. */
   listMarketplaceSkills(query: EnterpriseMarketplaceSkillsQuery): Promise<EnterpriseMarketplaceSkillsPage>;
   retrievePackage(packageId: string, signal?: AbortSignal): Promise<EnterpriseSkillPackage>;
@@ -840,6 +858,32 @@ function pageNumbers(value: PageContainer, query: EnterpriseAdminSkillsListQuery
   };
 }
 
+/** Parses one int64-string aggregate counter while keeping it a safe JS integer. */
+function summaryCount(value: string, field: string): number {
+  if (!/^\d+$/u.test(value)) {
+    throw new EnterpriseAdminSkillsValidationError(`The skill package summary ${field} count is invalid.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new EnterpriseAdminSkillsValidationError(`The skill package summary ${field} count exceeds the supported range.`);
+  }
+  return parsed;
+}
+
+function parseEnterpriseSkillPackageSummary(value: {
+  readonly total: string;
+  readonly active: string;
+  readonly disabled: string;
+  readonly featured: string;
+}): EnterpriseSkillPackageSummary {
+  return {
+    total: summaryCount(value.total, 'total'),
+    active: summaryCount(value.active, 'active'),
+    disabled: summaryCount(value.disabled, 'disabled'),
+    featured: summaryCount(value.featured, 'featured'),
+  };
+}
+
 function requestOptions(signal?: AbortSignal): { readonly signal: AbortSignal } | undefined {
   return signal === undefined ? undefined : { signal };
 }
@@ -1222,6 +1266,17 @@ export function createEnterpriseAdminSkillsService(
           page: numbers.page,
           pageSize: numbers.pageSize,
         };
+      });
+    },
+
+    async retrievePackageSummary(query) {
+      return requestSkills(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.packages.summary.retrieve({
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+          ...(query.categoryCode ? { categoryCode: query.categoryCode } : {}),
+        }, requestOptions(query.signal));
+        return parseEnterpriseSkillPackageSummary(result);
       });
     },
 

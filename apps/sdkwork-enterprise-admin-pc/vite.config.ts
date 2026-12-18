@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkworkPublicApplicationAccessTokenVitePlugin } from '@sdkwork/iam-credential-entry/vite';
 import react from '@vitejs/plugin-react';
@@ -258,21 +259,46 @@ export default defineConfig(({ command, mode }) => {
     resolve: {
       dedupe: ['react', 'react-dom', 'react-router-dom', '@sdkwork/sdk-common', '@sdkwork/utils'],
     },
+    // Every sibling-linked SDK/app package is prebundled from its TypeScript
+    // source entry. Served raw, Vite rewrites their extensionless imports to
+    // `/@fs/<sibling>/.../index.js` URLs that do not exist (only `.ts` files
+    // are on disk) and `fs.allow` rejects the sibling tree, so the first
+    // post-login import of the console chunk 404s its whole SDK graph.
     optimizeDeps: {
       include: [
         'react-router-dom',
         '@sdkwork/agents-backend-sdk',
         '@sdkwork/appbase-pc-react',
+        '@sdkwork/appstore-backend-sdk',
         '@sdkwork/auth-pc-react',
         '@sdkwork/auth-runtime-pc-react',
+        '@sdkwork/cloudrouter-backend-sdk',
         '@sdkwork/core-pc-react',
+        '@sdkwork/deployments-app-sdk',
         '@sdkwork/drive-app-sdk',
-        '@sdkwork/settings-backend-sdk',
+        '@sdkwork/i18n-pc-react',
         '@sdkwork/iam-app-sdk',
         '@sdkwork/iam-backend-sdk',
-        '@sdkwork/i18n-pc-react',
+        '@sdkwork/knowledgebase-backend-sdk',
+        '@sdkwork/log-backend-sdk',
+        '@sdkwork/mcp-backend-sdk',
+        '@sdkwork/membership-app-sdk',
+        '@sdkwork/membership-backend-sdk',
+        '@sdkwork/membership-pc-subscription',
+        '@sdkwork/memory-backend-sdk',
         '@sdkwork/messaging-app-sdk',
+        '@sdkwork/models-backend-sdk',
+        '@sdkwork/order-app-sdk',
+        '@sdkwork/order-backend-sdk',
+        '@sdkwork/order-service',
+        '@sdkwork/payment-backend-sdk',
+        '@sdkwork/plugins-backend-sdk',
+        '@sdkwork/promotion-backend-sdk',
+        '@sdkwork/prompts-backend-sdk',
         '@sdkwork/sdk-common',
+        '@sdkwork/settings-app-sdk',
+        '@sdkwork/settings-backend-sdk',
+        '@sdkwork/skills-backend-sdk',
         '@sdkwork/ui-pc-react',
         '@sdkwork/utils',
       ],
@@ -290,6 +316,12 @@ export default defineConfig(({ command, mode }) => {
       host: '127.0.0.1',
       port,
       strictPort: true,
+      // Sibling SDK repositories live next to this repository under the
+      // workspace root; without this, any non-prebundled sibling source is
+      // rejected with 403 in dev.
+      fs: {
+        allow: [REPOSITORY_ROOT, resolve(REPOSITORY_ROOT, '..')],
+      },
       // Dev-transformed modules must never enter the browser HTTP disk cache.
       // Vite's default `no-cache` + ETag revalidation turns a corrupt or locked
       // cache entry into ERR_CACHE_READ_FAILURE on the 304 path, which cascades

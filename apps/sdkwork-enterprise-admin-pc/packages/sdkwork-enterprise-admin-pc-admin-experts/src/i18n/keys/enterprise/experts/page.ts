@@ -2,14 +2,15 @@ export type ExpertsLocale = 'zh-CN' | 'en-US';
 
 export interface ExpertsMessages {
   readonly locale: ExpertsLocale;
-  readonly eyebrow: string;
   readonly title: string;
-  readonly description: string;
   readonly totalExperts: string;
   readonly divisions: string;
   readonly teams: string;
-  readonly featuredOnPage: string;
-  readonly currentPageHint: string;
+  readonly featured: string;
+  readonly summaryHint: string;
+  readonly summaryLoading: string;
+  readonly summaryFailed: string;
+  readonly catalogHint: string;
   readonly search: string;
   readonly division: string;
   readonly allDivisions: string;

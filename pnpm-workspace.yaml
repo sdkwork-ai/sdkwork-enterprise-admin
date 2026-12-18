@@ -93,3 +93,5 @@ catalog:
 overrides:
   react: 19.3.1
   react-dom: 19.3.1
+linkWorkspacePackages: true
+preferWorkspacePackages: true

@@ -35,6 +35,7 @@ import {
   type EnterpriseSkillCategoryUpdateCommand,
   type EnterpriseSkillInvocationKind,
   type EnterpriseSkillPackage,
+  type EnterpriseSkillPackageSummary,
   type EnterpriseSkillPackageCreateCommand,
   type EnterpriseSkillPackageStatus,
   type EnterpriseSkillPackageUpdateCommand,
@@ -379,6 +380,8 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const [result, setResult] = useState<EnterpriseAdminSkillsPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<SkillsMessageIssue | null>(null);
+  const [summary, setSummary] = useState<EnterpriseSkillPackageSummary | null>(null);
+  const [summaryError, setSummaryError] = useState<SkillsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
   const [categories, setCategories] = useState<readonly EnterpriseSkillCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -566,6 +569,28 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
       controller.abort();
     };
   }, [categoryCode, debouncedKeyword, page, pageSize, revision, service]);
+
+  // Header counters describe every package matching the current filters, not
+  // just the rows on screen; the server aggregate is the single authority.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setSummary(null);
+    setSummaryError(null);
+    void service.retrievePackageSummary({
+      signal: controller.signal,
+      ...(debouncedKeyword ? { keyword: debouncedKeyword } : {}),
+      ...(categoryCode ? { categoryCode } : {}),
+    }).then((next) => {
+      if (current && !controller.signal.aborted) setSummary(next);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setSummaryError({ reason });
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [categoryCode, debouncedKeyword, revision, service]);
 
   const runStatus = async (skillPackage: EnterpriseSkillPackage, status: 'active' | 'disabled'): Promise<void> => {
     if (actionBusy) return;
@@ -988,40 +1013,25 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
     }
   };
   const filtersActive = debouncedKeyword.length > 0 || categoryCode.length > 0;
-  const activeOnPageCount = packages.filter((skillPackage) => skillPackage.status === 'active').length;
-  const disabledOnPageCount = packages.filter((skillPackage) => skillPackage.status === 'disabled').length;
-  const featuredOnPageCount = packages.filter((skillPackage) => skillPackage.featured).length;
-  const pageStatsReady = result !== null;
+  const summaryMetricHint = summaryError !== null
+    ? messages.summaryFailed
+    : summary === null
+      ? messages.summaryLoading
+      : messages.summaryHint;
+  const metrics = [
+    {
+      label: messages.total,
+      value: summary?.total ?? result?.total ?? null,
+      hint: result === null ? messages.summaryLoading : messages.summaryHint,
+    },
+    { label: messages.active, value: summary?.active ?? null, hint: summaryMetricHint },
+    { label: messages.disabled, value: summary?.disabled ?? null, hint: summaryMetricHint },
+    { label: messages.featured, value: summary?.featured ?? null, hint: summaryMetricHint },
+  ];
 
   return (
     <div className="ea-page-stack ea-skills-page ea-fill-page">
-      <header className="ea-skills-page-header">
-        <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
-          <h2>{messages.title}</h2>
-          <p>{messages.description}</p>
-        </div>
-        {activeTopTab === 'list' ? (
-          <dl className="ea-skills-page-summary" aria-label={messages.currentPageHint}>
-            <div className="is-primary">
-              <dt>{messages.total}</dt>
-              <dd>{pageStatsReady ? formatNumber(result?.total ?? 0) : '—'}</dd>
-            </div>
-            <div>
-              <dt>{messages.activeOnPage}</dt>
-              <dd>{pageStatsReady ? formatNumber(activeOnPageCount) : '—'}</dd>
-            </div>
-            <div>
-              <dt>{messages.disabledOnPage}</dt>
-              <dd>{pageStatsReady ? formatNumber(disabledOnPageCount) : '—'}</dd>
-            </div>
-            <div>
-              <dt>{messages.featuredOnPage}</dt>
-              <dd>{pageStatsReady ? formatNumber(featuredOnPageCount) : '—'}</dd>
-            </div>
-          </dl>
-        ) : null}
-      </header>
+      <h2 className="ea-sr-only">{messages.title}</h2>
       {errorMessage ? (
         <div className="ea-message is-error" role="alert">
           <strong>{messages.operationFailed}</strong>
@@ -1053,6 +1063,21 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
       </div>
       {activeTopTab === 'list' ? (
       <>
+      <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
+        {metrics.map((metric) => (
+          <article className="ea-metric-card" key={metric.label}>
+            <span>{metric.label}</span>
+            <strong>{metric.value === null ? '—' : formatNumber(metric.value)}</strong>
+            <small>{metric.hint}</small>
+          </article>
+        ))}
+      </section>
+      {summaryError !== null ? (
+        <p className="ea-muted" role="status">
+          {messages.summaryFailed}{' '}
+          <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
+        </p>
+      ) : null}
       <section id="ea-skills-toppanel-list" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-list">
         <p className="ea-skills-manage-intro">{messages.skillsManageIntro}</p>
         <div className="ea-table-toolbar">
@@ -1840,7 +1865,8 @@ function SkillsClientPreviewPanel({ service, locale, categories, shelf, shelvesL
 }) {
   const recommendedTitleId = useId();
   const [selectedCode, setSelectedCode] = useState('');
-  const [sort, setSort] = useState<SkillsPreviewSort>('comprehensive');
+  // No explicit sort configuration: show the newest skills first.
+  const [sort, setSort] = useState<SkillsPreviewSort>('latest');
   const [items, setItems] = useState<readonly EnterpriseMarketplaceSkill[]>([]);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);

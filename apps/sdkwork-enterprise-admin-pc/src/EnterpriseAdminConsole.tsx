@@ -97,6 +97,14 @@ function EnterpriseAdminConsoleContent({
   // Role policy (IAM session, organizational intent) merges under the
   // caller's personal presentation preference; role-hidden targets stay hard.
   const effectiveMenuVisibilityPolicy = mergeConsoleMenuVisibilityPolicies(account.authorization.menuVisibility, menuVisibility.policy);
+  // The authorization projection is rebuilt on every render (the scope array is
+  // fresh), so key the effect on a stable signature instead of the array
+  // identity. A role grant/revoke changes the signature and rebuilds the
+  // composition so teamSeatCapabilities and the team subscription port can
+  // never stay stale until a full page reload.
+  const permissionScopesRef = useRef(account.authorization.permissionScopes);
+  permissionScopesRef.current = account.authorization.permissionScopes;
+  const authorizationSignature = `${account.authorization.revision}\u0000${[...account.authorization.permissionScopes].sort().join('\u0000')}`;
 
   useEffect(() => {
     let active = true;
@@ -108,7 +116,16 @@ function EnterpriseAdminConsoleContent({
     }
     void createEnterpriseAdminConsoleClients(authRuntime, auth.messagingClient)
       .then((clients) => {
-        if (active) setComposition(createEnterpriseAdminConsoleComposition(clients, auth.runtime, organizationId, tenantId, organizationName ?? undefined));
+        if (active) {
+          setComposition(createEnterpriseAdminConsoleComposition(
+            clients,
+            auth.runtime,
+            organizationId,
+            tenantId,
+            organizationName ?? undefined,
+            permissionScopesRef.current,
+          ));
+        }
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -116,7 +133,7 @@ function EnterpriseAdminConsoleContent({
     return () => {
       active = false;
     };
-  }, [attempt, auth.messagingClient, auth.runtime, authRuntime, organizationId, organizationName, tenantId]);
+  }, [attempt, auth.messagingClient, auth.runtime, authRuntime, authorizationSignature, organizationId, organizationName, tenantId]);
 
   const authMessages = locale === 'zh-CN' ? authZhCn : authEnUs;
   if (failed) {
@@ -202,6 +219,7 @@ function EnterpriseAdminConsoleContent({
             <TeamSeatsPage
               service={composition.teamSubscriptionService!}
               organizationPort={composition.organizationPort}
+              capabilities={composition.teamSeatCapabilities}
               locale={pageLocale}
               onOpenSubscription={() => onNavigate('subscription')}
             />
@@ -212,6 +230,7 @@ function EnterpriseAdminConsoleContent({
             <TeamSubscriptionPage
               couponRedemptionService={composition.teamSubscriptionCommerce?.couponRedemption ?? null}
               port={composition.teamSubscriptionPort!}
+              seatCapabilities={composition.teamSeatCapabilities}
               pointsRechargeService={composition.teamSubscriptionCommerce?.pointsRecharge ?? null}
               readPointsBalance={composition.readTeamSubscriptionPointsBalance}
               locale={pageLocale}

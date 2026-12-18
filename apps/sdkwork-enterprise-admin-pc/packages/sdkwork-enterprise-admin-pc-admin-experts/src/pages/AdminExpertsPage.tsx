@@ -55,6 +55,7 @@ import {
   type EnterpriseExpertShelf,
   type EnterpriseExpertShelfMemberCommand,
   type EnterpriseExpertShelfUpsertCommand,
+  type EnterpriseExpertSummary,
   type EnterpriseExpertDepartmentUsageRow,
   type EnterpriseExpertTeam,
   type EnterpriseExpertTeamMember,
@@ -434,6 +435,8 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
   const [result, setResult] = useState<EnterpriseAdminExpertsPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ExpertsMessageIssue | null>(null);
+  const [summary, setSummary] = useState<EnterpriseExpertSummary | null>(null);
+  const [summaryError, setSummaryError] = useState<ExpertsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
   const [catalogRevision, setCatalogRevision] = useState(0);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -595,6 +598,28 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
     };
   }, [debouncedKeyword, divisionCode, page, pageSize, revision, service]);
 
+  // Header counters describe every expert matching the current filters, not
+  // just the rows on screen; the server aggregate is the single authority.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setSummary(null);
+    setSummaryError(null);
+    void service.retrieveExpertSummary({
+      signal: controller.signal,
+      ...(debouncedKeyword ? { keyword: debouncedKeyword } : {}),
+      ...(divisionCode ? { divisionCode } : {}),
+    }).then((next) => {
+      if (current && !controller.signal.aborted) setSummary(next);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setSummaryError({ reason });
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [debouncedKeyword, divisionCode, revision, service]);
+
   const topTabLabel = (tab: ExpertsTopTab): string => {
     switch (tab) {
       case 'preview': return messages.clientPreviewTab;
@@ -717,6 +742,28 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
     void runTeamMutation(() => service.updateTeam(target.teamId, command, locale).then(() => undefined), messages.updatedTeamSuccess);
   };
 
+  // Expert totals come from the server aggregate across all pages; division
+  // and team counts come from the fully loaded catalog reads.
+  const summaryMetricHint = summaryError !== null
+    ? messages.summaryFailed
+    : summary === null
+      ? messages.summaryLoading
+      : messages.summaryHint;
+  const metrics = [
+    {
+      label: messages.totalExperts,
+      value: summary?.total ?? result?.total ?? null,
+      hint: result === null ? messages.summaryLoading : messages.summaryHint,
+    },
+    { label: messages.divisions, value: divisions.length, hint: messages.catalogHint },
+    { label: messages.teams, value: teams.length, hint: messages.catalogHint },
+    {
+      label: messages.featured,
+      value: summary?.featured ?? null,
+      hint: summaryMetricHint,
+    },
+  ];
+
   return (
     <div className="ea-page-stack ea-experts-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
@@ -765,7 +812,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
         </section>
       ) : null}
       {activeTopTab === 'experts' ? (
-      <section id="ea-experts-toppanel-experts" role="tabpanel" aria-labelledby="ea-experts-toptab-experts">
+      <section id="ea-experts-toppanel-experts" className="ea-experts-list-tabpanel" role="tabpanel" aria-labelledby="ea-experts-toptab-experts">
       <div className="ea-tabs ea-experts-subtabs" role="tablist" aria-label={messages.expertListTab} onKeyDown={handleTabKeyDown}>
         {EXPERTS_TABS.map((tab) => (
           <button
@@ -785,6 +832,25 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
           </button>
         ))}
       </div>
+      {activeTab === 'experts' ? (
+        <>
+        <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
+          {metrics.map((metric) => (
+            <article className="ea-metric-card" key={metric.label}>
+              <span>{metric.label}</span>
+              <strong>{metric.value === null ? '—' : formatNumber(metric.value)}</strong>
+              <small>{metric.hint}</small>
+            </article>
+          ))}
+        </section>
+        {summaryError !== null ? (
+          <p className="ea-muted" role="status">
+            {messages.summaryFailed}{' '}
+            <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
+          </p>
+        ) : null}
+        </>
+      ) : null}
       {activeTab === 'experts' ? (
       <section id="ea-experts-panel-experts" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-experts-tab-experts">
         <p className="ea-experts-manage-intro">{messages.expertsManageIntro}</p>
@@ -2846,7 +2912,8 @@ function ClientPreviewPanel({ service, divisions, teams, messages, locale, uploa
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [view, setView] = useState<ExpertsPreviewView>('experts');
-  const [sort, setSort] = useState<ExpertsPreviewSort>('comprehensive');
+  // No explicit sort configuration: show the newest experts first.
+  const [sort, setSort] = useState<ExpertsPreviewSort>('latest');
   const [division, setDivision] = useState('');
   const [experts, setExperts] = useState<readonly EnterpriseExpert[] | null>(null);
   const [collections, setCollections] = useState<readonly EnterpriseExpertCollection[]>([]);

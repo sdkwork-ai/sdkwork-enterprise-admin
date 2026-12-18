@@ -203,6 +203,14 @@ function createAgentsApis(handlers = {}) {
           ? handlers.list(params, options)
           : createPage([record], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
       },
+      summary: {
+        async retrieve(params, options) {
+          call('agents.summary.retrieve', params, options);
+          return handlers.retrieveSummary
+            ? handlers.retrieveSummary(params, options)
+            : { total: '57', active: '31', localExecution: '4', archived: '9' };
+        },
+      },
       async create(body) {
         call('agents.create', body);
         return handlers.create
@@ -411,6 +419,28 @@ test('agents list maps filters and abort signal while preserving server paginati
     pageSize: 20,
     includeDeleted: false,
   }, {}]);
+});
+
+test('retrieveAgentSummary maps aggregate counts and forwards the agent list filters', async () => {
+  const { apis, calls } = createAgentsApis();
+  const service = createEnterpriseAdminAgentsService(apis);
+  const controller = new AbortController();
+
+  const summary = await service.retrieveAgentSummary({
+    keyword: '  客服  ',
+    categoryCode: 'customer-service',
+    status: 'active',
+    signal: controller.signal,
+  });
+  assert.deepEqual(summary, { total: 57, active: 31, localExecution: 4, archived: 9 });
+  assert.deepEqual(calls[0], [
+    'agents.summary.retrieve',
+    { q: '客服', categoryCode: 'customer-service', status: 'active' },
+    { signal: controller.signal },
+  ]);
+
+  await service.retrieveAgentSummary({ keyword: '   ' });
+  assert.deepEqual(calls[1], ['agents.summary.retrieve', {}, {}]);
 });
 
 test('agents create sends managed identity, category metadata, and conversation defaults', async () => {

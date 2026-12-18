@@ -99,12 +99,14 @@ export function TeamSurfaceCheckoutModal({
       copy={copy}
       driver={{
         createPayment: onPurchase,
-        getPaymentStatus: onPaymentStatus === undefined
-          ? undefined
-          : (payment: SdkworkOrderCheckoutPayment) => payment.orderId
-            ? onPaymentStatus(payment.orderId)
-            : Promise.resolve({ ...payment, status: 'failed' }),
-        onPaymentCompleted,
+        ...(onPaymentStatus === undefined
+          ? {}
+          : {
+            getPaymentStatus: (payment: SdkworkOrderCheckoutPayment) => payment.orderId
+              ? onPaymentStatus(payment.orderId)
+              : Promise.resolve({ ...payment, status: 'failed' }),
+          }),
+        ...(onPaymentCompleted === undefined ? {} : { onPaymentCompleted }),
       }}
       isOpen={isOpen}
       onClose={onClose}

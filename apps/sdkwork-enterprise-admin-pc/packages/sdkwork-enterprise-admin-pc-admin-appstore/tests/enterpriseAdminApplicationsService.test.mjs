@@ -147,6 +147,9 @@ function createFakeApis() {
           },
         })),
       },
+      summary: {
+        retrieve: record('listings.summary.retrieve', { total: '88', published: '31', inReview: '4', featured: '9' }),
+      },
     },
     catalogAdmin: {
       categories: { list: record('catalog.categories.list', { items: [categoryRecord], pageInfo }) },
@@ -251,6 +254,27 @@ test('listApplications forwards server filters and cursor unchanged', async () =
     reviewStatusFilter: 'approved',
     cursor: 'cursor-1',
   });
+});
+
+test('retrieveApplicationSummary maps aggregate counts and forwards the list filters', async () => {
+  const { apis, calls } = createFakeApis();
+  const service = createEnterpriseAdminApplicationsService(apis);
+  const controller = new AbortController();
+
+  const summary = await service.retrieveApplicationSummary({
+    q: '  notes  ',
+    status: 'published',
+    reviewStatus: 'inreview',
+    signal: controller.signal,
+  });
+  assert.deepEqual(summary, { total: 88, published: 31, inReview: 4, featured: 9 });
+  assert.deepEqual(calls[0].args, [
+    { q: 'notes', statusFilter: 'active', reviewStatusFilter: 'in_review' },
+    { signal: controller.signal },
+  ]);
+
+  await service.retrieveApplicationSummary({ status: 'all', reviewStatus: 'all', q: '   ' });
+  assert.deepEqual(calls[1].args, [{}, undefined]);
 });
 
 test('retrieveApplication accepts item and single-page envelopes', async () => {

@@ -252,3 +252,116 @@ regenerating an ignored bundle), tracked in the Timeline.
   The same round restored the IAM session compare-and-set refresh (the
   `iam_session` regression test now passes; web-adapter lib 448 passed) and ran
   the PostgreSQL enterprise-order integration suites green (13 passed).
+
+## Addendum 2026-12-18: tenant-global fallback v4, machine declarations, full-workspace SQL gate
+
+Human owner direction: the console is organization-only, so an `ORGANIZATION` login must read
+only the current organization's rows; both `TENANT` and `ORGANIZATION` logins must keep working;
+the verified `auth_token` decides the login scope (the matching `access_token` must agree);
+standardise `sdkwork-specs` and every `AGENTS.md` for progressive loading; check subscriptions,
+usage and statistics pages; regress both the frontend and the owning backends.
+
+### Standards and machine gate
+
+- `sdkwork-specs/API_SPEC.md` §10.4.2 now defines the only machine declaration accepted by the
+  SQL gate: `<package>/specs/organization-global-fallback.json` with `schemaVersion: 1`,
+  `kind: "sdkwork.organization-global-fallback"`, and `declarations[]` entries carrying the
+  closed-allowlist `domain`, `readOnly: true`, `operations`, `resources`, `sources` (relative to
+  the package that owns `specs/`) and a lookup-direction `fallbackRule`. The allowlist is
+  payment, storage, SMS, email, model pricing, base data, and the new, narrowly scoped
+  `system-role-catalog` domain. The latter admits only platform-defined system role definitions
+  and their own permission/menu mapping rows while resolving an organization-scoped role
+  binding; role bindings, grants, assignments, custom organization roles, membership, quotas and
+  routing/credential resources are never fallback domains.
+- `sdkwork-specs/tools/check-tenant-isolation-sql.mjs` now enforces **DB102** for undeclared
+  `organization_id IN (:org, 0)` / `organization_id = :org OR organization_id = 0` widening, for
+  the platform catalog tier `tenant_id IN (0, :tenant)` / `tenant_id = 0 OR tenant_id = :tenant`,
+  and for the `organization_id = $n OR $n = '0'` tenant-sentinel escape (the last is never admitted
+  by a §10.4.2 declaration; a §10.4.1 registered analytics read model implements its TENANT-wide
+  aggregation as a separate TENANT-only statement). It validates declaration files (schema, kind,
+  allowlisted domain, read-only, non-empty operations/resources/sources, existing in-package
+  sources) and now parses multi-line ordinary Rust string literals and backslash line
+  continuations, so SQL that previously escaped the gate is scanned. Test sources are excluded
+  from the widening gate.
+- `DATABASE_SPEC.md` §16 (DB102 and the runtime predicate rules), `IAM_SPEC.md` §5.1,
+  `FRONTEND_SPEC.md` §6, `SECURITY_SPEC.md` §2, `WEB_FRAMEWORK_SPEC.md` §5.1, `AGENTS_SPEC.md`,
+  `README.md` task matrix and the generated agent block were updated to the same v4 rules and the
+  declaration file name.
+- `tools/check-tenant-isolation-sql.test.mjs`: **13 passed, 0 failed** (includes multi-line
+  literals, undeclared widening, declared allowlisted fallback, non-allowlisted domain rejection,
+  read-write declaration rejection, sentinel escape and test-source exclusion).
+- `sync-agent-tenant-identity-standard.mjs --workspace .. --recursive --apply` then `--check`:
+  **362 targets / 362 aligned / 0 updated** after the final template refresh (v4 block, including
+  the system-role-catalog sentence). `sdkwork-miniprogram-server` has no `.git` and is reported
+  informationally.
+- Workspace SQL gate: `node tools/check-tenant-isolation-sql.mjs --workspace D:\sdkwork-space` →
+  **`tenant isolation SQL standard ok (139 root(s) scanned)`**.
+
+### Backend remediation (all changes are uncommitted in the owning module repositories)
+
+| Owning module | Result and classification |
+| --- | --- |
+| `sdkwork-membership` | 43 subscription/period/entitlement/points/ledger/daily-reward/usage/privilege predicates bound to the resolved organization exactly, including admin write-target lookups; the team plan/package/package-group **product catalog** reads (15 predicates: package list/detail, plan-by-rank, benefits/plans/package-group pages, package-group detail, coupon package validation) keep the tenant-global `organization_id = 0` lane as declared read-only `base-data` (`specs/organization-global-fallback.json`). Admin `plans.list` / `packages.list` / `packageGroups.list` now bind `(organization_id = :scope OR organization_id = '0')`; verified tenant is always bound. `membership_sqlx_standard`: 18 passed; `cargo check -p sdkwork-membership-repository-sqlx --lib` passed. |
+| `sdkwork-payment` | Refund provider-account capability lookup declared `payment` read-only (`specs/organization-global-fallback.json`); refunds/payment-intents/list/detail predicates made exact. PostgreSQL refund tests: 4 passed (includes new organization-login isolation test). |
+| `sdkwork-promotion` | Points→cash exchange-rate reference catalog declared `base-data` read-only; coupons, codes, stocks, redemptions, ledgers stay exact. |
+| `sdkwork-iam` | The 5 `rbac_scope.rs` system-role joins are declared `system-role-catalog` (the explicit product test that an ORGANIZATION session inherits permissions from org-0 system-role definitions through an org-scoped binding stays green); platform deploy/WeChat official-account reference lookups declared `base-data`; enterprise-order/seat authorization, API-key revoke and 13 DB091 optional scope filters fixed exact/conditional; 4 enterprise tenant-wide grant sites now pass an explicit server-computed `tenant_wide_grant` boolean instead of a `$n = '0'` branch. `cargo check` for web-adapter/provider-account/app-api/backend-api passed. |
+| `sdkwork-agents` | Expert division taxonomy declared `base-data` read-only; the three registered §10.4.1 usage read models now split into a TENANT-only statement (verified tenant bound, no organization predicate) and an exact organization statement selected from the server-resolved scope, removing the `$n = 0 OR organization_id = $n` branch without changing the registered semantics. `usage` tests: 17 passed. |
+| `sdkwork-models` / `sdkwork-modelkit` | Model/vendor catalog and frontend catalog visibility declared `model-pricing` / `base-data`; write-target lookups (`find_model_for_update`/`delete`) now exact without fallback; modelkit application catalog bound exact (no declaration). models lib: 47 passed, 1 pre-existing unrelated failure (`elevenlabs.voices_add` descriptor); modelkit lib: 2 passed. |
+| `sdkwork-cloudrouter` | 42 widenings bound exact: admin analytics/usage statistics, data-center lists/counters, monitor instances/alerts/metrics, AI capability collections, model rate-limit account-group lookup, service-node store, dashboard gateway nodes and upstream credential-rotation (routing credentials never fall back). Only deployment CORS policy (`stg_cors_policy`) declared `base-data`. router-service lib 972 passed; analytics 7, data-center 8, monitor 1; SQL contract binaries passed. |
+| `sdkwork-order` | Dispatch policy/template reference config declared `base-data` (3 operations); 11 DB091 scheduler/candidate optional scope filters rebuilt to emit exact predicates or omit them; business dispatch/order/earnings/credentials exact. repo lib 111 passed; dispatch PG 18 passed. |
+| `sdkwork-mcp` | 11 MCP category taxonomy / published catalog / featured-shelf predicates declared `base-data` read-only; repo lib 28 passed. |
+| `sdkwork-plugins` | Category taxonomy / featured shelf reads declared `base-data`; the `count_plugins_in_category` tenant-sentinel branch fixed exact (mirrored in the in-memory store); fixed a missing `organization_id` bind in `get_category`. repo lib 21 passed; service lib 29 passed (new tenant-level isolation test). |
+| `sdkwork-skills` | Category/capability/featured-shelf catalog reads declared `base-data`; 4 write-path widenings (category/capability update, delete, order apply) bound exact. repo lib 31 passed (live-Postgres suite skipped without URL). |
+| `sdkwork-course` | All 50 reported widenings plus 9 `organization_id = $n OR $n = '0'` branches bound exact; no declaration (course business/catalog tables are writable). Regression test `/organization_scope_sql.rs` added; 2 targeted tests passed. |
+| `sdkwork-forum` / `sdkwork-inventory` / `sdkwork-cms` / `sdkwork-news` / `sdkwork-voice` / `sdkwork-drive` / `sdkwork-merchandise` / `sdkwork-webserver` / `sdkwork-compute` | 26 forum, 7 inventory, 15 CMS, voice task list, 2 drive audit and 22 merchandise predicates made exact (or optional scope filter rendered only when present / fail closed); news split the tenant-scoped list from the anonymous public list; webserver metrics split tenant-bound from separately authorized platform-operator statements; compute stopped borrowing tenant-0 platform nodes (tenant-scoped provisioning now exact). Targeted `cargo check`/tests passed per the module report (webserver and drive could not re-run cargo while four builds competed for MSVC resources; their checker is green). |
+| `sdkwork-web-framework` / `sdkwork-api-cloud-gateway` | Deployment-wide CORS policy reads declared `base-data` read-only (no code change); platform compute/cron config records are not allowlisted. |
+| `sdkwork-image` | 2 `organization_id = $n OR $n = '0'` job/metadata read branches bound exact; `cargo check -p sdkwork-image-generation-repository-sqlx --lib` passed. |
+
+### Frontend regression
+
+- The console never decodes a JWT or sends its own tenant/organization as ambient context
+  (`atob`/`decodeJwt`/`parseJwt` scan is empty). The team-subscription port is fixed to the
+  server-projected session organization; `packages.list` / `packageGroups.list` therefore rely
+  on the server-resolved scope, and the membership base-data catalog declaration keeps the
+  tenant-global team plan catalog visible to an organization login without widening any
+  subscription business record.
+- `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck`: **own=0** across 25 projects
+  (external=443 from federated sibling sources). Fixed the remaining own errors: unused
+  `messages` parameter / `selectedCount` in `AccountsWorkspace.tsx`, dead `GroupsWorkspace`
+  export in `AdminModelsPage.tsx`, readability floor (10px/9px → 11px) and `minmax(0, 1fr)`
+  single-column grid plus the 1040px shared table density in `models.css`, and three Chinese
+  code comments in non-i18n production sources that the i18n parity gate rejects.
+- Node contract suite (direct `node --test tests/*.test.mjs packages/*/tests/*.test.mjs`):
+  **753 passed, 0 failed**. `tests/tableAdaptive.contract.test.mjs` and
+  `tests/visualPolish.contract.test.mjs`: 17 passed.
+- Vitest UI suite (app-local `vitest run`): **59 files / 736 tests passed, 0 failed**.
+- `pnpm test` itself is blocked by
+  `ERR_PNPM_VERIFY_DEPS_BEFORE_RUN` (the workspace lockfile/node_modules guard reports that the
+  uncommitted pnpm overrides are not yet in sync); the node and vitest runners were invoked
+  directly. This is a dependency-state blocker to resolve with a deliberate `pnpm install`
+  before the next `pnpm verify`.
+
+### Residual risks and follow-ups (not hidden by the green gate)
+
+1. **Declaration prose:** public OpenAPI operation descriptions were not amended to state every
+   declared fallback; the machine declarations and module specs are present. Updating generated
+   contract prose/SDK comments is a follow-up.
+2. **Live PostgreSQL:** only the payment refund, order dispatch and membership SQL-shape suites
+   ran against PostgreSQL here; most other modules were verified by compilation, SQL-shape
+   contract tests and the static gate. A live-Postgres organization-login regression remains
+   release evidence work.
+3. **Gate scope:** the static gate detects predicate widening it can see; it cannot detect an
+   endpoint whose SQL omits an organization predicate entirely. The following known residual
+   scope gaps were reported but not changed in this round: voice `ensure_task_in_scope` lets a
+   TENANT login act on any organization's single task; IAM `rotate_api_key` treats org `0` as a
+   wildcard and `create_api_key` still lets a TENANT caller name an arbitrary organization in
+   the body; membership's legacy default-catalog-tenant fallback and a few producer/consumer
+   path-wide config reads remain product decisions; plugins/skills category lookups still lack
+   organization predicates in some legacy helper paths.
+4. **Behavior changes requiring product sign-off:** cloudrouter no longer exposes
+   platform-global (`tenant_id = 0`) operational rows to tenant/org logins; compute no longer
+   borrows tenant-0 platform nodes; membership plans/packages are now organization-scoped plus
+   the declared read-only catalog lane. These follow §10.4.2 but are user-visible changes to
+   confirm.
+5. **Workspace state:** these changes are uncommitted alongside pre-existing unrelated
+   working-tree changes from earlier rounds; no destructive operation or commit was performed.

@@ -36,11 +36,12 @@ const packageOption = {
 function createService(overrides: Record<string, unknown> = {}) {
   return {
     getSubscription: vi.fn(async () => overview),
-    listSeats: vi.fn(async (page: number, pageSize: number) => ({
+    listSeats: vi.fn(async (query: { page?: number; pageSize?: number }) => ({
       items: [{ userId: 'user-1', membershipId: 'm-1', seatNo: 1, assignedAt: '2026-12-01T00:00:00Z' }],
       total: 1,
-      page,
-      pageSize,
+      page: query.page ?? 1,
+      pageSize: query.pageSize ?? 100,
+      hasMore: false,
     })),
     assignSeat: vi.fn(async (userId: string) => ({ userId, seatNo: 2, assignedAt: '2026-12-17T00:00:00Z' })),
     revokeSeat: vi.fn(async () => undefined),
@@ -72,6 +73,7 @@ function createPort(options: {
   teamSubscription?: { bind: ReturnType<typeof vi.fn> };
   roster?: { list: ReturnType<typeof vi.fn> };
   organizationName?: string;
+  seatCapabilities?: { read: boolean; manage: boolean; export: boolean; subscriptionRead: boolean } | null;
 } = {}) {
   const service = options.service ?? createService();
   const teamSubscription = options.teamSubscription ?? { bind: vi.fn(async () => overview) };
@@ -95,6 +97,16 @@ function createPort(options: {
       organizationId: 'org-1',
       organizationName: options.organizationName ?? 'Acme',
       roster: roster as never,
+      ...(options.seatCapabilities === null
+        ? {}
+        : {
+            seatCapabilities: options.seatCapabilities ?? {
+              read: true,
+              manage: true,
+              export: true,
+              subscriptionRead: true,
+            },
+          }),
     }),
     service,
     teamSubscription,
@@ -143,7 +155,7 @@ describe('createEnterpriseAdminTeamSubscriptionPort', () => {
     const assignments = await port.listSeatAssignments(10);
     expect(assignments).toHaveLength(1);
     expect(assignments[0]!.userId).toBe('user-1');
-    expect(service.listSeats).toHaveBeenCalledWith(1, 100);
+    expect(service.listSeats).toHaveBeenCalledWith({ page: 1, pageSize: 100 });
 
     const rosterPage = await port.listRosterPage({ organizationId: 'org-1', page: 2, pageSize: 50, q: ' ali ' });
     expect(rosterPage.items[0]!).toEqual({
@@ -167,14 +179,14 @@ describe('createEnterpriseAdminTeamSubscriptionPort', () => {
     const { port, service } = createPort();
     await port.assignSeat('user-2');
     await port.revokeSeat('user-2');
-    await port.updateSeatPolicy({ seatPolicy: 'flex_overflow', autoAssignSeat: true });
+    await port.updateSeatPolicy({ seatPolicy: 'strict', autoAssignSeat: true });
     await port.reconcileSeats();
     await port.allocateSeats();
 
     expect(service.assignSeat).toHaveBeenCalledWith('user-2');
     expect(service.revokeSeat).toHaveBeenCalledWith('user-2');
     expect(service.updateSeatPolicy).toHaveBeenCalledWith({
-      seatPolicy: 'flex_overflow',
+      seatPolicy: 'strict',
       autoAssignSeat: true,
     });
     expect(service.reconcileSeats).toHaveBeenCalled();
@@ -203,5 +215,36 @@ describe('createEnterpriseAdminTeamSubscriptionPort', () => {
     expect(teamSubscription.bind).toHaveBeenCalledWith({ organizationId: 'org-1' });
     await expect(port.bindOrganization('org-2')).rejects.toMatchObject({ reason: 'organization_sign_in_required' });
     await expect(port.switchOrganization('org-2')).rejects.toMatchObject({ reason: 'organization_sign_in_required' });
+  });
+
+  it('issues no seat or roster calls and refuses mutations when no seat capability is granted', async () => {
+    const { port, service, roster } = createPort({ seatCapabilities: null });
+    expect(await port.listSeatAssignments(10)).toEqual([]);
+    expect(await port.listRosterPage({ organizationId: 'org-1', page: 1, pageSize: 20 })).toMatchObject({
+      items: [],
+      total: 0,
+      hasMore: false,
+    });
+    expect(service.listSeats).not.toHaveBeenCalled();
+    expect(roster.list).not.toHaveBeenCalled();
+    await expect(port.assignSeat('user-2')).rejects.toMatchObject({ reason: 'seat_management_forbidden' });
+    await expect(port.revokeSeat('user-2')).rejects.toMatchObject({ reason: 'seat_management_forbidden' });
+    await expect(port.allocateSeats()).rejects.toMatchObject({ reason: 'seat_management_forbidden' });
+    expect(service.assignSeat).not.toHaveBeenCalled();
+  });
+
+  it('derives the composed role from seat manage permission instead of fabricating admin', async () => {
+    const none = await createPort({ seatCapabilities: null }).port.listOwnMemberships();
+    expect(none).toEqual([{ organizationId: 'org-1', isPrimary: true, status: 'active' }]);
+
+    const readOnly = await createPort({
+      seatCapabilities: { read: true, manage: false, export: false, subscriptionRead: false },
+    }).port.listOwnMemberships();
+    expect(readOnly[0]?.role).toBeUndefined();
+
+    const manager = await createPort({
+      seatCapabilities: { read: false, manage: true, export: false, subscriptionRead: false },
+    }).port.listOwnMemberships();
+    expect(manager[0]?.role).toBe('admin');
   });
 });

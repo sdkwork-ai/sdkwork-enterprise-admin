@@ -2,9 +2,7 @@ import type { ApplicationsMessages } from '../../../zh-CN/enterprise/application
 
 export const applicationsEnUs: ApplicationsMessages = {
   locale: 'en-US',
-  eyebrow: 'App distribution',
   title: 'Application management',
-  description: 'Manage published Appstore applications: review the client preview and inventory, set storefront visibility and lifecycle state, configure featured slots, editorial collections and categories, and inspect application metrics.',
   previewTab: 'Client preview',
   listTab: 'Applications',
   featuredTab: 'Featured applications',
@@ -28,6 +26,13 @@ export const applicationsEnUs: ApplicationsMessages = {
   resetFilters: 'Clear filters',
   loadedCount: '{count} applications on this page',
   totalCount: '{count} applications in total',
+  metricTotalApplications: 'Total applications',
+  metricPublished: 'Published',
+  metricInReview: 'In review',
+  metricFeatured: 'Featured in store',
+  summaryHint: 'All filtered results',
+  summaryLoading: 'Loading summary…',
+  summaryFailed: 'Summary failed to load',
   previousPage: 'Previous',
   nextPage: 'Next',
   pageSizeLabel: 'Per page',

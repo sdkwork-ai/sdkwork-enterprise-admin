@@ -114,6 +114,12 @@ function createPluginsApis(handlers = {}) {
         ? handlers.listPlugins(params, options)
         : createPage([createPluginRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
     },
+    async summarizePlugins(params, options) {
+      call('pluginsAdmin.summarizePlugins', params, options);
+      return handlers.summarizePlugins
+        ? handlers.summarizePlugins(params, options)
+        : { total: '57', active: '31', draft: '4', featured: '9' };
+    },
     async createPlugin(body, options) {
       call('pluginsAdmin.createPlugin', body, options);
       return handlers.createPlugin
@@ -219,6 +225,30 @@ test('listPlugins maps keyword, category, abort signal, and server pagination', 
   assert.equal(result.items[0].status, 'active');
   assert.equal(result.items[0].featured, true);
   assert.equal(result.total, 1);
+});
+
+test('retrievePluginSummary maps every aggregate count and forwards the list filters', async () => {
+  const { apis, calls } = createPluginsApis({
+    summarizePlugins: async () => ({ total: '57', active: '31', draft: '4', featured: '9' }),
+  });
+  const service = createEnterpriseAdminPluginsService(apis);
+  const controller = new AbortController();
+
+  const summary = await service.retrievePluginSummary({
+    keyword: '  workflow  ',
+    categoryCode: 'productivity',
+    signal: controller.signal,
+  });
+
+  assert.deepEqual(summary, { total: 57, active: 31, draft: 4, featured: 9 });
+  assert.deepEqual(calls[0], [
+    'pluginsAdmin.summarizePlugins',
+    { q: 'workflow', categoryCode: 'productivity' },
+    { signal: controller.signal },
+  ]);
+
+  await service.retrievePluginSummary({ keyword: '   ' });
+  assert.deepEqual(calls[1], ['pluginsAdmin.summarizePlugins', {}, undefined]);
 });
 
 test('listPlugins accepts catalog rows with an empty versionLabel instead of failing the page', async () => {

@@ -1,10 +1,21 @@
 import type {
   SdkworkAppClient as MembershipAppClient,
   TeamSeatAssignment,
+  TeamSeatAuditEntry,
+  TeamSeatBlacklistEntry,
+  TeamSeatBulkReleaseResult,
+  TeamSeatDetail,
+  TeamSeatExportCommand,
+  TeamSeatExportResult,
+  TeamSeatOverview,
+  TeamSeatPolicy,
   TeamSeatPolicyCommand,
+  TeamSeatPolicyDeleteResult,
   TeamSeatReconciliation,
+  TeamSeatUnmetCandidate,
   TeamSubscriptionOverview,
 } from '@sdkwork/membership-app-sdk';
+import type { MembershipSeatShrinkResult } from '@sdkwork/order-app-sdk';
 
 /**
  * Enterprise Token Plan subscription and seats, owned by sdkwork-membership.
@@ -17,6 +28,10 @@ import type {
  */
 
 export type TeamSubscriptionSeatPolicy = TeamSeatPolicyCommand['seatPolicy'];
+export type TeamSeatAllocationType = 'auto' | 'login';
+export type TeamSeatPolicyDeleteDisposition = 'release' | 'keep';
+export type TeamSeatState = 'active' | 'suspended';
+export type TeamSeatSource = 'direct' | 'dept_auto' | 'dept_login' | 'external';
 
 /** One team (token) package the organization can buy or expand with. */
 export interface TeamSubscriptionPackageOption {
@@ -56,6 +71,62 @@ export interface TeamSubscriptionSeatPage {
   readonly total: number;
   readonly page: number;
   readonly pageSize: number;
+  /** True when the owning service reports another page after this one. */
+  readonly hasMore: boolean;
+}
+
+/** Paged projection shared by the seat-owned policy, unmet and blacklist reads. */
+export interface TeamSeatOwnedPage<T> {
+  readonly items: readonly T[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly hasMore: boolean;
+}
+
+/** Filters accepted by the server-side seat list. */
+export interface TeamSeatListFilter {
+  /** Name, username, email, phone or OneID search performed by IAM for the caller scope. */
+  readonly q?: string | null;
+  /** Only seats with an active claim of this source type. */
+  readonly source?: TeamSeatSource | null;
+  readonly state?: TeamSeatState | null;
+}
+
+export interface TeamSeatListQuery extends TeamSeatListFilter {
+  readonly page?: number;
+  readonly pageSize?: number;
+}
+
+export interface TeamSeatExportInput {
+  readonly q?: string | null;
+  readonly state?: TeamSeatState | null;
+  readonly source?: TeamSeatSource | null;
+}
+
+/** A bulk release carries a stable idempotency key so a retry is deduplicated by the owner. */
+export interface TeamSeatBulkReleaseInput {
+  readonly userIds: readonly string[];
+  readonly idempotencyKey: string;
+}
+
+/**
+ * Overview aliases consumed by the console page. The generated contracts carry
+ * `subscriptionVersion`; the service still normalizes old numeric/absent values
+ * defensively and never invents an optimistic-lock version.
+ */
+export type TeamSubscriptionOverviewView = TeamSubscriptionOverview;
+export type TeamSeatOverviewView = TeamSeatOverview;
+
+/** Irreversible paid-seat shrink command, owned by membership and executed through order. */
+export interface TeamSeatShrinkInput {
+  readonly subscriptionId: string;
+  /** Current membership subscription version (`int64` wire string). */
+  readonly expectedVersion: string;
+  /** New licensed seat total (`int64` wire string); the server owns the floor. */
+  readonly targetSeats: string;
+  /** Stable retry key for the owning order shrink request. */
+  readonly idempotencyKey: string;
 }
 
 export type TeamSubscriptionCheckoutAction = 'purchase' | 'add_seats';
@@ -80,13 +151,40 @@ export interface TeamSubscriptionCheckoutPayment {
 
 export interface EnterpriseAdminTeamSubscriptionService {
   /** Current organization's team subscription; `hasSubscription=false` is a normal answer. */
-  getSubscription(): Promise<TeamSubscriptionOverview>;
-  listSeats(page: number, pageSize: number): Promise<TeamSubscriptionSeatPage>;
+  getSubscription(): Promise<TeamSubscriptionOverviewView>;
+  /** Scoped seat overview: only the caller's in-scope occupied count and remaining capacity. */
+  getSeatOverview(): Promise<TeamSeatOverviewView>;
+  /** One server page of the scoped seat list with optional server-side filters. */
+  listSeats(query?: TeamSeatListQuery): Promise<TeamSubscriptionSeatPage>;
+  /** Positional compatibility overload used by the shared port and existing callers. */
+  listSeats(page: number, pageSize?: number, filter?: TeamSeatListFilter): Promise<TeamSubscriptionSeatPage>;
+  /** Detail, current/first source claims and history inside the caller's scope. */
+  getSeatDetail(userId: string): Promise<TeamSeatDetail>;
+  /** Append-only seat change log (failures included) for a full-organization seat reader. */
+  listSeatAudit(page: number, pageSize: number): Promise<TeamSeatOwnedPage<TeamSeatAuditEntry>>;
+  /** Release selected seats; the owner returns per-item success/skipped/failed results. */
+  bulkReleaseSeats(input: TeamSeatBulkReleaseInput): Promise<TeamSeatBulkReleaseResult>;
   assignSeat(userId: string): Promise<TeamSeatAssignment>;
   revokeSeat(userId: string): Promise<void>;
   updateSeatPolicy(command: TeamSeatPolicyCommand): Promise<TeamSubscriptionOverview>;
   reconcileSeats(): Promise<TeamSeatReconciliation>;
   allocateSeats(): Promise<readonly TeamSeatAssignment[]>;
+  /** Explicit login trigger for `department login` allocation. */
+  triggerSeatLogin(userId: string): Promise<TeamSeatAssignment>;
+  /** Full-organization department policy reads. */
+  listSeatPolicies(page: number, pageSize: number): Promise<TeamSeatOwnedPage<TeamSeatPolicy>>;
+  createSeatPolicy(departmentId: string, allocationType: TeamSeatAllocationType): Promise<TeamSeatPolicy>;
+  updateSeatPolicyAllocation(policyId: string, allocationType: TeamSeatAllocationType): Promise<TeamSeatPolicy>;
+  deleteSeatPolicy(policyId: string, disposition: TeamSeatPolicyDeleteDisposition): Promise<TeamSeatPolicyDeleteResult>;
+  /** Deterministic unmet candidates of auto policies. */
+  listUnmetSeatCandidates(policyId: string | null, page: number, pageSize: number): Promise<TeamSeatOwnedPage<TeamSeatUnmetCandidate>>;
+  listSeatBlacklist(page: number, pageSize: number): Promise<TeamSeatOwnedPage<TeamSeatBlacklistEntry>>;
+  addSeatBlacklist(userId: string, reason?: string): Promise<TeamSeatBlacklistEntry>;
+  removeSeatBlacklist(userId: string): Promise<void>;
+  /** Scoped server-generated CSV export (never fabricated by the console). */
+  exportSeats(input?: TeamSeatExportInput): Promise<TeamSeatExportResult>;
+  /** Irreversible paid seat shrink executed by order against the membership authority. */
+  shrinkSeats(input: TeamSeatShrinkInput): Promise<MembershipSeatShrinkResult>;
   listTeamPackages(): Promise<readonly TeamSubscriptionPackageOption[]>;
   listTeamPackageGroups(): Promise<readonly TeamSubscriptionPackageGroupOption[]>;
   startCheckout(input: TeamSubscriptionCheckoutInput): Promise<TeamSubscriptionCheckoutPayment>;
@@ -96,7 +194,16 @@ export interface EnterpriseAdminTeamSubscriptionService {
 export interface EnterpriseAdminTeamSubscriptionApis {
   readonly memberships: Pick<
     MembershipAppClient['memberships'],
-    'teamSubscription' | 'teamSeats' | 'packages' | 'packageGroups'
+    | 'teamSubscription'
+    | 'teamSeatOverview'
+    | 'teamSeatPolicies'
+    | 'teamSeatUnmetCandidates'
+    | 'teamSeatBlacklist'
+    | 'teamSeatAudit'
+    | 'teamSeatPolicyDisposition'
+    | 'teamSeats'
+    | 'packages'
+    | 'packageGroups'
   >;
   readonly checkout: TeamCheckoutGateway;
 }
@@ -128,6 +235,8 @@ export interface TeamCheckoutRawPayment {
 export interface TeamCheckoutGateway {
   createCheckout(input: TeamCheckoutCreateInput): Promise<TeamCheckoutRawPayment>;
   getCheckoutStatus(orderId: string): Promise<TeamCheckoutRawPayment>;
+  /** Order-owned paid team seat shrink; membership commits the shrink and order refunds it. */
+  seatShrink(input: TeamSeatShrinkInput): Promise<MembershipSeatShrinkResult>;
 }
 
 const TEAM_PACKAGE_PAGE_SIZE = 200;
@@ -168,20 +277,95 @@ export function createEnterpriseAdminTeamSubscriptionService(
 
   return {
     async getSubscription() {
-      return memberships.teamSubscription.retrieve();
+      return withSubscriptionVersion(await memberships.teamSubscription.retrieve());
     },
 
-    async listSeats(page, pageSize) {
-      const safePage = Number.isSafeInteger(page) && page > 0 ? page : 1;
-      const safePageSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : 20;
-      const result = await memberships.teamSeats.list({ page: safePage, pageSize: safePageSize });
+    async getSeatOverview() {
+      return withSubscriptionVersion(await memberships.teamSeatOverview.retrieve());
+    },
+
+    async listSeats(
+      queryOrPage?: TeamSeatListQuery | number,
+      pageSize?: number,
+      filter?: TeamSeatListFilter,
+    ) {
+      const query: TeamSeatListQuery = typeof queryOrPage === 'number'
+        ? { page: queryOrPage, ...(pageSize === undefined ? {} : { pageSize }), ...(filter ?? {}) }
+        : queryOrPage ?? {};
+      const safePage = positivePage(query.page ?? 1);
+      const safePageSize = positivePageSize(query.pageSize ?? 20);
+      const q = query.q?.trim() ?? '';
+      const source = optionalSeatSource(query.source);
+      const state = optionalSeatState(query.state);
+      const result = await memberships.teamSeats.list({
+        page: safePage,
+        pageSize: safePageSize,
+        ...(q.length > 0 ? { q } : {}),
+        ...(source === undefined ? {} : { source }),
+        ...(state === undefined ? {} : { state }),
+      });
       const total = readTotalItems(result.pageInfo?.totalItems, result.items.length);
+      const page = result.pageInfo?.page ?? safePage;
+      const resolvedPageSize = result.pageInfo?.pageSize ?? safePageSize;
       return {
         items: result.items,
         total,
-        page: result.pageInfo?.page ?? safePage,
-        pageSize: result.pageInfo?.pageSize ?? safePageSize,
+        page,
+        pageSize: resolvedPageSize,
+        hasMore: readHasMore(
+          result.pageInfo?.hasMore,
+          page,
+          resolvedPageSize,
+          result.pageInfo?.totalItems !== undefined,
+          total,
+          result.items.length,
+        ),
       };
+    },
+
+    async getSeatDetail(userId) {
+      return memberships.teamSeats.retrieve(requireUserId(userId, 'detail'));
+    },
+
+    async listSeatAudit(page, pageSize) {
+      const safePage = positivePage(page);
+      const safePageSize = positivePageSize(pageSize);
+      const result = await memberships.teamSeatAudit.list({ page: safePage, pageSize: safePageSize });
+      const total = readTotalItems(result.pageInfo?.totalItems, result.items.length);
+      const resolvedPage = result.pageInfo?.page ?? safePage;
+      const resolvedPageSize = result.pageInfo?.pageSize ?? safePageSize;
+      return {
+        items: result.items,
+        total,
+        page: resolvedPage,
+        pageSize: resolvedPageSize,
+        hasMore: readHasMore(
+          result.pageInfo?.hasMore,
+          resolvedPage,
+          resolvedPageSize,
+          result.pageInfo?.totalItems !== undefined,
+          total,
+          result.items.length,
+        ),
+      };
+    },
+
+    async bulkReleaseSeats(input) {
+      const userIds = uniqueUserIds(input.userIds);
+      if (userIds.length === 0) {
+        throw new Error('Choose at least one seat to release.');
+      }
+      if (userIds.length > 200) {
+        throw new Error('A bulk seat release accepts at most 200 seats.');
+      }
+      const idempotencyKey = input.idempotencyKey.trim();
+      if (idempotencyKey.length === 0) {
+        throw new Error('An idempotency key is required for a bulk seat release.');
+      }
+      if (idempotencyKey.length > 256) {
+        throw new Error('The bulk seat release idempotency key must be at most 256 characters.');
+      }
+      return memberships.teamSeats.bulkRelease({ userIds, idempotencyKey });
     },
 
     async assignSeat(userId) {
@@ -201,8 +385,13 @@ export function createEnterpriseAdminTeamSubscriptionService(
     },
 
     async updateSeatPolicy(command) {
+      // The owning contract only accepts `strict`; a legacy `flex_overflow`
+      // value is readable on old rows but must never be submitted again.
+      if (command.seatPolicy !== 'strict') {
+        throw new Error('Only the strict seat policy can be saved.');
+      }
       return memberships.teamSeats.policy.update({
-        seatPolicy: command.seatPolicy,
+        seatPolicy: 'strict',
         autoAssignSeat: command.autoAssignSeat,
       });
     },
@@ -214,6 +403,165 @@ export function createEnterpriseAdminTeamSubscriptionService(
     async allocateSeats() {
       const result = await memberships.teamSeats.allocate();
       return result.items;
+    },
+
+    async triggerSeatLogin(userId) {
+      const normalized = requireUserId(userId, 'login allocation');
+      return memberships.teamSeats.login({ userId: normalized });
+    },
+
+    async listSeatPolicies(page, pageSize) {
+      const safePage = positivePage(page);
+      const safePageSize = positivePageSize(pageSize);
+      const result = await memberships.teamSeatPolicies.list({ page: safePage, pageSize: safePageSize });
+      const total = readTotalItems(result.pageInfo?.totalItems, result.items.length);
+      const resolvedPage = result.pageInfo?.page ?? safePage;
+      const resolvedPageSize = result.pageInfo?.pageSize ?? safePageSize;
+      return {
+        items: result.items,
+        total,
+        page: resolvedPage,
+        pageSize: resolvedPageSize,
+        hasMore: readHasMore(
+          result.pageInfo?.hasMore,
+          resolvedPage,
+          resolvedPageSize,
+          result.pageInfo?.totalItems !== undefined,
+          total,
+          result.items.length,
+        ),
+      };
+    },
+
+    async createSeatPolicy(departmentId, allocationType) {
+      const normalizedDepartment = departmentId.trim();
+      if (normalizedDepartment.length === 0) {
+        throw new Error('Choose a department for the seat policy.');
+      }
+      return memberships.teamSeatPolicies.create({
+        departmentId: normalizedDepartment,
+        allocationType: requireAllocationType(allocationType),
+      });
+    },
+
+    async updateSeatPolicyAllocation(policyId, allocationType) {
+      const normalizedPolicy = requirePolicyId(policyId);
+      return memberships.teamSeatPolicies.update(normalizedPolicy, {
+        allocationType: requireAllocationType(allocationType),
+      });
+    },
+
+    async deleteSeatPolicy(policyId, disposition) {
+      const normalizedPolicy = requirePolicyId(policyId);
+      if (disposition !== 'release' && disposition !== 'keep') {
+        throw new Error('Choose whether to release or keep assigned seats before deleting the policy.');
+      }
+      return memberships.teamSeatPolicyDisposition.delete(normalizedPolicy, {
+        keepAssigned: disposition === 'keep',
+      });
+    },
+
+    async listUnmetSeatCandidates(policyId, page, pageSize) {
+      const safePage = positivePage(page);
+      const safePageSize = positivePageSize(pageSize);
+      const normalizedPolicy = policyId?.trim() ?? '';
+      const result = await memberships.teamSeatUnmetCandidates.list({
+        ...(normalizedPolicy.length > 0 ? { policyId: normalizedPolicy } : {}),
+        page: safePage,
+        pageSize: safePageSize,
+      });
+      const total = readTotalItems(result.pageInfo?.totalItems, result.items.length);
+      const resolvedPage = result.pageInfo?.page ?? safePage;
+      const resolvedPageSize = result.pageInfo?.pageSize ?? safePageSize;
+      return {
+        items: result.items,
+        total,
+        page: resolvedPage,
+        pageSize: resolvedPageSize,
+        hasMore: readHasMore(
+          result.pageInfo?.hasMore,
+          resolvedPage,
+          resolvedPageSize,
+          result.pageInfo?.totalItems !== undefined,
+          total,
+          result.items.length,
+        ),
+      };
+    },
+
+    async listSeatBlacklist(page, pageSize) {
+      const safePage = positivePage(page);
+      const safePageSize = positivePageSize(pageSize);
+      const result = await memberships.teamSeatBlacklist.list({ page: safePage, pageSize: safePageSize });
+      const total = readTotalItems(result.pageInfo?.totalItems, result.items.length);
+      const resolvedPage = result.pageInfo?.page ?? safePage;
+      const resolvedPageSize = result.pageInfo?.pageSize ?? safePageSize;
+      return {
+        items: result.items,
+        total,
+        page: resolvedPage,
+        pageSize: resolvedPageSize,
+        hasMore: readHasMore(
+          result.pageInfo?.hasMore,
+          resolvedPage,
+          resolvedPageSize,
+          result.pageInfo?.totalItems !== undefined,
+          total,
+          result.items.length,
+        ),
+      };
+    },
+
+    async addSeatBlacklist(userId, reason) {
+      const normalizedUser = requireUserId(userId, 'blacklist');
+      const normalizedReason = reason?.trim() ?? '';
+      return memberships.teamSeatBlacklist.create({
+        userId: normalizedUser,
+        ...(normalizedReason.length > 0 ? { reason: normalizedReason } : {}),
+      });
+    },
+
+    async removeSeatBlacklist(userId) {
+      const normalizedUser = requireUserId(userId, 'blacklist');
+      await memberships.teamSeatBlacklist.delete(normalizedUser);
+    },
+
+    async exportSeats(input) {
+      const q = input?.q?.trim() ?? '';
+      const state = input?.state ?? null;
+      if (state !== null && state !== 'active' && state !== 'suspended') {
+        throw new Error('The seat export state filter is invalid.');
+      }
+      const source = input?.source ?? null;
+      if (source !== null && !isTeamSeatSource(source)) {
+        throw new Error('The seat export source filter is invalid.');
+      }
+      const command: TeamSeatExportCommand = {
+        ...(q.length > 0 ? { q } : {}),
+        ...(state === null ? {} : { state }),
+        ...(source === null ? {} : { source }),
+      };
+      return memberships.teamSeats.export(command);
+    },
+
+    async shrinkSeats(input) {
+      const subscriptionId = input.subscriptionId.trim();
+      if (subscriptionId.length === 0) {
+        throw new Error('A subscription id is required to shrink seats.');
+      }
+      const expectedVersion = requireUnsignedInt64(input.expectedVersion, 'The subscription version is required to shrink seats.');
+      const targetSeats = requireUnsignedInt64(input.targetSeats, 'The target seat count must be a whole number of at least 1.');
+      if (targetSeats === '0') {
+        throw new Error('The target seat count must be a whole number of at least 1.');
+      }
+      const idempotencyKey = input.idempotencyKey.trim();
+      if (idempotencyKey.length === 0) {
+        throw new Error('An idempotency key is required to shrink seats.');
+      }
+      if (idempotencyKey.length > 128) {
+        throw new Error('The seat shrink idempotency key must be at most 128 characters.');
+      }
+      return checkout.seatShrink({ subscriptionId, expectedVersion, targetSeats, idempotencyKey });
     },
 
     async listTeamPackages() {
@@ -315,6 +663,149 @@ function comparePackages(a: TeamSubscriptionPackageOption, b: TeamSubscriptionPa
 function readTotalItems(value: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(value ?? '', 10);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function readHasMore(
+  reported: boolean | undefined,
+  page: number,
+  pageSize: number,
+  hasTotal: boolean,
+  total: number,
+  itemCount: number,
+): boolean {
+  if (reported === true) return true;
+  if (reported === false) return false;
+  return hasTotal ? page * pageSize < total : itemCount >= pageSize;
+}
+
+function positivePage(value: number): number {
+  return Number.isSafeInteger(value) && value > 0 ? value : 1;
+}
+
+function positivePageSize(value: number): number {
+  return Number.isSafeInteger(value) && value > 0 ? value : 20;
+}
+
+function requireUserId(value: string, operation: string): string {
+  const normalized = value.trim();
+  if (normalized.length === 0) {
+    throw new Error(`A member id is required for the ${operation} seat operation.`);
+  }
+  return normalized;
+}
+
+function requirePolicyId(value: string): string {
+  const normalized = value.trim();
+  if (normalized.length === 0) {
+    throw new Error('A seat policy id is required.');
+  }
+  return normalized;
+}
+
+function isTeamSeatSource(value: string): value is TeamSeatSource {
+  return value === 'direct' || value === 'dept_auto' || value === 'dept_login' || value === 'external';
+}
+
+function optionalSeatSource(value: TeamSeatSource | null | undefined): TeamSeatSource | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isTeamSeatSource(value)) {
+    throw new Error('The seat source filter is invalid.');
+  }
+  return value;
+}
+
+function optionalSeatState(value: TeamSeatState | null | undefined): TeamSeatState | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (value !== 'active' && value !== 'suspended') {
+    throw new Error('The seat state filter is invalid.');
+  }
+  return value;
+}
+
+function uniqueUserIds(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  for (const value of values) {
+    const normalized = value.trim();
+    if (normalized.length > 0) seen.add(normalized);
+  }
+  return [...seen];
+}
+
+function requireUnsignedInt64(value: string, message: string): string {
+  const normalized = value.trim();
+  if (!/^\d+$/u.test(normalized)) {
+    throw new Error(message);
+  }
+  return normalized;
+}
+
+interface SubscriptionVersionCarrier {
+  readonly subscriptionVersion?: unknown;
+}
+
+function isSubscriptionVersionCarrier(value: unknown): value is SubscriptionVersionCarrier {
+  return typeof value === 'object' && value !== null && 'subscriptionVersion' in value;
+}
+
+/**
+ * Reads the optional subscription version the membership overview contract is
+ * extending. The value is an int64 wire string; a legacy numeric value is
+ * accepted only when it is a safe non-negative integer. Missing or malformed
+ * values are reported as undefined so the caller never invents a version.
+ */
+export function readSubscriptionVersion(value: unknown): string | undefined {
+  if (!isSubscriptionVersionCarrier(value)) return undefined;
+  const raw = value.subscriptionVersion;
+  if (typeof raw === 'string' && /^\d+$/u.test(raw.trim())) return raw.trim();
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) return String(raw);
+  return undefined;
+}
+
+function withSubscriptionVersion<T extends object>(value: T): T & { readonly subscriptionVersion?: string } {
+  const subscriptionVersion = readSubscriptionVersion(value);
+  return subscriptionVersion === undefined ? value : { ...value, subscriptionVersion };
+}
+
+function requireAllocationType(value: string): TeamSeatAllocationType {
+  if (value !== 'auto' && value !== 'login') {
+    throw new Error('The seat policy allocation type must be automatic or login.');
+  }
+  return value;
+}
+
+function errorRecord(value: unknown): Readonly<Record<string, unknown>> | null {
+  return typeof value === 'object' && value !== null ? value as Readonly<Record<string, unknown>> : null;
+}
+
+/** True for an HTTP/ProblemDetail 403 (or the SDK's FORBIDDEN code). */
+export function isTeamSeatPermissionError(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current !== undefined && current !== null; depth += 1) {
+    const record = errorRecord(current);
+    if (record === null) break;
+    const problem = errorRecord(record.problem);
+    const status = record.httpStatus ?? problem?.status;
+    if (status === 403 || record.code === 'FORBIDDEN' || record.status === 403) return true;
+    current = record.cause ?? null;
+  }
+  return false;
+}
+
+/** Reads the owning service's machine-readable reason without parsing prose. */
+export function readTeamSeatErrorReason(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current !== undefined && current !== null; depth += 1) {
+    const record = errorRecord(current);
+    if (record === null) break;
+    const problem = errorRecord(record.problem);
+    const reason = problem?.reason ?? record.reason;
+    if (typeof reason === 'string' && reason.trim().length > 0) return reason.trim();
+    const message = typeof record.message === 'string' ? record.message : '';
+    const prefix = message.split(':')[0]?.trim();
+    if (prefix !== undefined && /^[a-z][a-z0-9_]+$/u.test(prefix)) return prefix;
+    current = record.cause ?? null;
+  }
+  return undefined;
 }
 
 function readPackageNumericId(packageId: string): number {

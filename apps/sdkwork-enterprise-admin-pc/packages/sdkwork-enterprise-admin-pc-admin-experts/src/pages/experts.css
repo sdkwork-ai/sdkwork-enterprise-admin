@@ -226,7 +226,8 @@
    overflow: hidden), so it must carry its own inset — otherwise its first
    glyphs hug the panel border. Mirrors .ea-skills-manage-intro. */
 .ea-table-panel > .ea-experts-manage-intro { margin: 0; padding: 16px 18px 0; }
-.ea-experts-subtabs { margin-bottom: 12px; }
+.ea-experts-list-tabpanel { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 14px; }
+.ea-experts-subtabs { margin-bottom: 0; }
 .ea-experts-panel-body { padding: 18px; }
 /* Panel-body toolbars drop the shell bottom divider (mirrors the
    applications stats toolbar): the 14px bottom padding alone separates them

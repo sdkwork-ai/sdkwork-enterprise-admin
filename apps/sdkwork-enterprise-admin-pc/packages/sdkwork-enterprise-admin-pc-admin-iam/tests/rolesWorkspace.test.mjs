@@ -129,22 +129,26 @@ test('three tabs share one role selector and mount only the active workspace pan
   for (const panel of ['RoleMembersPanel', 'RoleResourcesPanel', 'RolePermissionsPanel']) assert.match(workspace, new RegExp(`<${panel}`));
 });
 
-test('role list scopes every load to current-organization or system roles from the top tabs', () => {
+test('role list only loads current-organization roles without scope tabs', () => {
   const list = source('RoleListPanel.tsx');
-  assert.match(list, /useState<RoleListScope>\('current-organization'\)/);
-  assert.match(list, /organizationScope: roleScope/);
-  assert.match(list, /role="tablist"/);
-  assert.match(list, /messages\.currentOrganizationTab/);
-  assert.match(list, /messages\.systemRolesTab/);
-  assert.match(list, /roleScope === 'current-organization' \? <button[^>]*is-primary/);
+  assert.match(list, /organizationScope: 'current-organization'/);
+  assert.doesNotMatch(list, /role="tablist"/);
+  assert.doesNotMatch(list, /messages\.currentOrganizationTab/);
+  assert.doesNotMatch(list, /messages\.systemRolesTab/);
+  assert.doesNotMatch(list, /messages\.noSystemRoles/);
+  assert.doesNotMatch(list, /organizationScope: 'system'/);
+  assert.match(list, /<DropdownMenu/);
+  assert.match(list, /openOnHover/);
+  assert.match(list, /id: 'create', icon: '\+'/);
+  assert.match(list, /id: 'initialize', icon: '✦'/);
+  assert.match(list, /messages\.initializeRoles/);
+  assert.match(list, /onInitializeRoles/);
+  assert.doesNotMatch(list, /ea-role-scope-bar/);
+  assert.doesNotMatch(list, /ea-role-scope-initialize/);
   assert.match(list, /!isSystemIamRole\(role\) \? <><button[^>]*messages\.edit/);
   assert.doesNotMatch(list, /!isStandardIamRole\(role\) && !isSystemIamRole\(role\)/);
-  for (const key of ['currentOrganizationTab', 'systemRolesTab', 'systemRoleHint', 'noSystemRoles', 'noSystemRolesHint']) {
-    assert.ok(rolesZhCn[key].trim().length > 0, `zh-CN: ${key}`);
-    assert.ok(rolesEnUs[key].trim().length > 0, `en-US: ${key}`);
-  }
-  assert.equal(rolesZhCn.currentOrganizationTab, '当前组织');
-  assert.equal(rolesZhCn.systemRolesTab, '系统角色');
+  assert.ok(rolesZhCn.systemRoleHint.trim().length > 0, 'zh-CN: systemRoleHint');
+  assert.ok(rolesEnUs.systemRoleHint.trim().length > 0, 'en-US: systemRoleHint');
 });
 
 test('role selection does not refetch the list and deleting the selected role clears its workspace', () => {

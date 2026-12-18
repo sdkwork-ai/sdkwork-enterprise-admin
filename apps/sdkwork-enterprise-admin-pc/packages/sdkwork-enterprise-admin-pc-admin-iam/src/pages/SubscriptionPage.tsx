@@ -86,7 +86,6 @@ export function SubscriptionPage({ service, locale }: SubscriptionPageProps) {
       <section className="ea-panel" aria-label={messages.summaryTitle}>
         <div className="ea-panel-heading">
           <div>
-            <p className="ea-eyebrow">{messages.currentOrders}</p>
             <h3>{messages.summaryTitle}</h3>
             <p>{messages.summaryHint}</p>
           </div>

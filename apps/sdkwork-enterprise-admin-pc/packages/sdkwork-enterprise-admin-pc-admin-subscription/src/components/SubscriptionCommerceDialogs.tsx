@@ -78,7 +78,7 @@ export function SubscriptionCommerceDialogs({
           currentPoints={pointsBalance}
           isOpen={isPointsOpen}
           onClose={onClosePoints}
-          onCompleted={onPointsCompleted}
+          {...(onPointsCompleted === undefined ? {} : { onCompleted: onPointsCompleted })}
           service={pointsRechargeService}
         />
       ) : null}
@@ -130,7 +130,7 @@ export function SubscriptionCommerceDialogs({
           }}
           isOpen={isCouponOpen}
           onClose={onCloseCoupon}
-          onCompleted={onCouponCompleted}
+          {...(onCouponCompleted === undefined ? {} : { onCompleted: onCouponCompleted })}
           service={couponRedemptionService}
         />
       ) : null}

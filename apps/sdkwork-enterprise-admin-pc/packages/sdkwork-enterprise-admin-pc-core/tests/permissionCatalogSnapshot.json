@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-13",
+  "reviewedAt": "2026-12-18",
   "authority": "Federated IAM permission catalog (sdkwork-iam iam/modules/*/iam.module.manifest.json) and owning-module backend contracts where federation is pending. Codes are exact permission strings; `iam:self` is the bootstrap session scope and is intentionally absent.",
   "permissions": [
     { "code": "agent.business.list", "source": "federated:iam/modules/agents" },
@@ -10,6 +10,9 @@
     { "code": "commerce.accountValue.read", "source": "federated:iam/modules/commerce" },
     { "code": "commerce.marketing.read", "source": "federated:iam/modules/commerce" },
     { "code": "commerce.memberships.read", "source": "federated:iam/modules/commerce" },
+    { "code": "commerce.memberships.seats.export", "source": "federated:iam/modules/commerce" },
+    { "code": "commerce.memberships.seats.manage", "source": "federated:iam/modules/commerce" },
+    { "code": "commerce.memberships.seats.read", "source": "federated:iam/modules/commerce" },
     { "code": "commerce.orders.read", "source": "federated:iam/modules/commerce" },
     { "code": "commerce.payments.attempts.read", "source": "federated:iam/modules/payment" },
     { "code": "commerce.payments.provider_accounts.read", "source": "federated:iam/modules/payment" },

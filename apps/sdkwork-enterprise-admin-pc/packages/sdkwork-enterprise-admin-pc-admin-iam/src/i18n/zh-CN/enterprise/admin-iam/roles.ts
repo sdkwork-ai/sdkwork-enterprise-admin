@@ -1,5 +1,4 @@
 export const rolesZhCn = {
-  eyebrow: '身份与访问管理',
   title: '角色管理',
   description: '将稳定权限组合为角色，并按组织职责进行授权。',
   create: '新建角色',

@@ -1,7 +1,6 @@
 import type { RolesMessages } from '../../../../zh-CN/enterprise/admin-iam/roles/roles-page.ts';
 
 export const rolesEnUs: RolesMessages = {
-  eyebrow: 'Identity and access management',
   title: 'Roles',
   description: 'Compose stable permissions into roles and assign them by organizational responsibility.',
   create: 'Create role',
@@ -228,11 +227,7 @@ export const rolesEnUs: RolesMessages = {
   noCatalog: 'No permissions available',
   wildcardDenied: 'Wildcard permissions require platform governance approval.',
   organizationRole: 'This organization',
-  currentOrganizationTab: 'Current organization',
-  systemRolesTab: 'System roles',
   systemRoleHint: 'System roles are maintained by the platform and can only be viewed here.',
-  noSystemRoles: 'No system roles',
-  noSystemRolesHint: 'Platform tenant-level roles will appear here.',
   menuPreviewTitle: 'Menu access preview',
   menuPreviewHint: 'Pages members with this role can open, derived from the granted permissions. Locked pages remain visible in the menu but deny access.',
   menuPreviewSummary: '{allowed} allowed · {locked} locked',

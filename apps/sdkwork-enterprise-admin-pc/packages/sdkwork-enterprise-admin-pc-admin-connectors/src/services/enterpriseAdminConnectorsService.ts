@@ -55,6 +55,20 @@ export interface ConnectorsListQuery {
   readonly categoryCode?: string;
 }
 
+/** Server-side filter scope for the tenant-wide MCP server summary. */
+export interface ConnectorsSummaryQuery {
+  readonly keyword?: string;
+  readonly categoryCode?: string;
+  readonly signal?: AbortSignal;
+}
+
+/** Counts of every MCP server matching the filters, independent of pagination. */
+export interface McpServerSummary {
+  readonly total: number;
+  readonly active: number;
+  readonly disabled: number;
+}
+
 /**
  * Page query of one server's admin-scope capability collection (tools,
  * resources, prompts); `serverId` is the numeric record id.
@@ -350,6 +364,8 @@ export interface McpBulkSetStatusResult {
 
 export interface EnterpriseAdminConnectorsService {
   listServers(query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpServer>>;
+  /** Tenant-wide server counts matching the same filters as {@link listServers}. */
+  retrieveServerSummary(query: ConnectorsSummaryQuery): Promise<McpServerSummary>;
   /**
    * Tenant MCP categories, fully administered on the categories tab:
    * enterprise administrators create/edit/delete/move categories, toggle a
@@ -406,6 +422,7 @@ export interface EnterpriseAdminConnectorsApis {
   readonly mcpAdmin: Pick<
     SdkworkBackendClient['mcp']['mcpAdmin'],
     | 'listServers'
+    | 'summarizeServers'
     | 'createServer'
     | 'updateServer'
     | 'deleteServer'
@@ -765,6 +782,26 @@ function totalItems(value: unknown): number {
   if (typeof value !== 'string') return 0;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+function summaryCount(value: unknown, field: string): number {
+  if (typeof value !== 'string' || !/^\d+$/u.test(value)) {
+    throw new EnterpriseAdminConnectorsValidationError(`The MCP server summary ${field} count is invalid.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new EnterpriseAdminConnectorsValidationError(`The MCP server summary ${field} count exceeds the supported range.`);
+  }
+  return parsed;
+}
+
+function parseMcpServerSummary(value: unknown): McpServerSummary {
+  if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP server summary response is not an object.');
+  return {
+    total: summaryCount(value.total, 'total'),
+    active: summaryCount(value.active, 'active'),
+    disabled: summaryCount(value.disabled, 'disabled'),
+  };
 }
 
 function toPageResult<T>(
@@ -1207,6 +1244,17 @@ export function createEnterpriseAdminConnectorsService(apis: EnterpriseAdminConn
         const normalized = normalizeQuery(query);
         const page = await apis.mcpAdmin.listServers(listParams(normalized));
         return toPageResult(page, page.pageInfo, normalized, parseMcpServer);
+      });
+    },
+    async retrieveServerSummary(query) {
+      return requestConnectors(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const categoryCode = query.categoryCode?.trim() ?? '';
+        const result = await apis.mcpAdmin.summarizeServers({
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+          ...(categoryCode.length > 0 ? { categoryCode } : {}),
+        }, query.signal === undefined ? undefined : { signal: query.signal });
+        return parseMcpServerSummary(result);
       });
     },
     async listCategories() {

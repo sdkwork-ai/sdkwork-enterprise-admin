@@ -115,6 +115,16 @@ test('every dotted page permission exists in the reviewed IAM catalog snapshot',
   assert.equal(consolePageAuthorization['client-downloads'].requiredPermission, 'appstore.listings.admin.read');
   // Published-application management reads the same operator inventory.
   assert.equal(consolePageAuthorization['apps'].requiredPermission, 'appstore.listings.admin.read');
+  // Commercial team seats are membership-owned. The legacy IAM application
+  // order permission and generic membership read must not reveal the seats
+  // management page; seat read/manage/export are independent capabilities.
+  assert.deepEqual(consolePageAuthorization.seats.anyOfPermissions, [
+    'commerce.memberships.seats.read',
+    'commerce.memberships.seats.manage',
+    'commerce.memberships.seats.export',
+  ]);
+  assert.equal(consolePageAuthorization.seats.requiredPermission, undefined);
+  assert.equal(consolePageAuthorization.subscription.requiredPermission, 'commerce.memberships.read');
 });
 
 test('three-state access resolves allowed, locked, and hidden with policy precedence', () => {

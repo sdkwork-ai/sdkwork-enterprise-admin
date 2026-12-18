@@ -205,6 +205,14 @@ function createSkillsApis(handlers = {}) {
         call('packages.delete', packageId, options);
         return handlers.delete ? handlers.delete(packageId, options) : undefined;
       },
+      summary: {
+        async retrieve(params, options) {
+          call('packages.summary.retrieve', params, options);
+          return handlers.retrieveSummary
+            ? handlers.retrieveSummary(params, options)
+            : { total: '57', active: '31', disabled: '4', featured: '9' };
+        },
+      },
       bulkStatus: {
         async update(body, options) {
           call('packages.bulkStatus.update', body, options);
@@ -375,6 +383,42 @@ test('listPackages maps keyword, category, abort signal, and server pagination',
 
   await service.listPackages({ page: 1, pageSize: 8, keyword: '   ' });
   assert.deepEqual(calls[1], ['packages.list', { page: 1, pageSize: 8 }, undefined]);
+});
+
+test('retrievePackageSummary maps every aggregate count and forwards the list filters', async () => {
+  const { apis, calls } = createSkillsApis({
+    retrieveSummary: async () => ({ total: '57', active: '31', disabled: '4', featured: '9' }),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+  const controller = new AbortController();
+
+  const summary = await service.retrievePackageSummary({
+    keyword: '  workflow  ',
+    categoryCode: 'automation',
+    signal: controller.signal,
+  });
+
+  assert.deepEqual(summary, { total: 57, active: 31, disabled: 4, featured: 9 });
+  assert.deepEqual(calls[0], [
+    'packages.summary.retrieve',
+    { q: 'workflow', categoryCode: 'automation' },
+    { signal: controller.signal },
+  ]);
+
+  await service.retrievePackageSummary({ keyword: '   ' });
+  assert.deepEqual(calls[1], ['packages.summary.retrieve', {}, undefined]);
+});
+
+test('retrievePackageSummary rejects counts that are not safe decimal integers', async () => {
+  const { apis } = createSkillsApis({
+    retrieveSummary: async () => ({ total: '57', active: 'not-a-count', disabled: '4', featured: '9' }),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await assert.rejects(
+    () => service.retrievePackageSummary({}),
+    /summary active count is invalid/u,
+  );
 });
 
 test('listMarketplaceSkills maps keyword, category, abort signal, and keeps installCount a decimal string', async () => {

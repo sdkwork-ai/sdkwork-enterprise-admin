@@ -93,10 +93,5 @@
     "check:pnpm-script-standard": "node ../sdkwork-specs/tools/check-pnpm-script-standard.mjs --root .",
     "check:manifest": "node ../sdkwork-specs/tools/check-app-manifest-standard.mjs --root ."
   },
-  "pnpm": {
-    "overrides": {
-      "react": "19.3.1",
-      "react-dom": "19.3.1"
-    }
-  }
+  "packageManager": "pnpm@12.29.0"
 }

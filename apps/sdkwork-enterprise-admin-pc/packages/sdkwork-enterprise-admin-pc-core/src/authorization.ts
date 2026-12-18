@@ -37,10 +37,20 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   'account-visibility': { requiredPermission: 'enterprise.settings.read' },
   'account-egress': { requiredPermission: 'iam:self' },
   roles: { requiredPermission: 'iam.roles.read' },
-  // Token Plan enterprise subscriptions and seats are owned by membership; the
-  // legacy IAM enterprise-order read permission remains accepted so existing
-  // enterprise administrators keep access to the seats entry.
-  seats: { anyOfPermissions: ['commerce.memberships.read', 'iam.enterprise_orders.read'] },
+  // Token Plan enterprise subscriptions and seats are owned by membership.
+  // IAM application-order permission is a different product and must not
+  // reveal the commercial team-seat entry.
+  // Commercial team seats are membership-owned and independently exportable.
+  // Only the dedicated seat permissions open the management page; the generic
+  // membership read, IAM application-order permissions and purchase rights do
+  // not imply seat management eligibility.
+  seats: {
+    anyOfPermissions: [
+      'commerce.memberships.seats.read',
+      'commerce.memberships.seats.manage',
+      'commerce.memberships.seats.export',
+    ],
+  },
   models: { requiredPermission: 'intelligence.models.read' },
   playbooks: { requiredPermission: 'agent.business.task.list' },
   skills: { requiredPermission: 'skills.marketplace.read' },
@@ -69,7 +79,7 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   'client-packaging': { requiredPermission: 'enterprise.settings.read' },
   'client-features': { requiredPermission: 'enterprise.settings.read' },
   'client-downloads': { requiredPermission: 'appstore.listings.admin.read' },
-  subscription: { anyOfPermissions: ['commerce.memberships.read', 'iam.enterprise_orders.read'] },
+  subscription: { requiredPermission: 'commerce.memberships.read' },
   'member-usage': { requiredPermission: 'ai.agents.read' },
   'organization-usage': { requiredPermission: 'ai.agents.read' },
   'application-usage': { requiredPermission: 'ai.agents.read' },

@@ -291,7 +291,6 @@ export function MemoriesPage({ service, locale, onOpenMemory }: MemoriesPageProp
     <div className="ea-page-stack ea-memory-page ea-fill-page">
       <div className="ea-memory-page-head">
         <div>
-          <p className="ea-eyebrow">{messages.memEyebrow}</p>
           <h1>{messages.memories}</h1>
           <p>{messages.memDescription}</p>
         </div>

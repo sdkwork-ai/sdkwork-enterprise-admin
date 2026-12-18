@@ -20,6 +20,8 @@ import type {
   TeamSubscriptionPackageGroupOption,
   TeamSubscriptionPackageOption,
 } from './services/teamSubscriptionService.ts';
+import type { TeamSeatCapabilities } from './teamSeatCapabilities.ts';
+import { NO_TEAM_SEAT_CAPABILITIES } from './teamSeatCapabilities.ts';
 
 /**
  * Adapter from the console's membership app SDK service to the shared team
@@ -56,25 +58,45 @@ export interface EnterpriseAdminTeamSubscriptionPortApis {
   readonly organizationId: string;
   readonly organizationName?: string | undefined;
   readonly roster: TeamRosterSource;
+  /** Session-derived seat permissions; absent means no seat access. */
+  readonly seatCapabilities?: TeamSeatCapabilities;
 }
 
 const TEAM_SEAT_PAGE_SIZE = 100;
-const TEAM_SEAT_MAX_PAGES = 20;
 
 export function createEnterpriseAdminTeamSubscriptionPort(
   apis: EnterpriseAdminTeamSubscriptionPortApis,
 ): SdkworkTeamSubscriptionPort {
   const { service } = apis;
+  const seatCapabilities = apis.seatCapabilities ?? NO_TEAM_SEAT_CAPABILITIES;
+  const guardSeatRead = <T>(action: () => Promise<T>, fallback: T): Promise<T> => {
+    if (!seatCapabilities.read) return Promise.resolve(fallback);
+    return guarded(action);
+  };
+  const guardSeatManage = <T>(action: () => Promise<T>): Promise<T> => {
+    if (!seatCapabilities.manage) {
+      return Promise.reject(new SdkworkTeamSubscriptionError(
+        'seat_management_forbidden',
+        'The current account has no permission to manage team seats.',
+        403,
+      ));
+    }
+    return guarded(action);
+  };
   const organizationId = apis.organizationId.trim();
   if (organizationId.length === 0) {
     throw new Error('The console team subscription port requires the session organization.');
   }
   const organizationName = apis.organizationName?.trim();
 
+  // The console never claims an IAM role it has not observed. A seat-manage
+  // grant is the only capability-backed reason to compose the management view;
+  // a read-only or no-read session carries no role and reads no roster.
+  const derivedRole = seatCapabilities.manage ? 'admin' as const : undefined;
   const ownMembership: SdkworkTeamOwnMembership = {
     isPrimary: true,
     organizationId,
-    role: 'admin',
+    ...(derivedRole === undefined ? {} : { role: derivedRole }),
     status: 'active',
   };
 
@@ -82,22 +104,22 @@ export function createEnterpriseAdminTeamSubscriptionPort(
     getOverview: () => guarded(() => service.getSubscription()),
 
     async listSeatAssignments(seatLimit: number): Promise<readonly SdkworkTeamSeatAssignment[]> {
-      return guarded(async () => {
+      return guardSeatRead<readonly SdkworkTeamSeatAssignment[]>((async () => {
         const cap = Math.max(1, Math.trunc(seatLimit));
         const collected: SdkworkTeamSeatAssignment[] = [];
-        for (let page = 1; page <= TEAM_SEAT_MAX_PAGES; page += 1) {
-          const result = await service.listSeats(page, TEAM_SEAT_PAGE_SIZE);
+        for (let page = 1; collected.length < cap; page += 1) {
+          const result = await service.listSeats({ page, pageSize: TEAM_SEAT_PAGE_SIZE });
           collected.push(...result.items);
-          if (result.items.length === 0 || collected.length >= result.total || collected.length >= cap) {
+          if (result.items.length === 0 || collected.length >= result.total || !result.hasMore) {
             break;
           }
         }
         return collected.slice(0, cap);
-      });
+      }), []);
     },
 
     listRosterPage(query: SdkworkTeamRosterQuery): Promise<SdkworkTeamRosterPage> {
-      return guarded(async () => {
+      return guardSeatRead<SdkworkTeamRosterPage>((async () => {
         const result = await apis.roster.list({
           organizationId: query.organizationId,
           page: query.page,
@@ -115,6 +137,12 @@ export function createEnterpriseAdminTeamSubscriptionPort(
           pageSize: result.pageInfo?.pageSize ?? query.pageSize,
           total,
         };
+      }), {
+        hasMore: false,
+        items: [],
+        page: query.page,
+        pageSize: query.pageSize,
+        total: 0,
       });
     },
 
@@ -141,18 +169,27 @@ export function createEnterpriseAdminTeamSubscriptionPort(
         : undefined;
     },
 
-    assignSeat: (userId: string) => guarded(() => service.assignSeat(userId)),
-    revokeSeat: (userId: string) => guarded(() => service.revokeSeat(userId)),
+    assignSeat: (userId: string) => guardSeatManage(() => service.assignSeat(userId)),
+    revokeSeat: (userId: string) => guardSeatManage(() => service.revokeSeat(userId)),
 
     updateSeatPolicy(input: SdkworkTeamSeatPolicyInput) {
-      return guarded(() => service.updateSeatPolicy({
-        seatPolicy: input.seatPolicy,
-        autoAssignSeat: input.autoAssignSeat,
-      }));
+      return guardSeatManage(() => {
+        if (input.seatPolicy !== 'strict') {
+          throw new SdkworkTeamSubscriptionError(
+            'unknown',
+            'Only the strict seat policy can be saved.',
+            400,
+          );
+        }
+        return service.updateSeatPolicy({
+          seatPolicy: 'strict',
+          autoAssignSeat: input.autoAssignSeat,
+        });
+      });
     },
 
-    reconcileSeats: () => guarded(() => service.reconcileSeats()),
-    allocateSeats: () => guarded(() => service.allocateSeats()),
+    reconcileSeats: () => guardSeatManage(() => service.reconcileSeats()),
+    allocateSeats: () => guardSeatManage(() => service.allocateSeats()),
 
     bindOrganization(targetOrganizationId: string) {
       return guarded(async () => {

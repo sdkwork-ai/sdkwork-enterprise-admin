@@ -1,5 +1,4 @@
 export const rolesZhCn = {
-  eyebrow: '身份与访问管理',
   title: '角色管理',
   description: '将稳定权限组合为角色，并按组织职责进行授权。',
   create: '新建角色',
@@ -226,11 +225,7 @@ export const rolesZhCn = {
   noCatalog: '暂无可授权权限',
   wildcardDenied: '通配符权限需要平台治理审批，不能在此授予。',
   organizationRole: '本组织',
-  currentOrganizationTab: '当前组织',
-  systemRolesTab: '系统角色',
   systemRoleHint: '系统角色由平台维护，在此处只能查看。',
-  noSystemRoles: '暂无系统角色',
-  noSystemRolesHint: '平台级系统角色将显示在此处。',
   menuPreviewTitle: '菜单访问预览',
   menuPreviewHint: '根据已授予权限推导该角色成员可打开的页面；锁定的页面在菜单中可见但无法访问。',
   menuPreviewSummary: '{allowed} 个可访问 · {locked} 个锁定',

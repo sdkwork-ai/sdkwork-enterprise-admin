@@ -19,6 +19,7 @@ import {
   type EnterpriseFeaturedShelf,
   type EnterpriseFeaturedShelfUpsertCommand,
   type EnterprisePlugin,
+  type EnterprisePluginSummary,
   type EnterprisePluginCategory,
   type EnterprisePluginCategoryCreateCommand,
   type EnterprisePluginCategoryLifecycleStatus,
@@ -353,6 +354,8 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
   const [result, setResult] = useState<EnterpriseAdminPluginsPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<PluginsMessageIssue | null>(null);
+  const [summary, setSummary] = useState<EnterprisePluginSummary | null>(null);
+  const [summaryError, setSummaryError] = useState<PluginsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
   const [categories, setCategories] = useState<readonly EnterprisePluginCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -479,6 +482,28 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
       controller.abort();
     };
   }, [categoryCode, debouncedKeyword, page, pageSize, revision, service]);
+
+  // Header counters describe every plugin matching the current filters, not
+  // just the rows on screen; the server aggregate is the single authority.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setSummary(null);
+    setSummaryError(null);
+    void service.retrievePluginSummary({
+      signal: controller.signal,
+      ...(debouncedKeyword ? { keyword: debouncedKeyword } : {}),
+      ...(categoryCode ? { categoryCode } : {}),
+    }).then((next) => {
+      if (current && !controller.signal.aborted) setSummary(next);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setSummaryError({ reason });
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [categoryCode, debouncedKeyword, revision, service]);
 
   const openPluginDialog = (next: PluginDialogState): void => {
     setPluginDialog(next);
@@ -715,11 +740,20 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
     setActiveTopTab('plugins');
   };
 
+  const summaryMetricHint = summaryError !== null
+    ? messages.summaryFailed
+    : summary === null
+      ? messages.summaryLoading
+      : messages.summaryHint;
   const metrics = [
-    { label: messages.total, value: result?.total ?? 0 },
-    { label: messages.featuredOnPage, value: plugins.filter((item) => item.featured).length },
-    { label: messages.statusActive, value: plugins.filter((item) => item.status === 'active').length },
-    { label: messages.statusDraft, value: plugins.filter((item) => item.status === 'draft').length },
+    {
+      label: messages.total,
+      value: summary?.total ?? result?.total ?? null,
+      hint: result === null ? messages.summaryLoading : messages.summaryHint,
+    },
+    { label: messages.featured, value: summary?.featured ?? null, hint: summaryMetricHint },
+    { label: messages.statusActive, value: summary?.active ?? null, hint: summaryMetricHint },
+    { label: messages.statusDraft, value: summary?.draft ?? null, hint: summaryMetricHint },
   ];
   const filtersActive = debouncedKeyword.length > 0 || categoryCode.length > 0;
   const featuredShelvesErrorMessage = featuredShelvesError !== null ? issueMessage(featuredShelvesError, messages) : '';
@@ -781,11 +815,17 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             {metrics.map((metric) => (
               <article className="ea-metric-card" key={metric.label}>
                 <span>{metric.label}</span>
-                <strong>{formatNumber(metric.value)}</strong>
-                <small>{messages.currentPageHint}</small>
+                <strong>{metric.value === null ? '—' : formatNumber(metric.value)}</strong>
+                <small>{metric.hint}</small>
               </article>
             ))}
           </section>
+          {summaryError !== null ? (
+            <p className="ea-muted" role="status">
+              {messages.summaryFailed}{' '}
+              <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
+            </p>
+          ) : null}
           <section className="ea-panel ea-table-panel">
             <p className="ea-plugins-manage-intro">{messages.pluginsManageIntro}</p>
             <div className="ea-table-toolbar">
@@ -2637,7 +2677,7 @@ function PluginImportDialog({ messages, onClose, onManualCreate, onUploadFile, o
   };
 
   /**
-   * "选择文件夹" prefers the browser directory picker (File System Access
+   * "Choose folder" prefers the browser directory picker (File System Access
    * API), a real directory dialog that cannot be confused with the ZIP file
    * picker. Without it (or when a cross-origin iframe rejects it) the hidden
    * `<input webkitdirectory>` input is used as before.

@@ -153,6 +153,10 @@ function createApis(overrides = {}) {
       calls.push(['listServers', params]);
       return { items: [serverRecord], pageInfo };
     },
+    async summarizeServers(params) {
+      calls.push(['summarizeServers', params]);
+      return { total: '57', active: '31', disabled: '4' };
+    },
     async createServer(body) {
       calls.push(['createServer', body]);
       return { ...serverRecord, ...body, id: '13', uuid: 'srv-uuid-13' };
@@ -315,6 +319,18 @@ test('server list omits blank filters and defaults invalid pagination input safe
   const service = createEnterpriseAdminConnectorsService(apis);
   await service.listServers({ page: 0, pageSize: 0, keyword: '   ' });
   assert.deepEqual(calls, [['listServers', { page: 1, pageSize: 20 }]]);
+});
+
+test('server summary maps aggregate counts and forwards normalized list filters', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+
+  const summary = await service.retrieveServerSummary({ keyword: '  alpha  ', categoryCode: ' productivity ' });
+  assert.deepEqual(summary, { total: 57, active: 31, disabled: 4 });
+  assert.deepEqual(calls, [['summarizeServers', { q: 'alpha', categoryCode: 'productivity' }]]);
+
+  await service.retrieveServerSummary({ keyword: '   ', categoryCode: '  ' });
+  assert.deepEqual(calls[1], ['summarizeServers', {}]);
 });
 
 test('server and connector lists parse numeric ids from the backend wire shape', async () => {

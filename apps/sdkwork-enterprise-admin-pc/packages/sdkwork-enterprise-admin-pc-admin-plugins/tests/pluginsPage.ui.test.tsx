@@ -7,6 +7,7 @@ import type {
   EnterpriseFeaturedShelf,
   EnterprisePlugin,
   EnterprisePluginCategory,
+  EnterprisePluginSummary,
   EnterpriseVisibilityPolicy,
 } from '../src/services/enterpriseAdminPluginsService.ts';
 import { AdminPluginsPage } from '../src/pages/AdminPluginsPage.tsx';
@@ -94,6 +95,12 @@ async function fileSha256(file: File): Promise<string> {
 
 function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   const listPlugins = vi.fn(async (): Promise<EnterpriseAdminPluginsPage> => toPage(initialItems));
+  const retrievePluginSummary = vi.fn(async (): Promise<EnterprisePluginSummary> => ({
+    total: 57,
+    active: 31,
+    draft: 4,
+    featured: 9,
+  }));
   const listCategories = vi.fn(async (): Promise<readonly EnterprisePluginCategory[]> => [category, childCategory]);
   const createCategory = vi.fn(async (_command: Parameters<EnterpriseAdminPluginsService['createCategory']>[0]): Promise<EnterprisePluginCategory> => ({ ...category, id: '5', categoryCode: 'automation', name: 'Automation' }));
   const updateCategory = vi.fn(async (_categoryCode: string, _command: Parameters<EnterpriseAdminPluginsService['updateCategory']>[1]): Promise<EnterprisePluginCategory> => category);
@@ -139,6 +146,7 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   }));
   const service: EnterpriseAdminPluginsService = {
     listPlugins,
+    retrievePluginSummary,
     createPlugin,
     updatePlugin,
     deletePlugin,
@@ -158,6 +166,7 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
   return {
     service,
     listPlugins,
+    retrievePluginSummary,
     listCategories,
     createPlugin,
     updatePlugin,
@@ -205,6 +214,39 @@ describe('plugins page', () => {
     expect(await screen.findByText('Workflow assistant')).toBeTruthy();
     expect(screen.getByText('workflow-assistant · Not provided')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('renders tenant-wide summary counters instead of current-page row counts', async () => {
+    const { service, retrievePluginSummary } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    const metrics = screen.getByRole('region', { name: 'Plugins' });
+    expect(within(metrics).getAllByRole('article')).toHaveLength(4);
+    expect(within(metrics).getAllByText('All filtered results')).toHaveLength(4);
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    // One row is rendered on this page, but every card shows the server total.
+    expect(cardText('Plugins')).toContain('57');
+    expect(cardText('Featured')).toContain('9');
+    expect(cardText('Enabled')).toContain('31');
+    expect(cardText('Draft')).toContain('4');
+    expect(retrievePluginSummary).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  });
+
+  it('shows an honest unavailable summary instead of page-derived counts', async () => {
+    const { service, retrievePluginSummary } = createService();
+    retrievePluginSummary.mockRejectedValueOnce(new Error('summary unavailable'));
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    const metrics = screen.getByRole('region', { name: 'Plugins' });
+    await waitFor(() => expect(within(metrics).getAllByText('Summary failed to load').length).toBeGreaterThan(0));
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    expect(cardText('Featured')).toContain('—');
+    expect(cardText('Enabled')).toContain('—');
+    expect(cardText('Draft')).toContain('—');
   });
 
   it('debounces keyword search into the server query', async () => {

@@ -168,6 +168,22 @@ export interface EnterpriseAgentListQuery {
   readonly signal?: AbortSignal;
 }
 
+/** Server-side filter scope for the tenant-wide agent summary. */
+export interface EnterpriseAgentSummaryQuery {
+  readonly keyword?: string;
+  readonly categoryCode?: string;
+  readonly status?: EnterpriseAgentStatus;
+  readonly signal?: AbortSignal;
+}
+
+/** Counts of every agent matching the filters, independent of pagination. */
+export interface EnterpriseAgentSummary {
+  readonly total: number;
+  readonly active: number;
+  readonly localExecution: number;
+  readonly archived: number;
+}
+
 export interface EnterpriseAgentPage {
   readonly items: readonly EnterpriseAgent[];
   readonly total: number;
@@ -276,6 +292,7 @@ export interface EnterpriseAdminAgentAuditQuery {
  */
 export interface EnterpriseAdminAgentsApis {
   readonly agents: Pick<SdkworkBackendClient['ai']['agents'], 'list' | 'create' | 'retrieve' | 'update' | 'restore'> & {
+    readonly summary: Pick<SdkworkBackendClient['ai']['agents']['summary'], 'retrieve'>;
     readonly status: Pick<SdkworkBackendClient['ai']['agents']['status'], 'create'>;
     readonly bulkStatus: SdkworkBackendClient['ai']['agents']['bulkStatus'];
     readonly visibilityPolicy: Pick<SdkworkBackendClient['ai']['agents']['visibilityPolicy'], 'retrieve' | 'update'>;
@@ -297,6 +314,8 @@ export interface EnterpriseAdminAgentsApis {
 
 export interface EnterpriseAdminAgentsService {
   list(query: EnterpriseAgentListQuery): Promise<EnterpriseAgentPage>;
+  /** Tenant-wide agent counts matching the same filters as {@link list}. */
+  retrieveAgentSummary(query: EnterpriseAgentSummaryQuery): Promise<EnterpriseAgentSummary>;
   retrieve(agentId: string, signal?: AbortSignal): Promise<EnterpriseAgent>;
   create(command: EnterpriseAgentCreateCommand): Promise<EnterpriseAgent>;
   update(agentId: string, command: EnterpriseAgentUpdateCommand): Promise<EnterpriseAgent>;
@@ -805,6 +824,32 @@ function toPage<T, R>(value: SdkWorkPageData & { items: T[] }, parse: (entry: T)
   return { items: value.items.map(parse), total, page, pageSize };
 }
 
+/** Parses one int64-string aggregate counter while keeping it a safe JS integer. */
+function summaryCount(value: string, field: string): number {
+  if (!/^\d+$/u.test(value)) {
+    throw new EnterpriseAdminAgentsValidationError(`The agent summary ${field} count is invalid.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new EnterpriseAdminAgentsValidationError(`The agent summary ${field} count exceeds the supported range.`);
+  }
+  return parsed;
+}
+
+function parseEnterpriseAgentSummary(value: {
+  readonly total: string;
+  readonly active: string;
+  readonly localExecution: string;
+  readonly archived: string;
+}): EnterpriseAgentSummary {
+  return {
+    total: summaryCount(value.total, 'total'),
+    active: summaryCount(value.active, 'active'),
+    localExecution: summaryCount(value.localExecution, 'localExecution'),
+    archived: summaryCount(value.archived, 'archived'),
+  };
+}
+
 function conversationRuntime(): Readonly<Record<string, unknown>> {
   return {
     family: 'rig',
@@ -1158,6 +1203,17 @@ export function createEnterpriseAdminAgentsService(
         }, { ...(query.signal ? { signal: query.signal } : {}) });
         const page = toPage(result, parseEnterpriseAgent, query);
         return { items: page.items, total: page.total, page: page.page, pageSize: page.pageSize };
+      });
+    },
+
+    async retrieveAgentSummary(query) {
+      return requestAgents(async () => {
+        const result = await apis.agents.summary.retrieve({
+          ...(query.keyword?.trim() ? { q: query.keyword.trim() } : {}),
+          ...(query.categoryCode ? { categoryCode: query.categoryCode } : {}),
+          ...(query.status ? { status: query.status } : {}),
+        }, { ...(query.signal ? { signal: query.signal } : {}) });
+        return parseEnterpriseAgentSummary(result);
       });
     },
 

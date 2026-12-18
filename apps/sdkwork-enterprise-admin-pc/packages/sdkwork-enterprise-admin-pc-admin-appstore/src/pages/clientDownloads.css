@@ -1,12 +1,394 @@
-/* Client-downloads layout corrections, scoped to this page.
-   The shared .ea-table-panel is flush (padding: 0) because other pages put
-   .ea-table-toolbar first; this page also renders a .ea-panel-heading above
-   the toolbar, so the heading would sit on the panel border without the
-   padding below. The first toolbar carries four fixed-width search fields
-   that must share one row instead of wrapping at their 260px default, and
-   long release/channel identifiers must wrap inside cells instead of pushing
-   the action column out of the scrollport. Drawers are portalled outside
-   .ea-client-downloads-page, so drawer rules scope on the drawer class. */
+/* Client-downloads page presentation, scoped to this page.
+   The page opens with a plain-language hero and a platform-first download
+   card for the latest published release. Release inventory and store
+   distribution tables are administrator surfaces inside the collapsed
+   management view, so their table rules stay scoped under the page root.
+   Drawers are portalled outside .ea-client-downloads-page; drawer rules
+   scope on the drawer class. */
+
+.ea-client-downloads-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 36px;
+  padding: 26px 28px;
+  border-radius: var(--ea-radius-lg);
+  background:
+    radial-gradient(circle at 88% 15%, color-mix(in srgb, var(--ea-accent) 30%, transparent), transparent 36%),
+    linear-gradient(120deg, #102a4d, #0a1b33 72%);
+  color: #fff;
+}
+
+:root[data-sdk-color-mode="dark"] .ea-client-downloads-hero {
+  background:
+    radial-gradient(circle at 88% 15%, color-mix(in srgb, var(--ea-accent) 26%, transparent), transparent 36%),
+    linear-gradient(120deg, #161616, #000000 72%);
+}
+
+.ea-client-downloads-hero-copy {
+  min-width: 0;
+  flex: 1 1 340px;
+}
+
+.ea-client-downloads-eyebrow {
+  margin: 0 0 8px;
+  color: #9fb8e2;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.ea-client-downloads-hero h2 {
+  margin: 0;
+  color: #fff;
+  font-size: 26px;
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+
+.ea-client-downloads-hero-copy > p:last-child {
+  max-width: 620px;
+  margin: 8px 0 0;
+  color: #b8c8e4;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.ea-client-downloads-hero-points {
+  display: grid;
+  flex: 0 1 330px;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ea-client-downloads-hero-points li {
+  position: relative;
+  padding-left: 26px;
+  color: #d7e3f5;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ea-client-downloads-hero-points li::before {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ea-accent) 32%, transparent);
+  color: #fff;
+  content: "✓";
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.ea-client-downloads-latest-head {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.ea-client-downloads-latest-meta {
+  padding: 5px 10px;
+  border: 1px solid var(--ea-line);
+  border-radius: 999px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ea-client-downloads-artifact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.ea-client-downloads-artifact {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--ea-line);
+  border-radius: 12px;
+  background: var(--ea-surface);
+}
+
+.ea-client-downloads-artifact.is-recommended {
+  border-color: color-mix(in srgb, var(--ea-accent) 45%, var(--ea-line));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ea-accent) 7%, var(--ea-surface)), var(--ea-surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ea-accent) 10%, transparent);
+}
+
+.ea-client-downloads-artifact-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ea-client-downloads-platform-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-accent-strong);
+}
+
+.ea-client-downloads-artifact-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.ea-client-downloads-artifact-title h4 {
+  margin: 0;
+  color: var(--ea-text);
+  font-size: 14px;
+  font-weight: 680;
+  line-height: 1.35;
+}
+
+.ea-client-downloads-artifact-title p {
+  margin: 4px 0 0;
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ea-client-downloads-recommended {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--ea-accent-soft);
+  color: var(--ea-accent-strong);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.ea-client-downloads-artifact-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ea-client-downloads-unavailable-hint {
+  color: var(--ea-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ea-client-downloads-download-button {
+  width: 100%;
+}
+
+.ea-client-downloads-grant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--ea-success) 22%, var(--ea-line));
+  border-left: 3px solid var(--ea-success);
+  border-radius: 9px;
+  background: var(--ea-success-soft);
+}
+
+.ea-client-downloads-grant-title {
+  margin: 0;
+  color: var(--ea-success);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ea-client-downloads-grant-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ea-client-downloads-grant-meta {
+  margin: 0;
+  color: var(--ea-text-secondary);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.ea-client-downloads-file-details {
+  width: 100%;
+  color: var(--ea-text-secondary);
+  font-size: 11px;
+}
+
+.ea-client-downloads-file-details summary {
+  color: var(--ea-text-secondary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ea-client-downloads-file-details dl {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.ea-client-downloads-file-details dl > div {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ea-client-downloads-file-details dt {
+  color: var(--ea-muted);
+}
+
+.ea-client-downloads-file-details dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ea-client-downloads-file-details code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.ea-client-downloads-note {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 16px;
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-text-secondary);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.ea-client-downloads-note strong {
+  color: var(--ea-text);
+  font-size: 12px;
+}
+
+.ea-client-downloads-note p {
+  margin: 0;
+}
+
+.ea-client-downloads-versions .ea-panel-heading {
+  margin-bottom: 14px;
+}
+
+.ea-client-downloads-version-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--ea-line);
+  list-style: none;
+}
+
+.ea-client-downloads-version-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--ea-line);
+}
+
+.ea-client-downloads-version-list li:last-child {
+  border-bottom: 0;
+}
+
+.ea-client-downloads-version-list li > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ea-client-downloads-version-list strong {
+  color: var(--ea-text);
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.ea-client-downloads-version-list span {
+  color: var(--ea-muted);
+  font-size: 11px;
+}
+
+.ea-client-downloads-no-other {
+  margin: 0;
+  color: var(--ea-muted);
+  font-size: 12px;
+}
+
+.ea-client-downloads-load-more {
+  margin-top: 14px;
+}
+
+.ea-client-downloads-load-more-error {
+  margin-top: 14px;
+}
+
+.ea-client-downloads-artifacts-more-error {
+  margin-top: 14px;
+}
+
+.ea-client-downloads-admin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ea-client-downloads-admin-head h3 {
+  margin: 0 0 5px;
+  font-size: 15px;
+  font-weight: 680;
+}
+
+.ea-client-downloads-admin-head p {
+  max-width: 640px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ea-client-downloads-admin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+/* Author `display` must not override the native hidden state of the
+   collapsed management view. */
+.ea-client-downloads-admin-body[hidden] {
+  display: none;
+}
+
+/* The management view keeps the flush table panel look, including its
+   heading padding above the toolbar. */
 .ea-client-downloads-page .ea-table-panel > .ea-panel-heading {
   padding: 18px 18px 0;
   margin-bottom: 14px;
@@ -18,45 +400,67 @@
   min-width: 0;
 }
 
-.ea-client-downloads-page .ea-table,
-.ea-client-downloads-drawer .ea-table {
+.ea-client-downloads-page .ea-table {
   white-space: normal;
 }
 
-.ea-client-downloads-page .ea-table th,
-.ea-client-downloads-drawer .ea-table th {
+.ea-client-downloads-page .ea-table th {
   white-space: nowrap;
 }
 
-.ea-client-downloads-page .ea-table td,
-.ea-client-downloads-drawer .ea-table td {
+.ea-client-downloads-page .ea-table td {
   overflow-wrap: break-word;
 }
 
-/* Artifact rows keep readable column widths: the table scrolls inside the
-   drawer when the viewport is narrower than the drawer, and only the
-   64-character checksum token wraps anywhere. */
-.ea-client-downloads-drawer .ea-table {
-  min-width: 720px;
-}
-
-.ea-client-downloads-checksum-cell {
-  max-width: 220px;
-}
-
-.ea-client-downloads-drawer .ea-table td code {
-  overflow-wrap: anywhere;
-}
-
-.ea-client-downloads-page .ea-table .ea-action-cell,
-.ea-client-downloads-drawer .ea-table .ea-action-cell {
+.ea-client-downloads-page .ea-table .ea-action-cell {
   white-space: nowrap;
 }
 
-/* The nine-column artifact inventory cannot fit the shared 480px drawer;
-   this page's drawer widens (still capped at the viewport width). */
+/* Tables stay readable and scroll inside .ea-table-scroll instead of
+   compressing columns (7 columns 860px, 8 columns 940px). */
+.ea-client-downloads-releases-table { min-width: 860px; }
+.ea-client-downloads-market-table { min-width: 940px; }
+
+/* The release drawer carries installer cards plus its detail lists. */
 .ea-drawer.ea-client-downloads-drawer {
-  width: min(880px, 100%);
+  width: min(760px, 100%);
+}
+
+.ea-client-downloads-drawer-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  color: var(--ea-muted);
+  font-size: 11px;
+}
+
+.ea-client-downloads-release-facts {
+  margin-bottom: 18px;
+}
+
+.ea-client-downloads-release-section-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 680;
+}
+
+.ea-client-downloads-tech-details {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ea-line);
+}
+
+.ea-client-downloads-tech-details summary {
+  color: var(--ea-text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.ea-client-downloads-tech-details .ea-detail-list {
+  margin-top: 8px;
 }
 
 /* Server-issued download URLs and checksums are single long tokens; they
@@ -70,9 +474,22 @@
   overflow-wrap: anywhere;
 }
 
-/* Table widths on the shared console density scale (7 columns 860px, 8 columns
-   940px, 9+ columns 1040px). The release, artifact, and market tables stay
-   readable and scroll inside .ea-table-scroll instead of compressing columns. */
-.ea-client-downloads-releases-table { min-width: 860px; }
-.ea-client-downloads-artifacts-table { min-width: 1040px; }
-.ea-client-downloads-market-table { min-width: 940px; }
+@media (max-width: 720px) {
+  .ea-client-downloads-hero {
+    padding: 20px 18px;
+  }
+
+  .ea-client-downloads-hero h2 {
+    font-size: 22px;
+  }
+
+  .ea-client-downloads-artifact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ea-client-downloads-version-list li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}

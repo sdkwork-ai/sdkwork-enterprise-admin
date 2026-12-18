@@ -6,8 +6,10 @@ export interface PluginsMessages {
   readonly title: string;
   readonly description: string;
   readonly total: string;
-  readonly featuredOnPage: string;
-  readonly currentPageHint: string;
+  readonly featured: string;
+  readonly summaryHint: string;
+  readonly summaryLoading: string;
+  readonly summaryFailed: string;
   readonly search: string;
   readonly category: string;
   readonly allCategories: string;

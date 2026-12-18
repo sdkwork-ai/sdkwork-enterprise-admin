@@ -123,6 +123,22 @@ export interface ApplicationListQuery {
   readonly signal?: AbortSignal;
 }
 
+/** Filter scope for the tenant-wide operator listing summary. */
+export interface ApplicationSummaryQuery {
+  readonly q?: string;
+  readonly status?: ApplicationStatus | 'all';
+  readonly reviewStatus?: ApplicationReviewStatus | 'all';
+  readonly signal?: AbortSignal;
+}
+
+/** Counts of every listing matching the filters, independent of cursor pagination. */
+export interface ApplicationListingSummary {
+  readonly total: number;
+  readonly published: number;
+  readonly inReview: number;
+  readonly featured: number;
+}
+
 export interface ApplicationVisibilityCommand {
   readonly listingId: string;
   readonly visibility: ApplicationVisibility;
@@ -302,7 +318,7 @@ export interface ApplicationDateRangeQuery {
 export interface EnterpriseAdminApplicationsApis {
   readonly listings: Pick<
     SdkworkBackendClient['listings']['appstore']['listings']['admin'],
-    'list' | 'retrieve' | 'visibility' | 'status' | 'roleGrants'
+    'list' | 'retrieve' | 'visibility' | 'status' | 'roleGrants' | 'summary'
   >;
   readonly catalogAdmin: Pick<
     SdkworkBackendClient['catalog']['appstore']['catalog']['admin'],
@@ -345,6 +361,8 @@ export interface EnterpriseAdminApplicationsApis {
 export interface EnterpriseAdminApplicationsService {
   /** Published storefront inventory (`appstore.listings.admin.list`). */
   listApplications(query?: ApplicationListQuery): Promise<ApplicationPage>;
+  /** Tenant-wide listing counts matching the same filters as {@link listApplications}. */
+  retrieveApplicationSummary(query?: ApplicationSummaryQuery): Promise<ApplicationListingSummary>;
   /** One operator inventory row (`appstore.listings.admin.retrieve`). */
   retrieveApplication(listingId: string, signal?: AbortSignal): Promise<PublishedApplication>;
   /** Storefront visibility transition (`appstore.listings.admin.visibility.update`). */
@@ -469,6 +487,27 @@ function recordOf(value: unknown, label: string): Readonly<Record<string, unknow
     throw new EnterpriseAdminApplicationsValidationError(`The ${label} Appstore payload is not an object.`);
   }
   return value;
+}
+
+function summaryCount(value: unknown, field: string): number {
+  if (typeof value !== 'string' || !/^\d+$/u.test(value)) {
+    throw new EnterpriseAdminApplicationsValidationError(`The Appstore summary field ${field} is invalid.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new EnterpriseAdminApplicationsValidationError(`The Appstore summary field ${field} exceeds the supported range.`);
+  }
+  return parsed;
+}
+
+function parseApplicationListingSummary(value: unknown): ApplicationListingSummary {
+  const record = recordOf(value, 'summary');
+  return {
+    total: summaryCount(record.total, 'total'),
+    published: summaryCount(record.published, 'published'),
+    inReview: summaryCount(record.inReview, 'inReview'),
+    featured: summaryCount(record.featured, 'featured'),
+  };
 }
 
 function requiredText(value: unknown, field: string): string {
@@ -932,6 +971,27 @@ export function createEnterpriseAdminApplicationsService(
         const page = await apis.listings.list(params, query.signal === undefined ? undefined : { signal: query.signal });
         const mapped = pageMappingOf(page, normalizePageSize(query.pageSize));
         return { items: mapped.items.map(parsePublishedApplication), pageInfo: mapped.pageInfo };
+      });
+    },
+    async retrieveApplicationSummary(query = {}) {
+      return request(async () => {
+        const status = query.status !== undefined && query.status !== 'all'
+          ? enumOf(query.status, APPLICATION_STATUSES, 'status', { published: 'active' })
+          : undefined;
+        const reviewStatus = query.reviewStatus !== undefined && query.reviewStatus !== 'all'
+          ? enumOf(query.reviewStatus, APPLICATION_REVIEW_STATUSES, 'reviewStatus', { notsubmitted: 'not_submitted', inreview: 'in_review' })
+          : undefined;
+        const q = optionalCommandText(query.q, 'q');
+        const params = {
+          ...(q === undefined ? {} : { q }),
+          ...(status === undefined ? {} : { statusFilter: status }),
+          ...(reviewStatus === undefined ? {} : { reviewStatusFilter: reviewStatus }),
+        };
+        const result = await apis.listings.summary.retrieve(
+          params,
+          query.signal === undefined ? undefined : { signal: query.signal },
+        );
+        return parseApplicationListingSummary(result);
       });
     },
     async retrieveApplication(listingId, signal) {

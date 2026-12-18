@@ -2,8 +2,52 @@ export interface ClientDownloadsMessages {
   readonly eyebrow: string;
   readonly title: string;
   readonly description: string;
+  readonly heroPointPublished: string;
+  readonly heroPointVerified: string;
+  readonly heroPointShortLived: string;
   readonly downloadNoticeTitle: string;
   readonly downloadNoticeBody: string;
+  readonly latestTitle: string;
+  readonly latestDescription: string;
+  readonly latestVersionMeta: string;
+  readonly recommendedForDevice: string;
+  readonly downloadForPlatform: string;
+  readonly startDownload: string;
+  readonly getNewLink: string;
+  readonly fileDetailsTitle: string;
+  readonly exactSize: string;
+  readonly notAvailableForDownload: string;
+  readonly artifactUnavailableHint: string;
+  readonly publishedLoading: string;
+  readonly publishedLoadFailed: string;
+  readonly publishedEmpty: string;
+  readonly publishedEmptyHint: string;
+  readonly artifactsLoading: string;
+  readonly otherVersionsTitle: string;
+  readonly otherVersionsDescription: string;
+  readonly noOtherVersions: string;
+  readonly loadMoreVersions: string;
+  readonly viewInstallers: string;
+  readonly versionPublishedOn: string;
+  readonly technicalDetailsTitle: string;
+  readonly adminToolsTitle: string;
+  readonly adminToolsDescription: string;
+  readonly showAdminTools: string;
+  readonly hideAdminTools: string;
+  readonly sizeBytes: string;
+  readonly sizeKilobytes: string;
+  readonly sizeMegabytes: string;
+  readonly sizeGigabytes: string;
+  readonly sizeTerabytes: string;
+  readonly platformWindows: string;
+  readonly platformMacos: string;
+  readonly platformLinux: string;
+  readonly platformAndroid: string;
+  readonly platformIos: string;
+  readonly archX64: string;
+  readonly archArm64: string;
+  readonly archX86: string;
+  readonly archUniversal: string;
   readonly clientReleasesTitle: string;
   readonly clientReleasesDescription: string;
   readonly marketDistributionTitle: string;
@@ -131,15 +175,59 @@ export interface ClientDownloadsMessages {
 }
 
 export const clientDownloadsZhCn: ClientDownloadsMessages = {
-  eyebrow: '客户端分发',
-  title: '客户端发行与下载',
-  description: '查看 sdkwork-appstore 发布的客户端发行版本、安装包清单与渠道分发状态，并为终端用户下载经过签名的安装包。',
-  downloadNoticeTitle: '下载地址由 Appstore 服务端签发',
-  downloadNoticeBody: '点击“下载”后，控制台会调用 appstore.downloadGrants.create 申请一次性下载授权，由 Appstore 服务端返回短时有效的签名地址。控制台不拼接下载地址、不生成校验和。',
-  clientReleasesTitle: '客户端发行版本',
-  clientReleasesDescription: '后端管理接口 appstore.releases.list 返回租户内全部发行状态（含草稿与已下线版本），可按关键字、状态、平台、上架记录与渠道筛选。',
-  marketDistributionTitle: '市场分发记录',
-  marketDistributionDescription: 'appstore.marketReleases.list 与 appstore.marketChannels.list 返回外部市场渠道的发行投影与渠道目录。',
+  eyebrow: '客户端获取',
+  title: '下载客户端',
+  description: '选择适合你设备的安装包，下载并完成安装。',
+  heroPointPublished: '仅展示已正式发布的版本',
+  heroPointVerified: '安装包通过校验后才可下载',
+  heroPointShortLived: '下载链接短时有效，可随时重新获取',
+  downloadNoticeTitle: '下载前请知悉',
+  downloadNoticeBody: '每次下载都会生成一个新的专属下载链接，链接仅在短时间内有效。过期后重新点击“下载”即可。请勿将下载链接分享给他人。',
+  latestTitle: '最新版本',
+  latestDescription: '选择适合你设备的安装包，点击即可下载。',
+  latestVersionMeta: '版本 {version} · 发布于 {date}',
+  recommendedForDevice: '推荐你的设备',
+  downloadForPlatform: '下载 {platform} 版',
+  startDownload: '开始下载',
+  getNewLink: '重新获取链接',
+  fileDetailsTitle: '文件信息',
+  exactSize: '精确大小：{bytes} 字节',
+  notAvailableForDownload: '暂不可下载',
+  artifactUnavailableHint: '该安装包当前不可下载。',
+  publishedLoading: '正在加载可下载的客户端…',
+  publishedLoadFailed: '暂时无法加载客户端下载信息，请重试。',
+  publishedEmpty: '暂无可下载的客户端',
+  publishedEmptyHint: '管理员发布客户端版本后，安装包会显示在这里。',
+  artifactsLoading: '正在加载安装包…',
+  otherVersionsTitle: '其他版本',
+  otherVersionsDescription: '需要旧版本或其他安装包？选择对应版本查看。',
+  noOtherVersions: '目前只有这一个已发布版本。',
+  loadMoreVersions: '加载更多版本',
+  viewInstallers: '查看安装包',
+  versionPublishedOn: '发布于 {date}',
+  technicalDetailsTitle: '技术信息',
+  adminToolsTitle: '管理与排障',
+  adminToolsDescription: '供管理员查看全部发行状态（含草稿与已下线）以及应用商店分发记录。',
+  showAdminTools: '展开管理视图',
+  hideAdminTools: '收起管理视图',
+  sizeBytes: '{value} B',
+  sizeKilobytes: '{value} KB',
+  sizeMegabytes: '{value} MB',
+  sizeGigabytes: '{value} GB',
+  sizeTerabytes: '{value} TB',
+  platformWindows: 'Windows',
+  platformMacos: 'macOS',
+  platformLinux: 'Linux',
+  platformAndroid: 'Android',
+  platformIos: 'iOS',
+  archX64: 'x64',
+  archArm64: 'ARM64',
+  archX86: '32 位 (x86)',
+  archUniversal: '通用',
+  clientReleasesTitle: '全部发行记录',
+  clientReleasesDescription: '查看包括草稿、审核中和已下线在内的所有发行记录，可按状态、平台等条件筛选。',
+  marketDistributionTitle: '应用商店分发记录',
+  marketDistributionDescription: '查看发布到应用商店渠道的版本、灰度比例与上架状态。',
   clientSearchLabel: '关键字',
   clientSearchPlaceholder: '搜索版本名称、版本号或发行编号',
   clientStatusFilter: '发行状态',
@@ -157,24 +245,24 @@ export const clientDownloadsZhCn: ClientDownloadsMessages = {
   publishedAt: '发布时间',
   clientTotal: '共 {total} 个发行版本',
   clientLoadedCount: '当前页显示 {count} 个发行版本',
-  clientListLoadFailed: '客户端发行版本加载失败，请重试。',
-  clientListEmpty: '暂无客户端发行版本',
+  clientListLoadFailed: '发行记录加载失败，请重试。',
+  clientListEmpty: '暂无发行记录',
   clientListEmptyHint: '发布端提交发行版本后，记录会在此展示。',
-  clientListNoResults: '没有匹配的客户端发行版本',
+  clientListNoResults: '没有匹配的发行记录',
   clientListNoResultsHint: '请调整关键字、发行状态、平台、上架记录或渠道筛选。',
-  releaseDetailsTitle: '发行版本详情',
+  releaseDetailsTitle: '版本详情',
   detailReleaseNo: '发行编号',
   detailVersionName: '版本名称',
   detailVersionCode: '版本号',
-  detailReleaseStatus: '发行状态',
+  detailReleaseStatus: '状态',
   detailBuildNumber: '构建号',
   detailMinimumOsVersion: '最低系统版本',
   detailPublishedAt: '发布时间',
   detailRetiredAt: '下线时间',
-  artifactEmpty: '该发行版本暂无安装包',
-  artifactEmptyHint: '发布端附加安装包后，安装包清单会在此展示。',
-  artifactLoadFailed: '安装包清单加载失败，请重试。',
-  loadMoreArtifacts: '加载更多安装包',
+  artifactEmpty: '该版本暂未提供安装包',
+  artifactEmptyHint: '安装包上传并通过校验后会显示在这里。',
+  artifactLoadFailed: '安装包加载失败，请重试。',
+  loadMoreArtifacts: '显示更多安装包',
   artifactName: '安装包编号',
   artifactPlatform: '平台',
   artifactArchitecture: '架构',
@@ -184,10 +272,10 @@ export const clientDownloadsZhCn: ClientDownloadsMessages = {
   artifactStatus: '校验状态',
   artifactCreatedAt: '创建时间',
   download: '下载',
-  downloading: '正在申请下载…',
-  downloadReady: '下载地址已签发',
-  downloadExpiresAt: '下载地址有效期至 {expiresAt}',
-  downloadFailed: '下载授权申请失败，请重试。',
+  downloading: '正在准备下载…',
+  downloadReady: '下载已准备好',
+  downloadExpiresAt: '链接有效期至 {expiresAt}',
+  downloadFailed: '无法生成下载链接，请稍后重试。',
   statusPending: '待校验',
   statusVerified: '已校验',
   releaseIdFilter: '发行标识',
@@ -201,11 +289,11 @@ export const clientDownloadsZhCn: ClientDownloadsMessages = {
   total: '共 {total} 条分发记录',
   loadedCount: '当前页显示 {count} 条记录',
   channelDirectoryFailed: '渠道名称暂时无法加载，渠道列显示渠道标识。',
-  loadFailed: '发行记录加载失败，请重试。',
+  loadFailed: '分发记录加载失败，请重试。',
   loading: '正在加载发行记录…',
   retry: '重试',
-  emptyList: '暂无客户端发行记录',
-  emptyListHint: '发布端将发行版本提交到市场渠道后，记录会在此展示。',
+  emptyList: '暂无分发记录',
+  emptyListHint: '发布端将版本分发到商店渠道后，记录会在此展示。',
   noResults: '没有匹配的分发记录',
   noResultsHint: '请调整发行标识、渠道标识或分发状态筛选。',
   marketReleaseNo: '发行编号',
@@ -252,12 +340,12 @@ export const clientDownloadsZhCn: ClientDownloadsMessages = {
   detailUpdatedAt: '更新时间',
   artifactsTitle: '安装包与下载',
   operationFailed: '操作失败，请稍后重试。',
-  authRequired: '当前会话缺少有效访问令牌，请重新登录后重试。',
-  permissionDenied: '当前账号没有 Appstore 发行记录查看权限。',
-  notFound: '请求的发行记录不存在或已被移除。',
-  validationFailed: '请求参数无效，请检查筛选条件后重试。',
-  conflict: '数据状态已变化，请刷新后重试。',
-  networkFailed: '无法连接 Appstore 服务，请检查网络后重试。',
-  timeout: 'Appstore 服务响应超时，请稍后重试。',
-  serverFailed: 'Appstore 服务暂时不可用，请稍后重试。',
+  authRequired: '登录状态已失效，请重新登录后再试。',
+  permissionDenied: '当前账号没有查看客户端下载的权限。',
+  notFound: '该版本或安装包不存在，可能已被移除。',
+  validationFailed: '操作未完成，请刷新页面后重试。',
+  conflict: '内容刚刚发生了变化，请刷新页面后重试。',
+  networkFailed: '网络连接不稳定，请检查网络后重试。',
+  timeout: '请求超时，请稍后重试。',
+  serverFailed: '服务暂时不可用，请稍后重试。',
 };

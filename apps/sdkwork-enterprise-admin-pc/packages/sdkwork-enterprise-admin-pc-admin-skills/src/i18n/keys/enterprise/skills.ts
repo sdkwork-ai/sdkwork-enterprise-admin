@@ -2,14 +2,14 @@ export type SkillsLocale = 'zh-CN' | 'en-US';
 
 export interface SkillsMessages {
   readonly locale: SkillsLocale;
-  readonly eyebrow: string;
   readonly title: string;
-  readonly description: string;
   readonly total: string;
-  readonly activeOnPage: string;
-  readonly disabledOnPage: string;
-  readonly featuredOnPage: string;
-  readonly currentPageHint: string;
+  readonly active: string;
+  readonly disabled: string;
+  readonly featured: string;
+  readonly summaryHint: string;
+  readonly summaryLoading: string;
+  readonly summaryFailed: string;
   readonly search: string;
   readonly category: string;
   readonly allCategories: string;

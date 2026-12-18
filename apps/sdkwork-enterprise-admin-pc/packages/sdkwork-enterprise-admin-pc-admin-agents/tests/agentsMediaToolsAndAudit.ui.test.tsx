@@ -100,6 +100,7 @@ interface ServiceHandlers {
 
 function createService(handlers: ServiceHandlers = {}) {
   const list = vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 20 }));
+  const retrieveAgentSummary = vi.fn(async () => ({ total: 57, active: 31, localExecution: 4, archived: 9 }));
   const retrieve = vi.fn(async () => agent);
   const create = vi.fn();
   const update = vi.fn();
@@ -121,6 +122,7 @@ function createService(handlers: ServiceHandlers = {}) {
     : { items: [auditEvent], nextCursor: null, total: 1 });
   const service: EnterpriseAdminAgentsService = {
     list,
+    retrieveAgentSummary,
     retrieve,
     create,
     update,
@@ -142,7 +144,7 @@ function createService(handlers: ServiceHandlers = {}) {
     uploadLocalPackage,
     preview,
   };
-  return { service, list, retrieve, listCategories, listMediaTools, updateMediaTool, listAuditEvents };
+  return { service, list, retrieveAgentSummary, retrieve, listCategories, listMediaTools, updateMediaTool, listAuditEvents };
 }
 
 function mediaToolsPanel(): HTMLElement {
@@ -170,6 +172,37 @@ afterAll(() => {
 afterEach(cleanup);
 
 describe('agents media tools view', () => {
+  it('renders tenant-wide summary counters instead of current-page agent rows', async () => {
+    const { service, retrieveAgentSummary } = createService();
+    render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
+    await screen.findByRole('heading', { name: 'Agent management' });
+
+    const metrics = screen.getByRole('region', { name: 'Agent management' });
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    await waitFor(() => expect(cardText('Total agents')).toContain('57'));
+    expect(cardText('Active')).toContain('31');
+    expect(cardText('Local execution')).toContain('4');
+    expect(cardText('Archived')).toContain('9');
+    expect(within(metrics).getAllByText('All filtered results')).toHaveLength(4);
+    expect(retrieveAgentSummary).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  });
+
+  it('shows an honest unavailable summary instead of page-derived agent counts', async () => {
+    const { service, retrieveAgentSummary } = createService();
+    retrieveAgentSummary.mockRejectedValueOnce(new Error('summary unavailable'));
+    render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);
+    await screen.findByRole('heading', { name: 'Agent management' });
+
+    const metrics = screen.getByRole('region', { name: 'Agent management' });
+    await waitFor(() => expect(within(metrics).getAllByText('Summary failed to load').length).toBeGreaterThan(0));
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    expect(cardText('Active')).toContain('—');
+    expect(cardText('Local execution')).toContain('—');
+    expect(cardText('Archived')).toContain('—');
+  });
+
   it('switches tabs with the keyboard and loads the live tool directory', async () => {
     const { service, listMediaTools } = createService();
     render(<AgentsPage locale="en-US" service={service} onOpenEditor={vi.fn()} />);

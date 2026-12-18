@@ -17,6 +17,20 @@ function overview(overrides = {}) {
   };
 }
 
+function seatOverview(overrides = {}) {
+  return {
+    organizationId: 'org-1',
+    hasSubscription: true,
+    managementScope: 'all_organization',
+    inScopeSeatsUsed: 2,
+    organizationSeatsAvailable: 3,
+    hasOrganizationPolicy: false,
+    canManagePolicies: true,
+    canExport: true,
+    ...overrides,
+  };
+}
+
 function createApis(options = {}) {
   const calls = [];
   const current = options.overview ?? overview();
@@ -24,6 +38,136 @@ function createApis(options = {}) {
     calls,
     current,
     memberships: {
+      teamSeatOverview: {
+        retrieve: async () => {
+          calls.push(['retrieveSeatOverview']);
+          return options.seatOverview ?? seatOverview();
+        },
+      },
+      teamSeatAudit: {
+        list: async (params) => {
+          calls.push(['listSeatAudit', params]);
+          return {
+            items: options.audit ?? [{
+              id: 'audit-1',
+              action: 'seat.assign',
+              outcome: 'success',
+              reason: null,
+              userId: 'user-1',
+              actorUserId: 'admin-1',
+              actorType: 'user',
+              actorRole: 'admin',
+              actorScope: 'all_organization',
+              batchId: null,
+              detail: {},
+              createdAt: '2026-12-17T00:00:00Z',
+              subscriptionId: 'sub-1',
+            }],
+            pageInfo: { mode: 'offset', page: params.page, pageSize: params.pageSize, totalItems: '1', hasMore: false },
+          };
+        },
+      },
+      teamSeatPolicies: {
+        list: async (params) => {
+          calls.push(['listSeatPolicies', params]);
+          return {
+            items: options.policies ?? [{
+              policyId: 'policy-1',
+              departmentId: 'dept-1',
+              allocationType: 'auto',
+              state: 'active',
+              createdByUserId: 'user-1',
+              createdAt: '2026-12-01T00:00:00Z',
+              updatedAt: '2026-12-01T00:00:00Z',
+              allocatedCount: 2,
+              unmetCount: 1,
+            }],
+            pageInfo: { mode: 'offset', page: params.page, pageSize: params.pageSize, totalItems: '1', hasMore: false },
+          };
+        },
+        create: async (body) => {
+          calls.push(['createSeatPolicy', body]);
+          return {
+            policyId: 'policy-2',
+            departmentId: body.departmentId,
+            allocationType: body.allocationType,
+            state: 'active',
+            createdByUserId: 'user-1',
+            createdAt: '2026-12-17T00:00:00Z',
+            updatedAt: '2026-12-17T00:00:00Z',
+            allocatedCount: 0,
+            unmetCount: 0,
+          };
+        },
+        update: async (policyId, body) => {
+          calls.push(['updateSeatPolicyAllocation', policyId, body]);
+          return {
+            policyId,
+            departmentId: 'dept-1',
+            allocationType: body.allocationType,
+            state: 'active',
+            createdByUserId: 'user-1',
+            createdAt: '2026-12-01T00:00:00Z',
+            updatedAt: '2026-12-17T00:00:00Z',
+            allocatedCount: 2,
+            unmetCount: 0,
+          };
+        },
+        delete: async (policyId, params) => {
+          calls.push(['deleteSeatPolicy', policyId, params]);
+        },
+      },
+      teamSeatPolicyDisposition: {
+        delete: async (policyId, params) => {
+          calls.push(['deleteSeatPolicy', policyId, params]);
+          return options.policyDeleteResult ?? {
+            policyId,
+            releasedCount: 1,
+            retainedCount: 0,
+            convertedToDirectCount: 0,
+            seatsUsed: 2,
+            seatsPurchased: 5,
+          };
+        },
+      },
+      teamSeatUnmetCandidates: {
+        list: async (params) => {
+          calls.push(['listUnmetSeatCandidates', params]);
+          return {
+            items: options.unmet ?? [{
+              policyId: 'policy-1',
+              departmentId: 'dept-1',
+              allocationType: 'auto',
+              userId: 'user-3',
+              memberDepartmentId: 'dept-2',
+              reason: 'capacity_exhausted',
+            }],
+            pageInfo: { mode: 'offset', page: params.page, pageSize: params.pageSize, totalItems: '1', hasMore: false },
+          };
+        },
+      },
+      teamSeatBlacklist: {
+        list: async (params) => {
+          calls.push(['listSeatBlacklist', params]);
+          return {
+            items: options.blacklist ?? [{
+              userId: 'user-4',
+              reason: 'policy violation',
+              state: 'active',
+              addedByUserId: 'user-1',
+              addedAt: '2026-12-10T00:00:00Z',
+            }],
+            pageInfo: { mode: 'offset', page: params.page, pageSize: params.pageSize, totalItems: '1', hasMore: false },
+          };
+        },
+        create: async (body) => {
+          calls.push(['addSeatBlacklist', body]);
+          return { userId: body.userId, reason: body.reason ?? null, state: 'active', addedByUserId: 'user-1', addedAt: '2026-12-17T00:00:00Z' };
+        },
+        delete: async (userId) => {
+          calls.push(['removeSeatBlacklist', userId]);
+        },
+      },
       teamSubscription: {
         retrieve: async () => {
           calls.push(['retrieveSubscription']);
@@ -53,6 +197,88 @@ function createApis(options = {}) {
         allocate: async () => {
           calls.push(['allocateSeats']);
           return { items: [{ userId: 'user-2', seatNo: 2, assignedAt: '2026-12-17T00:00:00Z' }] };
+        },
+        login: async (body) => {
+          calls.push(['triggerSeatLogin', body]);
+          return { userId: body.userId, seatNo: 4, assignedAt: '2026-12-17T00:00:00Z' };
+        },
+        export: async (body) => {
+          calls.push(['exportSeats', body]);
+          return { fileName: 'team-seats.csv', csv: 'name,user\nAlice,user-1\nBob,user-2\n', rowCount: 2, truncated: false };
+        },
+        retrieve: async (userId) => {
+          calls.push(['getSeatDetail', userId]);
+          return options.detail ?? {
+            userId,
+            firstSource: 'dept_login',
+            supportingSources: ['direct', 'dept_login'],
+            supportingCount: 2,
+            primarySource: 'direct',
+            state: 'active',
+            currentAssignment: {
+              userId,
+              seatNo: 1,
+              assignedAt: '2026-12-01T00:00:00Z',
+              state: 'active',
+              firstSource: 'dept_login',
+              supportingSources: ['direct', 'dept_login'],
+              supportingCount: 2,
+              primarySource: 'direct',
+              memberName: 'Alice',
+              memberEmail: 'a***@example.com',
+            },
+            assignments: [{
+              assignmentId: 'assignment-1',
+              seatNo: 1,
+              state: 'active',
+              firstSource: 'dept_login',
+              assignedAt: '2026-12-01T00:00:00Z',
+              assignedByUserId: 'admin-1',
+              revokedAt: null,
+              revokedReason: null,
+            }],
+            sourceClaims: [{
+              claimId: 'claim-1',
+              assignmentId: 'assignment-1',
+              sourceType: 'direct',
+              policyId: null,
+              departmentId: null,
+              state: 'active',
+              createdAt: '2026-12-01T00:00:00Z',
+              closedAt: null,
+              closeReason: null,
+            }],
+            changeLog: [{
+              id: 'change-1',
+              action: 'seat.assign',
+              outcome: 'success',
+              reason: null,
+              userId,
+              actorUserId: 'admin-1',
+              actorType: 'user',
+              actorRole: 'admin',
+              actorScope: 'all_organization',
+              batchId: null,
+              detail: {},
+              createdAt: '2026-12-17T00:00:00Z',
+            }],
+          };
+        },
+        bulkRelease: async (body) => {
+          calls.push(['bulkReleaseSeats', body]);
+          return options.bulkRelease ?? {
+            batchId: 'batch-1',
+            items: [
+              { userId: 'user-1', status: 'success', reason: null },
+              { userId: 'user-2', status: 'skipped', reason: 'seat_auto_assigned' },
+              { userId: 'user-3', status: 'failed', reason: 'seat_management_forbidden' },
+            ],
+            successCount: 1,
+            skippedCount: 1,
+            failedCount: 1,
+            seatsUsed: 3,
+            seatsPurchased: 5,
+          };
         },
         policy: {
           update: async (body) => {
@@ -148,6 +374,40 @@ function createApis(options = {}) {
         calls.push(['getCheckoutStatus', orderId]);
         return { status: 'completed', orderId };
       },
+      seatShrink: async (input) => {
+        calls.push(['seatShrink', input]);
+        return options.shrinkResult ?? {
+          status: 'refund_obligation_pending',
+          subscriptionId: input.subscriptionId,
+          previousSeats: '5',
+          occupiedSeats: '2',
+          floorSeats: '2',
+          targetSeats: input.targetSeats,
+          subscriptionVersionAfter: '8',
+          membershipShrinkId: 'shrink-1',
+          membershipReceipt: {
+            subscriptionId: input.subscriptionId,
+            previousSeats: '5',
+            occupiedSeats: '2',
+            floorSeats: '2',
+            targetSeats: input.targetSeats,
+            version: '8',
+            acceptedAt: '2026-12-18T00:00:00Z',
+            replayed: false,
+            noOp: false,
+            creditCapPostingId: null,
+            shrinkId: 'shrink-1',
+            handlingRef: null,
+            futurePeriods: [],
+          },
+          refundQuote: null,
+          refundObligationId: 'obligation-1',
+          refundStatus: 'pending_psp',
+          replayed: false,
+          noOp: false,
+          refundObligationIds: ['obligation-1'],
+        };
+      },
     },
   };
 }
@@ -177,14 +437,18 @@ test('assigns, releases, reconciles, allocates and updates the seat policy', asy
   assert.equal(reconciled.revokedCount, 1);
   const allocated = await service.allocateSeats();
   assert.equal(allocated.length, 1);
-  const updated = await service.updateSeatPolicy({ seatPolicy: 'flex_overflow', autoAssignSeat: true });
-  assert.equal(updated.seatPolicy, 'flex_overflow');
+  const updated = await service.updateSeatPolicy({ seatPolicy: 'strict', autoAssignSeat: true });
+  assert.equal(updated.seatPolicy, 'strict');
   assert.deepEqual(apis.calls.map(([name]) => name), [
     'assignSeat', 'revokeSeat', 'reconcileSeats', 'allocateSeats', 'updateSeatPolicy',
   ]);
   assert.deepEqual(apis.calls[0][1], { userId: 'user-2' });
   assert.deepEqual(apis.calls[1][1], 'user-2');
-  assert.deepEqual(apis.calls[4][1], { seatPolicy: 'flex_overflow', autoAssignSeat: true });
+  assert.deepEqual(apis.calls[4][1], { seatPolicy: 'strict', autoAssignSeat: true });
+  await assert.rejects(
+    () => service.updateSeatPolicy({ seatPolicy: 'flex_overflow', autoAssignSeat: true }),
+    /strict seat policy/u,
+  );
 });
 
 test('lists only active team token packages and sorts them by rank and weight', async () => {
@@ -257,4 +521,343 @@ test('a normal no-subscription answer keeps the empty subscription shape', async
   const result = await service.getSubscription();
   assert.equal(result.hasSubscription, false);
   assert.equal(result.seatsPurchased, 0);
+});
+
+test('reads the scoped seat overview without fetching the full subscription', async () => {
+  const apis = createApis({
+    seatOverview: seatOverview({
+      managementScope: 'departments',
+      inScopeSeatsUsed: 1,
+      organizationSeatsAvailable: 2,
+      hasOrganizationPolicy: true,
+      canManagePolicies: false,
+      canExport: false,
+    }),
+  });
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const result = await service.getSeatOverview();
+  assert.equal(result.managementScope, 'departments');
+  assert.equal(result.inScopeSeatsUsed, 1);
+  assert.equal(result.organizationSeatsAvailable, 2);
+  assert.equal(result.canManagePolicies, false);
+  assert.deepEqual(apis.calls, [['retrieveSeatOverview']]);
+});
+
+test('lists seats with their state and source attribution unchanged', async () => {
+  const apis = createApis({
+    seats: [{
+      userId: 'user-1',
+      seatNo: 1,
+      assignedAt: '2026-12-01T00:00:00Z',
+      state: 'suspended',
+      supportingSources: ['direct', 'dept_login'],
+      supportingCount: 2,
+      primarySource: 'direct',
+    }],
+  });
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const page = await service.listSeats(1, 20);
+  assert.equal(page.items[0].state, 'suspended');
+  assert.deepEqual(page.items[0].supportingSources, ['direct', 'dept_login']);
+  assert.equal(page.items[0].supportingCount, 2);
+  assert.equal(page.items[0].primarySource, 'direct');
+});
+
+test('creates, updates and deletes department policies with explicit delete disposition', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const created = await service.createSeatPolicy(' dept-1 ', 'login');
+  assert.equal(created.allocationType, 'login');
+  const updated = await service.updateSeatPolicyAllocation('policy-2', 'auto');
+  assert.equal(updated.allocationType, 'auto');
+  await service.deleteSeatPolicy('policy-2', 'release');
+  await service.deleteSeatPolicy('policy-2', 'keep');
+  assert.deepEqual(apis.calls, [
+    ['createSeatPolicy', { departmentId: 'dept-1', allocationType: 'login' }],
+    ['updateSeatPolicyAllocation', 'policy-2', { allocationType: 'auto' }],
+    ['deleteSeatPolicy', 'policy-2', { keepAssigned: false }],
+    ['deleteSeatPolicy', 'policy-2', { keepAssigned: true }],
+  ]);
+  await assert.rejects(() => service.createSeatPolicy('  ', 'auto'), /department/u);
+  await assert.rejects(() => service.createSeatPolicy('dept-1', 'manual'), /automatic or login/u);
+  await assert.rejects(() => service.deleteSeatPolicy('policy-2', 'maybe'), /release or keep/u);
+});
+
+test('pages department policies, unmet candidates and the blacklist', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const policies = await service.listSeatPolicies(2, 50);
+  assert.equal(policies.total, 1);
+  assert.equal(policies.items[0].policyId, 'policy-1');
+  const unmet = await service.listUnmetSeatCandidates('policy-1', 1, 100);
+  assert.equal(unmet.items[0].reason, 'capacity_exhausted');
+  const blacklist = await service.listSeatBlacklist(1, 100);
+  assert.equal(blacklist.items[0].userId, 'user-4');
+  assert.deepEqual(apis.calls, [
+    ['listSeatPolicies', { page: 2, pageSize: 50 }],
+    ['listUnmetSeatCandidates', { policyId: 'policy-1', page: 1, pageSize: 100 }],
+    ['listSeatBlacklist', { page: 1, pageSize: 100 }],
+  ]);
+});
+
+test('adds, removes and validates blacklist entries', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const added = await service.addSeatBlacklist(' user-4 ', ' abuse ');
+  assert.equal(added.userId, 'user-4');
+  await service.removeSeatBlacklist('user-4');
+  assert.deepEqual(apis.calls, [
+    ['addSeatBlacklist', { userId: 'user-4', reason: 'abuse' }],
+    ['removeSeatBlacklist', 'user-4'],
+  ]);
+  await assert.rejects(() => service.addSeatBlacklist('  ', ''), /member id/u);
+  await assert.rejects(() => service.removeSeatBlacklist('  '), /member id/u);
+});
+
+test('exports the server CSV and validates its filter without fabricating rows', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const result = await service.exportSeats({ q: ' ali ', state: 'suspended' });
+  assert.equal(result.rowCount, 2);
+  assert.equal(result.truncated, false);
+  assert.match(result.csv, /Alice/u);
+  await service.exportSeats({ q: '', state: null });
+  assert.deepEqual(apis.calls, [
+    ['exportSeats', { q: 'ali', state: 'suspended' }],
+    ['exportSeats', {}],
+  ]);
+  await assert.rejects(() => service.exportSeats({ state: 'revoked' }), /state filter/u);
+});
+
+test('triggers the explicit login allocation and validates its member id', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const assignment = await service.triggerSeatLogin(' user-7 ');
+  assert.equal(assignment.userId, 'user-7');
+  assert.deepEqual(apis.calls, [['triggerSeatLogin', { userId: 'user-7' }]]);
+  await assert.rejects(() => service.triggerSeatLogin('  '), /member id/u);
+});
+
+test('reads a 403 permission failure from the generated SDK error shape', async () => {
+  const { isTeamSeatPermissionError, readTeamSeatErrorReason } = await import('../src/services/teamSubscriptionService.ts');
+  const error = Object.assign(new Error('forbidden'), {
+    code: 'FORBIDDEN',
+    httpStatus: 403,
+    problem: { status: 403, reason: 'seat_management_forbidden' },
+  });
+  assert.equal(isTeamSeatPermissionError(error), true);
+  assert.equal(readTeamSeatErrorReason(error), 'seat_management_forbidden');
+  assert.equal(isTeamSeatPermissionError(new Error('network')), false);
+});
+
+test('passes the server-side seat q/source/state filters and page through teamSeats.list', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const page = await service.listSeats({
+    page: 3,
+    pageSize: 50,
+    q: '  ali  ',
+    source: 'dept_login',
+    state: 'suspended',
+  });
+  assert.equal(page.total, 1);
+  assert.equal(page.page, 3);
+  assert.equal(page.hasMore, false);
+  assert.deepEqual(apis.calls[0], ['listSeats', {
+    page: 3,
+    pageSize: 50,
+    q: 'ali',
+    source: 'dept_login',
+    state: 'suspended',
+  }]);
+  await service.listSeats({ page: 1, pageSize: 20, q: '', source: null, state: null });
+  assert.deepEqual(apis.calls[1], ['listSeats', { page: 1, pageSize: 20 }]);
+  await assert.rejects(() => service.listSeats({ page: 1, source: 'api' }), /source filter/u);
+  await assert.rejects(() => service.listSeats({ page: 1, state: 'revoked' }), /state filter/u);
+});
+
+test('uses the server hasMore/total pageInfo instead of a local page cap', async () => {
+  const apis = createApis();
+  const original = apis.memberships.teamSeats.list;
+  apis.memberships.teamSeats.list = async (params) => {
+    apis.calls.push(['listSeats', params]);
+    return {
+      items: [{ userId: 'user-1', seatNo: 1, assignedAt: '2026-12-01T00:00:00Z' }],
+      pageInfo: { mode: 'offset', page: params.page, pageSize: params.pageSize, totalItems: '1234', hasMore: true },
+    };
+  };
+  assert.ok(original);
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const page = await service.listSeats({ page: 21, pageSize: 50 });
+  assert.equal(page.total, 1234);
+  assert.equal(page.page, 21);
+  assert.equal(page.pageSize, 50);
+  assert.equal(page.hasMore, true);
+});
+
+test('reads seat detail/history, audit pages and maps the disposition delete result', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const detail = await service.getSeatDetail(' user-1 ');
+  assert.equal(detail.firstSource, 'dept_login');
+  assert.equal(detail.currentAssignment.memberEmail, 'a***@example.com');
+  assert.deepEqual(detail.supportingSources, ['direct', 'dept_login']);
+  assert.equal(detail.assignments[0].assignedByUserId, 'admin-1');
+  assert.equal(detail.sourceClaims[0].sourceType, 'direct');
+  assert.equal(detail.changeLog[0].outcome, 'success');
+
+  const audit = await service.listSeatAudit(2, 20);
+  assert.equal(audit.total, 1);
+  assert.equal(audit.page, 2);
+  assert.equal(audit.items[0].action, 'seat.assign');
+  assert.equal(audit.items[0].subscriptionId, 'sub-1');
+
+  const deleted = await service.deleteSeatPolicy('policy-2', 'release');
+  assert.deepEqual(deleted, {
+    policyId: 'policy-2',
+    releasedCount: 1,
+    retainedCount: 0,
+    convertedToDirectCount: 0,
+    seatsUsed: 2,
+    seatsPurchased: 5,
+  });
+  assert.deepEqual(apis.calls, [
+    ['getSeatDetail', 'user-1'],
+    ['listSeatAudit', { page: 2, pageSize: 20 }],
+    ['deleteSeatPolicy', 'policy-2', { keepAssigned: false }],
+  ]);
+  await assert.rejects(() => service.getSeatDetail('  '), /member id/u);
+});
+
+test('bulk releases selected users with one stable idempotency key and unique user ids', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const result = await service.bulkReleaseSeats({
+    userIds: ['user-1', 'user-1', ' user-2 ', 'user-3'],
+    idempotencyKey: ' ea-bulk-1 ',
+  });
+  assert.deepEqual(apis.calls[0], ['bulkReleaseSeats', {
+    userIds: ['user-1', 'user-2', 'user-3'],
+    idempotencyKey: 'ea-bulk-1',
+  }]);
+  assert.equal(result.successCount, 1);
+  assert.equal(result.skippedCount, 1);
+  assert.equal(result.failedCount, 1);
+  assert.deepEqual(result.items.map((item) => item.status), ['success', 'skipped', 'failed']);
+  assert.equal(result.items[1].reason, 'seat_auto_assigned');
+  assert.equal(result.batchId, 'batch-1');
+  assert.equal('requestId' in result, false);
+  await assert.rejects(
+    () => service.bulkReleaseSeats({ userIds: ['  '], idempotencyKey: 'req-1' }),
+    /at least one seat/u,
+  );
+  await assert.rejects(
+    () => service.bulkReleaseSeats({ userIds: ['user-1'], idempotencyKey: '   ' }),
+    /idempotency key/u,
+  );
+});
+
+test('rejects a bulk release above 200 items or a key above 256 characters', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  await assert.rejects(
+    () => service.bulkReleaseSeats({
+      userIds: Array.from({ length: 201 }, (_, index) => `user-${String(index)}`),
+      idempotencyKey: 'req-1',
+    }),
+    /at most 200 seats/u,
+  );
+  await assert.rejects(
+    () => service.bulkReleaseSeats({ userIds: ['user-1'], idempotencyKey: 'k'.repeat(257) }),
+    /at most 256 characters/u,
+  );
+  assert.equal(apis.calls.length, 0);
+});
+
+test('reads the optional subscription version without inventing one', async () => {
+  const withVersion = createApis({
+    overview: overview({ subscriptionVersion: '7' }),
+    seatOverview: seatOverview({ subscriptionVersion: '7' }),
+  });
+  const service = createEnterpriseAdminTeamSubscriptionService(withVersion);
+  assert.equal((await service.getSubscription()).subscriptionVersion, '7');
+  assert.equal((await service.getSeatOverview()).subscriptionVersion, '7');
+  const withoutVersion = createEnterpriseAdminTeamSubscriptionService(createApis());
+  assert.equal((await withoutVersion.getSubscription()).subscriptionVersion, undefined);
+  assert.equal((await withoutVersion.getSeatOverview()).subscriptionVersion, undefined);
+  const { readSubscriptionVersion } = await import('../src/services/teamSubscriptionService.ts');
+  assert.equal(readSubscriptionVersion({ subscriptionVersion: '12' }), '12');
+  assert.equal(readSubscriptionVersion({ subscriptionVersion: 12 }), '12');
+  assert.equal(readSubscriptionVersion({ subscriptionVersion: '  ' }), undefined);
+  assert.equal(readSubscriptionVersion({}), undefined);
+  assert.equal(readSubscriptionVersion(null), undefined);
+});
+
+test('shrinks only through the order gateway with exact int64 strings and an idempotency key', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const result = await service.shrinkSeats({
+    subscriptionId: ' sub-1 ',
+    expectedVersion: '7',
+    targetSeats: '3',
+    idempotencyKey: ' ea-shrink-1 ',
+  });
+  assert.equal(result.status, 'refund_obligation_pending');
+  assert.deepEqual(apis.calls, [['seatShrink', {
+    subscriptionId: 'sub-1',
+    expectedVersion: '7',
+    targetSeats: '3',
+    idempotencyKey: 'ea-shrink-1',
+  }]]);
+  await assert.rejects(
+    () => service.shrinkSeats({ subscriptionId: 'sub-1', expectedVersion: 'v7', targetSeats: '3', idempotencyKey: 'k' }),
+    /subscription version/u,
+  );
+  await assert.rejects(
+    () => service.shrinkSeats({ subscriptionId: 'sub-1', expectedVersion: '7', targetSeats: '0', idempotencyKey: 'k' }),
+    /at least 1/u,
+  );
+  await assert.rejects(
+    () => service.shrinkSeats({ subscriptionId: 'sub-1', expectedVersion: '7', targetSeats: '3', idempotencyKey: ' ' }),
+    /idempotency key/u,
+  );
+});
+
+test('exports with the optional source filter and rejects an invalid source', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  await service.exportSeats({ q: 'ali', source: 'dept_auto' });
+  assert.deepEqual(apis.calls[0], ['exportSeats', { q: 'ali', source: 'dept_auto' }]);
+  await assert.rejects(() => service.exportSeats({ source: 'api' }), /source filter/u);
+});
+
+test('passes through the overview subscription status, expiry and service availability read state', async () => {
+  const gate = {
+    subscriptionStatus: 'active',
+    subscriptionExpiresAt: '2099-01-01T00:00:00Z',
+    serviceAvailability: 'byok',
+    serviceUnavailableReason: null,
+  };
+  const apis = createApis({
+    overview: overview(gate),
+    seatOverview: seatOverview(gate),
+  });
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  const subscription = await service.getSubscription();
+  const scopedOverview = await service.getSeatOverview();
+  for (const value of [subscription, scopedOverview]) {
+    assert.equal(value.subscriptionStatus, 'active');
+    assert.equal(value.subscriptionExpiresAt, '2099-01-01T00:00:00Z');
+    assert.equal(value.serviceAvailability, 'byok');
+    assert.equal(value.serviceUnavailableReason, null);
+  }
+  const blockedOverview = createApis({
+    seatOverview: seatOverview({
+      serviceAvailability: 'unavailable',
+      serviceUnavailableReason: 'no_usable_token_bank_credits',
+    }),
+  });
+  const blocked = await createEnterpriseAdminTeamSubscriptionService(blockedOverview).getSeatOverview();
+  assert.equal(blocked.serviceAvailability, 'unavailable');
+  assert.equal(blocked.serviceUnavailableReason, 'no_usable_token_bank_credits');
 });

@@ -148,6 +148,7 @@ function createService(data: ServiceData = {}) {
   const expertRows: readonly EnterpriseExpert[] = data.experts ?? [expert];
   const collectionRows: readonly EnterpriseExpertCollection[] = data.collections ?? [collection, emptyCollection];
   const listExperts = vi.fn(async (): Promise<EnterpriseAdminExpertsPage> => toPage(expertRows));
+  const retrieveExpertSummary = vi.fn(async () => ({ total: 57, featured: 9 }));
   const listDivisions = vi.fn(async (): Promise<readonly EnterpriseExpertDivision[]> => [division]);
   const listDivisionCategories = vi.fn(async (): Promise<readonly EnterpriseExpertDivisionCategory[]> => [divisionCategory]);
   const createDivisionCategory = vi.fn(async (command: Parameters<EnterpriseAdminExpertsService['createDivisionCategory']>[0]): Promise<EnterpriseExpertDivisionCategory> => ({ ...divisionCategory, code: command.code, categoryCode: `expert-${command.code}`, name: command.name, source: 'tenant' }));
@@ -240,6 +241,7 @@ function createService(data: ServiceData = {}) {
   }));
   const service: EnterpriseAdminExpertsService = {
     listExperts,
+    retrieveExpertSummary,
     retrieveExpert,
     listDivisions,
     listDivisionCategories,
@@ -270,7 +272,7 @@ function createService(data: ServiceData = {}) {
     retrieveExpertDepartmentUsage,
     exportExpertUsage,
   };
-  return { service, listExperts, listDivisions, listDivisionCategories, createDivisionCategory, updateDivisionCategory, deleteDivisionCategory, moveDivisionCategory, listTeams, listCollections, retrieveExpert, createTeam, updateTeam, deleteTeam, updateTeamRoles, upsertFeaturedShelf, createExpert, updateExpertRoleVisibility, uploadExpertPackage, attachExpertPackage, retrieveExpertUsage, retrieveExpertDepartmentUsage, exportExpertUsage };
+  return { service, listExperts, retrieveExpertSummary, listDivisions, listDivisionCategories, createDivisionCategory, updateDivisionCategory, deleteDivisionCategory, moveDivisionCategory, listTeams, listCollections, retrieveExpert, createTeam, updateTeam, deleteTeam, updateTeamRoles, upsertFeaturedShelf, createExpert, updateExpertRoleVisibility, uploadExpertPackage, attachExpertPackage, retrieveExpertUsage, retrieveExpertDepartmentUsage, exportExpertUsage };
 }
 
 function deferred<T>() {
@@ -315,6 +317,50 @@ describe('expert catalog page', () => {
     expect(screen.getByText('12,345')).toBeTruthy();
     expect(listDivisions).toHaveBeenCalled();
     expect(listTeams).toHaveBeenCalledWith('en-US', expect.anything());
+  });
+
+  it('renders expert summary metrics from the server aggregate and catalog reads', async () => {
+    const secondExpert: EnterpriseExpert = {
+      ...expert,
+      slug: 'second-expert',
+      agentId: 'agent.expert.second',
+      name: 'Second expert',
+      nameEn: 'Second expert',
+      badgeCode: '',
+    };
+    const { service, listExperts, retrieveExpertSummary } = createService({ experts: [expert, secondExpert] });
+    listExperts.mockResolvedValue({ items: [expert, secondExpert], total: 42, page: 1, pageSize: 20 });
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Interface designer')).toBeTruthy();
+
+    const metrics = await screen.findByRole('region', { name: 'Expert management' });
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    await waitFor(() => expect(cardText('Divisions')).toContain('1'));
+    // The card shows the server aggregate, not the listed page's own total/rows.
+    expect(cardText('Experts')).toContain('57');
+    expect(cardText('Expert teams')).toContain('1');
+    expect(cardText('Badged')).toContain('9');
+    expect(within(metrics).getAllByText('Catalog total')).toHaveLength(2);
+    expect(within(metrics).getAllByText('All filtered results')).toHaveLength(2);
+    expect(retrieveExpertSummary).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.any(AbortSignal) }));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Expert teams/u }));
+    expect(await screen.findByText('Product review team')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Expert management' })).toBeNull();
+  });
+
+  it('shows an honest unavailable summary instead of page-derived badge counts', async () => {
+    const { service, retrieveExpertSummary } = createService();
+    retrieveExpertSummary.mockRejectedValueOnce(new Error('summary unavailable'));
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Interface designer')).toBeTruthy();
+
+    const metrics = await screen.findByRole('region', { name: 'Expert management' });
+    await waitFor(() => expect(within(metrics).getAllByText('Summary failed to load').length).toBeGreaterThan(0));
+    const cardText = (label: string): string =>
+      within(metrics).getByText(label).closest('article')?.textContent ?? '';
+    expect(cardText('Badged')).toContain('—');
   });
 
   it('renders one independent enlarged avatar per expert, with a name-initial fallback', async () => {
@@ -521,9 +567,10 @@ describe('expert catalog page', () => {
     // View switch and sort labels mirror the markets catalog chrome.
     expect(screen.getByRole('tab', { name: 'Experts' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tab', { name: 'Expert teams' }).getAttribute('aria-selected')).toBe('false');
-    expect(screen.getByRole('tab', { name: 'Featured' }).getAttribute('aria-selected')).toBe('true');
+    // No explicit sort configuration: the newest experts come first.
+    expect(screen.getByRole('tab', { name: 'Newest' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Featured' }).getAttribute('aria-selected')).toBe('false');
     expect(screen.getByRole('tab', { name: 'Most used' }).getAttribute('aria-selected')).toBe('false');
-    expect(screen.getByRole('tab', { name: 'Newest' }).getAttribute('aria-selected')).toBe('false');
 
     // Category chips start on the all chip; the catalog loads in one bounded
     // walk and division filtering runs in memory over it.

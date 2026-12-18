@@ -176,7 +176,7 @@ export function SkillImportDialog({ messages, onClose, onManualCreate, onUploadF
   };
 
   /**
-   * "选择文件夹" prefers the browser directory picker (File System Access
+   * "Choose folder" prefers the browser directory picker (File System Access
    * API), which is a real directory dialog and avoids treating a folder as a
    * file. Without that API (or in a context that rejects it, such as a
    * cross-origin iframe) it falls back to the `<input webkitdirectory>` input.

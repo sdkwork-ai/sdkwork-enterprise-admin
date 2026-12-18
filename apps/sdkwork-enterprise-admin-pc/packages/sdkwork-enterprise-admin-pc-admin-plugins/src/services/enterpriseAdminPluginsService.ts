@@ -246,6 +246,21 @@ export interface EnterpriseAdminPluginsListQuery {
   readonly signal?: AbortSignal;
 }
 
+/** Server-side filter scope for the tenant-wide plugin summary. */
+export interface EnterpriseAdminPluginsSummaryQuery {
+  readonly keyword?: string;
+  readonly categoryCode?: string;
+  readonly signal?: AbortSignal;
+}
+
+/** Counts of every plugin matching the filters, independent of pagination. */
+export interface EnterprisePluginSummary {
+  readonly total: number;
+  readonly active: number;
+  readonly draft: number;
+  readonly featured: number;
+}
+
 export interface EnterpriseAdminPluginsPage {
   readonly items: readonly EnterprisePlugin[];
   readonly total: number;
@@ -261,6 +276,7 @@ export interface EnterpriseAdminPluginsApis {
   readonly pluginsAdmin: Pick<
     SdkworkBackendClient['pluginsAdmin'],
     | 'listPlugins'
+    | 'summarizePlugins'
     | 'createPlugin'
     | 'updatePlugin'
     | 'deletePlugin'
@@ -282,6 +298,8 @@ export interface EnterpriseAdminPluginsApis {
 
 export interface EnterpriseAdminPluginsService {
   listPlugins(query: EnterpriseAdminPluginsListQuery): Promise<EnterpriseAdminPluginsPage>;
+  /** Tenant-wide plugin counts matching the same filters as {@link listPlugins}. */
+  retrievePluginSummary(query: EnterpriseAdminPluginsSummaryQuery): Promise<EnterprisePluginSummary>;
   createPlugin(command: EnterprisePluginCreateCommand): Promise<EnterprisePlugin>;
   updatePlugin(pluginKey: string, command: EnterprisePluginUpdateCommand): Promise<EnterprisePlugin>;
   deletePlugin(pluginKey: string): Promise<void>;
@@ -666,6 +684,32 @@ function pageNumbers(value: PageContainer, query: EnterpriseAdminPluginsListQuer
   };
 }
 
+/** Parses one int64-string aggregate counter while keeping it a safe JS integer. */
+function summaryCount(value: string, field: string): number {
+  if (!/^\d+$/u.test(value)) {
+    throw new EnterpriseAdminPluginsValidationError(`The plugin summary ${field} count is invalid.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new EnterpriseAdminPluginsValidationError(`The plugin summary ${field} count exceeds the supported range.`);
+  }
+  return parsed;
+}
+
+function parseEnterprisePluginSummary(value: {
+  readonly total: string;
+  readonly active: string;
+  readonly draft: string;
+  readonly featured: string;
+}): EnterprisePluginSummary {
+  return {
+    total: summaryCount(value.total, 'total'),
+    active: summaryCount(value.active, 'active'),
+    draft: summaryCount(value.draft, 'draft'),
+    featured: summaryCount(value.featured, 'featured'),
+  };
+}
+
 function requestOptions(signal?: AbortSignal): { readonly signal: AbortSignal } | undefined {
   return signal === undefined ? undefined : { signal };
 }
@@ -1021,6 +1065,17 @@ export function createEnterpriseAdminPluginsService(
           page: numbers.page,
           pageSize: numbers.pageSize,
         };
+      });
+    },
+
+    async retrievePluginSummary(query) {
+      return requestPlugins(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.pluginsAdmin.summarizePlugins({
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+          ...(query.categoryCode ? { categoryCode: query.categoryCode } : {}),
+        }, requestOptions(query.signal));
+        return parseEnterprisePluginSummary(result);
       });
     },
 

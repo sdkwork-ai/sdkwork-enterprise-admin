@@ -47,10 +47,9 @@ export interface AgentsListMessages {
   readonly description: string;
   readonly create: string;
   readonly total: string;
-  readonly activeOnPage: string;
-  readonly localOnPage: string;
-  readonly archivedOnPage: string;
-  readonly currentPageHint: string;
+  readonly summaryHint: string;
+  readonly summaryLoading: string;
+  readonly summaryFailed: string;
   readonly search: string;
   readonly category: string;
   readonly allCategories: string;

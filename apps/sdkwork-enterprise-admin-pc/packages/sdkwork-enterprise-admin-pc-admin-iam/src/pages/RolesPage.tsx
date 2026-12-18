@@ -77,13 +77,10 @@ export function RolesPage({ service, locale, permissionScopes, navigationLabels,
     showPanelError({ kind: 'service', reason, context: 'role' });
   };
 
-  // System (tenant-level) roles are platform-preset references in this
-  // console: their permission grants and menu policy stay read-only, while
-  // member bindings within the current organization remain manageable.
-  const workspacePermissions = selectedRole !== null && isSystemIamRole(selectedRole)
-    ? { ...permissions, canGrantPermission: false, canRevokePermission: false, canWriteMenuPolicy: false }
-    : permissions;
-
+  // The list only ever surfaces the caller's current-organization roles, so
+  // the workspace receives the page permissions unchanged; tenant-level
+  // preset roles stay platform-managed in the owning backend and are not
+  // browsable or writable from this page.
   const selectRole = useCallback((role: IamRole): void => {
     setSelectedRoleId(role.id);
     setSelectedRole(role);
@@ -126,24 +123,13 @@ export function RolesPage({ service, locale, permissionScopes, navigationLabels,
     <div className="ea-page-stack ea-org-page ea-roles-page">
       <header className="ea-roles-page-header">
         <div>
-          <p className="ea-eyebrow">{messages.eyebrow}</p>
           <h2>{messages.title}</h2>
           <p>{messages.description}</p>
         </div>
-        <div>
-          <button
-            className="ea-button"
-            type="button"
-            disabled={!permissions.canCreateRole}
-            onClick={() => setRoleTemplatesOpen(true)}
-          >
-            {messages.initializeRoles}
-          </button>
-        </div>
       </header>
       <div className="ea-roles-layout">
-        <RoleListPanel service={service} messages={messages} locale={locale} permissions={permissions} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} onCreate={() => openDrawer({ type: 'create' })} revision={revision} />
-        {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} permissions={workspacePermissions} activeTab={activeTab} {...(organizationPort !== undefined ? { organizationPort } : {})} {...(sessionOrganizationId !== undefined ? { sessionOrganizationId } : {})} onTabChange={setActiveTab} {...(onAuthorizationChange !== undefined ? { onAuthorizationChange } : {})} {...(navigationLabels === undefined ? {} : { navigationLabels })} onNotice={showNotice} onError={showPanelError} />
+        <RoleListPanel service={service} messages={messages} locale={locale} permissions={permissions} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} onCreate={() => openDrawer({ type: 'create' })} onInitializeRoles={() => setRoleTemplatesOpen(true)} revision={revision} />
+        {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} permissions={permissions} activeTab={activeTab} {...(organizationPort !== undefined ? { organizationPort } : {})} {...(sessionOrganizationId !== undefined ? { sessionOrganizationId } : {})} onTabChange={setActiveTab} {...(onAuthorizationChange !== undefined ? { onAuthorizationChange } : {})} {...(navigationLabels === undefined ? {} : { navigationLabels })} onNotice={showNotice} onError={showPanelError} />
           : <section className="ea-panel ea-role-members-panel" aria-label={messages.roleConfiguration}><div className="ea-table-state ea-role-list-state"><strong>{messages.noSelectedRole}</strong><p>{messages.noSelectedRoleHint}</p></div></section>}
       </div>
 

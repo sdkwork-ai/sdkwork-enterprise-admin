@@ -21,7 +21,6 @@ export function DriveUploadPanel({ uploadPort }: { readonly uploadPort: DriveUpl
     <section className="ea-upload-panel" aria-labelledby="drive-upload-title">
       <div className="ea-upload-heading">
         <div>
-          <p className="ea-eyebrow">{messages.uploadEyebrow}</p>
           <h3 id="drive-upload-title">{messages.uploadTitle}</h3>
           <p>{messages.uploadDescription}</p>
         </div>

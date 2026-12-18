@@ -2,7 +2,7 @@
 
 Status: normative verification ledger
 Owner: sdkwork-enterprise-admin
-Updated: 2026-12-17
+Updated: 2026-12-18
 Companion matrix: `REVIEW-20261129-enterprise-admin-page-sdk-matrix.md`
 Specs: `../../../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md`, `../../../sdkwork-specs/BACKEND_UI_SPEC.md`, `../../../sdkwork-specs/SDK_SPEC.md`, `../../../sdkwork-specs/API_SPEC.md`
 
@@ -59,7 +59,7 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 3 | `account-visibility` | LIVE | Settings `enterpriseAdmin.preferences.retrieve/update` | loading, load failure + reload, save failure, live sections |
 | 4 | `account-egress` | NO-OWNER | — | honest no-owner copy |
 | 5 | `roles` | LIVE | IAM `roles.list/retrieve/create/update/delete` (bilingual `labels` en-US/zh-CN persisted by the owning backend in the same transaction; code + English name + Chinese name unique per tenant+organization, migration `0077_iam_role_bilingual_name_uniqueness`), `roles.permissions.list/create/delete`, `permissions.list`, `permissions.resources.list`, `roleBindings.list/create/update/delete`, `organizationMemberships.list`, `users.list`, `groups.list`, `serviceAccounts.list` | loading, error + retry, permission denied, tab keyboard, create/edit/delete with bilingual required names, click-to-generate role code (English slug + random suffix, still editable), code-pattern validation, debounced duplicate pre-check hints for code/English name/Chinese name with checking/available states and the backend 409 as authority, edit-mode code-change warning, copy-code in details, created role auto-selected, four principal kinds, hidden-selection reset, scope validation, partial save, cross-tab authorization refresh, role-switch isolation, localized success/error toasts, no global inline banner, no modal feedback (2026-12-16); current-organization only (2026-12-17, top tabs removed): every list load sends the typed `organization_scope=current_organization` server-resolved from the credential, the tenant-level `system` scope is never requested from this page (it remains only for the composition-root role-visibility directory), and the duplicate pre-check probes the current-organization scope; enterprise-owned roles — including standard-preset clones stamped into the organization — expose edit/delete and editable permission/resource/menu panels (read-only gating keys on platform-managed tenant-level standards only, mirrored by the owning backend CRUD lock and permission-mutation denial) |
-| 6 | `seats` | LIVE | IAM `enterpriseGrants.list` (complete seat-order pool collected across pages; pooled capacity/utilization/full/expiring summary and per-order cards with expiry countdowns), `enterpriseSeats.list/create/delete/bulkRelease/export`, `enterpriseSeatPolicies.list/create/update/delete` (with per-policy assigned counts), `enterpriseSeatBlacklist.list/create/delete` (bulk add + confirmed removal), `enterpriseOrders.update` (seat capacity), `enterpriseOrders.events.list` (activity ledger); server-resolved `managementScope` scopes the roster/overview and gates the department-policy tab to tenant/organization scopes (the `org_seat_admin` 席位管理员 standard role carries the seat permissions, its member binding edited through the 全企业 / 成员所在部门和下级部门 / 特定部门 department-management-scope preset on the roles page); organization members via the injected organization port (unassigned scan annotated against the complete active-seat/blocklist collections, exact-or-lower-bound totals with an explicit truncated state); CloudRouter `records.summary.retrieve` (seat detail drawer) | loading, error + retry, permission denied, pooled multi-subscription summary, expiring/full/unavailable order warnings, allocation analytics chips that filter the verified complete active-seat collection, individual + bulk release, single-seat transfer with released-but-unassigned partial reporting, bulk blocklist, unassigned-member direct assignment, seat detail lineage, policy precedence and assigned counts, exact seat totals, empty usage, invalid aggregate, transport failure, unresolved-attribution warning |
+| 6 | `seats` | LIVE | Membership `teamSeatOverview.retrieve` (total/used/available, utilization, dataUpdatedAt, allocationBlocked/anomalyCode; N/A at zero total), `teamSeats.list` (server q/source/state filters + true pagination from pageInfo), `teamSeats.retrieve` (firstSource, current support, assignment history, source claims, change log, scoped masked identity), `teamSeats.create/delete/reconcile/allocate/login/export/bulkRelease`, `teamSeats.policy.update` (strict only), `teamSeatAudit.list` (full-organization seat-read scope), `teamSeatPolicies.list/create/update`, `teamSeatPolicyDisposition.delete` (release/keep counts), `teamSeatUnmetCandidates.list`, `teamSeatBlacklist.list/create/delete` (scoped for restricted callers); full-organization `teamSubscription.retrieve` enrichment for any `seats.read` holder; order app `memberships.orders.seatShrink` through the injected checkout gateway (impact review + explicit acknowledgement, server receipt/refund quote shown; visible disabled reason if the generated subscriptionVersion is missing or malformed); full-scope IAM roster/departments through the injected organization port. | loading, empty, error + retry, no-permission, server filter/pagination, detail/history drawer, bulk per-item success/skipped/failed with request idempotencyKey and result batchId, audit, zero-total anomaly/utilization N/A, restricted scoped blacklist and full-scope-only reconcile/allocate, visible disabled reasons, policy-delete result counts, shrink validation/review/result/errors. |
 | 7 | `models` | LIVE | Models `ai.models.list/create/update/delete`, `ai.modelVendors.list`; CloudRouter `upstreamSuppliers.list/create/initialize/update/delete/authMethods.list`, `upstreamAccountGroups.list/create/update/delete/initializationPreview/initializeOfficial` (+ `members.list/update`, `prices.list/update`), `upstreamResourceCatalog.retrieve`, `upstreamAccountGroupTags.list`, `pricing.officialRates.list`, `upstreamAccounts.list/create/update/delete` (+ `credentials.create`) | loading, empty catalog, create validation, error + retry, create/edit/delete, inline row disable/enable status toggle (disable inactive/enable active payloads, failure leaves the row untouched, actions disabled while in flight, zh-CN label; 2026-12-16), all seven create types; single view tab bar (model catalog / suppliers / "分组与账号"); "分组与账号" aligns cloudrouter `/admin/upstream/accounts`: group sidebar with all/ungrouped counts and sale multipliers, account table with search/refresh/pagination, create/edit/copy/delete, status toggle, cost multiplier editor, quota/RPM and group assignment; supplier dialog with official/relay radio group, official vendor dropdown auto-filling catalog protocols/base URLs, relay protocol checks with multi-select `supportedVendorCodes`, account-pool save, empty-groups catalog visibility (2026-12-13); group create/edit modal aligned with cloudrouter: environment, routing/fallback, required sale multiplier default `1` (shown in the group list), priority, status, dictionary tags, allow/deny model editors with preview-driven vendor initialization, pricing tab with official rate, inherit/multiplier/markup/fixed/free modes, batch multiplier, per-model price override persistence and create/edit validation (2026-12-17); header "初始化分组" calls the backend-owned `upstreamAccountGroups.initializeOfficial` preview/apply operations: the Rust backend reads the model catalog, plans one official 1.0x group per vendor/modality (LLM, image, video, audio incl. sound-effect, music, embedding→other), skips equivalent groups and creates atomically (2026-12-17); supplier type (official/relay) list filter and header 初始化供应商 dispatch to the backend-owned idempotent bootstrap (2026-12-17) |
 | 8 | `playbooks` | LIVE | Agents `agents.tasks.list/create/pause/resume/cancel/execute`, `agents.taskRuns.list/retry/cancel`, `agents.list`, `agents.sessions.list` | loading, empty tasks, error + retry, create validation (title/prompt/session/cron/schedule), pause/resume, runs loading/empty/retry (see `playbooksAutomations.ui.test.tsx`) |
 | 9 | `skills` | LIVE (+ honest unavailable policies/member-custom surfaces, §8.2 of the matrix) | Skills `skillPackages.list/retrieve/create/update/delete`, `@sdkwork/drive-app-sdk` uploader through the injected `DriveUploadPort` (server-issued upload URLs, browser `drive_file` source), `artifacts.list/create`, `skillCategories.list/retrieve/create/update/delete/move`, `skillCategories.bulkStatus.update`, `skillCapabilities.list/retrieve/create/update`, `featuredShelves.list/update/delete`, `visibilityPolicy.retrieve/update`, `skillPackages.bulkStatus.update`, `marketplace.list` | loading, empty, error + retry, status update, delete, WorkBuddy IA tabs (客户端预览/技能列表/精选技能管理/分类管理 fully managed mirroring plugins/技能下发策略 honest unavailable/成员自定义技能 honest unavailable), featured preview strip + ordered member table (move/remove), enabled-only picker capped at 20 (service-enforced), tenant-wide bulk flips, category CRUD/move/bulk + jump-to-filtered-list (2026-12-13), IAM role picker in package/shelf forms + row-level visible-roles quick edit with policy-state notice (2026-12-14), storefront preview fully aligned to the member client's markets skill catalog (featured batch-of-five with 换一批， recommended grid with default-All category strip + comprehensive/usage/latest sort, two-character toned tiles, two-line summary clamp, compact usage-count + version footer over `marketplace.list`; favourite/install/try actions have no backend-admin operation and are not faked, cards open the admin detail) (2026-12-14), create/edit/detail usability pass with validation focus, detail/edit sync, source-specific artifact fields, derived upload storage key, all four artifact source projections, and displayed source metadata (2026-12-15), ZIP archive direct upload to sdkwork-drive through the injected Drive uploader in the create tabs and add-artifact drawer with browser-derived checksum/size and a `drive_file` source, descriptor autofill of empty identity/summary/entrypoint fields, touched-state inline validation, skill-key/code suggestions, int32 sort-weight guard, and section completion badges (2026-12-16) |
@@ -77,8 +77,8 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 21 | `client-sharing` | LIVE | Settings `preferences.retrieve/update` | shared settings states |
 | 22 | `client-packaging` | LIVE | Settings `preferences.retrieve/update` | shared settings states |
 | 23 | `client-features` | LIVE | Settings `preferences.retrieve/update` | shared settings states |
-| 24 | `client-downloads` | READ-ONLY | Appstore `releases.list/retrieve`, `releases.artifacts.list`, `downloadGrants.create`, `marketReleases.list`, `marketChannels.list` | loading, empty, error + retry, grant download, no URL construction |
-| 25 | `subscription` | READ-ONLY | IAM `enterpriseOrders.list`, `enterpriseGrants.list` | loading, empty, error + retry |
+| 24 | `client-downloads` | READ-ONLY | Appstore `releases.list/retrieve`, `releases.artifacts.list`, `downloadGrants.create`, `marketReleases.list`, `marketChannels.list` | loading, empty, error + retry, latest-release platform cards, unverified/empty artifact states, grant download success/failure, other-version drawer with collapsed technical details, collapsed management view with filters + cursors, no URL construction |
+| 25 | `subscription` | LIVE | Membership `teamSubscription.retrieve`, `packages.list`, `packageGroups.list` (audience=team, category=token), `points.balance.retrieve`; shared `@sdkwork/membership-pc-subscription` team surface with capability-gated `teamSeats.list/create/delete/reconcile/allocate/policy.update` (port walks `pageInfo.hasMore` until the explicit seat limit); order app `memberships.orders.create`, `orders.paymentSuccess.retrieve`, `recharges.packages.list`, `recharges.orders.create/retrieve`, `orders.couponRedemptions.create`; IAM `organizationMemberships.roster.list` only with seat read. | loading, empty plan catalogue, error + retry, checkout payment success/pending/expired/failed, points top-up/redeem, seat-capability-gated shared roster, organization-fixed checkout. |
 | 26 | `member-usage` | READ-ONLY | Agents `usage.summary.retrieve` (user dimension), `usage.records.list` | loading, empty, error + retry, grouped rows |
 | 27 | `organization-usage` | READ-ONLY | Agents `usage.records.list` + IAM `organizationMemberships.roster.list`, `departments.list` (console composition; honest `unattributed`) | loading, empty, error + retry, composed department rows |
 | 28 | `application-usage` | READ-ONLY | Agents `usage.summary.retrieve` (application dimension), `usage.records.list` | loading, empty, error + retry |
@@ -1211,3 +1211,85 @@ subscription sources (untouched sibling drift).
   `rolesMenuPreview.ui.test.tsx` 通过；`rolesWorkspace.ui.test.tsx` 55/57（2 个既有 toast `role="alert"` 断言失败）。
 - 后端：`sdkwork-iam` 0078 迁移 + 基线折叠 + 数据库契约、backend SDK 重生成；路由标准 18/18 通过；详见
   `sdkwork-iam/docs/engineering/reviews/REVIEW-20261216-iam-industry-templates.md`。
+
+## 2026-12-18 列表页头部汇总统计（全量聚合接口）
+
+- Pages: `skills`, `plugins`, `connectors`, `experts`, `agents`, `apps`. The header metric cards no
+  longer derive from the visible rows; each page reads its owning module's new read-only summary
+  operation with the same non-pagination filters and the same resolved tenant/organization scope as
+  the list (no widening, no analytics exception):
+  - `skillPackages.summary.retrieve` → `total` / `active` / `disabled` / `featured`
+    (`GET /backend/v3/api/skill_packages/summary`)
+  - `pluginsAdmin.summarizePlugins` → `total` / `active` / `draft` / `featured`
+    (`GET /backend/v3/api/plugins/summary`)
+  - `mcpAdmin.summarizeServers` → `total` / `active` / `disabled`
+    (`GET /backend/v3/api/mcp/servers/summary`)
+  - `agents.experts.summary.retrieve` → `total` / `featured` (non-empty `badgeCode`)
+    (`GET /backend/v3/api/ai/experts/summary`)
+  - `agents.summary.retrieve` → `total` / `active` / `localExecution` / `archived`
+    (`GET /backend/v3/api/ai/agents/summary`)
+  - `appstore.listings.admin.summary.retrieve` → `total` / `published` / `inReview` / `featured`
+    (`GET /backend/v3/api/listings/summary`)
+- All six owning modules serialize every counter as an int64 decimal string
+  (`type: string`, `format: int64`, `x-sdkwork-int64-string: true`) and share the list filter SQL,
+  so the summary total equals the list total for the same filters across every page.
+- Frontend: the skills/plugins/connectors/experts/apps/agents services declare the summary ports
+  against the generated SDK namespaces and project the int64-string counters to safe JS integers
+  (malformed or unsafe values fail as typed validation errors). Pages refetch the aggregate when the
+  search/category/status/review filters change and on refresh; they show `—` plus the localized
+  "汇总加载失败" hint and a retry control when the aggregate fails and never fall back to row-derived
+  numbers. i18n labels changed from 本页已启用/本页已停用/本页推荐/当前筛选结果 to
+  已启用/已停用/推荐/全部筛选结果 (en-US: Enabled/Disabled/Featured/All filtered results).
+- Tests added: service tests assert filter forwarding, count parsing, and invalid-count rejection;
+  page tests assert the summary counters differ from the rendered rows, that filter changes trigger
+  summary queries with the same filters, and that a rejected summary renders the honest unavailable
+  state instead of current-page counts.
+- Verification (2026-12-18): six changed package typechecks own=0 (skills, plugins, connectors,
+  experts, appstore, agents); six service-test files 181/181 passing; targeted UI tests
+  195/195 passing across 7 files. PC-surface typecheck reports own=0 for every changed package;
+  the remaining failures are the pre-existing uncommitted `admin-subscription` /
+  `admin-iam` WIP errors unrelated to this round. Owning backends verified per module:
+  `sdkwork-skills` cargo check workspace + contract/routes/repository (incl. live Postgres summary)
+  tests; `sdkwork-plugins` 98 tests incl. live Postgres summary test; `sdkwork-mcp` cargo check +
+  contract/routes/service summary tests; `sdkwork-agents` 9 summary lib tests + route permission +
+  SQL contract tests; `sdkwork-appstore` listing-service/route/SQLx tests; generated SDK
+  typecheck / `publish-core check` passed in every module. Full PC typecheck and each repo's
+  pre-existing stale test/fmt blockers are recorded in the individual module reports above.
+
+## WorkBuddy seat console PRD audit round (2026-12-18)
+
+Rows 6 and 25 were re-audited against the membership-owned seat contracts and the release PRD.
+Evidence for the audited surface:
+
+- **Seats (`TeamSeatsPage`)**: scoped `teamSeatOverview.retrieve` (total/used/available/utilization/
+  dataUpdatedAt/allocationBlocked/anomalyCode; utilization N/A at zero total), server-paginated
+  `teamSeats.list` (q/source/state + pageInfo controls), `teamSeats.retrieve` detail/history
+  drawer (firstSource, current support, assignments, source claims, change log, scoped masked
+  identity), `teamSeats.create/delete/reconcile/allocate/login/export/bulkRelease`,
+  `teamSeats.policy.update`, `teamSeatAudit.list`, `teamSeatPolicies.list/create/update`,
+  `teamSeatPolicyDisposition.delete`, `teamSeatUnmetCandidates.list` and scoped
+  `teamSeatBlacklist.list/create/delete`. The overview `subscriptionStatus`/`subscriptionExpiresAt`/
+  `serviceAvailability`/`serviceUnavailableReason` gate active-only actions for both scopes:
+  restricted in-scope assign/login/blacklist re-enable only for an active, unexpired subscription
+  with available/byok service; unknown/null stays fail-closed; disabled controls and the overview
+  show the reason. Full-scope `seats.read` fetches `teamSubscription.retrieve`
+  enrichment; shrink uses order `memberships.orders.seatShrink` via the injected checkout gateway
+  and shows the server receipt/frozen refund quote. States covered: loading, empty, server list
+  error + retry, detail loading/error + retry, audit error + retry, no-permission, filter/pagination
+  validation, bulk per-item success/skipped/failed with idempotency-key retry, zero-total anomaly and
+  utilization N/A, restricted scoped blacklist and full-organization-only actions, shrink target
+  validation/review/acknowledgement/server-error/success.
+- **Subscription**: the shared team surface remains capability-gated (no roster reads without
+  explicit seat capabilities); the port now walks `pageInfo.hasMore` until the explicit seat limit
+  instead of stopping at a fixed page cap. Rows 6 and 25 and the matrix audit table were updated.
+
+Verification (2026-12-18, this round): seat access/service/i18n/capability node tests 33 passed;
+subscription UI suites 40 passed (32 page + 6 port + 2 commerce); subscription package
+`tsc --noEmit` exit 0; repository contract 41 passed. The app-level tsc exits 2 with one error in
+untouched `src/composition/enterpriseAdminRuntime.ts(786)` (`EnterpriseAdminAgentsService` is
+missing `retrieveAgentSummary`, an uncommitted admin-agents workstream change); no subscription
+error is reported. Not run: a browser-to-backend live E2E for the new filters/detail/bulk/audit/
+shrink UI. Restricted in-scope assign/login/blacklist re-enable only when the overview reports an
+active, unexpired subscription and available/byok service; unknown/null remains fail-closed and
+shows a visible reason. See the audit section in
+`REVIEW-20261218-workbuddy-seat-alignment.md`.

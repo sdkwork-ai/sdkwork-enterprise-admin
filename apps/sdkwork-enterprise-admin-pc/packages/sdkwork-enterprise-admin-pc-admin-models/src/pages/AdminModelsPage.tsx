@@ -1865,7 +1865,7 @@ function SuppliersPanel({
  * configuration swaps the right pane; creating a group lives in the left
  * pane header, shown with the group list it acts on.
  */
-function GroupsWorkspace({
+export function GroupsWorkspace({
   service,
   groups,
   groupsState,

@@ -22,6 +22,10 @@ import {
   type TeamSurfaceCheckoutModalProps,
 } from '../components/TeamSurfaceCheckoutModal.tsx';
 import { SubscriptionCommerceDialogs } from '../components/SubscriptionCommerceDialogs.tsx';
+import {
+  NO_TEAM_SEAT_CAPABILITIES,
+  type TeamSeatCapabilities,
+} from '../teamSeatCapabilities.ts';
 
 export interface TeamSubscriptionPageProps {
   readonly port: SdkworkTeamSubscriptionPort;
@@ -32,6 +36,8 @@ export interface TeamSubscriptionPageProps {
   readonly couponRedemptionService?: SdkworkCouponRedemptionService | null;
   /** Reads the current membership-points balance; omitted leaves the balance hidden. */
   readonly readPointsBalance?: (() => Promise<number | null>) | null;
+  /** Session-derived seat permissions; omitted keeps the shared seat roster hidden. */
+  readonly seatCapabilities?: TeamSeatCapabilities;
 }
 
 type BoundCheckoutModalProps = Omit<TeamSurfaceCheckoutModalProps, 'messages' | 'commerce'>;
@@ -49,9 +55,10 @@ type BoundCheckoutModalProps = Omit<TeamSurfaceCheckoutModalProps, 'messages' | 
 export function TeamSubscriptionPage({
   port,
   locale,
-  pointsRechargeService,
-  couponRedemptionService,
-  readPointsBalance,
+  pointsRechargeService = null,
+  couponRedemptionService = null,
+  readPointsBalance = null,
+  seatCapabilities = NO_TEAM_SEAT_CAPABILITIES,
 }: TeamSubscriptionPageProps) {
   const messages = teamSubscriptionMessagesFor(locale);
   const commerceMessages = teamCommerceMessagesFor(locale);
@@ -124,7 +131,16 @@ export function TeamSubscriptionPage({
     // shared surface's organization header ("Organization / … / Retry") is omitted.
     showOrganizationHeader: false,
     locale,
-  }), [CheckoutModal, locale, onLoginRequired, onNotify, port, translate]);
+    seatPermissions: {
+      read: seatCapabilities.read,
+      manage: seatCapabilities.manage,
+      export: seatCapabilities.export,
+      subscriptionRead: seatCapabilities.subscriptionRead,
+    },
+    // The shared surface skips the seat ledger and IAM roster reads unless the
+    // host explicitly opts in and also grants seat read or manage.
+    includeSeatRoster: seatCapabilities.read || seatCapabilities.manage,
+  }), [CheckoutModal, locale, onLoginRequired, onNotify, port, seatCapabilities, translate]);
 
   return (
     <div className="ea-page-stack">

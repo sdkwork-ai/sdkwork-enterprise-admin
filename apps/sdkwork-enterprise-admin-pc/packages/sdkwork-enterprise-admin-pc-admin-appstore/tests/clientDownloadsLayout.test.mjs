@@ -14,34 +14,68 @@ const stylesSource = readFileSync(
 test('client-downloads page loads its scoped layout stylesheet', () => {
   assert.match(pageSource, /import '\.\/clientDownloads\.css';/u);
   assert.match(pageSource, /ea-page-stack ea-client-downloads-page/u);
+  assert.match(pageSource, /ea-client-downloads-hero/u);
+  assert.match(pageSource, /ea-client-downloads-artifact-grid/u);
 });
 
-test('panel headings inside the flush table panel carry their own padding', () => {
+test('the download-first hero and installer cards keep responsive layout rules', () => {
+  assert.match(
+    stylesSource,
+    /\.ea-client-downloads-hero \{[^}]*display: flex;[^}]*flex-wrap: wrap;/us,
+  );
+  assert.match(
+    stylesSource,
+    /\.ea-client-downloads-artifact-grid \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(250px, 1fr\)\);/us,
+  );
+  assert.match(
+    stylesSource,
+    /@media \(max-width: 720px\) \{.*\.ea-client-downloads-artifact-grid \{[^}]*grid-template-columns: minmax\(0, 1fr\);/us,
+  );
+  assert.match(
+    stylesSource,
+    /\.ea-client-downloads-artifact\.is-recommended \{[^}]*border-color:/us,
+  );
+});
+
+test('management panels inside the flush table panel carry heading padding and flexible search fields', () => {
   assert.match(
     stylesSource,
     /\.ea-client-downloads-page \.ea-table-panel > \.ea-panel-heading \{[^}]*padding: 18px 18px 0;/us,
   );
-});
-
-test('the four toolbar search fields share a row instead of fixing 260px each', () => {
   assert.match(
     stylesSource,
     /\.ea-client-downloads-page \.ea-table-toolbar \.ea-search-field \{[^}]*flex: 1 1 160px;[^}]*min-width: 0;/us,
   );
+  assert.match(
+    stylesSource,
+    /\.ea-client-downloads-page \.ea-table \{[^}]*white-space: normal;/us,
+  );
+  assert.match(
+    stylesSource,
+    /\.ea-client-downloads-page \.ea-table \.ea-action-cell \{[^}]*white-space: nowrap;/us,
+  );
 });
 
-test('long identifiers wrap in cells while headers and actions stay on one line', () => {
-  assert.match(stylesSource, /\.ea-client-downloads-page \.ea-table,\s*\.ea-client-downloads-drawer \.ea-table \{[^}]*white-space: normal;/us);
-  assert.match(stylesSource, /overflow-wrap: anywhere;/u);
-  assert.match(stylesSource, /\.ea-action-cell \{[^}]*white-space: nowrap;/us);
-});
-
-test('drawers use the wide client-downloads surface and wrap long tokens', () => {
+test('both detail drawers use the wide client-downloads surface and wrap long tokens', () => {
   assert.equal(pageSource.match(/ea-drawer ea-client-downloads-drawer/gu)?.length, 2);
-  assert.match(stylesSource, /\.ea-drawer\.ea-client-downloads-drawer \{[^}]*width: min\(880px, 100%\);/us);
-  assert.match(stylesSource, /\.ea-client-downloads-drawer \.ea-table \{[^}]*min-width: 720px;/us);
-  assert.match(stylesSource, /\.ea-client-downloads-checksum-cell \{[^}]*max-width: 220px;/us);
-  assert.match(pageSource, /ea-client-downloads-checksum-cell/u);
-  assert.match(pageSource, /ea-text-button ea-client-downloads-download-url/u);
-  assert.match(stylesSource, /\.ea-client-downloads-download-url \{[^}]*overflow-wrap: anywhere;/us);
+  assert.match(
+    stylesSource,
+    /\.ea-drawer\.ea-client-downloads-drawer \{[^}]*width: min\(760px, 100%\);/us,
+  );
+  assert.match(pageSource, /ea-client-downloads-download-url/u);
+  assert.match(
+    stylesSource,
+    /\.ea-client-downloads-download-url \{[^}]*overflow-wrap: anywhere;/us,
+  );
+  assert.match(pageSource, /ea-client-downloads-file-details/u);
+  assert.match(
+    stylesSource,
+    /\.ea-client-downloads-file-details code \{[^}]*overflow-wrap: anywhere;/us,
+  );
+  assert.match(stylesSource, /\.ea-client-downloads-tech-details/u);
+});
+
+test('administrator tables keep readable minimum widths and scroll inside the table scrollport', () => {
+  assert.match(stylesSource, /\.ea-client-downloads-releases-table \{ min-width: 860px; \}/u);
+  assert.match(stylesSource, /\.ea-client-downloads-market-table \{ min-width: 940px; \}/u);
 });

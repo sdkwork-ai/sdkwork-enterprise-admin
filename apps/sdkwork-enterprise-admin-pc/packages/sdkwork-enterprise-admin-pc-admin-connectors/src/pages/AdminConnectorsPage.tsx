@@ -7,6 +7,7 @@ import {
 } from '../i18n.ts';
 import { connectorsErrorMessage } from '../connectorsErrors.ts';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
+import { formatConnectorsNumber } from '../connectorsView.ts';
 import type {
   ConnectorsPageResult,
   EnterpriseAdminConnectorsService,
@@ -16,6 +17,7 @@ import type {
   McpConnectorUpsertCommand,
   McpServer,
   McpServerCategory,
+  McpServerSummary,
   McpServerCategoryCreateCommand,
   McpServerCategoryUpdateCommand,
   McpServerCreateCommand,
@@ -168,6 +170,8 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   const [servers, setServers] = useState<ConnectorsPageResult<McpServer> | null>(null);
   const [serversLoading, setServersLoading] = useState(true);
   const [serversError, setServersError] = useState<unknown | null>(null);
+  const [serverSummary, setServerSummary] = useState<McpServerSummary | null>(null);
+  const [serverSummaryError, setServerSummaryError] = useState<unknown | null>(null);
   const [serversRevision, setServersRevision] = useState(0);
 
   const [categories, setCategories] = useState<readonly McpServerCategory[]>([]);
@@ -228,6 +232,28 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
     });
     return () => { current = false; };
   }, [debouncedServerKeyword, serverCategory, serverPage, serverPageSize, serversRevision, service]);
+
+  // Header counters describe every server matching the current filters, not
+  // just the rows on screen; the server aggregate is the single authority.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setServerSummary(null);
+    setServerSummaryError(null);
+    void service.retrieveServerSummary({
+      signal: controller.signal,
+      ...(debouncedServerKeyword.length > 0 ? { keyword: debouncedServerKeyword } : {}),
+      ...(serverCategory.length > 0 ? { categoryCode: serverCategory } : {}),
+    }).then((next) => {
+      if (current && !controller.signal.aborted) setServerSummary(next);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setServerSummaryError(reason);
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [debouncedServerKeyword, serverCategory, serversRevision, service]);
 
   useEffect(() => {
     let current = true;
@@ -383,6 +409,32 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
     setView('connectors');
   };
 
+  // Server status cards read the server-side aggregate across all pages; the
+  // category directory is already loaded in full by listCategories.
+  const summaryMetricHint = serverSummaryError !== null
+    ? messages.summaryFailed
+    : serverSummary === null
+      ? messages.summaryLoading
+      : messages.summaryHint;
+  const serverMetrics = [
+    {
+      label: messages.totalServers,
+      value: serverSummary?.total ?? servers?.total ?? null,
+      hint: servers === null ? messages.summaryLoading : messages.summaryHint,
+    },
+    {
+      label: messages.serversActive,
+      value: serverSummary?.active ?? null,
+      hint: summaryMetricHint,
+    },
+    {
+      label: messages.serversDisabled,
+      value: serverSummary?.disabled ?? null,
+      hint: summaryMetricHint,
+    },
+    { label: messages.totalCategories, value: categories.length, hint: messages.catalogHint },
+  ];
+
   return (
     <div className="ea-page-stack ea-connectors-page ea-fill-page">
       <h2 className="ea-sr-only">{messages.title}</h2>
@@ -436,6 +488,22 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
           />
         </section>
       ) : view === 'servers' ? (
+        <>
+        <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
+          {serverMetrics.map((metric) => (
+            <article className="ea-metric-card" key={metric.label}>
+              <span>{metric.label}</span>
+              <strong>{metric.value === null ? '—' : formatConnectorsNumber(metric.value, locale)}</strong>
+              <small>{metric.hint}</small>
+            </article>
+          ))}
+        </section>
+        {serverSummaryError !== null ? (
+          <p className="ea-muted" role="status">
+            {messages.summaryFailed}{' '}
+            <button className="ea-text-button" type="button" onClick={() => setServersRevision((value) => value + 1)}>{messages.retry}</button>
+          </p>
+        ) : null}
         <section
           id="ea-connectors-panel-servers"
           className="ea-panel ea-table-panel"
@@ -487,6 +555,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             onDelete={(server) => openDialog({ kind: 'deleteServer', server })}
           />
         </section>
+        </>
       ) : view === 'connectors' ? (
         <section
           id="ea-connectors-panel-connectors"

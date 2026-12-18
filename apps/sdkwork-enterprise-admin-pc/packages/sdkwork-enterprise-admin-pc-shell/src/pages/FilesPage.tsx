@@ -13,7 +13,6 @@ export function FilesPage({ uploadPort }: { readonly uploadPort: DriveUploadPort
       <DriveUploadPanel uploadPort={uploadPort} />
       <section className="ea-panel ea-panel-muted">
         <div>
-          <p className="ea-eyebrow">{messages.contractEyebrow}</p>
           <h3>{messages.contractTitle}</h3>
           <p>{messages.contractDescription}</p>
         </div>

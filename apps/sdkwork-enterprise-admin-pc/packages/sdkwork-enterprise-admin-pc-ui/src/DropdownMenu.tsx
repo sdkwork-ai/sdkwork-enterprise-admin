@@ -9,6 +9,8 @@ import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } f
 export interface DropdownMenuItem {
   readonly id: string;
   readonly label: string;
+  /** Decorative leading glyph (aria-hidden), fixed-column aligned across items. */
+  readonly icon?: string;
   readonly disabled?: boolean;
   readonly danger?: boolean;
   readonly onSelect: () => void;
@@ -19,6 +21,13 @@ export interface DropdownMenuProps {
   readonly label: string;
   readonly items: readonly DropdownMenuItem[];
   readonly disabled?: boolean;
+  /**
+   * Open on hover (pointer enter) and close on leave, in addition to the
+   * click toggle. Hover opening does not move focus into the menu, so a
+   * pointer sweep across the trigger never steals keyboard focus; click
+   * and keyboard opening keep the focus-first-item behavior.
+   */
+  readonly openOnHover?: boolean;
   /** Extra class appended to the trigger button (host row-action styling). */
   readonly buttonClassName?: string;
 }
@@ -34,20 +43,23 @@ const MENU_GAP = 4;
  * lists are host-supplied data — this component owns presentation and
  * focus behavior only.
  */
-export function DropdownMenu({ label, items, disabled = false, buttonClassName }: DropdownMenuProps) {
+export function DropdownMenu({ label, items, disabled = false, openOnHover = false, buttonClassName }: DropdownMenuProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const hoverOpenRef = useRef(false);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<CSSProperties | null>(null);
   const menuId = useId();
 
   const close = useCallback((returnFocus: boolean): void => {
+    hoverOpenRef.current = false;
     setOpen(false);
     if (returnFocus) triggerRef.current?.focus();
   }, []);
 
-  const openMenu = (): void => {
+  const openMenu = (viaHover: boolean): void => {
+    hoverOpenRef.current = viaHover;
     const trigger = triggerRef.current;
     if (trigger === null) return;
     const rect = trigger.getBoundingClientRect();
@@ -62,6 +74,9 @@ export function DropdownMenu({ label, items, disabled = false, buttonClassName }
 
   useEffect(() => {
     if (!open) return;
+    // Hover opening is a pointer preview only: never pull focus into the
+    // menu (the pointer user may just be sweeping across the trigger).
+    if (hoverOpenRef.current) return;
     const firstItem = menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)');
     firstItem?.focus();
     const onPointerDown = (event: MouseEvent): void => {
@@ -105,12 +120,35 @@ export function DropdownMenu({ label, items, disabled = false, buttonClassName }
   };
 
   const selectItem = (item: DropdownMenuItem): void => {
-    setOpen(false);
+    close(false);
     item.onSelect();
+    // Selection returns focus to the trigger; a dialog opened by the item
+    // captures the trigger on mount and moves focus inside itself, so its
+    // own close restores focus to the trigger instead of the removed item.
+    triggerRef.current?.focus();
+  };
+
+  const handleMouseEnter = (): void => {
+    if (!openOnHover || disabled || open) return;
+    openMenu(true);
+  };
+
+  const handleMouseLeave = (): void => {
+    if (!openOnHover || !hoverOpenRef.current) return;
+    // Keep the menu while keyboard focus is inside it; the focusin
+    // handler closes it once focus actually leaves.
+    if (menuRef.current?.contains(document.activeElement)) return;
+    hoverOpenRef.current = false;
+    setOpen(false);
   };
 
   return (
-    <div className="ea-dropdown-menu-root" ref={rootRef}>
+    <div
+      className="ea-dropdown-menu-root"
+      ref={rootRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+    >
       <button
         ref={triggerRef}
         type="button"
@@ -119,7 +157,7 @@ export function DropdownMenu({ label, items, disabled = false, buttonClassName }
         aria-expanded={open}
         aria-controls={menuId}
         disabled={disabled}
-        onClick={() => { if (open) close(false); else openMenu(); }}
+        onClick={() => { if (open) close(false); else openMenu(false); }}
       >
         <span>{label}</span>
         <span aria-hidden="true" className={`ea-dropdown-chevron${open ? ' is-open' : ''}`}>▾</span>
@@ -143,7 +181,8 @@ export function DropdownMenu({ label, items, disabled = false, buttonClassName }
               disabled={item.disabled === true}
               onClick={() => selectItem(item)}
             >
-              {item.label}
+              {item.icon !== undefined ? <span aria-hidden="true" className="ea-dropdown-item-icon">{item.icon}</span> : null}
+              <span>{item.label}</span>
             </button>
           ))}
         </div>

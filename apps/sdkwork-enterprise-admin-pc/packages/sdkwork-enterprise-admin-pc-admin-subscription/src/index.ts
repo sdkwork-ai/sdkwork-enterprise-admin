@@ -1,5 +1,8 @@
 export {
   createEnterpriseAdminTeamSubscriptionService,
+  isTeamSeatPermissionError,
+  readSubscriptionVersion,
+  readTeamSeatErrorReason,
 } from './services/teamSubscriptionService.ts';
 export type {
   EnterpriseAdminTeamSubscriptionApis,
@@ -9,8 +12,20 @@ export type {
   TeamSubscriptionCheckoutAction,
   TeamSubscriptionCheckoutInput,
   TeamSubscriptionCheckoutPayment,
+  TeamSeatAllocationType,
+  TeamSeatBulkReleaseInput,
+  TeamSeatExportInput,
+  TeamSeatListFilter,
+  TeamSeatListQuery,
+  TeamSeatOwnedPage,
+  TeamSeatOverviewView,
+  TeamSeatPolicyDeleteDisposition,
+  TeamSeatShrinkInput,
+  TeamSeatSource,
+  TeamSeatState,
   TeamSubscriptionPackageOption,
   TeamSubscriptionPackageGroupOption,
+  TeamSubscriptionOverviewView,
   TeamSubscriptionSeatPage,
   TeamSubscriptionSeatPolicy,
 } from './services/teamSubscriptionService.ts';
@@ -31,3 +46,9 @@ export type {
   TeamSubscriptionLocale,
   TeamSubscriptionMessages,
 } from './i18n/index.ts';
+export {
+  hasAnyTeamSeatCapability,
+  NO_TEAM_SEAT_CAPABILITIES,
+  resolveTeamSeatCapabilities,
+} from './teamSeatCapabilities.ts';
+export type { TeamSeatCapabilities } from './teamSeatCapabilities.ts';

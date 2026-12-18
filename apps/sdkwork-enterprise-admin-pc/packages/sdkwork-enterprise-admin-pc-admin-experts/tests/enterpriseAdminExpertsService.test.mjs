@@ -184,6 +184,14 @@ function createExpertsApis(handlers = {}) {
         call('experts.retrieve', slug, params, options);
         return handlers.retrieve ? handlers.retrieve(slug, params, options) : createExpertDetailRecord();
       },
+      summary: {
+        async retrieve(params, options) {
+          call('experts.summary.retrieve', params, options);
+          return handlers.retrieveSummary
+            ? handlers.retrieveSummary(params, options)
+            : { total: '57', featured: '9' };
+        },
+      },
       divisions: {
         async list(params, options) {
           call('experts.divisions.list', params, options);
@@ -422,6 +430,27 @@ test('listExperts maps keyword, division, abort signal, and server pagination', 
 
   await service.listExperts({ page: 1, pageSize: 8, keyword: '   ' });
   assert.deepEqual(calls[1], ['experts.list', { page: 1, pageSize: 8 }, undefined]);
+});
+
+test('retrieveExpertSummary maps aggregate counts and forwards the expert list filters', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+  const controller = new AbortController();
+
+  const summary = await service.retrieveExpertSummary({
+    keyword: '  design  ',
+    divisionCode: 'expert-design',
+    signal: controller.signal,
+  });
+  assert.deepEqual(summary, { total: 57, featured: 9 });
+  assert.deepEqual(calls[0], [
+    'experts.summary.retrieve',
+    { q: 'design', division: 'expert-design' },
+    { signal: controller.signal },
+  ]);
+
+  await service.retrieveExpertSummary({ keyword: '   ', divisionCode: '   ' });
+  assert.deepEqual(calls[1], ['experts.summary.retrieve', {}, undefined]);
 });
 
 test('listDivisions walks every server page and projects the console division view', async () => {

@@ -8,8 +8,12 @@
 - Consuming admin package: `apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-appstore` (`@sdkwork/enterprise-admin-pc-admin-appstore`)
 - Console pages: `client-downloads`, `apps` (route `/apps`, displayed as 应用管理 / Application management; the former `/buddy-apps` URL canonicalizes to it)
 
-Client release distribution: browse storefront releases and installer artifacts, read market distribution
-records and channels, and obtain a server-issued short-lived download grant for verified artifacts.
+Client release distribution: the page opens with the latest published client and per-platform installer
+cards (the device's matching platform is recommended) so a visitor can download in one step. Earlier
+published versions are listed separately; internal ids, checksums, release states, and market
+distribution records are disclosed progressively (file details, technical details, and the collapsed
+management view). Every installer still comes from the owning module's artifact inventory, and every
+download link is a server-issued short-lived grant for a verified artifact.
 
 ## Operations Used
 

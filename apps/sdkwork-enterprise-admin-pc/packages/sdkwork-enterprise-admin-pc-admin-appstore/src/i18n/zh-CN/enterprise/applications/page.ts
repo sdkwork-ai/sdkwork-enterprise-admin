@@ -1,8 +1,6 @@
 export interface ApplicationsMessages {
   readonly locale: string;
-  readonly eyebrow: string;
   readonly title: string;
-  readonly description: string;
   readonly previewTab: string;
   readonly listTab: string;
   readonly featuredTab: string;
@@ -26,6 +24,13 @@ export interface ApplicationsMessages {
   readonly resetFilters: string;
   readonly loadedCount: string;
   readonly totalCount: string;
+  readonly metricTotalApplications: string;
+  readonly metricPublished: string;
+  readonly metricInReview: string;
+  readonly metricFeatured: string;
+  readonly summaryHint: string;
+  readonly summaryLoading: string;
+  readonly summaryFailed: string;
   readonly previousPage: string;
   readonly nextPage: string;
   readonly pageSizeLabel: string;
@@ -276,9 +281,7 @@ export interface ApplicationsMessages {
 
 export const applicationsZhCn: ApplicationsMessages = {
   locale: 'zh-CN',
-  eyebrow: '应用分发',
   title: '应用管理',
-  description: '管理 Appstore 已发布应用：查看客户端预览与应用库存，设置商店可见范围与生命周期，配置精选位、编辑合集与分类，并查看应用指标。',
   previewTab: '客户端预览',
   listTab: '应用列表',
   featuredTab: '精选应用管理',
@@ -302,6 +305,13 @@ export const applicationsZhCn: ApplicationsMessages = {
   resetFilters: '清除筛选',
   loadedCount: '本页 {count} 个应用',
   totalCount: '共 {count} 个应用',
+  metricTotalApplications: '应用总数',
+  metricPublished: '已发布',
+  metricInReview: '审核中',
+  metricFeatured: '商店推荐',
+  summaryHint: '全部筛选结果',
+  summaryLoading: '正在加载汇总…',
+  summaryFailed: '汇总加载失败',
   previousPage: '上一页',
   nextPage: '下一页',
   pageSizeLabel: '每页',

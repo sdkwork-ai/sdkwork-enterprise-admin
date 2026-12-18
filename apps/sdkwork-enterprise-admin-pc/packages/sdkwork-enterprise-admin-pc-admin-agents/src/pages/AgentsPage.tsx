@@ -31,6 +31,7 @@ import {
   type EnterpriseAgentLocalPackage,
   type EnterpriseAgentPage,
   type EnterpriseAgentStatus,
+  type EnterpriseAgentSummary,
 } from '../services/enterpriseAdminAgentsService.ts';
 import { AgentPackageUpload } from './AgentPackageUpload.tsx';
 import { messagesFor, type AgentsLocale, type AgentsMessages } from '../i18n/manifest.ts';
@@ -151,6 +152,8 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
   const [result, setResult] = useState<EnterpriseAgentPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AgentsMessageIssue | null>(null);
+  const [summary, setSummary] = useState<EnterpriseAgentSummary | null>(null);
+  const [summaryError, setSummaryError] = useState<AgentsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
   const [categories, setCategories] = useState<readonly EnterpriseAgentCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -233,6 +236,29 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
       controller.abort();
     };
   }, [categoryCode, debouncedKeyword, page, pageSize, revision, service, statusFilter]);
+
+  // Header counters describe every agent matching the current filters, not
+  // just the rows on screen; the server aggregate is the single authority.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setSummary(null);
+    setSummaryError(null);
+    void service.retrieveAgentSummary({
+      signal: controller.signal,
+      ...(debouncedKeyword ? { keyword: debouncedKeyword } : {}),
+      ...(categoryCode ? { categoryCode } : {}),
+      ...(statusFilter ? { status: statusFilter } : {}),
+    }).then((next) => {
+      if (current && !controller.signal.aborted) setSummary(next);
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setSummaryError({ reason });
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [categoryCode, debouncedKeyword, revision, service, statusFilter]);
 
   useEffect(() => {
     if (view !== 'mediaTools') return;
@@ -414,11 +440,20 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
   };
 
   const agents = result?.items ?? [];
+  const summaryMetricHint = summaryError !== null
+    ? messages.summaryFailed
+    : summary === null
+      ? messages.summaryLoading
+      : messages.summaryHint;
   const metrics = [
-    { label: messages.total, value: result?.total ?? 0, hint: messages.currentPageHint },
-    { label: messages.activeOnPage, value: agents.filter((agent) => agent.status === 'active').length, hint: messages.currentPageHint },
-    { label: messages.localOnPage, value: agents.filter((agent) => agent.kind === 'local-execution').length, hint: messages.currentPageHint },
-    { label: messages.archivedOnPage, value: agents.filter((agent) => agent.status === 'archived').length, hint: messages.currentPageHint },
+    {
+      label: messages.total,
+      value: summary?.total ?? result?.total ?? null,
+      hint: result === null ? messages.summaryLoading : messages.summaryHint,
+    },
+    { label: messages.active, value: summary?.active ?? null, hint: summaryMetricHint },
+    { label: messages.localExecution, value: summary?.localExecution ?? null, hint: summaryMetricHint },
+    { label: messages.archived, value: summary?.archived ?? null, hint: summaryMetricHint },
   ];
   const mediaToolRows = mediaTools ?? [];
   const mediaToolsErrorMessage = agentIssueMessage(mediaToolsError, messages);
@@ -483,8 +518,14 @@ export function AgentsPage({ locale, service, uploadPort, roleOptionsPort, onOpe
       </div>
       <div id="ea-agents-panel-agents" className="ea-agents-view" role="tabpanel" aria-labelledby="ea-agents-tab-agents" hidden={view !== 'agents'}>
         <section className="ea-metric-grid ea-metric-grid-four" aria-label={messages.title}>
-          {metrics.map((metric) => <article className="ea-metric-card" key={metric.label}><span>{metric.label}</span><strong>{formatNumber(metric.value)}</strong><small>{metric.hint}</small></article>)}
+          {metrics.map((metric) => <article className="ea-metric-card" key={metric.label}><span>{metric.label}</span><strong>{metric.value === null ? '—' : formatNumber(metric.value)}</strong><small>{metric.hint}</small></article>)}
         </section>
+        {summaryError !== null ? (
+          <p className="ea-muted" role="status">
+            {messages.summaryFailed}{' '}
+            <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
+          </p>
+        ) : null}
         <section className="ea-panel ea-table-panel ea-agents-table-panel">
           <div className="ea-table-toolbar ea-agents-toolbar">
             <label className="ea-search-field"><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={messages.search} aria-label={messages.search} />{keyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}</label>
@@ -1261,4 +1302,3 @@ function BulkCategoriesDialog({ targetStatus, busy, messages, onClose, onConfirm
 function Avatar({ preview, name, label }: { readonly preview: string; readonly name: string; readonly label: string }) {
   return <div className="ea-agents-avatar" role="img" aria-label={label}>{preview ? <img src={preview} alt="" /> : <span>{name.trim().slice(0, 1).toUpperCase() || '+'}</span>}</div>;
 }
-

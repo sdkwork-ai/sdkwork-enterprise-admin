@@ -119,6 +119,7 @@
         "operations": [
           "appstore.listings.admin.list",
           "appstore.listings.admin.retrieve",
+          "appstore.listings.admin.summary.retrieve",
           "appstore.listings.admin.visibility.update",
           "appstore.listings.admin.status.update",
           "appstore.catalog.admin.categories.list",

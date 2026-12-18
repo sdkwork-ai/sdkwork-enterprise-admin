@@ -62,7 +62,7 @@ function commandFromForm(
     apiKey: string;
   },
   mode: AccountEditorMode,
-  messages: ModelsPageMessages,
+  _messages: ModelsPageMessages,
 ): EnterpriseAdminUpstreamAccountCommand | null {
   if (form.accountName.trim() === '') return null;
   if (form.supplierId.trim() === '') return null;
@@ -512,13 +512,6 @@ export function AccountsWorkspace({
     : selectedKey === UNGROUPED_ACCOUNTS
       ? messages.ungroupedAccounts
       : selectedGroup?.groupName ?? messages.allAccounts;
-  const selectedCount = selectedKey === ALL_ACCOUNTS
-    ? total
-    : selectedKey === UNGROUPED_ACCOUNTS
-      ? Math.max(0, total - groupedAccountIds.size)
-      : selectedGroup === null
-        ? 0
-        : memberships[selectedGroup.id]?.length ?? 0;
   const visibleCount = selectedKey === ALL_ACCOUNTS ? total : visibleAccounts.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const pageStart = total === 0 ? 0 : (page - 1) * pageSize + 1;

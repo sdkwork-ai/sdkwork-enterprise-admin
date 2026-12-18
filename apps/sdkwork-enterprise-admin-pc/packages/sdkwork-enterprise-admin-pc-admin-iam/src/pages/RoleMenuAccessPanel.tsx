@@ -144,7 +144,6 @@ const standard = isPlatformStandardIamRole(role);
       <section className="ea-role-menu-preview" aria-label={messages.menuPreviewTitle}>
         <header className="ea-role-menu-section-head">
           <div>
-            <p className="ea-role-menu-eyebrow">{messages.permissionsTab}</p>
             <h3>{messages.menuPreviewTitle}</h3>
           </div>
         </header>
@@ -178,7 +177,6 @@ const standard = isPlatformStandardIamRole(role);
       <section className="ea-role-menu-policy" aria-label={messages.menuPolicyTitle}>
         <header className="ea-role-menu-section-head">
           <div>
-            <p className="ea-role-menu-eyebrow">{messages.permissionsTab}</p>
             <h3>{messages.menuPolicyTitle}</h3>
           </div>
         </header>

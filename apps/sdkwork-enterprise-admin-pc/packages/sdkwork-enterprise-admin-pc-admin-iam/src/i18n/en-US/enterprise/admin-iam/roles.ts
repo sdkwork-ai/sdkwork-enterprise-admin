@@ -1,7 +1,6 @@
 import type { RolesMessages } from '../../../zh-CN/enterprise/admin-iam/roles.ts';
 
 export const rolesEnUs: RolesMessages = {
-  eyebrow: 'Identity and access management',
   title: 'Roles',
   description: 'Compose stable permissions into roles and assign them by organizational responsibility.',
   create: 'Create role',

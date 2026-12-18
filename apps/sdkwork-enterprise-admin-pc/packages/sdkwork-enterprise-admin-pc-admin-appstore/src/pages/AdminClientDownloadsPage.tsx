@@ -31,10 +31,15 @@ export interface AdminClientDownloadsPageProps {
 
 const RELEASE_PAGE_SIZES = [10, 20, 50, 100] as const;
 const DEFAULT_PAGE_SIZE = 20;
+const PUBLISHED_RELEASE_PAGE_SIZE = 20;
 const CHANNEL_PAGE_SIZE = 200;
 const ARTIFACT_PAGE_SIZE = 100;
 type MarketStatusFilter = ClientReleaseMarketStatus | 'all';
 type ReleaseStatusFilter = ClientReleaseStatus | 'all';
+
+/** Device families used to recommend a matching installer to this visitor. */
+export type ClientPlatformHint = 'windows' | 'macos' | 'linux' | 'android' | 'ios';
+type PlatformFamily = ClientPlatformHint | 'other';
 
 /** Replaces `{name}` placeholders in one localized template. */
 export function formatClientDownloadsMessage(
@@ -143,6 +148,17 @@ function artifactStatusTone(status: string): string {
   return ARTIFACT_STATUS_TONES[status] ?? 'is-inactive';
 }
 
+function formatDate(
+  value: string | null,
+  locale: ClientDownloadsLocale,
+  messages: ClientDownloadsMessages,
+): string {
+  if (value === null) return messages.notAvailable;
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return value;
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(timestamp));
+}
+
 function formatDateTime(
   value: string | null,
   locale: ClientDownloadsLocale,
@@ -155,12 +171,127 @@ function formatDateTime(
     .format(new Date(timestamp));
 }
 
-/** Formats the owning module's raw byte count without rounding it away. */
-function formatFileSize(value: string, locale: ClientDownloadsLocale): string {
+function localeDecimalSeparator(locale: ClientDownloadsLocale): string {
+  const decimal = new Intl.NumberFormat(locale)
+    .formatToParts(1.1)
+    .find((part) => part.type === 'decimal');
+  return decimal?.value ?? '.';
+}
+
+/**
+ * Formats the owning module's raw byte count for people.
+ *
+ * The count stays a decimal string (it crosses the wire as an i64); BigInt
+ * arithmetic and Intl grouping keep every digit intact. Sizes above one
+ * kilobyte are rounded to one decimal for the card; the exact byte count is
+ * shown in the file details disclosure.
+ */
+function formatFileSize(
+  value: string,
+  locale: ClientDownloadsLocale,
+  messages: ClientDownloadsMessages,
+): string {
   if (!/^[0-9]+$/u.test(value)) return value;
-  const bytes = Number.parseInt(value, 10);
-  if (!Number.isSafeInteger(bytes)) return value;
-  return `${new Intl.NumberFormat(locale).format(bytes)} B`;
+  const bytes = BigInt(value);
+  const kibibyte = 1024n;
+  let divisor = 1n;
+  let template = messages.sizeBytes;
+  if (bytes >= kibibyte ** 4n) {
+    divisor = kibibyte ** 4n;
+    template = messages.sizeTerabytes;
+  } else if (bytes >= kibibyte ** 3n) {
+    divisor = kibibyte ** 3n;
+    template = messages.sizeGigabytes;
+  } else if (bytes >= kibibyte ** 2n) {
+    divisor = kibibyte ** 2n;
+    template = messages.sizeMegabytes;
+  } else if (bytes >= kibibyte) {
+    divisor = kibibyte;
+    template = messages.sizeKilobytes;
+  }
+  const formatter = new Intl.NumberFormat(locale);
+  if (divisor === 1n) {
+    return formatClientDownloadsMessage(template, { value: formatter.format(bytes) });
+  }
+  const tenths = (bytes * 10n + divisor / 2n) / divisor;
+  const wholeText = formatter.format(tenths / 10n);
+  const fraction = tenths % 10n;
+  const valueText = fraction === 0n
+    ? wholeText
+    : `${wholeText}${localeDecimalSeparator(locale)}${fraction.toString()}`;
+  return formatClientDownloadsMessage(template, { value: valueText });
+}
+
+/** Formats the exact byte count without rounding, for the file details disclosure. */
+function formatExactFileSize(
+  value: string,
+  locale: ClientDownloadsLocale,
+  messages: ClientDownloadsMessages,
+): string {
+  if (!/^[0-9]+$/u.test(value)) return value;
+  return formatClientDownloadsMessage(messages.exactSize, {
+    bytes: new Intl.NumberFormat(locale).format(BigInt(value)),
+  });
+}
+
+const PLATFORM_FAMILIES: Readonly<Record<string, PlatformFamily>> = {
+  windows: 'windows',
+  win: 'windows',
+  win32: 'windows',
+  win64: 'windows',
+  macos: 'macos',
+  mac: 'macos',
+  macosx: 'macos',
+  darwin: 'macos',
+  osx: 'macos',
+  linux: 'linux',
+  android: 'android',
+  ios: 'ios',
+  ipados: 'ios',
+};
+
+function platformFamily(platform: string): PlatformFamily {
+  return PLATFORM_FAMILIES[platform.trim().toLowerCase()] ?? 'other';
+}
+
+function platformLabel(platform: string, messages: ClientDownloadsMessages): string {
+  switch (platformFamily(platform)) {
+    case 'windows': return messages.platformWindows;
+    case 'macos': return messages.platformMacos;
+    case 'linux': return messages.platformLinux;
+    case 'android': return messages.platformAndroid;
+    case 'ios': return messages.platformIos;
+    default: return platform;
+  }
+}
+
+function architectureLabel(architecture: string, messages: ClientDownloadsMessages): string {
+  const normalized = architecture.trim().toLowerCase();
+  if (['x86_64', 'x64', 'amd64', 'x86-64'].includes(normalized)) return messages.archX64;
+  if (['arm64', 'aarch64', 'arm64-v8a'].includes(normalized)) return messages.archArm64;
+  if (['x86', 'i386', 'i686', 'ia32', 'x86_32'].includes(normalized)) return messages.archX86;
+  if (['universal', 'universal2', 'all'].includes(normalized)) return messages.archUniversal;
+  return architecture;
+}
+
+function packageFormatLabel(packageFormat: string): string {
+  return packageFormat.trim().toUpperCase() || packageFormat;
+}
+
+/**
+ * Recommends a matching installer from the browser user agent.
+ *
+ * This is presentation only: it never gates an artifact, and the artifact
+ * list still shows every platform the release publishes.
+ */
+export function detectClientPlatform(userAgent: string): ClientPlatformHint | null {
+  const value = userAgent.toLowerCase();
+  if (value.includes('windows')) return 'windows';
+  if (value.includes('android')) return 'android';
+  if (value.includes('iphone') || value.includes('ipad') || value.includes('ipod')) return 'ios';
+  if (value.includes('macintosh') || value.includes('mac os') || value.includes('macos')) return 'macos';
+  if (value.includes('linux') || value.includes('x11')) return 'linux';
+  return null;
 }
 
 /** Only renders server-provided store links with an http(s) scheme. */
@@ -169,38 +300,63 @@ function safeStoreUrl(value: string | null): string | null {
   return /^https?:\/\//iu.test(value) ? value : null;
 }
 
-interface DownloadState {
-  readonly artifactId: string;
-  readonly phase: 'requesting' | 'ready' | 'failed';
-  readonly grant: ClientDownloadGrant | null;
-  readonly error: unknown;
+/**
+ * Picks the freshest published release in the list the owning module returned.
+ * The backend lists releases newest-created first; taking the newest
+ * publication timestamp also stays correct when pages are reordered.
+ */
+export function selectLatestPublishedRelease(
+  items: readonly ClientReleaseRecord[],
+): ClientReleaseRecord | null {
+  if (items.length === 0) return null;
+  const [first, ...rest] = items;
+  if (first === undefined) return null;
+  return rest.reduce((latest, candidate) => {
+    const latestTime = Date.parse(latest.publishedAt ?? latest.createdAt);
+    const candidateTime = Date.parse(candidate.publishedAt ?? candidate.createdAt);
+    if (!Number.isFinite(candidateTime)) return latest;
+    if (!Number.isFinite(latestTime) || candidateTime > latestTime) return candidate;
+    return latest;
+  }, first);
 }
 
-/**
- * Client releases and downloads page for the Enterprise Admin PC surface.
- *
- * Data source: the Appstore backend admin API only, through the injected
- * service — `appstore.releases.list`/`.retrieve`/`.artifacts.list` for the
- * release inventory, `appstore.marketReleases.list`/`appstore.marketChannels.list`
- * for market distribution, and `appstore.downloadGrants.create` for the
- * server-issued, short-lived download URL. The page never builds a URL,
- * checksum, or size on its own.
- */
-export function AdminClientDownloadsPage({ service, locale }: AdminClientDownloadsPageProps) {
-  const messages = clientDownloadsMessagesFor(locale);
-
+function PlatformGlyph({ family }: { readonly family: PlatformFamily }) {
+  if (family === 'windows') {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M3 5.4 10.6 4.3v7.2H3zM11.7 4.2 21 3v8.5h-9.3zM3 12.6h7.6v7.1L3 18.6zM11.7 12.6H21V21l-9.3-1.3z" />
+      </svg>
+    );
+  }
+  if (family === 'macos') {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="4" y="4" width="16" height="11" rx="2" />
+        <path d="M2 19h20M9 19l.8-2h4.4l.8 2" />
+      </svg>
+    );
+  }
+  if (family === 'android' || family === 'ios') {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="7" y="2.5" width="10" height="19" rx="2.2" />
+        <path d="M10.5 5.5h3M11 18.5h2" />
+      </svg>
+    );
+  }
+  if (family === 'linux') {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="2.5" y="4" width="19" height="14" rx="2" />
+        <path d="m6.5 9 3 2.5-3 2.5M12 14h4M8 21h8" />
+      </svg>
+    );
+  }
   return (
-    <div className="ea-page-stack ea-client-downloads-page ea-fill-page">
-      <h2 className="ea-sr-only">{messages.title}</h2>
-
-      <div className="ea-message is-info" role="note">
-        <strong>{messages.downloadNoticeTitle}</strong>
-        <p>{messages.downloadNoticeBody}</p>
-      </div>
-
-      <ClientReleasesPanel service={service} locale={locale} messages={messages} />
-      <MarketDistributionPanel service={service} locale={locale} messages={messages} />
-    </div>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3 4 7v10l8 4 8-4V7z" />
+      <path d="m4 7 8 4 8-4M12 11v10" />
+    </svg>
   );
 }
 
@@ -210,6 +366,694 @@ interface PanelProps {
   readonly messages: ClientDownloadsMessages;
 }
 
+function ClientDownloadsHero({ messages }: { readonly messages: ClientDownloadsMessages }) {
+  const headingId = useId();
+  return (
+    <section className="ea-client-downloads-hero" aria-labelledby={headingId}>
+      <div className="ea-client-downloads-hero-copy">
+        <p className="ea-client-downloads-eyebrow">{messages.eyebrow}</p>
+        <h2 id={headingId}>{messages.title}</h2>
+        <p>{messages.description}</p>
+      </div>
+      <ul className="ea-client-downloads-hero-points">
+        <li>{messages.heroPointPublished}</li>
+        <li>{messages.heroPointVerified}</li>
+        <li>{messages.heroPointShortLived}</li>
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Client downloads page for the Enterprise Admin PC surface.
+ *
+ * The primary flow is a visitor's: see the latest published client, pick the
+ * installer for their device, and download it. Every installer and link still
+ * comes from the owning Appstore service through the injected port —
+ * `appstore.releases.list` / `.retrieve` / `.artifacts.list` for published
+ * releases, `appstore.downloadGrants.create` for the server-issued short-lived
+ * download URL. Drafts, review states, internal ids, and store distribution
+ * records stay available to administrators behind the management view.
+ */
+export function AdminClientDownloadsPage({ service, locale }: AdminClientDownloadsPageProps) {
+  const messages = clientDownloadsMessagesFor(locale);
+  const [showAdmin, setShowAdmin] = useState(false);
+  const baseId = useId();
+  const adminTitleId = `${baseId}-admin-title`;
+  const adminBodyId = `${baseId}-admin-body`;
+
+  return (
+    <div className="ea-page-stack ea-client-downloads-page ea-fill-page">
+      <ClientDownloadsHero messages={messages} />
+
+      <DownloadCatalog service={service} locale={locale} messages={messages} />
+
+      <section className="ea-panel ea-client-downloads-admin" aria-labelledby={adminTitleId}>
+        <div className="ea-client-downloads-admin-head">
+          <div>
+            <h3 id={adminTitleId}>{messages.adminToolsTitle}</h3>
+            <p className="ea-muted">{messages.adminToolsDescription}</p>
+          </div>
+          <button
+            className="ea-button"
+            type="button"
+            aria-expanded={showAdmin}
+            aria-controls={adminBodyId}
+            onClick={() => { setShowAdmin((value) => !value); }}
+          >
+            {showAdmin ? messages.hideAdminTools : messages.showAdminTools}
+          </button>
+        </div>
+        <div id={adminBodyId} hidden={!showAdmin} className="ea-client-downloads-admin-body">
+          {showAdmin ? (
+            <>
+              <ClientReleasesPanel service={service} locale={locale} messages={messages} />
+              <MarketDistributionPanel service={service} locale={locale} messages={messages} />
+            </>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Public download flow: latest published release with platform cards, then the
+ * other published versions in the same cursor-paged list.
+ */
+function DownloadCatalog({ service, locale, messages }: PanelProps) {
+  const [releases, setReleases] = useState<readonly ClientReleaseRecord[]>([]);
+  const [pageInfo, setPageInfo] = useState<ClientReleaseRecordPage['pageInfo'] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<unknown>(null);
+  const [revision, setRevision] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<unknown>(null);
+  const [selected, setSelected] = useState<ClientReleaseRecord | null>(null);
+  const listRequest = useRef(0);
+  const loadMoreLock = useRef(false);
+  const baseId = useId();
+  const platformHint = useMemo(
+    () => detectClientPlatform(typeof navigator === 'undefined' ? '' : navigator.userAgent),
+    [],
+  );
+
+  useEffect(() => {
+    const request = ++listRequest.current;
+    loadMoreLock.current = false;
+    setLoading(true);
+    setLoadingMore(false);
+    setError(null);
+    setLoadMoreError(null);
+    void service.listClientReleases({
+      status: 'published',
+      pageSize: PUBLISHED_RELEASE_PAGE_SIZE,
+    }).then((page) => {
+      if (request !== listRequest.current) return;
+      setReleases(page.items);
+      setPageInfo(page.pageInfo);
+    }).catch((reason: unknown) => {
+      if (request !== listRequest.current) return;
+      setReleases([]);
+      setPageInfo(null);
+      setError(reason);
+    }).finally(() => {
+      if (request === listRequest.current) setLoading(false);
+    });
+  }, [revision, service]);
+
+  const loadMore = useCallback((): void => {
+    const cursor = pageInfo?.nextCursor ?? null;
+    if (cursor === null || loadMoreLock.current) return;
+    loadMoreLock.current = true;
+    const request = listRequest.current;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    void service.listClientReleases({
+      status: 'published',
+      pageSize: PUBLISHED_RELEASE_PAGE_SIZE,
+      cursor,
+    }).then((page) => {
+      if (request !== listRequest.current) return;
+      setReleases((current) => {
+        const known = new Set(current.map((release) => release.id));
+        return [...current, ...page.items.filter((release) => !known.has(release.id))];
+      });
+      setPageInfo(page.pageInfo);
+    }).catch((reason: unknown) => {
+      if (request === listRequest.current) setLoadMoreError(reason);
+    }).finally(() => {
+      loadMoreLock.current = false;
+      if (request === listRequest.current) setLoadingMore(false);
+    });
+  }, [pageInfo, service]);
+
+  const latestRelease = useMemo(() => selectLatestPublishedRelease(releases), [releases]);
+  const otherReleases = useMemo(
+    () => releases.filter((release) => release.id !== latestRelease?.id),
+    [latestRelease, releases],
+  );
+
+  if (loading && releases.length === 0 && error === null) {
+    return (
+      <section className="ea-panel ea-client-downloads-catalog-state">
+        <div className="ea-table-state" role="status">
+          <span className="ea-spinner" />
+          <p>{messages.publishedLoading}</p>
+        </div>
+      </section>
+    );
+  }
+
+  if (error !== null) {
+    return (
+      <section className="ea-panel ea-client-downloads-catalog-state">
+        <div className="ea-table-state" role="alert">
+          <strong>{messages.publishedLoadFailed}</strong>
+          <p>{clientDownloadsErrorMessage(error, messages)}</p>
+          <button
+            className="ea-button"
+            type="button"
+            onClick={() => { setRevision((value) => value + 1); }}
+          >
+            {messages.retry}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (latestRelease === null) {
+    return (
+      <section className="ea-panel ea-client-downloads-catalog-state">
+        <div className="ea-table-state">
+          <strong>{messages.publishedEmpty}</strong>
+          <p>{messages.publishedEmptyHint}</p>
+        </div>
+      </section>
+    );
+  }
+
+  const otherVersionsHeadingId = `${baseId}-other-versions-title`;
+
+  return (
+    <>
+      <LatestDownloadsPanel
+        service={service}
+        locale={locale}
+        messages={messages}
+        release={latestRelease}
+        platformHint={platformHint}
+      />
+
+      <section className="ea-panel ea-client-downloads-versions" aria-labelledby={otherVersionsHeadingId}>
+        <header className="ea-panel-heading">
+          <div>
+            <h3 id={otherVersionsHeadingId}>{messages.otherVersionsTitle}</h3>
+            <p className="ea-muted">{messages.otherVersionsDescription}</p>
+          </div>
+        </header>
+        {otherReleases.length === 0 ? (
+          <p className="ea-client-downloads-no-other">{messages.noOtherVersions}</p>
+        ) : (
+          <ul className="ea-client-downloads-version-list" aria-labelledby={otherVersionsHeadingId}>
+            {otherReleases.map((release) => (
+              <li key={release.id}>
+                <div>
+                  <strong>{release.versionName}</strong>
+                  <span>
+                    {formatClientDownloadsMessage(messages.versionPublishedOn, {
+                      date: formatDate(release.publishedAt ?? release.createdAt, locale, messages),
+                    })}
+                  </span>
+                </div>
+                <button
+                  className="ea-button"
+                  type="button"
+                  onClick={() => { setSelected(release); }}
+                >
+                  {messages.viewInstallers}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {loadMoreError !== null ? (
+          <div className="ea-message is-error ea-client-downloads-load-more-error" role="alert">
+            <strong>{messages.clientListLoadFailed}</strong>
+            <p>{clientDownloadsErrorMessage(loadMoreError, messages)}</p>
+            <button className="ea-button" type="button" onClick={loadMore}>{messages.retry}</button>
+          </div>
+        ) : null}
+        {pageInfo !== null && pageInfo.hasMore && pageInfo.nextCursor !== null ? (
+          <button
+            className="ea-button ea-client-downloads-load-more"
+            type="button"
+            disabled={loadingMore}
+            onClick={loadMore}
+          >
+            {messages.loadMoreVersions}
+          </button>
+        ) : null}
+      </section>
+
+      {selected !== null ? (
+        <ReleaseDetailDrawer
+          service={service}
+          locale={locale}
+          messages={messages}
+          release={selected}
+          titleId={`${baseId}-other-release-title`}
+          platformHint={platformHint}
+          onClose={() => { setSelected(null); }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+interface LatestDownloadsPanelProps extends PanelProps {
+  readonly release: ClientReleaseRecord;
+  readonly platformHint: ClientPlatformHint | null;
+}
+
+function LatestDownloadsPanel({
+  service,
+  locale,
+  messages,
+  release,
+  platformHint,
+}: LatestDownloadsPanelProps) {
+  const headingId = useId();
+  const publishedDate = formatDate(release.publishedAt ?? release.createdAt, locale, messages);
+
+  return (
+    <section className="ea-panel ea-client-downloads-latest" aria-labelledby={headingId}>
+      <header className="ea-panel-heading ea-client-downloads-latest-head">
+        <div>
+          <h3 id={headingId}>{messages.latestTitle}</h3>
+          <p className="ea-muted">{messages.latestDescription}</p>
+        </div>
+        <span className="ea-client-downloads-latest-meta">
+          {formatClientDownloadsMessage(messages.latestVersionMeta, {
+            version: release.versionName,
+            date: publishedDate,
+          })}
+        </span>
+      </header>
+      <ReleaseArtifacts
+        service={service}
+        locale={locale}
+        messages={messages}
+        releaseId={release.id}
+        platformHint={platformHint}
+      />
+      <div className="ea-client-downloads-note">
+        <strong>{messages.downloadNoticeTitle}</strong>
+        <p>{messages.downloadNoticeBody}</p>
+      </div>
+    </section>
+  );
+}
+
+interface ReleaseArtifactsProps {
+  readonly service: EnterpriseAdminClientDownloadsService;
+  readonly locale: ClientDownloadsLocale;
+  readonly messages: ClientDownloadsMessages;
+  readonly releaseId: string;
+  readonly platformHint?: ClientPlatformHint | null;
+}
+
+interface ArtifactsState {
+  readonly items: readonly ClientReleaseArtifact[];
+  readonly pageInfo: ClientReleaseArtifactPage['pageInfo'] | null;
+  readonly loading: boolean;
+  readonly error: unknown;
+}
+
+function ReleaseArtifacts({
+  service,
+  locale,
+  messages,
+  releaseId,
+  platformHint = null,
+}: ReleaseArtifactsProps) {
+  const [artifacts, setArtifacts] = useState<ArtifactsState>({
+    items: [],
+    pageInfo: null,
+    loading: true,
+    error: null,
+  });
+  const artifactRequest = useRef(0);
+
+  const loadArtifacts = useCallback((cursor: string | null): void => {
+    const request = ++artifactRequest.current;
+    setArtifacts((current) => ({ ...current, loading: true, error: null }));
+    void service.listReleaseArtifacts(releaseId, {
+      pageSize: ARTIFACT_PAGE_SIZE,
+      ...(cursor === null ? {} : { cursor }),
+    }).then((page) => {
+      if (request !== artifactRequest.current) return;
+      setArtifacts((current) => ({
+        items: cursor === null ? page.items : [...current.items, ...page.items],
+        pageInfo: page.pageInfo,
+        loading: false,
+        error: null,
+      }));
+    }).catch((reason: unknown) => {
+      if (request === artifactRequest.current) {
+        setArtifacts((current) => ({ ...current, loading: false, error: reason }));
+      }
+    });
+  }, [releaseId, service]);
+
+  useEffect(() => {
+    setArtifacts({ items: [], pageInfo: null, loading: true, error: null });
+    loadArtifacts(null);
+    return () => {
+      artifactRequest.current += 1;
+    };
+  }, [loadArtifacts]);
+
+  const errorText = artifacts.error === null
+    ? ''
+    : clientDownloadsErrorMessage(artifacts.error, messages);
+
+  if (artifacts.loading && artifacts.items.length === 0) {
+    return (
+      <div className="ea-table-state ea-client-downloads-artifacts-state" role="status">
+        <span className="ea-spinner" />
+        <p>{messages.artifactsLoading}</p>
+      </div>
+    );
+  }
+
+  if (artifacts.error !== null && artifacts.items.length === 0) {
+    return (
+      <div className="ea-message is-error" role="alert">
+        <strong>{messages.artifactLoadFailed}</strong>
+        <p>{errorText}</p>
+        <button className="ea-button" type="button" onClick={() => { loadArtifacts(null); }}>
+          {messages.retry}
+        </button>
+      </div>
+    );
+  }
+
+  if (!artifacts.loading && artifacts.error === null && artifacts.items.length === 0) {
+    return (
+      <div className="ea-message is-warning" role="note">
+        <strong>{messages.artifactEmpty}</strong>
+        <p>{messages.artifactEmptyHint}</p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="ea-client-downloads-artifact-grid">
+        {artifacts.items.map((artifact) => (
+          <ArtifactDownloadCard
+            key={artifact.id}
+            service={service}
+            locale={locale}
+            messages={messages}
+            artifact={artifact}
+            platformHint={platformHint}
+          />
+        ))}
+      </div>
+      {artifacts.error !== null ? (
+        <div className="ea-message is-error ea-client-downloads-artifacts-more-error" role="alert">
+          <strong>{messages.artifactLoadFailed}</strong>
+          <p>{errorText}</p>
+          <button className="ea-button" type="button" onClick={() => { loadArtifacts(null); }}>
+            {messages.retry}
+          </button>
+        </div>
+      ) : null}
+      {artifacts.pageInfo !== null && artifacts.pageInfo.hasMore && artifacts.pageInfo.nextCursor !== null ? (
+        <button
+          className="ea-button ea-client-downloads-load-more"
+          type="button"
+          disabled={artifacts.loading}
+          onClick={() => { loadArtifacts(artifacts.pageInfo?.nextCursor ?? null); }}
+        >
+          {messages.loadMoreArtifacts}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+interface ArtifactDownloadCardProps {
+  readonly service: EnterpriseAdminClientDownloadsService;
+  readonly locale: ClientDownloadsLocale;
+  readonly messages: ClientDownloadsMessages;
+  readonly artifact: ClientReleaseArtifact;
+  readonly platformHint: ClientPlatformHint | null;
+}
+
+function ArtifactDownloadCard({
+  service,
+  locale,
+  messages,
+  artifact,
+  platformHint,
+}: ArtifactDownloadCardProps) {
+  const [phase, setPhase] = useState<'idle' | 'requesting' | 'ready' | 'failed'>('idle');
+  const [grant, setGrant] = useState<ClientDownloadGrant | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const linkRef = useRef<HTMLAnchorElement | null>(null);
+  const platform = platformLabel(artifact.platform, messages);
+  const architecture = architectureLabel(artifact.architecture, messages);
+  const available = artifact.artifactStatus === 'verified';
+  const recommended = platformHint !== null
+    && platformFamily(artifact.platform) === platformHint;
+
+  useEffect(() => {
+    if (phase === 'ready') linkRef.current?.focus();
+  }, [phase]);
+
+  const requestDownload = (): void => {
+    setPhase('requesting');
+    setError(null);
+    setGrant(null);
+    void service.createDownloadGrant({ artifactId: artifact.id }).then((next) => {
+      setGrant(next);
+      setPhase('ready');
+    }).catch((reason: unknown) => {
+      setError(reason);
+      setPhase('failed');
+    });
+  };
+
+  return (
+    <article
+      className={`ea-client-downloads-artifact${recommended ? ' is-recommended' : ''}`}
+      aria-label={`${platform} ${architecture}`}
+    >
+      <div className="ea-client-downloads-artifact-top">
+        <span className="ea-client-downloads-platform-icon" aria-hidden="true">
+          <PlatformGlyph family={platformFamily(artifact.platform)} />
+        </span>
+        <div className="ea-client-downloads-artifact-title">
+          <h4>{platform}</h4>
+          <p>
+            {`${architecture} · ${packageFormatLabel(artifact.packageFormat)} · ${formatFileSize(artifact.fileSizeBytes, locale, messages)}`}
+          </p>
+        </div>
+        {recommended ? (
+          <span className="ea-client-downloads-recommended">{messages.recommendedForDevice}</span>
+        ) : null}
+      </div>
+
+      <div className="ea-client-downloads-artifact-status">
+        <span className={`ea-status-badge ${artifactStatusTone(artifact.artifactStatus)}`}>
+          <i />
+          {artifactStatusLabel(artifact.artifactStatus, messages)}
+        </span>
+        {available ? null : (
+          <span className="ea-client-downloads-unavailable-hint">
+            {messages.artifactUnavailableHint}
+          </span>
+        )}
+      </div>
+
+      {phase === 'ready' && grant !== null ? (
+        <div className="ea-client-downloads-grant" role="status">
+          <p className="ea-client-downloads-grant-title">{messages.downloadReady}</p>
+          <div className="ea-client-downloads-grant-actions">
+            <a
+              ref={linkRef}
+              className="ea-button is-primary ea-client-downloads-start"
+              href={grant.delivery.downloadUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              {messages.startDownload}
+            </a>
+            <button className="ea-text-button" type="button" onClick={requestDownload}>
+              {messages.getNewLink}
+            </button>
+          </div>
+          <p className="ea-client-downloads-grant-meta">
+            {formatClientDownloadsMessage(messages.downloadExpiresAt, {
+              expiresAt: formatDateTime(grant.delivery.downloadUrlExpiresAt, locale, messages),
+            })}
+          </p>
+          <details className="ea-client-downloads-file-details">
+            <summary>{messages.fileDetailsTitle}</summary>
+            <dl>
+              <div>
+                <dt>{messages.artifactSize}</dt>
+                <dd>{formatExactFileSize(grant.delivery.fileSizeBytes, locale, messages)}</dd>
+              </div>
+              <div>
+                <dt>{messages.artifactChecksum}</dt>
+                <dd><code>{grant.delivery.checksumSha256}</code></dd>
+              </div>
+            </dl>
+          </details>
+        </div>
+      ) : available ? (
+        <button
+          className="ea-button is-primary ea-client-downloads-download-button"
+          type="button"
+          disabled={phase === 'requesting'}
+          onClick={requestDownload}
+        >
+          {phase === 'requesting'
+            ? messages.downloading
+            : formatClientDownloadsMessage(messages.downloadForPlatform, { platform })}
+        </button>
+      ) : (
+        <button className="ea-button ea-client-downloads-download-button" type="button" disabled>
+          {messages.notAvailableForDownload}
+        </button>
+      )}
+
+      {phase === 'failed' ? (
+        <div className="ea-message is-error" role="alert">
+          <strong>{messages.downloadFailed}</strong>
+          <p>{clientDownloadsErrorMessage(error, messages)}</p>
+          <button className="ea-button" type="button" onClick={requestDownload}>
+            {messages.retry}
+          </button>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+interface ReleaseDetailDrawerProps {
+  readonly service: EnterpriseAdminClientDownloadsService;
+  readonly locale: ClientDownloadsLocale;
+  readonly messages: ClientDownloadsMessages;
+  readonly release: ClientReleaseRecord;
+  readonly titleId: string;
+  readonly platformHint?: ClientPlatformHint | null;
+  readonly onClose: () => void;
+}
+
+function ReleaseDetailDrawer({
+  service,
+  locale,
+  messages,
+  release,
+  titleId,
+  platformHint = null,
+  onClose,
+}: ReleaseDetailDrawerProps) {
+  const [detail, setDetail] = useState<ClientReleaseRecord>(release);
+
+  useEffect(() => {
+    let current = true;
+    void service.retrieveClientRelease(release.id).then((next) => {
+      if (current) setDetail(next);
+    }).catch(() => {
+      // The list row already carries the facts the drawer needs; a failed
+      // detail refresh keeps that projection instead of blanking the drawer.
+    });
+    return () => {
+      current = false;
+    };
+  }, [release.id, service]);
+
+  return (
+    <AccessibleDialog
+      className="ea-drawer ea-client-downloads-drawer"
+      overlayClassName="ea-drawer-overlay"
+      labelledBy={titleId}
+      busy={false}
+      onClose={onClose}
+    >
+      <header className="ea-drawer-header">
+        <div>
+          <h2 id={titleId}>{detail.versionName}</h2>
+          <p className="ea-client-downloads-drawer-subtitle">
+            <span className={`ea-status-badge ${releaseStatusTone(detail.releaseStatus)}`}>
+              <i />
+              {releaseStatusLabel(detail.releaseStatus, messages)}
+            </span>
+            <span>
+              {formatClientDownloadsMessage(messages.versionPublishedOn, {
+                date: formatDate(detail.publishedAt ?? detail.createdAt, locale, messages),
+              })}
+            </span>
+          </p>
+        </div>
+        <button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
+      </header>
+      <div className="ea-drawer-body">
+        <dl className="ea-detail-list ea-client-downloads-release-facts">
+          <div>
+            <dt>{messages.detailPublishedAt}</dt>
+            <dd>{formatDateTime(detail.publishedAt, locale, messages)}</dd>
+          </div>
+          <div>
+            <dt>{messages.detailMinimumOsVersion}</dt>
+            <dd>{detail.minimumOsVersion ?? messages.notAvailable}</dd>
+          </div>
+        </dl>
+
+        <h3 className="ea-client-downloads-release-section-title">{messages.artifactsTitle}</h3>
+        <ReleaseArtifacts
+          service={service}
+          locale={locale}
+          messages={messages}
+          releaseId={release.id}
+          platformHint={platformHint}
+        />
+
+        <details className="ea-client-downloads-tech-details">
+          <summary>{messages.technicalDetailsTitle}</summary>
+          <dl className="ea-detail-list">
+            <div><dt>{messages.detailReleaseNo}</dt><dd>{detail.releaseNo}</dd></div>
+            <div><dt>{messages.detailVersionName}</dt><dd>{detail.versionName}</dd></div>
+            <div><dt>{messages.detailVersionCode}</dt><dd>{detail.versionCode}</dd></div>
+            <div><dt>{messages.detailReleaseStatus}</dt><dd>{releaseStatusLabel(detail.releaseStatus, messages)}</dd></div>
+            <div><dt>{messages.detailBuildNumber}</dt><dd>{detail.buildNumber ?? messages.notAvailable}</dd></div>
+            <div><dt>{messages.detailListingId}</dt><dd>{detail.listingId}</dd></div>
+            <div><dt>{messages.detailChannelId}</dt><dd>{detail.channelId}</dd></div>
+            <div><dt>{messages.detailSubmittedAt}</dt><dd>{formatDateTime(detail.submittedAt, locale, messages)}</dd></div>
+            <div><dt>{messages.detailApprovedAt}</dt><dd>{formatDateTime(detail.approvedAt, locale, messages)}</dd></div>
+            <div><dt>{messages.detailRetiredAt}</dt><dd>{formatDateTime(detail.retiredAt, locale, messages)}</dd></div>
+            <div><dt>{messages.detailCreatedAt}</dt><dd>{formatDateTime(detail.createdAt, locale, messages)}</dd></div>
+            <div><dt>{messages.detailUpdatedAt}</dt><dd>{formatDateTime(detail.updatedAt, locale, messages)}</dd></div>
+          </dl>
+        </details>
+      </div>
+      <footer className="ea-drawer-footer">
+        <button className="ea-button" type="button" onClick={onClose}>
+          {messages.close}
+        </button>
+      </footer>
+    </AccessibleDialog>
+  );
+}
+
+/** Administrator inventory of every release state, with filters and cursor paging. */
 function ClientReleasesPanel({ service, locale, messages }: PanelProps) {
   const [queryInput, setQueryInput] = useState('');
   const [statusFilter, setStatusFilter] = useState<ReleaseStatusFilter>('all');
@@ -466,6 +1310,7 @@ function ClientReleasesPanel({ service, locale, messages }: PanelProps) {
           messages={messages}
           release={selected}
           titleId={`${baseId}-client-release-title`}
+          platformHint={null}
           onClose={() => { setSelected(null); }}
         />
       ) : null}
@@ -473,264 +1318,7 @@ function ClientReleasesPanel({ service, locale, messages }: PanelProps) {
   );
 }
 
-interface ReleaseDetailDrawerProps {
-  readonly service: EnterpriseAdminClientDownloadsService;
-  readonly locale: ClientDownloadsLocale;
-  readonly messages: ClientDownloadsMessages;
-  readonly release: ClientReleaseRecord;
-  readonly titleId: string;
-  readonly onClose: () => void;
-}
-
-interface ArtifactState {
-  readonly items: readonly ClientReleaseArtifact[];
-  readonly pageInfo: ClientReleaseArtifactPage['pageInfo'] | null;
-  readonly loading: boolean;
-  readonly error: unknown;
-}
-
-function ReleaseDetailDrawer({
-  service,
-  locale,
-  messages,
-  release,
-  titleId,
-  onClose,
-}: ReleaseDetailDrawerProps) {
-  const [detail, setDetail] = useState<ClientReleaseRecord>(release);
-  const [artifacts, setArtifacts] = useState<ArtifactState>({
-    items: [],
-    pageInfo: null,
-    loading: true,
-    error: null,
-  });
-  const [download, setDownload] = useState<DownloadState | null>(null);
-  const artifactRequest = useRef(0);
-
-  const loadArtifacts = useCallback((cursor: string | null): void => {
-    const request = ++artifactRequest.current;
-    setArtifacts((current) => ({ ...current, loading: true, error: null }));
-    void service.listReleaseArtifacts(release.id, {
-      pageSize: ARTIFACT_PAGE_SIZE,
-      ...(cursor === null ? {} : { cursor }),
-    }).then((page) => {
-      if (request !== artifactRequest.current) return;
-      setArtifacts((current) => ({
-        items: cursor === null ? page.items : [...current.items, ...page.items],
-        pageInfo: page.pageInfo,
-        loading: false,
-        error: null,
-      }));
-    }).catch((reason: unknown) => {
-      if (request === artifactRequest.current) {
-        setArtifacts((current) => ({ ...current, loading: false, error: reason }));
-      }
-    });
-  }, [release.id, service]);
-
-  useEffect(() => {
-    let current = true;
-    void service.retrieveClientRelease(release.id).then((next) => {
-      if (current) setDetail(next);
-    }).catch(() => {
-      // The list row already carries the owned release facts; a failed detail
-      // refresh keeps the row projection instead of blanking the drawer.
-    });
-    return () => {
-      current = false;
-    };
-  }, [release.id, service]);
-
-  useEffect(() => {
-    loadArtifacts(null);
-    return () => {
-      artifactRequest.current += 1;
-    };
-  }, [loadArtifacts]);
-
-  const requestDownload = (artifact: ClientReleaseArtifact): void => {
-    setDownload({ artifactId: artifact.id, phase: 'requesting', grant: null, error: null });
-    void service.createDownloadGrant({ artifactId: artifact.id }).then((grant) => {
-      setDownload({ artifactId: artifact.id, phase: 'ready', grant, error: null });
-    }).catch((error: unknown) => {
-      setDownload({ artifactId: artifact.id, phase: 'failed', grant: null, error });
-    });
-  };
-
-  const artifactErrorText = artifacts.error === null
-    ? ''
-    : clientDownloadsErrorMessage(artifacts.error, messages);
-  const downloadErrorText = download?.phase === 'failed'
-    ? clientDownloadsErrorMessage(download.error, messages)
-    : '';
-  const downloadExpiresAt = download?.grant === null || download?.grant === undefined
-    ? messages.notAvailable
-    : formatDateTime(download.grant.delivery.downloadUrlExpiresAt, locale, messages);
-
-  return (
-    <AccessibleDialog
-      className="ea-drawer ea-client-downloads-drawer"
-      overlayClassName="ea-drawer-overlay"
-      labelledBy={titleId}
-      busy={false}
-      onClose={onClose}
-    >
-      <header className="ea-drawer-header">
-        <div>
-          <h2 id={titleId}>{detail.versionName}</h2>
-        </div>
-        <button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
-      </header>
-      <div className="ea-drawer-body">
-        <dl className="ea-detail-list">
-          <div><dt>{messages.detailReleaseNo}</dt><dd>{detail.releaseNo}</dd></div>
-          <div><dt>{messages.detailVersionName}</dt><dd>{detail.versionName}</dd></div>
-          <div><dt>{messages.detailVersionCode}</dt><dd>{detail.versionCode}</dd></div>
-          <div>
-            <dt>{messages.detailReleaseStatus}</dt>
-            <dd>
-              <span className={`ea-status-badge ${releaseStatusTone(detail.releaseStatus)}`}>
-                <i />
-                {releaseStatusLabel(detail.releaseStatus, messages)}
-              </span>
-            </dd>
-          </div>
-          <div><dt>{messages.detailBuildNumber}</dt><dd>{detail.buildNumber ?? messages.notAvailable}</dd></div>
-          <div><dt>{messages.detailMinimumOsVersion}</dt><dd>{detail.minimumOsVersion ?? messages.notAvailable}</dd></div>
-          <div><dt>{messages.detailListingId}</dt><dd>{detail.listingId}</dd></div>
-          <div><dt>{messages.detailChannelId}</dt><dd>{detail.channelId}</dd></div>
-          <div><dt>{messages.detailSubmittedAt}</dt><dd>{formatDateTime(detail.submittedAt, locale, messages)}</dd></div>
-          <div><dt>{messages.detailApprovedAt}</dt><dd>{formatDateTime(detail.approvedAt, locale, messages)}</dd></div>
-          <div><dt>{messages.detailPublishedAt}</dt><dd>{formatDateTime(detail.publishedAt, locale, messages)}</dd></div>
-          <div><dt>{messages.detailRetiredAt}</dt><dd>{formatDateTime(detail.retiredAt, locale, messages)}</dd></div>
-          <div><dt>{messages.detailCreatedAt}</dt><dd>{formatDateTime(detail.createdAt, locale, messages)}</dd></div>
-          <div><dt>{messages.detailUpdatedAt}</dt><dd>{formatDateTime(detail.updatedAt, locale, messages)}</dd></div>
-        </dl>
-
-        <h3>{messages.artifactsTitle}</h3>
-
-        {artifacts.error !== null ? (
-          <div className="ea-message is-error" role="alert">
-            <strong>{messages.artifactLoadFailed}</strong>
-            <p>{artifactErrorText}</p>
-            <button className="ea-button" type="button" onClick={() => { loadArtifacts(null); }}>
-              {messages.retry}
-            </button>
-          </div>
-        ) : null}
-
-        {artifacts.loading && artifacts.items.length === 0 ? (
-          <div className="ea-table-state" role="status">
-            <span className="ea-spinner" />
-            <p>{messages.loading}</p>
-          </div>
-        ) : null}
-
-        {!artifacts.loading && artifacts.error === null && artifacts.items.length === 0 ? (
-          <div className="ea-message is-warning" role="note">
-            <strong>{messages.artifactEmpty}</strong>
-            <p>{messages.artifactEmptyHint}</p>
-          </div>
-        ) : null}
-
-        {artifacts.items.length > 0 ? (
-          <>
-            <div className="ea-table-scroll">
-              <table className="ea-table ea-client-downloads-artifacts-table" aria-label={messages.artifactsTitle}>
-                <thead>
-                  <tr>
-                    <th scope="col">{messages.artifactName}</th>
-                    <th scope="col">{messages.artifactPlatform}</th>
-                    <th scope="col">{messages.artifactArchitecture}</th>
-                    <th scope="col">{messages.artifactFormat}</th>
-                    <th scope="col">{messages.artifactSize}</th>
-                    <th scope="col">{messages.artifactChecksum}</th>
-                    <th scope="col">{messages.artifactStatus}</th>
-                    <th scope="col">{messages.artifactCreatedAt}</th>
-                    <th scope="col">{messages.actions}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {artifacts.items.map((artifact) => {
-                    const requesting = download?.artifactId === artifact.id && download.phase === 'requesting';
-                    return (
-                      <tr key={artifact.id}>
-                        <td><strong>{artifact.artifactNo}</strong></td>
-                        <td>{artifact.platform}</td>
-                        <td>{artifact.architecture}</td>
-                        <td>{artifact.packageFormat}</td>
-                        <td>{formatFileSize(artifact.fileSizeBytes, locale)}</td>
-                        <td className="ea-client-downloads-checksum-cell"><code>{artifact.checksumSha256}</code></td>
-                        <td>
-                          <span className={`ea-status-badge ${artifactStatusTone(artifact.artifactStatus)}`}>
-                            <i />
-                            {artifactStatusLabel(artifact.artifactStatus, messages)}
-                          </span>
-                        </td>
-                        <td>{formatDateTime(artifact.createdAt, locale, messages)}</td>
-                        <td className="ea-action-cell">
-                          <button
-                            className="ea-text-button"
-                            type="button"
-                            disabled={requesting || artifact.artifactStatus !== 'verified'}
-                            onClick={() => { requestDownload(artifact); }}
-                          >
-                            {requesting ? messages.downloading : messages.download}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {artifacts.pageInfo !== null && artifacts.pageInfo.hasMore && artifacts.pageInfo.nextCursor !== null ? (
-              <button
-                className="ea-button"
-                type="button"
-                disabled={artifacts.loading}
-                onClick={() => { loadArtifacts(artifacts.pageInfo?.nextCursor ?? null); }}
-              >
-                {messages.loadMoreArtifacts}
-              </button>
-            ) : null}
-          </>
-        ) : null}
-
-        {download?.phase === 'ready' && download.grant !== null ? (
-          <div className="ea-message is-success" role="status">
-            <strong>{messages.downloadReady}</strong>
-            <p>
-              <a
-                className="ea-text-button ea-client-downloads-download-url"
-                href={download.grant.delivery.downloadUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-              >
-                {download.grant.delivery.downloadUrl}
-              </a>
-            </p>
-            <p>{formatClientDownloadsMessage(messages.downloadExpiresAt, { expiresAt: downloadExpiresAt })}</p>
-            <p><code>{download.grant.delivery.checksumSha256}</code></p>
-          </div>
-        ) : null}
-
-        {download?.phase === 'failed' ? (
-          <div className="ea-message is-error" role="alert">
-            <strong>{messages.downloadFailed}</strong>
-            <p>{downloadErrorText}</p>
-          </div>
-        ) : null}
-      </div>
-      <footer className="ea-drawer-footer">
-        <button className="ea-button" type="button" onClick={onClose}>
-          {messages.close}
-        </button>
-      </footer>
-    </AccessibleDialog>
-  );
-}
-
+/** Administrator view of store channel distribution records. */
 function MarketDistributionPanel({ service, locale, messages }: PanelProps) {
   const [releaseIdInput, setReleaseIdInput] = useState('');
   const [channelIdInput, setChannelIdInput] = useState('');
