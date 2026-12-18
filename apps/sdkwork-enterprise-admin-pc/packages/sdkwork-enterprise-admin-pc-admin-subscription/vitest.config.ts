@@ -2,6 +2,10 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
+    // The linked membership package can contain ignored, stale sibling `.js`
+    // outputs from an earlier in-place tsc run. Prefer the authored TypeScript
+    // source for extensionless relative imports so tests exercise this change.
+    extensions: ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.json'],
     // Shared workspace packages resolve their own React copy; dedupe so every
     // rendered component and hook talks to the same React instance.
     // Match the app-root config: the linked shared package resolves its React
