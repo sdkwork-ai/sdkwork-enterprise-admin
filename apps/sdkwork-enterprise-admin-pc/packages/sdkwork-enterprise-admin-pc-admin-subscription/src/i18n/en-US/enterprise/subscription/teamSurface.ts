@@ -101,6 +101,7 @@ export const teamSurfaceEnUs: Readonly<Record<string, string>> = {
   "token_plan.team.points_period_year": "per year",
   "token_plan.team.policy_flex": "Allow overflow",
   "token_plan.team.policy_flex_hint": "Allow more assignments than purchased seats and reconcile billing later.",
+  "token_plan.team.policy_flex_legacy": "Legacy overflow policy is read-only; saving normalizes it to strict capacity.",
   "token_plan.team.policy_save": "Save policy",
   "token_plan.team.policy_saved": "Seat policy updated.",
   "token_plan.team.policy_saving": "Saving…",

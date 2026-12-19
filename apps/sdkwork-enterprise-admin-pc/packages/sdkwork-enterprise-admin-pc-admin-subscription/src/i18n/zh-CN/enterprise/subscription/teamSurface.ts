@@ -101,6 +101,7 @@ export const teamSurfaceZhCn: Readonly<Record<string, string>> = {
   "token_plan.team.points_period_year": "年",
   "token_plan.team.policy_flex": "允许超员",
   "token_plan.team.policy_flex_hint": "允许分配超过已购坐席，后续统一对账补收。",
+  "token_plan.team.policy_flex_legacy": "旧版弹性超配策略为只读，保存后将统一收敛为严格容量。",
   "token_plan.team.policy_save": "保存策略",
   "token_plan.team.policy_saved": "坐席策略已更新。",
   "token_plan.team.policy_saving": "保存中…",
