@@ -903,6 +903,19 @@ dual-token HTTP, generated-client and console acceptance remains open.
   mobile-surface type gates alongside their full test-script passes; PC remains red on the
   unrelated full page/visual suites above. Mobile no-change verification confirms existing
   scope/login contracts but does not add resource-level isolation tests.
+
+#### Knowledgebase app route library unit run
+
+- Ran `cargo test -p sdkwork-routes-knowledgebase-app-api --lib --offline --target-dir
+  /tmp/sdkwork-kb-scope-final`: **36 passed, 0 failed, 1 ignored**. Ignored test
+  `wechat_config_lock::tests::advisory_lock_serializes_across_connections_and_releases`
+  requires `SDKWORK_DATABASE_URL` pointing at PostgreSQL. Passing coverage includes hosted
+  access user/profile binding tests, the tenant-zero backend request test, group launch
+  nonzero-organization/identity correlation tests, hosted MCP identity preservation,
+  route manifest idempotency, pagination/cursor validation, runtime memory-mode and
+  provider credential resolver semantics, plus the newly added retrieval-context scope
+  projection test. Database advisory-lock and full live integration/other nested stores
+  remain unverified by this lib run.
 - Ran Appstore SQLx repository library unit tests:
   `cargo test -p sdkwork-appstore-repository-sqlx --lib --offline --target-dir /tmp/sdkwork-appstore-scope-final`.
   Result: **11 passed, 0 failed**: SQL dialect adaptation, SQLite placeholder/cast handling,
