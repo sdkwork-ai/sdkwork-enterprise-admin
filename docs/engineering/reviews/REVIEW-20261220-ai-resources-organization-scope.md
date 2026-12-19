@@ -532,6 +532,504 @@ this investigation. Remaining backend/API work requires verification in each own
   sdkwork-appstore-repository-sqlx --lib --offline` passed in 24.73s. A direct compliance
   service/SQLite test for foreign-organization admin compliance update/read is still
   needed; only compile evidence exists for this fix.
+- Added the missing SQLite regression in the expanded listing test: construct
+  `ComplianceService::new(SqlxComplianceRepository)` and call
+  `update_compliance_profile` with a context organization `other-org` holding both
+  `appstore.listings.write` and `appstore.listings.admin`, against seeded organization-0
+  listing `org-listing`. The operation returns typed `NotFound` before profile write.
+  Test compiled in 19.54s and passed **1 passed, 0 failed**. This covers the foreign-admin
+  compliance write denial; a positive owning-organization update through the service and
+  compliance public-read regression remain open.
+- Added the positive path: same `appstore.listings.write` + `appstore.listings.admin`
+  scopes with owning organization `0` updates compliance profile for seeded `org-listing`
+  successfully (new profile creation). Rerun compiled in 20.02s: **1 passed, 0 failed**.
+  Thus the admin organization gate is tested as allow-own/deny-foreign for this service
+  operation; compliance public-read and other operations remain separately scoped.
+- After all Appstore repository/service/test changes in this span, reran the complete
+  `listing_role_visibility` SQLite file: **7 passed, 0 failed**, compiled 12.95s. This
+  confirms the expanded organization regression (publisher owner/member/list/verification
+  and compliance allow/deny plus duplicate membership-role copies) coexists with prior
+  grant, policy, visibility, catalog and install/download tests. It is still scope-level
+  integration, not full HTTP/SDK/console acceptance.
+- Also ran the complete `default_list_order` SQLite file after moderation list/detail
+  scoping: **9 passed, 0 failed**, compiled 24.68s. Existing moderation queue/appeal
+  ordering and pagination tests (now with cross-organization empty-lane assertions),
+  publisher/admin collections, shared collections, market releases/channels, featured
+  windows, and publisher analytics list ordering all remained green.
+- Release repository audit (read-only): release rows and child artifacts/notes/rollouts
+  are written with organization conditions on most update paths, and filtered list queries
+  accept an optional organization parameter. However several lookup paths
+  (`find_release_by_id`, `find_release_by_no`, latest/channel release queries, artifacts
+  and notes by release id, download grants by id) bind only tenant + id/key. They can serve
+  public storefront/release resolution and must be classified per caller before tightening;
+  the optional organization filter also needs contract/service proof that request scope is
+  always supplied. No blind change was made in this pass; this remains a significant open
+  Appstore release/moderation/compliance route audit item.
+- Concrete release-list fix: `find_releases_filtered` and
+  `find_download_grants_filtered` used `(? IS NULL OR organization_id = ?)` with an
+  optional context organization; a missing org widened the page to the entire tenant.
+  Both now use required `tenant_id AND organization_id`, normalize missing context to
+  TENANT `0`, and bind org in both cursor lookup subqueries with matching parameter order.
+  `cargo check -p sdkwork-appstore-repository-sqlx --lib --offline` passed in 30.89s.
+  Existing market-release cursor/order test passed (**1 passed, 0 failed**, compiled
+  30.68s) confirming None→0 compatibility; a dual-organization release/grant list
+  regression is still required. Other release lookup/artifact/grant methods remain open.
+- Reran `node ../sdkwork-specs/tools/check-tenant-isolation-sql.mjs --root
+  ../sdkwork-appstore` after the release list guard and moderation/compliance changes:
+  exit 0, `tenant isolation SQL standard ok`. The existing market release pagination test
+  exercises a different service/repository path, so direct dual-org tests for the modified
+  release-repository/grant filters remain explicitly open.
+- Added direct SQLite fixtures in the expanded listing test: insert one owning-organization
+  `appstore_application_release` row and one `appstore_download_grant` row. Using the real
+  `SqlxReleaseRepository`: organization `0` `find_releases_filtered(Default, None)` returns
+  one and a cursor equal to the seeded release returns empty; `other-org` returns empty.
+  `find_download_grants_filtered(Default, None)` returns one for organization `0` and empty
+  for `other-org`. Initial fixture used invalid GrantReason `download`; corrected to legal
+  `admin` per domain enum. Rebuilt in 28.93s: **1 passed, 0 failed**. This now directly
+  covers the two changed list methods with both lanes.
+- Release service admin gate fixed similarly to compliance:
+  `ensure_listing_publisher_access` now, for `appstore.listings.admin`, resolves the
+  listing organization through new `ReleaseRepositoryPort::find_listing_organization_id`
+  (only SQLx implementation) and requires the request context organization to match;
+  missing org returns permission denied, mismatch returns `NotFound`. Only owners' publisher
+  membership path is unchanged for non-admin users (and now uses the org-scoped membership
+  lookup). `cargo check -p sdkwork-appstore-release-service -p
+  sdkwork-appstore-repository-sqlx --lib --offline` passed in 23.03s. A direct foreign-admin
+  release update test is not yet added; the new lookup only affects management gates, not
+  public release retrieval.
+- Reran the complete expanded `listing_role_visibility` SQLite file after the release
+  repository/service changes and new release/grant fixtures: **7 passed, 0 failed**,
+  compiled 27.97s. The existing seven test groups plus the large organization regression
+  remain green. The foreign-admin release-service assertion itself is still not present;
+  this run covers compile/regression compatibility and repository fixtures, not that
+  service-path denial.
+- Added the missing service-path release denial regression: after release/grant fixture
+  assertions, construct `ReleaseService::new(SqlxReleaseRepository)`, give request context
+  `other-org` both `appstore.listings.write` and `appstore.listings.admin`, and call
+  `update_release("release-org-scope")`. It returns typed `NotFound` from the tightened
+  listing-organization gate before status logic. Test compiled/ran 26.94s: **1 passed,
+  0 failed**. The positive same-organization release update service path is not separately
+  asserted here.
+- Added positive release service path: context `release_owner` (organization `0`) with
+  `appstore.listings.write` + `appstore.listings.admin` calls
+  `update_release("release-org-scope")` and succeeds. Rerun compiled in 20.13s:
+  **1 passed, 0 failed**. Release admin gate now has direct allow-own / deny-foreign
+  service evidence in this SQLite test; other release operations/rollouts/grants still
+  need their own service-level organization coverage.
+- Admin-only release detail/inventory reads were still tenant-only: `find_release_by_id`
+  has no org predicate, and `retrieve_release_for_admin` / `list_release_artifacts` only
+  checked `ADMIN_READ_SCOPE`. Both admin methods now compare `release.organization_id` with
+  request context organization (missing normalized to `0`): admin detail returns
+  `not_found` on mismatch, admin artifact list returns typed `NotFound`. Public release
+  retrieval remains unchanged because `find_release_by_id` itself was not tightened.
+  `cargo check -p sdkwork-appstore-release-service --lib --offline` passed in 22.26s.
+  Direct foreign-admin detail/artifact tests and other admin-only release operations remain
+  open.
+- Admin-only release mutations were audited next. `create_admin_download_grant`,
+  `admin_update_rollout`, and `admin_retire_release` required ADMIN action scope and read
+  release by tenant/id without comparing organization. Added inherent
+  `ensure_release_organization(context, release)` (request organization normalized to `0`;
+  mismatch returns typed `NotFound`) and call it in all three paths immediately after
+  release retrieval, before published/idempotency/state logic. `cargo check -p
+  sdkwork-appstore-release-service --lib --offline` passed in 25.68s. No direct SQLite
+  assertions for these three admin-only operations were added; other admin-only grant
+  inventory/action paths remain to be audited.
+- Added service-level denial evidence for `admin_retire_release`: seeded draft
+  `release-org-scope` exists in organization `0`; context `other-org` with
+  `appstore.listings.write` + `appstore.listings.admin` calls admin retire and receives
+  typed `NotFound` before the publication-state/reason checks. Test compiled/ran in
+  15.80s: **1 passed, 0 failed**. Admin rollout and admin download-grant mutations still
+  need equivalent direct seeded assertions.
+- Added equivalent rollout denial: `other-org` context with admin action scope calls
+  `admin_update_rollout(AdminUpdateRolloutRequest::new("release-org-scope","full",100))`
+  against the organization-0 draft and receives typed `NotFound` at the release
+  organization helper before rollout state logic. Rerun compiled in 22.65s:
+  **1 passed, 0 failed**. Admin download-grant mutation remains without a direct seeded
+  cross-organization assertion.
+- Added admin download-grant denial: seed a verified `artifact-org-scope` attached to the
+  organization-0 release; `other-org` admin passes scope/artifact checks then
+  `create_admin_download_grant` returns typed `NotFound` at the release-organization
+  guard before provider URL generation or grant insertion. Compiled/ran 43.77s:
+  **1 passed, 0 failed**. All three tightened admin-only release mutations now have direct
+  foreign-organization SQLite service assertions; broader release/grant inventory paths
+  and HTTP routes remain open.
+- Final regression for the expanded Appstore organization test set: full
+  `listing_role_visibility` SQLite file passed **7 tests, 0 failed**, compiled 28.05s.
+  The single expanded test now includes publisher owner/member/list/verification,
+  compliance allow/deny, release/grant list filters, and foreign-admin release detail/
+  mutation checks together with previous role visibility, policy and catalog tests.
+- Added admin release detail read regression using same seeded release:
+  `other-org` context with only `appstore.listings.admin.read` calls
+  `retrieve_release_for_admin("release-org-scope")` and gets `release=None`; organization-0
+  context with same scope gets `Some(release)`. Test recompiled/ran in 25.40s:
+  **1 passed, 0 failed**. This covers the admin detail gate; admin artifact listing still
+  needs its own direct assertion.
+- Added admin artifact inventory regression with seeded verified artifact: `other-org`
+  admin.read context calls `list_release_artifacts("release-org-scope")` and gets typed
+  `NotFound`; owning organization `0` context with the same scope lists exactly one
+  artifact. Test compiled/ran 25.39s: **1 passed, 0 failed**. Both admin-only read paths
+  added in the prior fix now have direct allow/deny evidence.
+- `revoke_download_grant` audit/fix: admin action scope + tenant/id grant lookup still
+  lacked organization validation. After `find_grant_by_id`, it now compares
+  `grant.organization_id` with request organization (None normalized to `0`) and returns
+  `NotFound` before idempotent/status/reason logic. Repository grant update paths were not
+  further changed. Added direct regression with seeded active `grant-org-scope` owned by
+  organization `0`: `other-org` admin with action scope calls revoke and gets typed
+  `NotFound`. Disabled grant remains untouched (not explicitly reread). Compiled/ran in
+  21.65s: **1 passed, 0 failed**. Positive revocation and grant consume/resolve paths
+  remain to be covered separately.
+- Added owning-organization grant revocation: organization-0 admin with action scope
+  calls `revoke_download_grant("grant-org-scope")` with reason code/detail and succeeds.
+  Rebuilt/ran in 17.22s: **1 passed, 0 failed**. Thus grant revocation now has direct
+  allow-own/deny-foreign evidence. Other grant operations (consume/resolve/create) remain
+  to be audited separately.
+- Download-grant consumption fix: `consume_grant_atomically` UPDATE bound id, tenant,
+  user and expiry/status but not organization, so the same user could consume another
+  organization's active grant in the same tenant. Added
+  `AND organization_id = ?` binding request organization (None normalized to `0`), keeping
+  status, remaining-count, expiration and user checks unchanged. Seeded grant now has
+  `user_id='publisher-owner'`; `foreign_release_writer` (same user, other-org) calls
+  `consume_download_grant` and gets `NotFound`; subsequent organization-0 revoke still
+  succeeds, confirming foreign consume did not change grant state. Compiled/ran 23.33s:
+  **1 passed, 0 failed**. Positive consumption path, grant resolve-by-id, and other
+  grant lookup operations remain open.
+- Fixed `find_grant_by_id` itself: its query used
+  `id + tenant + (? IS NULL OR organization_id = ?)`, widening to tenant when organization
+  was absent. Now requires `organization_id = ?` normalized `None→0`. This protects the
+  grant revoke lookup and `resolve_download` grant lookup at repository level; service
+  revoke organization check remains as defense in depth. Existing expanded SQLite test
+  (foreign revoke/consume denied, owner revoke succeeds) passed **1 passed, 0 failed**,
+  compiled 20.92s. Positive grant consumption/resolve and direct repository lookup tests
+  remain open; other grant operations still require audit.
+- Added positive consumption: seed a second active grant `grant-org-consume` for
+  organization `0` and user `publisher-owner`; owner context consumes it and returned
+  grant status is `Consumed`. Compiled/ran in 25.20s: **1 passed, 0 failed**. With prior
+  foreign-org denial and owner revoke tests, the atomic consume guard now has direct
+  allow-own/deny-foreign evidence. Resolve-download/public resolution and remaining grant
+  operations still require their own tests.
+- Final full-file regression after grant by-id / consumption scoping: complete
+  `listing_role_visibility` SQLite file passed **7 tests, 0 failed**, compiled 21.87s.
+  This confirms all current Appstore organization fixtures (publisher, compliance,
+  release, grants, moderation-adjacent role tests in this file plus original visibility
+  groups) remain green together. Other SQLite files/tests and all HTTP/SDK/console paths
+  are not implied.
+- Re-ran `node ../sdkwork-specs/tools/check-tenant-isolation-sql.mjs --root
+  ../sdkwork-appstore` after all latest release, compliance, moderation, publisher and
+  grant changes: exit 0, `tenant isolation SQL standard ok`. This closes static predicate
+  verification for the accumulated Appstore edits; runtime/service/route/SDK/console open
+  items listed above remain.
+- Pre-validation ordering fix: `create_admin_download_grant` previously checked
+  `artifact_status == Verified` before checking release organization, so a foreign admin
+  could receive `InvalidState("Artifact is not verified")` vs verified behavior and infer
+  artifact state. Moved verified-status check after `ensure_release_organization`; foreign
+  admins now receive `NotFound` for either verified or pending artifacts. Added a second
+  artifact fixture (`aarch64`, status `pending`) and asserted foreign admin gets `NotFound`;
+  owning inventory now lists both artifacts (2). First run failed on unique artifact tuple,
+  fixed by different architecture; second failed old inventory count=1, updated to 2.
+  Final run compiled 19.10s and passed **1 passed, 0 failed**. Other ordering/state oracles
+  in other admin operations still need similar review.
+- Re-ran the full `listing_role_visibility` SQLite file after that ordering fix and
+  pending-artifact fixture: **7 passed, 0 failed**, compiled 11.56s. All expanded
+  organization allow/deny tests and original role/policy/catalog tests remain green.
+- Final Appstore hygiene pass on the enumerated modified paths:
+  `git diff --check` exited 0 with only LF/CRLF notices. Current `git status --short`
+  shows nine modified Appstore files in this session's scope (compliance service/port,
+  release service/port, compliance/moderation/release SQL repositories, moderation test
+  ordering file, listing role visibility test). Earlier listing/catalog/publisher
+  changes are no longer shown as uncommitted by this status query; this report does not
+  claim who committed them or that all six repositories are committed. No staging/commit
+  was performed in this step.
+
+### Follow-up optional-organization pattern scan
+
+- Searched all six owning crate trees for `IS NULL OR organization_id` and equivalent
+  optional widening forms. Agents hits were other optional filters (agent/project/etc.)
+  whose organization predicates were already required. Appstore hits remain in
+  `market_repository.rs` and some release/artifact/notes by-id/release lookups that may
+  serve the shared public storefront; these were not blindly changed. The previously
+  fixed `find_releases_filtered`, `find_download_grants_filtered`, and
+  `find_grant_by_id` no longer use the optional organization predicate. This is a
+  discovery scan, not authorization proof for all remaining hits.
+- Re-ran the Appstore tenant-isolation SQL gate after admin detail/artifact ordering,
+  grant by-id and atomic consumption fixes: exit 0, `tenant isolation SQL standard ok`.
+  Runtime allow/deny evidence remains the SQLite tests described above; other public/
+  management release paths remain open.
+
+### Current delivery status (not full-objective completion)
+
+| Module | Verified in this work span | Still open before module sign-off |
+| --- | --- | --- |
+| Agents experts/teams/categories | Exact tenant+organization catalog reads; scoped agent get/update/status/delete/restore; catalog/CRUD unit+live PostgreSQL tests passed earlier | Other nested resources/actions, exhaustive route checks, platform read-only inventory, stale fallback declaration release blocker, frontend/SDK acceptance |
+| Skills | Backend context projection already exact with tests; package/owned-definition guard regression passed; static SQL gate passed | Live package/category/archive/artifact DB and route tests, featured shelves, app-side reads, SDK/console integration |
+| MCP | Principal precedence resolver test passed; exact admin server SQL audited; connector/tool/resource/prompt conflict upserts guarded; grant replacement defense; backend delete shared ops org check/helper test; static SQL gate passed | Dedicated fake or PostgreSQL regression for most changes, connector child reads/deletes and invocation/admin category/featured paths, routes/SDK/console |
+| Plugins | Principal precedence test passed; conflict keys include organization for installation/category/featured; static SQL gate passed | Repository visibility/list/install/admin routes tests, generated SDK/console |
+| Appstore | SQLite organization regression passed repeatedly for publisher identity/list/verification, compliance allow/deny, moderation lists/details, release list/detail/admin mutations, download grant list/by-id/revoke/consume; static SQL gate passed | Remaining release/artifact/grant/admin paths, other services, HTTP resolver, complete SDK/console acceptance |
+| Knowledgebase | Hosted app/backend request helpers use exact org; agent retrieval propagates verified org and has projection test; static SQL gate passed | Repository internal None default and all job/nested document/source/index/retrieval/provider/queue/audit paths, live DB/route tests, SDK/frontend |
+
+Cross-cutting: platform staff + explicit platform read permission + read-only all-organization
+inventory is not implemented because owning contracts/credential evidence were not present;
+ordinary org/tenant handlers deliberately have no speculative platform branch. No frontend
+or generated SDK artifact was regenerated in these behavior-only backend changes; full
+dual-token HTTP, generated-client and console acceptance remains open.
+
+### Frontend scope handoff audit
+
+- PC `src/composition/authSession.ts` enforces `ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE =
+  ORGANIZATION` on complete persisted sessions, clears tokens/storage on malformed, expired
+  or scope-invalid sessions, and has auth-session/IAM integration tests covering TENANT
+  rejection and ORGANIZATION scope. It does not itself own a query cache; no `QueryClient`
+  or global query cache was found in PC `src` or its packages. Feature services maintain
+  local module caches and invalidate after their own mutations; those were not exhaustively
+  audited for organization-switch/40304 invalidation.
+- H5/mini-program session code documents ORGANIZATION login semantics, but was only located
+  by grep, not reviewed or tested in this span. Applicable frontend sign-off therefore
+  remains open; do not claim full console data isolation from this backend work.
+- Follow-up frontend switch audit: the PC subscription port's `switchOrganization`
+  refuses account-level switching, and its UI service test expects
+  `organization_sign_in_required`. A grep across `apps/` found no other organization
+  switch entry point; the only other hits were shell copy ("current organization"/"switch
+  module") and subscription i18n. PC therefore relies on a new ORGANIZATION login/session
+  for scope changes rather than in-place cache preservation. These frontend tests were
+  inspected but not rerun in this backend change span; H5/mini-program applicability and
+  page-level behavior remain open.
+- Executed the PC auth-session focused test:
+  `pnpm --dir apps/sdkwork-enterprise-admin-pc exec vitest run tests/authSession.test.ts`.
+  Result: **11 tests passed, 0 failed**, duration 30.24s. This covers the existing
+  ORGANIZATION/TENANT session persistence/validation behavior in that one test file only;
+  no frontend source changed in this work span, and full frontend build/typecheck/page tests
+  were not rerun here.
+- Executed the PC subscription port focused test:
+  `pnpm --dir apps/sdkwork-enterprise-admin-pc exec vitest run packages/sdkwork-enterprise-admin-pc-admin-subscription/tests/teamSubscriptionPort.ui.test.tsx`.
+  Result: **7 tests passed, 0 failed**, duration 6.14s. This includes the test that binds
+  only the current organization and rejects account-level `switchOrganization` with
+  `organization_sign_in_required`. It verifies the refusal contract, not all page-level
+  cache/state behavior after token refresh or relogin.
+- Executed the PC IAM session runtime integration test:
+  `pnpm --dir apps/sdkwork-enterprise-admin-pc exec vitest run tests/iamSessionRuntime.integration.test.ts`.
+  Result: **6 tests passed, 0 failed**, duration 5.26s. This covers the canonical IAM
+  session runtime integration with ORGANIZATION/TENANT contexts. As above, it does not
+  constitute full page/component regression or prove every feature cache is cleared.
+- Executed PC auth integration UI tests:
+  `pnpm --dir apps/sdkwork-enterprise-admin-pc exec vitest run tests/auth.integration.test.tsx`.
+  Result: **10 tests passed, 0 failed**, duration 10.33s. Covers scoped auth/session UI
+  integration at the PC root (including TENANT/ORGANIZATION context behavior exercised by
+  the file); broader per-page/capability tests remain open.
+- Ran a targeted grep across PC package tests for explicit
+  `organizationId|organization_id|TENANT|organization_login|loginScope` assertions.
+  Explicit organization/session references were found in IAM roles/workspace/commerce,
+  subscription, and app-center tests. No direct organization-switch / foreign-organization
+  denial scenario was identified in the Experts, Skills, MCP, Plugins, or Appstore PC
+  capability test sources. The existing tests were not run by this grep-only pass; these
+  page-level gaps remain open frontend acceptance work.
+- Inspected PC `EnterpriseAdminAuthRoot`: `authorization.revision` includes sessionId,
+  expiresAt, organizationId, sorted permission scopes and menu visibility. The IAM
+  RolesPage consumes revision; grep found no shell-level use of authorization.revision as
+  a subtree key. Unauthenticated/logout rendering removes the authenticated shell, so
+  re-login naturally remounts pages, but in-place token refresh and per-feature cache
+  invalidation were not dynamically tested. No claim that every module cache is reset is
+  made from the revision string alone.
+- Frontend hardening applied: PC `src/auth/EnterpriseAdminAuthRoot.tsx` now wraps
+  authenticated render-prop children in a React `Fragment` keyed only by
+  `${sessionId ?? ''}:${organizationId ?? ''}`. This forces the entire authenticated
+  feature subtree to unmount/remount when session or organization changes, dropping
+  feature-local caches, while intentionally excluding expiry and full permission
+  revision from the key to avoid whole-tree resets on token refresh or presentation-only
+  changes. Login/sign-out behavior is unchanged.
+- Verification after this change: PC targeted Vitest run of
+  `tests/auth.integration.test.tsx`, `tests/authSession.test.ts`,
+  `tests/iamSessionRuntime.integration.test.ts` passed **27 tests, 0 failed** (3 files,
+  30.59s). `git diff --check` for the file passed. This proves the existing auth tests
+  still pass and adds structural remount protection; it is not a full frontend
+  typecheck/build or a page-level cross-organization regression.
+- Added the dedicated remount regression in
+  `apps/sdkwork-enterprise-admin-pc/tests/auth.integration.test.tsx` using a mount-count
+  probe. Asserts: initial authenticated mount count 1; access-token refresh with same
+  session/organization does not remount (stays 1); organizationId change remounts (2);
+  sessionId change increases the count again. First runs exposed a test-fixture assertion
+  on mocked organization name and a misplaced counter before session change; both were
+  fixed in the test without production changes. Final focused run:
+  **11 passed, 0 failed**, duration 8.35s. This directly verifies the key's intended
+  session/organization boundary and no token-refresh remount for the tested transitions.
+- PC `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` was rerun after frontend
+  changes: exit 1. `typecheck-strict` reports 25 projects, own=2 external=459; the only
+  displayed own diagnosis is the pre-existing unused type
+  `ExpertShelfMemberFormValue` in `admin-experts/src/pages/AdminExpertsPage.tsx`.
+  No diagnostics were emitted for the changed auth root/test files. This is not a green
+  typecheck: overall gate remains red due that existing own error, and full build/page
+  suite was not run. Do not claim frontend complete.
+- Final diff review of the two PC files confirms only: Fragment import + keyed
+  authenticated children in `EnterpriseAdminAuthRoot.tsx`; `useEffect` import, RemountProbe
+  test helper, and one new regression test in `auth.integration.test.tsx`. Enumerated
+  `git diff --check` for both exited 0. No unrelated concurrent file was modified by this
+  frontend change.
+- Removed the now-unused file-local legacy interface `ExpertShelfMemberFormValue` from
+  `admin-experts/src/pages/AdminExpertsPage.tsx` (grep confirmed zero references outside
+  its declaration; current shelf command is `EnterpriseExpertShelfUpsertCommand`). This was
+  necessary to clear the previously documented typecheck blocker and is type hygiene, not
+  an isolation behavior change. Re-ran `pnpm --dir apps/sdkwork-enterprise-admin-pc
+  typecheck`: exit 0, 25 projects, **own=0**, external=459 reported as sibling-owned (not
+  blocking own scope). No full PC build or full page test suite was run.
+- Ran the complete PC script `pnpm --dir apps/sdkwork-enterprise-admin-pc test` after the
+  auth remount change: exit 1. Node contract phase reports **791 tests, 786 passed,
+  5 failed**. All five failures are unrelated visual-polish contracts:
+  gap-less card bottom rhythm, query filter single-line layout, multi-column table family
+  width declaration, shared density-scale width, typography >=11px (found 10px functional
+  copy). `tests/visualPolish.contract.test.mjs` is the failing file. Because the package
+  script chains with `&&`, the full Vitest phase did not run; targeted auth Vitest files
+  were run separately and passed. Do not claim complete PC test suite green.
+- Because the package script stopped after Node contracts, independently ran
+  `pnpm --dir apps/sdkwork-enterprise-admin-pc exec vitest run`: exit 1, duration 133.16s,
+  **62 test files: 58 passed, 4 failed; 803 tests: 788 passed, 15 failed**. Failures are
+  confined to `admin-experts/tests/featuredExpertsPage.ui.test.tsx` (3),
+  `admin-experts/tests/expertsPage.ui.test.tsx` (3),
+  `admin-skills/tests/skillsPage.ui.test.tsx` (1), and
+  `admin-agents/tests/agentsCreateFlow.ui.test.tsx` (8). None is the changed auth test or
+  remount implementation. They remain unresolved frontend page regressions and must be
+  triaged by their owners; this span does not claim the PC suite green.
+- Executed the complete H5 test script `pnpm --dir apps/sdkwork-enterprise-admin-h5 test`:
+  exit 0, **88 tests passed, 0 failed**, duration ~1.22s. Includes all H5 contract tests,
+  organization-only login/shell behavior, file capability tests, component contracts and
+  browser bootstrap checks, not just the session subset.
+- Executed the complete mini-program test script
+  `pnpm --dir apps/sdkwork-enterprise-admin-mini-program test`: exit 0, **84 tests passed,
+  0 failed**, duration ~954ms. Includes native route projection, deployment/profile
+  identity, explicit/fail-closed organization login projection, shared IAM/Drive token
+  boundary, files capability, contracts, and no global/raw transport source scan, not just
+  the core session subset. PC remains the only surface with unrelated failing page/visual
+  suites noted above.
+- Executed H5 `pnpm --dir apps/sdkwork-enterprise-admin-h5 typecheck`: exit 0, 5 projects,
+  own=0, external=11 (sibling-owned not blocking own scope). Executed mini-program
+  `pnpm --dir apps/sdkwork-enterprise-admin-mini-program typecheck`: exit 0. These complete
+  mobile-surface type gates alongside their full test-script passes; PC remains red on the
+  unrelated full page/visual suites above. Mobile no-change verification confirms existing
+  scope/login contracts but does not add resource-level isolation tests.
+- Ran Appstore SQLx repository library unit tests:
+  `cargo test -p sdkwork-appstore-repository-sqlx --lib --offline --target-dir /tmp/sdkwork-appstore-scope-final`.
+  Result: **11 passed, 0 failed**: SQL dialect adaptation, SQLite placeholder/cast handling,
+  and catalog expert cursor format validation. This supplements but does not replace the
+  SQLite integration files for organization scoping above.
+- Ran the complete MCP shared-route library unit test suite:
+  `cargo test -p sdkwork-routes-mcp-shared --lib --offline --target-dir /tmp/sdkwork-mcp-scope-final`.
+  Result: **29 passed, 0 failed**. This includes query/filter/cursor validation, response
+  page projections, catalog visibility, invocation admin-vs-owner scope, sub-resource
+  parent visibility, and the new exact child-organization guard test. It is not the full
+  MCP backend/repository live suite.
+- Ran the complete MCP backend route library unit tests:
+  `cargo test -p sdkwork-routes-mcp-backend-api --lib --offline --target-dir /tmp/sdkwork-mcp-scope-final`.
+  Result: **6 passed, 0 failed**, test profile compiled 29.10s. Includes verified-principal
+  resolver regression, admin server summary scope/filter behavior, featured shelf foreign
+  scope rejection and route mount checks, featured shelf PUT validation/idempotency/delete
+  cascade, and int64 string request IDs. The in-memory fixture still does not implement
+  tool/resource/prompt CRUD, so the new delete-route gate lacks direct handler evidence
+  as documented above.
+- Source boundary audit of the six resource PC packages (`admin-experts`, `admin-skills`,
+  `admin-connectors` (MCP UI), `admin-plugins`, `admin-appstore`, `admin-knowledge`):
+  production `src` contains zero occurrences of `organizationId`, `organization_id`,
+  `tenantId`, or `tenant_id`, so these clients do not send their own current scope.
+  Searching for JWT decode / raw Authorization / Bearer produced only four localized
+  connector help-text hits (words "authorization"), no token decoding or header-building
+  code. This is static source evidence, not runtime frontend isolation acceptance; the
+  display/projection of scope may live in shared shell/IAM code separately.
+
+### Generated SDK handoff audit
+
+- Located six installed generated backend SDK junctions
+  (`agents`, `skills`, `mcp`, `plugins`, `appstore`, `knowledgebase`) and checked
+  `git status --short -- sdks` in each owning repo: all six clean/unmodified by these
+  backend behavioral fixes.
+- First search under package `src` covered only thin handwritten entrypoints; corrected to
+  inspect `generated/server-openapi/src` (e.g. MCP 182 generated TypeScript files). Response/
+  model types contain `organizationId`/`organization_id` ownership fields as expected.
+  Filtering the generated `api/` operation files (4/4/4/4/13/4 files respectively) found
+  **zero** request parameters named `organizationId` or `organization_id` in all six SDKs,
+  so generated operation signatures do not offer a current-organization selector.
+- No contract shape changed in this backend behavior work, so no SDK regeneration or
+  hand-edit was performed. This static signature audit is not a generated-client runtime
+  isolation/regression run; feature-service and page integration tests listed as open
+  remain required.
+
+### H5 session integration audit
+
+- Located H5 core session tests by source-only grep. Executed
+  `node --test apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-core/tests/session.test.mjs`.
+  Result: **23 tests passed, 0 failed**, duration ~272ms. Coverage includes ORGANIZATION
+  selection from IAM challenges, rejection of unlisted/personal/organization-zero choices
+  without dispatch, single-purpose continuation-token handling, typed continuation
+  failure, rejection of session whose returned organization differs from the selected
+  one, pending credential cleanup on cancel/logout, cache restore validation against IAM,
+  and logout cleanup even if remote deletion fails.
+- This is H5 session-layer evidence only. It was not rerun for the shell/boundary tests or
+  every resource page; single-page UI behavior and all feature cache clearing remain
+  unverified. PC and H5 should not be treated as equivalent mode architectures without
+  page-level checks.
+- Also executed H5 shell boundary tests:
+  `node --test apps/sdkwork-enterprise-admin-h5/packages/sdkwork-enterprise-admin-h5-shell/tests/boundaries.test.mjs`.
+  Result: **8 tests passed, 0 failed**, duration ~216ms. Relevant coverage: login waits
+  for explicit organization selection before authenticated shell; organization-only login
+  disables personal scope and keeps accessible choice states; logout remains local-first
+  even when remote rejection occurs. Remaining shell tests cover Drive/browser-history/
+  mobile styles. Still not resource-page-level data isolation.
+- Executed mini-program session tests:
+  `node --test apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-core/tests/session.test.mjs`.
+  Result: **25 tests passed, 0 failed**, duration ~735ms. Coverage includes organization
+  choice normalization/filtering, no credentials persisted before explicit organization
+  selection, rejection of unoffered/platform-organization ids before SDK dispatch,
+  fail-closed when IAM returns personal or a different organization context, directive
+  cache validation on restore, and logout/persistence failure handling. This is still the
+  mini-program session layer, not all mini-program resource pages/feature caches.
+- Mini-program shell has no `boundaries.test.mjs`; executed its runtime tests instead:
+  `node --test apps/sdkwork-enterprise-admin-mini-program/packages/sdkwork-enterprise-admin-mp-shell/tests/runtime.test.mjs`.
+  Result: **21 tests passed, 0 failed**, duration ~574ms. Scope-relevant coverage:
+  login challenge displays every organization with no default selection/navigation;
+  continuation requires an explicit returned-organization choice; empty challenge shows
+  denied state and disables continuation; changing account cancels pending organization
+  choice; cancel returns to credentials; personal-session and backend membership rejection
+  show organization-only copy without navigation; required continuation failures clear
+  challenge and fail closed; WeChat login waits for explicit continuation; sign-out clears
+  authenticated UI even when remote logout rejects. Other tests cover injected Drive and
+  overview data. Still not full resource-page isolation across all six modules.
+- Moderation list audit found `list_reviews` (queue) and `list_appeals` filtered only
+  `tenant_id`, so the moderation list operations could include same-tenant rows from other
+  organizations. Both list queries and their cursor lookup subqueries now bind the request
+  organization (`context.organization_id`, missing normalized to TENANT `0`); the SQL also
+  includes explicit `organization_id` predicates in the cursor tuple lookup. Status/cursor
+  bind order was updated. `cargo check -p sdkwork-appstore-repository-sqlx --lib --offline`
+  passed in 16.30s. Direct SQLite moderation queue/appeal listing tests for different
+  organizations were not added in this pass; moderation write/read-by-id and remaining
+  services remain open.
+- Follow-up moderation detail scope: `find_review_by_id`, `find_review_by_submission`,
+  `find_decision_by_id`, `find_decisions_by_review`, and `find_appeal_by_id` now include
+  `organization_id = ?` and bind `context.organization_id` (missing normalized to TENANT
+  `0`). Known IDs can no longer retrieve another organization's moderation review,
+  decision, or appeal through the repository detail methods. Submission lookup by listing
+  remains a helper behind those scoped records. `cargo check -p
+  sdkwork-appstore-repository-sqlx --lib --offline` passed in 10.85s. Direct SQLite tests
+  for moderation detail isolation are still not added; moderation HTTP/service tests and
+  remaining write paths remain open.
+- Regression compatibility check for the moderation list scope change: ran
+  `cargo test -p sdkwork-appstore-repository-sqlx --test default_list_order --offline --target-dir /tmp/sdkwork-appstore-scope-final moderation_ -- --nocapture`.
+  Both existing moderation tests passed (**2 passed, 0 failed**; test profile compiled
+  29.34s), confirming tenant-scoped `organization_id=None` normalizes to TENANT `0` and
+  existing queue/appeal ordering, status filters and cursor pagination still work. Those
+  fixtures seed only organization 0, so a new two-organization listing test for these
+  queries and moderation detail lookups is still required.
+- Added the dual-organization list assertion using the existing fixture:
+  `ctx.organization_id=None` (normalized `0`) lists the seeded org-0 reviews/appeals, while
+  cloned contexts with `Some("org-2")` return empty for `list_reviews` and `list_appeals`.
+  Re-ran the moderation filter: **2 passed, 0 failed**, compiled in 20.76s. This covers
+  direct queue/appeal list SQL isolation; moderation detail-by-ID SQL and higher layers
+  still need their own seeded two-organization regression.
+- Added direct detail regression using existing seeded moderation rows: organization `0`
+  (None normalized) finds review `rev-b` by id and appeal `appeal-b` by id; request
+  organization `org-2` returns `None` for the same review id, review-by-submission
+  (`submission-rev-b`), and appeal id. Reran moderation tests: **2 passed, 0 failed**,
+  compiled in 18.58s. Decision-by-id/decisions-by-review detail queries and compliance
+  admin organization regression still require seeded tests.
+- Added a seeded `appstore_moderation_decision` row (`decision-scope` for `rev-b`) and
+  asserted: organization `0` finds it by id and lists one decision for `rev-b`; `org-2`
+  gets `None` by id and an empty decisions-by-review list. Rerun the moderation queue
+  filtered test: **1 passed, 0 failed** (compiled 18.63s). This closes direct SQL detail
+  scope regression for all five moderation read-by-id/list methods.
 - `update_verification` now checks `rows_affected`: a missing row, including one outside
   the request tenant/organization, returns typed `NotFound` instead of silent success.
   An initial broad patch accidentally landed in `insert_publisher`; it was repaired forward

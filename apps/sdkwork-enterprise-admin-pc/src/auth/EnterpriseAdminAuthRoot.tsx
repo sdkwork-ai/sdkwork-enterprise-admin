@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { Moon, ServerCog, Sun } from 'lucide-react';
 import {
@@ -359,7 +359,11 @@ function AuthenticatedConsole({
       />
     );
   }
-  return <>{children(account)}</>;
+  return (
+    <Fragment key={`${sessionId ?? ''}:${organizationId ?? ''}`}>
+      {children(account)}
+    </Fragment>
+  );
 }
 
 function readOptionalTextField(value: unknown, key: string): string | undefined {

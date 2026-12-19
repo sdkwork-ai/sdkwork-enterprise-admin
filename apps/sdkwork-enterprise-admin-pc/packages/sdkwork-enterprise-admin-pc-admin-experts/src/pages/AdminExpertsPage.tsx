@@ -3913,11 +3913,6 @@ function ExpertUsageDetailDrawer({ expert, window, service, messages, locale, on
   );
 }
 
-interface ExpertShelfMemberFormValue {
-  readonly itemKey: string;
-  readonly installWithCollection: boolean;
-}
-
 function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOptionsError, expertOptionsLoading, messages, busy, error, roleOptionsPort, onRetryExpertOptions, onClose, onSubmit }: {
   readonly shelf: EnterpriseExpertShelf | null;
   readonly locale: ExpertsLocale;

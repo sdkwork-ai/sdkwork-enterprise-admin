@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -108,6 +108,19 @@ function AccountProbe({ account }: { readonly account: EnterpriseAdminAccount })
   );
 }
 
+function RemountProbe({
+  account,
+  mounts,
+}: {
+  readonly account: EnterpriseAdminAccount;
+  readonly mounts: { current: number };
+}) {
+  useEffect(() => {
+    mounts.current += 1;
+  }, []);
+  return <AccountProbe account={account} />;
+}
+
 describe('enterprise admin authentication boundary', () => {
   it('redirects anonymous console routes to the official authentication page', async () => {
     const controller = createSdkworkAuthController({
@@ -168,6 +181,49 @@ describe('enterprise admin authentication boundary', () => {
     await waitFor(() => expect(screen.getByTestId('permission-scopes').textContent).toBe('iam.roles.read,iam:self'));
     expect(screen.getByTestId('authorization-revision').textContent).not.toBe(initialRevision);
     expect(screen.getByTestId('authorization-revision').textContent).toContain('iam.roles.read,iam:self');
+  });
+
+  it('remounts authenticated children on session or organization change but not token refresh', async () => {
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: authenticatedSession },
+      service: {
+        getCurrentSession: vi.fn().mockResolvedValue(authenticatedSession),
+        getCurrentUser: vi.fn().mockResolvedValue(createUser()),
+        ...createOrganizationService(),
+      },
+    });
+    const mounts = { current: 0 };
+
+    renderAuthRoot({
+      controller,
+      children: (account) => <RemountProbe account={account} mounts={mounts} />,
+    });
+    await screen.findByText('Ada Lovelace');
+    expect(mounts.current).toBe(1);
+
+    act(() => {
+      controller.applySession({ ...authenticatedSession, accessToken: 'refreshed-access-token' });
+    });
+    await waitFor(() => expect(controller.getState().session?.accessToken).toBe('refreshed-access-token'));
+    expect(mounts.current).toBe(1);
+
+    act(() => {
+      controller.applySession({
+        ...authenticatedSession,
+        context: { ...authenticatedSession.context, organizationId: 'org-2' },
+      });
+    });
+    await waitFor(() => expect(mounts.current).toBe(2));
+
+    const mountsBeforeNewSession = mounts.current;
+    act(() => {
+      controller.applySession({
+        ...authenticatedSession,
+        sessionId: 'session-2',
+        context: { ...authenticatedSession.context, sessionId: 'session-2', organizationId: 'org-2' },
+      });
+    });
+    await waitFor(() => expect(mounts.current).toBeGreaterThan(mountsBeforeNewSession));
   });
 
   it('rejects an authenticated personal session before loading account or organization data', async () => {
