@@ -257,6 +257,10 @@ export default defineConfig(({ command, mode }) => {
       tailwindcss(),
     ],
     resolve: {
+      // Sibling packages can contain ignored stale emitted `.js` next to their
+      // authored `.ts`; Vite's default order would pick that stale JS in a real
+      // build. Prefer TypeScript so tests and production resolve the same source.
+      extensions: ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.json'],
       dedupe: ['react', 'react-dom', 'react-router-dom', '@sdkwork/sdk-common', '@sdkwork/utils'],
     },
     // Every sibling-linked SDK/app package is prebundled from its TypeScript

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { OrganizationMember, OrganizationPort } from '@sdkwork/enterprise-admin-pc-core';
 import type { SdkworkTeamSubscriptionPort } from '@sdkwork/membership-pc-subscription/team';
 import type {
@@ -651,6 +651,27 @@ describe('TeamSubscriptionPage (shared Cloud Router team design)', () => {
 });
 
 describe('TeamSeatsPage', () => {
+  it('keeps a manage-only session on the honest read-required policy without seat reads', async () => {
+    const service = createService();
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={{ read: false, manage: true, export: false, subscriptionRead: false }}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(
+      'This account cannot view enterprise seats. Ask an administrator for seat read permission.',
+    )).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reconcile seats' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Assign seat' })).toBeNull();
+    expect(service.getSeatOverview).not.toHaveBeenCalled();
+    expect(service.listSeats).not.toHaveBeenCalled();
+  });
+
   it('lists seats with source/state and assigns, releases, reconciles, allocates and saves a strict policy', async () => {
     const service = createService();
     const organizationPort = createOrganizationPort([
@@ -1398,6 +1419,70 @@ describe('TeamSeatsPage', () => {
     expect(bulkReleaseSeats.mock.calls[0]?.[0].idempotencyKey).toBe(bulkReleaseSeats.mock.calls[1]?.[0].idempotencyKey);
   });
 
+  it('uses a new bulk idempotency key when the same members are retried in a different order', async () => {
+    const twoSeats = [
+      { ...seats[0], userId: 'user-1', seatNo: 1 },
+      { ...seats[0], userId: 'user-2', seatNo: 2 },
+    ];
+    const bulkReleaseSeats = vi.fn()
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({
+        batchId: 'batch-order',
+        items: [
+          { userId: 'user-2', status: 'success', reason: null },
+          { userId: 'user-1', status: 'success', reason: null },
+        ],
+        successCount: 2,
+        skippedCount: 0,
+        failedCount: 0,
+        seatsUsed: 0,
+        seatsPurchased: 5,
+      });
+    render(
+      <TeamSeatsPage
+        service={createService({
+          listSeats: vi.fn(async () => ({
+            items: twoSeats,
+            total: 2,
+            page: 1,
+            pageSize: 20,
+            hasMore: false,
+          })),
+          bulkReleaseSeats,
+        })}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice'), member('user-2', 'Bob')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    await screen.findAllByText('Alice');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all seats on this page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Release selected' }));
+    const firstDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Release selected seats' }));
+    expect(await within(firstDialog).findByText(
+      'Could not release the selected seats. Retry with the same idempotency key.',
+    )).toBeTruthy();
+    await waitFor(() => expect(bulkReleaseSeats).toHaveBeenCalledTimes(1));
+    const firstKey = bulkReleaseSeats.mock.calls[0]?.[0].idempotencyKey;
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Rebuild the selection snapshot in the reverse order.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bob' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bob' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Release selected' }));
+    const reorderedDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(reorderedDialog).getByRole('button', { name: 'Release selected seats' }));
+    await waitFor(() => expect(bulkReleaseSeats).toHaveBeenCalledTimes(2));
+    expect(bulkReleaseSeats.mock.calls[1]?.[0].userIds).toEqual(['user-2', 'user-1']);
+    expect(bulkReleaseSeats.mock.calls[1]?.[0].idempotencyKey).not.toBe(firstKey);
+  });
+
   it('loads the seat change log for full-organization seat readers', async () => {
     const service = createService({
       listSeatAudit: vi.fn(async () => ({ items: [auditEntry], total: 1, page: 1, pageSize: 20, hasMore: false })),
@@ -1517,6 +1602,67 @@ describe('TeamSeatsPage', () => {
     expect(within(dialog).getAllByText('Quoted refund: CNY 1776 (minor units)').length).toBeGreaterThan(0);
     expect(within(dialog).getByText(/obligation-1/)).toBeTruthy();
     expect(within(dialog).getByText('shrink-1')).toBeTruthy();
+  });
+
+  it('recovers from a shrink version conflict with a refreshed version and a new idempotency key', async () => {
+    let currentVersion = '7';
+    const getSubscription = vi.fn(async () => ({
+      ...overview,
+      subscriptionId: 'sub-1',
+      subscriptionVersion: currentVersion,
+    }));
+    const shrinkSeats = vi.fn()
+      .mockImplementationOnce(async () => {
+        currentVersion = '8';
+        throw Object.assign(new Error('conflict'), {
+          problem: { reason: 'team_seat_shrink_version_conflict' },
+        });
+      })
+      .mockResolvedValueOnce({
+        status: 'no_refund',
+        subscriptionId: 'sub-1',
+        previousSeats: '5',
+        occupiedSeats: '2',
+        floorSeats: '2',
+        targetSeats: '3',
+        subscriptionVersionAfter: '8',
+        membershipShrinkId: 'shrink-1',
+        membershipReceipt: null,
+        refundQuote: null,
+        refundObligationId: null,
+        refundStatus: null,
+        replayed: false,
+        noOp: false,
+        refundObligationIds: [],
+      });
+    render(
+      <TeamSeatsPage
+        service={createService({ getSubscription, shrinkSeats })}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Shrink seats' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Target licensed seats'), { target: { value: '3' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review shrink' }));
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Shrink seats' }));
+
+    expect(await within(dialog).findByText(
+      'The subscription changed since it was loaded. Refresh the seat data and try again.',
+    )).toBeTruthy();
+    await waitFor(() => expect(
+      within(dialog).getByRole('button', { name: 'Shrink seats' }).hasAttribute('disabled'),
+    ).toBe(false));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Shrink seats' }));
+    await waitFor(() => expect(shrinkSeats).toHaveBeenCalledTimes(2));
+    expect(shrinkSeats.mock.calls[1]?.[0].expectedVersion).toBe('8');
+    expect(shrinkSeats.mock.calls[1]?.[0].idempotencyKey)
+      .not.toBe(shrinkSeats.mock.calls[0]?.[0].idempotencyKey);
+    expect(await within(dialog).findByText('Shrunk with no refund')).toBeTruthy();
   });
 
   it('keeps the shrink entry honestly unavailable when the subscription version is malformed', async () => {
@@ -1722,5 +1868,75 @@ describe('TeamSeatsPage', () => {
     expect(within(dialog).queryByText('Alice')).toBeNull();
     expect(within(dialog).queryByText('Bob')).toBeNull();
     expect(listSeats).toHaveBeenCalledWith({ page: 2, pageSize: 200 });
+  });
+
+  it('keeps a seat holder hidden when the occupied-seat walk resolves after the roster', async () => {
+    type SeatPage = {
+      readonly items: readonly (typeof seats)[number][];
+      readonly total: number;
+      readonly page: number;
+      readonly pageSize: number;
+      readonly hasMore: boolean;
+    };
+    let resolveWalk: (value: SeatPage) => void = () => undefined;
+    const walk = new Promise<SeatPage>((resolve) => { resolveWalk = resolve; });
+    let walkCalls = 0;
+    const listSeats = vi.fn(async (query: { page?: number; pageSize?: number }) => {
+      if (query.pageSize === 200) {
+        walkCalls += 1;
+        if (walkCalls === 1) return walk;
+        return {
+          items: [{ ...seats[0]!, userId: 'user-2', seatNo: 2 }],
+          total: 2,
+          page: 2,
+          pageSize: 200,
+          hasMore: false,
+        };
+      }
+      return {
+        items: [seats[0]!],
+        total: 1,
+        page: query.page ?? 1,
+        pageSize: query.pageSize ?? 20,
+        hasMore: false,
+      };
+    });
+    const organizationPort = createOrganizationPort([
+      member('user-1', 'Alice'),
+      member('user-2', 'Bob'),
+      member('user-3', 'Carol'),
+    ]);
+    render(
+      <TeamSeatsPage
+        service={createService({ listSeats })}
+        organizationPort={organizationPort}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Assign seat' }));
+    const dialog = await screen.findByRole('dialog');
+    // Let the roster response arrive while the occupied-seat walk is still pending.
+    await waitFor(() => expect(organizationPort.listMembers).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    expect(within(dialog).queryByText('Alice')).toBeNull();
+    expect(within(dialog).queryByText('Bob')).toBeNull();
+
+    await act(async () => {
+      resolveWalk({
+        items: [seats[0]!, { ...seats[0]!, userId: 'user-2', seatNo: 2 }],
+        total: 2,
+        page: 1,
+        pageSize: 200,
+        hasMore: false,
+      });
+      await Promise.resolve();
+    });
+    expect(await within(dialog).findByText('Carol')).toBeTruthy();
+    expect(within(dialog).queryByText('Alice')).toBeNull();
+    expect(within(dialog).queryByText('Bob')).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
 import {
+  consoleCapabilityPermissionCodes,
   CONSOLE_MENU_HIDDEN_PAGE_IDS,
   consolePageAuthorization,
   createConsoleAuthorizationProjection,
@@ -107,8 +108,13 @@ test('every dotted page permission exists in the reviewed IAM catalog snapshot',
     if (code === 'iam:self') continue;
     assert.equal(catalogCodes.has(code), true, `page permission ${code} missing from catalog snapshot`);
   }
+  const capabilityOnlyCodes = new Set(consoleCapabilityPermissionCodes);
   for (const code of catalogCodes) {
-    assert.equal(requiredCodes.has(code), true, `catalog snapshot code ${code} is not required by any page (stale snapshot?)`);
+    assert.equal(
+      requiredCodes.has(code) || capabilityOnlyCodes.has(code),
+      true,
+      `catalog snapshot code ${code} is not required by any page or capability (stale snapshot?)`,
+    );
   }
   // Regression: the appstore backend requires listings.admin.read for release
   // reads; the previously mapped appstore.releases.read does not exist.
@@ -117,12 +123,15 @@ test('every dotted page permission exists in the reviewed IAM catalog snapshot',
   assert.equal(consolePageAuthorization['apps'].requiredPermission, 'appstore.listings.admin.read');
   // Commercial team seats are membership-owned. The legacy IAM application
   // order permission and generic membership read must not reveal the seats
-  // management page; seat read/manage/export are independent capabilities.
+  // management page; seat read and export open the page while manage alone
+  // cannot render its read-gated surface and is therefore not a page-entry grant.
   assert.deepEqual(consolePageAuthorization.seats.anyOfPermissions, [
     'commerce.memberships.seats.read',
-    'commerce.memberships.seats.manage',
     'commerce.memberships.seats.export',
   ]);
+  assert.equal(isConsolePageAuthorized(projection('commerce.memberships.seats.manage'), 'seats'), false);
+  assert.equal(isConsolePageAuthorized(projection('commerce.memberships.seats.read'), 'seats'), true);
+  assert.equal(isConsolePageAuthorized(projection('commerce.memberships.seats.export'), 'seats'), true);
   assert.equal(consolePageAuthorization.seats.requiredPermission, undefined);
   assert.equal(consolePageAuthorization.subscription.requiredPermission, 'commerce.memberships.read');
 });

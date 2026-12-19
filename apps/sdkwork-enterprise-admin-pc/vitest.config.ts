@@ -11,6 +11,10 @@ export default defineConfig({
   // the test transform fails before any assertion can run.
   plugins: [createOemBrandingVitePlugin({ rootDir: REPOSITORY_ROOT, oemKey: undefined }), react()],
   resolve: {
+    // The linked membership package can contain ignored, stale sibling `.js`
+    // outputs from an earlier in-place tsc run. Prefer authored TypeScript so
+    // app-root UI suites exercise the current capability-gated shared source.
+    extensions: ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.json'],
     dedupe: ['react', 'react-dom', 'react-router-dom', 'lucide-react', '@sdkwork/sdk-common', '@sdkwork/utils'],
   },
   test: {

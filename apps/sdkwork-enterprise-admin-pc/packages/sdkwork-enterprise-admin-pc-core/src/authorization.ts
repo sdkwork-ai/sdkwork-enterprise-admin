@@ -47,7 +47,6 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   seats: {
     anyOfPermissions: [
       'commerce.memberships.seats.read',
-      'commerce.memberships.seats.manage',
       'commerce.memberships.seats.export',
     ],
   },
@@ -100,6 +99,18 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   'payment-config': { requiredPermission: 'commerce.payments.provider_accounts.read' },
   commerce: { anyOfPermissions: ['commerce.orders.read', 'commerce.accountValue.read', 'commerce.payments.attempts.read', 'commerce.memberships.read', 'commerce.marketing.read'] },
 };
+
+/**
+ * Reviewed catalog permissions consumed by a capability-gated console surface
+ * but deliberately never a standalone page-entry grant.
+ *
+ * `seats.manage` gates mutations on the seat page, while the page itself needs
+ * seat read (directory/policy) or export (server CSV panel); admitting a
+ * manage-only session would only render an honest read-required dead end.
+ */
+export const consoleCapabilityPermissionCodes = [
+  'commerce.memberships.seats.manage',
+] as const;
 
 export function permissionMatches(granted: string, required: string): boolean {
   const normalizedGranted = granted.trim().toLowerCase();

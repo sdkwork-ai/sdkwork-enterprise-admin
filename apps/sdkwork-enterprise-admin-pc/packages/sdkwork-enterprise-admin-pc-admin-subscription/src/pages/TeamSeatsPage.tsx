@@ -673,7 +673,11 @@ export function TeamSeatsPage({
     }
     setActionError('');
     const targets = [...selectedSeats.values()];
-    const signature = targets.map((seat) => seat.userId).sort().join('\n');
+    // The owning service fingerprints the bulk command by its exact userIds
+    // order. Keep the client key signature order-sensitive too: a reordered
+    // retry is a new command and must not reuse the old key (the server would
+    // reject that replay permanently as an idempotency conflict).
+    const signature = targets.map((seat) => seat.userId).join('\n');
     if (bulkKeyRef.current === null || bulkKeyRef.current.signature !== signature) {
       bulkKeyRef.current = {
         key: createSeatRequestKey('ea-seat-bulk'),
@@ -2227,6 +2231,10 @@ function SeatMemberPickerDialog({
   const [revision, setRevision] = useState(0);
   const search = keyword.trim();
   const searchRef = useRef<HTMLInputElement | null>(null);
+  // The roster response may have been fetched before the occupied-seat walk
+  // completed. Always apply the latest exclusion set synchronously at render
+  // time so a seat holder from another page can never be offered for a moment.
+  const visibleMembers = members.filter((member) => !excludedUserIds.has(member.id));
 
   useEffect(() => {
     let active = true;
@@ -2304,11 +2312,11 @@ function SeatMemberPickerDialog({
             <strong>{messages.loadFailed}</strong>
             <button className="ea-button" type="button" onClick={() => { setRevision((value) => value + 1) }}>{messages.retry}</button>
           </div>
-        ) : members.length === 0 ? (
+        ) : visibleMembers.length === 0 ? (
           <div className="ea-table-state"><strong>{messages.noMembers}</strong></div>
         ) : (
           <ul className="ea-team-member-list">
-            {members.map((member) => (
+            {visibleMembers.map((member) => (
               <li key={member.id}>
                 <div>
                   <strong>{member.name}</strong>

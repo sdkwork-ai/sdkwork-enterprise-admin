@@ -33,5 +33,9 @@ export function resolveTeamSeatCapabilities(permissionScopes: readonly string[])
 }
 
 export function hasAnyTeamSeatCapability(capabilities: TeamSeatCapabilities): boolean {
-  return capabilities.read || capabilities.manage || capabilities.export;
+  // Manage modifies seats but every membership read is authorized by the
+  // separate read permission. A manage-only session is therefore not admitted
+  // to the page: it would only render an honest read-required dead end. Read
+  // (directory/policy) and export (server CSV panel) are the page-entry grants.
+  return capabilities.read || capabilities.export;
 }

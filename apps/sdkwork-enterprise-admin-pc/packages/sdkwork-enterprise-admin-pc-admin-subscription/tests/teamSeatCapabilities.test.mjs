@@ -30,14 +30,19 @@ test('seat capabilities are independent and generic membership read grants none 
   });
 });
 
-test('any dedicated seat permission opens the page and wildcard grants resolve through core matching', () => {
+test('seat read/export open the page, manage-only is refused, and wildcard grants resolve through core matching', () => {
   for (const permission of [
     'commerce.memberships.seats.read',
-    'commerce.memberships.seats.manage',
     'commerce.memberships.seats.export',
   ]) {
     assert.equal(hasAnyTeamSeatCapability(resolveTeamSeatCapabilities([permission])), true);
   }
+  // The page requires either seat read or the server export panel; manage alone
+  // cannot render any useful surface (every read is a separate permission).
+  assert.equal(
+    hasAnyTeamSeatCapability(resolveTeamSeatCapabilities(['commerce.memberships.seats.manage'])),
+    false,
+  );
   const wildcard = resolveTeamSeatCapabilities(['commerce.memberships.seats.*', 'commerce.*']);
   assert.deepEqual(wildcard, {
     read: true,

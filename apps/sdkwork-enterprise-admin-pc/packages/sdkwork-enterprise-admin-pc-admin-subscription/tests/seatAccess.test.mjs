@@ -54,6 +54,31 @@ test('reconcile and shrink use action-specific status gates', () => {
   assert.equal(grace.statusAllowsShrink, false);
 });
 
+test('grace_period trusts the owning subscription status past the raw expiry', () => {
+  const gracePast = resolveSeatWriteAccess(
+    { ...activeGate, subscriptionStatus: 'grace_period', subscriptionExpiresAt: '2020-01-01T00:00:00Z' },
+    null,
+    messages,
+    NOW,
+  );
+  assert.equal(gracePast.expired, true);
+  assert.equal(gracePast.expiryAllowsWrites, true);
+  assert.equal(gracePast.allowed, true);
+  assert.equal(gracePast.blockedReason, undefined);
+  assert.equal(gracePast.statusAllowsReconcile, true);
+  assert.equal(gracePast.reconcileBlockedReason, undefined);
+  assert.equal(gracePast.statusAllowsShrink, false);
+
+  const graceNoExpiry = resolveSeatWriteAccess(
+    { ...activeGate, subscriptionStatus: 'grace_period', subscriptionExpiresAt: null },
+    null,
+    messages,
+    NOW,
+  );
+  assert.equal(graceNoExpiry.expiryKnown, false);
+  assert.equal(graceNoExpiry.allowed, true);
+});
+
 test('unknown/null status, expiry and availability fail closed with distinct visible reasons', () => {
   const unknownStatus = resolveSeatWriteAccess({ ...activeGate, subscriptionStatus: null }, null, messages, NOW);
   assert.equal(unknownStatus.allowed, false);

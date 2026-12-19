@@ -46,6 +46,14 @@ export interface SeatWriteAccess {
   readonly expiresAt: string | null;
   readonly expiryKnown: boolean;
   readonly expired: boolean;
+  /**
+   * The raw expiry does not block the action. The owning service is the
+   * authority for its grace window (`grace_period` can be allowed even when
+   * the raw term `expiresAt` is already in the past), so grace skips the local
+   * expiry gate entirely; active subscriptions still require an unexpired
+   * known expiry.
+   */
+  readonly expiryAllowsWrites: boolean;
   readonly serviceAvailability: TeamServiceAvailability;
   readonly availabilityAllowsWrites: boolean;
   /** True only when status, expiry and service availability all allow new occupancy. */
@@ -106,6 +114,8 @@ export function resolveSeatWriteAccess(
   const expiryMillis = expiresAt === null ? Number.NaN : Date.parse(expiresAt);
   const expiryKnown = Number.isFinite(expiryMillis);
   const expired = expiryKnown && expiryMillis <= now;
+  const gracePeriodAuthoritative = status === 'grace_period';
+  const expiryAllowsWrites = gracePeriodAuthoritative || (expiryKnown && !expired);
   const statusAllowsWrites = status !== null && SEAT_WRITABLE_SUBSCRIPTION_STATUSES.has(status);
   const statusAllowsReconcile = status !== null && SEAT_RECONCILABLE_SUBSCRIPTION_STATUSES.has(status);
   const statusAllowsShrink = status !== null && SEAT_SHRINKABLE_SUBSCRIPTION_STATUSES.has(status);
@@ -117,10 +127,10 @@ export function resolveSeatWriteAccess(
     blockedReason = messages.subscriptionStatusUnknown;
   } else if (!statusAllowsWrites) {
     blockedReason = messages.actionRequiresActiveSubscription;
-  } else if (!expiryKnown) {
-    blockedReason = messages.subscriptionExpiryUnknown;
-  } else if (expired) {
-    blockedReason = messages.subscriptionExpiredBlocked;
+  } else if (!expiryAllowsWrites) {
+    blockedReason = expiryKnown
+      ? messages.subscriptionExpiredBlocked
+      : messages.subscriptionExpiryUnknown;
   } else if (serviceAvailability === null || serviceAvailability === 'unknown') {
     blockedReason = messages.serviceAvailabilityUnknownBlocked;
   } else if (!availabilityAllowsWrites) {
@@ -132,10 +142,10 @@ export function resolveSeatWriteAccess(
     reconcileBlockedReason = messages.subscriptionStatusUnknown;
   } else if (!statusAllowsReconcile) {
     reconcileBlockedReason = messages.reconcileRequiresActiveOrGrace;
-  } else if (!expiryKnown) {
-    reconcileBlockedReason = messages.subscriptionExpiryUnknown;
-  } else if (expired) {
-    reconcileBlockedReason = messages.subscriptionExpiredBlocked;
+  } else if (!expiryAllowsWrites) {
+    reconcileBlockedReason = expiryKnown
+      ? messages.subscriptionExpiredBlocked
+      : messages.subscriptionExpiryUnknown;
   } else if (serviceAvailability === null || serviceAvailability === 'unknown') {
     reconcileBlockedReason = messages.serviceAvailabilityUnknownBlocked;
   } else if (!availabilityAllowsWrites) {
@@ -150,6 +160,7 @@ export function resolveSeatWriteAccess(
     expiresAt,
     expiryKnown,
     expired,
+    expiryAllowsWrites,
     serviceAvailability,
     availabilityAllowsWrites,
     allowed: blockedReason === undefined,
