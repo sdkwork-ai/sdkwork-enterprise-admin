@@ -922,6 +922,18 @@ dual-token HTTP, generated-client and console acceptance remains open.
   cascade, and int64 string request IDs. The in-memory fixture still does not implement
   tool/resource/prompt CRUD, so the new delete-route gate lacks direct handler evidence
   as documented above.
+- Ran the complete plugin backend route library unit tests:
+  `cargo test -p sdkwork-routes-plugins-backend-api --lib --offline --target-dir /tmp/sdkwork-plugins-scope-final`.
+  Result: **21 passed, 0 failed**. Includes archive zip-slip/phantom-source validation,
+  route manifests/permissions, list query/catalog filters, response pagination, and the
+  new verified-principal precedence regression. Plugin SQL repository/visibility/install
+  behavior is not covered by this route lib test file and remains open.
+- Ran the complete skills backend route library unit tests:
+  `cargo test -p sdkwork-routes-skills-backend-api --lib --offline --target-dir /tmp/sdkwork-skills-scope-final`.
+  Result: **6 passed, 0 failed**, test profile compiled 22.23s. Includes the organization
+  scope guard test, featured-shelf path constants/contracts, upload-archive route
+  permission and package summary route contract. Skills SQL repository/live handlers and
+  app-side reads remain open beyond this route lib file.
 - Source boundary audit of the six resource PC packages (`admin-experts`, `admin-skills`,
   `admin-connectors` (MCP UI), `admin-plugins`, `admin-appstore`, `admin-knowledge`):
   production `src` contains zero occurrences of `organizationId`, `organization_id`,
