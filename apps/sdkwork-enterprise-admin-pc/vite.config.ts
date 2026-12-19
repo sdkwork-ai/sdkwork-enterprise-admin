@@ -165,7 +165,7 @@ export default defineConfig(({ command, mode }) => {
     throw new Error(
       `${profileId} is a shipped reference profile and cannot be repointed at `
       + `${oemApiBaseUrlOverride} without editing a committed carrier that represents another brand. `
-      + 'Run pnpm dev:cloud -- --profile cloud.oem-dev --oem birdcoder instead.',
+      + 'Run pnpm dev:cloud -- --profile cloud.oem-dev --oem-domain <domain> instead.',
     );
   }
   const selectedOemKey = (env.SDKWORK_OEM ?? '').trim();
@@ -173,7 +173,7 @@ export default defineConfig(({ command, mode }) => {
   if (command === 'build' && profileId === OEM_DEV_PROFILE_ID) {
     throw new Error(
       `${OEM_DEV_PROFILE_ID} is a local dev provider-selection profile and cannot be built; `
-      + 'build the selected OEM through build-browser-client.mjs --oem <key>.',
+      + 'build the selected OEM through build-browser-client.mjs --oem-domain <domain>.',
     );
   }
   if (command === 'build' && selectedOemKey && materializedOemKey !== selectedOemKey) {

@@ -17,13 +17,13 @@ function source(path) {
 }
 
 test('role workspace tabs wrap with arrows and support Home and End', () => {
-  assert.deepEqual(ROLE_WORKSPACE_TABS, ['members', 'resources', 'permissions']);
-  assert.equal(nextRoleWorkspaceTab('members', 'ArrowLeft'), 'permissions');
-  assert.equal(nextRoleWorkspaceTab('permissions', 'ArrowRight'), 'members');
-  assert.equal(nextRoleWorkspaceTab('resources', 'ArrowRight'), 'permissions');
-  assert.equal(nextRoleWorkspaceTab('permissions', 'ArrowLeft'), 'resources');
-  assert.equal(nextRoleWorkspaceTab('resources', 'Home'), 'members');
-  assert.equal(nextRoleWorkspaceTab('members', 'End'), 'permissions');
+  assert.deepEqual(ROLE_WORKSPACE_TABS, ['permissions', 'resources', 'members']);
+  assert.equal(nextRoleWorkspaceTab('permissions', 'ArrowLeft'), 'members');
+  assert.equal(nextRoleWorkspaceTab('members', 'ArrowRight'), 'permissions');
+  assert.equal(nextRoleWorkspaceTab('resources', 'ArrowRight'), 'members');
+  assert.equal(nextRoleWorkspaceTab('members', 'ArrowLeft'), 'resources');
+  assert.equal(nextRoleWorkspaceTab('resources', 'Home'), 'permissions');
+  assert.equal(nextRoleWorkspaceTab('resources', 'End'), 'members');
   for (const key of ['Enter', ' ', 'Tab', 'Escape']) assert.equal(nextRoleWorkspaceTab('members', key), null);
 });
 
@@ -121,6 +121,10 @@ test('three tabs share one role selector and mount only the active workspace pan
   assert.match(workspace, /role="tablist"/);
   assert.match(workspace, /role="tab"/);
   assert.match(workspace, /role="tabpanel"/);
+  const permissionsTab = workspace.indexOf("value: 'permissions'");
+  const resourcesTab = workspace.indexOf("value: 'resources'");
+  const membersTab = workspace.indexOf("value: 'members'");
+  assert.ok(permissionsTab !== -1 && permissionsTab < resourcesTab && resourcesTab < membersTab);
   assert.match(workspace, /aria-selected=\{activeTab === tab\.value\}/);
   assert.match(workspace, /aria-controls=/);
   assert.match(workspace, /hidden=\{activeTab !== tab\.value\}/);

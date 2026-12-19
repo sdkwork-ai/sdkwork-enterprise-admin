@@ -8,9 +8,12 @@ etc/oem/<key>/oem.json        one customer: brand, origins, tenant, cluster, anc
 etc/oem/<key>/branding.json   optional per-OEM artwork (logo), chosen at build time
 ```
 
-The selected binding is chosen by `--oem <key>`, then `SDKWORK_OEM`, then the catalog default.
-The topology and client materializers compose it as the highest-precedence source layer and record
-`SDKWORK_OEM` plus the binding digest in the resolved profile.
+The selected binding is chosen only by its registrable domain: `--oem-domain <domain>` or
+`SDKWORK_OEM_DOMAIN`. Non-release authoring without either uses the catalog default; release,
+build, deploy, and token generation require the domain explicitly. Binding keys are never selectors and
+`SDKWORK_OEM` is provenance only, never a selection input. The topology and client materializers
+compose the binding as the highest-precedence source layer and record `SDKWORK_OEM` plus the
+binding digest in the resolved profile.
 
 ## Current bindings
 
@@ -75,8 +78,9 @@ An OEM binding may declare its own logo next to `oem.json`:
 
 - `oem` must equal the binding key; `logo` is a PNG of at most 2 MiB, resolved relative to the
   binding directory and required to stay inside it.
-- The PC and H5 Vite configs resolve the selected binding (`SDKWORK_OEM` / the materialized
-  `VITE_SDKWORK_OEM`) and serve the configured mark as `/brand/logo.png` in development and emit
+- The PC and H5 Vite configs resolve the OEM branding key from build-recorded provenance
+  (`SDKWORK_OEM` / the materialized `VITE_SDKWORK_OEM`) and serve the configured mark as
+  `/brand/logo.png` in development and emit
   it into the build output, where it also becomes the document favicon. A binding without
   `branding.json` keeps the default console mark.
 - Artwork is build-time identity (`OEM_BRANDING_SPEC.md` §6): do not add a runtime switch or
@@ -90,6 +94,6 @@ Verify the declarations with `pnpm check:oem-branding`.
 ## Verify
 
 ```bash
-node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --oem sdkwork
+node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --oem-domain sdkwork.com
 node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --all --require-materialized
 ```

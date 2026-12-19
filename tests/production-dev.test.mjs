@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { writeCredentialBundle } from '@sdkwork/iam-credential-entry/node-bootstrap';
-import { createApplicationAccessToken } from '../../sdkwork-specs/tools/app-access-token.mjs';
+import {
+  createApplicationAccessToken,
+  decodeApplicationAccessToken,
+} from '../../sdkwork-specs/tools/app-access-token.mjs';
 import {
   ONLINE_DEV_SURFACES,
   assertProductionApiOrigin,
@@ -21,6 +25,7 @@ import {
   miniProgramRuntimeEnvPath,
   parseFlutterDevices,
   resolveOnlineDevSurfaceIds,
+  resolveOemOnlineDevProfile,
   resolveProductionCredential,
   resolveProductionProxyTarget,
   resolveProductionProxyTargets,
@@ -530,4 +535,73 @@ test('online dev contract carriers declare the allow-list, H5 port, and fan-out 
   assert.match(flutterBuild, /--env-profile|"env-profile"/u);
   assert.match(flutterBootstrap, /AppEnvConfig\.applicationPublicHttpUrl/u);
   assert.doesNotMatch(flutterBootstrap, /String\.fromEnvironment/u);
+});
+
+test('OEM online dev resolves birdcoder.com from the verified domain surface config', () => {
+  const profile = resolveOemOnlineDevProfile({
+    flags: { 'oem-domain': 'birdcoder.com' },
+    env: {},
+  });
+  assert.equal(profile.key, 'birdcoder');
+  assert.equal(profile.domain, 'birdcoder.com');
+  assert.equal(profile.edge, 'https://api.birdcoder.com');
+  assert.equal(profile.applicationId, '390901993998127104');
+  assert.equal(profile.profileId, 'cloud.production');
+  assert.equal(profile.environment, 'production');
+  assert.equal(profile.browserEnv.VITE_SDKWORK_API_BASE_URL, 'https://api.birdcoder.com');
+  assert.equal(profile.browserEnv.VITE_SDKWORK_BRAND_NAME, 'BirdCoder');
+  assert.equal(profile.browserEnv.VITE_SDKWORK_OEM, 'birdcoder');
+  const { payload } = decodeApplicationAccessToken(profile.accessToken);
+  assert.equal(payload.app_id, '390901993998127104');
+  assert.equal(payload.environment, 'production');
+  assert.equal(payload.deployment_profile, 'cloud');
+  assert.equal(payload.tenant_id, '100001');
+
+  assert.equal(resolveOemOnlineDevProfile({ flags: {}, env: {} }), null);
+  assert.equal(resolveOemOnlineDevProfile({ flags: { oem: 'birdcoder' }, env: {} }), null);
+  assert.equal(resolveOemOnlineDevProfile({ flags: {}, env: { SDKWORK_OEM: 'birdcoder' } }), null);
+  assert.equal(
+    resolveOemOnlineDevProfile({ flags: {}, env: { SDKWORK_OEM_DOMAIN: 'birdcoder.com' } }).key,
+    'birdcoder',
+  );
+});
+
+test('OEM online dev rejects unknown domains and the removed key selector', () => {
+  assert.throws(
+    () => resolveOemOnlineDevProfile({ flags: { 'oem-domain': 'unknown.example' }, env: {} }),
+    /not declared by any binding/u,
+  );
+  const rejected = spawnSync(
+    process.execPath,
+    [
+      path.join(ROOT, 'scripts', 'sdkwork-command.mjs'),
+      'dev',
+      '--deployment-profile', 'cloud',
+      '--environment', 'production',
+      '--oem-domain', 'birdcoder.com',
+      '--oem', 'birdcoder',
+      '--dry-run',
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr, /--oem <key> is not supported/u);
+});
+
+test('OEM online dev plan targets the deployed API domain directly in the browser', () => {
+  const edge = 'https://api.birdcoder.com';
+  const plan = buildOnlineDevPlan({
+    architecture: 'pc',
+    edge,
+    allowList: [edge],
+    browserApiOrigin: edge,
+    ports: { pc: 4173 },
+  });
+  assert.equal(plan.browserApiOrigin, edge);
+  assert.equal(plan.surfaces[0].originMode, 'cross-origin');
+  assert.equal(plan.surfaces[0].injection.SDKWORK_BROWSER_API_ORIGIN, edge);
+  assert.equal(plan.surfaces[0].injection.VITE_SDKWORK_API_BASE_URL, edge);
+  assert.equal(plan.surfaces[0].injection.VITE_SDKWORK_BACKEND_API_BASE_URL, edge);
+  assert.equal(plan.surfaces[0].injection.SDKWORK_DEV_API_PROXY_TARGET, edge);
+  assert.equal(plan.surfaces[0].injection.SDKWORK_DEV_API_BASE_URL_OVERRIDE, undefined);
 });

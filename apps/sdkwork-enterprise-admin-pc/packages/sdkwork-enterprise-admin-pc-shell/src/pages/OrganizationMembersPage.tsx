@@ -39,6 +39,7 @@ import {
 } from '../data/departmentTemplates.js';
 
 type Messages = { readonly [Key in keyof typeof organizationMembersZhCn]: string };
+type ModalFrameProps = { readonly title: string; readonly closeRef: RefObject<HTMLButtonElement | null>; readonly onClose: () => void; readonly size?: 'wide' | 'role'; readonly className?: string; readonly children: ReactNode };
 type ModalState =
   | { readonly type: 'department-templates' }
   | { readonly type: 'department-create'; readonly parentId: string | null }
@@ -1074,7 +1075,7 @@ function DepartmentTemplatesDialog({ messages, departments, templates, loading, 
             : selected === null ? '' : formatMessage(messages.departmentCount, { count: formatNumber(effectiveCount) })}
         </span>
         <div>
-          <button className="ea-button" type="button" disabled={creating} onClick={onClose}>{messages.cancel}</button>
+          <button className="ea-button" type="button" disabled={creating} onClick={handleClose}>{messages.cancel}</button>
             <button className="ea-button is-primary" type="button" disabled={creating || selected === null || (mountMode === 'root' ? rootName.trim().length === 0 : mountTargetId === null)} onClick={() => void create()}>
             {creating && progress !== null
               ? formatMessage(messages.creatingDepartments, { current: formatNumber(progress.created), total: formatNumber(progress.total) })
@@ -1338,7 +1339,7 @@ function MemberModal({ mode, departments, messages, saving, error, organizationP
   );
 
   return (
-    <ModalFrame title={editing === null ? messages.addMember : messages.editMember} closeRef={closeRef} onClose={onClose} wide>
+    <ModalFrame title={editing === null ? messages.addMember : messages.editMember} closeRef={closeRef} onClose={onClose} size="wide">
       <form className="ea-modal-form" onSubmit={(event) => { void submit(event); }}>
         <div className="ea-modal-body">
           {error ? <div className="ea-message is-error" role="alert">{error}</div> : null}
@@ -1669,7 +1670,7 @@ function DepartmentSettingsDialog({ member, departments, statusLabel, messages, 
     }
   };
   return (
-    <ModalFrame title={messages.setDepartments} closeRef={closeRef} onClose={onClose} wide>
+    <ModalFrame title={messages.setDepartments} closeRef={closeRef} onClose={onClose} size="wide">
       <div className="ea-modal-body">
         {error !== null ? <div className="ea-message is-error" role="alert">{toErrorMessage(error, messages, locale)}</div> : null}
         <MemberSettingsStrip member={member} statusLabel={statusLabel} />
@@ -1711,6 +1712,7 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
   const [selected, setSelected] = useState<readonly string[]>([...new Set(member.roles.map((role) => role.roleId).filter((id) => id.length > 0))]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   useDialogFocus(closeRef, onClose);
 
@@ -1727,6 +1729,10 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
   }, [organizationPort]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!loading) bodyRef.current?.focus({ preventScroll: true });
+  }, [loading]);
 
   const transferItems = useMemo<readonly TransferItem[]>(() => {
     const seen = new Set<string>();
@@ -1787,8 +1793,8 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
   };
 
   return (
-    <ModalFrame title={messages.setRoles} closeRef={closeRef} onClose={onClose} wide>
-      <div className="ea-modal-body">
+    <ModalFrame title={messages.setRoles} closeRef={closeRef} onClose={onClose} size="role" className="ea-role-settings-modal">
+      <div ref={bodyRef} className="ea-modal-body" role="group" aria-label={messages.roleTransferLabel} tabIndex={-1}>
         {error !== null ? <div className="ea-message is-error" role="alert">{toErrorMessage(error, messages, locale)}</div> : null}
         <MemberSettingsStrip member={member} statusLabel={statusLabel} />
         <p className="ea-settings-hint">{messages.rolesSettingsHint}</p>
@@ -1885,7 +1891,7 @@ function PositionSettingsDialog({ member, departments, statusLabel, organization
   };
 
   return (
-    <ModalFrame title={messages.setPositions} closeRef={closeRef} onClose={onClose} wide>
+    <ModalFrame title={messages.setPositions} closeRef={closeRef} onClose={onClose} size="wide">
       <div className="ea-modal-body">
         {error !== null ? <div className="ea-message is-error" role="alert">{toErrorMessage(error, messages, locale)}</div> : null}
         <MemberSettingsStrip member={member} statusLabel={statusLabel} />
@@ -1975,18 +1981,12 @@ function ResetPasswordDialog({ member, statusLabel, messages, onClose, onSave }:
   );
 }
 
-function ModalFrame({ title, closeRef, onClose, wide = false, className, children }: {
-  readonly title: string;
-  readonly closeRef: RefObject<HTMLButtonElement | null>;
-  readonly onClose: () => void;
-  readonly wide?: boolean;
-  readonly className?: string;
-  readonly children: ReactNode;
-}) {
+function ModalFrame({ title, closeRef, onClose, size, className, children }: ModalFrameProps) {
+  const titleId = useId();
   return (
-    <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className={`ea-modal${wide ? ' is-wide' : ''}${className === undefined ? '' : ` ${className}`}`} role="dialog" aria-modal="true" aria-label={title}>
-        <header className="ea-modal-header"><div><h2>{title}</h2></div><button ref={closeRef} className="ea-icon-button" type="button" aria-label={title} onClick={onClose}>×</button></header>
+    <div className="ea-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !event.currentTarget.closest('[aria-busy="true"]')) onClose(); }}>
+      <section className={`ea-modal${size === 'wide' ? ' is-wide' : ''}${className === undefined ? '' : ` ${className}`}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={(event) => { if (event.key === 'Escape' && !event.currentTarget.matches('[aria-busy="true"]')) { event.stopPropagation(); onClose(); } }}>
+        <header className="ea-modal-header"><div><h2 id={titleId}>{title}</h2></div><button ref={closeRef} className="ea-icon-button" type="button" aria-label={title} onClick={onClose}>×</button></header>
         {children}
       </section>
     </div>

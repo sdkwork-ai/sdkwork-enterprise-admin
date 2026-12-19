@@ -242,6 +242,14 @@ export interface TeamCheckoutGateway {
 const TEAM_PACKAGE_PAGE_SIZE = 200;
 const TEAM_PACKAGE_MAX_PAGES = 5;
 
+/**
+ * The membership catalog serves more than one team/token plan family. The
+ * enterprise console sells the OEM (Token Plan) team catalog; the WorkBuddy
+ * Enterprise family is a separate product surface and must not appear as
+ * billing-cycle tabs or plan cards here.
+ */
+const WORKBUDDY_TEAM_PLAN_ID_PREFIX = 'plan-workbuddy-';
+
 /** Structural shape shared by the generated package row and the SDK facade. */
 interface MembershipPackageRecord {
   readonly id: string | number;
@@ -579,6 +587,7 @@ export function createEnterpriseAdminTeamSubscriptionService(
         }
       }
       return packages
+        .filter(isOemTeamPackage)
         .map(toTeamPackageOption)
         .sort(comparePackages);
     },
@@ -597,14 +606,23 @@ export function createEnterpriseAdminTeamSubscriptionService(
           break;
         }
       }
-      return groups.map((group) => ({
-        id: String(group.id),
-        name: group.name,
-        ...(group.description === undefined ? {} : { description: group.description }),
-        billingCycle: group.billingCycle ?? null,
-        durationDays: String(group.durationDays ?? ''),
-        packages: (group.packages ?? []).map(toTeamPackageOption),
-      }));
+      return groups.flatMap((group) => {
+        const sourcePackages = group.packages ?? [];
+        const oemPackages = sourcePackages.filter(isOemTeamPackage);
+        // A group that exists only for a filtered family (or whose nested
+        // packages are all WorkBuddy) must not leave an empty cycle tab.
+        if (sourcePackages.length > 0 && oemPackages.length === 0) {
+          return [];
+        }
+        return [{
+          id: String(group.id),
+          name: group.name,
+          ...(group.description === undefined ? {} : { description: group.description }),
+          billingCycle: group.billingCycle ?? null,
+          durationDays: String(group.durationDays ?? ''),
+          packages: oemPackages.map(toTeamPackageOption),
+        }];
+      });
     },
 
     async startCheckout(input) {
@@ -650,6 +668,11 @@ function toTeamPackageOption(pkg: MembershipPackageRecord): TeamSubscriptionPack
     recommended: pkg.recommended,
     sortWeight: String(pkg.sortWeight),
   };
+}
+
+/** True for the OEM team catalog, false for the WorkBuddy Enterprise family. */
+function isOemTeamPackage(pkg: MembershipPackageRecord): boolean {
+  return !(pkg.planId ?? '').trim().toLowerCase().startsWith(WORKBUDDY_TEAM_PLAN_ID_PREFIX);
 }
 
 function comparePackages(a: TeamSubscriptionPackageOption, b: TeamSubscriptionPackageOption): number {

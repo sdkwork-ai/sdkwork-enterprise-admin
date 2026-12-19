@@ -478,6 +478,7 @@ describe('TeamSubscriptionPage (shared Cloud Router team design)', () => {
     expect(container.querySelector('[data-team-plan-header]')).toBeNull();
     // The page grows with its content and scrolls with the console content pane.
     expect(container.querySelector('.ea-fill-page')).toBeNull();
+    expect(container.querySelector('.ea-subscription-page')).toBeTruthy();
     // Plan cards are laid out by the four-column team grid on one row.
     const grid = container.querySelector<HTMLElement>('[data-team-plan-grid]');
     expect(grid).toBeTruthy();

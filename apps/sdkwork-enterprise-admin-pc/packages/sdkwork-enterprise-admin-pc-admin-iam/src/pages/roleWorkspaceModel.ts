@@ -15,9 +15,11 @@ export type RolePanelError =
   | { readonly kind: 'service'; readonly reason: unknown; readonly context: RoleErrorContext }
   | { readonly kind: 'message'; readonly notice: RoleNotice };
 
-export const ROLE_WORKSPACE_TABS = ['members', 'resources', 'permissions'] as const;
+export const ROLE_WORKSPACE_TABS = ['permissions', 'resources', 'members'] as const;
 
 export type RoleWorkspaceTab = typeof ROLE_WORKSPACE_TABS[number];
+
+export const DEFAULT_ROLE_WORKSPACE_TAB: RoleWorkspaceTab = ROLE_WORKSPACE_TABS[0];
 
 export interface RolePermissionChanges {
   readonly additions: readonly IamPermission[];

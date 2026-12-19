@@ -43,6 +43,7 @@ pnpm prod -- --architecture browser
 pnpm prod -- --architecture mini-program
 pnpm prod -- --architecture flutter --device <device-id>
 pnpm prod -- --architecture all --dry-run         # 全运行端计划，不启动任何进程
+pnpm prod -- --oem-domain birdcoder.com           # OEM 品牌：浏览器直连该绑定声明的线上 API
 ```
 
 参数语义：
@@ -57,6 +58,30 @@ pnpm prod -- --architecture all --dry-run         # 全运行端计划，不启�
 - `--device <id>` 选择 `flutter run` 的设备；未指定且没有唯一可用设备时失败。
 - `--dry-run` 打印 profile、edge、allow-list、每个运行端的 runner/端口/注入键/命令，
   不解析凭据、不访问网络、不启动子进程。
+
+## OEM 域启动
+
+需要启动非默认品牌时，用显式的 OEM 选择启动 `prod`：
+
+```bash
+pnpm prod -- --oem-domain birdcoder.com
+# 也可用 SDKWORK_OEM_DOMAIN 环境变量；binding key 与记录在产物里的 SDKWORK_OEM 都不是选择输入。
+```
+
+- 选择走规范的 `sdkwork-specs/tools/oem-binding.mjs` 解析器；未知域、键与域冲突、
+  `release.enabled=false` 的 staged binding，都在启动任何进程前失败。
+- 启动器读取并校验该域命名的 surface config
+  `etc/oem/<key>/config/<domain>/<domain>.sdkwork-enterprise-admin-pc.cloud.production.env`
+  的 manifest、binding 摘要、文件哈希、API 域名、应用锚点与公开应用凭据；页面加载其品牌
+  （`VITE_SDKWORK_BRAND_NAME` 等）和公开 `SDKWORK_ACCESS_TOKEN`，不使用其它品牌的默认配置。
+- 浏览器 SDK base URL 固定为绑定 `environments.production.apiBaseUrl`（例如
+  `https://api.birdcoder.com`），页面 origin 仅是本机 `http://127.0.0.1:<port>`；API 请求在
+  Network 面板中应直接发往该线上域名。该线上网关必须预先放行本机 renderer origin 的 CORS；
+  启动器不会扩大线上 CORS allow-list。
+- OEM 启动目前只支持 `--architecture pc`，其它运行端在选择 OEM 时 fail-closed。
+- 此路径不要求 PC 的私有 production operator bundle：它使用已物化的、已验证的公开应用凭据
+  （`token_class=application`），与 H5 的 `cloud.production` 引导方式一致；真正登录仍是 IAM
+  交互流程，公开凭据不会授予业务访问权限。
 
 ## Edge 与失败关闭
 

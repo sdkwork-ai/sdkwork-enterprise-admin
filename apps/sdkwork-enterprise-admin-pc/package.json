@@ -70,6 +70,7 @@
     "@sdkwork/enterprise-admin-pc-admin-overview": "workspace:*",
     "@sdkwork/enterprise-admin-pc-admin-usage": "workspace:*",
     "@sdkwork/agents-backend-sdk": "workspace:*",
+    "@sdkwork/agents-pc-agent-selector": "workspace:*",
     "@sdkwork/models-backend-sdk": "workspace:*",
     "@sdkwork/skills-backend-sdk": "workspace:*",
     "@sdkwork/plugins-backend-sdk": "workspace:*",

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DropdownMenu, type DropdownMenuItem } from '../src/index.ts';
 
@@ -14,7 +14,16 @@ function setup() {
   return { onSelect };
 }
 
-afterEach(cleanup);
+function setupForHover() {
+  const onSelect = vi.fn();
+  render(<DropdownMenu label="Actions" openOnHover items={[{ id: 'edit', label: 'Edit', onSelect }]} />);
+  return { onSelect };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('shared DropdownMenu', () => {
   it('opens items, selects one, and closes', () => {
@@ -47,6 +56,7 @@ describe('shared DropdownMenu', () => {
   });
 
   it('opens on hover without stealing focus, renders item icons, and closes on leave', () => {
+    vi.useFakeTimers();
     const onSelect = vi.fn();
     render(
       <DropdownMenu
@@ -66,11 +76,32 @@ describe('shared DropdownMenu', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const initializeItem = screen.getByRole('menuitem', { name: 'Initialize' });
     expect(screen.getByRole('menuitem', { name: 'Create' })).toBeTruthy();
+    // Portaled to body so a transformed/scrollable ancestor cannot capture
+    // the fixed coordinates or clip the item list.
+    expect(screen.getByRole('menu', { name: 'Actions' }).parentElement).toBe(document.body);
     expect(initializeItem.querySelector('.ea-dropdown-item-icon')?.textContent).toBe('✦');
     expect(document.activeElement).not.toBe(initializeItem);
+    fireEvent.mouseDown(screen.getByRole('menu', { name: 'Actions' }));
+    expect(screen.getByRole('menu', { name: 'Actions' })).toBeTruthy();
 
-    // Leaving closes a hover-opened menu; entering again reopens it.
+    // Leaving the trigger for the fixed menu must not dismiss it while the
+    // pointer crosses the gap; entering the menu cancels the pending close.
     fireEvent.mouseOut(trigger);
+    fireEvent.mouseOver(screen.getByRole('menu', { name: 'Actions' }));
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('menuitem', { name: 'Initialize' })).toBeTruthy();
+    expect(document.activeElement).not.toBe(initializeItem);
+
+    // Moving back to the trigger keeps the menu open as well.
+    fireEvent.mouseOut(screen.getByRole('menu', { name: 'Actions' }));
+    fireEvent.mouseOver(trigger);
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    // Leaving both without returning closes after the grace period.
+    fireEvent.mouseOut(trigger);
+    act(() => { vi.advanceTimersByTime(250); });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('menuitem', { name: 'Initialize' })).toBeNull();
     fireEvent.mouseOver(trigger);
@@ -82,6 +113,28 @@ describe('shared DropdownMenu', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menuitem', { name: 'Initialize' })).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('supports Escape, focus leaving, and outside press for a hover-opened menu', () => {
+    setupForHover();
+    const trigger = screen.getByRole('button', { name: /Actions/u });
+    fireEvent.mouseOver(trigger);
+    expect(screen.getByRole('menu', { name: 'Actions' })).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Actions' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.mouseOut(trigger);
+    fireEvent.mouseOver(trigger);
+    expect(screen.getByRole('menu', { name: 'Actions' })).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu', { name: 'Actions' })).toBeNull();
+
+    fireEvent.mouseOut(trigger);
+    fireEvent.mouseOver(trigger);
+    expect(screen.getByRole('menu', { name: 'Actions' })).toBeTruthy();
+    fireEvent.focusIn(document.body);
+    expect(screen.queryByRole('menu', { name: 'Actions' })).toBeNull();
   });
 
   it('closes on outside press and moves with arrow keys', () => {

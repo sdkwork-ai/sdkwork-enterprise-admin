@@ -31,13 +31,13 @@ and `/etc/nginx/snippets/sdkwork-enterprise-admin/{edge-performance,adaptive-web
   `admin.*`/`h5.*` origins (verified 2026-12-14).
 - The `birdcoder` OEM binding is still staged (`release.enabled=false`, no
   deploy-application anchors) and therefore cannot build
-  (`--oem birdcoder` is refused by `build-browser-client.mjs`). Promoting it
+  (a key-only selection is refused by `build-browser-client.mjs`). Promoting it
   requires registering the BirdCoder deploy applications with BirdCoder's own
   operator credentials, writing the returned anchors into
   `etc/oem/birdcoder/oem.json`, fixing its `deployBaseUrl`/`iamBaseUrl` to the
   lifecycle gateway hosts, and setting `release.enabled=true` — never copy
   anchors or hosts from the `sdkwork` binding. After promotion, rebuild with
-  `pnpm build:pc:prod:cloud -- --oem birdcoder` (same for H5) and redeploy the
+  `pnpm build:pc:prod:cloud -- --oem-domain birdcoder.com` (same for H5) and redeploy the
   same static roots; the nginx hosts below already cover `birdcoder.*`.
 
 ## Host / surface contract

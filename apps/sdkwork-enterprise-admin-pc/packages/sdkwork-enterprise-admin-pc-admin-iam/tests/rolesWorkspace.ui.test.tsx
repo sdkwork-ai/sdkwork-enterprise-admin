@@ -342,15 +342,15 @@ describe('role workspace', () => {
     expect(screen.getByRole('heading', { name: 'Custom role' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Permissions & menu' }).getAttribute('aria-selected')).toBe('true');
     expect(within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'Role members', 'Permission design', 'Permissions & menu',
+      'Permissions & menu', 'Permission design', 'Role members',
     ]);
     fireEvent.click(screen.getByRole('tab', { name: 'Permission design' }));
     expect((await screen.findAllByText('iam.audit')).length).toBeGreaterThan(0);
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Permission design' }), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Permission design' }), { key: 'ArrowLeft' });
     expect(screen.getByRole('tab', { name: 'Permissions & menu' }).getAttribute('aria-selected')).toBe('true');
     view.rerender(<Harness messages={rolesMessagesFor('zh-CN')} locale="zh-CN" />);
     expect(within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      '角色成员管理', '权限设计', '权限与菜单',
+      '权限与菜单', '权限设计', '角色成员管理',
     ]);
   });
 });
@@ -929,8 +929,8 @@ describe('role resource configuration', () => {
     }));
     const service = resourceService([catalog[0]!, catalog[20]!], catalog);
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const rolesRegion = within(screen.getByRole('region', { name: 'iam.roles' }));
     await rolesRegion.findByRole('checkbox', { name: 'Configure iam.roles.catalog_1' });
     fireEvent.click(rolesRegion.getByRole('button', { name: 'Next' }));
@@ -954,8 +954,8 @@ describe('role resource configuration', () => {
     }));
     const service = resourceService([], [...rolePermissions, permissions[2]!]);
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const rolesRegion = within(screen.getByRole('region', { name: 'iam.roles' }));
     await rolesRegion.findByRole('checkbox', { name: 'Configure iam.roles.page_1' });
     fireEvent.click(rolesRegion.getByRole('button', { name: 'Next' }));
@@ -990,8 +990,8 @@ describe('role resource configuration', () => {
       return permissionPage(rolePermissions.slice(0, roleTotal), query);
     });
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const rolesRegion = within(screen.getByRole('region', { name: 'iam.roles' }));
     await rolesRegion.findByRole('checkbox', { name: 'Configure iam.roles.clamp_1' });
     fireEvent.click(rolesRegion.getByRole('button', { name: 'Next' }));
@@ -1044,8 +1044,8 @@ describe('role resource configuration', () => {
     const grant = deferred<void>();
     service.grantRolePermission.mockReturnValue(grant.promise);
     const view = render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Configure iam.roles.update' }));
     const save = screen.getByRole('button', { name: 'Save' });
     save.focus();
@@ -1120,8 +1120,8 @@ describe('role resource configuration', () => {
     const grant = deferred<void>();
     service.grantRolePermission.mockReturnValue(grant.promise);
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Configure iam.roles.update' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Search resources' }), { target: { value: 'iam.audit' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -1139,8 +1139,8 @@ describe('role resource configuration', () => {
     const onNotice = vi.fn();
     const onAuthorizationChange = vi.fn();
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onAuthorizationChange={onAuthorizationChange} onNotice={onNotice} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const read = await screen.findByRole('checkbox', { name: 'Configure iam.roles.read' }) as HTMLInputElement;
     const update = screen.getByRole('checkbox', { name: 'Configure iam.roles.update' }) as HTMLInputElement;
     expect(read.checked).toBe(true);
@@ -1174,8 +1174,8 @@ describe('role resource configuration', () => {
     });
     service.revokeRolePermission.mockRejectedValueOnce(new Error('transport detail'));
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={onNotice} onError={onError} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Configure iam.roles.read' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Configure iam.roles.update' }));
     const loadCountBeforeSave = service.listPermissions.mock.calls.length;
@@ -1200,8 +1200,8 @@ describe('role resource configuration', () => {
     const onNotice = vi.fn();
     const onError = vi.fn();
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={onNotice} onError={onError} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const update = await screen.findByRole('checkbox', { name: 'Configure iam.roles.update' });
     service.listPermissions.mockReturnValueOnce(refresh.promise);
     fireEvent.click(update);
@@ -1238,8 +1238,8 @@ describe('role resource configuration', () => {
     }));
     const service = resourceService([], pagePermissions);
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const detail = within(await screen.findByRole('region', { name: 'iam.roles' }));
     await detail.findByRole('checkbox', { name: 'Configure iam.roles.draft_1' });
 
@@ -1281,8 +1281,8 @@ describe('role resource configuration', () => {
       return permissionPage(items, query);
     });
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const detail = within(await screen.findByRole('region', { name: 'iam.roles' }));
     await detail.findByRole('checkbox', { name: 'Configure iam.roles.search_1' });
     fireEvent.click(detail.getByRole('button', { name: 'Next' }));
@@ -1304,8 +1304,8 @@ describe('role resource configuration', () => {
   it('guards unsaved drafts before switching resources and lets the operator keep editing', async () => {
     const service = resourceService([], permissions);
     render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Configure iam.roles.update' }));
 
     fireEvent.click(within(row('iam.audit')).getByRole('button', { name: 'Configure resource iam.audit' }));
@@ -1332,6 +1332,13 @@ describe('roles page integration', () => {
 
     expect(await screen.findByRole('heading', { name: 'Roles' })).toBeTruthy();
     expect(screen.getByText('Compose stable permissions into roles and assign them by organizational responsibility.')).toBeTruthy();
+    await screen.findByRole('region', { name: 'Role permissions' });
+    const englishTabs = within(screen.getByRole('tablist', { name: 'Role configuration' })).getAllByRole('tab');
+    expect(englishTabs.map((tab) => tab.textContent)).toEqual(['Permissions & menu', 'Permission design', 'Role members']);
+    expect(englishTabs[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('region', { name: 'Role members' })).toBeNull();
+    expect(mocks.listRoleBindings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Role members' }));
     expect(await screen.findByText('Alice Example')).toBeTruthy();
     expect(screen.getAllByRole('region', { name: 'Roles' })).toHaveLength(1);
     expect(roleSelectionButton('Custom role').getAttribute('aria-pressed')).toBe('true');
@@ -1355,7 +1362,7 @@ describe('roles page integration', () => {
 
     view.rerender(<RolesPage service={service} locale="zh-CN" permissionScopes={['*']} />);
     expect(within(screen.getByRole('tablist', { name: '角色配置' })).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      '角色成员管理', '权限设计', '权限与菜单',
+      '权限与菜单', '权限设计', '角色成员管理',
     ]);
     expect(screen.queryByRole('tablist', { name: '角色管理' })).toBeNull();
     expect(screen.queryByRole('tab', { name: '当前组织' })).toBeNull();
@@ -1401,10 +1408,10 @@ describe('roles page integration', () => {
     const otherRole: IamRole = { ...role, id: 'role-other', code: 'other_role', name: 'Other role' };
     const { service, mocks } = rolesPageService([role, otherRole]);
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
     fireEvent.click(screen.getByRole('tab', { name: 'Permission design' }));
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Configure iam.roles.update' }));
     expect(screen.getByText('1 pending changes')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Permissions & menu' }));
@@ -1421,15 +1428,15 @@ describe('roles page integration', () => {
   it('refreshes an already visited permissions tab after resource grants', async () => {
     const { service, mocks } = authorizationService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
     fireEvent.click(screen.getByRole('tab', { name: 'Permissions & menu' }));
     const assignedBefore = within(await screen.findByRole('region', { name: 'Assigned permissions' }));
     expect(await assignedBefore.findByText('Read roles')).toBeTruthy();
     const loadsBeforeSave = mocks.listRolePermissions.mock.calls.length;
 
     fireEvent.click(screen.getByRole('tab', { name: 'Permission design' }));
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Configure iam.roles.update' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     fireEvent.click(await within(screen.getByRole('alertdialog')).findByRole('button', { name: 'Confirm save' }));
@@ -1444,10 +1451,10 @@ describe('roles page integration', () => {
   it('discards stale resource deltas after permission grants in the other tab', async () => {
     const { service } = authorizationService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
     fireEvent.click(screen.getByRole('tab', { name: 'Permission design' }));
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const read = await screen.findByRole('checkbox', { name: 'Configure iam.roles.read' }) as HTMLInputElement;
     fireEvent.click(read);
     expect(screen.getByText('1 pending changes')).toBeTruthy();
@@ -1476,15 +1483,15 @@ describe('roles page integration', () => {
     const onAuthorizationChange = vi.fn();
     const feedback = recordConsoleToasts();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} onAuthorizationChange={onAuthorizationChange} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
     fireEvent.click(screen.getByRole('tab', { name: 'Permissions & menu' }));
     const assignedBefore = within(await screen.findByRole('region', { name: 'Assigned permissions' }));
     expect(await assignedBefore.findByText('Read roles')).toBeTruthy();
     const loadsBeforeSave = mocks.listRolePermissions.mock.calls.length;
 
     fireEvent.click(screen.getByRole('tab', { name: 'Permission design' }));
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Configure iam.roles.update' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     fireEvent.click(await within(screen.getByRole('alertdialog')).findByRole('button', { name: 'Confirm save' }));
@@ -1511,10 +1518,10 @@ describe('roles page integration', () => {
     });
     const feedback = recordConsoleToasts();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
     fireEvent.click(screen.getByRole('tab', { name: 'Permission design' }));
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Configure iam.roles.read' }));
     expect(screen.getByText('1 pending changes')).toBeTruthy();
 
@@ -1538,6 +1545,8 @@ describe('roles page integration', () => {
     mocks.updateRoleBinding.mockRejectedValueOnce(new EnterpriseAdminIamServiceError('CONFLICT', 'raw transport detail', undefined));
     const feedback = recordConsoleToasts();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
+    await screen.findByRole('region', { name: 'Role permissions' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Role members' }));
     await screen.findByText('Alice Example');
     fireEvent.click(within(row('Alice Example')).getByRole('button', { name: 'Edit member Alice Example (membership-role-custom)' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit membership' })).getByRole('button', { name: 'Save' }));
@@ -1560,7 +1569,7 @@ describe('roles page integration', () => {
     };
     window.addEventListener('sdkwork-enterprise-admin:toast', onToast);
     const view = render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
 
     const create = screen.getByRole('button', { name: '+ Create role' });
     create.focus();
@@ -1643,7 +1652,7 @@ describe('roles page integration', () => {
   it('warns before submit when the typed role code or English name already exists', async () => {
     const { service, mocks } = rolesPageService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
 
     await chooseRoleListAction('Create role');
     const dialog = await screen.findByRole('dialog', { name: 'Create role' });
@@ -1660,7 +1669,7 @@ describe('roles page integration', () => {
   it('rejects a role code that does not follow the code pattern', async () => {
     const { service, mocks } = rolesPageService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
 
     await chooseRoleListAction('Create role');
     const dialog = await screen.findByRole('dialog', { name: 'Create role' });
@@ -1678,7 +1687,7 @@ describe('roles page integration', () => {
   it('confirms availability for a unique code and name before submit', async () => {
     const { service } = rolesPageService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
 
     await chooseRoleListAction('Create role');
     const dialog = await screen.findByRole('dialog', { name: 'Create role' });
@@ -1691,7 +1700,7 @@ describe('roles page integration', () => {
   it('warns when the role code of an existing role is changed in edit', async () => {
     const { service } = rolesPageService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Custom role' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit role' });
@@ -1703,7 +1712,7 @@ describe('roles page integration', () => {
   it('copies the role code from the details drawer', async () => {
     const { service } = rolesPageService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
 
     fireEvent.click(screen.getByRole('button', { name: 'View details Custom role' }));
     const dialog = await screen.findByRole('dialog', { name: 'Role details' });
@@ -1714,7 +1723,7 @@ describe('roles page integration', () => {
   it('merges create and initialize into one hover dropdown in the search row without scope tabs or an eyebrow', async () => {
     const { service } = rolesPageService();
     const view = render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
 
     expect(screen.queryByRole('tablist', { name: 'Roles' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Current organization' })).toBeNull();
@@ -1742,7 +1751,7 @@ describe('roles page integration', () => {
     expect(initializeItem.querySelector('.ea-dropdown-item-icon')?.textContent).toBe('✦');
     expect(document.activeElement).not.toBe(createItem);
     fireEvent.mouseOut(trigger);
-    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
     expect(screen.queryByRole('menuitem', { name: 'Initialize roles' })).toBeNull();
 
     expect(view.container.querySelector('.ea-roles-page-header .ea-eyebrow')).toBeNull();
@@ -1754,7 +1763,7 @@ describe('roles page integration', () => {
     mocks.deleteRole.mockRejectedValueOnce(new EnterpriseAdminIamServiceError('PERMISSION_DENIED', 'raw transport detail', undefined));
     const feedback = recordConsoleToasts();
     const view = render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Custom role' }));
     const confirmation = await screen.findByRole('alertdialog', { name: 'Delete role' });
@@ -1963,8 +1972,8 @@ describe('role permission catalog', () => {
 
     const permissionService = resourceService();
     view.rerender(<RoleResourcesPanel role={disabledRole} service={permissionService as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const read = await screen.findByRole('checkbox', { name: 'Configure iam.roles.read' });
     expect(read).toHaveProperty('disabled', true);
     expect(screen.getByText('Permissions for a disabled role are read-only. Activate the role before making changes.')).toBeTruthy();
@@ -1980,8 +1989,8 @@ describe('role permission catalog', () => {
     const service = resourceService([permissions[0]!]);
     const standardRole: IamRole = { ...role, standard: true, organizationId: '0' };
     const view = render(<RoleResourcesPanel role={standardRole} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     expect(await screen.findByRole('checkbox', { name: 'Configure iam.roles.read' })).toBeTruthy();
 
     expect(screen.getByText('Standard roles are platform-managed and read-only.')).toBeTruthy();
@@ -2012,8 +2021,8 @@ describe('role permission catalog', () => {
   it('prevents selecting or granting an unassigned wildcard permission', async () => {
     const service = resourceService([], [...permissions, wildcardPermission]);
     const view = render(<RoleResourcesPanel role={role} service={service as unknown as EnterpriseAdminIamService} locale="en-US" permissions={fullRolePermissions} onNotice={vi.fn()} onError={vi.fn()} />);
-    await screen.findAllByText('iam.roles');
-    fireEvent.click(await within(row('iam.roles')).findByRole('button', { name: 'Configure resource iam.roles' }));
+    const resourcePanel = within(screen.getAllByRole('region', { name: 'Permission design' })[0]!);
+    fireEvent.click(await resourcePanel.findByRole('button', { name: 'Configure resource iam.roles' }));
     const wildcard = await screen.findByRole('checkbox', { name: 'Configure iam.roles.*' });
     if (!(wildcard instanceof HTMLInputElement)) throw new Error('Expected a wildcard checkbox');
     expect(wildcard.checked).toBe(false);
@@ -2059,7 +2068,7 @@ describe('roles page organization scope', () => {
     const { service, mocks } = rolesPageService([role]);
     const feedback = recordConsoleToasts();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
-    await screen.findByText('Alice Example');
+    await screen.findByRole('region', { name: 'Role permissions' });
 
     await chooseRoleListAction('Initialize roles');
     const dialog = await screen.findByRole('dialog', { name: 'Role templates' });

@@ -484,6 +484,70 @@ test('lists the team package groups with their billing cycle and packages', asyn
   });
 });
 
+test('keeps only the OEM team catalog and drops WorkBuddy packages and groups', async () => {
+  const oemPackage = {
+    id: '611',
+    packageGroupId: '601',
+    name: '团队基础版 - 按月按坐席',
+    planId: 'plan-team-starter',
+    planName: '团队基础版',
+    planRank: '11',
+    price: '99',
+    recurrenceCycle: 'month',
+    durationDays: '30',
+    seatMin: '3',
+    seatMax: '200',
+    seatPointsAmount: '5000',
+    recommended: false,
+    sortWeight: '11',
+  };
+  const workbuddyPackage = {
+    id: '911',
+    packageGroupId: '901',
+    name: 'WorkBuddy Enterprise Flagship - monthly',
+    planId: 'plan-workbuddy-enterprise-flagship',
+    planName: 'WorkBuddy Enterprise Flagship',
+    planRank: '21',
+    price: '198',
+    recurrenceCycle: 'month',
+    durationDays: '30',
+    seatMin: '1',
+    seatMax: '10000',
+    seatPointsAmount: '0',
+    recommended: false,
+    sortWeight: '21',
+  };
+  const apis = createApis({
+    packages: [oemPackage, workbuddyPackage],
+    packageGroups: [
+      {
+        id: '601',
+        name: '连续包月',
+        description: '9.9折',
+        billingCycle: 'month',
+        durationDays: '30',
+        packages: [oemPackage, workbuddyPackage],
+      },
+      {
+        id: '901',
+        name: 'WorkBuddy Enterprise monthly',
+        description: 'Recurring monthly, per seat',
+        billingCycle: 'month',
+        durationDays: '30',
+        packages: [workbuddyPackage],
+      },
+    ],
+  });
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+
+  const packages = await service.listTeamPackages();
+  assert.deepEqual(packages.map((pkg) => pkg.id), ['611']);
+
+  const groups = await service.listTeamPackageGroups();
+  assert.deepEqual(groups.map((group) => group.id), ['601']);
+  assert.deepEqual(groups[0].packages.map((pkg) => pkg.id), ['611']);
+});
+
 test('starts a team checkout with the seat quantity and reads the payment status', async () => {
   const apis = createApis();
   const service = createEnterpriseAdminTeamSubscriptionService(apis);

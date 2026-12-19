@@ -64,7 +64,9 @@ when its anchors are written from that brand's own registration and `release.ena
 
 ### Rules
 
-- One selected binding per build. `SDKWORK_OEM=<key>` selects it; there is no "merge two brands" build.
+- One selected binding per build, chosen only by its registrable domain with `--oem-domain <domain>` or
+  `SDKWORK_OEM_DOMAIN`; there is no "merge two brands" build. The binding key and the recorded
+  `SDKWORK_OEM` value are provenance, never selectors. No binding-key alias is accepted.
 - Independent brand server. Every non-default brand points `apiBaseUrl` / `deployBaseUrl` / `iamBaseUrl` at its
   own servers. Non-development `apiBaseUrl` MUST be the lifecycle gateway host
   `api[-dev|-test|-staging|-demo].<base-domain>` with a suffix that matches the environment.
@@ -79,7 +81,7 @@ when its anchors are written from that brand's own registration and `release.ena
 - No OEM identity in shared config. The shared application env overlay and installed config MUST NOT define
   OEM-owned keys (`*OEM*`, `*BRAND_NAME*`, `*VENDOR_NAME*`, `*PRIMARY_DOMAIN*`, `SDKWORK_DEPLOY_APPLICATION_ID*`).
   Those come only from the selected binding at materialize time.
-- Browser build authority. A `--oem <key>` browser build rewrites the API URL keys to the binding origin and
+- Browser build authority. A `--oem-domain <domain>` browser build rewrites the API URL keys to the binding origin and
   records `SDKWORK_OEM`, `SDKWORK_OEM_BINDING_SHA256`, and `SDKWORK_BRAND_NAME`; it refuses a source recorded for
   a different OEM and refuses a staged binding. The PC/H5 `vite.config.ts` fails a build whose `SDKWORK_OEM`
   disagrees with the materialized `VITE_SDKWORK_OEM`.
@@ -108,7 +110,7 @@ It never synthesizes deploy-application anchors. `--print` previews, `--force` o
 3. Set the default brand's key as catalog `default` (unchanged unless the default brand itself changes).
 4. Register the brand's deploy applications with that brand's operator credentials, then write the returned
    anchors into `etc/oem/<key>/oem.json` and set `release.enabled=true`.
-5. Materialize and verify, then build per surface with `--oem <key>`.
+5. Materialize and verify, then build per surface with `--oem-domain <domain>`.
 
 The two capability pillars are carried by the binding itself: **i18n** via localized
 `brand.displayNames`/`vendorNames` (emitted as `SDKWORK_OEM_BRAND_NAME_<LOCALE>` / `VITE_SDKWORK_BRAND_NAME_<TOKEN>`
@@ -122,7 +124,7 @@ brand's own token issuer. A new brand inherits both without code changes.
 pnpm check:client-env          # topology + client env materialization and OEM/token checks
 pnpm check:oem                 # all bindings validate as a set (staged allowed)
 pnpm check:oem:release         # release closure: every release-enabled binding is materialized
-pnpm build:pc:prod:cloud -- --oem <key>   # then the H5 surface; one binding per build
+pnpm build:pc:prod:cloud -- --oem-domain <domain>   # then the H5 surface; one binding per build
 ```
 
 - `pnpm check:oem:release` MUST pass for a brand before its release. It fails when a release-enabled binding has
@@ -686,9 +688,13 @@ marker; the second fails when this block is out of date.
 ## OEM Deployment And Release (Progressive Loading)
 
 An OEM/white-label build selects exactly one binding from `etc/oem/oem.catalog.json` and
-`etc/oem/<key>/oem.json`. Load the following authority sections only when the current task
-touches OEM binding, domain selection, release/packaging, access-token generation, operator
-credentials, or deployment. Do not eagerly load them for unrelated work.
+`etc/oem/<key>/oem.json` by its registrable domain. `--oem-domain <domain>` and
+`SDKWORK_OEM_DOMAIN` are the only OEM selection inputs on every user-facing entrypoint
+(authoring, development, build, registration, gates, and deployment). The binding key and the
+recorded `SDKWORK_OEM` value are provenance, never selectors; there is no `--oem <key>` alias.
+Load the following authority sections only when the current task touches OEM binding, domain
+selection, release/packaging, access-token generation, operator credentials, or deployment.
+Do not eagerly load them for unrelated work.
 
 1. `../sdkwork-specs/OEM_DEPLOYMENT_SPEC.md` §2-§9 — catalog/binding, selection, lifecycle origins,
    surface anchors and set validation.
@@ -704,8 +710,11 @@ credentials, or deployment. Do not eagerly load them for unrelated work.
 
 Rules (the linked specs remain authoritative):
 
-- Release, package, and public-token generation MUST pass `--oem-domain <domain>` or
-  `SDKWORK_OEM_DOMAIN`; the catalog default is never a release input.
+- Every OEM-resolving entrypoint MUST accept `--oem-domain <domain>` or
+  `SDKWORK_OEM_DOMAIN` and MUST NOT accept a binding key as a selection (no `--oem <key>`
+  compatibility alias and no selection from a recorded `SDKWORK_OEM` value). Release, package,
+  and public-token generation MUST pass the domain explicitly; the catalog default is never a
+  release input.
 - Before building, packaging, creating an image/installer, or deploying, materialize/verify the
   selected domain's build context:
   `node ../sdkwork-specs/tools/oem-build-context.mjs --root . --oem-domain <domain>`

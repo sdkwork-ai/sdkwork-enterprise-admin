@@ -244,6 +244,22 @@ importers:
         specifier: workspace:*
         version: link:../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-credential-entry
 
+  ../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-agent-selector:
+    dependencies:
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
   ../sdkwork-agents/sdks/sdkwork-agents-backend-sdk/sdkwork-agents-backend-sdk-typescript:
     dependencies:
       '@sdkwork/sdk-common':
@@ -294,7 +310,7 @@ importers:
         version: link:../../../common/foundation/sdkwork-appbase-component-core
       '@sdkwork/core-pc-react':
         specifier: '*'
-        version: 0.1.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: link:../../../../../sdkwork-core/sdkwork-core-pc-react
       '@sdkwork/utils':
         specifier: workspace:*
         version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript
@@ -1678,6 +1694,9 @@ importers:
       '@sdkwork/agents-backend-sdk':
         specifier: workspace:*
         version: link:../../../sdkwork-agents/sdks/sdkwork-agents-backend-sdk/sdkwork-agents-backend-sdk-typescript
+      '@sdkwork/agents-pc-agent-selector':
+        specifier: workspace:*
+        version: link:../../../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-agent-selector
       '@sdkwork/appbase-pc-react':
         specifier: workspace:*
         version: link:../../../sdkwork-appbase/packages/pc-react/foundation/sdkwork-appbase-pc-react
@@ -2126,6 +2145,9 @@ importers:
       '@sdkwork/agents-backend-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-agents/sdks/sdkwork-agents-backend-sdk/sdkwork-agents-backend-sdk-typescript
+      '@sdkwork/agents-pc-agent-selector':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-agent-selector
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
@@ -4761,28 +4783,8 @@ packages:
     resolution: {integrity: sha512-acP68tGx/DJEIQgTqj/xStBRaghN7axV+uAjNasDjVXgHgHaLQ1f16/bbXtw6mNLjURhTORD4fdfbOZM7kyWcw==}
     engines: {node: '>=20.9.0'}
 
-  '@sdkwork/app-sdk@1.0.34':
-    resolution: {integrity: sha512-eBp1xD+TaS5JGLWGQr1l1WAmOfDLIZmPlCy3uwVl6x7Dc4z5DzJlRjRtvUe51mxEth5mvShAWY/BAyN7hPupsg==}
-
-  '@sdkwork/core-pc-react@0.1.1':
-    resolution: {integrity: sha512-V70WPMwfMdgGeyAS+x38X7Jv5+T9C4FPoGni3gBjJPABD3yzWJC5faV2bXYguJjuuYf4rkp2jmfAFKlQGFq0Vg==, tarball: https://registry.npmjs.org/@sdkwork/core-pc-react/-/core-pc-react-0.1.1.tgz}
-    peerDependencies:
-      react: 19.3.1
-      react-dom: 19.3.1
-
   '@sdkwork/iam-app-sdk@0.1.6':
     resolution: {integrity: sha512-YAHgfjJT6zlKzmK0bgnN4rqQPiI4HR7VDS83gh5HwiCyoy4lqWjQtBA2k7CCKANmSqHNpm+/NUxKrou+PPkN6Q==}
-
-  '@sdkwork/im-sdk@0.1.1':
-    resolution: {integrity: sha512-OsgYx4BWifWiRr8O7XbsVRb024kx9j66RFkAjmODiotqoNuunDwovrbU2tlB4hiiH3EV2VmIUVWIMVsGFLA+nw==}
-    hasBin: true
-
-  '@sdkwork/rtc-sdk@0.1.8':
-    resolution: {integrity: sha512-hJj6W21dK1jIlWh4mcHSiwM3FdpRaBX8j7v4qJ+B7xHBGUE0+qv0/kG/WeNbje3TtkfjxmeP7wsx4C5tzLFc8w==}
-
-  '@sdkwork/sdk-common@1.0.2':
-    resolution: {integrity: sha512-mjKQCRQBty8x2B1eM/sMiQwj46xvGucwSal2tymyAoF/vupsU3kzYcTSVLH3eVyAXON9U8gJwa7vRNAk13LWRQ==}
-    engines: {node: '>=18.0.0'}
 
   '@sdkwork/sdk-common@1.0.9':
     resolution: {integrity: sha512-XxBsHd8aRULe3cp/hPmlqGoJshMaM47bEXLTAZfEzYEXBUUmKmFTZhhjkVVYaNxIFo1nh5T7bXTjXhffiRkgvg==}
@@ -7139,18 +7141,6 @@ packages:
     resolution: {integrity: sha512-r6lPcBGxZXlIcymEu7InxDMhdW0KDxpLgoFLcguasxCaJ/SOIZwINatK9KY/tf+ZrlywOKU0UDj3ATXUBfxJXA==}
     engines: {node: '>=8'}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   xml-name-validator@5.0.0:
     resolution: {integrity: sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==}
     engines: {node: '>=18'}
@@ -8803,39 +8793,10 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@sdkwork/app-sdk@1.0.34':
-    dependencies:
-      '@sdkwork/sdk-common': 1.0.2
-
-  '@sdkwork/core-pc-react@0.1.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@sdkwork/app-sdk': 1.0.34
-      '@sdkwork/im-sdk': 0.1.1
-      '@sdkwork/rtc-sdk': 0.1.8
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-
   '@sdkwork/iam-app-sdk@0.1.6':
     dependencies:
       '@sdkwork/sdk-common': 1.0.9
       '@sdkwork/utils': 0.11.0
-
-  '@sdkwork/im-sdk@0.1.1':
-    dependencies:
-      '@sdkwork/sdk-common': 1.0.9
-      ws: 8.23.0
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-
-  '@sdkwork/rtc-sdk@0.1.8':
-    dependencies:
-      '@sdkwork/sdk-common': 1.0.9
-
-  '@sdkwork/sdk-common@1.0.2': {}
 
   '@sdkwork/sdk-common@1.0.9':
     dependencies:
@@ -11504,8 +11465,6 @@ snapshots:
       ansi-styles: 4.3.0
       string-width: 4.2.3
       strip-ansi: 6.0.1
-
-  ws@8.23.0: {}
 
   xml-name-validator@5.0.0: {}
 

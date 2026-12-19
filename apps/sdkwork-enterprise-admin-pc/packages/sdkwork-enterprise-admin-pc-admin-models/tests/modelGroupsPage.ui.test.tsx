@@ -491,13 +491,20 @@ describe('admin models page with account groups', () => {
     const planned = [
       { groupCode: 'official.openai.llm.1x', groupName: 'OpenAI Official LLM 1.0x Group', vendorCode: 'openai', vendorName: 'OpenAI', groupType: 'llm' as const },
       { groupCode: 'official.bytedance.video.1x', groupName: 'Seedance Official Video 1.0x Group', vendorCode: 'bytedance', vendorName: 'Seedance', groupType: 'video' as const },
+      ...Array.from({ length: 20 }, (_, index) => ({
+        groupCode: `official.vendor${index}.llm.1x`,
+        groupName: `Vendor ${index} Official LLM 1.0x Group`,
+        vendorCode: `vendor${index}`,
+        vendorName: `Vendor ${index}`,
+        groupType: 'llm' as const,
+      })),
     ];
     const preview: EnterpriseAdminOfficialGroupInitialization = {
       dryRun: true, locale: 'en-US', planned, skipped: [], created: [], createdCount: 0,
     };
     vi.mocked(groupsService.previewOfficialGroups).mockResolvedValue(preview);
     vi.mocked(groupsService.initializeOfficialGroups).mockResolvedValue({
-      ...preview, dryRun: false, created: planned, createdCount: 2,
+      ...preview, dryRun: false, created: planned, createdCount: planned.length,
     });
 
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
@@ -508,14 +515,14 @@ describe('admin models page with account groups', () => {
     fireEvent.click(initialize);
 
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('Create 2 official 1.0x groups')).toBeTruthy();
-    expect(within(dialog).getByText('OpenAI Official LLM 1.0x Group')).toBeTruthy();
-    expect(within(dialog).getByText('Seedance Official Video 1.0x Group')).toBeTruthy();
+    expect(await within(dialog).findByText('Create 22 official 1.0x groups')).toBeTruthy();
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(22);
+    expect(dialog.querySelector('.ea-init-groups-body + .ea-drawer-footer')).not.toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start initialization' }));
 
     await waitFor(() => expect(groupsService.initializeOfficialGroups).toHaveBeenCalledWith('en-US'));
     expect(groupsService.createAccountGroup).not.toHaveBeenCalled();
-    expect(await screen.findByText('Initialized 2 official 1.0x groups.')).toBeTruthy();
+    expect(await screen.findByText('Initialized 22 official 1.0x groups.')).toBeTruthy();
   });
 
   it('shows the honest unavailable state when the groups service is not wired', async () => {

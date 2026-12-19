@@ -26,6 +26,34 @@
   }
 }
 
+/*
+ * Shared team plan cards header: title/description on the left, billing-cycle
+ * tabs on the right. The shared component makes the tab strip unshrinkable,
+ * so a wide tab set (four or more localized cycle labels) could squeeze the
+ * min-w-0 title column to a single CJK character wide and stack the heading
+ * vertically. Let the header wrap, keep a readable basis for the title, and
+ * let the tab strip scroll inside its own line instead of pushing the title.
+ */
+.ea-subscription-page [data-team-plan-cards] > div:first-child {
+  flex-wrap: wrap;
+}
+
+.ea-subscription-page [data-team-plan-cards] > div:first-child > div:first-child {
+  flex: 1 1 18rem;
+  min-width: min(100%, 18rem);
+}
+
+.ea-subscription-page [data-team-plan-cards] > div:first-child > div:last-child {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ea-subscription-page [data-team-cycle-tabs] {
+  min-width: 0;
+  max-width: 100%;
+}
+
 :root {
   /* The IAM auth package reads its primary button color from this brand var;
      tie it to the console solid accent so auth buttons follow the selected

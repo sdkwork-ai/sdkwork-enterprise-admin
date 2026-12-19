@@ -22,13 +22,8 @@ function sanitizePatterns(patterns: readonly string[]): readonly string[] {
 }
 
 /**
- * Industry role template picker.
- *
- * Mirrors the organization console's department-initialization dialog: the
- * template catalog is read live from the IAM backend (never bundled), the
- * operator previews the role/permission plan, and applying it runs
- * server-side so role creation, localized labels and permission grants stay
- * one atomic and idempotent operation.
+ * Industry role template Modal: the catalog comes from IAM, the operator
+ * previews the plan, and apply runs server-side in one idempotent operation.
  */
 export function RoleTemplatesDialog({ service, locale, canApply, onClose, onApplied }: RoleTemplatesDialogProps) {
   const messages = rolesMessagesFor(locale);
@@ -120,29 +115,28 @@ export function RoleTemplatesDialog({ service, locale, canApply, onClose, onAppl
 
   return (
     <AccessibleDialog
-      className="ea-drawer ea-role-template-dialog"
-      overlayClassName="ea-drawer-overlay"
+      className="ea-modal ea-role-settings-modal ea-role-template-dialog"
       labelledBy={titleId}
       busy={applying}
       initialFocusRef={closeRef}
       onClose={close}
     >
-      <header className="ea-drawer-header">
-        <div><h2 id={titleId}>{messages.roleTemplatesTitle}</h2></div>
+      <header className="ea-modal-header">
+        <h2 id={titleId}>{messages.roleTemplatesTitle}</h2>
         <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={applying} onClick={close}>×</button>
       </header>
-      <div className="ea-drawer-body">
-        <p className="ea-drawer-hint">{messages.roleTemplatesDescription}</p>
+      <div className="ea-modal-body ea-dept-template-body">
+        <p className="ea-settings-hint">{messages.roleTemplatesDescription}</p>
         {errorText !== null ? <div className="ea-message is-error" role="alert">{errorText}</div> : null}
         {loading && templates === null ? (
-          <div className="ea-table-state" role="status">{messages.loadingRoleTemplates}</div>
+          <div className="ea-dept-template-empty" role="status">{messages.loadingRoleTemplates}</div>
         ) : failed && templates === null ? (
-          <div className="ea-message is-error" role="alert">
+          <div className="ea-dept-template-empty" role="alert">
             <span>{messages.loadRoleTemplatesFailed}</span>
-            <button className="ea-button" type="button" onClick={() => void load()}>{messages.retry}</button>
+            <button className="ea-button" type="button" onClick={() => { setErrorText(null); void load(); }}>{messages.retry}</button>
           </div>
         ) : list.length === 0 ? (
-          <div className="ea-table-state">{messages.noRoleTemplates}</div>
+          <div className="ea-dept-template-empty">{messages.noRoleTemplates}</div>
         ) : (
           <>
             <div className="ea-dept-template-toolbar">
@@ -221,7 +215,7 @@ export function RoleTemplatesDialog({ service, locale, canApply, onClose, onAppl
                             {sanitizePatterns(item.permissionPatterns).slice(0, 12).map((pattern) => (
                               <span key={pattern} className="ea-dept-template-chip">{pattern}</span>
                             ))}
-                            {item.permissionPatterns.length > 12 ? <span className="ea-dept-template-chip">+{number(item.permissionPatterns.length - 12)}</span> : null}
+                            {sanitizePatterns(item.permissionPatterns).length > 12 ? <span className="ea-dept-template-chip">+{number(sanitizePatterns(item.permissionPatterns).length - 12)}</span> : null}
                           </div>
                         </li>
                       ))}
@@ -233,7 +227,7 @@ export function RoleTemplatesDialog({ service, locale, canApply, onClose, onAppl
           </>
         )}
       </div>
-      <footer className="ea-drawer-footer">
+      <footer className="ea-modal-footer ea-modal-footer-split">
         <span role="status">
           {applying ? messages.applyingRoleTemplate : selected === null ? '' : formatRoleMessage(messages.roleTemplateRoles, { count: number(selected.items.length) })}
         </span>

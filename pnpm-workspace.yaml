@@ -29,6 +29,7 @@ packages:
   - "../sdkwork-iam/sdks/sdkwork-iam-backend-sdk/sdkwork-iam-backend-sdk-typescript"
   - "../sdkwork-messaging/sdks/sdkwork-messaging-app-sdk/sdkwork-messaging-app-sdk-typescript"
   - "../sdkwork-agents/sdks/sdkwork-agents-backend-sdk/sdkwork-agents-backend-sdk-typescript"
+  - "../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-agent-selector"
   - "../sdkwork-settings/sdks/sdkwork-settings-backend-sdk/sdkwork-settings-backend-sdk-typescript"
   - "../sdkwork-settings/sdks/sdkwork-settings-app-sdk/sdkwork-settings-app-sdk-typescript"
   - "../sdkwork-models/sdks/sdkwork-models-backend-sdk/sdkwork-models-backend-sdk-typescript"

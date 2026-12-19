@@ -41,9 +41,9 @@ export function RoleWorkspace({ role, service, messages, locale, permissions, ac
     onTabChange(tab);
   };
   const tabsConfig = [
-    { value: 'members', label: messages.membersTab },
-    { value: 'resources', label: messages.resourcesTab },
     { value: 'permissions', label: messages.permissionsTab },
+    { value: 'resources', label: messages.resourcesTab },
+    { value: 'members', label: messages.membersTab },
   ] as const;
   const roleName = localizedRoleName(role, locale);
   const roleDescription = localizedText(role.descriptions, locale);

@@ -13,7 +13,7 @@ import {
 import { localizedText, rolesMessagesFor, type IamLocale, type RoleNotice, type RolesMessages } from '../i18n.ts';
 import { RoleListPanel } from './RoleListPanel.tsx';
 import { RoleWorkspace, type RoleWorkspaceTab } from './RoleWorkspace.tsx';
-import { resolveRoleActionPermissions, type RoleNavigationLabels, type RolePanelError } from './roleWorkspaceModel.ts';
+import { DEFAULT_ROLE_WORKSPACE_TAB, resolveRoleActionPermissions, type RoleNavigationLabels, type RolePanelError } from './roleWorkspaceModel.ts';
 import { formatRoleMessage, toErrorMessage } from './RolePanelPrimitives.tsx';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 import { RoleTemplatesDialog } from './RoleTemplatesDialog.tsx';
@@ -49,7 +49,7 @@ export function RolesPage({ service, locale, permissionScopes, navigationLabels,
   const permissions = resolveRoleActionPermissions(permissionScopes);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
   const [selectedRole, setSelectedRole] = useState<IamRole | null>(null);
-  const [activeTab, setActiveTab] = useState<RoleWorkspaceTab>('members');
+  const [activeTab, setActiveTab] = useState<RoleWorkspaceTab>(DEFAULT_ROLE_WORKSPACE_TAB);
   const [revision, setRevision] = useState(0);
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const [drawerError, setDrawerError] = useState<unknown>(null);

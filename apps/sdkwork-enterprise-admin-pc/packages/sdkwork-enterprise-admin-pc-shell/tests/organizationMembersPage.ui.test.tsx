@@ -202,6 +202,20 @@ describe('organization member removal', () => {
     expect(listMembers).toHaveBeenCalledTimes(2);
   });
 
+  it('opens the department template library in a centered modal', async () => {
+    setConsoleLocale('en-US');
+    renderPage(createPort());
+
+    await screen.findAllByText('Engineering');
+    fireEvent.click(screen.getByRole('button', { name: 'Initialize departments' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Department templates' });
+    expect(dialog.classList.contains('ea-modal')).toBeTruthy();
+    expect(dialog.classList.contains('ea-dept-template-modal')).toBeTruthy();
+    expect(dialog.closest('.ea-drawer-overlay, .ea-drawer')).toBeNull();
+    expect(await within(dialog).findByRole('textbox', { name: 'Search templates or industries' })).toBeTruthy();
+    expect(within(dialog).getByRole('complementary', { name: 'Structure preview' })).toBeTruthy();
+  });
+
   it('creates a root department from the organization tree header, even with no departments yet', async () => {
     setConsoleLocale('en-US');
     renderPage(createPort({
@@ -760,8 +774,12 @@ describe('organization member removal', () => {
 
     fireEvent.click(await openMemberMenuItem(/Role settings/));
     const dialog = await screen.findByRole('dialog', { name: 'Role settings' });
+    expect(dialog.classList.contains('ea-modal')).toBeTruthy();
+    expect(dialog.classList.contains('ea-role-settings-modal')).toBeTruthy();
+    expect(dialog.closest('.ea-drawer-overlay, .ea-drawer')).toBeNull();
     const available = await within(dialog).findByRole('region', { name: 'Available roles' });
     const assigned = within(dialog).getByRole('region', { name: 'Assigned roles' });
+    expect(document.activeElement).toHaveProperty('textContent', expect.stringContaining('Available roles'));
     const admin = within(assigned).getByRole('checkbox', { name: /Organization admin/ });
     expect(admin).toHaveProperty('checked', false);
     fireEvent.click(admin);
@@ -808,6 +826,7 @@ describe('organization member removal', () => {
       ]);
     });
     expect(await within(dialog).findByRole('region', { name: 'Available roles' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Role settings' })).toBe(dialog);
     expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -837,6 +856,7 @@ describe('organization member removal', () => {
     const assigned = await within(dialog).findByRole('region', { name: 'Assigned roles' });
     expect(within(assigned).getByText('legacy_admin')).toBeTruthy();
     expect(within(assigned).getByText('Granted, but not in the available role list')).toBeTruthy();
+    expect(document.activeElement).toHaveProperty('textContent', expect.stringContaining('legacy_admin'));
   });
 
   it('saves position settings for the selected department through the dropdown menu', async () => {

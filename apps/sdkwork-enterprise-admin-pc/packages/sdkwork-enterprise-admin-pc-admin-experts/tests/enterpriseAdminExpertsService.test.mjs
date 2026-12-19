@@ -1063,8 +1063,22 @@ test('expert featured shelves list, upsert, and delete dispatch through the expe
   assert.equal(calls[1][3].shelfCode, 'featured-main');
   assert.deepEqual(calls[1][3].members, [{ itemKey: 'agent.expert.design-ui', installWithCollection: true }]);
 
+  await service.upsertFeaturedShelf({
+    shelfCode: 'featured-single',
+    kind: 'item',
+    title: 'Single expert',
+    members: [{ itemKey: 'agent.expert.design-ui', sortOrder: 0, installWithCollection: false }],
+  });
+  assert.equal(calls[2][3].kind, 'item');
+  assert.equal(calls[2][3].members[0].installWithCollection, false);
+  await assert.rejects(() => service.upsertFeaturedShelf({
+    shelfCode: 'featured-single', kind: 'item', title: 'Invalid',
+    members: [{ itemKey: 'agent.expert.design-ui' }, { itemKey: 'agent.expert.growth-coach' }],
+  }), (error) => error instanceof EnterpriseAdminExpertsValidationError);
+  assert.equal(calls.length, 3, 'rejected single-expert shelves must not dispatch');
+
   await service.deleteFeaturedShelf('featured-main');
-  assert.deepEqual(calls[2], ['featuredShelves.delete', 'expert', 'featured-main', undefined]);
+  assert.deepEqual(calls[3], ['featuredShelves.delete', 'expert', 'featured-main', undefined]);
 
   await assert.rejects(
     () => service.upsertFeaturedShelf({ shelfCode: 'featured-main', kind: 'item', title: 'Bad', members: [] }),

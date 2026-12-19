@@ -85,7 +85,7 @@ export const rolesZhCn = {
   validationFailed: '成员或授权范围无效，请检查填写内容。',
   notFound: '角色成员关系不存在或已被移除。',
   noSelectedRole: '请选择角色',
-  noSelectedRoleHint: '从左侧选择角色后，在此查看和管理成员及资源权限。',
+  noSelectedRoleHint: '从左侧选择角色后，在此查看和管理权限、菜单及角色成员。',
   roleConfiguration: '角色配置',
   membersTab: '角色成员管理',
   resourcesTab: '角色资源管理',

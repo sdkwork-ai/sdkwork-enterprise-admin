@@ -17,6 +17,8 @@ import {
   decodeApplicationAccessToken,
   isApplicationAccessTokenPendingAppId,
 } from '../../sdkwork-specs/tools/app-access-token.mjs';
+import { OEM_DOMAIN_ENV, resolveSelectedOem } from '../../sdkwork-specs/tools/oem-binding.mjs';
+import { assertOemSurfaceConfigFile } from '../../sdkwork-specs/tools/oem-surface-config.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPECS_TOOLS = path.resolve(ROOT, '../sdkwork-specs/tools');
@@ -664,9 +666,21 @@ function runtimeEnvironment(flags, defaultEnvironment) {
     throw new Error(`--profile accepts only ${OEM_DEV_PROFILE_ID}`);
   }
   const profileId = requestedProfile || `${deploymentProfile}.${environment}`;
-  const oem = String(flags.oem ?? process.env.SDKWORK_OEM ?? '').trim();
-  if (requestedProfile && !oem) {
-    throw new Error(`--profile ${OEM_DEV_PROFILE_ID} requires --oem <key>.`);
+  const requestedDomain = String(flags['oem-domain'] ?? process.env[OEM_DOMAIN_ENV] ?? '').trim();
+  if (requestedProfile && !requestedDomain) {
+    throw new Error(`--profile ${OEM_DEV_PROFILE_ID} requires --oem-domain <domain>.`);
+  }
+  let oem = '';
+  if (requestedDomain) {
+    const selected = resolveSelectedOem({
+      rootDir: ROOT,
+      domain: requestedDomain,
+      env: {},
+    });
+    if (!selected) {
+      throw new Error(`OEM domain ${requestedDomain} does not resolve to a declared binding.`);
+    }
+    oem = selected.key;
   }
   return {
     SDKWORK_DEPLOYMENT_PROFILE: deploymentProfile,
@@ -1255,7 +1269,7 @@ function resolveOnlineDevPorts(profile, surfaceIds) {
   return ports;
 }
 
-function browserDevEnvironment(surface, port, edge, browserApiOrigin, runtimeEnv, credential) {
+function browserDevEnvironment(surface, port, edge, browserApiOrigin, runtimeEnv, credential, oemProfile = null) {
   return {
     ...process.env,
     ...runtimeEnv,
@@ -1277,10 +1291,25 @@ function browserDevEnvironment(surface, port, edge, browserApiOrigin, runtimeEnv
         SDKWORK_DEV_API_BASE_URL_OVERRIDE: '/',
         SDKWORK_DEV_BACKEND_API_BASE_URL_OVERRIDE: '/',
       }),
+    ...(oemProfile
+      ? {
+        ...oemProfile.browserEnv,
+        SDKWORK_OEM: oemProfile.key,
+        SDKWORK_OEM_DOMAIN: oemProfile.domain,
+        SDKWORK_OEM_BINDING_SHA256: oemProfile.digest,
+        SDKWORK_DEPLOY_APPLICATION_ID: oemProfile.applicationId,
+        SDKWORK_ACCESS_TOKEN: oemProfile.accessToken,
+        VITE_SDKWORK_API_BASE_URL: oemProfile.edge,
+        VITE_SDKWORK_BACKEND_API_BASE_URL: oemProfile.edge,
+        SDKWORK_DEPLOYMENT_PROFILE: runtimeEnv.SDKWORK_DEPLOYMENT_PROFILE,
+        SDKWORK_ENVIRONMENT: runtimeEnv.SDKWORK_ENVIRONMENT,
+        SDKWORK_PROFILE_ID: runtimeEnv.SDKWORK_PROFILE_ID,
+      }
+      : {}),
   };
 }
 
-function startViteSurface(surface, port, edge, browserApiOrigin, runtimeEnv, credential) {
+function startViteSurface(surface, port, edge, browserApiOrigin, runtimeEnv, credential, oemProfile = null) {
   const app = requireApplicationForSurface(surface);
   const invocation = pnpmInvocation([
     'exec', 'vite', '--host', '127.0.0.1', '--port', String(port), '--strictPort',
@@ -1289,7 +1318,7 @@ function startViteSurface(surface, port, edge, browserApiOrigin, runtimeEnv, cre
   const child = spawn(invocation.command, invocation.args, {
     cwd: app.directory,
     stdio: 'inherit',
-    env: browserDevEnvironment(surface, port, edge, browserApiOrigin, runtimeEnv, credential),
+    env: browserDevEnvironment(surface, port, edge, browserApiOrigin, runtimeEnv, credential, oemProfile),
     detached: process.platform !== 'win32',
     shell: invocation.shell,
     windowsHide: true,
@@ -1450,17 +1479,132 @@ async function runFlutterOnlineDev(surface, edge, device, runtimeEnv) {
   };
 }
 
+const OEM_PC_SURFACE_ID = 'sdkwork-enterprise-admin-pc';
+
+/**
+ * Resolve and verify the selected OEM's committed PC browser profile for an
+ * online dev session. The binding is selected through the canonical OEM
+ * resolver, and the domain-named surface config is verified against its
+ * manifest and binding digest before any of its identity, origin, or public
+ * application token may reach the local renderer.
+ */
+export function resolveOemOnlineDevProfile({
+  flags = {},
+  env = process.env,
+  rootDir = ROOT,
+  surfaceId = OEM_PC_SURFACE_ID,
+} = {}) {
+  const requestedDomain = String(flags['oem-domain'] ?? env[OEM_DOMAIN_ENV] ?? '').trim();
+  if (!requestedDomain) {
+    return null;
+  }
+  const selected = resolveSelectedOem({
+    rootDir,
+    domain: requestedDomain,
+    env: {},
+  });
+  if (!selected) {
+    throw new Error('OEM online dev selection requires a declared OEM binding.');
+  }
+  if (selected.binding.release?.enabled === false) {
+    throw new Error(
+      `OEM binding ${selected.key} is staged (release.enabled=false); `
+      + 'complete registration before starting an online dev session.',
+    );
+  }
+  const domain = String(selected.binding.brand?.primaryDomain ?? '').trim();
+  const environment = 'production';
+  const deploymentProfile = 'cloud';
+  const profileId = ONLINE_DEV_PROFILE_ID;
+  const bindingEnvironment = selected.binding.environments?.[environment];
+  if (!bindingEnvironment) {
+    throw new Error(`OEM binding ${selected.key} declares no ${environment} environment.`);
+  }
+  const edge = resolveProductionProxyTarget(bindingEnvironment.apiBaseUrl);
+  const applicationId = String(selected.binding.surfaces?.[surfaceId]?.deployApplicationId ?? '').trim();
+  if (!applicationId || isApplicationAccessTokenPendingAppId(applicationId)) {
+    throw new Error(`OEM binding ${selected.key} has no provisioned deploy application anchor for ${surfaceId}.`);
+  }
+  const verified = assertOemSurfaceConfigFile({
+    rootDir,
+    domain,
+    surfaceId,
+    profileId,
+    format: 'vite',
+  });
+  const values = parseDotenvContents(fs.readFileSync(verified.filePath, 'utf8'));
+  const expected = {
+    VITE_SDKWORK_OEM: selected.key,
+    VITE_SDKWORK_PRIMARY_DOMAIN: domain,
+    VITE_SDKWORK_API_BASE_URL: edge,
+    VITE_SDKWORK_BACKEND_API_BASE_URL: edge,
+    VITE_SDKWORK_DEPLOY_APPLICATION_ID: applicationId,
+    VITE_SDKWORK_PROFILE_ID: profileId,
+    VITE_SDKWORK_DEPLOYMENT_PROFILE: deploymentProfile,
+    VITE_SDKWORK_ENVIRONMENT: environment,
+  };
+  for (const [key, value] of Object.entries(expected)) {
+    if (values[key] !== value) {
+      throw new Error(
+        `OEM profile ${domain}/${surfaceId}/${profileId} declares ${key}=${values[key] ?? '<missing>'}, `
+        + `expected ${value}.`,
+      );
+    }
+  }
+  const accessToken = String(values.SDKWORK_ACCESS_TOKEN ?? '').trim();
+  if (!accessToken) {
+    throw new Error(`OEM profile ${domain}/${surfaceId}/${profileId} is missing SDKWORK_ACCESS_TOKEN.`);
+  }
+  const organizationId = String(bindingEnvironment.organizationId ?? '0').trim();
+  const ownershipScope = String(selected.binding.tokens?.ownershipScope ?? 'TENANT').trim();
+  assertApplicationAccessToken(accessToken, {
+    appId: applicationId,
+    tenantId: String(bindingEnvironment.tenantId ?? '').trim(),
+    organizationId,
+    environment,
+    deploymentProfile,
+    runtimeTarget: 'browser',
+    loginScope: organizationId === '0' ? 'TENANT' : 'ORGANIZATION',
+    ownershipScope,
+  });
+  return {
+    key: selected.key,
+    domain,
+    profileId,
+    environment,
+    deploymentProfile,
+    edge,
+    applicationId,
+    accessToken,
+    digest: selected.digest,
+    surfaceId,
+    configPath: verified.filePath,
+    browserEnv: Object.fromEntries(
+      Object.entries(values).filter(([key]) => key.startsWith('VITE_SDKWORK_')),
+    ),
+  };
+}
+
 async function onlineDev(flags, runtimeEnv) {
   const specPath = path.join(ROOT, 'specs', 'topology.spec.json');
   const topology = createTopologyRuntime(loadTopologySpec(specPath), ROOT, specPath);
   const profile = topology.loadProfile(ONLINE_DEV_PROFILE_ID);
-  const declaredTarget = resolveProductionProxyTarget(
-    profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET,
-  );
-  const allowList = resolveProductionProxyTargets(
-    profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGETS,
-    declaredTarget,
-  );
+  const oemProfile = resolveOemOnlineDevProfile({ flags });
+  const surfaceIds = resolveOnlineDevSurfaceIds(flags.architecture ?? 'pc');
+  if (oemProfile && surfaceIds.some((id) => id !== 'pc')) {
+    throw new Error('OEM online dev currently supports only the PC surface (--architecture pc).');
+  }
+  const declaredTarget = oemProfile
+    ? oemProfile.edge
+    : resolveProductionProxyTarget(
+      profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGET,
+    );
+  const allowList = oemProfile
+    ? [oemProfile.edge]
+    : resolveProductionProxyTargets(
+      profile.SDKWORK_ENTERPRISE_ADMIN_WEB_DEV_API_PROXY_TARGETS,
+      declaredTarget,
+    );
   const requestedApiOrigin = String(flags['api-origin'] ?? '').trim();
   const edge = requestedApiOrigin
     ? assertProductionApiOrigin(requestedApiOrigin, declaredTarget, allowList)
@@ -1468,8 +1612,9 @@ async function onlineDev(flags, runtimeEnv) {
   const requestedBrowserApiOrigin = String(flags['browser-api-origin'] ?? '').trim();
   const browserApiOrigin = requestedBrowserApiOrigin
     ? assertProductionApiOrigin(requestedBrowserApiOrigin, declaredTarget, allowList)
-    : '';
-  const surfaceIds = resolveOnlineDevSurfaceIds(flags.architecture ?? 'pc');
+    : oemProfile
+      ? oemProfile.edge
+      : '';
   const ports = resolveOnlineDevPorts(profile, surfaceIds);
   const plan = buildOnlineDevPlan({
     architecture: flags.architecture ?? 'pc',
@@ -1495,7 +1640,12 @@ async function onlineDev(flags, runtimeEnv) {
   const credentials = new Map();
   for (const surface of browserSurfaces) {
     const registry = findOnlineDevSurface(surface.id);
-    credentials.set(surface.id, await resolveBrowserSurfaceCredential(registry, edge));
+    credentials.set(
+      surface.id,
+      oemProfile && surface.id === 'pc'
+        ? { accessToken: oemProfile.accessToken, applicationId: oemProfile.applicationId }
+        : await resolveBrowserSurfaceCredential(registry, edge),
+    );
   }
   if (miniSurface) {
     findWechatDevtoolsCli();
@@ -1523,6 +1673,7 @@ async function onlineDev(flags, runtimeEnv) {
         browserApiOrigin,
         runtimeEnv,
         credential,
+        oemProfile,
       );
       children.push(started.child);
       records.push(started.record);
@@ -1553,12 +1704,21 @@ async function onlineDev(flags, runtimeEnv) {
     startedAt: new Date().toISOString(),
     profileId: ONLINE_DEV_PROFILE_ID,
     edge,
+    ...(oemProfile
+      ? { oem: oemProfile.key, domain: oemProfile.domain, applicationId: oemProfile.applicationId }
+      : {}),
     surfaces: surfaceIds,
     children: records,
   });
   console.log(
     `online dev session: ${surfaceIds.join(', ')} (${ONLINE_DEV_PROFILE_ID}); edge ${edge}`,
   );
+  if (oemProfile) {
+    console.log(
+      `OEM binding: ${oemProfile.key} (${oemProfile.domain}); verified `
+      + `${path.relative(ROOT, oemProfile.configPath).replaceAll('\\', '/')}`,
+    );
+  }
   if (browserApiOrigin) {
     console.warn(
       `warning: cross-origin browser API mode is on (${browserApiOrigin}). This is an explicit `
@@ -1804,6 +1964,9 @@ async function dev(flags) {
 
 async function main() {
   const { command, flags } = parseArguments(process.argv.slice(2));
+  if (Object.hasOwn(flags, 'oem')) {
+    throw new Error('--oem <key> is not supported; pass --oem-domain <domain> instead.');
+  }
   switch (command) {
     case 'dev':
       process.exitCode = await dev(flags);

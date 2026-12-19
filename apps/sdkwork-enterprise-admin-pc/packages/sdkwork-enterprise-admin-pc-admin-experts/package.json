@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@sdkwork/agents-backend-sdk": "workspace:*",
+    "@sdkwork/agents-pc-agent-selector": "workspace:*",
     "@sdkwork/enterprise-admin-pc-core": "workspace:*",
     "@sdkwork/enterprise-admin-pc-ui": "workspace:*"
   },

@@ -44,14 +44,14 @@ never a third profile segment or a file-name suffix.
 Select the OEM binding first:
 
 ```bash
-export SDKWORK_OEM=sdkwork          # or pass --oem sdkwork to every tool
+export SDKWORK_OEM_DOMAIN=birdcoder.com   # or pass --oem-domain <domain> to every tool
 ```
 
 The operator credential belongs to that OEM's cluster and MUST NOT be committed. A per-OEM private
 profile is the standing mechanism:
 
 ```text
-~/.sdkwork/iam-bootstrap/<oem-key>.json
+~/.sdkwork/iam-bootstrap/<domain>/<profile>.json
 ```
 
 or the process environment:
@@ -65,18 +65,31 @@ Alternatively a ready `SDKWORK_IAM_BOOTSTRAP_OPERATOR_AUTH_TOKEN` or the
 `SDKWORK_DEPLOY_BACKEND_ACCESS_TOKEN`/`_AUTH_TOKEN` pair may be supplied. The registrar never
 invents a credential, a base URL, or an application identity.
 
+Resolve values from the domain-selected binding (key is never a selector):
+
+```bash
+oem_field() {
+  node --input-type=module - "$SDKWORK_OEM_DOMAIN" "$1" <<'NODE'
+import { resolveSelectedOem } from '../sdkwork-specs/tools/oem-binding.mjs';
+const selected = resolveSelectedOem({ rootDir: process.cwd(), domain: process.argv[2] });
+const value = process.argv[3].split('.').reduce((current, key) => current?.[key], selected.binding);
+process.stdout.write(String(value ?? ''));
+NODE
+}
+```
+
 Bootstrap the dual-token pairs once per run; the endpoints are the selected binding's
 `environments.<environment>.deployBaseUrl`/`iamBaseUrl`, and the output stays in the gitignored
 `.run/` directory:
 
 ```bash
 node ../sdkwork-specs/tools/bootstrap-credentials.mjs \
-  --iam-base-url "$(node -e "console.log(require('./etc/oem/'+process.env.SDKWORK_OEM+'/oem.json').environments.production.iamBaseUrl)")" \
-  --deploy-base-url "$(node -e "console.log(require('./etc/oem/'+process.env.SDKWORK_OEM+'/oem.json').environments.production.deployBaseUrl)")" \
+  --iam-base-url "$(oem_field environments.production.iamBaseUrl)" \
+  --deploy-base-url "$(oem_field environments.production.deployBaseUrl)" \
   --username "$SDKWORK_IAM_BOOTSTRAP_OPERATOR_USERNAME" \
   --password "$SDKWORK_IAM_BOOTSTRAP_OPERATOR_PASSWORD" \
   --app-id sdkwork-api-cloud-gateway \
-  --tenant-id "$(node -e "console.log(require('./etc/oem/'+process.env.SDKWORK_OEM+'/oem.json').environments.production.tenantId)")" \
+  --tenant-id "$(oem_field environments.production.tenantId)" \
   --organization-id 0 \
   --device-id sdkwork-enterprise-admin-registration \
   --out .run/registration.env \
@@ -85,7 +98,7 @@ node ../sdkwork-specs/tools/bootstrap-credentials.mjs \
 set -a; . ./.run/registration.env; set +a
 export SDKWORK_IAM_BOOTSTRAP_OPERATOR_USERNAME
 export SDKWORK_IAM_BOOTSTRAP_OPERATOR_PASSWORD
-export SDKWORK_TENANT_ID="$(node -e "console.log(require('./etc/oem/'+process.env.SDKWORK_OEM+'/oem.json').environments.production.tenantId)")"
+export SDKWORK_TENANT_ID="$(oem_field environments.production.tenantId)"
 export SDKWORK_ORGANIZATION_ID=0
 ```
 
@@ -95,7 +108,7 @@ On PowerShell, load the same assignments with:
 Get-Content .run/registration.env | ForEach-Object {
   if ($_ -match '^([A-Z0-9_]+)=(.*)$') { Set-Item "Env:$($matches[1])" $matches[2] }
 }
-$env:SDKWORK_TENANT_ID = (Get-Content "./etc/oem/$env:SDKWORK_OEM/oem.json" -Raw | ConvertFrom-Json).environments.production.tenantId
+$env:SDKWORK_TENANT_ID = node --input-type=module -e "import { resolveSelectedOem } from './sdkwork-specs/tools/oem-binding.mjs'; console.log(resolveSelectedOem({ rootDir: process.cwd(), domain: process.env.SDKWORK_OEM_DOMAIN }).binding.environments.production.tenantId)"
 $env:SDKWORK_ORGANIZATION_ID = '0'
 ```
 
@@ -110,7 +123,7 @@ override.
 for environment in development test staging demo production; do
   for profile in cloud standalone; do
     node ../sdkwork-specs/tools/register-module.mjs \
-      --oem "$SDKWORK_OEM" \
+      --oem-domain "$SDKWORK_OEM_DOMAIN" \
       --environment "$environment" \
       --deployment-profile "$profile"
   done
@@ -125,12 +138,12 @@ materializes the selected binding's resolved profiles.
 ## 4. Materialize And Verify
 
 ```bash
-node ../sdkwork-specs/tools/materialize-topology-env.mjs --root . --oem "$SDKWORK_OEM"
-node ../sdkwork-specs/tools/materialize-client-env.mjs --root . --oem "$SDKWORK_OEM"
-node ../sdkwork-specs/tools/materialize-client-env.mjs --root . --oem "$SDKWORK_OEM" --check
-node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --oem "$SDKWORK_OEM"
-node ../sdkwork-specs/tools/check-app-access-token-env.mjs --root . --oem "$SDKWORK_OEM"
-node ../sdkwork-specs/tools/check-release-access-token-env.mjs --root . --oem "$SDKWORK_OEM"
+node ../sdkwork-specs/tools/materialize-topology-env.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN"
+node ../sdkwork-specs/tools/materialize-client-env.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN"
+node ../sdkwork-specs/tools/materialize-client-env.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN" --check
+node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN"
+node ../sdkwork-specs/tools/check-app-access-token-env.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN"
+node ../sdkwork-specs/tools/check-release-access-token-env.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN"
 pnpm check:client-env
 pnpm check:oem-binding
 pnpm check:topology-profiles
@@ -156,7 +169,7 @@ and then ask for user credentials rather than reject the application audience:
 curl -sS -X POST \
   -H "Access-Token: $SDKWORK_ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{}' "$(node -e "console.log(require('./etc/oem/'+process.env.SDKWORK_OEM+'/oem.json').environments.production.iamBaseUrl)")/app/v3/api/auth/sessions"
+  -d '{}' "$(oem_field environments.production.iamBaseUrl)/app/v3/api/auth/sessions"
 # 40004 "username, email, or phone is required" is the accepted-token response.
 ```
 
@@ -186,9 +199,9 @@ The bundle is private local state; it is not part of the repository and MUST NOT
 1. Copy `etc/oem/sdkwork/oem.json` to `etc/oem/<key>/oem.json`; set the new `key`, brand, five
    environment origins, tenant, cluster/database profile reference, and an empty/new anchor set.
    Add the key to `etc/oem/oem.catalog.json`.
-2. Register with that customer's operator credential and `--oem <key>` for every lifecycle and both
+2. Register with that customer's operator credential and `--oem-domain <domain>` for every lifecycle and both
    deployment profiles; the registrar writes only that binding's anchors.
-3. Materialize and run all gates with `--oem <key>`; then run the release preflight.
+3. Materialize and run all gates with `--oem-domain <domain>`; then run the release preflight.
 4. Add that customer's anchors to that customer's gateway `GATEWAY_IAM_ALLOWED_AUDIENCES` and verify
    credential-entry bootstrap returns a user-credential error, not an audience error.
 5. Package and document the customer's artifact with the OEM key and binding digest.

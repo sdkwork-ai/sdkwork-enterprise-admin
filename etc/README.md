@@ -19,11 +19,14 @@ etc/oem/oem.catalog.json          catalog and default key
 etc/oem/<key>/oem.json            brand, API/Deploy/IAM origins, tenant, cluster/database profile, surface anchors
 ```
 
-The selected binding is chosen by `--oem <key>`, then `SDKWORK_OEM`, then the catalog default. A
-binding supplies that customer's public API origin, Deploy/IAM servers, tenant/organization, domain
-pattern, and one deploy-application anchor per client surface. The topology materializer composes it
-as the highest-precedence source layer and records `SDKWORK_OEM` plus the binding digest in every
-resolved profile. The canonical profile ids and file names never gain an OEM segment.
+The selected binding is chosen only by its registrable domain: `--oem-domain <domain>` or
+`SDKWORK_OEM_DOMAIN`. When neither is supplied, non-release authoring uses the catalog default;
+release, build, deployment, and token generation require the domain explicitly. A binding key is
+never accepted as a selection option, and the recorded `SDKWORK_OEM` value is provenance, never a selector. A binding
+supplies that customer's public API origin, Deploy/IAM servers, tenant/organization, domain
+pattern, and one deploy-application anchor per client surface. The topology materializer composes
+it as the highest-precedence source layer and records `SDKWORK_OEM` plus the binding digest in
+every resolved profile. The canonical profile ids and file names never gain an OEM segment.
 
 `etc/oem/sdkwork/oem.json` is the current default binding. Its anchors are:
 

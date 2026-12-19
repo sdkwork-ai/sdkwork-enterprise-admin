@@ -300,3 +300,16 @@ test('a confirm dialog carrying a drawer header does not double its padding', ()
   const body = ruleBody(shell, '\\.ea-confirm-dialog:has\\(> \\.ea-drawer-header\\)');
   assert.ok(body !== null && body.includes('padding: 0'), 'confirm-dialog drawer-header inset guard missing');
 });
+
+test('the official-group dialog scrolls its plan without shrinking the footer', () => {
+  const models = cssFor('sdkwork-enterprise-admin-pc-admin-models', 'pages/models.css');
+  const dialog = ruleBody(models, '\\.ea-confirm-dialog\\.ea-init-groups-dialog');
+  assert.ok(dialog !== null, 'official-group dialog layout rule missing');
+  for (const declaration of ['display: flex', 'padding: 0', 'overflow: hidden', 'max-height: min(780px, calc(100dvh - 48px))', 'flex-direction: column']) {
+    assert.ok(dialog.includes(declaration), `official-group dialog must declare ${declaration}`);
+  }
+  const body = ruleBody(models, '\\.ea-init-groups-body');
+  assert.ok(body !== null && body.includes('min-height: 0') && body.includes('overflow-y: auto') && body.includes('flex: 1'), 'only the official-group body must consume the available space and scroll');
+  const footer = ruleBody(models, '\\.ea-confirm-dialog\\.ea-init-groups-dialog > \\.ea-drawer-footer');
+  assert.ok(footer !== null && footer.includes('flex: none') && footer.includes('margin: 0'), 'the official-group footer must stay in the dialog without shared confirm margins');
+});

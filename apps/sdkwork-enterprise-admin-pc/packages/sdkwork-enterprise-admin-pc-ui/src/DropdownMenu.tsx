@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 
 /**
  * One row operation in a {@link DropdownMenu}. Hosts declare operations
@@ -22,10 +23,12 @@ export interface DropdownMenuProps {
   readonly items: readonly DropdownMenuItem[];
   readonly disabled?: boolean;
   /**
-   * Open on hover (pointer enter) and close on leave, in addition to the
-   * click toggle. Hover opening does not move focus into the menu, so a
-   * pointer sweep across the trigger never steals keyboard focus; click
-   * and keyboard opening keep the focus-first-item behavior.
+   * Open on hover (pointer enter) and close after the pointer has left both
+   * the trigger and the menu (with a short grace period for crossing the
+   * gap), in addition to the click toggle. Hover opening does not move focus
+   * into the menu, so a pointer sweep across the trigger never steals
+   * keyboard focus; click and keyboard opening keep the focus-first-item
+   * behavior.
    */
   readonly openOnHover?: boolean;
   /** Extra class appended to the trigger button (host row-action styling). */
@@ -34,6 +37,8 @@ export interface DropdownMenuProps {
 
 const MENU_WIDTH = 220;
 const MENU_GAP = 4;
+/** Grace period for crossing the gap between the trigger and fixed menu. */
+const HOVER_CLOSE_DELAY_MS = 160;
 
 /**
  * Compact operations menu: a trigger button opening a fixed-positioned
@@ -48,17 +53,38 @@ export function DropdownMenu({ label, items, disabled = false, openOnHover = fal
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const hoverOpenRef = useRef(false);
+  const hoverCloseTimerRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<CSSProperties | null>(null);
   const menuId = useId();
 
+  const cancelHoverClose = useCallback((): void => {
+    if (hoverCloseTimerRef.current === null) return;
+    window.clearTimeout(hoverCloseTimerRef.current);
+    hoverCloseTimerRef.current = null;
+  }, []);
+
+  const scheduleHoverClose = useCallback((): void => {
+    cancelHoverClose();
+    hoverCloseTimerRef.current = window.setTimeout(() => {
+      hoverCloseTimerRef.current = null;
+      if (!hoverOpenRef.current) return;
+      hoverOpenRef.current = false;
+      setOpen(false);
+    }, HOVER_CLOSE_DELAY_MS);
+  }, [cancelHoverClose]);
+
+  useEffect(() => cancelHoverClose, [cancelHoverClose]);
+
   const close = useCallback((returnFocus: boolean): void => {
+    cancelHoverClose();
     hoverOpenRef.current = false;
     setOpen(false);
     if (returnFocus) triggerRef.current?.focus();
-  }, []);
+  }, [cancelHoverClose]);
 
   const openMenu = (viaHover: boolean): void => {
+    cancelHoverClose();
     hoverOpenRef.current = viaHover;
     const trigger = triggerRef.current;
     if (trigger === null) return;
@@ -76,18 +102,19 @@ export function DropdownMenu({ label, items, disabled = false, openOnHover = fal
     if (!open) return;
     // Hover opening is a pointer preview only: never pull focus into the
     // menu (the pointer user may just be sweeping across the trigger).
-    if (hoverOpenRef.current) return;
-    const firstItem = menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)');
-    firstItem?.focus();
+    if (!hoverOpenRef.current) {
+      const firstItem = menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)');
+      firstItem?.focus();
+    }
     const onPointerDown = (event: MouseEvent): void => {
-      if (rootRef.current !== null && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
+      const target = event.target;
+      if (target instanceof Node && (rootRef.current?.contains(target) === true || menuRef.current?.contains(target) === true)) return;
+      close(false);
     };
     const onFocusIn = (event: FocusEvent): void => {
-      if (rootRef.current !== null && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
+      const target = event.target;
+      if (target instanceof Node && (rootRef.current?.contains(target) === true || menuRef.current?.contains(target) === true)) return;
+      close(false);
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
@@ -129,6 +156,7 @@ export function DropdownMenu({ label, items, disabled = false, openOnHover = fal
   };
 
   const handleMouseEnter = (): void => {
+    cancelHoverClose();
     if (!openOnHover || disabled || open) return;
     openMenu(true);
   };
@@ -138,8 +166,10 @@ export function DropdownMenu({ label, items, disabled = false, openOnHover = fal
     // Keep the menu while keyboard focus is inside it; the focusin
     // handler closes it once focus actually leaves.
     if (menuRef.current?.contains(document.activeElement)) return;
-    hoverOpenRef.current = false;
-    setOpen(false);
+    // The fixed menu is a sibling of the trigger visually. Delay the close
+    // so crossing the gap into the menu can cancel it instead of dismissing
+    // the menu before the pointer arrives.
+    scheduleHoverClose();
   };
 
   return (
@@ -162,7 +192,7 @@ export function DropdownMenu({ label, items, disabled = false, openOnHover = fal
         <span>{label}</span>
         <span aria-hidden="true" className={`ea-dropdown-chevron${open ? ' is-open' : ''}`}>▾</span>
       </button>
-      {open && position !== null ? (
+      {open && position !== null ? createPortal(
         <div
           ref={menuRef}
           id={menuId}
@@ -171,6 +201,14 @@ export function DropdownMenu({ label, items, disabled = false, openOnHover = fal
           className="ea-dropdown-menu"
           style={position}
           onKeyDown={onMenuKeyDown}
+          onMouseEnter={cancelHoverClose}
+          onMouseLeave={(event) => {
+            if (!openOnHover || !hoverOpenRef.current) return;
+            const nextTarget = event.relatedTarget;
+            if (nextTarget instanceof Node && (rootRef.current?.contains(nextTarget) === true || menuRef.current?.contains(nextTarget) === true)) return;
+            if (menuRef.current?.contains(document.activeElement) === true) return;
+            scheduleHoverClose();
+          }}
         >
           {items.map((item) => (
             <button
@@ -185,7 +223,8 @@ export function DropdownMenu({ label, items, disabled = false, openOnHover = fal
               <span>{item.label}</span>
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   );

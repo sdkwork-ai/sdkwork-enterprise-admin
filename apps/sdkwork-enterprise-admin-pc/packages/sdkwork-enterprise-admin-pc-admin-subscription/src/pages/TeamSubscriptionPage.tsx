@@ -143,7 +143,7 @@ export function TeamSubscriptionPage({
   }), [CheckoutModal, locale, onLoginRequired, onNotify, port, seatCapabilities, translate]);
 
   return (
-    <div className="ea-page-stack">
+    <div className="ea-page-stack ea-subscription-page">
       <header className="ea-seats-page-header ea-subscription-page-header">
         <div>
           <h2>{messages.titleSubscription}</h2>

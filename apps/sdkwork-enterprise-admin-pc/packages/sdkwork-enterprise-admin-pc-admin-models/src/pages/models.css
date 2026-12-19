@@ -479,8 +479,27 @@
 .ea-account-mock-option { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border: 1px solid var(--ea-line); border-radius: 7px; background: var(--ea-surface-soft); }
 .ea-account-editor-footer { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--ea-line); }
 .ea-account-editor-footer .ea-button { min-width: 88px; }
-.ea-init-groups-dialog { width: min(620px, 100%); max-height: min(780px, calc(100vh - 48px)); }
-.ea-init-groups-body { display: grid; gap: 14px; max-height: min(600px, calc(100vh - 180px)); overflow-y: auto; }
+/* The modal is a flex column: only the header and plan body can shrink,
+   and the shared confirm footer's margins stay inside the shell. */
+.ea-confirm-dialog.ea-init-groups-dialog {
+  display: flex;
+  width: min(620px, 100%);
+  max-height: min(780px, calc(100dvh - 48px));
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.ea-init-groups-dialog > .ea-drawer-header { flex: none; }
+.ea-init-groups-body {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ea-confirm-dialog.ea-init-groups-dialog > .ea-drawer-footer { flex: none; margin: 0; }
 .ea-init-groups-summary { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--ea-line); border-radius: 8px; background: var(--ea-surface-soft); }
 .ea-init-groups-summary strong { font-size: 14px; }
 .ea-init-groups-summary span { color: var(--ea-muted); font-size: 12px; }

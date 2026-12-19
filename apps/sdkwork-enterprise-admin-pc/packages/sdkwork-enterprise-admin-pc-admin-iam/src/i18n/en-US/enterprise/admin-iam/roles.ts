@@ -87,7 +87,7 @@ export const rolesEnUs: RolesMessages = {
   validationFailed: 'The member or assignment scope is invalid. Check the form and retry.',
   notFound: 'The role membership does not exist or has already been removed.',
   noSelectedRole: 'Choose a role',
-  noSelectedRoleHint: 'Select a role on the left to view and manage its members and resource permissions here.',
+  noSelectedRoleHint: 'Select a role on the left to view and manage its permissions, menu, and role members here.',
   roleConfiguration: 'Role configuration',
   membersTab: 'Role members',
   resourcesTab: 'Role resources',

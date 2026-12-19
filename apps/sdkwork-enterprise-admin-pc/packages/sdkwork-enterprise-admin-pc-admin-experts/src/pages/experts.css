@@ -219,6 +219,17 @@
 .ea-experts-member-row .ea-form-field { margin-bottom: 0; }
 .ea-experts-member-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .ea-experts-member-remove { justify-self: start; }
+.ea-experts-member-picker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.ea-experts-selected-member { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; }
+.ea-experts-selected-member-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ea-experts-selected-member-identity > span { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.ea-experts-selected-member-identity strong { overflow-wrap: anywhere; font-size: 12px; font-weight: 650; }
+.ea-experts-selected-member-identity small { color: var(--ea-muted); font-size: 11px; }
+.ea-experts-selected-member > .ea-form-field { grid-column: 1 / -1; margin-bottom: 0; }
+.ea-experts-selected-member > .ea-text-button { color: var(--ea-error); }
+.ea-experts-picker-layer { display: contents; width: 0; height: 0; }
+.sdkwork-selection-row .ea-experts-avatar { width: 40px; height: 40px; flex-basis: 40px; }
+.sdkwork-selection-row .ea-experts-avatar-glyph.is-emoji { font-size: 22px; }
 
 /* Documented IA: intro line, morphology sub-tabs, preview/featured/stats surfaces. */
 .ea-experts-manage-intro { margin: 0 0 14px; color: var(--ea-muted); font-size: 12px; line-height: 1.6; }
@@ -238,14 +249,9 @@
    below instead of a line glued to the table head. */
 .ea-experts-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }
 .ea-experts-section-title { margin: 4px 0 10px; font-size: 13px; font-weight: 680; letter-spacing: -0.015em; }
-.ea-experts-shelf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
 /* Usage metric cards stack over the stats table inside the gap-less panel
    body; keep the 14px rhythm above the list (mirrors plugins). */
 .ea-experts-panel-body > .ea-metric-grid { margin-bottom: 14px; }
-.ea-experts-shelf-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--ea-line); border-radius: 10px; background: var(--ea-surface-soft); }
-.ea-experts-shelf-card strong { font-size: 12px; font-weight: 650; }
-.ea-experts-shelf-card p { margin: 0; color: var(--ea-muted); font-size: 12px; line-height: 1.55; }
-.ea-experts-shelf-card small { color: var(--ea-accent-strong); font-size: 12px; font-weight: 600; }
 /* Client preview: the member client's markets expert catalog rendered from
    the live Agents catalog — curated collection shelf, the experts/teams
    switch with the sort labels, the division chips, and the five-column

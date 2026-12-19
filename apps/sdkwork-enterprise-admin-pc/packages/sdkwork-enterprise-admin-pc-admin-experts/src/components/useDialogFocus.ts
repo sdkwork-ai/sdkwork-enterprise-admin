@@ -20,6 +20,7 @@ export function useDialogFocus(
     document.body.style.overflow = 'hidden';
     initialFocusRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (dialogRef.current?.getAttribute('aria-hidden') === 'true') return;
       if (event.key === 'Escape') {
         event.preventDefault();
         closeRef.current();
