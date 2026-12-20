@@ -467,6 +467,10 @@ function openSeatTab(name: string | RegExp): void {
   fireEvent.click(screen.getByRole('tab', { name }));
 }
 
+function openBlacklistView(): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Member blacklist' }));
+}
+
 function moreAction(name: string | RegExp): HTMLElement {
   const trigger = screen.getByRole('button', { name: 'More actions' });
   if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
@@ -824,13 +828,15 @@ describe('TeamSeatsPage', () => {
     await waitFor(() => expect(service.triggerSeatLogin).toHaveBeenCalledWith('user-2'));
 
     // The scoped blacklist API permits restricted managers to manage their scope.
-    openSeatTab('Member blacklist');
-    expect(screen.getByText('policy violation')).toBeTruthy();
+    openBlacklistView();
+    expect(screen.getByText('Reason: policy violation')).toBeTruthy();
     await waitFor(() => expect(
       screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled'),
     ).toBe(false));
-    fireEvent.change(screen.getByPlaceholderText('Member user ID'), { target: { value: 'user-9' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to blacklist' }));
+    const addDialog = await screen.findByRole('dialog');
+    fireEvent.change(within(addDialog).getByPlaceholderText('Member user ID'), { target: { value: 'user-9' } });
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Add to blacklist' }));
     await waitFor(() => expect(service.addSeatBlacklist).toHaveBeenCalledWith('user-9', ''));
   });
 
@@ -862,9 +868,8 @@ describe('TeamSeatsPage', () => {
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
     expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(true);
     closeMoreActions();
-    openSeatTab('Member blacklist');
+    openBlacklistView();
     expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByPlaceholderText('Member user ID').hasAttribute('disabled')).toBe(true);
     expect(service.assignSeat).not.toHaveBeenCalled();
     expect(service.addSeatBlacklist).not.toHaveBeenCalled();
   });
@@ -895,7 +900,7 @@ describe('TeamSeatsPage', () => {
       expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
       expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(true);
       closeMoreActions();
-      openSeatTab('Member blacklist');
+      openBlacklistView();
       expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(true);
     }
   });
@@ -1002,20 +1007,24 @@ describe('TeamSeatsPage', () => {
     expect(await screen.findByText('Unmet auto-policy candidates')).toBeTruthy();
     expect(screen.getByText('Seat capacity is exhausted.')).toBeTruthy();
     expect(screen.getByText('1 candidate(s)')).toBeTruthy();
-    openSeatTab('Member blacklist');
+    openSeatTab('Assigned members');
+    openBlacklistView();
     expect(await screen.findByRole('heading', { name: 'Member blacklist' })).toBeTruthy();
-    expect(screen.getByText('policy violation')).toBeTruthy();
+    expect(screen.getByText('Reason: policy violation')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add to blacklist' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Enter a member user ID.');
-    fireEvent.change(screen.getByPlaceholderText('Member user ID'), { target: { value: 'user-9' } });
-    fireEvent.change(screen.getByPlaceholderText('Why is this member blocked from seats?'), { target: { value: 'abuse' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add to blacklist' }));
+    const addDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Add to blacklist' }));
+    expect((await within(addDialog).findByRole('alert')).textContent).toContain('Enter a member user ID.');
+    fireEvent.change(within(addDialog).getByPlaceholderText('Member user ID'), { target: { value: 'user-9' } });
+    fireEvent.change(within(addDialog).getByPlaceholderText('Why is this member blocked from seats?'), { target: { value: 'abuse' } });
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Add to blacklist' }));
     await waitFor(() => expect(service.addSeatBlacklist).toHaveBeenCalledWith('user-9', 'abuse'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(service.removeSeatBlacklist).toHaveBeenCalledWith('user-4'));
   });
 
@@ -1994,13 +2003,11 @@ describe('TeamSeatsPage', () => {
     expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Assigned members',
       'Department policies',
-      'Member blacklist',
       'Audit log',
     ]);
     expect(screen.getByRole('tab', { name: 'Assigned members' }).getAttribute('aria-selected')).toBe('true');
     // Only the active tab panel is mounted, so no other module can add a scrollbar.
     expect(screen.queryByText('Department seat policies')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Member blacklist' })).toBeNull();
 
     openSeatTab('Department policies');
     expect(await screen.findByText('Department seat policies')).toBeTruthy();
@@ -2008,6 +2015,14 @@ describe('TeamSeatsPage', () => {
     expect(screen.getByRole('tab', { name: 'Department policies' }).getAttribute('aria-selected')).toBe('true');
 
     openSeatTab('Assigned members');
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+
+    // The blacklist is reached from the roster toolbar and renders its own view
+    // with a back control instead of being another top-level tab.
+    openBlacklistView();
+    expect(await screen.findByRole('heading', { name: 'Member blacklist' })).toBeTruthy();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the seat roster' }));
     expect(await screen.findByText('Seat #1')).toBeTruthy();
   });
 
@@ -2047,5 +2062,96 @@ describe('TeamSeatsPage', () => {
     expect(within(dialog).getByRole('button', { name: 'Download CSV' })).toBeTruthy();
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('opens the blacklist as its own view with search, export, bulk remove and a header add dialog', async () => {
+    const entries = [
+      { ...blacklistEntry, userId: 'user-4', reason: 'policy violation' },
+      { ...blacklistEntry, userId: 'user-5', reason: null },
+    ];
+    const removeSeatBlacklist = vi.fn(async () => undefined);
+    const service = createService({
+      listSeatBlacklist: vi.fn(async () => ({ items: entries, total: entries.length, page: 1, pageSize: 100 })),
+      removeSeatBlacklist,
+    });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-4', 'Alice'), member('user-5', 'Bob')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Member blacklist' })).toBeNull();
+    openBlacklistView();
+    expect(await screen.findByRole('heading', { name: 'Member blacklist' })).toBeTruthy();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByText('Alice')).toBeTruthy();
+    expect(screen.getByText('Bob')).toBeTruthy();
+    expect(screen.getByText('Reason: policy violation')).toBeTruthy();
+    expect(screen.getByText('2 in total')).toBeTruthy();
+
+    // Search filters the loaded scoped blacklist locally.
+    fireEvent.change(screen.getByLabelText('Search blacklisted members'), { target: { value: 'alice' } });
+    expect(screen.getByText('Alice')).toBeTruthy();
+    expect(screen.queryByText('Bob')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Search blacklisted members'), { target: { value: 'nobody' } });
+    expect(screen.getByText('No blacklisted member matches the search')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByText('Bob')).toBeTruthy();
+
+    // Select all filtered rows and remove them from one confirmation.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all blacklisted members in the list' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove selected (2)' }));
+    const bulkDialog = await screen.findByRole('dialog');
+    expect(within(bulkDialog).getByRole('heading', { name: 'Remove selected members from the blacklist?' })).toBeTruthy();
+    fireEvent.click(within(bulkDialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(removeSeatBlacklist).toHaveBeenCalledTimes(2));
+    expect(removeSeatBlacklist).toHaveBeenNthCalledWith(1, 'user-4');
+    expect(removeSeatBlacklist).toHaveBeenNthCalledWith(2, 'user-5');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Export builds the scoped CSV from the loaded entries.
+    fireEvent.click(screen.getByRole('button', { name: 'Export list' }));
+    expect(await screen.findByText('Exported 2 blacklist entries.')).toBeTruthy();
+
+    // The header Add button opens the add dialog; the view stays behind it.
+    fireEvent.click(screen.getByRole('button', { name: 'Add to blacklist' }));
+    const addDialog = await screen.findByRole('dialog');
+    expect(within(addDialog).getByRole('heading', { name: 'Add member to blacklist' })).toBeTruthy();
+    expect(within(addDialog).getByPlaceholderText('Member user ID')).toBeTruthy();
+    expect(within(addDialog).getByPlaceholderText('Why is this member blocked from seats?')).toBeTruthy();
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Back to the seat roster' })).toBeTruthy();
+  });
+
+  it('keeps a blacklisted member visible but disabled in the assign picker', async () => {
+    const service = createService({
+      listSeatBlacklist: vi.fn(async () => ({ items: [blacklistEntry], total: 1, page: 1, pageSize: 100 })),
+    });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-2', 'Bob'), member('user-4', 'Carol')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Assign seat' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Carol')).toBeTruthy();
+    expect(within(dialog).getByText('This member is on the seat blacklist and cannot be assigned a seat.')).toBeTruthy();
+    const carolRow = within(dialog).getByText('Carol').closest('li');
+    expect(carolRow).toBeTruthy();
+    expect(within(carolRow as HTMLElement).getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
+    const bobRow = within(dialog).getByText('Bob').closest('li');
+    expect(within(bobRow as HTMLElement).getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(false);
   });
 });

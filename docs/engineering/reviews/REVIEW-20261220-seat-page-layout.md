@@ -38,12 +38,13 @@ Layout only — no service port, SDK operation, generated contract, or business 
 | --- | --- | --- |
 | Page scroll | `.ea-fill-page` fixed-height pane, per-module scrollbars | `.ea-fill-page` removed from `.ea-seats-page`; the console content pane is the single vertical scroll container |
 | Overview | `TeamSubscriptionSummary` wall of 11 metric cards (or 7-card scoped summary) | `TeamSeatSummary`: plan title + status badge, one capacity sentence (`overviewEnterprise` / `overviewScoped`), usage progress bar, one inline fact row (utilization, seat policy, expiry, data updated, service availability) and the pool actions |
-| Navigation | all modules stacked | WorkBuddy-style card tabs: `已分配成员名单`, `部门策略` (full-organization only), `成员黑名单`, `操作审计` (full-organization only); inactive panels are not mounted |
-| Roster | panel heading + large filter form; separate seat-number column; source cell repeated all sources and first source per row | toolbar with search / source / state filters, `导出名单` and `分配席位`; seat number folded under the member name; source cell shows primary source and source count; the blocked-release note wraps inside the action column |
+| Navigation | all modules stacked | WorkBuddy-style card tabs: `已分配成员名单`, `部门策略` (full-organization only), `操作审计` (full-organization only); inactive panels are not mounted |
+| Roster | panel heading + large filter form; separate seat-number column; source cell repeated all sources and first source per row | toolbar with search / source / state filters, `成员黑名单`, `导出名单` and `分配席位`; seat number folded under the member name; source cell shows primary source and source count; the blocked-release note wraps inside the action column |
 | Selection | selection bar always visible | selection bar appears only while rows are selected |
 | Export | inline export panel below every other module | drawer opened from `导出名单`; the export-only account (no seat read permission) still gets the standalone export card |
 | Seat policy | separate always-visible panel | compact `席位策略` strip at the top of `部门策略`; unmet candidates stay in that tab |
 | Secondary operations | 7 header buttons | header keeps `刷新`; summary holds `更多操作` (reconcile, allocate free seats, record login allocation — as applicable to the management scope), `扩容席位`, `缩容席位`; `分配席位` lives in the roster toolbar |
+| Member blacklist | a tab inside the roster card with an inline add form and no export/bulk remove | its own view opened by the roster-toolbar `成员黑名单` button (same WorkBuddy layout as the IAM seat page): back icon + title + description header, toolbar search, `批量移除`, `导出名单`, `添加黑名单`; checked rows + select-all; member / user ID / added-at / remove columns; footer count; add is a dialog from the header button; remove is confirmed as a single or bulk dialog and loops the single owning `teamSeatBlacklist.delete` operation (same pattern as the IAM seat page); the CSV is built from the loaded scoped blacklist list; name / user ID search is local because the owning list has no keyword parameter |
 
 Accessibility: tab roles (`tablist` / `tab` / `tabpanel`), `aria-selected`, roving `tabIndex`,
 ArrowLeft/ArrowRight/Home/End keyboard handling; an unavailable tab falls back to `已分配成员名单`
@@ -62,7 +63,9 @@ inline text-action spacing. The `更多操作` menu reuses the existing `Dropdow
   details drawer (first source, supporting sources, assignments, claims, change log).
 - FR-04/FR-05: department policy creation/update/delete, unmet candidates by policy.
 - FR-07: single release, bulk release with per-item result, idempotency key.
-- FR-09: scoped blacklist management.
+- FR-09: scoped blacklist management; the blacklist view gives read-only viewers no mutation controls,
+  keeps export behind the independent export permission, and the admin's assign picker keeps a
+  blacklisted member visible but disabled with the "already on the seat blacklist" reason.
 - FR-11: restricted managers never get the department-policy or audit tabs; the existing
   permission hints stay visible.
 - FR-12: export permission remains independent; export-only account never calls seat reads.
@@ -85,7 +88,7 @@ Commands (from `apps/sdkwork-enterprise-admin-pc` unless noted):
 
 | Command | Result |
 | --- | --- |
-| `vitest run packages/sdkwork-enterprise-admin-pc-admin-subscription/tests` | 3 files / 49 tests passed (40 `TeamSeatsPage` tests, including the 2 new layout/export-dialog tests) |
+| `vitest run packages/sdkwork-enterprise-admin-pc-admin-subscription/tests` | 3 files / 51 tests passed (42 `TeamSeatsPage` tests, including the new layout/export-dialog and blacklist-view/picker tests) |
 | `node --test tests/*.test.mjs` (subscription package) | 39 passed |
 | `node ../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own` | 25 projects, own=0 (external federated sibling errors unchanged) |
 | `node --test tests/*.test.mjs` (PC surface) | 54 passed |
@@ -93,9 +96,15 @@ Commands (from `apps/sdkwork-enterprise-admin-pc` unless noted):
 | `vitest run` (whole PC surface) | 804 of 805 passed; the only failure was `tests/auth.login.interaction.test.tsx` (an unrelated auth form value race under the parallel run) and passed alone in 321 ms. No auth file is touched by this change. |
 | `pnpm install --lockfile-only --frozen-lockfile --offline` | lockfile matches manifests after adding the UI workspace dependency |
 
-New UI tests assert that `.ea-seats-page` does not use `ea-fill-page`, that the four tabs exist
+New UI tests assert that `.ea-seats-page` does not use `ea-fill-page`, that the three tabs exist
 for a full-organization manager and only the active panel is mounted, that keyboard navigation
-switches tabs, and that the roster export dialog opens and exports through the service port.
+switches tabs, that the roster export dialog opens and exports through the service port, that
+the blacklist opens as its own back-navigable view with search / export / bulk remove / header
+add dialog, and that the assign picker disables a blacklisted member with the blocked reason.
+
+Blacklist-view browser render at 1600×900 and 1366×768 and the restricted variant: `.ea-content`
+is the only scrollable region, no panel or table scrolls vertically, and the add / remove /
+bulk-remove dialogs and the assign picker render as expected.
 
 ## 5. Notes
 
