@@ -458,7 +458,11 @@ export function createEnterpriseAdminOrganizationPort(
         const code = text(role, 'code');
         if (id.length === 0 || code.length === 0 || seen.has(id)) continue;
         seen.add(id);
-        options.push({ id, code, name: text(role, 'name') || code });
+        // The IAM role record carries bilingual `labels` (en-US/zh-CN)
+        // beside the canonical English `name`; keep both so pickers can
+        // render the console-locale name instead of always the English one.
+        const labels = localeLabels(role, 'labels');
+        options.push({ id, code, name: text(role, 'name') || code, ...(labels !== undefined ? { labels } : {}) });
       }
       return options.sort((left, right) => left.code.localeCompare(right.code));
     },
@@ -571,6 +575,16 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function text(value: unknown, key: string): string {
   return isRecord(value) && typeof value[key] === 'string' ? value[key].trim() : '';
+}
+
+/** Trimmed per-locale strings of one record field, or undefined when empty. */
+function localeLabels(value: unknown, key: string): Readonly<Record<string, string>> | undefined {
+  if (!isRecord(value) || !isRecord(value[key])) return undefined;
+  const labels: Record<string, string> = {};
+  for (const [locale, entry] of Object.entries(value[key])) {
+    if (typeof entry === 'string' && entry.trim().length > 0) labels[locale] = entry.trim();
+  }
+  return Object.keys(labels).length > 0 ? labels : undefined;
 }
 
 function errorMentions(reason: unknown, fragment: string): boolean {

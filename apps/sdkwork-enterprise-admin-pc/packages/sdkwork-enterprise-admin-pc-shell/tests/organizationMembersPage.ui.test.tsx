@@ -104,8 +104,8 @@ function createPort(overrides: Partial<OrganizationPort> = {}): OrganizationPort
     resetMemberPassword: vi.fn().mockResolvedValue(member),
     setMemberDepartments: vi.fn().mockResolvedValue(member),
     listOrganizationRoles: vi.fn().mockResolvedValue([
-      { id: 'role-1', code: 'org_admin', name: 'Organization admin' },
-      { id: 'role-2', code: 'developer', name: 'Developer' },
+      { id: 'role-1', code: 'org_admin', name: 'Organization admin', labels: { 'en-US': 'Organization admin', 'zh-CN': '组织管理员' } },
+      { id: 'role-2', code: 'developer', name: 'Developer', labels: { 'en-US': 'Developer', 'zh-CN': '开发者' } },
     ]),
     setMemberRoles: vi.fn().mockResolvedValue(member),
     listOrganizationPositions: vi.fn().mockResolvedValue([
@@ -800,6 +800,36 @@ describe('organization member removal', () => {
       'textContent',
       expect.stringContaining('Role settings saved'),
     );
+  });
+
+  it('shows localized Chinese role names in the zh-CN transfer and searches across locales', async () => {
+    setConsoleLocale('zh-CN');
+    renderPage(createPort());
+
+    const trigger = await waitFor(() => {
+      const found = screen.queryAllByRole('button', { name: /更多操作/ })
+        .find((candidate) => candidate.classList.contains('ea-member-actions-trigger'));
+      if (found === undefined) throw new Error('Missing localized actions trigger');
+      return found;
+    });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /角色设置/ }));
+    const dialog = await screen.findByRole('dialog', { name: '角色设置' });
+    expect(dialog.querySelector('.ea-role-settings-body .ea-transfer')).toBeTruthy();
+    const available = await within(dialog).findByRole('region', { name: '可选角色' });
+    const assigned = within(dialog).getByRole('region', { name: '已授权角色' });
+    // Titles come from the IAM role's zh-CN label, not the canonical
+    // English name; the stable code stays as the secondary line.
+    expect(within(assigned).getByText('组织管理员')).toBeTruthy();
+    expect(within(assigned).queryByText('Organization admin')).toBeNull();
+    expect(within(available).getByText('开发者')).toBeTruthy();
+    expect(within(available).getByText('developer')).toBeTruthy();
+
+    // The English canonical name still finds the role in the Chinese UI.
+    fireEvent.change(within(available).getByPlaceholderText('搜索可选角色'), { target: { value: 'Developer' } });
+    expect(within(available).getByText('开发者')).toBeTruthy();
+    fireEvent.change(within(available).getByPlaceholderText('搜索可选角色'), { target: { value: '不存在' } });
+    expect(within(available).getByText('没有匹配的可选角色')).toBeTruthy();
   });
 
   it('shows the role loading state until options resolve and retries a failed load', async () => {

@@ -90,7 +90,31 @@ export interface OrganizationMember {
 export interface OrganizationRoleOption {
   readonly id: string;
   readonly code: string;
+  /** Canonical (en-US) role name from the IAM role record. */
   readonly name: string;
+  /**
+   * Per-locale display names from the IAM role's localized `labels`
+   * (`en-US` / `zh-CN`); absent when the backend serves no labels, in
+   * which case {@link localizedOrganizationRoleName} falls back to `name`.
+   */
+  readonly labels?: Readonly<Record<string, string>>;
+}
+
+/**
+ * Display name for one role option in `locale`: the option's localized
+ * label for that locale (or its short `zh`/`en` key), then the
+ * `en-US`/`zh-CN` authored labels, then the canonical `name`, then the
+ * code. This mirrors `localizedRoleName` in the IAM roles service so the
+ * member role transfer and the roles page name the same role identically
+ * in either console locale.
+ */
+export function localizedOrganizationRoleName(option: OrganizationRoleOption, locale: string): string {
+  const pick = (key: string): string => option.labels?.[key]?.trim() ?? '';
+  const short = locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  const localized = pick(locale) || pick(short) || pick('en-US') || pick('zh-CN');
+  if (localized.length > 0) return localized;
+  const canonical = option.name.trim();
+  return canonical.length > 0 ? canonical : option.code;
 }
 
 export interface OrganizationPositionOption {

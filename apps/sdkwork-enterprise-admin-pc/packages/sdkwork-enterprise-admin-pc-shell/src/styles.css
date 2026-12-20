@@ -1184,6 +1184,19 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-role-settings-state { display: flex; min-height: 352px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; color: var(--ea-muted); font-size: 12px; text-align: center; }
 .ea-role-settings-footer-count { color: var(--ea-muted); font-size: 12px; }
 .ea-role-settings-modal .ea-role-list-panel { height: auto; min-height: 0; flex: 1 1 auto; }
+/* The role transfer fills the 80dvh modal body: the body is a flex column
+   (the strip and hint stay fixed), the transfer takes the rest, and each
+   panel list scrolls inside its own panel. The transfer keeps a usable
+   minimum height; on short viewports the body scrolls as a fallback. */
+.ea-role-settings-body { display: flex; flex-direction: column; min-height: 0; }
+.ea-role-settings-body > .ea-member-settings-strip { flex: 0 0 auto; }
+.ea-role-settings-body > .ea-settings-hint { flex: 0 0 auto; }
+.ea-role-settings-body > .ea-message { flex: 0 0 auto; }
+.ea-role-settings-body > .ea-role-settings-state { flex: 1 1 auto; min-height: 0; }
+.ea-role-settings-body .ea-transfer { flex: 1 1 auto; min-height: 200px; }
+.ea-role-settings-body .ea-transfer-panel { min-height: 0; }
+.ea-role-settings-body .ea-transfer-list { flex: 1 1 auto; height: auto; min-height: 0; }
+.ea-role-settings-body .ea-transfer-empty { flex: 1 1 auto; min-height: 0; }
 .ea-role-settings-modal .ea-modal-header, .ea-role-settings-modal .ea-modal-footer, .ea-dept-template-modal .ea-modal-header, .ea-dept-template-modal .ea-modal-footer { flex: 0 0 auto; }
 .ea-dept-template-modal .ea-modal-header { align-items: center; }
 .ea-org-panel-header { flex-wrap: wrap; }

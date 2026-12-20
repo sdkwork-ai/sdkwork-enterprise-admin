@@ -65,8 +65,8 @@ function createApis(overrides = {}) {
       async list(params) {
         calls.push(['roles.list', params]);
         return page([
-          { id: 'role-1', roleId: 'role-1', code: 'org_admin', name: '组织管理员', status: 'active' },
-          { id: 'role-2', roleId: 'role-2', code: 'developer', name: '开发者', status: 'active' },
+          { id: 'role-1', roleId: 'role-1', code: 'org_admin', name: 'Organization admin', labels: { 'en-US': 'Organization admin', 'zh-CN': '组织管理员' }, status: 'active' },
+          { id: 'role-2', roleId: 'role-2', code: 'developer', name: 'Developer', labels: { 'en-US': 'Developer', 'zh-CN': '开发者' }, status: 'active' },
           { id: 'role-3', roleId: 'role-3', code: 'legacy', name: '已停用角色', status: 'disabled' },
         ]);
       },
@@ -439,7 +439,16 @@ test('replaces departments with the primary flag through department settings', a
 test('lists only active organization roles and diffs organization-scoped role bindings', async () => {
   const { apis, calls } = createApis();
   const port = createEnterpriseAdminOrganizationPort(apis, 'org-1');
-  assert.deepEqual((await port.listOrganizationRoles()).map((role) => role.code), ['developer', 'org_admin']);
+  const listedRoles = await port.listOrganizationRoles();
+  assert.deepEqual(listedRoles.map((role) => role.code), ['developer', 'org_admin']);
+  // The bilingual IAM `labels` ride along so pickers render the console
+  // locale's name instead of always the canonical English `name`.
+  assert.deepEqual(listedRoles.find((role) => role.code === 'org_admin'), {
+    id: 'role-1',
+    code: 'org_admin',
+    name: 'Organization admin',
+    labels: { 'en-US': 'Organization admin', 'zh-CN': '组织管理员' },
+  });
   await port.setMemberRoles('user-1', ['role-2']);
   assert.deepEqual(calls.find(([name]) => name === 'roleBindings.delete'), ['roleBindings.delete', 'binding-1']);
   assert.deepEqual(calls.find(([name]) => name === 'roleBindings.create')[1], {

@@ -3,6 +3,7 @@
 .ea-transfer {
   display: grid;
   min-width: 0;
+  min-height: 0;
   grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1fr);
   align-items: stretch;
   gap: 10px;
@@ -10,6 +11,7 @@
 .ea-transfer-panel {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--ea-line);
@@ -120,7 +122,9 @@
 }
 .ea-transfer-list {
   display: flex;
-  height: 260px;
+  /* Grow with a definite-height host (flex column panels, flow modals)
+     and keep the historical 260px as the natural-flow default height. */
+  flex: 1 1 260px;
   min-height: 0;
   flex-direction: column;
   gap: 3px;
@@ -200,7 +204,8 @@
 }
 .ea-transfer-empty {
   display: flex;
-  height: 260px;
+  flex: 1 1 260px;
+  min-height: 0;
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
@@ -255,7 +260,7 @@
   }
   .ea-transfer-list,
   .ea-transfer-empty {
-    height: 184px;
+    flex-basis: 184px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -105,6 +105,7 @@ A page MUST NOT be added or re-pointed without updating this matrix, the reposit
 
 
 | 2026-12-20 | The `roles` workspace puts permissions and menu first: the tab order is Permissions & menu → Permission design → Role members, with Permissions & menu as the initial default. Arrow-key navigation follows the new visual order; visited-tab drafts, authorization refresh, scoped role selection, and permission checks are unchanged. The selected-role guidance introduces permissions, menu, and members in that order in both locales. No generated SDK or API contract changes. | Human owner instruction (2026-12-20): 角色设置优先显示权限和菜单，角色成员放到后面。 |
+| 2026-12-21 | The member `角色设置` transfer fills the 80dvh modal body and shows localized role names: the organization service now carries the IAM role's bilingual `labels` (en-US/zh-CN) beside the canonical English `name`, the dialog resolves the title per console locale via `localizedOrganizationRoleName` (mirroring the roles page `localizedRoleName`) and keeps every locale searchable through the transfer `searchText`, and the shared `Transfer` lists grow with a definite-height host (260px retained only as the natural-flow default; the seat-blacklist transfer is unchanged). No SDK operation or backend contract changed. | Human owner instruction in session (2026-12-21, screenshot): 穿梭器显示有问题，没有最大化使用弹窗的可用高度；显示角色没有处理好国际化问题。 |
 
 ## 3. PC Page Matrix (51 pages)
 

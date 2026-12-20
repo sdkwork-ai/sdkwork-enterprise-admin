@@ -19,6 +19,7 @@ import {
   type OrganizationPort,
   type OrganizationPositionOption,
   type OrganizationRoleOption,
+  localizedOrganizationRoleName,
   type ConsoleLocale,
   showErrorToast,
   showSuccessToast,
@@ -1740,11 +1741,16 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
     for (const option of options) {
       if (option.id.length === 0 || seen.has(option.id)) continue;
       seen.add(option.id);
+      // The IAM role's canonical name is English; render the label for
+      // the current console locale and keep every locale searchable so a
+      // Chinese name finds its role in an English console and vice versa.
+      const title = localizedOrganizationRoleName(option, locale);
       result.push({
         id: option.id,
-        title: option.name,
+        title,
         description: option.code,
-        leading: option.name.trim().charAt(0).toUpperCase(),
+        searchText: [option.name, option.code, ...Object.values(option.labels ?? {})].join(' '),
+        leading: title.trim().charAt(0).toUpperCase(),
       });
     }
     for (const role of member.roles) {
@@ -1759,7 +1765,7 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
       });
     }
     return result;
-  }, [member.roles, messages, options]);
+  }, [locale, member.roles, messages, options]);
 
   const transferLabels = useMemo<TransferLabels>(() => ({
     sourceTitle: messages.rolesAvailable,
@@ -1794,7 +1800,7 @@ function RoleSettingsDialog({ member, statusLabel, organizationPort, messages, o
 
   return (
     <ModalFrame title={messages.setRoles} closeRef={closeRef} onClose={onClose} size="role" className="ea-role-settings-modal">
-      <div ref={bodyRef} className="ea-modal-body" role="group" aria-label={messages.roleTransferLabel} tabIndex={-1}>
+      <div ref={bodyRef} className="ea-modal-body ea-role-settings-body" role="group" aria-label={messages.roleTransferLabel} tabIndex={-1}>
         {error !== null ? <div className="ea-message is-error" role="alert">{toErrorMessage(error, messages, locale)}</div> : null}
         <MemberSettingsStrip member={member} statusLabel={statusLabel} />
         <p className="ea-settings-hint">{messages.rolesSettingsHint}</p>
