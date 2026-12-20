@@ -759,18 +759,23 @@ this investigation. Remaining backend/API work requires verification in each own
 
 | Module | Verified in this work span | Still open before module sign-off |
 | --- | --- | --- |
-| Agents experts/teams/categories | Exact tenant+organization catalog reads; scoped agent get/update/status/delete/restore; catalog/CRUD unit+live PostgreSQL tests passed earlier | Other nested resources/actions, exhaustive route checks, platform read-only inventory, stale fallback declaration release blocker, frontend/SDK acceptance |
+| Agents experts/teams/categories | Exact tenant+organization catalog reads; scoped agent get/update/status/delete/restore; catalog/CRUD unit+live PostgreSQL tests passed earlier; backend provider-binding list/add/activate all have passing cross-organization HTTP 404 regressions; all five backend composition-slot list/create/get/update/delete handlers have passing foreign-org HTTP 404 tests; backend audit-events list now scoped parent-checked with passing foreign-org 404 test; App keeps existing readable semantics; scoped-agent regression passed | Underlying provider/composition service/repo child operations and signatures mostly still unscoped; other nested resources/actions, exhaustive route checks, platform read-only inventory, stale fallback declaration release blocker, frontend/SDK acceptance |
 | Skills | Backend context projection already exact with tests; package/owned-definition guard regression passed; static SQL gate passed | Live package/category/archive/artifact DB and route tests, featured shelves, app-side reads, SDK/console integration |
-| MCP | Principal precedence resolver test passed; exact admin server SQL audited; connector/tool/resource/prompt conflict upserts guarded; grant replacement defense; backend delete shared ops org check/helper test; static SQL gate passed | Dedicated fake or PostgreSQL regression for most changes, connector child reads/deletes and invocation/admin category/featured paths, routes/SDK/console |
+| MCP | Principal precedence resolver + backend/shared/repository lib tests passed; exact admin server SQL audited; connector/tool/resource/prompt conflict upserts directly verified by PostgreSQL live tests (org mismatch NotFound, originals preserved); same-organization visibility-grant replacement/clear live test passed (old grant removal, role_restricted true/false); backend delete shared ops org check/helper test; static SQL gate passed; existing repository live tests passed | Direct handler-level delete regression (in-memory fixture lacks child CRUD), connector child reads/deletes and invocation/admin category/featured paths, routes/SDK/console |
 | Plugins | Principal precedence test passed; conflict keys include organization for installation/category/featured; static SQL gate passed | Repository visibility/list/install/admin routes tests, generated SDK/console |
 | Appstore | SQLite organization regression passed repeatedly for publisher identity/list/verification, compliance allow/deny, moderation lists/details, release list/detail/admin mutations, download grant list/by-id/revoke/consume; static SQL gate passed | Remaining release/artifact/grant/admin paths, other services, HTTP resolver, complete SDK/console acceptance |
-| Knowledgebase | Hosted app/backend request helpers use exact org; agent retrieval propagates verified org and has projection test; static SQL gate passed | Repository internal None default and all job/nested document/source/index/retrieval/provider/queue/audit paths, live DB/route tests, SDK/frontend |
+| Knowledgebase | Hosted app/backend request helpers use exact org; agent retrieval propagates verified org; all production `KnowledgeSpaceService::new` callers (hosted access + group space) now set explicit org, group space builder omission fixed; SQL dialect/manifest and SQLite fixture parity fixed; app library 36 passed/1 ignored, repository --tests 108 passed/1 ignored, service lib 198 passed; static SQL gate passed | Dedicated foreign-org group lifecycle/live tests, remaining job/nested document/source/index/retrieval/provider/queue/audit paths, broader app/backend route and live DB integration, SDK/frontend acceptance |
 
 Cross-cutting: platform staff + explicit platform read permission + read-only all-organization
 inventory is not implemented because owning contracts/credential evidence were not present;
 ordinary org/tenant handlers deliberately have no speculative platform branch. No frontend
-or generated SDK artifact was regenerated in these behavior-only backend changes; full
-dual-token HTTP, generated-client and console acceptance remains open.
+source was changed during the initial backend-only span; a later frontend hardening span
+added the PC auth subtree session/organization remount key and regression test, and removed
+one unused expert-page type to restore PC own typecheck. H5 and mini-program were tested
+without source changes. No generated SDK artifact was regenerated (behavior-only backend
+changes kept existing operation shapes). Full dual-token HTTP participation, generated-
+client runtime integration and page-level cross-organization console acceptance remain
+open, and PC's full Vitest/visual suites are not green as recorded below.
 
 ### Frontend scope handoff audit
 
@@ -916,6 +921,23 @@ dual-token HTTP, generated-client and console acceptance remains open.
   provider credential resolver semantics, plus the newly added retrieval-context scope
   projection test. Database advisory-lock and full live integration/other nested stores
   remain unverified by this lib run.
+
+#### Appstore listing service library unit run
+
+- Ran `cargo test -p sdkwork-appstore-listing-service --lib --offline --target-dir
+  /tmp/sdkwork-appstore-scope-final`: **7 passed, 0 failed**, test profile compiled 1m03s.
+  Covers listing summary int64 serialization, role visibility normalization/validation/limit,
+  and app binding validation tests. It does not replace the SQLite repository/service
+  organization integration tests; other service files/routes remain open.
+
+#### Appstore compliance/release service library unit run
+
+- Ran `cargo test -p sdkwork-appstore-compliance-service --lib --offline ...`: compile
+  succeeded but **0 tests** exist in that service crate lib target; this is a coverage gap.
+- Ran `cargo test -p sdkwork-appstore-release-service --lib --offline ...`: **3 passed,
+  0 failed**, covering drive-node batch validation dedupe/empty batch and free pricing
+  entitlement bypass. These unit tests do not cover the admin organization guards; those
+  are exercised by the later SQLite service/repository integration test documented above.
 - Ran Appstore SQLx repository library unit tests:
   `cargo test -p sdkwork-appstore-repository-sqlx --lib --offline --target-dir /tmp/sdkwork-appstore-scope-final`.
   Result: **11 passed, 0 failed**: SQL dialect adaptation, SQLite placeholder/cast handling,
@@ -935,6 +957,67 @@ dual-token HTTP, generated-client and console acceptance remains open.
   cascade, and int64 string request IDs. The in-memory fixture still does not implement
   tool/resource/prompt CRUD, so the new delete-route gate lacks direct handler evidence
   as documented above.
+- Ran the MCP SQL repository library unit tests:
+  `cargo test -p sdkwork-intelligence-mcp-repository-sqlx --lib --offline --target-dir /tmp/sdkwork-mcp-scope-final`.
+  Result: **29 passed, 0 failed**. Covers keyword escaping, SQL snapshot/fallback statement
+  selection, catalog visibility predicates, paged category/connector/server/invocation
+  query construction, admin-vs-catalog split, resource/prompt/tool enabled gate, summary
+  aggregate, and the tenant-global fallback allowlist declaration. These are library-level
+  unit tests; live PostgreSQL tests for the changed connector/tool/resource/prompt upserts
+  and grant replacement remain open.
+- Inspected MCP PostgreSQL live-test harness: tests call
+  `support::live_test_postgres_url("SDKWORK_MCP_POSTGRES_URL")`, refuse any URL whose
+  database name is not exactly disposable `sdkwork_ai_test`, and create per-run isolated
+  schemas from committed baseline. No live MCP test was run in this span because no
+  `SDKWORK_MCP_POSTGRES_URL` targeting that database was established; do not report those
+  tests as passed/skipped. Next validation step is provisioning a disposable
+  `sdkwork_ai_test` database, then running the repository live tests (still no new live
+  coverage for the upsert/grant SQL changes unless tests are added).
+- Follow-up MCP live execution: started the disposable Windows PostgreSQL cluster on
+  127.0.0.1:55439 using `.tmp/expert-scope-verify/pg-scope-data`, created fresh database
+  `sdkwork_ai_test` through WSL `psql`, set
+  `SDKWORK_MCP_POSTGRES_URL=postgres://postgres@127.0.0.1:55439/sdkwork_ai_test` (exact
+  disposable database name accepted by harness), and ran
+  `cargo test -p sdkwork-intelligence-mcp-repository-sqlx --offline --target-dir /tmp/sdkwork-mcp-scope-final`.
+  Result: exit 0 — library **29 passed**, live integration **5 passed** (admin list 1,
+  server list/page filter combinations 1, summary aggregate 1, visibility policy/migration
+  2), total **34 passed, 0 failed**; doc-tests 0. Then stopped the cluster with
+  `pg_ctl -m fast -w stop` (exit 0). These existing live tests do not directly exercise
+  the newly added connector/tool/resource/prompt organization-safe conflict upserts or
+  visibility-grant replacement; dedicated live regressions remain open.
+- Added a dedicated live PostgreSQL regression
+  `connector_conflict_cannot_overwrite_another_organizations_row` to
+  `sdkwork-intelligence-mcp-repository-sqlx/tests/admin_list_default_order_live.rs`:
+  seeds organization-0 connector id401/server101/key `shared-conflict-key` with
+  endpoint `https://org-zero.invalid/original`; direct repository
+  `upsert_connector` with organization42, same tenant/server/key and a replacement endpoint
+  returns `McpServiceError::NotFound`. Reading original returns organization 0, original
+  endpoint and version 0 unchanged. The test provisions/drops its own schema.
+- Re-ran the full `admin_list_default_order_live` file against disposable
+  `sdkwork_ai_test`: **2 passed, 0 failed** (new conflict test + existing ordering test),
+  then stopped PostgreSQL (`pg_ctl` exit 0). Tool/resource/prompt conflict upserts and
+  visibility-grant replacement still lack equivalent dedicated live regressions.
+- Added `tool_conflict_cannot_overwrite_another_organizations_row`: seeds org-0 tool
+  id403 on server102 key `shared-tool-key`; direct repository `upsert_tool` from
+  organization42 with same tenant/server/key and replacement name returns
+  `McpServiceError::NotFound`. Reread verifies organization 0, original name
+  `shared-tool-key`, version 0 unchanged. Test provisioned its own schema and passed against
+  disposable `sdkwork_ai_test` (**1 passed, 0 failed**); PostgreSQL stopped afterward.
+  Resource/prompt conflict upserts and grant replacement still need equivalent live tests.
+- Added `resource_and_prompt_conflicts_cannot_overwrite_another_organizations_rows`:
+  seeds org-0 resource id404/uri marker and prompt id405/name marker on server103 with
+  shared keys; direct repository upserts from organization42 both return
+  `McpServiceError::NotFound`; rereads verify organization 0, original resource URI,
+  original prompt name and version 0 unchanged. Full MCP admin live file then ran:
+  **4 passed, 0 failed** (connector, tool, resource+prompt conflict tests plus existing
+  ordering test); temporary PostgreSQL stopped with exit 0. Visibility-grant replacement
+  still lacks a dedicated live regression.
+- Style follow-up for the expanded MCP live test file: `git diff --check` passed;
+  `rustfmt --edition 2021` was run only on
+  `admin_list_default_order_live.rs` after `cargo fmt --check` found line wrapping;
+  `rustfmt --check` and diff-check then exited 0. Recompiled test binary with `--no-run`
+  (5.92s) successfully. This is formatting-only after the recorded live passes; live tests
+  were not rerun after rustfmt.
 - Ran the complete plugin backend route library unit tests:
   `cargo test -p sdkwork-routes-plugins-backend-api --lib --offline --target-dir /tmp/sdkwork-plugins-scope-final`.
   Result: **21 passed, 0 failed**. Includes archive zip-slip/phantom-source validation,
@@ -1240,3 +1323,346 @@ dual-token HTTP, generated-client and console acceptance remains open.
   reverse lookup and broader catalog/service/route paths remain untested.
 - After those operation-level checks, no production release claim is justified. A shared
   read projection alone is not completion across all six repositories.
+- MCP grant-replacement live completion: added
+  `server_visibility_grants_are_replaced_with_the_same_organization_transaction`.
+  Seed org-0 server id104 and stale grant `stale_role`; fetch real record, set
+  `org_finance/org_admin`, repository `upsert_server`; reread roles normalize to
+  `org_admin/org_finance`, stale grant gone, `role_restricted=true`. Then clear roles and
+  upsert: role count 0 and `role_restricted=false`. This exercises the new grant
+  DELETE/INSERT EXISTS organization guards on PostgreSQL. Full
+  `admin_list_default_order_live` file passed **5 tests, 0 failed**; temporary PostgreSQL
+  stopped cleanly. The foreign-organization failure branch of the private grant
+  replacement is unreachable through public upsert without violating server primary
+  key/conflict semantics and remains defense-in-depth without a directly invocable test.
+- Agents nested resource audit found `list_provider_bindings` was tenant/agent-only:
+  HTTP `execute_list_provider_bindings` built `ProviderBindingListQuery::for_agent`
+  without organization, and application validation loaded parent via unscoped
+  `repository.get`. Added optional `ProviderBindingListQuery.organization_id` with
+  `with_organization`, handler now parses the verified scope organization and passes it;
+  application list validates parent using `load_agent_record_in_scope` (scoped repository
+  `get_in_organization`, plus deleted check using existing behavior). Internal callers of
+  `for_agent` retain `None` for compatibility. First compile caught a misplaced scope
+  variable in adjacent composition-slot list; corrected placement. Final
+  `cargo check -p sdkwork-intelligence-agents-service --lib --offline` passed in 1m05s.
+  Provider-binding create/update/delete/get routes remain to audit; no direct scoped
+  provider-binding list test was added.
+- Verification after provider-binding parent scope change: recompiled/ran existing
+  `application::agent_ownership_tests::scoped_agent_operations_never_cross_the_organization_lane`
+  (Agents service lib test target): **1 passed, 0 failed**, test profile compiled 2m23s
+  (574 filtered). This confirms the reused scoped Agent-load/CRUD lane, not a direct seeded
+  provider-binding list response test. Provider-binding create/update/delete/get remain
+  un-audited and may still need explicit parent-scope validation.
+- Follow-up backend Provider binding writes: added HTTP helper
+  `ensure_agent_in_request_organization` which converts the verified scope + path agent id
+  to `GetAgentCommand` and calls `service.get_agent_in_organization` before entering the
+  unscoped add/activate command. Wired only to `backend_add_provider_binding` and
+  `backend_activate_provider_binding`; app add/activate deliberately unchanged because
+  app callers may be permitted to bind publicly readable agents, and changing that surface
+  requires explicit contract validation. `cargo check -p sdkwork-intelligence-agents-service
+  --lib --offline` passed in 1m26s. Backend add/activate now have a parent preflight but
+  no direct handler test was added for cross-org rejection; underlying service/repo methods
+  remain unscoped for other/internal callers, and no backend update/delete Provider routes
+  were found in the inspected HTTP handler list.
+- Added direct HTTP regression
+  `http::tests::backend_provider_binding_add_rejects_a_foreign_organization_agent`:
+  shared in-memory state, owner context org0 creates `agent.binding.owner`, then the same
+  authorized subject with `with_organization_id("42")` POSTs backend provider binding add.
+  Final result **1 passed, 0 failed**, test profile compiled 1m56s. Initial version used a
+  different subject/user and got policy 403 before reaching the new parent guard; changed
+  to the same authorized subject with only organization altered, then the expected scoped
+  parent rejection returned 404. This directly verifies backend add rejection; activate
+  shares the preflight but has no separate direct handler regression yet.
+- Added direct HTTP regression
+  `http::tests::backend_provider_binding_activate_rejects_a_foreign_organization_agent`:
+  owner org0 creates agent `agent.binding.activate` and app provider binding `binding.codex`;
+  same authorized subject with organization42 POSTs the backend activate route with
+  `requestedAt`. Response is `404` (parent scope preflight), before the unscoped activate
+  command. Final run **1 passed, 0 failed**, test target compiled 2m05s. Backend add and
+  activate now both have direct HTTP cross-organization denial evidence.
+- Added direct HTTP regression
+  `http::tests::backend_provider_binding_list_rejects_a_foreign_organization_agent`:
+  owner org0 creates agent `agent.binding.list` and app provider binding; same authorized
+  subject with organization42 GETs backend provider bindings list. Result `404`, directly
+  verifying scoped parent lookup introduced for this list. Final run **1 passed, 0 failed**,
+  test target compiled 2m35s. All three inspected backend provider-binding routes
+  (list/add/activate) now have direct cross-organization HTTP denial evidence.
+- Full Agents service lib test run after all scope changes:
+  `cargo test -p sdkwork-intelligence-agents-service --lib --offline --target-dir /tmp/sdkwork-agents-scope-final`
+  exited 101: **547 passed, 31 failed, 0 ignored**, tests ran 20.99s. The three new
+  provider-binding HTTP regressions are not in the failure list. Failures are in
+  `provider_session_sync::tests` (22), http model/runtime tests (7),
+  `runtime_facade_bridge::tests` (2), and `toolkit::tests::approval_gated...` (1), spanning
+  session sync, model configuration/platform model, runtime facade, toolkit approval and
+  runtime create status. These are separate from the touched provider-binding paths but
+  full suite must be triaged by owners; do not claim Agents lib green. Targeted scope tests
+  remain green.
+- Triaged actual panic bodies from that full run: representative failures report
+  `codex provider is not enabled in this build (enable the codex-provider feature to integrate it)`
+  and HTTP `40001 unsupported engineId "codex"` / `400 instead of 200/201` on codex tests;
+  session-sync cases panic at `engine default model` because that provider is absent. Thus
+  the 31 failures are explained by the lib test command being compiled without the
+  `codex-provider` feature, not by the organization-scope changes or the three new
+  provider-binding tests. A feature-enabled full run has not been executed, so the suite
+  is still not recorded green; targeted tests without that dependency pass.
+- Attempted correctly configured feature run:
+  `cargo test -p sdkwork-intelligence-agents-service --lib --features codex-test ...`.
+  Offline attempt could not download newly required `Inflector v0.11.4`; online attempt
+  downloaded and compiled dependencies but then failed in external
+  `sdkwork-kernel/external/codex/codex-rs/network-proxy`, with 25 Rust compile errors
+  (e.g. `OpaqueError::from_boxed` absent in resolved `rama-error 0.3.0`, plus E0053/
+  E0277/E0432/E0433/E0599). Cargo exited 101 before running Agents tests. This is an
+  external codex test-feature dependency/API compatibility block, not the scoped Agents
+  changes; the feature-enabled full suite remains unexecuted. No manifest or vendored
+  Codex source was modified.
+- Follow-up hygiene check after the online feature run: `git status --short` for Agents
+  root/workspace manifests and service manifest, and `git diff --stat` for `Cargo.lock` +
+  both manifests, produced no output. The dependency download/build attempt did not leave
+  a Cargo.lock or manifest modification in the workspace.
+- Agents composition-slot list audit found the same tenant/agent-only gap:
+  `backend_list_composition_slots` shared an execute path with App and application
+  `list_composition_slots` used unscoped `repository.get`. Added optional
+  `CompositionSlotListQuery.organization_id` + `with_organization`, made application parent
+  validation call `load_agent_record_in_scope`, and extended the shared execute helper with
+  `Option<u64>`. App handler passes `None` to preserve its existing public-agent readable
+  semantics after `ensure_app_agent_readable`; backend handler passes its verified
+  organization, so scoped parent lookup rejects foreign agents. `cargo check ... --lib
+  --offline` passed 1m05s. Added direct HTTP test
+  `http::tests::backend_composition_slot_list_rejects_a_foreign_organization_agent`
+  (same authorized subject, org42 reading org0 agent slots): **1 passed, 0 failed**, test
+  profile compiled 2m01s. Other composition-slot operations (create/get/update/delete)
+  remain unscoped/unaudited, and App public-agent readable behavior was intentionally not
+  redefined.
+- Extended backend composition-slot protection: `backend_create_composition_slot`,
+  `backend_get_composition_slot`, `backend_update_composition_slot`, and
+  `backend_delete_composition_slot` now call the existing
+  `ensure_agent_in_request_organization` on the path agent before entering their
+  unscoped/shared execute commands. App composition handlers are unchanged. Recompiled
+  `cargo check -p sdkwork-intelligence-agents-service --lib --offline`: exit 0 in 1m02s.
+  Thus all five backend composition-slot list/create/get/update/delete handlers now
+  preflight a verified scoped parent Agent at the HTTP boundary. Only list has a direct
+  foreign-org HTTP regression; the other four have compile evidence but no dedicated
+  rejection test. Application/repository child operations remain unscoped for internal
+  callers.
+- Added direct HTTP regression
+  `http::tests::backend_composition_slot_create_rejects_a_foreign_organization_agent`
+  using the valid slot body from existing tests. First run **FAILED** with actual `201`
+  vs expected `404`, revealing that the similar-context patch had put the create preflight
+  in `app_create_composition_slot`, while backend create remained unprotected. Restored the
+  App create handler to its original inline RequestScope/no-preflight behavior and moved
+  the preflight to `backend_create_composition_slot` (get/update/delete were already in
+  correct backend locations). Re-run: **1 passed, 0 failed**, test target compiled 1m40s.
+  Important evidence that compile alone had missed the handler-placement defect; backend
+  composition list/create now both have direct cross-organization 404 tests.
+- Added direct HTTP regression
+  `http::tests::backend_composition_slot_get_rejects_a_foreign_organization_agent`:
+  owner org0 creates agent `agent.composition.get` and a real slot through App, foreign
+  same-subject org42 GETs backend slot `slot.skill.primary`. Result **1 passed, 0 failed**,
+  test target compiled 1m31s, response 404. Backend composition-slot list/create/get now
+  each have direct cross-organization HTTP denial evidence; update/delete still rely on
+  the compile-verified HTTP preflight without dedicated tests.
+- Added combined regression
+  `backend_composition_slot_update_and_delete_reject_a_foreign_organization_agent`:
+  owner org0 creates agent `agent.composition.mutate` and real slot through App; foreign
+  same-subject org42 PATCHes valid `{requestedAt, priority:20}` and DELETEs the same slot,
+  both responses 404. Final correct-filter run **1 passed, 0 failed**, 41.29s compile,
+  581 filtered. Two earlier runs reported 0 tests because the filter misspelled `rejects`
+  while the test name has `...update_and_delete_reject...`; zero-test runs were not counted
+  as evidence. Backend composition-slot list/create/get/update/delete now all five have
+  direct cross-organization HTTP denial evidence.
+- Consolidated verification ran the `foreign_organization_agent` filter over Agents
+  service lib: **7 passed, 0 failed**, test target compiled 1m05s, 575 filtered. All seven
+  new cases ran together: provider-binding list/add/activate; composition-slot
+  list/create/get and update+delete combined. This avoids treating individually copied
+  test logs as the only evidence for the current set.
+- Agents audit-event list audit found a stronger gap: `backend_list_agent_audit_events`
+  built `AuditEventListQuery::for_agent(tenant, agent)` without organization and
+  application `list_agent_audit_events` only authorized the action then directly called
+  `audit_sink.list_events` with no parent Agent existence/scope check. Added optional
+  `AuditEventListQuery.organization_id` + `with_organization`; backend handler passes
+  verified organization; application now, when organization is present, loads parent via
+  `load_agent_record_in_scope` and returns NotFound for foreign/missing/deleted parent
+  before reading events. Internal `None` callers keep compatibility. Compile passed 1m07s.
+  Added direct HTTP regression
+  `backend_agent_audit_events_reject_a_foreign_organization_agent`: owner org0 creates
+  agent `agent.audit.owner`; same authorized subject org42 GETs backend audit_events list;
+  previously would return 200 empty list, now **1 passed, 0 failed**, test compiled 2m08s,
+  response 404. App audit callers (if any) not revalidated.
+- Consolidated foreign-org HTTP regression rerun after adding audit event case:
+  `foreign_organization_agent` filter ran **8 passed, 0 failed**, test target compiled
+  52.17s, 575 filtered. Includes provider-binding list/add/activate, composition-slot
+  list/create/get/update+delete, and agent audit events.
+- Remaining Agents application parent-lookup scan (grep for `.get(command[.query].tenant_id,
+  ...agent_id)`): 13 hits mapped to create_agent, provider add/activate,
+  describe toolkit, preview response, prompt optimization, create agent call, composition-slot
+  create, workspace-default lookups, another workspace/project lookup, task create, and
+  execute_turn_internal. Workspace defaults/task create/turn paths manually compare the
+  fetched record's organization_id with command.organization_id after lookup. Provider
+  add/activate and composition-slot create remain tenant+agent-only inside service methods
+  (backend HTTP preflight covers the audited routes; App/internal calls retain old
+  semantics). App toolkit/preview/prompt/call behavior was not tightened or revalidated.
+  This is the next concrete audit/refactor queue.
+- Follow-up grep for `ListAgentAuditEventsCommand` confirms only one production command
+  construction in `http.rs` (`backend_list_agent_audit_events`); there is no App-side
+  alternate audit list handler or unscoped HTTP constructor. The scoped parent fix covers
+  that sole handler. Struct imports/command definition are the only other matches.
+- Post-live formatting pass for the expanded MCP live test file: `rustfmt --check` found
+  line wrapping; formatted only that file with rustfmt edition 2021, then both
+  `rustfmt --check` and diff-check passed and `cargo test ... --no-run` compiled in 8.29s.
+  Formatting-only after the recorded live run; live tests not rerun after formatting.
+- Final complete MCP SQL repository test run after all added live regressions:
+  `cargo test -p sdkwork-intelligence-mcp-repository-sqlx --offline --target-dir /tmp/sdkwork-mcp-scope-final`
+  against disposable `sdkwork_ai_test`: exit 0. **29 lib + 5 admin-live + 1 server-page
+  + 1 summary + 2 visibility-policy = 38 passed, 0 failed**; doc-tests 0. The five
+  admin-live tests include connector/tool/resource+prompt foreign-org conflict denials,
+  same-org visibility grant replacement/clear, and existing ordering. PostgreSQL stopped
+  cleanly afterward.
+- Complete Appstore SQLx repository test run after all organization-scope changes:
+  `cargo test -p sdkwork-appstore-repository-sqlx --tests --offline --target-dir /tmp/sdkwork-appstore-scope-final`
+  exited 0 with **116 passed, 0 failed** across lib + 12 integration test files.
+  File counts: lib11, app_api_visibility11, backend_admin_download_profile8,
+  backend_admin_operator_lifecycle15, backend_admin_release_reads12, default_list_order9,
+  entitlement_integration3, expert_catalog_integration7, integration_test24,
+  listing_role_visibility7, user_store_owner_scope4, web_stores_integration5.
+  This is substantial repository/SQLite coverage but still not Appstore HTTP/SDK/console
+  acceptance or every service crate's route behavior.
+- Complete Skills SQL repository test run:
+  `cargo test -p sdkwork-intelligence-skills-repository-sqlx --tests --offline --target-dir /tmp/sdkwork-skills-scope-final`
+  exited 0 with **35 passed, 0 failed** (lib 33 including postgres repository contract,
+  package summary aggregation/filter/scope and SQL int64 conversion/catalog snapshot tests;
+  artifact source migration check 1; artifact upload integrity migration check 1).
+  This was a no-external-DB run as provided by the crate and validates existing SQL/migration
+  behavior, not newly added organization-specific skills live routes. Those remain open.
+- Complete Plugin SQL repository test run:
+  `cargo test -p sdkwork-intelligence-plugins-repository-sqlx --tests --offline --target-dir /tmp/sdkwork-plugins-scope-final`
+  exited 0 with **36 passed, 0 failed** (lib 22, admin list ordering 2, admin plugin
+  summary 1, seed/migration checks 11). Coverage includes repository contracts,
+  seed idempotency, installation snapshots, curated shelves by scope, role-policy audience,
+  catalog snapshot loader, migration idempotency. This existing SQL/migration suite does
+  not supply dedicated new foreign-organization list/installation route tests; plugin
+  HTTP/UI/SDK acceptance remains open.
+- Knowledgebase SQL repository broad run:
+  `cargo test -p sdkwork-intelligence-knowledgebase-repository-sqlx --tests --offline --target-dir /tmp/sdkwork-kb-scope-final`
+  exited 101 at `tests/migration_manifest.rs::runtime_sql_value_bindings_are_generated_by_database_dialect`:
+  `postgres_import_stores.rs` must use `SqlTimestampDialect::sql_json_expr` instead of
+  hard-coded PostgreSQL JSONB casts. In that migration_manifest binary 26 passed, 1 failed.
+  This is an existing generated-dialect/migration contract failure surfaced by the broad
+  run, unrelated to the request-scope helper edits; cargo stopped at the failed target so
+  remaining test binaries were not reported by this invocation. The repository `--lib`
+  tests were then run separately: **33 passed, 0 failed**. Do not claim the full KB repo
+  suite green; the hard-coded cast contract needs owner triage/fix.
+- Follow-up KB migration dialect fix: in
+  `postgres_import_stores.rs::update_provider_sync_metadata`, replaced the sole
+  hard-coded `CAST($5 AS JSONB)` with
+  `self.timestamp_dialect.sql_json_expr("$5")` interpolated into the UPDATE. Binds,
+  tenant/organization/status WHERE predicates, and return shape unchanged. The previously
+  failing `migration_manifest` file then passed **27 passed, 0 failed**. Re-running the
+  complete repository `--tests` advanced to an independent baseline-parity failure in
+  `sqlite_fixture_parity.rs` (4 passed, 2 failed): SQLite fixture is missing PostgreSQL
+  table `kb_provider_default` and functional indexes
+  `uk_kb_provider_default_scope`, `uk_kb_provider_default_uuid`. Those migration/fixture
+  assets were not altered here; full KB repository tests remain not green pending owner
+  alignment.
+
+#### Follow-up after user requested remaining blockers be handled (new goal rounds)
+
+- Added the missing SQLite fixture migration
+  `tests/fixtures/database/sqlite/migrations/202612170001_provider_default.up.sql` mirroring
+  PostgreSQL `0010_provider_default.up.sql`: `kb_provider_default` 13 columns, tenant/org
+  and status checks, composite credential-reference FK, `uk_kb_provider_default_uuid`
+  and partial unique `uk_kb_provider_default_scope` for `status = 1`. Only the test
+  fixture changed; production PostgreSQL migration/baseline untouched.
+- `sqlite_fixture_parity` now passes **6 passed, 0 failed** (was 4 passed, 2 failed).
+- Full KB SQL repository `--tests` now exits 0: **14 test binaries, 108 passed, 0 failed,
+  1 intentionally ignored** (destructive exclusive PostgreSQL audit-persistence test).
+  This supersedes the earlier KB full-suite failure entries above; KB SQL repo suite is
+  green under its declared offline run, while live/destructive tests and broader app/HTTP
+  acceptance remain separate.
+
+#### Agents explicit service organization methods (follow-up)
+
+- Added private `AgentApplicationService::ensure_agent_exists_in_scope(tenant,
+  Option<organization>, agent)` using `load_agent_record_in_scope`; when organization is
+  present it rejects missing/deleted parent, and `None` retains the legacy unscoped lookup.
+- Added public `add_provider_binding_in_organization` and
+  `activate_provider_binding_in_organization`; existing public unscoped methods now
+  delegate to private `_in_scope(..., None)` implementations. Backend provider-binding
+  add/activate handlers now call the explicit-organization methods via shared execute
+  parameters (`Some(org)` for backend; App retains `None`). Existing HTTP preflight also
+  remains as early denial.
+- `create_composition_slot` now uses the explicit `command.organization_id` it already
+  carried with the same scoped parent helper. A similar-context patch initially hit
+  `create_preview_response` (compile error: that command has no organization field); this
+  was detected by compiler, restored exactly, and reapplied to the intended function.
+- Verification: `cargo check -p sdkwork-intelligence-agents-service --lib --offline`
+  passed in 55.50s; reran all `foreign_organization_agent` HTTP tests: **8 passed,
+  0 failed**, 575 filtered, 1m25s compile. App/internal behavior remains explicit opt-in
+  (None) except composition create now enforces its existing command organization.
+
+#### Follow-up blocker handling (user requested remaining issues be processed)
+
+**Knowledgebase fixture parity fixed**
+- Added SQLite fixture migration `202612170001_provider_default.up.sql` mirroring
+  PostgreSQL table/index definitions. `sqlite_fixture_parity`: 6 passed, 0 failed (was
+  4/2). Full KB SQL repository `--tests` then passed: 14 binaries, 108 passed, 0 failed,
+  1 ignored (destructive exclusive Postgres test).
+
+**Agents service internal organization contract improved**
+- Added optional-organization helper `ensure_agent_exists_in_scope`; provider binding add
+  and activate now expose `*_in_organization` methods and backend HTTP routes use them;
+  App routes retain unscoped entry intentionally. `create_composition_slot` now uses its
+  existing explicit `command.organization_id` for scoped parent validation. Existing 8
+  `foreign_organization_agent` HTTP regressions still pass after these changes.
+
+**PC failing tests and visual contracts fixed**
+- Agents page UI test fake was missing new `retrieveAgentSummary`; added consistent summary
+  fixture -> file 9/9 passed.
+- Experts page suite real fixes in shared `@sdkwork/agents-pc-agent-selector` dependency:
+  single-select radios now replace the selected member (were disabled/blocked by multi cap);
+  localized `{name}` remove-label templates are substituted instead of appended twice.
+  Experts page: replaced `event.currentTarget.checked` delayed read inside state updater
+  with synchronously captured boolean (React currentTarget is null after event); added
+  stable `aria-label` for New shelf/Select experts buttons; updated stale test wording and
+  stale DOM interactions; Experts page now 42/42 passed, legacy featured page 4/4 passed.
+- Visual contracts: raised two Appstore download functional font declarations from 10px to
+  11px; removed obsolete Experts shelf-card contract case (card view intentionally gone);
+  changed Team Seats filter fields to horizontal `.ea-select-field` and added shell style;
+  gave eight subscription multi-column tables distinct family classes with shared-scale
+  widths (520/620/700). Three visual contract files now 28/28 passed.
+- Final PC `pnpm test`: Node contracts **791/791 passed**, Vitest **62 files, 803/803
+  passed** (177.47s). PC typecheck after changes: 25 projects, **own=0** (external=459
+  sibling-owned). Earlier sole full-run IAM debounce timeout passed 59/59 in isolation and
+  full rerun.
+- Shared `@sdkwork/agents-pc-agent-selector` package after the two component fixes:
+  own typecheck exit 0; package test exit 0 with 2/2 contract tests passed.
+
+**Dependency blocker still external**
+- `codex-test` needs `Inflector` online; after download build fails inside read-only
+  `sdkwork-kernel/external/codex/codex-rs/network-proxy` against pinned rama 0.3.0
+  (25 Rust API errors). crates.io has no rama-error 0.3.1; latest is 0.5.0. No vendored
+  Codex or manifest modified by this handling. Full feature-enabled Agents suite remains
+  unexecuted; this external compatibility upgrade needs owner decision/review.
+
+**Remaining static audit additions**
+- Production Rust `organization_id: None` scan: Skills 0; Plugins 0; MCP 0; Appstore
+  matches only tenant-scoped/public anonymous contexts (protected context projects verified
+  principal organization) and tests; KB has hosted-access explicit org builders plus
+  default-None service/group constructors still requiring per-path audit. Thus "un-audited
+  paths" are reduced, not eliminated; no claim of six-module completion.
+
+#### KB generic space service default-None closure
+
+- Follow-up found `group_space.rs::space_service(scope)` built `KnowledgeSpaceService::new`
+  and set drive/wiki/access control but omitted `.with_organization_id(scope.organization_id)`.
+  That generic space service is used by group reservation initialization/activation and
+  other operations; its optional organization was therefore falling back to store-bound
+  deployment lane. Added `.with_organization_id(scope.organization_id)`.
+- Re-scan: all production `KnowledgeSpaceService::new` call sites now immediately chain
+  `.with_organization_id(...)` (hosted_access 5 + group_space); remaining default-None
+  constructors are tests/direct generic service use. `KnowledgeGroupKnowledgeSpaceService`
+  workers were not modified and their group binding scope behavior remains distinct.
+- Verification: `cargo test -p sdkwork-intelligence-knowledgebase-service --lib --offline
+  --target-dir /tmp/sdkwork-kb-scope-final` passed **198 passed, 0 failed**, including 5
+  `group_space::tests` cases (owner/admin ensure, bounded snapshot, archive retry/cleanup,
+  trusted-IM actor checks). Existing group tests do not directly assert the builder's
+  organization field, so this is compile + suite regression evidence for the added scope
+  binding, not a dedicated cross-organization group lifecycle live test.

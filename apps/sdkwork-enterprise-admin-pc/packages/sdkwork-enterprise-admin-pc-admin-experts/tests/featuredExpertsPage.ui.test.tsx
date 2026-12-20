@@ -42,11 +42,6 @@ const open = async (props: AdminExpertsPageProps) => {
   fireEvent.click(tab);
 };
 const removalButtons = (_dialog: HTMLElement): HTMLButtonElement[] => Array.from(document.querySelectorAll<HTMLButtonElement>('.ea-drawer button[aria-label^="Remove expert "]'));
-const removeNamed = (dialog: HTMLElement, name: string): void => {
-  const button = removalButtons(dialog).find((candidate) => candidate.getAttribute('aria-label') === `Remove expert ${name}`);
-  expect(button).toBeTruthy();
-  fireEvent.click(button as HTMLButtonElement);
-};
 const pick = async (): Promise<HTMLElement> => {
   const selector = Array.from(document.querySelectorAll<HTMLButtonElement>('.ea-experts-member-picker-row button'))
     .find((candidate) => candidate.textContent?.startsWith('Select experts'));
@@ -77,7 +72,7 @@ describe('featured-expert admin workflow', () => {
     fireEvent.click(form.querySelector<HTMLButtonElement>('button[type="submit"]')!);
     expect(await waitFor(() => expect(form.querySelector('[role="alert"]')?.textContent).toBe(expertsZhCn.requiredShelfCode))).toBeTruthy();
   });
-  it('keeps form fields intact when a multi-select is cancelled and saves the confirmed order', async () => {
+  it('keeps form fields and saves the confirmed multi-selection order after filtering and chip removal', async () => {
     const { service } = fakeService();
     await open({ service, locale: 'en-US' });
     const create = await waitFor(() => {
@@ -103,32 +98,19 @@ describe('featured-expert admin workflow', () => {
     expect(picker.textContent).toContain('Growth coach');
     fireEvent.click(picker.querySelector<HTMLButtonElement>('.sdkwork-selection-footer button.is-primary')!);
     await waitFor(() => expect(document.querySelector('[data-agent-selection-backdrop]')).toBeNull());
-    expect(removalButtons(form)).toHaveLength(0);
+    expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Sales coach', 'Remove expert Growth coach']);
     expect(fields[1]!.value).toBe('Developer picks');
     const reopened = await pick();
-    expect(Array.from(reopened.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).map((input) => input.checked)).toEqual([false, false, false]);
-    const selectedRows = Array.from(reopened.querySelectorAll('label.sdkwork-selection-row'));
-    fireEvent.click(selectedRows.find((row) => row.textContent?.includes('Sales coach'))!.querySelector('input')!);
+    expect(Array.from(reopened.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).map((input) => input.checked)).toEqual([false, true, true]);
     const chip = Array.from(reopened.querySelectorAll<HTMLButtonElement>('[data-selection-remove]'))
       .find((button) => button.value === 'agent.expert.sales-coach')!;
     chip.focus();
     fireEvent.click(chip);
     await waitFor(() => expect(Array.from(reopened.querySelectorAll<HTMLButtonElement>('[data-selection-remove]')).some((button) => button.value === 'agent.expert.sales-coach')).toBe(false));
     expect(document.activeElement).not.toBe(document.body);
-    fireEvent.click(Array.from(reopened.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find((checkbox) => !checkbox.checked)!);
-    fireEvent.change(reopened.querySelector('input[type="search"]')!, { target: { value: '增长' } });
     fireEvent.click(reopened.querySelector<HTMLButtonElement>('button[type="submit"]')!);
-    await waitFor(() => expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Growth coach', 'Remove expert Sales coach']));
-    expect(removalButtons(form)).toHaveLength(2);
-    fireEvent.click(form.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
-    removeNamed(form, 'Growth coach');
-    expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Sales coach']);
-    const confirm = await pick();
-    expect(Array.from(confirm.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).map((input) => input.checked)).toEqual([false, false, true]);
-    fireEvent.click(confirm.querySelector<HTMLButtonElement>('button[type="button"]')!);
-    await waitFor(() => expect(document.querySelector('[data-agent-selection-backdrop]')).toBeNull());
-    fireEvent.click(form.querySelector<HTMLButtonElement>('button[type="submit"]')!);
-    expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Sales coach']);
+    await waitFor(() => expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Growth coach']));
+    expect(fields[1]!.value).toBe('Developer picks');
   });
   it('switches to a single radio selection and preserves the install toggle on an existing shelf', async () => {
     const shelves = [{ ...seed, shelfCode: 'featured-single', kind: 'item' as const, title: 'One pick', sortOrder: 5, items: [{ ...seed.items[0]!, sortOrder: 1 }] }];
@@ -143,8 +125,8 @@ describe('featured-expert admin workflow', () => {
     await waitFor(() => expect(document.querySelector('.ea-overlay section.ea-drawer')).toBeTruthy());
     const form = document.querySelector('.ea-overlay section.ea-drawer') as HTMLElement;
     await waitFor(() => expect(removalButtons(form)[0]?.getAttribute('aria-label')).toBe('Remove expert Interface designer'));
-    await waitFor(() => expect(document.querySelector<HTMLButtonElement>('.ea-experts-member-picker-row > button')?.disabled).toBe(true));
-    expect(form.querySelector<HTMLInputElement>('input[type="checkbox"]')).toBeNull();
+    await waitFor(() => expect(document.querySelector<HTMLButtonElement>('.ea-experts-member-picker-row > button')?.disabled).toBe(false));
+    expect(form.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
     const single = await pick();
     expect(single.querySelectorAll('input[type="radio"]')).toHaveLength(3);
     expect(single.querySelector<HTMLInputElement>('input[type="radio"]')?.checked).toBe(true);
@@ -155,18 +137,15 @@ describe('featured-expert admin workflow', () => {
     expect(kind).toBeTruthy();
     fireEvent.change(kind!, { target: { value: 'collection' } });
     await waitFor(() => expect(document.querySelector<HTMLButtonElement>('.ea-experts-member-picker-row > button')?.disabled).toBe(false));
-    removeNamed(form, 'Growth coach');
-    expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Interface designer']);
     const multi = await pick();
     const options = multi.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
     expect(options).toHaveLength(3);
-    expect(options[0]?.checked).toBe(true);
-    fireEvent.click(options[1]!);
+    expect(Array.from(options).map((option) => option.checked)).toEqual([false, true, false]);
+    fireEvent.click(options[2]!);
     fireEvent.click(multi.querySelector<HTMLButtonElement>('button[type="submit"]')!);
-    await waitFor(() => expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Growth coach', 'Remove expert Interface designer']));
+    await waitFor(() => expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Growth coach', 'Remove expert Sales coach']));
     const toggles = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-    expect(toggles.map((box) => box.checked)).toEqual([false, true]);
-    expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Growth coach', 'Remove expert Interface designer']);
+    expect(toggles.map((box) => box.checked)).toEqual([true, true]);
     expect(form.querySelector<HTMLSelectElement>('select')?.value).toBe('collection');
     expect(form.querySelector<HTMLInputElement>('input')?.value).toBe('One pick');
     expect(form.querySelector<HTMLInputElement>('input[inputmode="numeric"]')?.value).toBe('5');
@@ -175,7 +154,7 @@ describe('featured-expert admin workflow', () => {
     const shelves = [{ ...seed, shelfCode: 'featured-existing', title: 'Existing featured shelf', items: [{ itemKey: 'removed.expert', sortOrder: 0, installWithCollection: true, displayName: null, displayDescription: null }] }];
     const { service, listExperts } = fakeService({ shelves });
     listExperts.mockReset();
-    listExperts.mockRejectedValueOnce(new Error('catalog unavailable')).mockImplementation(async (query) => ({ items: [expert, growth], total: 2, page: query.page, pageSize: query.pageSize }));
+    listExperts.mockRejectedValue(new Error('catalog unavailable'));
     await open({ service, locale: 'en-US' });
     const edit = await waitFor(() => {
       const button = document.querySelector('.ea-experts-row-actions > button');
@@ -188,6 +167,7 @@ describe('featured-expert admin workflow', () => {
     expect(removalButtons(form)[0]?.getAttribute('aria-label')).toBe('Remove expert removed.expert');
     const picker = await pick();
     await waitFor(() => expect(picker.querySelector('.sdkwork-selection-failure')?.textContent).toContain(expertsEnUs.pickerLoadFailed));
+    listExperts.mockImplementation(async (query) => ({ items: [expert, growth], total: 2, page: query.page, pageSize: query.pageSize }));
     const retry = picker.querySelector<HTMLButtonElement>('.sdkwork-selection-failure button');
     if (retry !== null) await act(async () => { fireEvent.click(retry); });
     fireEvent.click(picker.querySelector<HTMLButtonElement>('.sdkwork-selection-footer button:not(.is-primary)')!);

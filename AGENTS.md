@@ -55,8 +55,8 @@ Three bindings are declared today. Keep this table in sync with `etc/oem/oem.cat
 | Key | Role | Domain | Deploy / IAM | State |
 | --- | --- | --- | --- | --- |
 | `sdkwork` | default brand | existing platform hosts | existing platform hosts | release-enabled, materialized |
-| `birdcoder` | BirdCoder brand | `birdcoder.com` | independent (`api[-suffix].birdcoder.com`) | staged (`release.enabled=false`) |
-| `aidaxuesheng` | AI学伴 brand | `aidaxuesheng.com` | independent (`api[-suffix].aidaxuesheng.com`) | staged (`release.enabled=false`) |
+| `birdcoder` | BirdCoder brand | `birdcoder.com` | independent (`api[-suffix].birdcoder.com`) | release-enabled, materialized |
+| `aidaxuesheng` | AI学伴 brand | `aidaxuesheng.com` | independent (`api[-suffix].aidaxuesheng.com`) | release-enabled, materialized |
 
 A staged binding carries only brand/domain/cluster/token identity and per-surface domain formulas. It MUST NOT
 carry deploy-application anchors or a materialized `.env`; it cannot build. A binding becomes promotable only
@@ -134,6 +134,33 @@ pnpm build:pc:prod:cloud -- --oem-domain <domain>   # then the H5 surface; one b
   a binding whose brand server is still the default brand's host.
 - Advertising an existing brand's Deploy/IAM host as the new brand's "independent server" is a defect, not a
   shortcut: report it and stop for human confirmation.
+
+### Gateway Audience Allowlist Gate
+
+A valid public application access token is not self-authorizing. The token's `app_id`/`aud` can match the
+selected OEM binding exactly and still be rejected until that deploy-application anchor is present in the
+target gateway's `GATEWAY_IAM_ALLOWED_AUDIENCES` /
+`SDKWORK_API_CLOUD_GATEWAY_IAM_ALLOWED_AUDIENCES`. The missing merge is the defect described by
+`APPLICATION_FACTORY_DEPLOYMENT_SPEC.md` §14.3 step 3 and `OEM_DEPLOYMENT_SPEC.md` §10.2 step 4; the
+symptom is `40103 IAM credential audience is not allowed for this application host` on
+`POST /app/v3/api/auth/sessions`.
+
+Before declaring an OEM, surface, or local development login ready:
+
+- Read the selected binding's `etc/oem/<key>/oem.json` and collect every
+  `surfaces.*.deployApplicationId` plus `repository.deployApplicationId`. Compare all of them with the
+  running gateway's allow-list value, not with an old env file or a remembered list.
+- Missing anchors are a gateway deployment-configuration defect. Add every registered anchor for that
+  OEM/surface set to the gateway allow-list, recreate or restart only that gateway, and verify the
+  running container's configuration.
+- Probe the real `POST /app/v3/api/auth/sessions` endpoint with the credential-entry token. A valid token
+  must get past audience validation (a placeholder account should reach credential validation and return
+  `40101`), not return `40103`.
+- Local dev and preview origins such as `http://127.0.0.1:4173` call the same production gateway. Decode
+  the token asset actually served by that origin as well; a working hosted portal does not clear an OEM's
+  local development entry.
+- Do not regenerate or alter the public token merely to silence this error. Fix the missing gateway
+  allow-list entry unless the token itself is proven to violate `APP_ACCESS_TOKEN_SPEC.md`.
 
 ## Frontend-Only Application Boundary
 

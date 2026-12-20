@@ -3201,7 +3201,7 @@ function FeaturedExpertsPanel({ shelves, loading, error, messages, onRetry, onAd
           <p>{messages.featuredHint}</p>
         </div>
         <span className="ea-toolbar-spacer" />
-        <button className="ea-button is-primary" type="button" onClick={onAdd}>+ {messages.addFeaturedExpert}</button>
+        <button className="ea-button is-primary" type="button" aria-label={messages.addFeaturedExpert} onClick={onAdd}>+ {messages.addFeaturedExpert}</button>
       </div>
       {loading ? (
         <div className="ea-experts-state"><p role="status">{messages.loading}</p></div>
@@ -4055,7 +4055,7 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
             />
             <h3 id={`${titleId}-members`}>{messages.shelfMembersTitle}</h3>
             <div className="ea-experts-member-picker-row">
-              <button className="ea-button" type="button" aria-describedby={`${titleId}-members`} disabled={busy || (members.length >= ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS && !singleMemberShelf) || (singleMemberShelf && members.length > 0)} onClick={() => { setFormError(null); setPickerOpen(true); void onRetryExpertOptions?.(); }}>
+              <button className="ea-button" type="button" aria-label={messages.featuredSelectExperts} aria-describedby={`${titleId}-members`} disabled={busy || (members.length >= ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS && !singleMemberShelf)} onClick={() => { setFormError(null); setPickerOpen(true); void onRetryExpertOptions?.(); }}>
                 {members.length > 0 && !singleMemberShelf ? `${messages.featuredSelectExperts}（${members.length}/${ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS}）` : messages.featuredSelectExperts}
               </button>
               {members.length > 0 ? <button className="ea-text-button" type="button" disabled={busy} onClick={() => { setFormError(null); setMembers([]); }}>{formatMessage(messages.clearSelectedExperts, { count: members.length })}</button> : null}
@@ -4079,7 +4079,7 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
                       type="checkbox"
                       checked={member.installWithCollection}
                       disabled={busy}
-                      onChange={(event) => { setFormError(null); setMembers((current) => current.map((entry) => (entry.itemKey === member.itemKey ? { ...entry, installWithCollection: event.currentTarget.checked } : entry))); }}
+                      onChange={(event) => { const checked = event.currentTarget.checked; setFormError(null); setMembers((current) => current.map((entry) => (entry.itemKey === member.itemKey ? { ...entry, installWithCollection: checked } : entry))); }}
                     /> {messages.shelfInstallWithCollection}
                   </label>
                 </div>

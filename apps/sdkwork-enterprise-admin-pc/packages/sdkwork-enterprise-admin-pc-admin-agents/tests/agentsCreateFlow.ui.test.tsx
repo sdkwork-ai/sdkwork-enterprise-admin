@@ -101,6 +101,7 @@ function makeService(overrides: Partial<EnterpriseAdminAgentsService> = {}): Ent
   const agent = makeAgent();
   return {
     list: vi.fn(async () => ({ items: [agent], total: 1, page: 1, pageSize: 20 })),
+    retrieveAgentSummary: vi.fn(async () => ({ total: 1, active: 1, localExecution: 0, archived: 0 })),
     retrieve: vi.fn(async () => agent),
     create: vi.fn(async () => agent),
     update: vi.fn(async () => makeAgent({ version: '2' })),

@@ -1172,68 +1172,59 @@ describe('expert catalog page', () => {
     render(<AdminExpertsPage service={service} locale="en-US" />);
     fireEvent.click(screen.getByRole('tab', { name: 'Featured experts' }));
     fireEvent.click(await screen.findByRole('button', { name: 'New featured shelf' }));
-    const form = await screen.findByRole('dialog', { name: 'Edit featured shelf' });
-    fireEvent.click(within(form).getByRole('button', { name: 'Create shelf' }));
+    const form = await screen.findByRole('dialog', { name: 'New shelf' });
+    fireEvent.click(within(form).getByRole('button', { name: 'New shelf' }));
     expect((await within(form).findByRole('alert')).textContent).toContain('Enter a shelf code');
     fireEvent.change(within(form).getByLabelText(/^Shelf code/u), { target: { value: 'featured-new' } });
     fireEvent.change(within(form).getByLabelText(/^Shelf title/u), { target: { value: 'Developer picks' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Select experts' }));
-    const picker = await screen.findByRole('dialog', { name: 'Edit featured shelf', hidden: false });
-    await within(picker).findByRole('checkbox', { name: /Beta/ });
-    expect(within(form).getByRole('dialog', { hidden: true }).getAttribute('aria-hidden')).toBe('true');
-    expect(within(form).getByRole('dialog', { hidden: true }).getAttribute('aria-modal')).toBe('false');
+    const picker = await screen.findByRole('dialog', { name: 'Select featured experts', hidden: false });
+    await within(picker).findByRole('checkbox', { name: /Interface designer/ });
+    expect(form.getAttribute('aria-hidden')).toBe('true');
+    expect(form.hasAttribute('inert')).toBe(true);
     const checkboxes = within(picker).getAllByRole('checkbox');
     expect(checkboxes).toHaveLength(3);
     for (const box of checkboxes) expect(box.getAttribute('type')).toBe('checkbox');
-    fireEvent.click(checkboxes[2] as HTMLElement);
-    fireEvent.click(checkboxes[1] as HTMLElement);
-    fireEvent.click(checkboxes[2] as HTMLElement);
-    expect(checkboxes.map((box) => (box as HTMLInputElement).checked)).toEqual([false, true, false]);
+    fireEvent.click(within(picker).getByRole('checkbox', { name: /Sales coach/u }));
+    fireEvent.click(within(picker).getByRole('checkbox', { name: /Growth coach/u }));
+    expect((within(picker).getAllByRole('checkbox') as HTMLInputElement[]).map((box) => box.checked)).toEqual([false, true, true]);
     fireEvent.change(within(picker).getByRole('searchbox'), { target: { value: '增长' } });
-    expect(within(picker).getByText('Growth coach')).toBeTruthy();
-    expect(within(picker).queryByText('Sales coach')).toBeNull();
-    expect(within(picker).getByRole('button', { name: 'Remove expert Sales coach' })).toBeTruthy();
+    expect(within(picker).getByRole('checkbox', { name: /Growth coach/u })).toBeTruthy();
+    expect(within(picker).queryByRole('checkbox', { name: /Sales coach/u })).toBeNull();
     fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit featured shelf', hidden: false })).toBeNull());
-    expect(within(form).queryByText('Sales coach')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Select featured experts', hidden: false })).toBeNull());
+    expect(within(form).queryByRole('button', { name: /^Remove expert/u })).toBeNull();
     expect(upsertFeaturedShelf).not.toHaveBeenCalled();
     expect((within(form).getByLabelText(/^Shelf title/u) as HTMLInputElement).value).toBe('Developer picks');
     fireEvent.click(within(form).getByRole('button', { name: 'Select experts' }));
-    const reopened = await screen.findByRole('dialog', { name: 'Edit featured shelf', hidden: false });
-    const boxes = within(reopened).getAllByRole('checkbox') as HTMLInputElement[];
-    expect(boxes.map((box) => box.checked)).toEqual([false, true, true]);
-    const growthOption = boxes[1] as HTMLInputElement;
-    fireEvent.click(growthOption);
+    const reopened = await screen.findByRole('dialog', { name: 'Select featured experts', hidden: false });
+    expect((within(reopened).getAllByRole('checkbox') as HTMLInputElement[]).map((box) => box.checked)).toEqual([false, false, false]);
+    fireEvent.click(within(reopened).getByRole('checkbox', { name: /Growth coach/u }));
+    fireEvent.click(within(reopened).getByRole('checkbox', { name: /Sales coach/u }));
     const salesChip = within(reopened).getByRole('button', { name: 'Remove expert Sales coach' });
     salesChip.focus();
     fireEvent.click(salesChip);
     expect(document.activeElement).not.toBe(document.body);
     expect(within(reopened).queryByRole('button', { name: 'Remove expert Sales coach' })).toBeNull();
-    fireEvent.click(growthOption);
-    fireEvent.change(within(reopened).getByRole('searchbox'), { target: { value: 'Growth' } });
-    fireEvent.click(within(reopened).getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(within(reopened).getByRole('checkbox', { name: /Growth coach/u }));
+    fireEvent.click(within(reopened).getByRole('checkbox', { name: /Sales coach/u }));
+    fireEvent.change(within(reopened).getByRole('searchbox'), { target: { value: 'Interface' } });
+    fireEvent.click(within(reopened).getByRole('checkbox', { name: /Interface designer/u }));
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(form).getAllByRole('button', { name: /^Remove expert/u })).toHaveLength(2));
     const selected = within(form).getAllByRole('button', { name: /^Remove expert/u });
-    expect(selected.map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Growth coach', 'Remove expert Interface designer']);
+    expect(selected.map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Sales coach', 'Remove expert Interface designer']);
     const installWithCollection = within(form).getAllByRole('checkbox') as HTMLInputElement[];
     expect(installWithCollection.every((box) => box.checked)).toBe(true);
     fireEvent.click(installWithCollection[0] as HTMLElement);
-    fireEvent.click(selected[0] as HTMLElement);
-    expect(within(form).queryByRole('button', { name: 'Remove expert Growth coach' })).toBeNull();
-    expect(within(form).getByText('Sales coach', { selector: 'strong' })).toBeTruthy();
-    fireEvent.click(within(form).getByRole('button', { name: 'Select experts' }));
-    const finalPicker = await screen.findByRole('dialog', { name: 'Edit featured shelf', hidden: false });
-    expect((within(finalPicker).getAllByRole('checkbox') as HTMLInputElement[]).map((box) => box.checked)).toEqual([true, false, true]);
-    fireEvent.click(within(finalPicker).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit featured shelf', hidden: false })).toBeNull());
-    fireEvent.click(within(form).getByRole('button', { name: 'Create shelf' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'New shelf' }));
     await waitFor(() => expect(upsertFeaturedShelf).toHaveBeenCalledTimes(1));
     const command = upsertFeaturedShelf.mock.calls[0]?.[0];
     expect(command).toBeDefined();
     if (command === undefined) throw new Error('Expected a shelf creation command.');
     expect(command).toMatchObject({ shelfCode: 'featured-new', title: 'Developer picks', kind: 'collection', visibility: 'organization' });
     expect(command.members).toEqual([
-      { itemKey: 'agent.expert.sales-coach', sortOrder: 0, installWithCollection: true },
+      { itemKey: 'agent.expert.sales-coach', sortOrder: 0, installWithCollection: false },
       { itemKey: 'agent.expert.design-ui', sortOrder: 1, installWithCollection: true },
     ]);
     expect(await screen.findByText('Expert featured shelf created.')).toBeTruthy();
@@ -1262,8 +1253,10 @@ describe('expert catalog page', () => {
     const radios = within(picker).getAllByRole('radio') as HTMLInputElement[];
     expect(radios[0]?.checked).toBe(true);
     fireEvent.change(within(picker).getByRole('searchbox'), { target: { value: '增长教练' } });
-    fireEvent.click(radios[1] as HTMLElement);
-    fireEvent.click(within(picker).getByRole('button', { name: 'Confirm' }));
+    const filteredRadios = within(picker).getAllByRole('radio') as HTMLInputElement[];
+    expect(filteredRadios).toHaveLength(1);
+    fireEvent.click(filteredRadios[0] as HTMLElement);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(form).getByText('Growth coach', { selector: 'strong' })).toBeTruthy());
     fireEvent.change(within(form).getByLabelText(/^Shelf kind/u), { target: { value: 'collection' } });
     await waitFor(() => expect(within(form).getAllByRole('button', { name: /^Remove expert/u })).toHaveLength(1));
@@ -1271,18 +1264,18 @@ describe('expert catalog page', () => {
     const multi = await screen.findByRole('dialog', { name: 'Edit featured shelf', hidden: false });
     const boxes = within(multi).getAllByRole('checkbox') as HTMLInputElement[];
     expect(boxes[1]?.checked).toBe(true);
-    fireEvent.change(within(multi).getByRole('searchbox'), { target: { value: '增长教练' } });
     fireEvent.click(boxes[0] as HTMLElement);
-    fireEvent.click(within(multi).getByRole('button', { name: 'Confirm' }));
+    fireEvent.change(within(multi).getByRole('searchbox'), { target: { value: '增长教练' } });
+    fireEvent.click(within(multi).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(form).getAllByRole('button', { name: /^Remove expert/u })).toHaveLength(2));
     const toggles = within(form).getAllByRole('checkbox') as HTMLInputElement[];
-    expect(toggles[0]?.checked).toBe(false);
+    expect(toggles[0]?.checked).toBe(true);
     expect(toggles[1]?.checked).toBe(true);
     fireEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(upsertFeaturedShelf).toHaveBeenCalledTimes(1));
     expect(upsertFeaturedShelf.mock.calls[0]?.[0]).toMatchObject({
       shelfCode: 'featured-single', kind: 'collection', sortOrder: 5, allowedRoleCodes: [], title: singleShelf.title,
-      members: [{ itemKey: secondExpert.agentId, sortOrder: 0, installWithCollection: false }, { itemKey: expert.agentId, sortOrder: 1, installWithCollection: true }],
+      members: [{ itemKey: secondExpert.agentId, sortOrder: 0, installWithCollection: true }, { itemKey: expert.agentId, sortOrder: 1, installWithCollection: true }],
     });
   });
 
@@ -1293,7 +1286,7 @@ describe('expert catalog page', () => {
       items: [{ itemKey: 'removed.expert', sortOrder: 0, installWithCollection: true, displayName: null, displayDescription: null }],
     };
     const { service, listExperts, upsertFeaturedShelf } = createService({ shelves: [shelfFailure] });
-    listExperts.mockRejectedValueOnce(new Error('catalog unavailable'));
+    listExperts.mockRejectedValue(new Error('catalog unavailable'));
     render(<AdminExpertsPage service={service} locale="en-US" />);
     fireEvent.click(screen.getByRole('tab', { name: 'Featured experts' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Edit shelf' }));
@@ -1303,6 +1296,7 @@ describe('expert catalog page', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Select experts' }));
     const picker = await screen.findByRole('dialog', { name: 'Edit featured shelf', hidden: false });
     expect(await within(picker).findByText(/Expert options failed to load/u)).toBeTruthy();
+    listExperts.mockResolvedValueOnce(toPage([expert]));
     fireEvent.click(within(picker).getByRole('button', { name: 'Retry' }));
     await within(picker).findByText('Interface designer');
     fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }));

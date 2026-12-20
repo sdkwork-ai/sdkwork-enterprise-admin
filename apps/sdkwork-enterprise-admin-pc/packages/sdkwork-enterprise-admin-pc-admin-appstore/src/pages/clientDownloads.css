@@ -86,7 +86,7 @@
   background: color-mix(in srgb, var(--ea-accent) 32%, transparent);
   color: #fff;
   content: "✓";
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -173,7 +173,7 @@
   border-radius: 999px;
   background: var(--ea-accent-soft);
   color: var(--ea-accent-strong);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   white-space: nowrap;
 }

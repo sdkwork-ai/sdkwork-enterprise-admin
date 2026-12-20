@@ -213,7 +213,6 @@ test('card rows inside the gap-less panel body keep their bottom-list rhythm', (
     ['sdkwork-enterprise-admin-pc-admin-plugins', 'pages/plugins.css', '\\.ea-plugins-panel-body > \\.ea-plugins-preview-shelf-grid', 'margin-bottom: 16px'],
     ['sdkwork-enterprise-admin-pc-admin-plugins', 'pages/plugins.css', '\\.ea-plugins-panel-body > \\.ea-metric-grid', 'margin-bottom: 14px'],
     ['sdkwork-enterprise-admin-pc-admin-experts', 'pages/experts.css', '\\.ea-experts-panel-body > \\.ea-metric-grid', 'margin-bottom: 14px'],
-    ['sdkwork-enterprise-admin-pc-admin-experts', 'pages/experts.css', '\\.ea-experts-shelf-cards', 'margin-bottom: 16px'],
     ['sdkwork-enterprise-admin-pc-admin-skills', 'pages/skills.css', '\\.ea-skills-featured-preview', 'margin-bottom: 18px'],
     ['sdkwork-enterprise-admin-pc-admin-appstore', 'pages/applications.css', '\\.ea-applications-panel-title-row', 'margin-bottom: 14px'],
   ];
