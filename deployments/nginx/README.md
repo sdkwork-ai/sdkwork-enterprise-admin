@@ -17,28 +17,22 @@ and `/etc/nginx/snippets/sdkwork-enterprise-admin/{edge-performance,adaptive-web
 
 ## Release being served
 
-- Built locally with `pnpm build:pc:prod:cloud` and `pnpm build:h5:prod:cloud`
+- Built locally with `pnpm build:pc:prod:cloud -- --oem-domain birdcoder.com`
+  and `pnpm build:h5:prod:cloud -- --oem-domain birdcoder.com`
   (`cloud.production`, outDir `apps/sdkwork-enterprise-admin-{pc,h5}/dist/cloud/prod/`).
 - Installed roots: `/usr/share/sdkwork/enterprise-admin/web/pc/` and
   `/usr/share/sdkwork/enterprise-admin/web/h5/`; previous bundles are retained
   under `web/{pc,h5}.legacy/assets/` and a full pre-deploy backup under
   `/usr/share/sdkwork/enterprise-admin/backups/<timestamp>/`.
-- The bundles are the release-enabled `sdkwork` OEM binding
-  (`etc/oem/sdkwork/oem.json`); both materialize
-  `https://api.sdkwork.com` as the SDK base URL (`runtime-env.json`:
-  `deploymentProfile=cloud`, `browserOriginMode=cross-origin`). The browser
-  calls the `api.*` gateway cross-origin; gateway CORS reflects the
-  `admin.*`/`h5.*` origins (verified 2026-12-14).
-- The `birdcoder` OEM binding is still staged (`release.enabled=false`, no
-  deploy-application anchors) and therefore cannot build
-  (a key-only selection is refused by `build-browser-client.mjs`). Promoting it
-  requires registering the BirdCoder deploy applications with BirdCoder's own
-  operator credentials, writing the returned anchors into
-  `etc/oem/birdcoder/oem.json`, fixing its `deployBaseUrl`/`iamBaseUrl` to the
-  lifecycle gateway hosts, and setting `release.enabled=true` — never copy
-  anchors or hosts from the `sdkwork` binding. After promotion, rebuild with
-  `pnpm build:pc:prod:cloud -- --oem-domain birdcoder.com` (same for H5) and redeploy the
-  same static roots; the nginx hosts below already cover `birdcoder.*`.
+- The bundles are the release-enabled `birdcoder` OEM binding
+  (`etc/oem/birdcoder/oem.json`, `release.enabled=true` with its own
+  deploy-application anchors); both materialize
+  `https://api.birdcoder.com` as the SDK base URL (`runtime-env.json`:
+  `deploymentProfile=cloud`, `browserOriginMode=cross-origin`,
+  `SDKWORK_OEM=birdcoder`,
+  `SDKWORK_OEM_BINDING_SHA256=8e53daff50dcc8bf3c9ce3f985c65e9f743f610d87840a01b7066faaf269367b`).
+  The browser calls the `api.birdcoder.com` gateway cross-origin; gateway
+  CORS reflects the `admin.*`/`h5.*` origins.
 
 ## Host / surface contract
 
