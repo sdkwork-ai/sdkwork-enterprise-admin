@@ -995,7 +995,11 @@ describe('TeamSeatsPage', () => {
     render(
       <TeamSeatsPage
         service={service}
-        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        organizationPort={createOrganizationPort([
+          member('user-1', 'Alice'),
+          member('user-2', 'Bob'),
+          member('user-3', 'Carol'),
+        ])}
         capabilities={FULL_CAPABILITIES}
         locale="en-US"
         onOpenSubscription={vi.fn()}
@@ -1014,12 +1018,20 @@ describe('TeamSeatsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add to blacklist' }));
     const addDialog = await screen.findByRole('dialog');
-    fireEvent.click(within(addDialog).getByRole('button', { name: 'Add to blacklist' }));
-    expect((await within(addDialog).findByRole('alert')).textContent).toContain('Enter a member user ID.');
-    fireEvent.change(within(addDialog).getByPlaceholderText('Member user ID'), { target: { value: 'user-9' } });
+    // The add dialog is a dual-list transfer over the organization roster.
+    expect(within(addDialog).getByRole('group', { name: 'Choose members to add to the blacklist' })).toBeTruthy();
+    expect(within(addDialog).getByText('Available members')).toBeTruthy();
+    expect(within(addDialog).getByText('Selected members')).toBeTruthy();
+    fireEvent.click(within(addDialog).getByRole('checkbox', { name: 'Select all: Available members' }));
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Add to selected' }));
+    expect(within(addDialog).getByText('3 selected')).toBeTruthy();
+    expect(within(addDialog).getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(false);
     fireEvent.change(within(addDialog).getByPlaceholderText('Why is this member blocked from seats?'), { target: { value: 'abuse' } });
     fireEvent.click(within(addDialog).getByRole('button', { name: 'Add to blacklist' }));
-    await waitFor(() => expect(service.addSeatBlacklist).toHaveBeenCalledWith('user-9', 'abuse'));
+    await waitFor(() => expect(service.addSeatBlacklist).toHaveBeenCalledTimes(3));
+    expect(service.addSeatBlacklist).toHaveBeenNthCalledWith(1, 'user-1', 'abuse');
+    expect(service.addSeatBlacklist).toHaveBeenNthCalledWith(2, 'user-2', 'abuse');
+    expect(service.addSeatBlacklist).toHaveBeenNthCalledWith(3, 'user-3', 'abuse');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
@@ -2122,7 +2134,11 @@ describe('TeamSeatsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to blacklist' }));
     const addDialog = await screen.findByRole('dialog');
     expect(within(addDialog).getByRole('heading', { name: 'Add member to blacklist' })).toBeTruthy();
-    expect(within(addDialog).getByPlaceholderText('Member user ID')).toBeTruthy();
+    expect(within(addDialog).getByRole('group', { name: 'Choose members to add to the blacklist' })).toBeTruthy();
+    expect(within(addDialog).getByText('Available members')).toBeTruthy();
+    expect(within(addDialog).getByText('Selected members')).toBeTruthy();
+    expect(within(addDialog).getByText('No member available')).toBeTruthy();
+    expect(within(addDialog).getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(true);
     expect(within(addDialog).getByPlaceholderText('Why is this member blocked from seats?')).toBeTruthy();
     fireEvent.click(within(addDialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

@@ -1895,6 +1895,12 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-team-seats-table td:last-child .ea-muted { max-width: 250px; }
 .ea-seat-back-button { width: 28px; height: 28px; flex-basis: 28px; margin-left: -6px; font-size: 22px; line-height: 1; }
 .ea-seat-blacklist-view { border-radius: 12px; }
+.ea-seat-blacklist-add-overlay { align-items: center; padding: 24px; }
+.ea-seat-blacklist-add-dialog { width: min(960px, calc(100vw - 48px)); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); align-self: center; }
+.ea-seat-blacklist-add-dialog .ea-drawer-body { padding: 18px 22px; }
+.ea-seat-blacklist-add-body { display: flex; flex-direction: column; gap: 14px; }
+.ea-seat-blacklist-add-body .ea-drawer-hint { margin: 0; }
+.ea-seat-blacklist-add-count { margin-right: auto; align-self: center; }
 .ea-seats-page .ea-seat-tabs { padding: 12px 18px 0; border: 1px solid var(--ea-line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--ea-surface); }
 .ea-seat-scoped-heading { padding: 16px 18px 12px; border: 1px solid var(--ea-line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--ea-surface); }
 .ea-seat-scoped-heading h3 { margin: 0; font-size: 14px; }

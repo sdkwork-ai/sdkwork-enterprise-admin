@@ -14,7 +14,12 @@ import type {
   OrganizationMember,
   OrganizationPort,
 } from '@sdkwork/enterprise-admin-pc-core';
-import { DropdownMenu, type DropdownMenuItem } from '@sdkwork/enterprise-admin-pc-ui';
+import {
+  DropdownMenu,
+  Transfer,
+  type DropdownMenuItem,
+  type TransferLabels,
+} from '@sdkwork/enterprise-admin-pc-ui';
 import { teamSubscriptionMessagesFor, type TeamSubscriptionLocale, type TeamSubscriptionMessages } from '../i18n/index.ts';
 import {
   isTeamSeatPermissionError,
@@ -164,6 +169,7 @@ export function TeamSeatsPage({
   const [blacklistReason, setBlacklistReason] = useState('');
   const [blacklistValidation, setBlacklistValidation] = useState('');
   const [blacklistAddOpen, setBlacklistAddOpen] = useState(false);
+  const [blacklistAddSelected, setBlacklistAddSelected] = useState<readonly string[]>([]);
   const [blacklistRemoveTargets, setBlacklistRemoveTargets] = useState<readonly TeamSeatBlacklistEntry[]>([]);
   const [blacklistQuery, setBlacklistQuery] = useState('');
   const [selectedBlacklist, setSelectedBlacklist] = useState<ReadonlySet<string>>(() => new Set());
@@ -236,6 +242,16 @@ export function TeamSeatsPage({
   });
   const allFilteredBlacklistSelected = filteredBlacklist.length > 0
     && filteredBlacklist.every((entry) => selectedBlacklist.has(entry.userId));
+  const blacklistedUserIds = useMemo(() => new Set(blacklist.map((entry) => entry.userId)), [blacklist]);
+  const blacklistCandidateItems = useMemo(() => members
+    .filter((member) => !blacklistedUserIds.has(member.id))
+    .map((member) => ({
+      id: member.id,
+      title: member.name,
+      description: [member.username, member.email].filter((value) => value.trim().length > 0).join(' · '),
+      leading: member.name.trim().charAt(0) || '?',
+      searchText: [member.id, member.username, member.email, member.phone].join(' '),
+    })), [blacklistedUserIds, members]);
 
   const reload = useCallback((): void => {
     setRevision((value) => value + 1);
@@ -606,6 +622,44 @@ export function TeamSeatsPage({
       setBlacklistAddOpen(false);
       refresh();
     });
+  };
+
+  const addSelectedBlacklist = (): void => {
+    const userIds = [...blacklistAddSelected];
+    if (userIds.length === 0) {
+      setBlacklistValidation(messages.blacklistAddEmptySelection);
+      return;
+    }
+    setBlacklistValidation('');
+    const reason = blacklistReason;
+    setBusy(true);
+    setNotice('');
+    setActionError('');
+    void (async () => {
+      let added = 0;
+      let failed = 0;
+      for (const userId of userIds) {
+        try {
+          await service.addSeatBlacklist(userId, reason);
+          added += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      setBusy(false);
+      if (failed === 0) {
+        setNotice(formatCopy(messages.blacklistAddBulkSuccess, { count: added }));
+        setBlacklistAddOpen(false);
+        setBlacklistAddSelected([]);
+        setBlacklistReason('');
+      } else if (added === 0) {
+        setActionError(messages.blacklistAddFailed);
+      } else {
+        setActionError(formatCopy(messages.blacklistAddBulkPartial, { added, failed }));
+        setBlacklistAddSelected([]);
+      }
+      refresh();
+    })();
   };
 
   const confirmBlacklistRemove = (): void => {
@@ -986,6 +1040,26 @@ export function TeamSeatsPage({
     },
   ];
 
+  const blacklistTransferLabels: TransferLabels = {
+    sourceTitle: messages.blacklistAddSourceTitle,
+    targetTitle: messages.blacklistAddTargetTitle,
+    sourceSearchPlaceholder: messages.blacklistAddSourceSearch,
+    targetSearchPlaceholder: messages.blacklistAddTargetSearch,
+    clearSearch: messages.blacklistAddClearSearch,
+    sourceEmpty: messages.blacklistAddSourceEmpty,
+    targetEmpty: messages.blacklistAddTargetEmpty,
+    sourceNoMatches: messages.blacklistAddSourceNoMatches,
+    targetNoMatches: messages.blacklistAddTargetNoMatches,
+    selectAll: messages.blacklistAddSelectAll,
+    clearSelection: messages.blacklistAddClearSelection,
+    moveSelectedToTarget: messages.blacklistAddMoveSelected,
+    moveAllToTarget: messages.blacklistAddMoveAll,
+    moveSelectedToSource: messages.blacklistAddRemoveSelected,
+    moveAllToSource: messages.blacklistAddRemoveAll,
+    sourceSummary: messages.blacklistAddSourceSummary,
+    targetSummary: messages.blacklistAddTargetSummary,
+  };
+
   const seatSummary = overview === null ? null : (
     <TeamSeatSummary
       ariaLabel={messages.scopeSummaryLabel}
@@ -1180,7 +1254,11 @@ export function TeamSeatsPage({
                     type="button"
                     disabled={busy || !canMutateBlacklist}
                     aria-describedby={mutationBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
-                    onClick={() => { setBlacklistValidation(''); setBlacklistAddOpen(true) }}
+                    onClick={() => {
+                      setBlacklistValidation('');
+                      setBlacklistAddSelected([]);
+                      setBlacklistAddOpen(true);
+                    }}
                   >
                     {messages.blacklistAddAction}
                   </button>
@@ -2232,8 +2310,8 @@ export function TeamSeatsPage({
 
       {blacklistAddOpen ? (
         <AccessibleDialog
-          className="ea-drawer ea-subscribe-dialog"
-          overlayClassName="ea-drawer-overlay"
+          className="ea-modal ea-seat-blacklist-add-dialog"
+          overlayClassName="ea-seat-blacklist-add-overlay"
           labelledBy="ea-team-blacklist-add-title"
           onClose={() => { if (!busy) setBlacklistAddOpen(false) }}
           busy={busy}
@@ -2242,17 +2320,28 @@ export function TeamSeatsPage({
             <div><h2 id="ea-team-blacklist-add-title">{messages.blacklistAddTitle}</h2></div>
             <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={() => { setBlacklistAddOpen(false) }}>×</button>
           </header>
-          <div className="ea-drawer-body ea-subscribe-body">
-            <p className="ea-muted">{messages.blacklistHint}</p>
-            <label className="ea-form-field">
-              <span>{messages.memberUserId}</span>
-              <input
-                value={blacklistUserId}
+          <div className="ea-drawer-body ea-seat-blacklist-add-body">
+            <p className="ea-drawer-hint">{messages.blacklistHint}</p>
+            {fullScope === true ? (
+              <Transfer
+                items={blacklistCandidateItems}
+                value={blacklistAddSelected}
+                labels={blacklistTransferLabels}
+                ariaLabel={messages.blacklistAddTransferLabel}
                 disabled={busy || !canMutateBlacklist}
-                placeholder={messages.memberUserId}
-                onChange={(event) => { setBlacklistUserId(event.target.value); setBlacklistValidation('') }}
+                onChange={(next) => { setBlacklistAddSelected(next); setBlacklistValidation('') }}
               />
-            </label>
+            ) : (
+              <label className="ea-form-field">
+                <span>{messages.memberUserId}</span>
+                <input
+                  value={blacklistUserId}
+                  disabled={busy || !canMutateBlacklist}
+                  placeholder={messages.memberUserId}
+                  onChange={(event) => { setBlacklistUserId(event.target.value); setBlacklistValidation('') }}
+                />
+              </label>
+            )}
             <label className="ea-form-field">
               <span>{messages.blacklistReason}</span>
               <input
@@ -2265,12 +2354,17 @@ export function TeamSeatsPage({
             {blacklistValidation ? <p className="ea-form-error" role="alert">{blacklistValidation}</p> : null}
           </div>
           <footer className="ea-drawer-footer">
+            <span className="ea-seat-blacklist-add-count ea-muted">
+              {fullScope === true
+                ? formatCopy(messages.blacklistAddSelectedCount, { count: blacklistAddSelected.length })
+                : null}
+            </span>
             <button className="ea-button" type="button" disabled={busy} onClick={() => { setBlacklistAddOpen(false) }}>{messages.cancel}</button>
             <button
               className="ea-button is-primary"
               type="button"
-              disabled={busy || !canMutateBlacklist}
-              onClick={addBlacklist}
+              disabled={busy || !canMutateBlacklist || (fullScope === true && blacklistAddSelected.length === 0)}
+              onClick={fullScope === true ? addSelectedBlacklist : addBlacklist}
             >
               {messages.blacklistAdd}
             </button>

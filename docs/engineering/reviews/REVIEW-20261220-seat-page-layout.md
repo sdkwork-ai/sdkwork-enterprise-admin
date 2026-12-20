@@ -44,7 +44,7 @@ Layout only — no service port, SDK operation, generated contract, or business 
 | Export | inline export panel below every other module | drawer opened from `导出名单`; the export-only account (no seat read permission) still gets the standalone export card |
 | Seat policy | separate always-visible panel | compact `席位策略` strip at the top of `部门策略`; unmet candidates stay in that tab |
 | Secondary operations | 7 header buttons | header keeps `刷新`; summary holds `更多操作` (reconcile, allocate free seats, record login allocation — as applicable to the management scope), `扩容席位`, `缩容席位`; `分配席位` lives in the roster toolbar |
-| Member blacklist | a tab inside the roster card with an inline add form and no export/bulk remove | its own view opened by the roster-toolbar `成员黑名单` button (same WorkBuddy layout as the IAM seat page): back icon + title + description header, toolbar search, `批量移除`, `导出名单`, `添加黑名单`; checked rows + select-all; member / user ID / added-at / remove columns; footer count; add is a dialog from the header button; remove is confirmed as a single or bulk dialog and loops the single owning `teamSeatBlacklist.delete` operation (same pattern as the IAM seat page); the CSV is built from the loaded scoped blacklist list; name / user ID search is local because the owning list has no keyword parameter |
+| Member blacklist | a tab inside the roster card with an inline add form and no export/bulk remove | its own view opened by the roster-toolbar `成员黑名单` button (same WorkBuddy layout as the IAM seat page): back icon + title + description header, toolbar search, `批量移除`, `导出名单`, `添加黑名单`; checked rows + select-all; member / user ID / added-at / remove columns; footer count; the header add button opens a centered dual-list transfer dialog over the organization roster (available members ⇄ selected members, source/target search, select-all, move selected/all, count, optional shared reason; already-blacklisted members are excluded from candidates; scoped managers without a roster fall back to the member-ID field); remove is confirmed as a single or bulk dialog and loops the single owning `teamSeatBlacklist.delete` operation (same pattern as the IAM seat page); the CSV is built from the loaded scoped blacklist list; name / user ID search is local because the owning list has no keyword parameter |
 
 Accessibility: tab roles (`tablist` / `tab` / `tabpanel`), `aria-selected`, roving `tabIndex`,
 ArrowLeft/ArrowRight/Home/End keyboard handling; an unavailable tab falls back to `已分配成员名单`
@@ -100,7 +100,10 @@ New UI tests assert that `.ea-seats-page` does not use `ea-fill-page`, that the 
 for a full-organization manager and only the active panel is mounted, that keyboard navigation
 switches tabs, that the roster export dialog opens and exports through the service port, that
 the blacklist opens as its own back-navigable view with search / export / bulk remove / header
-add dialog, and that the assign picker disables a blacklisted member with the blocked reason.
+add dialog, that the add dialog is a transfer over the roster and adds every selected member
+with the shared reason, and that the assign picker disables a blacklisted member with the
+blocked reason. The transfer dialog was rendered at 1600×900 and 1366×768: 960×658, inside the
+viewport with no horizontal overflow.
 
 Blacklist-view browser render at 1600×900 and 1366×768 and the restricted variant: `.ea-content`
 is the only scrollable region, no panel or table scrolls vertically, and the add / remove /
