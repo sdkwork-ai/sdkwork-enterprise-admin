@@ -718,12 +718,21 @@ describe('TeamSeatsPage', () => {
     expect(await screen.findByText('Bob')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Assign seat' }).at(-1)!);
     await waitFor(() => expect(service.assignSeat).toHaveBeenCalledWith('user-2'));
+    await waitFor(() => expect(
+      screen.getByRole('button', { name: 'More actions' }).hasAttribute('disabled'),
+    ).toBe(false));
 
     fireEvent.click(moreAction('Reconcile seats'));
     await waitFor(() => expect(service.reconcileSeats).toHaveBeenCalled());
+    await waitFor(() => expect(
+      screen.getByRole('button', { name: 'More actions' }).hasAttribute('disabled'),
+    ).toBe(false));
 
     fireEvent.click(moreAction('Allocate free seats'));
     await waitFor(() => expect(service.allocateSeats).toHaveBeenCalled());
+    await waitFor(() => expect(
+      screen.getByRole('button', { name: 'More actions' }).hasAttribute('disabled'),
+    ).toBe(false));
 
     // The legacy flex control is gone; the only writable policy is strict.
     openSeatTab('Department policies');
@@ -734,6 +743,9 @@ describe('TeamSeatsPage', () => {
       seatPolicy: 'strict',
       autoAssignSeat: true,
     }));
+    await waitFor(() => expect(
+      screen.getByRole('button', { name: 'More actions' }).hasAttribute('disabled'),
+    ).toBe(false));
 
     openSeatTab('Assigned members');
     fireEvent.click(screen.getByRole('button', { name: 'Release' }));
@@ -2128,7 +2140,8 @@ describe('TeamSeatsPage', () => {
 
     // Export builds the scoped CSV from the loaded entries.
     fireEvent.click(screen.getByRole('button', { name: 'Export list' }));
-    expect(await screen.findByText('Exported 2 blacklist entries.')).toBeTruthy();
+    const exportToast = await screen.findByText('Exported 2 blacklist entries.');
+    expect(exportToast.closest('.ea-toast.is-success')).toBeTruthy();
 
     // The header Add button opens the add dialog; the view stays behind it.
     fireEvent.click(screen.getByRole('button', { name: 'Add to blacklist' }));
@@ -2169,5 +2182,36 @@ describe('TeamSeatsPage', () => {
     expect(within(carolRow as HTMLElement).getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
     const bobRow = within(dialog).getByText('Bob').closest('li');
     expect(within(bobRow as HTMLElement).getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('reports seat operation outcomes as toasts instead of inline banners', async () => {
+    const reconcileSeats = vi.fn()
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({ revokedCount: 0, seatsUsed: 2, seatsPurchased: 5 });
+    const { container } = render(
+      <TeamSeatsPage
+        service={createService({ reconcileSeats })}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    expect(container.querySelector('.ea-seats-page .ea-message[role="status"]')).toBeNull();
+
+    fireEvent.click(moreAction('Reconcile seats'));
+    await waitFor(() => expect(document.querySelector('.ea-toast.is-error')).toBeTruthy());
+    const failureToast = document.querySelector('.ea-toast.is-error');
+    expect(failureToast?.getAttribute('role')).toBe('alert');
+    expect(failureToast?.textContent).toContain('The operation failed. Try again later.');
+    expect(container.querySelector('.ea-seats-page > .ea-message.is-error')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'More actions' }).hasAttribute('disabled')).toBe(false));
+
+    fireEvent.click(moreAction('Reconcile seats'));
+    await waitFor(() => expect(document.querySelector('.ea-toast.is-success')).toBeTruthy());
+    expect(document.querySelector('.ea-toast.is-success')?.textContent).toContain('Seat reconciliation completed.');
+    expect(container.querySelector('.ea-seats-page .ea-message[role="status"]')).toBeNull();
   });
 });

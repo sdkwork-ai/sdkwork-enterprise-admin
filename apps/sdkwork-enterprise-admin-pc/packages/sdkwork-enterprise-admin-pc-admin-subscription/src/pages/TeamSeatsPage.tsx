@@ -14,6 +14,7 @@ import type {
   OrganizationMember,
   OrganizationPort,
 } from '@sdkwork/enterprise-admin-pc-core';
+import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import {
   DropdownMenu,
   Transfer,
@@ -111,8 +112,6 @@ export function TeamSeatsPage({
   const [departmentLoadFailed, setDepartmentLoadFailed] = useState(false);
   const [enrichmentError, setEnrichmentError] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [notice, setNotice] = useState('');
-  const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
 
@@ -466,39 +465,51 @@ export function TeamSeatsPage({
     }
   }, [bulkOpen, bulkResult]);
 
+  /**
+   * Operation outcomes are toasts: successes fade on their own, while failures
+   * stay until the operator dismisses them so partial batch detail is not
+   * lost. Contextual warnings, form validation and load-failure states stay
+   * inline because they explain a persistent page state.
+   */
+  const showOperationFailure = useCallback((description: string): void => {
+    showErrorToast(
+      messages.operationFailed,
+      description === messages.operationFailed ? undefined : description,
+      { durationMs: 0 },
+    );
+  }, [messages]);
+
   const run = useCallback((action: () => Promise<void>): void => {
     setBusy(true);
-    setNotice('');
-    setActionError('');
     void action().catch((reason: unknown) => {
       // A failed mutation may have changed server state (or the cached
       // version); always re-read the overview, subscription version and seats.
       refresh();
       if (isTeamSeatPermissionError(reason)) {
-        setActionError(messages.permissionDenied);
+        showOperationFailure(messages.permissionDenied);
         return;
       }
       const reasonText = readTeamSeatErrorReason(reason);
       if (reasonText === 'team_subscription_inactive') {
-        setActionError(messages.actionRequiresActiveSubscription);
+        showOperationFailure(messages.actionRequiresActiveSubscription);
       } else if (reasonText === 'seat_auto_assigned') {
-        setActionError(messages.releaseDisabledAuto);
+        showOperationFailure(messages.releaseDisabledAuto);
       } else if (reasonText === 'seat_source_readonly') {
-        setActionError(messages.releaseDisabledExternal);
+        showOperationFailure(messages.releaseDisabledExternal);
       } else if (reasonText === 'seat_capacity_exceeded') {
-        setActionError(messages.seatsExhausted);
+        showOperationFailure(messages.seatsExhausted);
       } else {
-        setActionError(messages.operationFailed);
+        showOperationFailure(messages.operationFailed);
       }
     }).finally(() => {
       setBusy(false);
     });
-  }, [messages, refresh]);
+  }, [messages, refresh, showOperationFailure]);
 
   const reconcile = (): void => {
     run(async () => {
       await service.reconcileSeats();
-      setNotice(messages.reconcileSuccess);
+      showSuccessToast(messages.reconcileSuccess);
       refresh();
     });
   };
@@ -506,20 +517,20 @@ export function TeamSeatsPage({
   const allocate = (): void => {
     run(async () => {
       const granted = await service.allocateSeats();
-      setNotice(granted.length === 0 ? messages.allocateNone : messages.allocateSuccess);
+      showSuccessToast(granted.length === 0 ? messages.allocateNone : messages.allocateSuccess);
       refresh();
     });
   };
 
   const savePolicy = (): void => {
     if (!canMutateSeats) {
-      setActionError(assignBlockedReason ?? messages.actionRequiresActiveSubscription);
+      showOperationFailure(assignBlockedReason ?? messages.actionRequiresActiveSubscription);
       return;
     }
     run(async () => {
       const updated = await service.updateSeatPolicy({ seatPolicy: 'strict', autoAssignSeat: autoAssign });
       setSubscription(updated);
-      setNotice(messages.policySaved);
+      showSuccessToast(messages.policySaved);
       refresh();
     });
   };
@@ -528,7 +539,7 @@ export function TeamSeatsPage({
     setAssignOpen(false);
     run(async () => {
       await service.assignSeat(userId);
-      setNotice(messages.assignSuccess);
+      showSuccessToast(messages.assignSuccess);
       refresh();
     });
   };
@@ -537,7 +548,7 @@ export function TeamSeatsPage({
     setLoginOpen(false);
     run(async () => {
       await service.triggerSeatLogin(userId);
-      setNotice(messages.triggerLoginSuccess);
+      showSuccessToast(messages.triggerLoginSuccess);
       refresh();
     });
   };
@@ -548,14 +559,14 @@ export function TeamSeatsPage({
     if (target === null) return;
     run(async () => {
       await service.revokeSeat(target.userId);
-      setNotice(messages.releaseSuccess);
+      showSuccessToast(messages.releaseSuccess);
       refresh();
     });
   };
 
   const createPolicy = (): void => {
     if (!canMutateSeats) {
-      setActionError(assignBlockedReason ?? messages.actionRequiresActiveSubscription);
+      showOperationFailure(assignBlockedReason ?? messages.actionRequiresActiveSubscription);
       return;
     }
     if (policyDepartmentId.trim().length === 0) {
@@ -565,7 +576,7 @@ export function TeamSeatsPage({
     setPolicyValidation('');
     run(async () => {
       await service.createSeatPolicy(policyDepartmentId, policyAllocationType);
-      setNotice(messages.policyCreated);
+      showSuccessToast(messages.policyCreated);
       setPolicyDepartmentId('');
       setPolicyAllocationType('auto');
       refresh();
@@ -576,13 +587,13 @@ export function TeamSeatsPage({
     const target = allocationTarget;
     if (target === null) return;
     if (!canMutateSeats) {
-      setActionError(assignBlockedReason ?? messages.actionRequiresActiveSubscription);
+      showOperationFailure(assignBlockedReason ?? messages.actionRequiresActiveSubscription);
       return;
     }
     setAllocationTarget(null);
     run(async () => {
       await service.updateSeatPolicyAllocation(target.policyId, allocationNext);
-      setNotice(messages.policyUpdateSuccess);
+      showSuccessToast(messages.policyUpdateSuccess);
       refresh();
     });
   };
@@ -601,7 +612,7 @@ export function TeamSeatsPage({
     run(async () => {
       const result = await service.deleteSeatPolicy(target.policyId, disposition);
       setPolicyDeleteResult(result);
-      setNotice(messages.policyDeleteSuccess);
+      showSuccessToast(messages.policyDeleteSuccess);
       refresh();
     });
   };
@@ -616,7 +627,7 @@ export function TeamSeatsPage({
     const reason = blacklistReason;
     run(async () => {
       await service.addSeatBlacklist(userId, reason);
-      setNotice(messages.blacklistAddSuccess);
+      showSuccessToast(messages.blacklistAddSuccess);
       setBlacklistUserId('');
       setBlacklistReason('');
       setBlacklistAddOpen(false);
@@ -633,8 +644,6 @@ export function TeamSeatsPage({
     setBlacklistValidation('');
     const reason = blacklistReason;
     setBusy(true);
-    setNotice('');
-    setActionError('');
     void (async () => {
       let added = 0;
       let failed = 0;
@@ -648,14 +657,14 @@ export function TeamSeatsPage({
       }
       setBusy(false);
       if (failed === 0) {
-        setNotice(formatCopy(messages.blacklistAddBulkSuccess, { count: added }));
+        showSuccessToast(formatCopy(messages.blacklistAddBulkSuccess, { count: added }));
         setBlacklistAddOpen(false);
         setBlacklistAddSelected([]);
         setBlacklistReason('');
       } else if (added === 0) {
-        setActionError(messages.blacklistAddFailed);
+        showOperationFailure(messages.blacklistAddFailed);
       } else {
-        setActionError(formatCopy(messages.blacklistAddBulkPartial, { added, failed }));
+        showOperationFailure(formatCopy(messages.blacklistAddBulkPartial, { added, failed }));
         setBlacklistAddSelected([]);
       }
       refresh();
@@ -667,8 +676,6 @@ export function TeamSeatsPage({
     if (targets.length === 0) return;
     setBlacklistRemoveTargets([]);
     setBusy(true);
-    setNotice('');
-    setActionError('');
     void (async () => {
       let succeeded = 0;
       let failed = 0;
@@ -682,13 +689,13 @@ export function TeamSeatsPage({
       }
       setBusy(false);
       if (failed === 0) {
-        setNotice(targets.length === 1
+        showSuccessToast(targets.length === 1
           ? messages.blacklistRemoveSuccess
           : formatCopy(messages.blacklistBulkRemoved, { count: succeeded }));
       } else if (targets.length === 1) {
-        setActionError(messages.blacklistRemoveFailed);
+        showOperationFailure(messages.blacklistRemoveFailed);
       } else {
-        setActionError(formatCopy(messages.blacklistBulkRemovePartial, { succeeded, failed }));
+        showOperationFailure(formatCopy(messages.blacklistBulkRemovePartial, { succeeded, failed }));
       }
       refresh();
     })();
@@ -743,7 +750,7 @@ export function TeamSeatsPage({
       },
       messages.blacklistExportFileName,
     );
-    setNotice(formatCopy(messages.blacklistExported, { count: rows.length }));
+    showSuccessToast(formatCopy(messages.blacklistExported, { count: rows.length }));
   };
 
   const runExport = (): void => {
@@ -808,14 +815,13 @@ export function TeamSeatsPage({
 
   const openBulkRelease = (): void => {
     if (selectedSeats.size === 0) {
-      setActionError(messages.bulkSelectionRequired);
+      showOperationFailure(messages.bulkSelectionRequired);
       return;
     }
     if (selectedSeats.size > 200) {
-      setActionError(messages.bulkTooMany);
+      showOperationFailure(messages.bulkTooMany);
       return;
     }
-    setActionError('');
     const targets = [...selectedSeats.values()];
     // The owning service fingerprints the bulk command by its exact userIds
     // order. Keep the client key signature order-sensitive too: a reordered
@@ -844,7 +850,7 @@ export function TeamSeatsPage({
       idempotencyKey: bulkIdempotencyKey,
     }).then((result) => {
       setBulkResult(result);
-      setNotice(messages.bulkSuccess);
+      showSuccessToast(messages.bulkSuccess);
       refresh();
     }).catch((reason: unknown) => {
       setBulkError(isTeamSeatPermissionError(reason) ? messages.permissionDenied : messages.bulkFailed);
@@ -1156,13 +1162,6 @@ export function TeamSeatsPage({
         <p id="ea-team-seat-mutation-reason" className="ea-muted" role="note">{assignBlockedReason}</p>
       ) : null}
 
-      {notice ? <div className="ea-message" role="status">{notice}</div> : null}
-      {actionError ? (
-        <div className="ea-message is-error" role="alert">
-          <strong>{actionError}</strong>
-          <button className="ea-text-button" type="button" onClick={() => { setActionError('') }}>{messages.close}</button>
-        </div>
-      ) : null}
       {capabilities.read && enrichmentError ? (
         <div className="ea-message is-warning" role="alert">
           <strong>{messages.enrichmentLoadFailed}</strong>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { showConsoleToast, showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import {
   SdkworkTeamSurfaceProvider,
   SdkworkTeamSubscriptionSurface,
@@ -63,7 +64,6 @@ export function TeamSubscriptionPage({
   const messages = teamSubscriptionMessagesFor(locale);
   const commerceMessages = teamCommerceMessagesFor(locale);
   const surfaceCopy = teamSurfaceMessagesFor(locale);
-  const [notice, setNotice] = useState<{ readonly message: string; readonly tone: 'error' | 'info' | 'success' } | null>(null);
   const [isPointsDialogOpen, setIsPointsDialogOpen] = useState(false);
   const [isCouponDialogOpen, setIsCouponDialogOpen] = useState(false);
   const [pointsBalance, setPointsBalance] = useState<number | null>(null);
@@ -87,7 +87,10 @@ export function TeamSubscriptionPage({
     [surfaceCopy],
   );
   const onNotify = useCallback((message: string, tone: 'error' | 'info' | 'success'): void => {
-    setNotice({ message, tone });
+    // Operation feedback is a toast so it never shifts or occupies the page flow.
+    if (tone === 'error') showErrorToast(message, undefined, { durationMs: 0 });
+    else if (tone === 'info') showConsoleToast('info', message);
+    else showSuccessToast(message);
   }, []);
   const onLoginRequired = useCallback((): void => undefined, []);
 
@@ -182,14 +185,6 @@ export function TeamSubscriptionPage({
           </div>
         ) : null}
       </header>
-      {notice === null ? null : (
-        <div
-          className={`ea-message${notice.tone === 'error' ? ' is-error' : notice.tone === 'info' ? '' : ''}`}
-          role={notice.tone === 'error' ? 'alert' : 'status'}
-        >
-          {notice.message}
-        </div>
-      )}
       <SdkworkTeamSurfaceProvider value={runtime}>
         <SdkworkTeamSubscriptionSurface refreshToken={commerceRefreshToken} />
       </SdkworkTeamSurfaceProvider>
