@@ -2568,6 +2568,9 @@ importers:
       '@sdkwork/enterprise-admin-pc-core':
         specifier: workspace:*
         version: link:../sdkwork-enterprise-admin-pc-core
+      '@sdkwork/enterprise-admin-pc-ui':
+        specifier: workspace:*
+        version: link:../sdkwork-enterprise-admin-pc-ui
       '@sdkwork/membership-app-sdk':
         specifier: workspace:*
         version: link:../../../../../sdkwork-membership/sdks/sdkwork-membership-app-sdk/sdkwork-membership-app-sdk-typescript

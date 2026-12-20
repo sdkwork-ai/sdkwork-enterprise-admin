@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
   TeamSeatAssignment,
   TeamSeatAuditEntry,
@@ -14,6 +14,7 @@ import type {
   OrganizationMember,
   OrganizationPort,
 } from '@sdkwork/enterprise-admin-pc-core';
+import { DropdownMenu, type DropdownMenuItem } from '@sdkwork/enterprise-admin-pc-ui';
 import { teamSubscriptionMessagesFor, type TeamSubscriptionLocale, type TeamSubscriptionMessages } from '../i18n/index.ts';
 import {
   isTeamSeatPermissionError,
@@ -34,8 +35,8 @@ import {
   formatUtilization,
   serviceAvailabilityLabel,
   subscriptionStatusLabel,
-  TeamSubscriptionSummary,
 } from '../components/TeamSubscriptionSummary.tsx';
+import { TeamSeatSummary } from '../components/TeamSeatSummary.tsx';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
 import { SeatShrinkDialog } from '../components/SeatShrinkDialog.tsx';
 import { SeatDetailDrawer } from '../components/SeatDetailDrawer.tsx';
@@ -43,7 +44,6 @@ import { createSeatRequestKey } from '../seatRequestKey.ts';
 import { scopedSeatIdentityFields, scopedSeatIdentityName } from '../seatIdentity.ts';
 import { resolveSeatWriteAccess, type SeatWriteAccess } from '../seatAccess.ts';
 import {
-  firstSourceLabel,
   seatSourceLabel,
   seatStateLabel,
 } from '../seatLabels.ts';
@@ -57,6 +57,8 @@ const BLACKLIST_PAGE_SIZE = 100;
 const UNMET_PAGE_SIZE = 100;
 
 type SeatSource = TeamSeatSource;
+
+type TeamSeatView = 'members' | 'policies' | 'blacklist' | 'audit';
 
 interface SeatFilterState {
   readonly q: string;
@@ -162,6 +164,8 @@ export function TeamSeatsPage({
   const [blacklistReason, setBlacklistReason] = useState('');
   const [blacklistValidation, setBlacklistValidation] = useState('');
   const [blacklistRemoveTarget, setBlacklistRemoveTarget] = useState<TeamSeatBlacklistEntry | null>(null);
+  const [view, setView] = useState<TeamSeatView>('members');
+  const [exportOpen, setExportOpen] = useState(false);
 
   const [exportQuery, setExportQuery] = useState('');
   const [exportState, setExportState] = useState<'all' | 'active' | 'suspended'>('all');
@@ -736,15 +740,13 @@ export function TeamSeatsPage({
     setDeleteTarget(policy);
   };
 
-  const exportPanel = effectiveCanExport ? (
-    <section className="ea-panel" aria-label={messages.exportTitle}>
-      <div className="ea-panel-heading">
-        <div>
-          <h3>{messages.exportTitle}</h3>
-          <p>{messages.exportHint}</p>
-        </div>
-      </div>
-      {!capabilities.read ? <div className="ea-message is-info" role="note">{messages.exportOnlyHint}</div> : null}
+  const closeExport = (): void => {
+    if (exporting) return;
+    setExportOpen(false);
+  };
+
+  const exportControls = (
+    <>
       <div className="ea-seat-policy-row">
         <label className="ea-form-field">
           <span>{messages.exportSearch}</span>
@@ -804,73 +806,150 @@ export function TeamSeatsPage({
           </button>
         </div>
       ) : null}
-    </section>
-  ) : null;
+    </>
+  );
 
-  const scopeSummary = overview !== null ? (
-    <section className="ea-panel" aria-label={messages.scopeSummaryLabel}>
+  const exportOnlyPanel = effectiveCanExport && !capabilities.read ? (
+    <section className="ea-panel" aria-label={messages.exportTitle}>
       <div className="ea-panel-heading">
         <div>
-          <h3>{messages.scopeSummaryLabel}</h3>
+          <h3>{messages.exportTitle}</h3>
+          <p>{messages.exportHint}</p>
         </div>
       </div>
-      <div className="ea-metric-grid ea-metric-grid-four">
-        <div className="ea-metric-card">
-          <small>{messages.status}</small>
-          <strong>
-            <span className={`ea-status-badge ${writeAccess?.statusAllowsWrites ? 'is-success' : writeAccess?.status === 'expired' ? 'is-error' : 'is-warning'}`}>
-              <i />{subscriptionStatusLabel(overview.subscriptionStatus, overview.hasSubscription, messages)}
-            </span>
-          </strong>
-        </div>
-        <div className="ea-metric-card">
-          <small>{messages.expiresAt}</small>
-          <strong>{formatDate(overview.subscriptionExpiresAt ?? undefined, locale)}</strong>
-        </div>
-        <div className="ea-metric-card">
-          <small>{messages.serviceAvailability}</small>
-          <strong>{serviceAvailabilityLabel(overview.serviceAvailability, messages)}</strong>
-          {overview.serviceUnavailableReason !== null && overview.serviceUnavailableReason !== undefined ? (
-            <small>{formatCopy(messages.serviceUnavailableReasonValue, { reason: overview.serviceUnavailableReason })}</small>
-          ) : null}
-        </div>
-        <div className="ea-metric-card">
-          <small>{messages.scopedSeatsUsed}</small>
-          <strong>{overview.inScopeSeatsUsed}</strong>
-        </div>
-        <div className="ea-metric-card">
-          <small>{messages.organizationSeatsAvailable}</small>
-          <strong>{overview.organizationSeatsAvailable}</strong>
-        </div>
-        <div className="ea-metric-card">
-          <small>{messages.utilization}</small>
-          <strong>{formatUtilization(overview, messages, locale)}</strong>
-        </div>
-        <div className="ea-metric-card">
-          <small>{messages.dataUpdatedAt}</small>
-          <strong>{formatDate(overview.dataUpdatedAt ?? undefined, locale)}</strong>
-        </div>
-      </div>
-      {writeAccess !== null && writeAccess.status === null ? (
-        <div className="ea-message is-warning" role="note">{messages.subscriptionStatusUnknown}</div>
-      ) : null}
-      {writeAccess !== null && writeAccess.status !== null && !writeAccess.statusAllowsWrites ? (
-        <div className="ea-message is-warning" role="note">{messages.expiredSubscriptionWarning}</div>
-      ) : null}
-      {overview.serviceAvailability !== 'available' && overview.serviceAvailability !== 'byok' ? (
-        <div className="ea-message is-warning" role="note">{messages.serviceAvailabilityBlocked}</div>
-      ) : null}
-      {anomalyText === undefined ? null : (
-        <div className="ea-message is-warning" role="note">
-          <strong>{messages.allocationBlocked}</strong>
-          <span> {anomalyText}</span>
-        </div>
-      )}
+      <div className="ea-message is-info" role="note">{messages.exportOnlyHint}</div>
+      {exportControls}
     </section>
   ) : null;
 
+  const availableSeatTabs: readonly TeamSeatView[] = [
+    'members',
+    ...(canSeeDetails === true ? ['policies' as const] : []),
+    ...(capabilities.read ? ['blacklist' as const] : []),
+    ...(canSeeAudit ? ['audit' as const] : []),
+  ];
+  const activeView: TeamSeatView = availableSeatTabs.includes(view) ? view : 'members';
+  const onSeatTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: TeamSeatView): void => {
+    const index = availableSeatTabs.indexOf(current);
+    let target: TeamSeatView | undefined;
+    if (event.key === 'ArrowRight') target = availableSeatTabs[(index + 1) % availableSeatTabs.length];
+    else if (event.key === 'ArrowLeft') target = availableSeatTabs[(index - 1 + availableSeatTabs.length) % availableSeatTabs.length];
+    else if (event.key === 'Home') target = availableSeatTabs[0];
+    else if (event.key === 'End') target = availableSeatTabs[availableSeatTabs.length - 1];
+    if (target === undefined) return;
+    event.preventDefault();
+    setView(target);
+    window.requestAnimationFrame(() => { document.getElementById(`ea-team-seat-tab-${target}`)?.focus(); });
+  };
+
+  const moreActions: DropdownMenuItem[] = [];
+  if (fullScope === true && capabilities.manage) {
+    moreActions.push(
+      { id: 'reconcile', label: messages.reconcile, disabled: busy || !canReconcileSeats, onSelect: reconcile },
+      { id: 'allocate', label: messages.allocate, disabled: busy || !canReconcileSeats || available <= 0, onSelect: allocate },
+    );
+  }
+  if (capabilities.manage) {
+    moreActions.push({
+      id: 'trigger-login',
+      label: messages.triggerLogin,
+      disabled: busy || !canMutateSeats,
+      onSelect: () => { setLoginOpen(true) },
+    });
+  }
+
+  const summaryUsed = fullScope === true ? (overview?.seatsUsed ?? 0) : (overview?.inScopeSeatsUsed ?? 0);
+  const summaryTotal = fullScope === true
+    ? (overview?.seatsPurchased ?? 0)
+    : ((overview?.inScopeSeatsUsed ?? 0) + (overview?.organizationSeatsAvailable ?? 0));
+  const summaryPercent = summaryTotal > 0 ? (summaryUsed / summaryTotal) * 100 : 0;
+  const summaryStatus = (fullScope === true
+    ? (subscription?.subscriptionStatus ?? subscription?.status ?? overview?.subscriptionStatus)
+    : overview?.subscriptionStatus) ?? null;
+  const summaryExpires = fullScope === true
+    ? (subscription?.subscriptionExpiresAt ?? subscription?.expiresAt ?? overview?.subscriptionExpiresAt)
+    : overview?.subscriptionExpiresAt;
+  const summaryTitle = fullScope === true && subscription !== null
+    ? (subscription.planName ?? subscription.planId ?? messages.currentPlan)
+    : messages.scopeSummaryLabel;
+  const summaryFacts = overview === null ? [] : [
+    { label: messages.utilization, value: formatUtilization(overview, messages, locale) },
+    ...(fullScope === true && subscription !== null
+      ? [{
+        label: messages.seatPolicy,
+        value: subscription.seatPolicy === 'flex_overflow' ? messages.policyFlex : messages.policyStrict,
+      }]
+      : []),
+    { label: messages.expiresAt, value: formatDate(summaryExpires ?? undefined, locale) },
+    { label: messages.dataUpdatedAt, value: formatDate(overview.dataUpdatedAt ?? undefined, locale) },
+    {
+      label: messages.serviceAvailability,
+      value: (
+        <>
+          <span>{serviceAvailabilityLabel(overview.serviceAvailability, messages)}</span>
+          {overview.serviceUnavailableReason !== null && overview.serviceUnavailableReason !== undefined ? (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span>{formatCopy(messages.serviceUnavailableReasonValue, { reason: overview.serviceUnavailableReason })}</span>
+            </>
+          ) : null}
+        </>
+      ),
+    },
+  ];
+
+  const seatSummary = overview === null ? null : (
+    <TeamSeatSummary
+      ariaLabel={messages.scopeSummaryLabel}
+      title={summaryTitle}
+      status={(
+        <span className={`ea-status-badge ${writeAccess?.statusAllowsWrites ? 'is-success' : writeAccess?.status === 'expired' ? 'is-error' : 'is-warning'}`}>
+          <i />{subscriptionStatusLabel(summaryStatus, overview.hasSubscription, messages)}
+        </span>
+      )}
+      capacitySentence={fullScope === true
+        ? formatCopy(messages.overviewEnterprise, {
+          used: summaryUsed,
+          total: overview.seatsPurchased,
+          remaining: overview.organizationSeatsAvailable,
+        })
+        : formatCopy(messages.overviewScoped, {
+          used: overview.inScopeSeatsUsed,
+          remaining: overview.organizationSeatsAvailable,
+        })}
+      used={summaryUsed}
+      total={summaryTotal}
+      percent={summaryPercent}
+      progressLabel={messages.utilization}
+      facts={summaryFacts}
+      actions={(
+        <>
+          {moreActions.length > 0 ? (
+            <DropdownMenu label={messages.moreActions} items={moreActions} disabled={busy} />
+          ) : null}
+          {shrinkEntryVisible ? (
+            <button
+              className="ea-button is-danger"
+              type="button"
+              disabled={busy || shrinkBlocker !== undefined}
+              aria-describedby={shrinkBlocker === undefined ? undefined : 'ea-team-shrink-reason'}
+              onClick={() => { setShrinkOpen(true) }}
+            >
+              {messages.shrinkSeats}
+            </button>
+          ) : null}
+          {capabilities.subscriptionRead ? (
+            <button className="ea-button is-primary" type="button" disabled={busy} onClick={onOpenSubscription}>
+              {messages.buyMoreSeats}
+            </button>
+          ) : null}
+        </>
+      )}
+    />
+  );
+
   return (
-    <div className="ea-page-stack ea-seats-page ea-fill-page">
+    <div className="ea-page-stack ea-seats-page">
       <header className="ea-seats-page-header">
         <div>
           <h2>{messages.titleSeats}</h2>
@@ -881,68 +960,6 @@ export function TeamSeatsPage({
           <button className="ea-button" type="button" disabled={busy || loading} onClick={refresh}>
             {messages.refresh}
           </button>
-        ) : null}
-        {capabilities.read && hasSubscription ? (
-          <>
-            {fullScope && capabilities.manage ? (
-              <>
-                <button
-                  className="ea-button"
-                  type="button"
-                  disabled={busy || !canReconcileSeats}
-                  aria-describedby={reconcileBlockedReason === undefined ? undefined : 'ea-team-seat-reconcile-reason'}
-                  onClick={reconcile}
-                >
-                  {messages.reconcile}
-                </button>
-                <button
-                  className="ea-button"
-                  type="button"
-                  disabled={busy || !canReconcileSeats || available <= 0}
-                  aria-describedby={reconcileBlockedReason === undefined ? undefined : 'ea-team-seat-reconcile-reason'}
-                  onClick={allocate}
-                >
-                  {messages.allocate}
-                </button>
-              </>
-            ) : null}
-            {capabilities.subscriptionRead ? (
-              <button className="ea-button" type="button" disabled={busy} onClick={onOpenSubscription}>{messages.buyMoreSeats}</button>
-            ) : null}
-            {shrinkEntryVisible ? (
-              <button
-                className="ea-button is-danger"
-                type="button"
-                disabled={busy || shrinkBlocker !== undefined}
-                aria-describedby={shrinkBlocker === undefined ? undefined : 'ea-team-shrink-reason'}
-                onClick={() => { setShrinkOpen(true) }}
-              >
-                {messages.shrinkSeats}
-              </button>
-            ) : null}
-            {capabilities.manage ? (
-              <>
-                <button
-                  className="ea-button"
-                  type="button"
-                  disabled={busy || !canMutateSeats}
-                  aria-describedby={assignBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
-                  onClick={() => { setLoginOpen(true) }}
-                >
-                  {messages.triggerLogin}
-                </button>
-                <button
-                  className="ea-button is-primary"
-                  type="button"
-                  disabled={busy || !canMutateSeats || available <= 0}
-                  aria-describedby={assignBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
-                  onClick={() => { setAssignOpen(true) }}
-                >
-                  {messages.assignSeat}
-                </button>
-              </>
-            ) : null}
-          </>
         ) : null}
       </header>
 
@@ -1012,10 +1029,17 @@ export function TeamSeatsPage({
 
       {capabilities.read && !forbidden && overview !== null && overview.hasSubscription ? (
         <>
-          {fullScope && subscription !== null
-            ? <TeamSubscriptionSummary overview={subscription} messages={messages} locale={locale} />
-            : scopeSummary}
+          {seatSummary}
 
+          {anomalyText === undefined ? null : (
+            <div className="ea-message is-warning" role="note">
+              <strong>{messages.allocationBlocked}</strong>
+              <span> {anomalyText}</span>
+            </div>
+          )}
+          {overview.serviceAvailability !== 'available' && overview.serviceAvailability !== 'byok' ? (
+            <div className="ea-message is-warning" role="note">{messages.serviceAvailabilityBlocked}</div>
+          ) : null}
           {fullScope && subscription !== null && writeAccess !== null && writeAccess.status !== null && !subscriptionActive ? (
             <div className="ea-message is-warning" role="note">{messages.expiredSubscriptionWarning}</div>
           ) : null}
@@ -1040,108 +1064,151 @@ export function TeamSeatsPage({
             <div className="ea-message is-warning" role="note">{messages.overflowWarning}</div>
           ) : null}
 
-          {fullScope && subscription !== null && capabilities.manage ? (
-            <section className="ea-panel" aria-label={messages.seatPolicy}>
-              <div className="ea-panel-heading">
-                <div>
-                  <h3>{messages.seatPolicy}</h3>
-                  <p>{messages.policyHint}</p>
-                </div>
-              </div>
-              <div className="ea-seat-policy-row">
-                <span className="ea-muted">{messages.policyStrict}</span>
-                <label className="ea-check-field">
-                  <input
-                    type="checkbox"
-                    checked={autoAssign}
-                    disabled={busy}
-                    onChange={(event) => { setAutoAssign(event.target.checked) }}
-                  />
-                  <span>{messages.autoAssignSeat}</span>
-                </label>
-                <button
-                  className="ea-button"
-                  type="button"
-                  disabled={busy || !canMutateSeats}
-                  aria-describedby={mutationBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
-                  onClick={savePolicy}
-                >
-                  {messages.updatePolicy}
-                </button>
-              </div>
-            </section>
-          ) : null}
-
-          <section className="ea-panel ea-table-panel" aria-label={messages.seatListTitle}>
+          <div className="ea-seat-tabcard">
+          <div className="ea-tabs ea-seat-tabs" role="tablist" aria-label={messages.seatTabsLabel}>
+            <button
+              id="ea-team-seat-tab-members"
+              className={`ea-tab${activeView === 'members' ? ' is-active' : ''}`}
+              type="button"
+              role="tab"
+              tabIndex={activeView === 'members' ? 0 : -1}
+              aria-selected={activeView === 'members'}
+              aria-controls="ea-team-seat-panel-members"
+              onClick={() => { setView('members') }}
+              onKeyDown={(event) => { onSeatTabKeyDown(event, 'members') }}
+            >
+              {messages.membersTab}
+            </button>
+            {canSeeDetails ? (
+              <button
+                id="ea-team-seat-tab-policies"
+                className={`ea-tab${activeView === 'policies' ? ' is-active' : ''}`}
+                type="button"
+                role="tab"
+                tabIndex={activeView === 'policies' ? 0 : -1}
+                aria-selected={activeView === 'policies'}
+                aria-controls="ea-team-seat-panel-policies"
+                onClick={() => { setView('policies') }}
+                onKeyDown={(event) => { onSeatTabKeyDown(event, 'policies') }}
+              >
+                {messages.policiesTab}
+              </button>
+            ) : null}
+            {capabilities.read ? (
+              <button
+                id="ea-team-seat-tab-blacklist"
+                className={`ea-tab${activeView === 'blacklist' ? ' is-active' : ''}`}
+                type="button"
+                role="tab"
+                tabIndex={activeView === 'blacklist' ? 0 : -1}
+                aria-selected={activeView === 'blacklist'}
+                aria-controls="ea-team-seat-panel-blacklist"
+                onClick={() => { setView('blacklist') }}
+                onKeyDown={(event) => { onSeatTabKeyDown(event, 'blacklist') }}
+              >
+                {messages.blacklistTab}
+              </button>
+            ) : null}
+            {canSeeAudit ? (
+              <button
+                id="ea-team-seat-tab-audit"
+                className={`ea-tab${activeView === 'audit' ? ' is-active' : ''}`}
+                type="button"
+                role="tab"
+                tabIndex={activeView === 'audit' ? 0 : -1}
+                aria-selected={activeView === 'audit'}
+                aria-controls="ea-team-seat-panel-audit"
+                onClick={() => { setView('audit') }}
+                onKeyDown={(event) => { onSeatTabKeyDown(event, 'audit') }}
+              >
+                {messages.auditTab}
+              </button>
+            ) : null}
+          </div>
+          {activeView === 'members' ? (
+          <div id="ea-team-seat-panel-members" role="tabpanel" aria-labelledby="ea-team-seat-tab-members">
+          <section className="ea-panel ea-table-panel ea-seat-tab-surface" aria-label={messages.seatListTitle}>
             <div className="ea-table-toolbar">
-              <div>
-                <h3>{messages.seatListTitle}</h3>
-                <p className="ea-muted">{messages.seatListHint}</p>
+              <form
+                className="ea-seat-filter-form"
+                aria-label={messages.seatFiltersLabel}
+                onSubmit={(event) => { event.preventDefault(); applySeatFilters() }}
+              >
+                <label className="ea-search-field">
+                  <input
+                    value={seatFilters.q}
+                    placeholder={messages.seatSearchPlaceholder}
+                    aria-label={messages.seatSearch}
+                    onChange={(event) => { setSeatFilters((current) => ({ ...current, q: event.target.value })) }}
+                  />
+                </label>
+                <label className="ea-select-field">
+                  <span>{messages.seatSourceFilter}</span>
+                  <select
+                    aria-label={messages.seatSourceFilter}
+                    value={seatFilters.source}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setSeatFilters((current) => ({
+                        ...current,
+                        source: value === 'direct' || value === 'dept_auto' || value === 'dept_login' || value === 'external'
+                          ? value
+                          : 'all',
+                      }));
+                    }}
+                  >
+                    <option value="all">{messages.seatSourceAll}</option>
+                    <option value="direct">{messages.sourceDirect}</option>
+                    <option value="dept_auto">{messages.sourceDeptAuto}</option>
+                    <option value="dept_login">{messages.sourceDeptLogin}</option>
+                    <option value="external">{messages.sourceExternal}</option>
+                  </select>
+                </label>
+                <label className="ea-select-field">
+                  <span>{messages.seatStateFilter}</span>
+                  <select
+                    aria-label={messages.seatStateFilter}
+                    value={seatFilters.state}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setSeatFilters((current) => ({ ...current, state: value === 'active' || value === 'suspended' ? value : 'all' }));
+                    }}
+                  >
+                    <option value="all">{messages.seatStateAll}</option>
+                    <option value="active">{messages.seatStateActive}</option>
+                    <option value="suspended">{messages.seatStateSuspended}</option>
+                  </select>
+                </label>
+                <button className="ea-button" type="submit">{messages.seatFilterApply}</button>
+                <button className="ea-button" type="button" onClick={resetSeatFilters}>{messages.seatFilterReset}</button>
+              </form>
+              <div className="ea-seat-toolbar-actions">
+                {effectiveCanExport ? (
+                  <button className="ea-button" type="button" disabled={exporting} onClick={() => { setExportOpen(true) }}>
+                    {messages.exportListAction}
+                  </button>
+                ) : null}
+                {capabilities.manage ? (
+                  <button
+                    className="ea-button is-primary"
+                    type="button"
+                    disabled={busy || !canMutateSeats || available <= 0}
+                    aria-describedby={assignBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
+                    onClick={() => { setAssignOpen(true) }}
+                  >
+                    {messages.assignSeat}
+                  </button>
+                ) : null}
               </div>
-              <span className="ea-panel-count">
-                {formatCopy(messages.scopeSeatsUsedCount, { count: overview.inScopeSeatsUsed })}
-              </span>
             </div>
 
-            <form
-              className="ea-seat-policy-row"
-              aria-label={messages.seatFiltersLabel}
-              onSubmit={(event) => { event.preventDefault(); applySeatFilters() }}
-            >
-              <label className="ea-form-field">
-                <span>{messages.seatSearch}</span>
-                <input
-                  value={seatFilters.q}
-                  placeholder={messages.seatSearchPlaceholder}
-                  onChange={(event) => { setSeatFilters((current) => ({ ...current, q: event.target.value })) }}
-                />
-              </label>
-              <label className="ea-form-field">
-                <span>{messages.seatSourceFilter}</span>
-                <select
-                  value={seatFilters.source}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setSeatFilters((current) => ({
-                      ...current,
-                      source: value === 'direct' || value === 'dept_auto' || value === 'dept_login' || value === 'external'
-                        ? value
-                        : 'all',
-                    }));
-                  }}
-                >
-                  <option value="all">{messages.seatSourceAll}</option>
-                  <option value="direct">{messages.sourceDirect}</option>
-                  <option value="dept_auto">{messages.sourceDeptAuto}</option>
-                  <option value="dept_login">{messages.sourceDeptLogin}</option>
-                  <option value="external">{messages.sourceExternal}</option>
-                </select>
-              </label>
-              <label className="ea-form-field">
-                <span>{messages.seatStateFilter}</span>
-                <select
-                  value={seatFilters.state}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setSeatFilters((current) => ({ ...current, state: value === 'active' || value === 'suspended' ? value : 'all' }));
-                  }}
-                >
-                  <option value="all">{messages.seatStateAll}</option>
-                  <option value="active">{messages.seatStateActive}</option>
-                  <option value="suspended">{messages.seatStateSuspended}</option>
-                </select>
-              </label>
-              <button className="ea-button is-primary" type="submit">{messages.seatFilterApply}</button>
-              <button className="ea-button" type="button" onClick={resetSeatFilters}>{messages.seatFilterReset}</button>
-            </form>
-
-            {canReleaseSeats ? (
+            {canReleaseSeats && selectedSeats.size > 0 ? (
               <div className="ea-selection-bar">
                 <span>{formatCopy(messages.seatSelectedCount, { count: selectedSeats.size })}</span>
                 <button
                   className="ea-button is-danger"
                   type="button"
-                  disabled={selectedSeats.size === 0 || busy}
+                  disabled={busy}
                   onClick={openBulkRelease}
                 >
                   {messages.releaseSelected}
@@ -1177,7 +1244,6 @@ export function TeamSeatsPage({
                           />
                         </th>
                       ) : null}
-                      <th scope="col">{messages.seatNo}</th>
                       <th scope="col">{messages.member}</th>
                       <th scope="col">{messages.seatStateColumn}</th>
                       <th scope="col">{messages.sourceLabel}</th>
@@ -1207,9 +1273,10 @@ export function TeamSeatsPage({
                               />
                             </td>
                           ) : null}
-                          <td>{formatCopy(messages.seatUsed, { no: seat.seatNo })}</td>
                           <td>
+                            <span className="ea-seat-avatar" aria-hidden="true">{displayName.trim().charAt(0) || '?'}</span>
                             <strong>{displayName}</strong>
+                            <div className="ea-muted">{formatCopy(messages.seatUsed, { no: seat.seatNo })}</div>
                             {identityFields.length > 0 ? (
                               <div className="ea-muted">
                                 {identityFields.map((field) => `${field.label}: ${field.value}`).join(' · ')}
@@ -1223,13 +1290,9 @@ export function TeamSeatsPage({
                           </td>
                           <td>
                             <strong>{seatSourceLabel(primary, messages)}</strong>
-                            <div className="ea-muted">
-                              {formatCopy(messages.sourceCount, { count: sourceCount })}
-                              {sources.length > 0 ? ` · ${sources.map((source) => seatSourceLabel(source, messages)).join(', ')}` : ''}
-                            </div>
-                            <div className="ea-muted">
-                              {`${messages.firstSource}: ${firstSourceLabel(seat.firstSource, messages)}`}
-                            </div>
+                            {sourceCount > 1 ? (
+                              <div className="ea-muted">{formatCopy(messages.sourceCount, { count: sourceCount })}</div>
+                            ) : null}
                           </td>
                           <td>{formatDate(seat.assignedAt, locale)}</td>
                           <td>
@@ -1311,14 +1374,49 @@ export function TeamSeatsPage({
               </div>
             ) : null}
           </section>
+          </div>
+          ) : null}
 
-          {canSeeDetails ? (
-            <>
+          {activeView === 'policies' && canSeeDetails ? (
+          <div id="ea-team-seat-panel-policies" role="tabpanel" aria-labelledby="ea-team-seat-tab-policies" className="ea-seat-tab-surface">
               {detailsError ? (
                 <div className="ea-message is-warning" role="alert">
                   <strong>{messages.sectionDetailsError}</strong>
                   <button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>
                 </div>
+              ) : null}
+
+              {fullScope && subscription !== null && capabilities.manage ? (
+                <section className="ea-panel" aria-label={messages.seatPolicy}>
+                  <div className="ea-seat-policy-strip">
+                    <div>
+                      <h3>{messages.seatPolicy}</h3>
+                      <p className="ea-muted">{messages.policyHint}</p>
+                    </div>
+                    <div className="ea-seat-policy-controls">
+                      <span className="ea-muted">{messages.policyStrict}</span>
+                      <label className="ea-check-field">
+                        <input
+                          type="checkbox"
+                          aria-label={messages.autoAssignSeat}
+                          checked={autoAssign}
+                          disabled={busy}
+                          onChange={(event) => { setAutoAssign(event.target.checked) }}
+                        />
+                        <span>{messages.autoAssignSeat}</span>
+                      </label>
+                      <button
+                        className="ea-button"
+                        type="button"
+                        disabled={busy || !canMutateSeats}
+                        aria-describedby={mutationBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
+                        onClick={savePolicy}
+                      >
+                        {messages.updatePolicy}
+                      </button>
+                    </div>
+                  </div>
+                </section>
               ) : null}
 
               <section className="ea-panel" aria-label={messages.policySectionTitle}>
@@ -1382,7 +1480,7 @@ export function TeamSeatsPage({
                   <div className="ea-table-state"><strong>{messages.policyEmpty}</strong><p>{messages.policyEmptyHint}</p></div>
                 ) : (
                   <div className="ea-table-scroll">
-                    <table className="ea-table" aria-label={messages.policySectionTitle}>
+                    <table className="ea-table ea-seat-policy-table" aria-label={messages.policySectionTitle}>
                       <thead>
                         <tr>
                           <th scope="col">{messages.policyDepartmentColumn}</th>
@@ -1454,7 +1552,7 @@ export function TeamSeatsPage({
                   <div className="ea-table-state"><strong>{messages.unmetEmpty}</strong><p>{messages.unmetEmptyHint}</p></div>
                 ) : (
                   <div className="ea-table-scroll">
-                    <table className="ea-table" aria-label={messages.unmetTitle}>
+                    <table className="ea-table ea-seat-unmet-table" aria-label={messages.unmetTitle}>
                       <thead>
                         <tr>
                           <th scope="col">{messages.unmetUserColumn}</th>
@@ -1477,11 +1575,16 @@ export function TeamSeatsPage({
                   </div>
                 )}
               </section>
-            </>
+          </div>
           ) : null}
 
-          {capabilities.read ? (
-            <section className="ea-panel" aria-label={messages.blacklistTitle}>
+          {activeView === 'blacklist' && capabilities.read ? (
+            <section
+              id="ea-team-seat-panel-blacklist"
+              role="tabpanel"
+              aria-labelledby="ea-team-seat-tab-blacklist"
+              className="ea-panel ea-seat-tab-surface"
+            >
               <div className="ea-panel-heading">
                 <div>
                   <h3>{messages.blacklistTitle}</h3>
@@ -1533,7 +1636,7 @@ export function TeamSeatsPage({
                 <div className="ea-table-state"><strong>{messages.blacklistEmpty}</strong><p>{messages.blacklistEmptyHint}</p></div>
               ) : (
                 <div className="ea-table-scroll">
-                  <table className="ea-table" aria-label={messages.blacklistTitle}>
+                  <table className="ea-table ea-seat-blacklist-table" aria-label={messages.blacklistTitle}>
                     <thead>
                       <tr>
                         <th scope="col">{messages.blacklistUserColumn}</th>
@@ -1573,8 +1676,13 @@ export function TeamSeatsPage({
             </section>
           ) : null}
 
-          {canSeeAudit ? (
-            <section className="ea-panel" aria-label={messages.auditTitle}>
+          {activeView === 'audit' && canSeeAudit ? (
+            <section
+              id="ea-team-seat-panel-audit"
+              role="tabpanel"
+              aria-labelledby="ea-team-seat-tab-audit"
+              className="ea-panel ea-seat-tab-surface"
+            >
               <div className="ea-panel-heading">
                 <div>
                   <h3>{messages.auditTitle}</h3>
@@ -1594,7 +1702,7 @@ export function TeamSeatsPage({
               ) : (
                 <>
                   <div className="ea-table-scroll" aria-busy={auditLoading}>
-                    <table className="ea-table" aria-label={messages.auditTitle}>
+                    <table className="ea-table ea-seat-audit-table" aria-label={messages.auditTitle}>
                       <thead>
                         <tr>
                           <th scope="col">{messages.auditTimeColumn}</th>
@@ -1646,10 +1754,32 @@ export function TeamSeatsPage({
               )}
             </section>
           ) : null}
+          </div>
         </>
       ) : null}
 
-      {exportPanel}
+      {exportOnlyPanel}
+      {exportOpen && effectiveCanExport && capabilities.read ? (
+        <AccessibleDialog
+          className="ea-drawer ea-subscribe-dialog"
+          overlayClassName="ea-drawer-overlay"
+          labelledBy="ea-team-export-title"
+          onClose={closeExport}
+          busy={exporting}
+        >
+          <header className="ea-drawer-header">
+            <div><h2 id="ea-team-export-title">{messages.exportTitle}</h2></div>
+            <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={exporting} onClick={closeExport}>×</button>
+          </header>
+          <div className="ea-drawer-body ea-subscribe-body">
+            <p className="ea-muted">{messages.exportHint}</p>
+            {exportControls}
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" disabled={exporting} onClick={closeExport}>{messages.close}</button>
+          </footer>
+        </AccessibleDialog>
+      ) : null}
 
       {capabilities.read && fullScope && assignOpen ? (
         <SeatMemberPickerDialog
@@ -1772,7 +1902,7 @@ export function TeamSeatsPage({
                   <p className="ea-muted">{messages.bulkNoItems}</p>
                 ) : (
                   <div className="ea-table-scroll">
-                    <table className="ea-table" aria-label={messages.bulkResultTitle}>
+                    <table className="ea-table ea-seat-bulk-result-table" aria-label={messages.bulkResultTitle}>
                       <thead>
                         <tr>
                           <th scope="col">{messages.bulkItemColumn}</th>

@@ -36,6 +36,7 @@
   },
   "dependencies": {
     "@sdkwork/enterprise-admin-pc-core": "workspace:*",
+    "@sdkwork/enterprise-admin-pc-ui": "workspace:*",
     "@sdkwork/membership-app-sdk": "workspace:*",
     "@sdkwork/membership-pc-subscription": "workspace:*",
     "@sdkwork/order-app-sdk": "workspace:*",

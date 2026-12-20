@@ -1,0 +1,110 @@
+# Review — /seats seat-management page layout
+
+- Status: implemented this round
+- Date: `2026-12-20`
+- Owner: `sdkwork-enterprise-admin` PC surface, `sdkwork-enterprise-admin-pc-admin-subscription`
+- Business baseline: `docs/product/prd/PRD-workbuddy-seat-management.md` (FR-01, FR-02, FR-04,
+  FR-06, FR-07, FR-09, FR-11, FR-12, FR-15) and the WorkBuddy reference screenshots.
+- Prior rounds: `REVIEW-20261218-workbuddy-seat-alignment.md`,
+  `REVIEW-20261216-seat-management-department-scope.md`.
+
+## 1. Problem
+
+After a seat subscription is activated, `/seats` (the commercial team-seat page,
+`TeamSeatsPage`) rendered every module as a sibling in one `ea-page-stack ea-seats-page ea-fill-page`:
+
+- the 11-metric-card `TeamSubscriptionSummary` (or the 7-card scoped summary),
+- the global seat-policy panel,
+- the assigned-seat list panel,
+- the department-policy panel,
+- the unmet-candidate panel,
+- the member-blacklist panel,
+- the change-log audit panel,
+- the export panel.
+
+`.ea-fill-page` pins the console content pane to the viewport and gives every direct non-table
+panel `flex: 0 1 auto; overflow-y: auto`. With eight stacked modules, every panel collapsed to a
+few dozen pixels and each got its own scrollbar; the seat list's `.ea-table-scroll` was measured at
+`clientHeight: 0` against `scrollHeight: 1579` at 1600×900, so the roster could not be seen at all.
+
+Measured on the baseline render (1600×900): 8 inner scroll containers (sections 45–109 px tall);
+`.ea-content` itself had `overflow: hidden` because of the fill-page rule.
+
+## 2. Change
+
+Layout only — no service port, SDK operation, generated contract, or business rule changed.
+
+| Area | Before | After |
+| --- | --- | --- |
+| Page scroll | `.ea-fill-page` fixed-height pane, per-module scrollbars | `.ea-fill-page` removed from `.ea-seats-page`; the console content pane is the single vertical scroll container |
+| Overview | `TeamSubscriptionSummary` wall of 11 metric cards (or 7-card scoped summary) | `TeamSeatSummary`: plan title + status badge, one capacity sentence (`overviewEnterprise` / `overviewScoped`), usage progress bar, one inline fact row (utilization, seat policy, expiry, data updated, service availability) and the pool actions |
+| Navigation | all modules stacked | WorkBuddy-style card tabs: `已分配成员名单`, `部门策略` (full-organization only), `成员黑名单`, `操作审计` (full-organization only); inactive panels are not mounted |
+| Roster | panel heading + large filter form; separate seat-number column; source cell repeated all sources and first source per row | toolbar with search / source / state filters, `导出名单` and `分配席位`; seat number folded under the member name; source cell shows primary source and source count; the blocked-release note wraps inside the action column |
+| Selection | selection bar always visible | selection bar appears only while rows are selected |
+| Export | inline export panel below every other module | drawer opened from `导出名单`; the export-only account (no seat read permission) still gets the standalone export card |
+| Seat policy | separate always-visible panel | compact `席位策略` strip at the top of `部门策略`; unmet candidates stay in that tab |
+| Secondary operations | 7 header buttons | header keeps `刷新`; summary holds `更多操作` (reconcile, allocate free seats, record login allocation — as applicable to the management scope), `扩容席位`, `缩容席位`; `分配席位` lives in the roster toolbar |
+
+Accessibility: tab roles (`tablist` / `tab` / `tabpanel`), `aria-selected`, roving `tabIndex`,
+ArrowLeft/ArrowRight/Home/End keyboard handling; an unavailable tab falls back to `已分配成员名单`
+when the management scope shrinks. Disabled actions keep their existing text reasons.
+
+CSS additions live in the shell stylesheet beside the existing seat styles: compact summary meta
+row, toolbar filter form, tab surface (flush panels inside a tab card), wrapping roster cells and
+inline text-action spacing. The `更多操作` menu reuses the existing `DropdownMenu` from
+`@sdkwork/enterprise-admin-pc-ui` (new workspace dependency of the subscription package).
+
+## 3. PRD behavior retained
+
+- FR-01 overview fields: seat plan name, total, assigned, remaining, utilization, expiry/status,
+  data updated; scoped view keeps "in your scope assigned" plus "organization-wide available".
+- FR-02/FR-06 roster: member identity fields, state, primary source, source count, assigned time,
+  details drawer (first source, supporting sources, assignments, claims, change log).
+- FR-04/FR-05: department policy creation/update/delete, unmet candidates by policy.
+- FR-07: single release, bulk release with per-item result, idempotency key.
+- FR-09: scoped blacklist management.
+- FR-11: restricted managers never get the department-policy or audit tabs; the existing
+  permission hints stay visible.
+- FR-12: export permission remains independent; export-only account never calls seat reads.
+- FR-15: change log tab unchanged in content and paging.
+
+## 4. Verification
+
+Browser harness: the real `TeamSeatsPage` with in-page service doubles, compiled shell CSS, at
+1600×900 and 1366×768, full-scope and restricted-scope variants, clicking every tab and opening
+the `更多操作` menu and the export drawer. Measurements:
+
+| Render | `.ea-content` | Inner vertical scroll containers |
+| --- | --- | --- |
+| before, 1600×900 | `overflow: hidden`, page h 3457 | 8 collapsed sections (45–109 px) + `.ea-table-scroll` clientHeight 0 |
+| after, 1600×900 | `overflow-y: auto`, clientHeight 836 / scrollHeight 2013 | 0 |
+| after, 1366×768 | `overflow-y: auto`, 704 / 2013 | 0 (roster cells wrap; no table horizontal scroll) |
+| after, all tabs, both scopes | only `.ea-content` scrolls | 0 |
+
+Commands (from `apps/sdkwork-enterprise-admin-pc` unless noted):
+
+| Command | Result |
+| --- | --- |
+| `vitest run packages/sdkwork-enterprise-admin-pc-admin-subscription/tests` | 3 files / 49 tests passed (40 `TeamSeatsPage` tests, including the 2 new layout/export-dialog tests) |
+| `node --test tests/*.test.mjs` (subscription package) | 39 passed |
+| `node ../../../sdkwork-specs/tools/typecheck-strict.mjs --root . --scope own` | 25 projects, own=0 (external federated sibling errors unchanged) |
+| `node --test tests/*.test.mjs` (PC surface) | 54 passed |
+| `node --test tests/repository-contract.test.mjs` (repository root) | 41 passed |
+| `vitest run` (whole PC surface) | 804 of 805 passed; the only failure was `tests/auth.login.interaction.test.tsx` (an unrelated auth form value race under the parallel run) and passed alone in 321 ms. No auth file is touched by this change. |
+| `pnpm install --lockfile-only --frozen-lockfile --offline` | lockfile matches manifests after adding the UI workspace dependency |
+
+New UI tests assert that `.ea-seats-page` does not use `ea-fill-page`, that the four tabs exist
+for a full-organization manager and only the active panel is mounted, that keyboard navigation
+switches tabs, and that the roster export dialog opens and exports through the service port.
+
+## 5. Notes
+
+- No API, database, auth, release, or generated-SDK surface is touched by this round.
+  The `seats` row in `REVIEW-20261129-enterprise-admin-page-sdk-matrix.md` keeps the same
+  owning module and SDK operations; a dated change-log entry documents this layout round.
+- `specs/component.spec.json` lists the new `dropdown-menu` required port for
+  `@sdkwork/enterprise-admin-pc-ui`.
+- The `subscription` page (`TeamSubscriptionPage`) is unchanged and continues to use
+  `TeamSubscriptionSummary`.
+- The pre-existing working-tree seat-detail table width/`ea-select-field` adjustments
+  (SeatDetailDrawer CSS classes) are kept; they are part of the same layout cleanup.

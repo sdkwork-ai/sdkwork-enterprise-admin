@@ -1,0 +1,69 @@
+import type { ReactNode } from 'react';
+
+export interface TeamSeatSummaryFact {
+  readonly label: string;
+  readonly value: ReactNode;
+}
+
+export interface TeamSeatSummaryProps {
+  readonly ariaLabel: string;
+  readonly title: string;
+  readonly status: ReactNode;
+  readonly capacitySentence: string;
+  readonly used: number;
+  readonly total: number;
+  readonly percent: number;
+  readonly progressLabel: string;
+  readonly facts: readonly TeamSeatSummaryFact[];
+  readonly actions?: ReactNode;
+}
+
+/**
+ * Compact seat-pool summary: plan title, one capacity sentence, the usage bar
+ * and a single meta row. Replaces the old wall of metric cards so the roster
+ * stays the primary content of the page (WorkBuddy seat-management layout).
+ */
+export function TeamSeatSummary({
+  ariaLabel,
+  title,
+  status,
+  capacitySentence,
+  used,
+  total,
+  percent,
+  progressLabel,
+  facts,
+  actions,
+}: TeamSeatSummaryProps) {
+  const width = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+  return (
+    <section className="ea-seat-overview-card" aria-label={ariaLabel}>
+      <div className="ea-seat-overview-heading">
+        <div className="ea-seat-overview-title">
+          <h3>{title}</h3>
+          {status}
+        </div>
+        {actions === undefined ? null : <div className="ea-seat-overview-actions">{actions}</div>}
+      </div>
+      <p className="ea-seat-capacity-sentence">{capacitySentence}</p>
+      <div
+        className="ea-seat-progress"
+        role="progressbar"
+        aria-label={progressLabel}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={used}
+      >
+        <span style={{ width: `${width}%` }} />
+      </div>
+      <dl className="ea-seat-overview-meta">
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}

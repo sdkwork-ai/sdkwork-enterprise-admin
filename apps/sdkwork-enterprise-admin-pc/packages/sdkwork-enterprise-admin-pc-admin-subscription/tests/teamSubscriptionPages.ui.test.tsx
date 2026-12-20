@@ -463,6 +463,21 @@ function createOrganizationPort(
   } as unknown as OrganizationPort;
 }
 
+function openSeatTab(name: string | RegExp): void {
+  fireEvent.click(screen.getByRole('tab', { name }));
+}
+
+function moreAction(name: string | RegExp): HTMLElement {
+  const trigger = screen.getByRole('button', { name: 'More actions' });
+  if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
+  return screen.getByRole('menuitem', { name });
+}
+
+function closeMoreActions(): void {
+  const trigger = screen.queryByRole('button', { name: 'More actions' });
+  if (trigger !== null && trigger.getAttribute('aria-expanded') === 'true') fireEvent.click(trigger);
+}
+
 describe('TeamSubscriptionPage (shared Cloud Router team design)', () => {
   it('renders the membership billing-cycle groups and plan cards without the shared organization header', async () => {
     const port = createPort();
@@ -700,13 +715,14 @@ describe('TeamSeatsPage', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Assign seat' }).at(-1)!);
     await waitFor(() => expect(service.assignSeat).toHaveBeenCalledWith('user-2'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reconcile seats' }));
+    fireEvent.click(moreAction('Reconcile seats'));
     await waitFor(() => expect(service.reconcileSeats).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Allocate free seats' }));
+    fireEvent.click(moreAction('Allocate free seats'));
     await waitFor(() => expect(service.allocateSeats).toHaveBeenCalled());
 
     // The legacy flex control is gone; the only writable policy is strict.
+    openSeatTab('Department policies');
     expect(screen.queryByRole('option', { name: /Flexible over-assignment/ })).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Auto-assign free seats' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save seat policy' }));
@@ -715,6 +731,7 @@ describe('TeamSeatsPage', () => {
       autoAssignSeat: true,
     }));
 
+    openSeatTab('Assigned members');
     fireEvent.click(screen.getByRole('button', { name: 'Release' }));
     expect(await screen.findByText('Release this seat?')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Confirm' }).at(-1)!);
@@ -737,6 +754,7 @@ describe('TeamSeatsPage', () => {
 
     expect(await screen.findByText(/legacy flexible over-assignment policy/)).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Flexible over-assignment/ })).toBeNull();
+    openSeatTab('Department policies');
     fireEvent.click(screen.getByRole('button', { name: 'Save seat policy' }));
     await waitFor(() => expect(service.updateSeatPolicy).toHaveBeenCalledWith({
       seatPolicy: 'strict',
@@ -764,15 +782,13 @@ describe('TeamSeatsPage', () => {
     );
 
     expect(await screen.findByText('Seat #1')).toBeTruthy();
-    expect(screen.getByText('Assigned in your scope')).toBeTruthy();
-    expect(screen.getByText('1 assigned in your scope')).toBeTruthy();
+    expect(screen.getByText('In your scope: 1 assigned, 2 available organization-wide')).toBeTruthy();
     expect(screen.getByText('An organization-wide seat policy exists and affects this roster. Its details are not visible in your management scope.')).toBeTruthy();
     expect(screen.getByText('Department policies and unmet candidates are available only to full-organization seat administrators. The member blacklist is scoped to your management scope.')).toBeTruthy();
     expect(service.getSubscription).not.toHaveBeenCalled();
     expect(service.listSeatPolicies).not.toHaveBeenCalled();
     expect(service.listUnmetSeatCandidates).not.toHaveBeenCalled();
     expect(service.listSeatBlacklist).toHaveBeenCalled();
-    expect(screen.getByText('policy violation')).toBeTruthy();
     expect(service.listSeatAudit).not.toHaveBeenCalled();
     expect(organizationPort.listMembers).not.toHaveBeenCalled();
     expect(organizationPort.listDepartments).not.toHaveBeenCalled();
@@ -787,8 +803,8 @@ describe('TeamSeatsPage', () => {
     expect(screen.queryByRole('button', { name: 'Allocate free seats' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Shrink seats' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Record login allocation' }).hasAttribute('disabled')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(false);
+    expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(false);
+    closeMoreActions();
 
     fireEvent.click(screen.getByRole('button', { name: 'Assign seat' }));
     const dialog = await screen.findByRole('dialog');
@@ -799,15 +815,17 @@ describe('TeamSeatsPage', () => {
     await waitFor(() => expect(service.assignSeat).toHaveBeenCalledWith('user-2'));
 
     await waitFor(() => expect(
-      screen.getByRole('button', { name: 'Record login allocation' }).hasAttribute('disabled'),
+      moreAction('Record login allocation').hasAttribute('disabled'),
     ).toBe(false));
-    fireEvent.click(screen.getByRole('button', { name: 'Record login allocation' }));
+    fireEvent.click(moreAction('Record login allocation'));
     const loginDialog = await screen.findByRole('dialog');
     fireEvent.change(within(loginDialog).getByPlaceholderText('Member user ID'), { target: { value: 'user-2' } });
     fireEvent.click(within(loginDialog).getByRole('button', { name: 'Record login allocation' }));
     await waitFor(() => expect(service.triggerSeatLogin).toHaveBeenCalledWith('user-2'));
 
     // The scoped blacklist API permits restricted managers to manage their scope.
+    openSeatTab('Member blacklist');
+    expect(screen.getByText('policy violation')).toBeTruthy();
     await waitFor(() => expect(
       screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled'),
     ).toBe(false));
@@ -842,7 +860,9 @@ describe('TeamSeatsPage', () => {
     expect(screen.getByText('Active-only seat actions are disabled while service availability is unavailable, unknown or not reported.')).toBeTruthy();
     expect(screen.getByText('The owning service reports no usable Credits or BYOK policy, so active-only seat actions are disabled.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Record login allocation' }).hasAttribute('disabled')).toBe(true);
+    expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(true);
+    closeMoreActions();
+    openSeatTab('Member blacklist');
     expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByPlaceholderText('Member user ID').hasAttribute('disabled')).toBe(true);
     expect(service.assignSeat).not.toHaveBeenCalled();
@@ -873,7 +893,9 @@ describe('TeamSeatsPage', () => {
       expect(await screen.findByText('Seat #1')).toBeTruthy();
       expect(screen.getByText('Service availability is unknown, so active-only seat actions are disabled until the owning service reports a usable state.')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
-      expect(screen.getByRole('button', { name: 'Record login allocation' }).hasAttribute('disabled')).toBe(true);
+      expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(true);
+      closeMoreActions();
+      openSeatTab('Member blacklist');
       expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(true);
     }
   });
@@ -895,7 +917,7 @@ describe('TeamSeatsPage', () => {
     expect(await screen.findByText('Seat #1')).toBeTruthy();
     expect(screen.getByText('The subscription has expired, so active-only seat actions are disabled.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Record login allocation' }).hasAttribute('disabled')).toBe(true);
+    expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(true);
   });
 
   it('adds a department policy with validation and changes its allocation type', async () => {
@@ -912,6 +934,8 @@ describe('TeamSeatsPage', () => {
       />,
     );
 
+    await screen.findByRole('tab', { name: 'Department policies' });
+    openSeatTab('Department policies');
     await screen.findByText('Department seat policies');
     fireEvent.click(screen.getByRole('button', { name: 'Create policy' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Choose a department for the policy.');
@@ -943,6 +967,8 @@ describe('TeamSeatsPage', () => {
       />,
     );
 
+    await screen.findByRole('tab', { name: 'Department policies' });
+    openSeatTab('Department policies');
     await screen.findByText('Department seat policies');
     fireEvent.click(screen.getByRole('button', { name: 'Delete policy' }));
     const dialog = await screen.findByRole('dialog');
@@ -971,10 +997,13 @@ describe('TeamSeatsPage', () => {
       />,
     );
 
+    await screen.findByRole('tab', { name: 'Department policies' });
+    openSeatTab('Department policies');
     expect(await screen.findByText('Unmet auto-policy candidates')).toBeTruthy();
     expect(screen.getByText('Seat capacity is exhausted.')).toBeTruthy();
     expect(screen.getByText('1 candidate(s)')).toBeTruthy();
-    await screen.findByText('Member blacklist');
+    openSeatTab('Member blacklist');
+    expect(await screen.findByRole('heading', { name: 'Member blacklist' })).toBeTruthy();
     expect(screen.getByText('policy violation')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add to blacklist' }));
@@ -1028,12 +1057,13 @@ describe('TeamSeatsPage', () => {
     const suspendedSeatTable = screen.getByRole('table', { name: 'Assigned seats' });
     expect(within(suspendedSeatTable).getByText('Suspended')).toBeTruthy();
     expect(screen.getAllByText(/Legacy flexible over-assignment/).length).toBeGreaterThan(0);
-    expect(within(suspendedSeatTable).getByText('2 source(s) · Direct assignment, Department login allocation')).toBeTruthy();
+    expect(within(suspendedSeatTable).getByText('2 source(s)')).toBeTruthy();
     expect(screen.getByText('1 suspended seat(s) on this page still occupy purchased capacity; only active seats grant access.')).toBeTruthy();
     expect(screen.getByText(/This subscription is expired or inactive/)).toBeTruthy();
     expect(screen.getByText('This subscription is not active, so this action is unavailable.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Reconcile seats' }).hasAttribute('disabled')).toBe(true);
+    expect(moreAction('Reconcile seats').hasAttribute('disabled')).toBe(true);
+    closeMoreActions();
 
     const release = screen.getByRole('button', { name: 'Release' });
     expect(release.hasAttribute('disabled')).toBe(false);
@@ -1237,7 +1267,7 @@ describe('TeamSeatsPage', () => {
     }));
     expect(await screen.findByText(/Page 1 of 1/)).toBeTruthy();
     expect(screen.getByText(/1 matching seat\(s\)/)).toBeTruthy();
-    expect(screen.getByText(/First source: Department login allocation/)).toBeTruthy();
+    expect(within(screen.getByRole('table', { name: 'Assigned seats' })).getByText('Department login allocation')).toBeTruthy();
     expect(screen.getByText(/Email \(masked\): f\*\*\*@example.com/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
@@ -1281,7 +1311,6 @@ describe('TeamSeatsPage', () => {
     );
 
     expect(await screen.findByText('Alice Scoped')).toBeTruthy();
-    expect(screen.getByText(/First source: Department login allocation/)).toBeTruthy();
     expect(screen.getByText(/Email \(masked\): a\*\*\*@example.com/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
@@ -1497,6 +1526,8 @@ describe('TeamSeatsPage', () => {
         onOpenSubscription={vi.fn()}
       />,
     );
+    await screen.findByRole('tab', { name: 'Audit log' });
+    openSeatTab('Audit log');
     expect(await screen.findByRole('heading', { name: 'Seat change log' })).toBeTruthy();
     await waitFor(() => expect(service.listSeatAudit).toHaveBeenCalledWith(1, 20));
     expect(screen.getByText('seat.assign')).toBeTruthy();
@@ -1543,11 +1574,9 @@ describe('TeamSeatsPage', () => {
     expect(await screen.findByText(/The licensed seat total is 0\./)).toBeTruthy();
     expect(screen.getByText('N/A')).toBeTruthy();
     expect(screen.getByText('Data updated')).toBeTruthy();
-    const purchasedCard = screen.getByText('Seats purchased').closest('.ea-metric-card');
-    expect(purchasedCard).toBeTruthy();
-    expect(within(purchasedCard as HTMLElement).getByText('0')).toBeTruthy();
+    expect(screen.getByText('All organization: 0 assigned / 0 total, 0 available')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Allocate free seats' }).hasAttribute('disabled')).toBe(true);
+    expect(moreAction('Allocate free seats').hasAttribute('disabled')).toBe(true);
   });
 
   it('shrinks seats only after impact review and confirmation, then shows the receipt and refund obligation', async () => {
@@ -1765,6 +1794,8 @@ describe('TeamSeatsPage', () => {
         onOpenSubscription={vi.fn()}
       />,
     );
+    await screen.findByRole('tab', { name: 'Audit log' });
+    openSeatTab('Audit log');
     expect(await screen.findByText('Could not load the seat change log.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('seat.assign')).toBeTruthy();
@@ -1939,5 +1970,82 @@ describe('TeamSeatsPage', () => {
     expect(await within(dialog).findByText('Carol')).toBeTruthy();
     expect(within(dialog).queryByText('Alice')).toBeNull();
     expect(within(dialog).queryByText('Bob')).toBeNull();
+  });
+
+  it('lays the seat page out as one scrolling page with a compact summary and tabbed sections', async () => {
+    const { container } = render(
+      <TeamSeatsPage
+        service={createService()}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    // The old fixed-height fill-page family squeezed every module into its own
+    // scroll strip; the seat page must scroll as one page instead.
+    expect(container.querySelector('.ea-seats-page')?.classList.contains('ea-fill-page')).toBe(false);
+    expect(container.querySelectorAll('.ea-metric-card')).toHaveLength(0);
+    expect(screen.getByText('All organization: 2 assigned / 5 total, 3 available')).toBeTruthy();
+
+    const tablist = screen.getByRole('tablist', { name: 'Seat management views' });
+    expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Assigned members',
+      'Department policies',
+      'Member blacklist',
+      'Audit log',
+    ]);
+    expect(screen.getByRole('tab', { name: 'Assigned members' }).getAttribute('aria-selected')).toBe('true');
+    // Only the active tab panel is mounted, so no other module can add a scrollbar.
+    expect(screen.queryByText('Department seat policies')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Member blacklist' })).toBeNull();
+
+    openSeatTab('Department policies');
+    expect(await screen.findByText('Department seat policies')).toBeTruthy();
+    expect(screen.queryByText('Seat #1')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Department policies' }).getAttribute('aria-selected')).toBe('true');
+
+    openSeatTab('Assigned members');
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+  });
+
+  it('moves between seat tabs with the keyboard and opens the roster export dialog', async () => {
+    const exportSeats = vi.fn(async () => ({
+      fileName: 'team-seats.csv',
+      csv: 'name,user\nAlice,user-1\n',
+      rowCount: 1,
+      truncated: false,
+    }));
+    render(
+      <TeamSeatsPage
+        service={createService({ exportSeats })}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    const membersTab = screen.getByRole('tab', { name: 'Assigned members' });
+    membersTab.focus();
+    fireEvent.keyDown(membersTab, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Department policies' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Department policies' }), { key: 'End' });
+    expect(screen.getByRole('tab', { name: 'Audit log' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Audit log' }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Assigned members' }).getAttribute('aria-selected')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export list' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Export seat roster')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Export CSV' }));
+    await waitFor(() => expect(exportSeats).toHaveBeenCalledWith({ q: null, state: null, source: null }));
+    expect(await within(dialog).findByText('Export ready: 1 row(s).')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Download CSV' })).toBeTruthy();
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });

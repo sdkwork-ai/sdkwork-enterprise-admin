@@ -141,7 +141,7 @@ export function SeatDetailDrawer({
                 <p className="ea-muted">{messages.detailNoAssignments}</p>
               ) : (
                 <div className="ea-table-scroll">
-                  <table className="ea-table" aria-label={messages.detailAssignments}>
+                  <table className="ea-table ea-seat-detail-assignments-table" aria-label={messages.detailAssignments}>
                     <thead>
                       <tr>
                         <th scope="col">{messages.detailSeatColumn}</th>
@@ -177,7 +177,7 @@ export function SeatDetailDrawer({
                 <p className="ea-muted">{messages.detailNoSourceClaims}</p>
               ) : (
                 <div className="ea-table-scroll">
-                  <table className="ea-table" aria-label={messages.detailSourceClaims}>
+                  <table className="ea-table ea-seat-detail-source-claims-table" aria-label={messages.detailSourceClaims}>
                     <thead>
                       <tr>
                         <th scope="col">{messages.detailClaimSourceColumn}</th>
@@ -213,7 +213,7 @@ export function SeatDetailDrawer({
                 <p className="ea-muted">{messages.detailNoChangeLog}</p>
               ) : (
                 <div className="ea-table-scroll">
-                  <table className="ea-table" aria-label={messages.detailChangeLog}>
+                  <table className="ea-table ea-seat-detail-change-log-table" aria-label={messages.detailChangeLog}>
                     <thead>
                       <tr>
                         <th scope="col">{messages.detailTimeColumn}</th>
