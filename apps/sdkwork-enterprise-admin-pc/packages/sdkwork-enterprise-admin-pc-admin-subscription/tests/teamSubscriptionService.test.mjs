@@ -488,7 +488,7 @@ test('keeps only the OEM team catalog and drops WorkBuddy packages and groups', 
   const oemPackage = {
     id: '611',
     packageGroupId: '601',
-    name: '团队基础版 - 按月按坐席',
+    name: '团队基础版 - 按月按席位',
     planId: 'plan-team-starter',
     planName: '团队基础版',
     planRank: '11',

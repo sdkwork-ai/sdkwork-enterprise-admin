@@ -125,3 +125,10 @@ bulk-remove dialogs and the assign picker render as expected.
   `TeamSubscriptionSummary`.
 - The pre-existing working-tree seat-detail table width/`ea-select-field` adjustments
   (SeatDetailDrawer CSS classes) are kept; they are part of the same layout cleanup.
+
+## 6. Terminology alignment (2026-12-20)
+
+All zh-CN copy in this repository that used `坐席` now says `席位` (the shared
+team-surface copy, its test fixture and the change-log quote). The owning
+`sdkwork-membership` zh-CN team-surface fallbacks, plan/qualification locale seed and the zh-CN
+locale-set checksum/version were updated in `cc1553f` so the console displays the same wording.
