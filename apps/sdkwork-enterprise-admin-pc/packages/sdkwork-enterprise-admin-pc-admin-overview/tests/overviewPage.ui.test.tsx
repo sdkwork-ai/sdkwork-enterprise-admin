@@ -63,7 +63,7 @@ function overviewModel(): EnterpriseAdminOverview {
     },
     skills: { total: 9, active: 7, complete: true, source: 'skills.skillPackages.list' },
     plugins: { total: 5, active: 3, complete: true, source: 'plugins.pluginsAdmin.listPlugins' },
-    connectors: { total: 4, active: 4, complete: true, source: 'mcp.mcpAdmin.listServers' },
+    connectors: { total: 4, active: 4, complete: true, source: 'mcp.servers.list' },
     models: { total: 12, active: 10, complete: true, source: 'ai.models.list' },
     finance: {
       ordersTotal: 3,

@@ -150,7 +150,7 @@ const promptRecord = {
 
 function createApis(overrides = {}) {
   const calls = [];
-  const mcpAdmin = {
+  const flat = {
     async listServers(params) {
       calls.push(['listServers', params]);
       return { items: [serverRecord], pageInfo };
@@ -291,8 +291,102 @@ function createApis(overrides = {}) {
       calls.push(['updateVisibilityPolicy', body]);
       return { role_restriction_enabled: body.role_restriction_enabled, version: '10', updated_at: '2026-12-02T09:00:00.000Z', updated_by: 'admin-1' };
     },
-    ...overrides,
   };
+  const mcpAdmin = {
+    categories: {
+      list: flat.listCategories,
+      create: flat.upsertCategory,
+      retrieve: flat.getCategory,
+      update: flat.updateCategory,
+      delete: flat.deleteCategory,
+      move: flat.moveCategory,
+      bulkStatus: flat.setCategoriesStatus,
+    },
+    servers: {
+      list: flat.listServers,
+      create: flat.createServer,
+      update: flat.updateServer,
+      delete: flat.deleteServer,
+      bulkStatus: flat.setServersStatus,
+      summary: { retrieve: flat.summarizeServers },
+      connectors: {
+        list: flat.listConnectors,
+        create: flat.upsertConnector,
+        retrieve: flat.getConnector,
+        delete: flat.deleteConnector,
+      },
+      tools: {
+        list: flat.listTools,
+        create: flat.upsertTool,
+        retrieve: flat.getTool,
+        delete: flat.deleteTool,
+      },
+      resources: {
+        list: flat.listResources,
+        create: flat.upsertResource,
+        retrieve: flat.getResource,
+        delete: flat.deleteResource,
+      },
+      prompts: {
+        list: flat.listPrompts,
+        create: flat.upsertPrompt,
+        retrieve: flat.getPrompt,
+        delete: flat.deletePrompt,
+      },
+    },
+    invocations: { list: flat.listInvocations },
+    featuredShelves: {
+      list: flat.listFeaturedShelves,
+      update: flat.upsertFeaturedShelf,
+      delete: flat.deleteFeaturedShelf,
+    },
+    visibilityPolicy: {
+      retrieve: flat.getVisibilityPolicy,
+      update: flat.updateVisibilityPolicy,
+    },
+  };
+  const overrideSlots = {
+    listServers: [mcpAdmin.servers, 'list'],
+    summarizeServers: [mcpAdmin.servers.summary, 'retrieve'],
+    createServer: [mcpAdmin.servers, 'create'],
+    updateServer: [mcpAdmin.servers, 'update'],
+    deleteServer: [mcpAdmin.servers, 'delete'],
+    setServersStatus: [mcpAdmin.servers, 'bulkStatus'],
+    listConnectors: [mcpAdmin.servers.connectors, 'list'],
+    upsertConnector: [mcpAdmin.servers.connectors, 'create'],
+    getConnector: [mcpAdmin.servers.connectors, 'retrieve'],
+    deleteConnector: [mcpAdmin.servers.connectors, 'delete'],
+    listTools: [mcpAdmin.servers.tools, 'list'],
+    upsertTool: [mcpAdmin.servers.tools, 'create'],
+    getTool: [mcpAdmin.servers.tools, 'retrieve'],
+    deleteTool: [mcpAdmin.servers.tools, 'delete'],
+    listResources: [mcpAdmin.servers.resources, 'list'],
+    upsertResource: [mcpAdmin.servers.resources, 'create'],
+    getResource: [mcpAdmin.servers.resources, 'retrieve'],
+    deleteResource: [mcpAdmin.servers.resources, 'delete'],
+    listPrompts: [mcpAdmin.servers.prompts, 'list'],
+    upsertPrompt: [mcpAdmin.servers.prompts, 'create'],
+    getPrompt: [mcpAdmin.servers.prompts, 'retrieve'],
+    deletePrompt: [mcpAdmin.servers.prompts, 'delete'],
+    listCategories: [mcpAdmin.categories, 'list'],
+    upsertCategory: [mcpAdmin.categories, 'create'],
+    getCategory: [mcpAdmin.categories, 'retrieve'],
+    updateCategory: [mcpAdmin.categories, 'update'],
+    deleteCategory: [mcpAdmin.categories, 'delete'],
+    moveCategory: [mcpAdmin.categories, 'move'],
+    setCategoriesStatus: [mcpAdmin.categories, 'bulkStatus'],
+    listInvocations: [mcpAdmin.invocations, 'list'],
+    listFeaturedShelves: [mcpAdmin.featuredShelves, 'list'],
+    upsertFeaturedShelf: [mcpAdmin.featuredShelves, 'update'],
+    deleteFeaturedShelf: [mcpAdmin.featuredShelves, 'delete'],
+    getVisibilityPolicy: [mcpAdmin.visibilityPolicy, 'retrieve'],
+    updateVisibilityPolicy: [mcpAdmin.visibilityPolicy, 'update'],
+  };
+  for (const [key, value] of Object.entries(overrides)) {
+    const slot = overrideSlots[key];
+    if (!slot) throw new Error(`unknown fake MCP API override: ${key}`);
+    slot[0][slot[1]] = value;
+  }
   return { apis: { mcpAdmin }, calls };
 }
 

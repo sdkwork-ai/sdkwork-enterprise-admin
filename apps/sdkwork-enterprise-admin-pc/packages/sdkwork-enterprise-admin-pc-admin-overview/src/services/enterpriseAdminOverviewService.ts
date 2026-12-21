@@ -26,7 +26,7 @@ export type EnterpriseAdminOverviewSource =
   | 'log.requestLogs.statusSummary.retrieve'
   | 'skills.skillPackages.list'
   | 'plugins.pluginsAdmin.listPlugins'
-  | 'mcp.mcpAdmin.listServers'
+  | 'mcp.servers.list'
   | 'ai.models.list'
   | 'order.orders.admin.list'
   | 'payment.payments.refunds.list'
@@ -157,7 +157,7 @@ export interface EnterpriseAdminOverviewPluginsPort {
   }>;
 }
 
-/** Connector (MCP server) catalog port (console connectors service over `mcpAdmin.listServers`). */
+/** Connector (MCP server) catalog port (console connectors service over `servers.list`). */
 export interface EnterpriseAdminOverviewConnectorsPort {
   listServers(query: EnterpriseAdminOverviewListQuery): Promise<{
     readonly items: readonly { readonly lifecycleStatus: string }[];
@@ -1306,7 +1306,7 @@ export function createEnterpriseAdminOverviewService(
       const connectorsPort = apis.connectors;
       const connectorsMetric = connectorsPort === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
-        : settleOptional(() => loadAsset((query) => connectorsPort.listServers(query), (item) => item.lifecycleStatus === 'active', 'mcp.mcpAdmin.listServers', signal));
+        : settleOptional(() => loadAsset((query) => connectorsPort.listServers(query), (item) => item.lifecycleStatus === 'active', 'mcp.servers.list', signal));
       const modelsPort = apis.models;
       const modelsMetric = modelsPort === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
@@ -1429,7 +1429,7 @@ export function createEnterpriseAdminOverviewService(
       if (plugins === null) limitations.push({ code: 'pluginsUnavailable', source: 'plugins.pluginsAdmin.listPlugins' });
 
       const connectors = connectorsResult.kind === 'ok' ? connectorsResult.value : null;
-      if (connectors === null) limitations.push({ code: 'connectorsUnavailable', source: 'mcp.mcpAdmin.listServers' });
+      if (connectors === null) limitations.push({ code: 'connectorsUnavailable', source: 'mcp.servers.list' });
 
       const models = modelsResult.kind === 'ok' ? modelsResult.value : null;
       if (models === null) limitations.push({ code: 'modelsUnavailable', source: 'ai.models.list' });

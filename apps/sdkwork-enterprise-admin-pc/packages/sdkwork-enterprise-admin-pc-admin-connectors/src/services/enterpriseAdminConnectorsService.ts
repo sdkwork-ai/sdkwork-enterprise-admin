@@ -152,7 +152,7 @@ export interface McpServerCategory {
   readonly shared: boolean;
 }
 
-/** Console command for `mcpAdmin.upsertCategory`. */
+/** Console command for `mcpAdmin.categories.create`. */
 export interface McpServerCategoryCreateCommand {
   readonly categoryCode: string;
   readonly name: string;
@@ -165,7 +165,7 @@ export interface McpServerCategoryCreateCommand {
   readonly lifecycleStatus?: McpWritableLifecycleStatus;
 }
 
-/** Console command for `mcpAdmin.updateCategory`. */
+/** Console command for `mcpAdmin.categories.update`. */
 export interface McpServerCategoryUpdateCommand {
   readonly name?: string;
   readonly description?: string | null;
@@ -177,7 +177,7 @@ export interface McpServerCategoryUpdateCommand {
   readonly lifecycleStatus?: McpWritableLifecycleStatus;
 }
 
-/** Neighbour direction for `mcpAdmin.moveCategory`. */
+/** Neighbour direction for `mcpAdmin.categories.move`. */
 export type McpServerCategoryMoveDirection = 'up' | 'down';
 
 /**
@@ -202,7 +202,7 @@ export interface McpInvocation {
   readonly invokedAt: string;
 }
 
-/** One MCP tool row as the backend `mcpAdmin.listTools` operation returns it. */
+/** One MCP tool row as the backend `mcpAdmin.servers.tools.list` operation returns it. */
 export interface McpTool {
   readonly id: string;
   readonly uuid: string;
@@ -217,7 +217,7 @@ export interface McpTool {
   readonly requiresApproval: boolean;
 }
 
-/** One MCP resource row as the backend `mcpAdmin.listResources` operation returns it. */
+/** One MCP resource row as the backend `mcpAdmin.servers.resources.list` operation returns it. */
 export interface McpResource {
   readonly id: string;
   readonly uuid: string;
@@ -230,7 +230,7 @@ export interface McpResource {
   readonly lifecycleStatus: string;
 }
 
-/** One MCP prompt row as the backend `mcpAdmin.listPrompts` operation returns it. */
+/** One MCP prompt row as the backend `mcpAdmin.servers.prompts.list` operation returns it. */
 export interface McpPrompt {
   readonly id: string;
   readonly uuid: string;
@@ -281,7 +281,7 @@ export interface McpConnectorUpsertCommand {
   readonly lifecycleStatus?: string;
 }
 
-/** Console command for `mcpAdmin.upsertTool`. */
+/** Console command for `mcpAdmin.servers.tools.create`. */
 export interface McpToolUpsertCommand {
   readonly connectorId: string;
   readonly toolKey: string;
@@ -295,7 +295,7 @@ export interface McpToolUpsertCommand {
   readonly sortWeight?: number;
 }
 
-/** Console command for `mcpAdmin.upsertResource`. */
+/** Console command for `mcpAdmin.servers.resources.create`. */
 export interface McpResourceUpsertCommand {
   readonly connectorId: string;
   readonly resourceKey: string;
@@ -306,7 +306,7 @@ export interface McpResourceUpsertCommand {
   readonly enabled?: boolean;
 }
 
-/** Console command for `mcpAdmin.upsertPrompt`. */
+/** Console command for `mcpAdmin.servers.prompts.create`. */
 export interface McpPromptUpsertCommand {
   readonly connectorId: string;
   readonly promptKey: string;
@@ -350,7 +350,7 @@ export interface McpFeaturedShelfMemberCommand {
   readonly displayDescription?: string;
 }
 
-/** Console command for `mcpAdmin.upsertFeaturedShelf`. */
+/** Console command for `mcpAdmin.featuredShelves.update`. */
 export interface McpFeaturedShelfUpsertCommand {
   readonly shelfCode: string;
   readonly kind: McpFeaturedShelfKind;
@@ -390,13 +390,13 @@ export interface EnterpriseAdminConnectorsService {
    */
   listCategories(): Promise<readonly McpServerCategory[]>;
   getCategory(categoryCode: string): Promise<McpServerCategory>;
-  /** Creates one category through `mcpAdmin.upsertCategory`. */
+  /** Creates one category through `mcpAdmin.categories.create`. */
   createCategory(command: McpServerCategoryCreateCommand): Promise<McpServerCategory>;
-  /** Edits one category through `mcpAdmin.updateCategory`. */
+  /** Edits one category through `mcpAdmin.categories.update`. */
   updateCategory(categoryCode: string, command: McpServerCategoryUpdateCommand): Promise<McpServerCategory>;
-  /** Soft-deletes one category through `mcpAdmin.deleteCategory`. */
+  /** Soft-deletes one category through `mcpAdmin.categories.delete`. */
   deleteCategory(categoryCode: string): Promise<void>;
-  /** Swaps one category with its previous/next sibling through `mcpAdmin.moveCategory`. */
+  /** Swaps one category with its previous/next sibling through `mcpAdmin.categories.move`. */
   moveCategory(categoryCode: string, direction: McpServerCategoryMoveDirection): Promise<void>;
   /** Tenant-wide flip: `active` enables every disabled category; `disabled` disables every active one. */
   setCategoriesStatus(status: 'active' | 'disabled'): Promise<McpBulkSetStatusResult>;
@@ -435,44 +435,49 @@ export interface EnterpriseAdminConnectorsService {
  * generated-SDK-compatible fake.
  */
 export interface EnterpriseAdminConnectorsApis {
-  readonly mcpAdmin: Pick<
-    SdkworkBackendClient['mcp']['mcpAdmin'],
-    | 'listServers'
-    | 'summarizeServers'
-    | 'createServer'
-    | 'updateServer'
-    | 'deleteServer'
-    | 'listConnectors'
-    | 'getConnector'
-    | 'listTools'
-    | 'getTool'
-    | 'upsertTool'
-    | 'deleteTool'
-    | 'listResources'
-    | 'getResource'
-    | 'upsertResource'
-    | 'deleteResource'
-    | 'listPrompts'
-    | 'getPrompt'
-    | 'upsertPrompt'
-    | 'deletePrompt'
-    | 'upsertConnector'
-    | 'deleteConnector'
-    | 'listCategories'
-    | 'getCategory'
-    | 'upsertCategory'
-    | 'updateCategory'
-    | 'deleteCategory'
-    | 'moveCategory'
-    | 'setCategoriesStatus'
-    | 'setServersStatus'
-    | 'listFeaturedShelves'
-    | 'upsertFeaturedShelf'
-    | 'deleteFeaturedShelf'
-    | 'getVisibilityPolicy'
-    | 'updateVisibilityPolicy'
-    | 'listInvocations'
-  >;
+  readonly mcpAdmin: {
+    readonly categories: Pick<
+      SdkworkBackendClient['mcp']['categories'],
+      'list' | 'create' | 'retrieve' | 'update' | 'delete' | 'move' | 'bulkStatus'
+    >;
+    readonly servers: Pick<
+      SdkworkBackendClient['mcp']['servers'],
+      'list' | 'create' | 'update' | 'delete' | 'bulkStatus'
+    > & {
+      readonly summary: Pick<
+        SdkworkBackendClient['mcp']['servers']['summary'],
+        'retrieve'
+      >;
+      readonly connectors: Pick<
+        SdkworkBackendClient['mcp']['servers']['connectors'],
+        'list' | 'create' | 'retrieve' | 'delete'
+      >;
+      readonly tools: Pick<
+        SdkworkBackendClient['mcp']['servers']['tools'],
+        'list' | 'create' | 'retrieve' | 'delete'
+      >;
+      readonly resources: Pick<
+        SdkworkBackendClient['mcp']['servers']['resources'],
+        'list' | 'create' | 'retrieve' | 'delete'
+      >;
+      readonly prompts: Pick<
+        SdkworkBackendClient['mcp']['servers']['prompts'],
+        'list' | 'create' | 'retrieve' | 'delete'
+      >;
+    };
+    readonly invocations: Pick<
+      SdkworkBackendClient['mcp']['invocations'],
+      'list'
+    >;
+    readonly featuredShelves: Pick<
+      SdkworkBackendClient['mcp']['featuredShelves'],
+      'list' | 'update' | 'delete'
+    >;
+    readonly visibilityPolicy: Pick<
+      SdkworkBackendClient['mcp']['visibilityPolicy'],
+      'retrieve' | 'update'
+    >;
+  };
 }
 
 export class EnterpriseAdminConnectorsValidationError extends Error {
@@ -1292,7 +1297,7 @@ export function createEnterpriseAdminConnectorsService(
     async listServers(query) {
       return requestConnectors(async () => {
         const normalized = normalizeQuery(query);
-        const page = await apis.mcpAdmin.listServers(listParams(normalized));
+        const page = await apis.mcpAdmin.servers.list(listParams(normalized));
         return toPageResult(page, page.pageInfo, normalized, parseMcpServer);
       });
     },
@@ -1300,7 +1305,7 @@ export function createEnterpriseAdminConnectorsService(
       return requestConnectors(async () => {
         const keyword = query.keyword?.trim() ?? '';
         const categoryCode = query.categoryCode?.trim() ?? '';
-        const result = await apis.mcpAdmin.summarizeServers({
+        const result = await apis.mcpAdmin.servers.summary.retrieve({
           ...(keyword.length > 0 ? { q: keyword } : {}),
           ...(categoryCode.length > 0 ? { categoryCode } : {}),
         }, query.signal === undefined ? undefined : { signal: query.signal });
@@ -1312,7 +1317,7 @@ export function createEnterpriseAdminConnectorsService(
         const collected: McpServerCategory[] = [];
         let page = 1;
         for (;;) {
-          const result = await apis.mcpAdmin.listCategories({ page, pageSize: CATEGORY_PAGE_SIZE });
+          const result = await apis.mcpAdmin.categories.list({ page, pageSize: CATEGORY_PAGE_SIZE });
           for (const item of result.items) collected.push(parseMcpServerCategory(item, viewerScope));
           const totalPages = typeof result.pageInfo.totalPages === 'number' && result.pageInfo.totalPages > 0
             ? result.pageInfo.totalPages
@@ -1328,22 +1333,22 @@ export function createEnterpriseAdminConnectorsService(
     async getCategory(categoryCode) {
       return requestConnectors(async () => {
         const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
-        return parseMcpServerCategory(await apis.mcpAdmin.getCategory(code), viewerScope);
+        return parseMcpServerCategory(await apis.mcpAdmin.categories.retrieve(code), viewerScope);
       });
     },
     async createCategory(command) {
-      return requestConnectors(async () => parseMcpServerCategory(await apis.mcpAdmin.upsertCategory(categoryCreateCommand(command)), viewerScope));
+      return requestConnectors(async () => parseMcpServerCategory(await apis.mcpAdmin.categories.create(categoryCreateCommand(command)), viewerScope));
     },
     async updateCategory(categoryCode, command) {
       return requestConnectors(async () => {
         const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
-        return parseMcpServerCategory(await apis.mcpAdmin.updateCategory(code, categoryUpdateCommand(command)), viewerScope);
+        return parseMcpServerCategory(await apis.mcpAdmin.categories.update(code, categoryUpdateCommand(command)), viewerScope);
       });
     },
     async deleteCategory(categoryCode) {
       await requestConnectors(async () => {
         const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
-        await apis.mcpAdmin.deleteCategory(code);
+        await apis.mcpAdmin.categories.delete(code);
       });
     },
     async moveCategory(categoryCode, direction) {
@@ -1353,7 +1358,7 @@ export function createEnterpriseAdminConnectorsService(
           throw new EnterpriseAdminConnectorsValidationError('The category move direction is not supported.');
         }
         const body: MoveMcpServerCategoryCommand = { direction };
-        await apis.mcpAdmin.moveCategory(code, body);
+        await apis.mcpAdmin.categories.move(code, body);
       });
     },
     async setCategoriesStatus(status) {
@@ -1362,29 +1367,29 @@ export function createEnterpriseAdminConnectorsService(
           throw new EnterpriseAdminConnectorsValidationError('The bulk category target status is not supported.');
         }
         const body: SetMcpCategoriesStatusCommand = { lifecycle_status: status };
-        return parseMcpBulkSetStatusResult(await apis.mcpAdmin.setCategoriesStatus(body));
+        return parseMcpBulkSetStatusResult(await apis.mcpAdmin.categories.bulkStatus(body));
       });
     },
     async createServer(command) {
-      return requestConnectors(async () => parseMcpServer(await apis.mcpAdmin.createServer(serverCreateCommand(command))));
+      return requestConnectors(async () => parseMcpServer(await apis.mcpAdmin.servers.create(serverCreateCommand(command))));
     },
     async updateServer(serverKey, command) {
       return requestConnectors(async () => {
         const key = requiredMatchedText(serverKey, SERVER_KEY_PATTERN, 'server_key');
-        return parseMcpServer(await apis.mcpAdmin.updateServer(key, serverUpdateCommand(command)));
+        return parseMcpServer(await apis.mcpAdmin.servers.update(key, serverUpdateCommand(command)));
       });
     },
     async deleteServer(serverKey) {
       await requestConnectors(async () => {
         const key = requiredMatchedText(serverKey, SERVER_KEY_PATTERN, 'server_key');
-        await apis.mcpAdmin.deleteServer(key);
+        await apis.mcpAdmin.servers.delete(key);
       });
     },
     async listConnectors(serverId, query) {
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const normalized = normalizeQuery(query);
-        const page = await apis.mcpAdmin.listConnectors(id, {
+        const page = await apis.mcpAdmin.servers.connectors.list(id, {
           page: normalized.page,
           pageSize: normalized.pageSize,
           ...(normalized.keyword !== undefined ? { q: normalized.keyword } : {}),
@@ -1396,14 +1401,14 @@ export function createEnterpriseAdminConnectorsService(
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const key = requiredMatchedText(connectorKey, ENTITY_KEY_PATTERN, 'connector_key');
-        return parseMcpConnector(await apis.mcpAdmin.getConnector(id, key));
+        return parseMcpConnector(await apis.mcpAdmin.servers.connectors.retrieve(id, key));
       });
     },
     async listTools(query) {
       return requestConnectors(async () => {
         const id = commandIntegerId(query.serverId, 'server_id');
         const normalized = normalizeQuery(query);
-        const page = await apis.mcpAdmin.listTools(id, collectionParams(normalized, query.includeDisabled));
+        const page = await apis.mcpAdmin.servers.tools.list(id, collectionParams(normalized, query.includeDisabled));
         return toPageResult(page, page.pageInfo, normalized, parseMcpTool);
       });
     },
@@ -1411,27 +1416,27 @@ export function createEnterpriseAdminConnectorsService(
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const key = requiredMatchedText(toolKey, CAPABILITY_KEY_PATTERN, 'tool_key');
-        return parseMcpTool(await apis.mcpAdmin.getTool(id, key));
+        return parseMcpTool(await apis.mcpAdmin.servers.tools.retrieve(id, key));
       });
     },
     async upsertTool(serverId, command) {
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
-        return parseMcpTool(await apis.mcpAdmin.upsertTool(id, toolUpsertCommand(command)));
+        return parseMcpTool(await apis.mcpAdmin.servers.tools.create(id, toolUpsertCommand(command)));
       });
     },
     async deleteTool(serverId, toolKey) {
       await requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const key = requiredMatchedText(toolKey, CAPABILITY_KEY_PATTERN, 'tool_key');
-        await apis.mcpAdmin.deleteTool(id, key);
+        await apis.mcpAdmin.servers.tools.delete(id, key);
       });
     },
     async listResources(query) {
       return requestConnectors(async () => {
         const id = commandIntegerId(query.serverId, 'server_id');
         const normalized = normalizeQuery(query);
-        const page = await apis.mcpAdmin.listResources(id, collectionParams(normalized, query.includeDisabled));
+        const page = await apis.mcpAdmin.servers.resources.list(id, collectionParams(normalized, query.includeDisabled));
         return toPageResult(page, page.pageInfo, normalized, parseMcpResource);
       });
     },
@@ -1439,27 +1444,27 @@ export function createEnterpriseAdminConnectorsService(
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const key = requiredMatchedText(resourceKey, CAPABILITY_KEY_PATTERN, 'resource_key');
-        return parseMcpResource(await apis.mcpAdmin.getResource(id, key));
+        return parseMcpResource(await apis.mcpAdmin.servers.resources.retrieve(id, key));
       });
     },
     async upsertResource(serverId, command) {
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
-        return parseMcpResource(await apis.mcpAdmin.upsertResource(id, resourceUpsertCommand(command)));
+        return parseMcpResource(await apis.mcpAdmin.servers.resources.create(id, resourceUpsertCommand(command)));
       });
     },
     async deleteResource(serverId, resourceKey) {
       await requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const key = requiredMatchedText(resourceKey, CAPABILITY_KEY_PATTERN, 'resource_key');
-        await apis.mcpAdmin.deleteResource(id, key);
+        await apis.mcpAdmin.servers.resources.delete(id, key);
       });
     },
     async listPrompts(query) {
       return requestConnectors(async () => {
         const id = commandIntegerId(query.serverId, 'server_id');
         const normalized = normalizeQuery(query);
-        const page = await apis.mcpAdmin.listPrompts(id, collectionParams(normalized, query.includeDisabled));
+        const page = await apis.mcpAdmin.servers.prompts.list(id, collectionParams(normalized, query.includeDisabled));
         return toPageResult(page, page.pageInfo, normalized, parseMcpPrompt);
       });
     },
@@ -1467,40 +1472,40 @@ export function createEnterpriseAdminConnectorsService(
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const key = requiredMatchedText(promptKey, CAPABILITY_KEY_PATTERN, 'prompt_key');
-        return parseMcpPrompt(await apis.mcpAdmin.getPrompt(id, key));
+        return parseMcpPrompt(await apis.mcpAdmin.servers.prompts.retrieve(id, key));
       });
     },
     async upsertPrompt(serverId, command) {
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
-        return parseMcpPrompt(await apis.mcpAdmin.upsertPrompt(id, promptUpsertCommand(command)));
+        return parseMcpPrompt(await apis.mcpAdmin.servers.prompts.create(id, promptUpsertCommand(command)));
       });
     },
     async deletePrompt(serverId, promptKey) {
       await requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const key = requiredMatchedText(promptKey, CAPABILITY_KEY_PATTERN, 'prompt_key');
-        await apis.mcpAdmin.deletePrompt(id, key);
+        await apis.mcpAdmin.servers.prompts.delete(id, key);
       });
     },
     async upsertConnector(serverId, command) {
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
-        return parseMcpConnector(await apis.mcpAdmin.upsertConnector(id, connectorUpsertCommand(command)));
+        return parseMcpConnector(await apis.mcpAdmin.servers.connectors.create(id, connectorUpsertCommand(command)));
       });
     },
     async deleteConnector(serverId, connectorKey) {
       await requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const key = requiredMatchedText(connectorKey, ENTITY_KEY_PATTERN, 'connector_key');
-        await apis.mcpAdmin.deleteConnector(id, key);
+        await apis.mcpAdmin.servers.connectors.delete(id, key);
       });
     },
     async listInvocations(serverId, query) {
       return requestConnectors(async () => {
         const id = commandIntegerId(serverId, 'server_id');
         const normalized = normalizeQuery(query);
-        const page = await apis.mcpAdmin.listInvocations({
+        const page = await apis.mcpAdmin.invocations.list({
           page: normalized.page,
           pageSize: normalized.pageSize,
           serverId: id,
@@ -1517,14 +1522,14 @@ export function createEnterpriseAdminConnectorsService(
         const body: SetMcpServersStatusCommand = { lifecycle_status: status };
         const narrowed = optionalCommandText(categoryCode);
         if (narrowed !== undefined) body.category_code = narrowed;
-        return parseMcpBulkSetStatusResult(await apis.mcpAdmin.setServersStatus(body));
+        return parseMcpBulkSetStatusResult(await apis.mcpAdmin.servers.bulkStatus(body));
       });
     },
     async listFeaturedShelves() {
       return requestConnectors(async () => {
         const shelves: McpFeaturedShelf[] = [];
         for (let page = 1; page <= 100; page += 1) {
-          const result = await apis.mcpAdmin.listFeaturedShelves({ scope: 'mcp', page, pageSize: 200 });
+          const result = await apis.mcpAdmin.featuredShelves.list({ scope: 'mcp', page, pageSize: 200 });
           shelves.push(...result.items.map(parseMcpFeaturedShelf));
           const total = Number(result.pageInfo.totalItems ?? result.items.length);
           if (!Number.isSafeInteger(total) || total < 0) {
@@ -1540,28 +1545,28 @@ export function createEnterpriseAdminConnectorsService(
     async upsertFeaturedShelf(command) {
       return requestConnectors(async () => {
         const shelfCode = validatedShelfCode(command.shelfCode);
-        return parseMcpFeaturedShelf(await apis.mcpAdmin.upsertFeaturedShelf('mcp', shelfCode, featuredShelfUpsertCommand(command)));
+        return parseMcpFeaturedShelf(await apis.mcpAdmin.featuredShelves.update('mcp', shelfCode, featuredShelfUpsertCommand(command)));
       });
     },
     async deleteFeaturedShelf(shelfCode) {
       await requestConnectors(async () => {
-        await apis.mcpAdmin.deleteFeaturedShelf('mcp', validatedShelfCode(shelfCode));
+        await apis.mcpAdmin.featuredShelves.delete('mcp', validatedShelfCode(shelfCode));
       });
     },
     async retrieveVisibilityPolicy() {
-      return requestConnectors(async () => parseMcpVisibilityPolicy(await apis.mcpAdmin.getVisibilityPolicy()));
+      return requestConnectors(async () => parseMcpVisibilityPolicy(await apis.mcpAdmin.visibilityPolicy.retrieve()));
     },
     async updateVisibilityPolicy(roleRestrictionEnabled) {
       return requestConnectors(async () => {
         if (typeof roleRestrictionEnabled !== 'boolean') {
           throw new EnterpriseAdminConnectorsValidationError('The role restriction flag must be a boolean.');
         }
-        const current = parseMcpVisibilityPolicy(await apis.mcpAdmin.getVisibilityPolicy());
+        const current = parseMcpVisibilityPolicy(await apis.mcpAdmin.visibilityPolicy.retrieve());
         const body: UpdateVisibilityPolicyCommand = {
           role_restriction_enabled: roleRestrictionEnabled,
           expected_version: current.version,
         };
-        return parseMcpVisibilityPolicy(await apis.mcpAdmin.updateVisibilityPolicy(body));
+        return parseMcpVisibilityPolicy(await apis.mcpAdmin.visibilityPolicy.update(body));
       });
     },
   };

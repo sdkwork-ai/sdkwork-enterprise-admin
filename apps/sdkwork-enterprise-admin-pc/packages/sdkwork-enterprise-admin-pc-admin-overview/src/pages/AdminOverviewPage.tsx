@@ -1084,7 +1084,7 @@ function sourceLabel(source: EnterpriseAdminOverviewSource, messages: OverviewMe
     'log.requestLogs.statusSummary.retrieve': messages.sourceRequests,
     'skills.skillPackages.list': messages.sourceSkills,
     'plugins.pluginsAdmin.listPlugins': messages.sourcePlugins,
-    'mcp.mcpAdmin.listServers': messages.sourceConnectors,
+    'mcp.servers.list': messages.sourceConnectors,
     'ai.models.list': messages.sourceModels,
     'order.orders.admin.list': messages.sourceFinanceOrders,
     'payment.payments.refunds.list': messages.sourceFinanceRefunds,

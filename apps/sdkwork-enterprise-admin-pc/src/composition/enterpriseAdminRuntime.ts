@@ -233,7 +233,7 @@ export function createEnterpriseAdminConsoleComposition({
   const connectorsService = mcpBackendClient === null
     ? null
     : createEnterpriseAdminConnectorsService(
-        { mcpAdmin: mcpBackendClient.mcp.mcpAdmin },
+        { mcpAdmin: mcpBackendClient.mcp },
         { tenantId, organizationId },
       );
   const commerceService = orderBackendClient === null || paymentBackendClient === null

@@ -67,7 +67,7 @@ export function ServerDetailDrawer({ server, service, locale, messages, onClose,
   const [promptsLoading, setPromptsLoading] = useState(true);
   const [promptsError, setPromptsError] = useState('');
   const [promptPage, setPromptPage] = useState(1);
-  // Admin-only switch mapped to `mcpAdmin.listTools/listResources/listPrompts?include_disabled`;
+  // Admin-only switch mapped to `mcpAdmin.servers.{tools,resources,prompts}.list?include_disabled`;
   // the app surface never sends it, so the default listing stays enabled-only.
   const [includeDisabled, setIncludeDisabled] = useState(false);
   const [invocations, setInvocations] = useState<ConnectorsPageResult<McpInvocation> | null>(null);

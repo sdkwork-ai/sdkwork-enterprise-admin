@@ -96,15 +96,21 @@ Run from `sdkwork-enterprise-admin` unless noted:
   `child_queries_and_deletes_bind_the_resolved_organization` and
   `shared_category_fallback_is_read_only_and_organization_rows_win`.
 
+## 2026-12-21 contract continuation
+
+The owning MCP API contract was normalized after the scope fix: all 55 operations use tag-free nested lowerCamel `operationId`s, POST create/upsert routes return `201` with `data.item`, DELETE routes return `204` without a body, OpenAPI authorities and both TypeScript/Flutter SDKs were regenerated, and all known consumers (enterprise-admin connectors/overview, sdkwork-mcp PC/H5, CloudRouter connector activation) now call the nested generated namespaces.
+
+Continuation verification:
+
+- `node ../sdkwork-specs/tools/check-api-operation-patterns.mjs --workspace ../sdkwork-mcp` → passed
+- `pnpm api:check` and `pnpm sdk:generate:check` in `sdkwork-mcp` → passed
+- `node ./bin/publish-core.mjs --language typescript --project-dir . --action check` and `--action build` for both MCP TypeScript SDK generated workspaces → passed
+- `cargo test -p sdkwork-intelligence-mcp-service -p sdkwork-intelligence-mcp-repository-sqlx -p sdkwork-routes-mcp-shared -p sdkwork-routes-mcp-backend-api -p sdkwork-routes-mcp-app-api --lib --offline` → all passed
+- `pnpm --dir apps/sdkwork-mcp-pc typecheck`, `pnpm --dir apps/sdkwork-mcp-h5 typecheck`, `pnpm --dir apps/sdkwork-mcp-pc test` → passed (18 PC tests)
+- enterprise-admin connector service tests 38 passed, connector UI tests 36 passed, connector package typecheck own=0 external=0, full PC typecheck own=0 external=469
+
 ## Residual notes
 
-- No OpenAPI authority, generated SDK, database migration or schema contract was changed in this
-  round; the generated MCP backend SDK already exposed the affected operations.
-- Running the global API pattern checker against the full `../sdkwork-mcp` workspace still reports
-  pre-existing operation-id/int64-shape violations in untouched MCP OpenAPI/op-baseline files. That
-  is a separate owning-module contract/SDK regeneration task and is not introduced by this change;
-  the enterprise-admin workspace checker passes and the changed Rust/spec files are not OpenAPI
-  contract edits.
-- The enterprise-admin PC surface remains organization-login-only by IAM policy
-  (`requiredLoginScope: "ORGANIZATION"`). The owning MCP backend and shared service paths were
-  exercised for both ORGANIZATION (positive organization) and TENANT (sentinel `0`) scopes.
+- No database migration or schema contract was changed in this continuation.
+- The owning MCP backend and shared service paths are covered for both ORGANIZATION (positive organization) and TENANT (sentinel `0`) scopes.
+- The MCP API operation-pattern gate no longer reports violations; the earlier stale `tmp/op-baseline` OpenAPI scratch copies were removed so the checker sees only the current authorities.

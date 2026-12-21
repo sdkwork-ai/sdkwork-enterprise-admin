@@ -253,7 +253,7 @@ test('maps organization, member, seat, order and agent totals from live SDK oper
   });
   assert.deepEqual(overview.skills, { total: 2, active: 1, complete: true, source: 'skills.skillPackages.list' });
   assert.deepEqual(overview.plugins, { total: 1, active: 1, complete: true, source: 'plugins.pluginsAdmin.listPlugins' });
-  assert.deepEqual(overview.connectors, { total: 2, active: 1, complete: true, source: 'mcp.mcpAdmin.listServers' });
+  assert.deepEqual(overview.connectors, { total: 2, active: 1, complete: true, source: 'mcp.servers.list' });
   assert.deepEqual(overview.models, { total: 2, active: 1, complete: true, source: 'ai.models.list' });
   assert.deepEqual(overview.finance, {
     ordersTotal: 2, refundsTotal: 1, loadedOrders: 2, loadedRefunds: 1, complete: true,
