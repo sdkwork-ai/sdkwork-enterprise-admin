@@ -415,6 +415,7 @@ code, kbd { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .ea-table th[aria-sort="none"] .ea-sort-button span { color: var(--ea-muted); }
 .ea-table td { padding: 13px 14px; border-bottom: 1px solid var(--ea-line); color: var(--ea-text-secondary); font-size: 12px; vertical-align: middle; }
 .ea-table td small { font-size: 11px; }
+.ea-table-actions { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .ea-table tbody tr:last-child td { border-bottom: 0; }
 .ea-table tbody tr:hover td { background: color-mix(in srgb, var(--ea-surface-hover) 60%, transparent); }
 .ea-table tbody tr.is-selected td { background: var(--ea-accent-soft); }
@@ -1731,10 +1732,69 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-commerce-tabs .ea-tab { flex: 0 0 auto; }
 .ea-overlay:has(> .ea-commerce-order-dialog) { align-items: center; justify-content: center; padding: 24px; }
 .ea-commerce-order-dialog { width: min(840px, calc(100% - 32px)); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); align-self: center; }
-.ea-commerce-order-dialog .ea-modal-header p { margin: 6px 0 0; color: var(--ea-muted); font-size: 12px; }
+.ea-commerce-order-dialog .ea-modal-header p, .ea-commerce-plans-dialog .ea-modal-header p, .ea-commerce-offers-dialog .ea-modal-header p { margin: 6px 0 0; color: var(--ea-muted); font-size: 12px; line-height: 1.55; }
 .ea-commerce-order-dialog .ea-modal-body h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 650; }
 .ea-commerce-order-dialog .ea-modal-body ul { display: grid; gap: 6px; margin: 0 0 16px; padding-left: 18px; color: var(--ea-text-secondary); font-size: 12px; line-height: 1.6; }
 .ea-commerce-order-dialog .ea-modal-body .ea-pagination { margin-top: 12px; padding-inline: 0; }
+.ea-commerce-section-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-bottom: 1px solid var(--ea-line); }
+.ea-commerce-section-header > div { min-width: 0; }
+.ea-commerce-section-header h3 { margin: 0; font-size: 15px; font-weight: 680; letter-spacing: -0.015em; }
+.ea-commerce-section-header p { margin: 5px 0 0; color: var(--ea-muted); font-size: 12px; line-height: 1.55; }
+.ea-commerce-section-header .ea-button { flex: 0 0 auto; }
+.ea-commerce-memberships-panel .ea-search-field { width: 300px; }
+.ea-commerce-subscription-plan { display: flex; min-width: 180px; max-width: 360px; flex-direction: column; gap: 5px; }
+.ea-commerce-subscription-plan strong { color: var(--ea-text); font-size: 13px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; white-space: normal; }
+.ea-commerce-subscription-plan small { display: block; max-width: 330px; overflow: hidden; color: var(--ea-muted); font-size: 11px; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.ea-commerce-subscription-plan code { font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; }
+.ea-commerce-seat-usage { display: grid; width: 156px; gap: 7px; }
+.ea-commerce-seat-usage-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; white-space: nowrap; }
+.ea-commerce-seat-usage-meta strong { color: var(--ea-text); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ea-commerce-seat-usage-meta small { color: var(--ea-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ea-commerce-seat-track { display: block; height: 5px; overflow: hidden; border-radius: 999px; background: var(--ea-surface-soft); }
+.ea-commerce-seat-track i { display: block; height: 100%; border-radius: inherit; background: var(--ea-accent); }
+.ea-commerce-seat-track.is-over i { background: var(--ea-warning); }
+.ea-commerce-seat-policy { display: flex; min-width: 130px; flex-direction: column; gap: 4px; }
+.ea-commerce-seat-policy > span { color: var(--ea-text-secondary); line-height: 1.45; white-space: normal; }
+.ea-commerce-seat-policy small { color: var(--ea-muted); font-size: 11px; }
+.ea-commerce-subscriptions-table time { display: block; color: var(--ea-text-secondary); font-variant-numeric: tabular-nums; }
+.ea-commerce-campaign-identity { display: flex; min-width: 180px; max-width: 340px; flex-direction: column; gap: 5px; }
+.ea-commerce-campaign-identity strong { color: var(--ea-text); font-size: 13px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; white-space: normal; }
+.ea-commerce-campaign-identity small { display: block; overflow: hidden; color: var(--ea-muted); font-size: 11px; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.ea-commerce-campaign-identity code { font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; }
+.ea-commerce-campaigns-table time { display: block; color: var(--ea-text-secondary); font-variant-numeric: tabular-nums; }
+.ea-overlay:has(> .ea-commerce-plans-dialog), .ea-overlay:has(> .ea-commerce-offers-dialog) { align-items: center; justify-content: center; padding: 24px; }
+.ea-commerce-plans-dialog, .ea-commerce-offers-dialog { width: min(860px, calc(100% - 32px)); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); align-self: center; }
+.ea-commerce-catalog-summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+.ea-commerce-catalog-summary strong { color: var(--ea-text); font-size: 13px; }
+.ea-commerce-catalog-summary small { color: var(--ea-muted); font-size: 11px; }
+.ea-commerce-plan-cards { display: grid; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ea-commerce-plan-cards > li { min-width: 0; }
+.ea-commerce-plan-card { display: flex; height: 100%; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--ea-line); border-radius: 11px; background: var(--ea-surface-soft); }
+.ea-commerce-plan-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ea-commerce-plan-card header > div { min-width: 0; }
+.ea-commerce-plan-card h3 { margin: 0; font-size: 14px; font-weight: 680; line-height: 1.4; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.ea-commerce-plan-card header code { display: block; margin-top: 4px; color: var(--ea-muted); font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
+.ea-commerce-plan-card .ea-status-badge { flex: 0 0 auto; }
+.ea-commerce-plan-description { margin: 0; color: var(--ea-text-secondary); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.ea-commerce-plan-card dl { display: grid; margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ea-commerce-plan-card dl > div { min-width: 0; }
+.ea-commerce-plan-card dl > div.is-wide { grid-column: 1 / -1; }
+.ea-commerce-plan-card dt { color: var(--ea-muted); font-size: 11px; }
+.ea-commerce-plan-card dd { margin: 4px 0 0; color: var(--ea-text); font-size: 12px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.ea-commerce-plan-card footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--ea-line); color: var(--ea-muted); font-size: 11px; }
+.ea-commerce-plan-card footer time { color: var(--ea-text-secondary); }
+.ea-commerce-plan-catalog .ea-table-state, .ea-commerce-offer-catalog .ea-table-state { min-height: 220px; padding: 28px 18px; }
+.ea-commerce-catalog-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+@media (max-width: 720px) {
+  .ea-commerce-section-header { align-items: flex-start; flex-direction: column; padding: 14px 12px; }
+  .ea-commerce-section-header .ea-button { width: 100%; }
+  .ea-commerce-memberships-panel .ea-search-field { width: 100%; }
+  .ea-overlay:has(> .ea-commerce-plans-dialog), .ea-overlay:has(> .ea-commerce-offers-dialog) { padding: 12px; }
+  .ea-commerce-plans-dialog, .ea-commerce-offers-dialog { width: calc(100% - 16px); max-height: calc(100dvh - 24px); }
+  .ea-commerce-plans-dialog .ea-modal-header, .ea-commerce-plans-dialog .ea-modal-body,
+  .ea-commerce-offers-dialog .ea-modal-header, .ea-commerce-offers-dialog .ea-modal-body { padding: 16px; }
+  .ea-commerce-plan-cards { grid-template-columns: minmax(0, 1fr); }
+}
 .ea-seat-toolbar .ea-select-field { min-width: 128px; }
 .ea-seat-selection { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 18px; border-bottom: 1px solid var(--ea-line); background: var(--ea-accent-soft); color: var(--ea-accent); font-size: 12px; }
 .ea-seat-table { min-width: 940px; }
@@ -2027,10 +2087,8 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-commerce-attempts-table { min-width: 1040px; }
 .ea-commerce-refunds-table { min-width: 1040px; }
 .ea-commerce-refund-requests-table { min-width: 1040px; }
-.ea-commerce-subscriptions-table { min-width: 940px; }
-.ea-commerce-plans-table { min-width: 700px; }
-.ea-commerce-campaigns-table { min-width: 940px; }
-.ea-commerce-offers-table { min-width: 860px; }
+.ea-commerce-subscriptions-table { min-width: 860px; }
+.ea-commerce-campaigns-table { min-width: 860px; }
 .ea-connectors-servers-table { min-width: 780px; }
 .ea-connectors-catalog-table { min-width: 700px; }
 .ea-connectors-categories-table { min-width: 860px; }

@@ -19,24 +19,26 @@ function focusableElements(dialog: HTMLElement): HTMLElement[] {
     });
 }
 
-export interface OrderDetailDialogProps {
+export interface CommerceDialogProps {
   readonly titleId: string;
   readonly title: string;
-  readonly orderSn: string;
+  readonly subtitle?: string;
   readonly closeLabel: string;
+  readonly className: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }
 
-/** Portalled order-detail modal with a labelled role, focus trap, inert page, and Escape close. */
-export function OrderDetailDialog({
+/** Portalled commerce modal with a labelled role, focus trap, inert page, and Escape close. */
+export function CommerceDialog({
   titleId,
   title,
-  orderSn,
+  subtitle,
   closeLabel,
+  className,
   onClose,
   children,
-}: OrderDetailDialogProps) {
+}: CommerceDialogProps) {
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -108,7 +110,7 @@ export function OrderDetailDialog({
     >
       <section
         ref={dialogRef}
-        className="ea-modal is-wide ea-commerce-order-dialog"
+        className={className}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -117,7 +119,7 @@ export function OrderDetailDialog({
         <div className="ea-modal-header">
           <div>
             <h2 id={titleId}>{title}</h2>
-            <p>{orderSn}</p>
+            {subtitle === undefined ? null : <p>{subtitle}</p>}
           </div>
           <button className="ea-icon-button" type="button" aria-label={closeLabel} onClick={onClose}>×</button>
         </div>
@@ -125,5 +127,37 @@ export function OrderDetailDialog({
       </section>
     </div>,
     document.body,
+  );
+}
+
+export interface OrderDetailDialogProps {
+  readonly titleId: string;
+  readonly title: string;
+  readonly orderSn: string;
+  readonly closeLabel: string;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}
+
+/** Portalled order-detail modal built on the shared commerce dialog shell. */
+export function OrderDetailDialog({
+  titleId,
+  title,
+  orderSn,
+  closeLabel,
+  onClose,
+  children,
+}: OrderDetailDialogProps) {
+  return (
+    <CommerceDialog
+      titleId={titleId}
+      title={title}
+      subtitle={orderSn}
+      closeLabel={closeLabel}
+      className="ea-modal is-wide ea-commerce-order-dialog"
+      onClose={onClose}
+    >
+      {children}
+    </CommerceDialog>
   );
 }

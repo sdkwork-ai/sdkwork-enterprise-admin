@@ -5,6 +5,11 @@ import type { OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
 import type { PaymentAttempt, Refund } from '@sdkwork/payment-backend-sdk';
 import type { AdminMembershipPlanItem, AdminTeamSubscriptionItem } from '@sdkwork/membership-backend-sdk';
 import type { PromotionCampaign, PromotionOffer } from '@sdkwork/promotion-backend-sdk';
+import {
+  commerceSeatUsage,
+  promotionCampaignStatusPresentation,
+  teamSubscriptionStatusPresentation,
+} from '../commerceFormat.ts';
 import { commerceMessages, formatCommerceText } from '../i18n.ts';
 import {
   formatCommerceDateTime,
@@ -16,7 +21,9 @@ import {
   localizeOrderStatus,
   localizeOrderSubject,
 } from '../labels.ts';
+import { MembershipPlanCatalogDialog } from './MembershipPlanCatalogDialog.tsx';
 import { OrderDetailDialog } from './OrderDetailDialog.tsx';
+import { PromotionOfferCatalogDialog } from './PromotionOfferCatalogDialog.tsx';
 import {
   createEnterpriseAdminCommerceService,
   EnterpriseAdminCommerceError,
@@ -38,6 +45,7 @@ export interface CommercePageProps {
 type Tab = 'orders' | 'attempts' | 'refunds' | 'refundRequests' | 'memberships' | 'promotions';
 type LoadState = { readonly status: 'loading' } | { readonly status: 'ready' } | { readonly status: 'error'; readonly reason: unknown };
 const PAGE_SIZE = 20;
+const CATALOG_PAGE_SIZE = 200;
 const PAGE_SIZES = [10, 20, 50, 100] as const;
 const STATUSES: Readonly<Record<Tab, readonly string[]>> = {
   orders: ['pending_payment', 'paid', 'cancelled', 'closed', 'refunded'],
@@ -90,8 +98,12 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const [campaigns, setCampaigns] = useState<CommercePage<PromotionCampaign> | null>(null);
   const [plans, setPlans] = useState<CommercePage<AdminMembershipPlanItem> | null>(null);
   const [plansState, setPlansState] = useState<LoadState>({ status: 'loading' });
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [plansRevision, setPlansRevision] = useState(0);
   const [offers, setOffers] = useState<CommercePage<PromotionOffer> | null>(null);
   const [offersState, setOffersState] = useState<LoadState>({ status: 'loading' });
+  const [offersOpen, setOffersOpen] = useState(false);
+  const [offersRevision, setOffersRevision] = useState(0);
   const [campaignDialog, setCampaignDialog] = useState<{ readonly campaign: PromotionCampaign | null } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PromotionCampaign | null>(null);
   const [review, setReview] = useState<{ readonly request: OrderRefundRequest; readonly action: OrderRefundReviewAction } | null>(null);
@@ -165,30 +177,38 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   }, [eventsPage, eventsPageSize, eventsRevision, selected, service]);
 
   useEffect(() => {
-    if (tab !== 'memberships') return;
+    if (!plansOpen) return;
     let current = true;
     setPlansState({ status: 'loading' });
-    void service.listMembershipPlans({ page: 1, pageSize: PAGE_SIZE }).then((result) => {
+    void service.listMembershipPlans({ page: 1, pageSize: CATALOG_PAGE_SIZE }).then((result) => {
       if (current) { setPlans(result); setPlansState({ status: 'ready' }); }
     }).catch((reason: unknown) => {
       if (current) setPlansState({ status: 'error', reason });
     });
     return () => { current = false; };
-  }, [revision, service, tab]);
+  }, [plansOpen, plansRevision, service]);
 
   useEffect(() => {
-    if (tab !== 'promotions') return;
+    if (!offersOpen) return;
     let current = true;
     setOffersState({ status: 'loading' });
-    void service.listPromotionOffers({ page: 1, pageSize: PAGE_SIZE }).then((result) => {
+    void service.listPromotionOffers({ page: 1, pageSize: CATALOG_PAGE_SIZE }).then((result) => {
       if (current) { setOffers(result); setOffersState({ status: 'ready' }); }
     }).catch((reason: unknown) => {
       if (current) setOffersState({ status: 'error', reason });
     });
     return () => { current = false; };
-  }, [revision, service, tab]);
+  }, [offersOpen, offersRevision, service]);
 
-  const changeTab = (next: Tab): void => { setTab(next); setPage(1); setStatus(''); setSelected(null); setReview(null); };
+  const changeTab = (next: Tab): void => {
+    setTab(next);
+    setPage(1);
+    setStatus('');
+    setSelected(null);
+    setReview(null);
+    setPlansOpen(false);
+    setOffersOpen(false);
+  };
   const availableTabs: readonly Tab[] = [
     'orders', 'attempts', 'refunds', 'refundRequests',
     ...(service.membershipsAvailable ? ['memberships' as const] : []),
@@ -217,6 +237,9 @@ export function CommercePage({ service, locale }: CommercePageProps) {
   const eventPages = [...new Set([1, eventsPage - 1, eventsPage, eventsPage + 1, eventTotalPages])].filter((value) => value >= 1 && value <= eventTotalPages).sort((left, right) => left - right);
   const failure = state.status === 'error' ? state.reason : null;
   const failureCode = failure instanceof EnterpriseAdminCommerceError ? failure.code : null;
+  const searchLabel = tab === 'memberships' ? messages.searchTeamSubscriptions
+    : tab === 'promotions' ? messages.searchPromotions
+      : messages.search;
 
   return (
     <div className="ea-page-stack ea-commerce-page ea-fill-page">
@@ -224,12 +247,26 @@ export function CommercePage({ service, locale }: CommercePageProps) {
       <div className="ea-tabs ea-commerce-tabs" role="tablist" aria-label={messages.title} onKeyDown={handleTabKeyDown}>
         {availableTabs.map((value) => <button key={value} id={`ea-commerce-tab-${value}`} type="button" role="tab" className={`ea-tab${tab === value ? ' is-active' : ''}`} tabIndex={tab === value ? 0 : -1} aria-selected={tab === value} aria-controls="ea-commerce-panel" onClick={() => changeTab(value)}>{messages[value]}</button>)}
       </div>
-      <section id="ea-commerce-panel" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby={`ea-commerce-tab-${tab}`}>
+      <section id="ea-commerce-panel" className={`ea-panel ea-table-panel${tab === 'memberships' ? ' ea-commerce-memberships-panel' : tab === 'promotions' ? ' ea-commerce-promotions-panel' : ''}`} role="tabpanel" aria-labelledby={`ea-commerce-tab-${tab}`}>
+        {tab === 'memberships' ? <header className="ea-commerce-section-header">
+          <div>
+            <h3>{messages.teamSubscriptions}</h3>
+            <p>{messages.teamSubscriptionsHint}</p>
+          </div>
+          <button className="ea-button" type="button" aria-haspopup="dialog" onClick={() => setPlansOpen(true)}>{messages.planCatalog}</button>
+        </header> : null}
+        {tab === 'promotions' ? <header className="ea-commerce-section-header">
+          <div>
+            <h3>{messages.campaignManagement}</h3>
+            <p>{messages.promotionsHint}</p>
+          </div>
+          <button className="ea-button" type="button" aria-haspopup="dialog" onClick={() => setOffersOpen(true)}>{messages.offerCatalog}</button>
+        </header> : null}
         <div className="ea-table-toolbar">
           {tab === 'refundRequests'
             ? <span className="ea-muted">{messages.assetQuantity}</span>
-            : <label className="ea-search-field"><input value={keyword} aria-label={messages.search} placeholder={messages.search} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} /></label>}
-          <label className="ea-select-field">{messages.status}<select aria-label={messages.status} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="">{messages.allStatuses}</option>{STATUSES[tab].map((value) => <option key={value} value={value}>{tab === 'orders' ? localizeOrderStatus(value, undefined, messages) : tab === 'refundRequests' ? formatOrderRefundStatus(value, messages) : value}</option>)}</select></label>
+            : <label className="ea-search-field"><input value={keyword} aria-label={searchLabel} placeholder={searchLabel} onChange={(event) => { setKeyword(event.target.value); setPage(1); }} /></label>}
+          <label className="ea-select-field">{messages.status}<select aria-label={messages.status} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="">{messages.allStatuses}</option>{STATUSES[tab].map((value) => <option key={value} value={value}>{tab === 'orders' ? localizeOrderStatus(value, undefined, messages) : tab === 'memberships' ? teamSubscriptionStatusPresentation(value, messages).label : tab === 'promotions' ? promotionCampaignStatusPresentation(value, messages).label : tab === 'refundRequests' ? formatOrderRefundStatus(value, messages) : value}</option>)}</select></label>
           <span className="ea-toolbar-spacer" />
           {tab === 'promotions' ? <button className="ea-button is-primary" type="button" onClick={() => setCampaignDialog({ campaign: null })}>+ {messages.createCampaign}</button> : null}
           <span className="ea-muted">{formatCommerceText(messages.total, { total: currentPage?.total ?? 0 })}</span>
@@ -243,26 +280,28 @@ export function CommercePage({ service, locale }: CommercePageProps) {
           {tab === 'attempts' ? <AttemptTable rows={attempts?.items ?? []} messages={messages} locale={locale} /> : null}
           {tab === 'refunds' ? <RefundTable rows={refunds?.items ?? []} messages={messages} locale={locale} /> : null}
           {tab === 'refundRequests' ? <OrderRefundRequestTable rows={refundRequests?.items ?? []} messages={messages} onReview={(request, action) => setReview({ request, action })} /> : null}
-          {tab === 'memberships' ? <TeamSubscriptionTable rows={subscriptions?.items ?? []} messages={messages} /> : null}
-          {tab === 'promotions' ? <CampaignTable rows={campaigns?.items ?? []} messages={messages} onEdit={(campaign) => setCampaignDialog({ campaign })} onDelete={setDeleteTarget} /> : null}
+          {tab === 'memberships' ? <TeamSubscriptionTable rows={subscriptions?.items ?? []} messages={messages} locale={locale} /> : null}
+          {tab === 'promotions' ? <CampaignTable rows={campaigns?.items ?? []} messages={messages} locale={locale} onEdit={(campaign) => setCampaignDialog({ campaign })} onDelete={setDeleteTarget} /> : null}
         </> : null}
         </div>
-        {tab === 'memberships' ? <section aria-label={messages.membershipPlans}>
-          <h3>{messages.membershipPlans}</h3>
-          {plansState.status === 'loading' ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div> : null}
-          {plansState.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{messages.error}</strong><button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button></div> : null}
-          {plansState.status === 'ready' && (plans?.items.length ?? 0) === 0 ? <div className="ea-table-state"><strong>{messages.empty}</strong></div> : null}
-          {plansState.status === 'ready' && plans !== null && plans.items.length > 0 ? <MembershipPlanTable rows={plans.items} messages={messages} /> : null}
-        </section> : null}
-        {tab === 'promotions' ? <section aria-label={messages.offers}>
-          <h3>{messages.offers}</h3>
-          {offersState.status === 'loading' ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div> : null}
-          {offersState.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{messages.error}</strong><button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button></div> : null}
-          {offersState.status === 'ready' && (offers?.items.length ?? 0) === 0 ? <div className="ea-table-state"><strong>{messages.empty}</strong></div> : null}
-          {offersState.status === 'ready' && offers !== null && offers.items.length > 0 ? <OfferTable rows={offers.items} messages={messages} /> : null}
-        </section> : null}
         <div className="ea-pagination"><span>{formatCommerceText(messages.total, { total: currentPage?.total ?? 0 })}</span><div className="ea-pagination-controls"><label className="ea-page-size-field"><select aria-label={messages.perPage} value={pageSize} disabled={state.status === 'loading'} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size} {messages.perPage}</option>)}</select></label><button className="ea-button" type="button" disabled={page <= 1 || state.status === 'loading'} onClick={() => setPage((value) => value - 1)}>{messages.previous}</button><div className="ea-pagination-pages">{mainPages.map((value, index) => <span key={value} className="ea-pagination-page-wrap">{index > 0 && value - (mainPages[index - 1] ?? value) > 1 ? <i className="ea-pagination-ellipsis">…</i> : null}<button className={`ea-page-number${value === page ? ' is-active' : ''}`} type="button" aria-current={value === page ? 'page' : undefined} disabled={state.status === 'loading'} onClick={() => setPage(value)}>{value}</button></span>)}</div><span>{formatCommerceText(messages.page, { page, totalPages })}</span><button className="ea-button" type="button" disabled={page >= totalPages || state.status === 'loading'} onClick={() => setPage((value) => value + 1)}>{messages.next}</button><form className="ea-page-jump" onSubmit={(event) => { event.preventDefault(); const target = Number(new FormData(event.currentTarget).get('page')); if (Number.isSafeInteger(target) && target >= 1 && target <= totalPages) setPage(target); event.currentTarget.reset(); }}><input name="page" aria-label={messages.jumpToPage} inputMode="numeric" disabled={state.status === 'loading'} /><button className="ea-button" type="submit" disabled={state.status === 'loading'}>{messages.goToPage}</button></form></div></div>
       </section>
+      {plansOpen ? <MembershipPlanCatalogDialog
+        state={plansState.status}
+        plans={plans}
+        locale={locale}
+        messages={messages}
+        onRetry={() => setPlansRevision((value) => value + 1)}
+        onClose={() => setPlansOpen(false)}
+      /> : null}
+      {offersOpen ? <PromotionOfferCatalogDialog
+        state={offersState.status}
+        offers={offers}
+        locale={locale}
+        messages={messages}
+        onRetry={() => setOffersRevision((value) => value + 1)}
+        onClose={() => setOffersOpen(false)}
+      /> : null}
       {selected !== null ? <OrderDetailDialog titleId={detailTitleId} title={messages.detail} orderSn={selected.orderSn} closeLabel={messages.close} onClose={() => setSelected(null)}>
         {detailState?.status === 'loading' ? <p role="status">{messages.loading}</p> : null}
         {detailState?.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{messages.error}</strong><button className="ea-button" type="button" onClick={() => setSelected({ ...selected })}>{messages.retry}</button></div> : null}
@@ -449,64 +488,80 @@ function RefundReviewDialog({ request, action, messages, service, onClose, onSuc
   </div>;
 }
 
-function TeamSubscriptionTable({ rows, messages }: { readonly rows: readonly AdminTeamSubscriptionItem[]; readonly messages: Messages }) {
-  const headers = [messages.organizationId, messages.plan, messages.status, messages.seatsPurchased, messages.seatsUsed, messages.seatsAvailable, messages.seatPolicy, messages.expiresAt];
+function TeamSubscriptionTable({ rows, messages, locale }: {
+  readonly rows: readonly AdminTeamSubscriptionItem[];
+  readonly messages: Messages;
+  readonly locale: ConsoleLocale;
+}) {
+  const headers = [messages.planAndOrganization, messages.status, messages.seatUsage, messages.seatPolicy, messages.expiresAt];
   return <div className="ea-table-scroll"><table className="ea-table ea-commerce-subscriptions-table" aria-label={messages.teamSubscriptions}>
     <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-    <tbody>{rows.map((row) => <tr key={row.subscriptionId}>
-      <td>{row.organizationId}</td>
-      <td>{row.planName ?? row.planId}</td>
-      <td>{row.status}</td>
-      <td>{row.seatsPurchased}</td><td>{row.seatsUsed}</td><td>{row.seatsAvailable}</td>
-      <td>{row.seatPolicy === 'strict' ? messages.strict : messages.flexOverflow}</td>
-      <td>{row.expiresAt}</td>
-    </tr>)}</tbody>
+    <tbody>{rows.map((row) => {
+      const status = teamSubscriptionStatusPresentation(row.status, messages);
+      const seatUsage = commerceSeatUsage(row.seatsUsed, row.seatsPurchased);
+      const planName = row.planName?.trim() ?? '';
+      return <tr key={row.subscriptionId}>
+        <td>
+          <div className="ea-commerce-subscription-plan">
+            <strong>{planName === '' ? row.planId : planName}</strong>
+            {row.organizationBindingStatus === 'unbound'
+              ? <small>{messages.unboundOrganization}</small>
+              : <small title={row.organizationId}>{messages.organizationId} · <code>{row.organizationId}</code></small>}
+          </div>
+        </td>
+        <td><span className={`ea-status-badge${status.tone === '' ? '' : ` ${status.tone}`}`}><i aria-hidden="true" />{status.label}</span></td>
+        <td>
+          <div className="ea-commerce-seat-usage">
+            <div className="ea-commerce-seat-usage-meta">
+              <strong>{row.seatsUsed} / {row.seatsPurchased}</strong>
+              <small>{formatCommerceText(messages.seatsAvailableShort, { count: row.seatsAvailable })}</small>
+            </div>
+            {seatUsage === null ? null : <span className={`ea-commerce-seat-track${seatUsage.exceedsPurchased ? ' is-over' : ''}`} aria-hidden="true"><i style={{ width: `${seatUsage.percent}%` }} /></span>}
+          </div>
+        </td>
+        <td>
+          <div className="ea-commerce-seat-policy">
+            <span>{row.seatPolicy === 'strict' ? messages.strict : messages.flexOverflow}</span>
+            <small>{row.autoAssignSeat ? messages.autoAssignSeat : messages.manualAssignSeat}</small>
+          </div>
+        </td>
+        <td><time dateTime={row.expiresAt} title={row.expiresAt}>{formatCommerceDateTime(row.expiresAt, locale)}</time></td>
+      </tr>;
+    })}</tbody>
   </table></div>;
 }
 
-function MembershipPlanTable({ rows, messages }: { readonly rows: readonly AdminMembershipPlanItem[]; readonly messages: Messages }) {
-  const headers = [messages.displayName, messages.plan, messages.status, messages.packagesCount, messages.updatedAt];
-  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-plans-table" aria-label={messages.membershipPlans}>
-    <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-    <tbody>{rows.map((row) => <tr key={row.id}>
-      <td>{row.name}<small>{row.code}</small></td>
-      <td>{row.category} · {row.audience}</td>
-      <td>{row.status}</td>
-      <td>{row.packageCount}</td>
-      <td>{row.updatedAt ?? '—'}</td>
-    </tr>)}</tbody>
-  </table></div>;
-}
-
-function CampaignTable({ rows, messages, onEdit, onDelete }: {
+function CampaignTable({ rows, messages, locale, onEdit, onDelete }: {
   readonly rows: readonly PromotionCampaign[];
   readonly messages: Messages;
+  readonly locale: ConsoleLocale;
   readonly onEdit: (campaign: PromotionCampaign) => void;
   readonly onDelete: (campaign: PromotionCampaign) => void;
 }) {
-  const headers = [messages.campaignNo, messages.displayName, messages.channelScope, messages.audienceScope, messages.status, messages.startsAt, messages.updatedAt, messages.actions];
+  const headers = [messages.campaign, messages.channelScope, messages.audienceScope, messages.status, messages.startsAt, messages.updatedAt, messages.actions];
   return <div className="ea-table-scroll"><table className="ea-table ea-commerce-campaigns-table" aria-label={messages.campaigns}>
     <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-    <tbody>{rows.map((row) => <tr key={row.id}>
-      <td>{row.campaignNo}</td><td>{row.displayName}</td><td>{row.channelScope}</td><td>{row.audienceScope}</td>
-      <td>{row.status}</td><td>{row.startsAt}</td><td>{row.updatedAt}</td>
-      <td><div className="ea-table-actions">
-        <button className="ea-text-button" type="button" onClick={() => onEdit(row)}>{messages.editCampaign}</button>
-        <button className="ea-text-button" type="button" onClick={() => onDelete(row)}>{messages.deleteCampaign}</button>
-      </div></td>
-    </tr>)}</tbody>
-  </table></div>;
-}
-
-function OfferTable({ rows, messages }: { readonly rows: readonly PromotionOffer[]; readonly messages: Messages }) {
-  const headers = [messages.offerNo, messages.displayName, messages.discount, messages.status, messages.priority, messages.startsAt, messages.updatedAt];
-  return <div className="ea-table-scroll"><table className="ea-table ea-commerce-offers-table" aria-label={messages.offers}>
-    <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-    <tbody>{rows.map((row) => <tr key={row.id}>
-      <td>{row.offerNo}</td><td>{row.displayName}</td>
-      <td>{row.discountType && row.discountValue ? `${row.discountType} ${row.discountValue}${row.currencyCode ? ` ${row.currencyCode}` : ''}` : '—'}</td>
-      <td>{row.status}</td><td>{row.priority}</td><td>{row.startsAt}</td><td>{row.updatedAt}</td>
-    </tr>)}</tbody>
+    <tbody>{rows.map((row) => {
+      const status = promotionCampaignStatusPresentation(row.status, messages);
+      const reference = row.campaignCode ? `${row.campaignNo} · ${row.campaignCode}` : row.campaignNo;
+      return <tr key={row.id}>
+        <td>
+          <div className="ea-commerce-campaign-identity">
+            <strong>{row.displayName}</strong>
+            <small title={reference}><code>{reference}</code></small>
+          </div>
+        </td>
+        <td>{row.channelScope}</td>
+        <td>{row.audienceScope}</td>
+        <td><span className={`ea-status-badge${status.tone === '' ? '' : ` ${status.tone}`}`}><i aria-hidden="true" />{status.label}</span></td>
+        <td><time dateTime={row.startsAt} title={row.startsAt}>{formatCommerceDateTime(row.startsAt, locale)}</time></td>
+        <td><time dateTime={row.updatedAt} title={row.updatedAt}>{formatCommerceDateTime(row.updatedAt, locale)}</time></td>
+        <td><div className="ea-table-actions">
+          <button className="ea-text-button" type="button" onClick={() => onEdit(row)}>{messages.editCampaign}</button>
+          <button className="ea-text-button" type="button" onClick={() => onDelete(row)}>{messages.deleteCampaign}</button>
+        </div></td>
+      </tr>;
+    })}</tbody>
   </table></div>;
 }
 
@@ -570,7 +625,7 @@ function CampaignDialog({ campaign, messages, service, onClose, onSuccess }: {
         <label className="ea-form-field"><span>{messages.audienceScope}</span><input value={audienceScope} maxLength={64} disabled={busy} onChange={(event) => { setAudienceScope(event.target.value); setInvalid(false); }} /></label>
         <label className="ea-form-field"><span>{messages.startsAt}</span><input type="datetime-local" value={startsAt} disabled={busy} onChange={(event) => { setStartsAt(event.target.value); setInvalid(false); }} /></label>
         <label className="ea-form-field"><span>{messages.endsAt}</span><input type="datetime-local" value={endsAt} disabled={busy} onChange={(event) => { setEndsAt(event.target.value); setInvalid(false); }} /></label>
-        <label className="ea-form-field"><span>{messages.status}</span><select value={status} disabled={busy} onChange={(event) => setStatus(event.target.value as PromotionCampaignStatus)}>{CAMPAIGN_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+        <label className="ea-form-field"><span>{messages.status}</span><select value={status} disabled={busy} onChange={(event) => setStatus(event.target.value as PromotionCampaignStatus)}>{CAMPAIGN_STATUSES.map((value) => <option key={value} value={value}>{promotionCampaignStatusPresentation(value, messages).label}</option>)}</select></label>
         <label className="ea-form-field"><span>{messages.campaignDescription}</span><textarea value={description} rows={3} disabled={busy} onChange={(event) => setDescription(event.target.value)} /></label>
         {invalid ? <div className="ea-message is-error" role="alert">{messages.campaignFormInvalid}</div> : null}
         {failed ? <div className="ea-message is-error" role="alert">{messages.error}</div> : null}

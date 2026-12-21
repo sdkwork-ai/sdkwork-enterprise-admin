@@ -63,7 +63,7 @@ test('commerce list region consumes the remaining panel height', () => {
 test('commerce page wraps every list state and table in the growing list region', () => {
   const page = read(COMMERCE_PAGE);
   const start = page.indexOf('<div className="ea-commerce-list">');
-  const end = page.indexOf("{tab === 'memberships' ? <section", start);
+  const end = page.indexOf('<div className="ea-pagination">', start);
   assert.ok(start !== -1 && end > start, 'commerce list region markup missing');
   const region = page.slice(start, end);
   for (const marker of [
@@ -84,5 +84,37 @@ test('commerce page wraps every list state and table in the growing list region'
     'commerce error state must fill the list region through .ea-table-state',
   );
   const pagination = page.indexOf('<div className="ea-pagination">');
-  assert.ok(pagination > end, 'commerce pagination must stay outside the growing list region');
+  assert.ok(pagination === end, 'commerce pagination must stay outside the growing list region');
+});
+
+test('memberships page keeps one primary table and opens the plan catalog separately', () => {
+  const page = read(COMMERCE_PAGE);
+  const listStart = page.indexOf('<div className="ea-commerce-list">');
+  const listEnd = page.indexOf('<div className="ea-pagination">', listStart);
+  const list = page.slice(listStart, listEnd);
+  assert.ok(list.includes('<TeamSubscriptionTable'), 'team subscriptions must be the primary table');
+  assert.ok(!list.includes('MembershipPlanTable'), 'the plan catalog must not render as a second page table');
+  assert.ok(!list.includes('messages.membershipPlans'), 'plan catalog copy must stay outside the subscription list');
+  const modal = page.indexOf('<MembershipPlanCatalogDialog');
+  assert.ok(modal > listEnd, 'the plan catalog dialog must mount outside the primary table region');
+
+  const styles = read(SHELL_STYLES);
+  assert.ok(styles.includes('.ea-commerce-plan-cards { display: grid;'), 'the plan catalog must render as cards, not a table');
+  assert.ok(!styles.includes('.ea-commerce-plans-table'), 'the obsolete second table width must be removed');
+});
+
+test('promotions page keeps one campaign table and opens the offer catalog separately', () => {
+  const page = read(COMMERCE_PAGE);
+  const listStart = page.indexOf('<div className="ea-commerce-list">');
+  const listEnd = page.indexOf('<div className="ea-pagination">', listStart);
+  const list = page.slice(listStart, listEnd);
+  assert.ok(list.includes('<CampaignTable'), 'campaigns must be the primary table');
+  assert.ok(!list.includes('<OfferTable'), 'offers must not render as a second page table');
+  assert.ok(!list.includes('messages.offers'), 'offer catalog copy must stay outside the campaign list');
+  const modal = page.indexOf('<PromotionOfferCatalogDialog');
+  assert.ok(modal > listEnd, 'the offer catalog dialog must mount outside the primary table region');
+
+  const styles = read(SHELL_STYLES);
+  assert.ok(styles.includes('.ea-commerce-campaigns-table { min-width: 860px; }'), 'the campaign table must use the compact seven-column width');
+  assert.ok(!styles.includes('.ea-commerce-offers-table'), 'the obsolete second table width must be removed');
 });

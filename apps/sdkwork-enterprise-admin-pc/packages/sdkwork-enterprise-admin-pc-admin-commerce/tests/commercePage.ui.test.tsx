@@ -1,15 +1,33 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONSOLE_TOAST_EVENT } from '@sdkwork/enterprise-admin-pc-core';
+import type { AdminMembershipPlanItem } from '@sdkwork/membership-backend-sdk';
 import type { OrderDetail, OrderEvent, OrderSummary } from '@sdkwork/order-backend-sdk';
+import type { PromotionCampaign, PromotionOffer } from '@sdkwork/promotion-backend-sdk';
 import { CommercePage } from '../src/components/CommercePage.tsx';
 import type { CommercePage as CommercePageData, EnterpriseAdminCommerceService, OrderRefundRequest } from '../src/services/commerceService.ts';
 
+let toastTitles: string[] = [];
+let stopToastListener: (() => void) | undefined;
+
 beforeEach(() => {
   vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001');
+  toastTitles = [];
+  const listener = (event: Event): void => {
+    if (!(event instanceof CustomEvent)) return;
+    const detail: unknown = event.detail;
+    if (typeof detail === 'object' && detail !== null && 'title' in detail && typeof detail.title === 'string') {
+      toastTitles.push(detail.title);
+    }
+  };
+  window.addEventListener(CONSOLE_TOAST_EVENT, listener);
+  stopToastListener = () => { window.removeEventListener(CONSOLE_TOAST_EVENT, listener); };
 });
 afterEach(() => {
   cleanup();
+  stopToastListener?.();
+  stopToastListener = undefined;
   vi.restoreAllMocks();
 });
 
@@ -27,6 +45,20 @@ const refundRequest: OrderRefundRequest = {
   accountValueRequestId: 'request-1', requestNo: 'RR-1', originalOrderId: 'order-1', ownerUserId: 'user-1',
   targetAsset: 'POINT', amount: '1200', currencyCode: 'POINT', status: 'requested',
   providerReferenceId: 'provider-refund-1', createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z',
+};
+const campaign: PromotionCampaign = {
+  id: 'campaign-1', campaignNo: 'C-1', campaignCode: 'spring-2026', displayName: 'Spring',
+  description: null, channelScope: 'web', audienceScope: 'all',
+  startsAt: '2026-03-01T00:00:00.000Z', endsAt: null, status: 'active',
+  version: '1', updatedAt: '2026-02-01T00:00:00.000Z',
+};
+const offer: PromotionOffer = {
+  id: 'offer-1', offerNo: 'O-1', offerCode: 'SAVE10', offerType: 'coupon', audienceScope: 'all',
+  combinability: 'stackable', goodsScope: 'all', displayName: 'Spring offer', description: null,
+  priority: 5, startsAt: '2026-03-01T00:00:00.000Z', endsAt: null, status: 'active',
+  updatedAt: '2026-02-01T00:00:00.000Z', discountType: 'FIXED', discountValue: '10',
+  currencyCode: 'USD', version: '1', redemptionScope: 'GLOBAL', redemptionOrganizationIds: [],
+  redemptionCityCodes: [],
 };
 
 function service(
@@ -267,7 +299,7 @@ describe('CommercePage', () => {
     fireEvent.click(confirm);
     expect(port.reviewOrderRefundRequest).toHaveBeenCalledTimes(1);
     await act(async () => { resolveReview?.(); await Promise.resolve(); });
-    expect(await screen.findByText('The refund action was submitted and the list was refreshed.')).toBeTruthy();
+    await vi.waitFor(() => expect(toastTitles).toContain('The refund action was submitted and the list was refreshed.'));
     expect(port.reviewOrderRefundRequest).toHaveBeenCalledWith('request-1', 'approve', { idempotencyKey: '00000000-0000-4000-8000-000000000001' });
     expect(port.listOrderRefundRequests).toHaveBeenCalledTimes(2);
   });
@@ -284,7 +316,7 @@ describe('CommercePage', () => {
     expect(port.reviewOrderRefundRequest).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByPlaceholderText('Enter an auditable review comment; required for rejection'), { target: { value: '  duplicate request  ' } });
     fireEvent.click(confirm);
-    expect(await screen.findByText('The refund action was submitted and the list was refreshed.')).toBeTruthy();
+    await vi.waitFor(() => expect(toastTitles).toContain('The refund action was submitted and the list was refreshed.'));
     expect(port.reviewOrderRefundRequest).toHaveBeenCalledWith('request-1', 'reject', { reviewComment: 'duplicate request', idempotencyKey: '00000000-0000-4000-8000-000000000001' });
   });
 
@@ -305,7 +337,7 @@ describe('CommercePage', () => {
     expect(await within(dialog).findByRole('alert')).toBeTruthy();
     const retry = within(dialog).getByRole('button', { name: 'Retry refund' });
     fireEvent.click(retry);
-    expect(await screen.findByText('The refund action was submitted and the list was refreshed.')).toBeTruthy();
+    await vi.waitFor(() => expect(toastTitles).toContain('The refund action was submitted and the list was refreshed.'));
     expect(port.reviewOrderRefundRequest).toHaveBeenNthCalledWith(1, 'request-1', 'retry', { idempotencyKey: '00000000-0000-4000-8000-000000000001' });
     expect(port.reviewOrderRefundRequest).toHaveBeenNthCalledWith(2, 'request-1', 'retry', { idempotencyKey: '00000000-0000-4000-8000-000000000001' });
   });
@@ -368,13 +400,168 @@ describe('CommercePage', () => {
     await screen.findByText('SO-1');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Memberships' }));
-    expect((await screen.findAllByText('Team Pro')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('team-pro')).length).toBeGreaterThan(0);
-    expect(port.listMembershipPlans).toHaveBeenCalled();
+    expect(await screen.findByText('Team Pro')).toBeTruthy();
+    expect(port.listMembershipPlans).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+
+    const catalogTrigger = screen.getByRole('button', { name: 'Plan catalog' });
+    catalogTrigger.focus();
+    fireEvent.click(catalogTrigger);
+    const catalog = await screen.findByRole('dialog', { name: 'Membership plans (team)' });
+    expect(await within(catalog).findByText('team-pro')).toBeTruthy();
+    expect(within(catalog).getByText('Team Pro')).toBeTruthy();
+    expect(within(catalog).queryByRole('table')).toBeNull();
+    expect(port.listMembershipPlans).toHaveBeenCalledWith({ page: 1, pageSize: 200 });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(catalogTrigger);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Promotions' }));
     expect(await screen.findByText('Spring')).toBeTruthy();
     expect(screen.getByRole('button', { name: '+ New campaign' })).toBeTruthy();
+    expect(port.listPromotionOffers).not.toHaveBeenCalled();
+    const offerCatalogTrigger = screen.getByRole('button', { name: 'Offer catalog' });
+    offerCatalogTrigger.focus();
+    fireEvent.click(offerCatalogTrigger);
+    const offerCatalog = await screen.findByRole('dialog', { name: 'Offer catalog' });
+    expect(await within(offerCatalog).findByText('No records')).toBeTruthy();
+    expect(port.listPromotionOffers).toHaveBeenCalledWith({ page: 1, pageSize: 200 });
+    expect(within(offerCatalog).queryByRole('table')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(offerCatalogTrigger);
+  });
+
+  it('keeps one readable team subscription table with localized status, seat usage, and expiry', async () => {
+    const port = service(detail, { memberships: true });
+    port.listTeamSubscriptions = vi.fn(async () => ({
+      items: [{
+        subscriptionId: 'sub-1', organizationId: 'org-1', planId: 'plan-1', planName: '团队专业版',
+        status: 'active' as const, startsAt: '2026-01-01T00:00:00.000Z', expiresAt: '2027-12-20T04:55:33.000Z',
+        seatsPurchased: '10', seatsUsed: '3', seatsAvailable: '7', seatPolicy: 'strict' as const,
+        autoAssignSeat: true, ownerUserId: 'user-1', organizationBindingStatus: 'bound' as const,
+        createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+      total: 1, page: 1, pageSize: 20,
+    }));
+    render(<CommercePage service={port} locale="zh-CN" />);
+    await screen.findByText('SO-1');
+    fireEvent.click(screen.getByRole('tab', { name: '会员订阅' }));
+
+    const table = await screen.findByRole('table', { name: '团队订阅' });
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: '会员计划（团队）' })).toBeNull();
+    expect(screen.getByPlaceholderText('搜索订阅 ID、组织 ID 或计划名称')).toBeTruthy();
+    expect(within(table).getByText('团队专业版')).toBeTruthy();
+    expect(within(table).getByText(/org-1/u)).toBeTruthy();
+    expect(within(table).getByText('生效中')).toBeTruthy();
+    expect(within(table).queryByText('active')).toBeNull();
+    expect(within(table).getByText('3 / 10')).toBeTruthy();
+    expect(within(table).getByText('可用 7')).toBeTruthy();
+    expect(within(table).getByText('严格（不超额）')).toBeTruthy();
+    expect(within(table).getByText('自动分配席位')).toBeTruthy();
+    const expiry = table.querySelector('time');
+    expect(expiry?.getAttribute('datetime')).toBe('2027-12-20T04:55:33.000Z');
+    expect(expiry?.getAttribute('title')).toBe('2027-12-20T04:55:33.000Z');
+    expect(expiry?.textContent).not.toContain('T04:55:33.000Z');
+    const statusFilter = screen.getByRole('combobox', { name: '状态' });
+    expect(within(statusFilter).getByRole('option', { name: '生效中' })).toBeTruthy();
+  });
+
+  it('loads the plan catalog on demand and recovers from loading and error states', async () => {
+    const port = service(detail, { memberships: true });
+    let rejectPlan: ((reason?: unknown) => void) | undefined;
+    port.listMembershipPlans = vi.fn(
+      () => new Promise<CommercePageData<AdminMembershipPlanItem>>((_resolve, reject) => { rejectPlan = reject; }),
+    );
+    render(<CommercePage service={port} locale="en-US" />);
+    await screen.findByText('SO-1');
+    fireEvent.click(screen.getByRole('tab', { name: 'Memberships' }));
+    const catalogTrigger = await screen.findByRole('button', { name: 'Plan catalog' });
+    fireEvent.click(catalogTrigger);
+    const catalog = await screen.findByRole('dialog', { name: 'Membership plans (team)' });
+    expect(within(catalog).getByRole('status').textContent).toContain('Loading');
+    await act(async () => {
+      rejectPlan?.(new Error('offline'));
+      await Promise.resolve();
+    });
+    expect(await within(catalog).findByRole('alert')).toBeTruthy();
+
+    port.listMembershipPlans = vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 200 }));
+    fireEvent.click(within(catalog).getByRole('button', { name: 'Retry' }));
+    expect(await within(catalog).findByText('No records')).toBeTruthy();
+    expect(port.listMembershipPlans).toHaveBeenLastCalledWith({ page: 1, pageSize: 200 });
+  });
+
+  it('keeps one localized campaign table and preserves edit, delete, and offer catalog capabilities', async () => {
+    const port = service(detail, { promotions: true });
+    port.listPromotionCampaigns = vi.fn(async () => ({ items: [campaign], total: 1, page: 1, pageSize: 20 }));
+    port.listPromotionOffers = vi.fn(async () => ({ items: [offer], total: 1, page: 1, pageSize: 200 }));
+    render(<CommercePage service={port} locale="zh-CN" />);
+    await screen.findByText('SO-1');
+    fireEvent.click(screen.getByRole('tab', { name: '促销活动' }));
+
+    const table = await screen.findByRole('table', { name: '促销活动' });
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    expect(screen.getByPlaceholderText('搜索活动名称、编号或代码')).toBeTruthy();
+    expect(within(table).getByText('Spring')).toBeTruthy();
+    expect(within(table).getByText('C-1 · spring-2026')).toBeTruthy();
+    expect(within(table).getByText('进行中')).toBeTruthy();
+    expect(within(table).queryByText('active')).toBeNull();
+    expect(within(table).getByRole('button', { name: '编辑活动' })).toBeTruthy();
+    expect(within(table).getByRole('button', { name: '删除活动' })).toBeTruthy();
+    expect(port.listPromotionOffers).not.toHaveBeenCalled();
+
+    const catalogTrigger = screen.getByRole('button', { name: '优惠目录' });
+    catalogTrigger.focus();
+    fireEvent.click(catalogTrigger);
+    const catalog = await screen.findByRole('dialog', { name: '优惠目录' });
+    expect(await within(catalog).findByText('Spring offer')).toBeTruthy();
+    expect(within(catalog).getByText('O-1 · SAVE10')).toBeTruthy();
+    expect(within(catalog).getByText('FIXED 10 USD')).toBeTruthy();
+    expect(within(catalog).getByText('生效中')).toBeTruthy();
+    expect(within(catalog).queryByRole('table')).toBeNull();
+    expect(port.listPromotionOffers).toHaveBeenCalledWith({ page: 1, pageSize: 200 });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(catalogTrigger);
+
+    fireEvent.click(within(table).getByRole('button', { name: '编辑活动' }));
+    const editDialog = await screen.findByRole('dialog', { name: '编辑活动' });
+    expect(within(editDialog).getByDisplayValue('Spring')).toBeTruthy();
+    expect(within(editDialog).getByRole('option', { name: '进行中' })).toBeTruthy();
+    fireEvent.click(within(editDialog).getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(within(table).getByRole('button', { name: '删除活动' }));
+    const confirm = await screen.findByRole('alertdialog', { name: '确定删除该促销活动？删除后不可恢复。' });
+    expect(within(confirm).getByText(/Spring/u)).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('loads the offer catalog on demand and recovers from loading and error states', async () => {
+    const port = service(detail, { promotions: true });
+    let rejectOffers: ((reason?: unknown) => void) | undefined;
+    port.listPromotionOffers = vi.fn(
+      () => new Promise<CommercePageData<PromotionOffer>>((_resolve, reject) => { rejectOffers = reject; }),
+    );
+    render(<CommercePage service={port} locale="en-US" />);
+    await screen.findByText('SO-1');
+    fireEvent.click(screen.getByRole('tab', { name: 'Promotions' }));
+    const catalogTrigger = await screen.findByRole('button', { name: 'Offer catalog' });
+    fireEvent.click(catalogTrigger);
+    const catalog = await screen.findByRole('dialog', { name: 'Offer catalog' });
+    expect(within(catalog).getByRole('status').textContent).toContain('Loading');
+    await act(async () => {
+      rejectOffers?.(new Error('offline'));
+      await Promise.resolve();
+    });
+    expect(await within(catalog).findByRole('alert')).toBeTruthy();
+
+    port.listPromotionOffers = vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 200 }));
+    fireEvent.click(within(catalog).getByRole('button', { name: 'Retry' }));
+    expect(await within(catalog).findByText('No records')).toBeTruthy();
+    expect(port.listPromotionOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 200 });
   });
 
   it('validates the campaign create dialog before dispatch', async () => {

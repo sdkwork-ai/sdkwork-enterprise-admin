@@ -72,13 +72,14 @@ test('commerce rejects invalid filters and unsupported statuses before SDK acces
   assert.equal(called, false);
 });
 
-test('commerce preserves valid order-side refund states and rejects unknown values', async () => {
-  for (const refundStatus of ['refunding', 'refunded', 'refund_failed', 'reconciliation_required']) {
+test('commerce preserves contract, legacy, and future order-side refund states verbatim', async () => {
+  for (const refundStatus of [
+    'refunding', 'refunded', 'refund_failed', 'reconciliation_required',
+    'none', 'requested', 'processing', 'provider_refund_processing', 'failed', 'rejected', 'future_state',
+  ]) {
     const service = createEnterpriseAdminCommerceService(orderApis(async (id) => ({ ...order, orderId: id, refundStatus })));
     assert.equal((await service.retrieveOrder('order-1')).refundStatus, refundStatus);
   }
-  const invalid = createEnterpriseAdminCommerceService(orderApis(async () => ({ ...order, refundStatus: 'succeeded' })));
-  await assert.rejects(invalid.retrieveOrder('order-1'), (reason) => reason instanceof EnterpriseAdminCommerceError && reason.code === 'INVALID_RESPONSE');
 });
 
 test('commerce rejects malformed SDK metadata and maps transport errors', async () => {
