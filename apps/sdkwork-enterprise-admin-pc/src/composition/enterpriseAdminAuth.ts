@@ -37,7 +37,7 @@ import { readAppRuntimeEnvironment, toIamEnvironment } from '../appbase/runtime'
 import { appRuntimeZhCn } from '../i18n/zh-CN/enterprise/app/runtime.js';
 import { appRuntimeEnUs } from '../i18n/en-US/enterprise/app/runtime.js';
 import { createEnterpriseAdminOrganizationReader } from './authOrganization';
-import { createEnterpriseAdminAuthSessionStore, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE } from './authSession';
+import { createEnterpriseAdminAuthSessionStore } from './authSession';
 
 export interface EnterpriseAdminAuthClients {
   readonly driveClient: SdkworkDriveAppClient | null;
@@ -234,7 +234,6 @@ function createAuthRuntime(
     },
     baseUrls: { appbaseAppApiBaseUrl: baseUrl },
     tokenManager: sessionTokenManager,
-    requiredLoginScope: ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE,
     localeProvider: getConsoleLocale,
     ...(messagingClient === null ? {} : { messagingClient }),
     sessionBridge: createEnterpriseAdminAuthSessionStore(),

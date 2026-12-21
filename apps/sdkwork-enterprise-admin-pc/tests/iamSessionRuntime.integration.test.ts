@@ -9,7 +9,6 @@ import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 import {
   createEnterpriseAdminAuthSessionStore,
   ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY,
-  ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE,
 } from '../src/composition/authSession';
 
 // Regression guard for REVIEW-20261202-enterprise-admin-iam-login-integration.
@@ -181,7 +180,6 @@ function createRuntime(
     app: { appId: APP_ID, deploymentMode: 'saas', environment: 'dev', platform: 'pc' },
     baseUrls: { appbaseAppApiBaseUrl: BASE_URL },
     createAppbaseAppClient: () => createAppbaseApp(payloads),
-    requiredLoginScope: ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE,
     sessionAuth: false,
     sessionBridge: createEnterpriseAdminAuthSessionStore({ storage }),
     tokenManager: sessionTokenManager,
@@ -312,21 +310,44 @@ describe('enterprise admin IAM runtime session bridge', () => {
     });
   });
 
-  it('rejects a personal TENANT session at the service gate without persisting it', async () => {
+  it('commits a real personal TENANT session through the canonical runtime', async () => {
     const storage = createStorage();
+    const tenantAccessToken = createJwt({
+      login_scope: 'TENANT',
+      organization_id: '0',
+      marker: 'tenant-access',
+    });
+    const tenantAuthToken = createJwt({
+      auth_level: 'password',
+      login_scope: 'TENANT',
+      organization_id: '0',
+      marker: 'tenant-auth',
+    });
     const composition = createRuntime(storage, {
       create: () => sessionPayload({
+        accessToken: tenantAccessToken,
+        authToken: tenantAuthToken,
         context: { ...organizationContext(), loginScope: 'TENANT', organizationId: '0' },
       }),
     });
 
-    await expect(composition.runtime.service.auth.sessions.create({
+    const session = await composition.runtime.service.auth.sessions.create({
       grantType: 'password',
       password: 'correct-password',
       username: 'ada',
-    })).rejects.toMatchObject({ code: 'iam_organization_login_required' });
+    });
 
-    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
-    expect(sessionTokenManager.hasToken()).toBe(false);
+    expect(session).toMatchObject({
+      accessToken: tenantAccessToken,
+      authToken: tenantAuthToken,
+    });
+    expect(readStoredSession(storage)?.context).toMatchObject({
+      loginScope: 'TENANT',
+      organizationId: '0',
+    });
+    expect(sessionTokenManager.getTokens()).toMatchObject({
+      accessToken: tenantAccessToken,
+      authToken: tenantAuthToken,
+    });
   });
 });

@@ -19,7 +19,6 @@
       "permissionModuleId": "iam-kernel",
       "config": {
         "loginMode": "embedded",
-        "requiredLoginScope": "ORGANIZATION",
         "sessionPersistence": "secure-storage",
         "refreshSession": true,
         "socialLogin": {

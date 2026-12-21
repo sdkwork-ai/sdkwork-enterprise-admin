@@ -168,4 +168,18 @@ describe('console authorization refresh', () => {
       'iam.roles.read',
     ]);
   });
+
+  it('builds the console composition for a TENANT session with no organization', async () => {
+    mocks.createClients.mockResolvedValue({});
+    const tenantAccount: EnterpriseAdminAccount = {
+      ...account,
+      organization: null,
+      tenantId: 'tenant-1',
+    };
+    render(<EnterpriseAdminConsole account={tenantAccount} auth={createAuth(vi.fn(async () => ({})))} />);
+
+    await waitFor(() => expect(mocks.createComposition).toHaveBeenCalledTimes(1));
+    expect(mocks.createComposition.mock.calls[0]?.[2]).toBe('0');
+    expect(mocks.createComposition.mock.calls[0]?.[3]).toBe('tenant-1');
+  });
 });

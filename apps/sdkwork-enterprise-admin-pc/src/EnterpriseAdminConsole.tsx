@@ -110,7 +110,7 @@ function EnterpriseAdminConsoleContent({
     let active = true;
     setComposition(null);
     setFailed(false);
-    if (authRuntime === null || organizationId === null) {
+    if (authRuntime === null) {
       setFailed(true);
       return;
     }
@@ -120,7 +120,7 @@ function EnterpriseAdminConsoleContent({
           setComposition(createEnterpriseAdminConsoleComposition(
             clients,
             auth.runtime,
-            organizationId,
+            organizationId ?? '0',
             tenantId,
             organizationName ?? undefined,
             permissionScopesRef.current,

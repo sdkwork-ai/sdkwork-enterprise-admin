@@ -18,8 +18,19 @@ vi.mock('@sdkwork/auth-pc-react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sdkwork/auth-pc-react')>();
   return {
     ...actual,
-    SdkworkAuthPage: ({ runtimeConfig }: { runtimeConfig?: { requiredLoginScope?: string } }) => (
-      <main data-required-login-scope={runtimeConfig?.requiredLoginScope}>Official authentication page</main>
+    SdkworkAuthPage: ({ runtimeConfig }: {
+      runtimeConfig?: {
+        requiredLoginScope?: string;
+        accountScopePolicy?: { personalLoginEnabled?: boolean; enterpriseLoginEnabled?: boolean };
+      };
+    }) => (
+      <main
+        data-personal-login={String(runtimeConfig?.accountScopePolicy?.personalLoginEnabled)}
+        data-enterprise-login={String(runtimeConfig?.accountScopePolicy?.enterpriseLoginEnabled)}
+        data-required-login-scope={runtimeConfig?.requiredLoginScope}
+      >
+        Official authentication page
+      </main>
     ),
     SdkworkAuthOAuthCallbackPage: ({ runtimeConfig }: { runtimeConfig?: { requiredLoginScope?: string } }) => (
       <main data-required-login-scope={runtimeConfig?.requiredLoginScope}>Official OAuth callback</main>
@@ -130,7 +141,9 @@ describe('enterprise admin authentication boundary', () => {
     renderAuthRoot({ controller });
 
     const authPage = await screen.findByText('Official authentication page');
-    expect(authPage.getAttribute('data-required-login-scope')).toBe('ORGANIZATION');
+    expect(authPage.getAttribute('data-required-login-scope')).toBeNull();
+    expect(authPage.getAttribute('data-personal-login')).toBe('true');
+    expect(authPage.getAttribute('data-enterprise-login')).toBe('true');
     expect(screen.queryByTestId('account-name')).toBeNull();
   });
 
@@ -226,7 +239,38 @@ describe('enterprise admin authentication boundary', () => {
     await waitFor(() => expect(mounts.current).toBeGreaterThan(mountsBeforeNewSession));
   });
 
-  it('rejects an authenticated personal session before loading account or organization data', async () => {
+  it('remounts authenticated children when switching between TENANT and ORGANIZATION scopes', async () => {
+    const tenantSession: SdkworkAuthSession = {
+      ...authenticatedSession,
+      context: { ...authenticatedSession.context, loginScope: 'TENANT', organizationId: '0' },
+    };
+    const controller = createSdkworkAuthController({
+      initialState: { isBootstrapped: true, session: tenantSession },
+      service: {
+        getCurrentSession: vi.fn().mockResolvedValue(tenantSession),
+        getCurrentUser: vi.fn().mockResolvedValue(createUser()),
+        ...createOrganizationService(),
+      },
+    });
+    const mounts = { current: 0 };
+
+    renderAuthRoot({
+      controller,
+      children: (account) => <RemountProbe account={account} mounts={mounts} />,
+    });
+    await screen.findByText('Ada Lovelace');
+    expect(mounts.current).toBe(1);
+
+    act(() => {
+      controller.applySession({
+        ...authenticatedSession,
+        sessionId: tenantSession.sessionId,
+      });
+    });
+    await waitFor(() => expect(mounts.current).toBe(2));
+  });
+
+  it('loads an authenticated personal TENANT session without fabricating an organization', async () => {
     const getCurrentUser = vi.fn().mockResolvedValue(createUser());
     const getOrganization = vi.fn().mockResolvedValue({ id: 'org-1', name: 'Analytical Engines Ltd' });
     const signOut = vi.fn().mockResolvedValue(undefined);
@@ -245,11 +289,12 @@ describe('enterprise admin authentication boundary', () => {
 
     renderAuthRoot({ controller, getOrganization });
 
-    expect(await screen.findByText('Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.')).toBeTruthy();
-    expect(signOut).toHaveBeenCalledTimes(1);
-    expect(getCurrentUser).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('account-name').textContent).toBe('Ada Lovelace'));
+    expect(screen.getByTestId('account-status').textContent).toBe('ready');
+    expect(screen.getByTestId('account-organization').textContent).toBe('');
+    expect(getCurrentUser).toHaveBeenCalledTimes(1);
     expect(getOrganization).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('account-name')).toBeNull();
+    expect(signOut).not.toHaveBeenCalled();
   });
 
   it('keeps protected content gated while the current-user request fails and supports retry', async () => {
@@ -318,7 +363,7 @@ describe('enterprise admin authentication boundary', () => {
     renderAuthRoot({ controller, initialPath: '/auth/oauth/callback?code=one-time-code' });
 
     expect(await screen.findByText('Official OAuth callback')).toBeTruthy();
-    expect(screen.getByText('Official OAuth callback').getAttribute('data-required-login-scope')).toBe('ORGANIZATION');
+    expect(screen.getByText('Official OAuth callback').getAttribute('data-required-login-scope')).toBeNull();
     expect(screen.queryByText('Official authentication page')).toBeNull();
   });
 

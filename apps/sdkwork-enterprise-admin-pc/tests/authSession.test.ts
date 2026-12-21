@@ -103,32 +103,40 @@ describe('enterprise admin IAM session store', () => {
     expect(sessionTokenManager.hasToken()).toBe(false);
   });
 
-  it('rejects personal and platform-organization sessions before persistence', () => {
+  it('persists both TENANT and ORGANIZATION sessions', () => {
     const storage = createStorage();
     const store = createEnterpriseAdminAuthSessionStore({ storage });
-    const personalContext = { ...session.context, loginScope: 'TENANT' as const, organizationId: '0' };
-
-    expect(() => store.commitSession({ ...session, context: personalContext })).toThrow('personal account');
-    expect(() => store.commitSession({
+    const tenantSession = {
       ...session,
-      context: { ...session.context, loginScope: 'ORGANIZATION' as const, organizationId: '0' },
-    })).toThrow('personal account');
-    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
-    expect(sessionTokenManager.hasToken()).toBe(false);
+      context: { ...session.context, loginScope: 'TENANT' as const, organizationId: '0' },
+    };
+
+    store.commitSession(tenantSession);
+    expect(store.readSession()?.context).toMatchObject({ loginScope: 'TENANT', organizationId: '0' });
+
+    store.commitSession(session);
+    expect(store.readSession()?.context).toMatchObject({ loginScope: 'ORGANIZATION', organizationId: 'org-1' });
   });
 
-  it('clears a restored personal session before exposing its tokens', () => {
+  it('restores a persisted personal TENANT session and its tokens', () => {
     const storage = createStorage();
-    storage.setItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY, JSON.stringify({
+    const tenantSession = {
       ...session,
       context: { ...session.context, loginScope: 'TENANT', organizationId: '0' },
+    };
+    storage.setItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY, JSON.stringify({
+      ...tenantSession,
       retentionExpiresAt: Date.now() + ENTERPRISE_ADMIN_AUTH_SESSION_RETENTION_MS,
     }));
     sessionTokenManager.setTokens({ accessToken: 'stale', authToken: 'stale' });
 
-    expect(createEnterpriseAdminAuthSessionStore({ storage }).readSession()).toBeNull();
-    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).toBeNull();
-    expect(sessionTokenManager.hasToken()).toBe(false);
+    const restored = createEnterpriseAdminAuthSessionStore({ storage }).readSession();
+    expect(restored?.context).toMatchObject({ loginScope: 'TENANT', organizationId: '0' });
+    expect(storage.getItem(ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY)).not.toBeNull();
+    expect(sessionTokenManager.getTokens()).toMatchObject({
+      accessToken: session.accessToken,
+      authToken: session.authToken,
+    });
   });
 
   it('does not update the token manager when durable persistence fails', () => {

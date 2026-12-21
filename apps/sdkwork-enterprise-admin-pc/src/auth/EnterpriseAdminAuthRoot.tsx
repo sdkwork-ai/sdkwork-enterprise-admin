@@ -19,7 +19,6 @@ import {
   normalizeConsoleMenuVisibilityPolicy,
   setProjectedSessionTenantId,
 } from '@sdkwork/enterprise-admin-pc-core';
-import { ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE } from '../composition/authSession';
 import type { OrganizationReader } from '../composition/authOrganization';
 import {
   useConsoleLocale,
@@ -87,8 +86,6 @@ const AUTH_PROFILE_REQUESTS = new WeakMap<SdkworkAuthController, {
   key: string;
   promise: Promise<[SdkworkAuthUser | null, unknown]>;
 }>();
-const ORGANIZATION_SESSION_SIGN_OUTS = new WeakSet<SdkworkAuthController>();
-
 interface AuthRuntimeHydrator {
   runtime: { hydrateTokenManager(): Promise<unknown> };
 }
@@ -140,13 +137,11 @@ export function EnterpriseAdminAuthRoot({
     basePath: '/auth',
     controller,
     homePath: '/overview',
-    // The console is enterprise-only, matching the backend per-application
-    // login policy it is deployed with: advertise the resolved switches so
-    // the auth surface and the server enforce the same mode.
+    // Both login scopes are first-class. The server resolves the data lane
+    // from the verified token pair; the console never selects an organization.
     runtimeConfig: {
-      requiredLoginScope: ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE,
       accountScopePolicy: {
-        personalLoginEnabled: false,
+        personalLoginEnabled: true,
         enterpriseLoginEnabled: true,
         personalRegistrationEnabled: false,
         enterpriseRegistrationEnabled: true,
@@ -238,13 +233,13 @@ function AuthenticatedConsole({
   const { locale } = useConsoleLocale();
   const messages = locale === 'zh-CN' ? authZhCn : authEnUs;
   const [attempt, setAttempt] = useState(0);
-  const [profileStatus, setProfileStatus] = useState<'loading' | 'ready' | 'error' | 'organization-required'>('loading');
+  const [profileStatus, setProfileStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [organizationName, setOrganizationName] = useState<string>();
   const sessionId = state.session?.sessionId;
   const expiresAt = state.session?.expiresAt;
   const sessionContext = state.session?.context;
-  const organizationId = sessionContext !== undefined
-    && resolveSessionLoginScope(sessionContext) === 'ORGANIZATION'
+  const loginScope = sessionContext === undefined ? undefined : resolveSessionLoginScope(sessionContext);
+  const organizationId = loginScope === 'ORGANIZATION' && sessionContext !== undefined
     ? resolveSessionOrganizationId(sessionContext)
     : null;
   const tenantId = typeof sessionContext?.tenantId === 'string'
@@ -261,18 +256,10 @@ function AuthenticatedConsole({
       setProfileStatus('loading');
       return;
     }
-    if (organizationId === null) {
-      setProfileStatus('organization-required');
-      if (ORGANIZATION_SESSION_SIGN_OUTS.has(controller)) return;
-      ORGANIZATION_SESSION_SIGN_OUTS.add(controller);
-      void controller.signOut().catch(() => undefined);
-      return;
-    }
-    ORGANIZATION_SESSION_SIGN_OUTS.delete(controller);
     let active = true;
     setProfileStatus('loading');
     setOrganizationName(undefined);
-    const requestKey = `${attempt}:${sessionId ?? ''}:${expiresAt ?? ''}:${organizationId}`;
+    const requestKey = `${attempt}:${sessionId ?? ''}:${expiresAt ?? ''}:${loginScope ?? ''}:${organizationId ?? ''}`;
     const cachedRequest = AUTH_PROFILE_REQUESTS.get(controller);
     const request = cachedRequest?.key === requestKey
       ? cachedRequest.promise
@@ -281,7 +268,10 @@ function AuthenticatedConsole({
           // The organization name is presentation data: the session already
           // verified the organization scope server-side. A missing name must
           // degrade to the organization id instead of blocking the console.
-          getOrganization(organizationId).catch(() => undefined),
+          // A TENANT session has no organization and never fabricates one.
+          organizationId === null
+            ? Promise.resolve(undefined)
+            : getOrganization(organizationId).catch(() => undefined),
         ]);
     if (cachedRequest?.key !== requestKey) {
       AUTH_PROFILE_REQUESTS.set(controller, { key: requestKey, promise: request });
@@ -300,7 +290,7 @@ function AuthenticatedConsole({
       () => { if (active) setProfileStatus('error'); },
     );
     return () => { active = false; };
-  }, [attempt, controller, expiresAt, getOrganization, organizationId, sessionId, state.isAuthenticated]);
+  }, [attempt, controller, expiresAt, getOrganization, loginScope, organizationId, sessionId, state.isAuthenticated]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const returnToSignIn = useCallback(() => {
@@ -313,7 +303,7 @@ function AuthenticatedConsole({
     : normalizeConsoleMenuVisibilityPolicy((sessionContext as Readonly<Record<string, unknown>>).menuVisibility);
   const account: EnterpriseAdminAccount = {
     authorization: {
-      revision: `${sessionId ?? ''}:${expiresAt ?? ''}:${organizationId ?? ''}:${permissionScopes.join(',')}:${sessionMenuVisibility === undefined ? '' : JSON.stringify(sessionMenuVisibility)}`,
+      revision: `${sessionId ?? ''}:${expiresAt ?? ''}:${loginScope ?? ''}:${organizationId ?? ''}:${permissionScopes.join(',')}:${sessionMenuVisibility === undefined ? '' : JSON.stringify(sessionMenuVisibility)}`,
       permissionScopes,
       ...(sessionMenuVisibility === undefined ? {} : { menuVisibility: sessionMenuVisibility }),
     },
@@ -335,15 +325,6 @@ function AuthenticatedConsole({
       ...(organizationName === undefined ? {} : { name: organizationName }),
     },
   };
-  if (profileStatus === 'organization-required') {
-    return (
-      <AuthStatus
-        actionLabel={messages.returnToSignIn}
-        message={messages.organizationLoginRequired}
-        onRetry={returnToSignIn}
-      />
-    );
-  }
   if (profileStatus === 'loading') {
     return <AuthStatus message={messages.connecting} />;
   }
@@ -360,7 +341,7 @@ function AuthenticatedConsole({
     );
   }
   return (
-    <Fragment key={`${sessionId ?? ''}:${organizationId ?? ''}`}>
+    <Fragment key={`${sessionId ?? ''}:${loginScope ?? ''}:${organizationId ?? ''}`}>
       {children(account)}
     </Fragment>
   );

@@ -1,11 +1,9 @@
 import { z } from 'zod';
 import type { SdkworkAppbasePcAuthSessionBridgeSession } from '@sdkwork/auth-runtime-pc-react';
-import { assertIamSessionLoginScope } from '@sdkwork/auth-runtime-pc-react';
 import { sessionTokenManager } from '@sdkwork/enterprise-admin-pc-core/session';
 
 export const ENTERPRISE_ADMIN_AUTH_SESSION_STORAGE_KEY = 'sdkwork.enterprise-admin.authSession.v1';
 export const ENTERPRISE_ADMIN_AUTH_SESSION_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
-export const ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE = 'ORGANIZATION' as const;
 
 const tokenSchema = z.string().trim().min(1);
 
@@ -81,19 +79,9 @@ export function createEnterpriseAdminAuthSessionStore(options: EnterpriseAdminAu
       }
       // The canonical IAM runtime persists tokens before AppContext
       // (`createIamRuntime` calls `tokenStore.set` with the token-only session,
-      // then writes the context store). A token-only commit therefore cannot
-      // carry a login scope. The organization policy is enforced once, by the
-      // `iam-service` `requiredLoginScope` gate, before any commit happens; this
-      // store only re-checks a *complete* session so a stray TENANT commit can
-      // never be persisted.
-      if (current.context !== undefined) {
-        try {
-          assertIamSessionLoginScope(current.context, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE);
-        } catch (reason) {
-          clear();
-          throw reason;
-        }
-      }
+      // then writes the context store). Both login scopes are valid here: the
+      // server resolves the data lane from the verified token pair, and a
+      // token-only intermediate commit carries no scope yet.
 
       const previous = readStoredSession(storage);
       const sessionId = current.sessionId ?? current.context?.sessionId;
@@ -133,18 +121,6 @@ export function createEnterpriseAdminAuthSessionStore(options: EnterpriseAdminAu
         clear();
         return null;
       }
-      // A session persisted between the token-only and AppContext commits has
-      // no login scope yet; it is not a policy violation. Complete sessions are
-      // still checked so a stray TENANT session never becomes authenticated.
-      if (session.context !== undefined) {
-        try {
-          assertIamSessionLoginScope(session.context, ENTERPRISE_ADMIN_REQUIRED_LOGIN_SCOPE);
-        } catch {
-          clear();
-          return null;
-        }
-      }
-
       sessionTokenManager.setTokens({
         accessToken: session.accessToken,
         authToken: session.authToken,
