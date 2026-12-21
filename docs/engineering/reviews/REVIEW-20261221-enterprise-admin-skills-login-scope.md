@@ -12,11 +12,13 @@ shared skill picker surface).
 
 ## Findings fixed
 
-1. **Console login scope was missing from PC configuration.** `apps/sdkwork-enterprise-admin-pc/config/components/iam.json`
-   and `specs/components.selected.json` no longer declared `requiredLoginScope: "ORGANIZATION"`
-   (the H5, mini-program and Flutter configs still did), so the repository contract gate failed.
-   Restored the declaration and narrowed the `sessionContext` guard in
-   `src/auth/EnterpriseAdminAuthRoot.tsx` so the PC surface typechecks with own=0.
+1. **The console did not know the viewer scope used to classify shared rows.** The skills
+   service now receives the server-projected `{ tenantId, organizationId }` viewer scope from the
+   composition (presentation only, never sent with a request) and computes `shared` relative to
+   it: ORGANIZATION login makes foreign tiers read-only; TENANT login (organization `0`) keeps
+   its tenant-global rows editable while platform-global rows remain read-only. The IAM login
+   policy itself stays owned by the auth integration; the skills package no longer assumes an
+   ORGANIZATION-only session.
 2. **Shared reference rows were offered as editable in the console.** Category/capability list
    reads intentionally combine the caller's owned tier with read-only tenant-global
    (`organization_id = 0`) and platform-global (`tenant_id = 0`) reference rows. The console
