@@ -22,6 +22,11 @@ Backend-admin enterprise plugin service and page for the Enterprise Admin PC sur
   member opens its popup, already-added plugins are disabled with a localized
   reason, and all chrome copy follows the active `zh-CN`/`en-US` locale.
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.
+- All operations are login-scope neutral: the console sends no tenant or organization
+  selector. The owning `sdkwork-plugins` backend resolves a `TENANT` session to the
+  tenant-global `organization_id=0` bucket and an `ORGANIZATION` session to its verified
+  positive organization; an organization-bound `40304` rejection renders the localized
+  organization-login-required state instead of an empty success.
 
 ## Exports
 

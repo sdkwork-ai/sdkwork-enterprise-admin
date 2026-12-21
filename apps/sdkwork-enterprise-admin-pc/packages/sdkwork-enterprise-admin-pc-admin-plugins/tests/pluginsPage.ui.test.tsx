@@ -10,6 +10,7 @@ import type {
   EnterprisePluginSummary,
   EnterpriseVisibilityPolicy,
 } from '../src/services/enterpriseAdminPluginsService.ts';
+import { EnterpriseAdminPluginsServiceError } from '../src/services/enterpriseAdminPluginsService.ts';
 import { AdminPluginsPage } from '../src/pages/AdminPluginsPage.tsx';
 import { createStoredZipArchive } from '@sdkwork/enterprise-admin-pc-ui';
 import { sha256HexOfBytes, type DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
@@ -712,6 +713,23 @@ describe('plugins page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(await screen.findByText('Workflow assistant')).toBeTruthy();
+  });
+
+  it('renders the honest organization-login-required state for a 40304 scope rejection', async () => {
+    const { service, listPlugins } = createService();
+    listPlugins.mockRejectedValueOnce(new EnterpriseAdminPluginsServiceError(
+      'ORGANIZATION_LOGIN_REQUIRED',
+      'This plugin operation requires an organization login.',
+      new Error('40304'),
+    ));
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((alert) => alert.textContent?.includes(
+      'This plugin action requires an organization login. Sign in again and choose an organization.',
+    ))).toBe(true);
+    expect(alerts.some((alert) => alert.textContent?.includes('permission to manage plugins'))).toBe(false);
+    expect(screen.queryByText('Workflow assistant')).toBeNull();
   });
 
   it('manages featured shelves from the featured tab with a plugin member through the service', async () => {

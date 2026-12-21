@@ -329,6 +329,7 @@ export interface EnterpriseAdminPluginsService {
 
 export type EnterpriseAdminPluginsServiceErrorCode =
   | 'AUTH_REQUIRED'
+  | 'ORGANIZATION_LOGIN_REQUIRED'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
@@ -414,6 +415,7 @@ function toServiceError(reason: unknown): EnterpriseAdminPluginsValidationError 
   }
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const problemCode = errorProperty(errorProperty(reason, 'problem'), 'code');
   const message = reason instanceof Error ? reason.message : '';
   if (
     message.includes('requires Access-Token before request dispatch')
@@ -425,6 +427,17 @@ function toServiceError(reason: unknown): EnterpriseAdminPluginsValidationError 
     return new EnterpriseAdminPluginsServiceError(
       'AUTH_REQUIRED',
       'The current session has no valid access token. Sign in again and retry.',
+      reason,
+    );
+  }
+  if (
+    sdkCode === 40304
+    || sdkCode === 'organization_context_required'
+    || problemCode === 40304
+  ) {
+    return new EnterpriseAdminPluginsServiceError(
+      'ORGANIZATION_LOGIN_REQUIRED',
+      'This plugin operation requires an organization login.',
       reason,
     );
   }

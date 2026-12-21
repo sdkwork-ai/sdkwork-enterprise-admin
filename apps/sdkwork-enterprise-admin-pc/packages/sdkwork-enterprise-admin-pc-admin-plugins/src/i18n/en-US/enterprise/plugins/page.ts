@@ -48,6 +48,7 @@ export const pluginsEnUs: PluginsMessages = {
   goToPage: 'Go',
   operationFailed: 'Operation failed',
   authRequired: 'The current session has no valid access token. Sign in again and retry.',
+  organizationLoginRequired: 'This plugin action requires an organization login. Sign in again and choose an organization.',
   permissionDenied: 'This account does not have permission to manage plugins.',
   notFound: 'The plugin does not exist or has been removed.',
   validationFailed: 'The plugin configuration is invalid.',

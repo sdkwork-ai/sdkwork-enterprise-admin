@@ -48,6 +48,7 @@ export interface PluginsMessages {
   readonly goToPage: string;
   readonly operationFailed: string;
   readonly authRequired: string;
+  readonly organizationLoginRequired: string;
   readonly permissionDenied: string;
   readonly notFound: string;
   readonly validationFailed: string;

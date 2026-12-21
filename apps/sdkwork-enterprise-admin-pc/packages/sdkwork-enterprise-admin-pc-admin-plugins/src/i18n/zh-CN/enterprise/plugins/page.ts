@@ -48,6 +48,7 @@ export const pluginsZhCn: PluginsMessages = {
   goToPage: '跳转',
   operationFailed: '操作失败',
   authRequired: '当前会话缺少有效访问令牌，请重新登录后重试。',
+  organizationLoginRequired: '此插件操作需要组织登录，请重新登录并选择组织。',
   permissionDenied: '当前账号没有管理插件的权限。',
   notFound: '插件不存在或已被移除。',
   validationFailed: '插件配置无效，请检查填写内容后重试。',

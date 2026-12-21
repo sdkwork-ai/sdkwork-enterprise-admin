@@ -118,6 +118,7 @@ export function pluginsFailure(reason: unknown, messages: PluginsMessages): stri
   if (reason instanceof EnterpriseAdminPluginsServiceError) {
     const errors: Readonly<Record<EnterpriseAdminPluginsServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
+      ORGANIZATION_LOGIN_REQUIRED: messages.organizationLoginRequired,
       PERMISSION_DENIED: messages.permissionDenied,
       NOT_FOUND: messages.notFound,
       VALIDATION_FAILED: messages.validationFailed,

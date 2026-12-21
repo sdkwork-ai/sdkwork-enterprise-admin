@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   createEnterpriseAdminPluginsService,
+  EnterpriseAdminPluginsServiceError,
   EnterpriseAdminPluginsValidationError,
   parseEnterprisePlugin,
   parseEnterprisePluginCategory,
@@ -499,6 +500,34 @@ test('tenant-wide plugin bulk flip dispatches through pluginsAdmin', async () =>
   assert.deepEqual(calls[0], ['pluginsAdmin.setPluginsStatus', { lifecycleStatus: 'active' }, undefined]);
 });
 
+test('an organization-bound 40304 maps to ORGANIZATION_LOGIN_REQUIRED before generic forbidden', async () => {
+  const organizationRequired = Object.assign(new Error('Organization access denied'), {
+    code: 'FORBIDDEN',
+    httpStatus: 403,
+    problem: { status: 403, code: 40304 },
+  });
+  const permissionDenied = Object.assign(new Error('Forbidden'), {
+    code: 'FORBIDDEN',
+    httpStatus: 403,
+  });
+  const { apis } = createPluginsApis({
+    listPlugins: async () => { throw organizationRequired; },
+    getVisibilityPolicy: async () => { throw permissionDenied; },
+  });
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  await assert.rejects(
+    () => service.listPlugins({ page: 1, pageSize: 20 }),
+    (error) => error instanceof EnterpriseAdminPluginsServiceError
+      && error.code === 'ORGANIZATION_LOGIN_REQUIRED',
+  );
+  await assert.rejects(
+    () => service.retrieveVisibilityPolicy(),
+    (error) => error instanceof EnterpriseAdminPluginsServiceError
+      && error.code === 'PERMISSION_DENIED',
+  );
+});
+
 test('production source consumes only the generated plugins backend SDK entrypoint', () => {
   const files = readdirSync(SOURCE_ROOT, { recursive: true })
     .filter((entry) => entry.endsWith('.ts') || entry.endsWith('.tsx'))
@@ -513,6 +542,8 @@ test('production source consumes only the generated plugins backend SDK entrypoi
     { pattern: /\bsessionStorage\b/u, reason: 'sessionStorage business persistence' },
     { pattern: /\bindexedDB\b/u, reason: 'IndexedDB business persistence' },
     { pattern: /['"]Authorization['"]/u, reason: 'manual authorization header' },
+    { pattern: /\borganizationId\b/u, reason: 'client-supplied organization selector' },
+    { pattern: /\btenantId\b/u, reason: 'client-supplied tenant selector' },
     { pattern: /generated\//u, reason: 'generated transport import path' },
     { pattern: /@sdkwork\/enterprise-admin-pc-shell/u, reason: 'shell package dependency' },
     { pattern: /\/src\/composition\//u, reason: 'composition root dependency' },
