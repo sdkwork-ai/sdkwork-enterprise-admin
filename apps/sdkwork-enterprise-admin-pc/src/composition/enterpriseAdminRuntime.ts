@@ -347,14 +347,17 @@ export function createEnterpriseAdminConsoleComposition({
       });
   const skillsService = skillsBackendClient === null
     ? null
-    : createEnterpriseAdminSkillsService({
-        marketplace: skillsBackendClient.skills.marketplace,
-        packages: skillsBackendClient.skills.skillPackages,
-        categories: skillsBackendClient.skills.skillCategories,
-        capabilities: skillsBackendClient.skills.skillCapabilities,
-        featuredShelves: skillsBackendClient.skills.featuredShelves,
-        visibilityPolicy: skillsBackendClient.skills.visibilityPolicy,
-      });
+    : createEnterpriseAdminSkillsService(
+        {
+          marketplace: skillsBackendClient.skills.marketplace,
+          packages: skillsBackendClient.skills.skillPackages,
+          categories: skillsBackendClient.skills.skillCategories,
+          capabilities: skillsBackendClient.skills.skillCapabilities,
+          featuredShelves: skillsBackendClient.skills.featuredShelves,
+          visibilityPolicy: skillsBackendClient.skills.visibilityPolicy,
+        },
+        { tenantId, organizationId },
+      );
   const pluginsService = pluginsBackendClient === null
     ? null
     : createEnterpriseAdminPluginsService({

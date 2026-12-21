@@ -551,6 +551,21 @@ test('projects tenant-global category and capability rows as shared read-only ca
   assert.equal(categories[0].shared, true);
   const capabilities = await service.listCapabilities();
   assert.equal(capabilities[0].shared, true);
+
+  // The same tenant-global row is owned by a TENANT login (scope 0) and
+  // shared/read-only for an ORGANIZATION login (positive organization scope).
+  const tenantService = createEnterpriseAdminSkillsService(apis, {
+    tenantId: 'tenant-1',
+    organizationId: '0',
+  });
+  assert.equal((await tenantService.listCategories())[0].shared, false);
+  assert.equal((await tenantService.listCapabilities())[0].shared, false);
+  const organizationService = createEnterpriseAdminSkillsService(apis, {
+    tenantId: 'tenant-1',
+    organizationId: 'org-1',
+  });
+  assert.equal((await organizationService.listCategories())[0].shared, true);
+  assert.equal((await organizationService.listCapabilities())[0].shared, true);
 });
 
 test('listArtifacts forwards the package id and signal and projects artifact views', async () => {

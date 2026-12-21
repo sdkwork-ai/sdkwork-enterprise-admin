@@ -18,12 +18,16 @@ shared skill picker surface).
    Restored the declaration and narrowed the `sessionContext` guard in
    `src/auth/EnterpriseAdminAuthRoot.tsx` so the PC surface typechecks with own=0.
 2. **Shared reference rows were offered as editable in the console.** Category/capability list
-   reads intentionally combine the caller organization tier with read-only tenant-global
+   reads intentionally combine the caller's owned tier with read-only tenant-global
    (`organization_id = 0`) and platform-global (`tenant_id = 0`) reference rows. The console
    projected neither ownership nor mutability and rendered Edit/Delete/Move/Toggle for inherited
-   rows, which the backend correctly rejects. The service now projects `shared` from the served
-   `organizationId === "0"` (ORGANIZATION-only console), and the categories/capabilities surfaces
-   disable edit/toggle/move/delete for shared rows with localized read-only copy.
+   rows, which the backend correctly rejects. The service now projects `shared` against the
+   server-projected viewer scope passed from the composition (`tenantId`/`organizationId`, used
+   only for presentation and never sent as request context): an ORGANIZATION login sees its own
+   organization rows as mutable and tenant-global/platform-global rows as shared; a TENANT login
+   (organization `0`) sees its tenant-global rows as mutable and platform-global (`tenant_id = 0`)
+   rows as shared. The categories/capabilities surfaces disable edit/toggle/move/delete for shared
+   rows with localized read-only copy.
 3. **Category move mixed tiers.** `move_category` built its sibling list from the merged catalog
    view, so an organization category with shared siblings swapped against rows the organization
    cannot write and failed with a conflict. Sibling ordering and descendant checks now use only
@@ -77,8 +81,8 @@ shared skill picker surface).
 | --- | --- | --- |
 | Skill list / summary / create / edit / delete / status / bulk status | LIVE | `enterpriseAdminSkillsService.ts` → generated `skillPackages.*`; organization predicate in repository SQL; UI tests loading/empty/error/validation/mutation; `postgres_login_scope_isolation_contracts` |
 | Artifacts (Drive/Git/upload sources) and archive upload | LIVE | `skillPackages.artifacts.*` + injected Drive uploader; artifact read-back and capability lookup scope-bound; app-api archive tests 22 passed |
-| Categories tab | LIVE (own tier mutable, shared reference read-only) | `skillCategories.*`; `shared` projection; owned-sibling move; scoped count; UI read-only shared-row test |
-| Capabilities dialog | LIVE (own tier mutable, shared reference read-only) | `skillCapabilities.*`; `shared` projection; deterministic capability-key resolution; UI read-only shared-row test |
+| Categories tab | LIVE (owned tier mutable, shared reference read-only) | `skillCategories.*`; scope-aware `shared` projection (ORGANIZATION and TENANT); owned-sibling move; scoped count; UI read-only shared-row test |
+| Capabilities dialog | LIVE (owned tier mutable, shared reference read-only) | `skillCapabilities.*`; scope-aware `shared` projection (ORGANIZATION and TENANT); deterministic capability-key resolution; UI read-only shared-row test |
 | Featured skills | LIVE | `featuredShelves.*` exact organization scope; shelf upsert/delete and visibility tests |
 | Visibility policy | LIVE | per `(tenant_id, organization_id)` policy row; organization 42 policy does not leak to organization 32 or tenant 0 |
 | Client preview / marketplace | LIVE | `marketplace.list` storefront visibility; category reference read; no client-supplied scope |

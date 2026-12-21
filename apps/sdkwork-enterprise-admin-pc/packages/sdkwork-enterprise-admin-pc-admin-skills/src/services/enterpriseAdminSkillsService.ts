@@ -107,6 +107,16 @@ export type EnterpriseSkillCategoryMoveDirection = 'up' | 'down';
 
 export type EnterpriseSkillCapabilityRiskLevel = 'standard' | 'sensitive' | 'privileged';
 
+/**
+ * Server-projected login scope used only to classify shared reference rows for
+ * presentation. It is never sent with a request: the backend resolves the
+ * credential scope itself.
+ */
+export interface EnterpriseAdminSkillsViewerScope {
+  readonly tenantId?: string | null;
+  readonly organizationId?: string;
+}
+
 /** Console projection of one governed skill capability key. */
 export interface EnterpriseSkillCapability {
   readonly id: string;
@@ -682,7 +692,26 @@ function categoryAttributes(value: unknown): Readonly<Record<string, string>> {
   return attributes;
 }
 
-function parseEnterpriseSkillCategory(value: unknown): EnterpriseSkillCategory {
+function sharedCatalogRow(value: unknown, viewerScope?: EnterpriseAdminSkillsViewerScope): boolean {
+  const record = isObject(value) ? value : {};
+  const recordTenant = optionalText(record.tenantId);
+  const recordOrganization = optionalText(record.organizationId);
+  if (viewerScope?.organizationId !== undefined) {
+    const ownTenant = viewerScope.tenantId === undefined
+      || viewerScope.tenantId === null
+      || viewerScope.tenantId === ''
+      || recordTenant === viewerScope.tenantId;
+    return !(ownTenant && recordOrganization === viewerScope.organizationId);
+  }
+  // Callers without a session projection (unit fixtures) keep the
+  // organization-console default: tenant-global/platform rows are shared.
+  return recordOrganization === '0';
+}
+
+function parseEnterpriseSkillCategory(
+  value: unknown,
+  viewerScope?: EnterpriseAdminSkillsViewerScope,
+): EnterpriseSkillCategory {
   if (!isObject(value)) {
     throw new EnterpriseAdminSkillsValidationError('The skill category response is not an object.');
   }
@@ -700,7 +729,7 @@ function parseEnterpriseSkillCategory(value: unknown): EnterpriseSkillCategory {
     permissionCode: optionalText(value.permissionCode),
     visible: optionalBoolean(value.visible, true),
     active: value.status === 1,
-    shared: requiredText(value.organizationId, 'organizationId') === '0',
+    shared: sharedCatalogRow(value, viewerScope),
     version: requiredText(value.version, 'version'),
     createdAt: requiredText(value.createdAt, 'createdAt'),
     updatedAt: requiredText(value.updatedAt, 'updatedAt'),
@@ -714,7 +743,10 @@ function capabilityRiskLevelValue(value: unknown): EnterpriseSkillCapabilityRisk
   throw new EnterpriseAdminSkillsValidationError('The skill capability risk level is not supported.');
 }
 
-export function parseEnterpriseSkillCapability(value: unknown): EnterpriseSkillCapability {
+export function parseEnterpriseSkillCapability(
+  value: unknown,
+  viewerScope?: EnterpriseAdminSkillsViewerScope,
+): EnterpriseSkillCapability {
   if (!isObject(value)) {
     throw new EnterpriseAdminSkillsValidationError('The skill capability response is not an object.');
   }
@@ -725,7 +757,7 @@ export function parseEnterpriseSkillCapability(value: unknown): EnterpriseSkillC
     description: optionalText(value.description),
     riskLevel: capabilityRiskLevelValue(value.riskLevel),
     active: value.status === 1,
-    shared: requiredText(value.organizationId, 'organizationId') === '0',
+    shared: sharedCatalogRow(value, viewerScope),
     version: requiredText(value.version, 'version'),
     createdAt: requiredText(value.createdAt, 'createdAt'),
     updatedAt: requiredText(value.updatedAt, 'updatedAt'),
@@ -1268,6 +1300,7 @@ function featuredShelfUpsertCommand(command: EnterpriseFeaturedShelfUpsertComman
 
 export function createEnterpriseAdminSkillsService(
   apis: EnterpriseAdminSkillsApis,
+  viewerScope?: EnterpriseAdminSkillsViewerScope,
 ): EnterpriseAdminSkillsService {
   return {
     async listPackages(query) {
@@ -1344,7 +1377,7 @@ export function createEnterpriseAdminSkillsService(
         const categories: EnterpriseSkillCategory[] = [];
         for (let page = 1; page <= 100; page += 1) {
           const result = await apis.categories.list({ page, pageSize: 200 }, requestOptions(signal));
-          categories.push(...result.items.map(parseEnterpriseSkillCategory));
+          categories.push(...result.items.map((item) => parseEnterpriseSkillCategory(item, viewerScope)));
           const total = Number(result.pageInfo.totalItems ?? result.items.length);
           if (!Number.isSafeInteger(total) || total < 0) {
             throw new EnterpriseAdminSkillsValidationError('The skill category pagination total is invalid.');
@@ -1360,20 +1393,20 @@ export function createEnterpriseAdminSkillsService(
     async retrieveCategory(categoryId, signal) {
       return requestSkills(async () => {
         const id = requiredText(categoryId, 'categoryId').trim();
-        return parseEnterpriseSkillCategory(await apis.categories.retrieve(id, requestOptions(signal)));
+        return parseEnterpriseSkillCategory(await apis.categories.retrieve(id, requestOptions(signal)), viewerScope);
       });
     },
 
     async createCategory(command) {
-      return requestSkills(async () => parseEnterpriseSkillCategory(await apis.categories.create(categoryCreateCommand(command))));
+        return requestSkills(async () => parseEnterpriseSkillCategory(await apis.categories.create(categoryCreateCommand(command)), viewerScope));
     },
 
     async updateCategory(categoryId, command) {
       return requestSkills(async () => {
         const id = requiredText(categoryId, 'categoryId').trim();
-        const current = parseEnterpriseSkillCategory(await apis.categories.retrieve(id));
+        const current = parseEnterpriseSkillCategory(await apis.categories.retrieve(id), viewerScope);
         const updated = await apis.categories.update(id, categoryUpdateCommand(current.version, command));
-        return parseEnterpriseSkillCategory(updated);
+        return parseEnterpriseSkillCategory(updated, viewerScope);
       });
     },
 
@@ -1411,7 +1444,7 @@ export function createEnterpriseAdminSkillsService(
         const capabilities: EnterpriseSkillCapability[] = [];
         for (let page = 1; page <= 100; page += 1) {
           const result = await apis.capabilities.list({ page, pageSize: 200 }, requestOptions(signal));
-          capabilities.push(...result.items.map(parseEnterpriseSkillCapability));
+          capabilities.push(...result.items.map((item) => parseEnterpriseSkillCapability(item, viewerScope)));
           const total = Number(result.pageInfo.totalItems ?? result.items.length);
           if (!Number.isSafeInteger(total) || total < 0) {
             throw new EnterpriseAdminSkillsValidationError('The skill capability pagination total is invalid.');
@@ -1427,20 +1460,20 @@ export function createEnterpriseAdminSkillsService(
     async retrieveCapability(capabilityId, signal) {
       return requestSkills(async () => {
         const id = requiredText(capabilityId, 'capabilityId').trim();
-        return parseEnterpriseSkillCapability(await apis.capabilities.retrieve(id, requestOptions(signal)));
+        return parseEnterpriseSkillCapability(await apis.capabilities.retrieve(id, requestOptions(signal)), viewerScope);
       });
     },
 
     async createCapability(command) {
-      return requestSkills(async () => parseEnterpriseSkillCapability(await apis.capabilities.create(capabilityCreateCommand(command))));
+        return requestSkills(async () => parseEnterpriseSkillCapability(await apis.capabilities.create(capabilityCreateCommand(command)), viewerScope));
     },
 
     async updateCapability(capabilityId, command) {
       return requestSkills(async () => {
         const id = requiredText(capabilityId, 'capabilityId').trim();
-        const current = parseEnterpriseSkillCapability(await apis.capabilities.retrieve(id));
+        const current = parseEnterpriseSkillCapability(await apis.capabilities.retrieve(id), viewerScope);
         const updated = await apis.capabilities.update(id, capabilityUpdateCommand(current.version, command));
-        return parseEnterpriseSkillCapability(updated);
+        return parseEnterpriseSkillCapability(updated, viewerScope);
       });
     },
 
