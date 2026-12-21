@@ -68,7 +68,8 @@ export function EnterpriseAdminShell({
   const userSubtext = account.status === 'loading'
     ? messages.accountLoading
     : account.user?.username || account.user?.email || null;
-  const organizationLabel = account.organization?.name ?? account.organization?.id ?? messages.organizationUnavailable;
+  const organizationLabel = account.organization?.name ?? account.organization?.id
+    ?? (account.loginScope === 'TENANT' ? messages.personalAccount : messages.organizationUnavailable);
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(
     () => new Set([navigation.group.id]),
   );

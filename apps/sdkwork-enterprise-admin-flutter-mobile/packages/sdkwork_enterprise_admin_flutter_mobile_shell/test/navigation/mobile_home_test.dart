@@ -182,12 +182,18 @@ class _UnusedIamPort implements IamSessionPort {
   Future<SessionCredentials> login({
     required String account,
     required String password,
+    String loginScope = 'ORGANIZATION',
   }) => throw UnimplementedError();
 
   @override
   Future<SessionCredentials> continueWithOrganization({
     required LoginContextSelectionChallenge challenge,
     required String organizationId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<SessionCredentials> continueWithPersonal({
+    required LoginContextSelectionChallenge challenge,
   }) => throw UnimplementedError();
 
   @override

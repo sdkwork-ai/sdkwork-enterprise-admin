@@ -7,7 +7,8 @@ import 'package:sdkwork_enterprise_admin_flutter_mobile_core/sdkwork_enterprise_
 import '../controllers/login_controller.dart';
 import '../i18n/manifest.dart';
 
-/// Organization-only login continuation with no implicit or personal choice.
+/// Login-context continuation for an explicitly offered organization or the
+/// tenant-global personal lane. No choice is selected implicitly.
 class OrganizationSelectionPage extends StatefulWidget {
   const OrganizationSelectionPage({required this.controller, super.key});
 
@@ -29,6 +30,11 @@ class _OrganizationSelectionPageState extends State<OrganizationSelectionPage> {
   }
 
   Future<void> _back() => widget.controller.cancelOrganizationSelection();
+
+  Future<void> _continuePersonal() async {
+    FocusScope.of(context).unfocus();
+    await widget.controller.continueWithPersonal();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -141,6 +147,16 @@ class _OrganizationSelectionPageState extends State<OrganizationSelectionPage> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () => unawaited(_continuePersonal()),
+                      icon: const Icon(Icons.person_outline_rounded),
+                      label: Text(
+                        messages.auth_organizationSelectionPersonal,
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     OutlinedButton(
                       onPressed: busy ? null : () => unawaited(_back()),

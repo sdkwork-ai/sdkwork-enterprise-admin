@@ -503,6 +503,7 @@ export class EnterpriseAdminIamValidationError extends Error {
 
 export type EnterpriseAdminIamServiceErrorCode =
   | 'AUTH_REQUIRED'
+  | 'ORGANIZATION_LOGIN_REQUIRED'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
@@ -532,10 +533,21 @@ function toIamServiceError(reason: unknown): EnterpriseAdminIamValidationError |
   if (reason instanceof EnterpriseAdminIamServiceError) return reason;
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const problemCode = errorProperty(errorProperty(reason, 'problem'), 'code');
   const message = reason instanceof Error ? reason.message : '';
   if (message.includes('requires Access-Token before request dispatch')
     || sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID' || httpStatus === 401) {
     return new EnterpriseAdminIamServiceError('AUTH_REQUIRED', 'The session has no valid access token. Sign in again and retry.', reason);
+  }
+  if (
+    sdkCode === 40304
+    || sdkCode === 'organization_context_required'
+    || problemCode === 40304
+    || problemCode === 'organization_context_required'
+    || problemCode === 'iam_organization_login_required'
+    || problemCode === 'iam_membership_organization_scope_required'
+  ) {
+    return new EnterpriseAdminIamServiceError('ORGANIZATION_LOGIN_REQUIRED', 'This IAM operation requires an organization login.', reason);
   }
   if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
     return new EnterpriseAdminIamServiceError('PERMISSION_DENIED', 'The current account is not allowed to perform this action.', reason);

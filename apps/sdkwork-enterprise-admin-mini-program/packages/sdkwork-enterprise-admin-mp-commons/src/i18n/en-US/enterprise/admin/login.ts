@@ -3,6 +3,9 @@ export const ENTERPRISE_ADMIN_MP_LOGIN_MESSAGES = {
   "enterprise.admin.mp.login.account": "Account",
   "enterprise.admin.mp.login.password": "Password",
   "enterprise.admin.mp.login.submit": "Sign in",
+  "enterprise.admin.mp.login.accountType": "Account type",
+  "enterprise.admin.mp.login.accountTypeEnterprise": "Organization",
+  "enterprise.admin.mp.login.accountTypePersonal": "Personal",
   "enterprise.admin.mp.login.wechat": "Sign in with WeChat",
   "enterprise.admin.mp.login.failed": "Sign in failed. Check your credentials.",
   "enterprise.admin.mp.login.wechatFailed": "WeChat sign in failed. Please retry.",
@@ -12,5 +15,6 @@ export const ENTERPRISE_ADMIN_MP_LOGIN_MESSAGES = {
   "enterprise.admin.mp.login.organizationRequired": "Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.",
   "enterprise.admin.mp.login.organizationSelectionFailed": "We could not continue with that organization. Check your selection and try again.",
   "enterprise.admin.mp.login.continueOrganization": "Continue",
+  "enterprise.admin.mp.login.continuePersonal": "Continue with a personal account",
   "enterprise.admin.mp.login.cancelOrganization": "Use another account",
 } as const;

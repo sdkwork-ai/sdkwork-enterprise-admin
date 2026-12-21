@@ -126,10 +126,11 @@ class SessionCredentials {
   /// User identity validated by IAM.
   final String userId;
 
-  /// Explicit active, verified IAM organization context; personal "0" is forbidden.
+  /// Explicit verified IAM organization context; "0" is the tenant-global
+  /// sentinel for a personal TENANT session.
   final String organizationId;
 
-  /// Enterprise Admin accepts organization sessions only.
+  /// Server-projected login scope (`TENANT` or `ORGANIZATION`).
   final String loginScope;
 
   /// IAM session identifier used for token/context coherence checks.
@@ -187,8 +188,11 @@ class SessionCredentials {
         iam_auth.isIamLoginEligibleOrganizationId(organizationId)) {
       return;
     }
+    if (loginScope == 'TENANT' && organizationId == '0') {
+      return;
+    }
     throw const FormatException(
-      'Enterprise Admin requires an organization login scope.',
+      'Enterprise Admin requires a coherent TENANT or ORGANIZATION login scope.',
     );
   }
 
@@ -203,8 +207,19 @@ class SessionCredentials {
       'session_id': sessionId,
     };
     for (final MapEntry<String, String> claim in expected.entries) {
-      if (authClaims[claim.key] != claim.value ||
-          accessClaims[claim.key] != claim.value) {
+      final Object? authValue = authClaims[claim.key];
+      final Object? accessValue = accessClaims[claim.key];
+      if (claim.key == 'organization_id' && loginScope == 'TENANT') {
+        // A TENANT token may omit the organization claim or carry sentinel 0.
+        if ((authValue != null && authValue != '0') ||
+            (accessValue != null && accessValue != '0')) {
+          throw const FormatException(
+            'Session tokens and AppContext identity claims disagree.',
+          );
+        }
+        continue;
+      }
+      if (authValue != claim.value || accessValue != claim.value) {
         throw const FormatException(
           'Session tokens and AppContext identity claims disagree.',
         );

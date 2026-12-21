@@ -163,7 +163,6 @@ function createHarness(options = {}) {
     applicationAccessToken: APPLICATION_TOKEN,
     client,
     codeHost: { async loginCode() { return "wechat-code"; } },
-    requiredLoginScope: "ORGANIZATION",
     storage,
     tokenManager,
   });
@@ -215,9 +214,18 @@ test("normalizeMpSession skips incomplete candidates and terminates on cycles", 
   assert.equal(normalizeMpSession(null), undefined);
 });
 
-test("normalizeMpSession rejects TENANT and platform-organization contexts", () => {
+test("normalizeMpSession accepts coherent TENANT and ORGANIZATION contexts and rejects contradictions", () => {
+  const tenant = organizationSession({
+    context: organizationContext({ loginScope: "TENANT", organizationId: "0", dataScope: ["tenant:tenant-1"] }),
+  });
+  assert.deepEqual(normalizeMpSession(tenant), tenant);
+  const tenantWithoutOrg = organizationSession({
+    context: organizationContext({ loginScope: "TENANT", organizationId: undefined, dataScope: ["tenant:tenant-1"] }),
+  });
+  const normalizedTenant = normalizeMpSession(tenantWithoutOrg);
+  assert.equal(normalizedTenant?.context.loginScope, "TENANT");
+  assert.equal(normalizedTenant?.context.organizationId, undefined);
   for (const context of [
-    organizationContext({ loginScope: "TENANT", organizationId: "0", dataScope: ["tenant:tenant-1"] }),
     organizationContext({ loginScope: "TENANT", organizationId: "o1" }),
     organizationContext({ organizationId: "0" }),
     organizationContext({ organizationId: " 0 " }),
@@ -374,7 +382,7 @@ test("continuation fails closed when IAM returns a personal session", async () =
   await harness.service.login("account", "password");
   await assert.rejects(
     harness.service.continueOrganizationLogin("o1"),
-    (error) => error?.code === MP_ORGANIZATION_LOGIN_REQUIRED_CODE,
+    /different login scope/u,
   );
   assertPublicSession(harness);
   assert.equal(harness.storage.read(), null);
@@ -396,8 +404,23 @@ test("continuation fails closed when IAM returns a different organization contex
   await assert.rejects(harness.service.continueOrganizationLogin("o1"), /No organization selection/u);
 });
 
-test("direct personal login fails closed without persistence or token mutation", async () => {
-  const harness = createHarness({
+test("direct personal login with explicit TENANT scope commits the tenant-global session", async () => {
+  const tenantSession = organizationSession({
+    context: organizationContext({ loginScope: "TENANT", organizationId: "0", dataScope: ["tenant:tenant-1"] }),
+  });
+  const harness = createHarness({ response: { data: tenantSession } });
+  const result = await harness.service.login("account", "password", "TENANT");
+  assert.equal(result.status, "authenticated");
+  assert.equal(harness.calls.create[0].loginScope, "TENANT");
+  assert.equal(harness.service.getContext()?.loginScope, "TENANT");
+  assert.equal(harness.service.getContext()?.organizationId, "0");
+  assert.equal(harness.tokenManager.getAccessToken(), "session.access");
+  assert.equal(harness.tokenManager.getAuthToken(), "session.auth");
+  assert.equal(JSON.parse(harness.storage.read()).context.loginScope, "TENANT");
+});
+
+test("direct personal login fails closed when the requested scope is not returned", async () => {
+  const tenantHarness = createHarness({
     response: {
       data: organizationSession({
         context: organizationContext({ loginScope: "TENANT", organizationId: "0" }),
@@ -405,11 +428,43 @@ test("direct personal login fails closed without persistence or token mutation",
     },
   });
   await assert.rejects(
-    harness.service.login("account", "password"),
-    (error) => error?.code === MP_ORGANIZATION_LOGIN_REQUIRED_CODE,
+    tenantHarness.service.login("account", "password"),
+    /different login scope/u,
   );
-  assertPublicSession(harness);
-  assert.equal(harness.storage.read(), null);
+  assertPublicSession(tenantHarness);
+  assert.equal(tenantHarness.storage.read(), null);
+
+  const organizationHarness = createHarness({
+    response: { data: organizationSession() },
+  });
+  await assert.rejects(
+    organizationHarness.service.login("account", "password", "TENANT"),
+    /different login scope/u,
+  );
+  assertPublicSession(organizationHarness);
+  assert.equal(organizationHarness.storage.read(), null);
+});
+
+test("challenge continuation can commit a personal TENANT session", async () => {
+  const tenantSession = organizationSession({
+    accessToken: "personal.access",
+    authToken: "personal.auth",
+    context: organizationContext({ loginScope: "TENANT", organizationId: "0", dataScope: ["tenant:tenant-1"], sessionId: "session-2" }),
+  });
+  const harness = createHarness({
+    response: { data: loginChallenge() },
+    continuationResponse: { data: { item: tenantSession } },
+  });
+  await harness.service.login("account", "password");
+  const result = await harness.service.continuePersonalLogin();
+  assert.deepEqual(harness.calls.officialContinue, [{
+    continuationToken: "continuation-token",
+    loginScope: "TENANT",
+  }]);
+  assert.equal(result.status, "authenticated");
+  assert.equal(harness.service.getContext()?.loginScope, "TENANT");
+  assert.equal(harness.tokenManager.getAccessToken(), "personal.access");
+  assert.equal(JSON.parse(harness.storage.read()).context.loginScope, "TENANT");
 });
 
 test("cancelLogin discards the transient continuation and prevents continuation", async () => {
@@ -448,7 +503,6 @@ test("construction and missing, malformed, or legacy token-only restore fail clo
     "not-json",
     JSON.stringify({ accessToken: "incomplete" }),
     JSON.stringify({ accessToken: "saved.access", authToken: "saved.auth" }),
-    JSON.stringify(organizationSession({ context: organizationContext({ loginScope: "TENANT", organizationId: "0" }) })),
   ]) {
     const harness = createHarness({ stored });
     assertPublicSession(harness);
@@ -497,20 +551,11 @@ test("failed restore persistence clears validated credentials and fails closed",
   assertPublicSession(harness);
 });
 
-test("failed, personal, or context-free current-session validation clears cache and fails closed", async () => {
+test("failed or context-free current-session validation clears cache and fails closed", async () => {
   for (const options of [
     { restoreError: new Error("unauthorized") },
     { currentResponse: { data: { item: { accessToken: "incomplete" } } } },
     { currentResponse: { data: { item: organizationSession({ context: undefined }) } } },
-    {
-      currentResponse: {
-        data: {
-          item: organizationSession({
-            context: organizationContext({ loginScope: "TENANT", organizationId: "0" }),
-          }),
-        },
-      },
-    },
   ]) {
     const harness = createHarness({ ...options, stored: JSON.stringify(organizationSession()) });
     assert.equal(await harness.service.restore(), false);
@@ -518,6 +563,29 @@ test("failed, personal, or context-free current-session validation clears cache 
     assertPublicSession(harness);
     assert.equal(harness.storage.read(), null);
   }
+});
+
+test("restore accepts a persisted personal TENANT session validated by IAM", async () => {
+  const tenantSession = organizationSession({
+    context: organizationContext({ loginScope: "TENANT", organizationId: "0", dataScope: ["tenant:tenant-1"] }),
+  });
+  const harness = createHarness({
+    stored: JSON.stringify(tenantSession),
+    currentResponse: {
+      data: {
+        item: organizationSession({
+          accessToken: "current.access",
+          authToken: "current.auth",
+          context: organizationContext({ loginScope: "TENANT", organizationId: "0", dataScope: ["tenant:tenant-1"] }),
+        }),
+      },
+    },
+  });
+  assert.equal(await harness.service.restore(), true);
+  assert.equal(harness.calls.restore, 1);
+  assert.equal(harness.service.getContext()?.loginScope, "TENANT");
+  assert.equal(harness.service.getContext()?.organizationId, "0");
+  assert.equal(harness.tokenManager.getAccessToken(), "current.access");
 });
 
 test("logout clears a pending challenge without calling current-session deletion", async () => {

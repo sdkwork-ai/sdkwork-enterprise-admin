@@ -341,7 +341,7 @@ test("component integration config projects the repository selection authority t
     ...selected.get("iam").config,
     sessionPersistence: "wechat-storage",
   });
-  assert.equal(iam.config.requiredLoginScope, "ORGANIZATION");
+  assert.equal(iam.config.requiredLoginScope, undefined);
   assert.equal("currentSessionValidation" in iam.config, false);
   assert.equal(iam.sdk.credentialMode, "authenticated-app-api");
   assert.equal(readJson("config/components/drive.json").sdk.credentialMode, "authenticated-app-api");
@@ -484,9 +484,7 @@ test("IAM and Drive share one core-owned token manager and session boundary", as
   const bootstrap = readText("src/bootstrap/runtime.ts");
   assert.ok(bootstrap.includes("createMpSdkClients(config)"));
   assert.ok(bootstrap.includes("tokenManager: clients.tokenManager"));
-  assert.ok(bootstrap.includes('from "../../config/components/iam.json"'));
-  assert.ok(bootstrap.includes("requiredLoginScope: resolveRequiredLoginScope()"));
-  assert.ok(bootstrap.includes('if (scope !== "ORGANIZATION")'));
+  assert.equal(bootstrap.includes("requiredLoginScope"), false);
   assert.ok(bootstrap.includes("createDriveUploadPort(clients.drive, resolveUploadAttribution())"));
   assert.ok(bootstrap.includes('from "@sdkwork/enterprise-admin-mp-drive"'));
   assert.ok(bootstrap.includes("createDriveCapability({ media, uploadPort })"));
@@ -569,7 +567,6 @@ test("IAM and Drive share one core-owned token manager and session boundary", as
         },
       },
       codeHost: { async loginCode() { return "wechat-code"; } },
-      requiredLoginScope: "ORGANIZATION",
       storage,
       tokenManager: clients.tokenManager,
     });

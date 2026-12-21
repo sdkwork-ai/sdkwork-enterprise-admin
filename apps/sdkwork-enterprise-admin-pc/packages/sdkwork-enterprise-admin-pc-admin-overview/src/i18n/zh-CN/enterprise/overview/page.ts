@@ -199,4 +199,5 @@ export const overviewZhCn: OverviewMessages = {
   networkFailed: '无法连接后端服务，请检查网络后重试。',
   timeout: '后端服务响应超时，请稍后重试。',
   serverFailed: '后端服务暂时不可用，请稍后重试。',
+  organizationLoginRequired: '组织概览需要组织账号登录，请使用组织账号登录后重试。',
 };

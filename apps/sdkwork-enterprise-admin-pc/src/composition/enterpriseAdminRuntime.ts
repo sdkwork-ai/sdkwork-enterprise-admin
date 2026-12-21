@@ -200,6 +200,11 @@ export function createEnterpriseAdminConsoleComposition({
   deployAppClient,
 }: EnterpriseAdminAuthClients, runtime: EnterpriseAdminRuntimeStatus, organizationId: string, tenantId: string | null, organizationName?: string, permissionScopes: readonly string[] = []): EnterpriseAdminConsoleComposition {
   const teamSeatCapabilities = resolveTeamSeatCapabilities(permissionScopes);
+  // The server resolves the data lane from the verified credential. A TENANT
+  // session projects the tenant-global sentinel '0'; organization-bound
+  // capability ports are not composed for it so pages render an honest
+  // organization-login-required state instead of sending a sentinel target.
+  const organizationSession = organizationId.trim().length > 0 && organizationId.trim() !== '0';
   const uploadPort = driveClient === null ? null : createDriveUploadPort(driveClient);
   const drivePickerPort = driveClient === null ? null : createDrivePickerPort(driveClient);
   const agentsService = agentsBackendClient === null
@@ -282,6 +287,7 @@ export function createEnterpriseAdminConsoleComposition({
   const teamSubscriptionPort = teamSubscriptionService === null
     || membershipAppClient === null
     || iamBackendClient === null
+    || !organizationSession
     ? null
     : createEnterpriseAdminTeamSubscriptionPort({
         service: teamSubscriptionService,
@@ -325,7 +331,7 @@ export function createEnterpriseAdminConsoleComposition({
         oauthClients: iamBackendClient.iamOauth.iam.oauth.clients,
         apiKeys: iamBackendClient.iam.apiKeys,
         installations: iamBackendClient.iam.installations,
-      }, { organizationId, tenantId });
+      }, { ...(organizationSession ? { organizationId } : {}), tenantId });
   const modelsService = modelsBackendClient === null
     ? null
     : createEnterpriseAdminModelsService({
@@ -406,7 +412,7 @@ export function createEnterpriseAdminConsoleComposition({
   // optional sections (absent service -> honest limitation, never a fabricated zero).
   // Enterprise grants + publisher orders need only the session-resolved tenant, so
   // subscription/seat panels resolve without a manually injected application/order id.
-  const overviewService = iamBackendClient === null || agentsBackendClient === null
+  const overviewService = !organizationSession || iamBackendClient === null || agentsBackendClient === null
     ? null
     : createEnterpriseAdminOverviewService({
         organization: iamBackendClient.iam.organizations,
@@ -589,7 +595,9 @@ export function createEnterpriseAdminConsoleComposition({
   };
   const organizationPort = iamBackendClient === null
     ? createUnavailableOrganizationPort()
-    : createEnterpriseAdminOrganizationPort({
+    : !organizationSession
+      ? createOrganizationRequiredPort()
+      : createEnterpriseAdminOrganizationPort({
         departments: iamBackendClient.iam.departments,
         departmentTemplates: iamBackendClient.iam.departmentTemplates,
         organizationMemberships: iamBackendClient.iam.organizationMemberships,
@@ -909,5 +917,41 @@ function createUnavailableOrganizationPort(): OrganizationPort {
     setMemberRoles: unavailable,
     listOrganizationPositions: unavailable,
     setMemberPositions: unavailable,
+  };
+}
+
+/**
+ * Port for organization-bound directory operations under a TENANT session.
+ * The console never selects an organization on the caller's behalf: every
+ * method fails with the typed organization-login-required code so the UI can
+ * render the honest state instead of a fake tenant-level directory.
+ */
+function createOrganizationRequiredPort(): OrganizationPort {
+  const organizationRequired = async (): Promise<never> => {
+    throw Object.assign(
+      new Error(getRuntimeMessages().organizationLoginRequired),
+      { code: 'ORGANIZATION_LOGIN_REQUIRED' as const },
+    );
+  };
+  return {
+    listDepartments: organizationRequired,
+    listDepartmentTemplates: organizationRequired,
+    applyDepartmentTemplate: organizationRequired,
+    listMembers: organizationRequired,
+    createDepartment: organizationRequired,
+    updateDepartment: organizationRequired,
+    removeDepartment: organizationRequired,
+    createMember: organizationRequired,
+    updateMember: organizationRequired,
+    removeMember: organizationRequired,
+    addMemberToDepartment: organizationRequired,
+    removeMemberFromDepartment: organizationRequired,
+    setMemberStatus: organizationRequired,
+    resetMemberPassword: organizationRequired,
+    setMemberDepartments: organizationRequired,
+    listOrganizationRoles: organizationRequired,
+    setMemberRoles: organizationRequired,
+    listOrganizationPositions: organizationRequired,
+    setMemberPositions: organizationRequired,
   };
 }

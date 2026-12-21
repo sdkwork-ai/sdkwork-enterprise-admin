@@ -88,14 +88,18 @@ test('login waits for explicit organization selection before entering the authen
   assert.doesNotMatch(source, /organizations\[0\]/u);
   assert.doesNotMatch(source, /continuationToken/u);
   assert.doesNotMatch(source, /@sdkwork\/(?:iam|drive)-app-sdk/u);
-  assert.equal((source.match(/onSignedIn\(\)/gu) ?? []).length, 2);
+  assert.equal((source.match(/onSignedIn\(\)/gu) ?? []).length, 3);
 });
 
-test('organization-only login disables personal scope and retains accessible choice states', () => {
+test('dual-scope login offers personal and organization account types with accessible choice states', () => {
   const source = readSource('src/pages/LoginPage.tsx');
   assert.match(source, /<fieldset className="organization-choices"/u);
   assert.match(source, /<legend>/u);
-  assert.match(source, /value="TENANT" disabled/u);
+  assert.doesNotMatch(source, /value="TENANT" disabled/u);
+  assert.match(source, /value="enterprise"/u);
+  assert.match(source, /value="personal"/u);
+  assert.match(source, /await sessionService\.continueWithPersonal\(\)/u);
+  assert.match(source, /sessionService\.login\(account, password, loginScope\)/u);
   assert.match(source, /role="alert"/u);
   assert.match(source, /role="status"/u);
   assert.match(source, /organization-choice\$\{selectedOrganizationId === organization\.organizationId \? ' is-selected'/u);
@@ -103,7 +107,6 @@ test('organization-only login disables personal scope and retains accessible cho
   const styles = readSource('src/styles.css');
   assert.match(styles, /\.organization-choice input/u);
   assert.match(styles, /\.organization-choice\.is-selected/u);
-  assert.match(styles, /\.organization-choice\.is-disabled/u);
   assert.match(styles, /\.organization-choice:focus-within/u);
 });
 

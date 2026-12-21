@@ -20,9 +20,11 @@ export interface RoleListPanelProps {
   readonly onCreate?: () => void;
   readonly onInitializeRoles?: () => void;
   readonly revision?: number;
+  /** Server-projected login scope; TENANT browses the tenant-level role set. */
+  readonly loginScope?: 'TENANT' | 'ORGANIZATION';
 }
 
-export function RoleListPanel({ service, messages, locale, permissions, selectedRoleId, onSelectRole, onSelectionChange, onPermissions, onDetails, onEdit, onDelete, onCreate, onInitializeRoles, revision = 0 }: RoleListPanelProps) {
+export function RoleListPanel({ service, messages, locale, permissions, selectedRoleId, onSelectRole, onSelectionChange, onPermissions, onDetails, onEdit, onDelete, onCreate, onInitializeRoles, revision = 0, loginScope }: RoleListPanelProps) {
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [page, setPage] = useState(1);
@@ -49,7 +51,7 @@ export function RoleListPanel({ service, messages, locale, permissions, selected
     setLoading(true);
     setLoadFailed(false);
     try {
-      const next = await service.listRoles({ page, pageSize, keyword: debouncedKeyword, organizationScope: 'current-organization' });
+      const next = await service.listRoles({ page, pageSize, keyword: debouncedKeyword, organizationScope: loginScope === 'TENANT' ? 'system' : 'current-organization' });
       if (currentRequest !== requestId.current) return;
       setResult(next);
       const selected = next.items.find((role) => role.id === selectedRoleIdRef.current) ?? next.items[0] ?? null;
@@ -62,7 +64,7 @@ export function RoleListPanel({ service, messages, locale, permissions, selected
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [debouncedKeyword, onSelectionChange, page, pageSize, service]);
+  }, [debouncedKeyword, loginScope, onSelectionChange, page, pageSize, service]);
 
   useEffect(() => { void loadRoles(); }, [loadRoles, revision]);
 

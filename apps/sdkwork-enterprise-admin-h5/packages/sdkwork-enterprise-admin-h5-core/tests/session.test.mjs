@@ -476,9 +476,8 @@ test('continuation rejects a final session for a different organization', async 
   assert.equal(tokenManager.getAuthToken(), undefined);
 });
 
-test('direct login rejects personal, missing-scope, zero, and incoherent organization sessions', async () => {
+test('direct login rejects missing-scope, zero, and incoherent organization sessions', async () => {
   const invalidSessions = [
-    personalSession,
     { ...validSession, context: undefined },
     { ...validSession, loginScope: undefined, context: { ...validSession.context, loginScope: undefined } },
     { ...validSession, organizationId: '0', context: { ...validSession.context, organizationId: '0' } },
@@ -569,9 +568,8 @@ test('restore fails closed when current-session validation fails', async () => {
   assert.equal(tokenManager.getAuthToken(), undefined);
 });
 
-test('restore rejects personal, missing-scope, zero, and incoherent current sessions', async () => {
+test('restore rejects missing-scope, zero, and incoherent current sessions', async () => {
   const invalidSessions = [
-    personalSession,
     { ...validSession, context: undefined },
     { ...validSession, loginScope: undefined, context: { ...validSession.context, loginScope: undefined } },
     { ...validSession, organizationId: '0', context: { ...validSession.context, organizationId: '0' } },
@@ -596,7 +594,7 @@ test('restore rejects personal, missing-scope, zero, and incoherent current sess
 });
 
 test('invalid cached organization sessions never authenticate and never call IAM', async () => {
-  for (const cached of [personalSession, { ...validSession, context: undefined }, { ...validSession, organizationId: '0' }]) {
+  for (const cached of [{ ...validSession, context: undefined }, { ...validSession, organizationId: '0' }]) {
     const client = createClient();
     const { service, storage, tokenManager } = createHarness({ client, stored: JSON.stringify(cached) });
     assert.equal(await service.restore(), null);
@@ -604,6 +602,78 @@ test('invalid cached organization sessions never authenticate and never call IAM
     assert.equal(storage.read(), null);
     assert.equal(tokenManager.getAccessToken(), 'bootstrap-test');
   }
+});
+
+test('personal login with explicit TENANT scope commits the tenant-global session', async () => {
+  const client = createClient({ createResponse: personalSession });
+  const { service, storage, contextStore, tokenManager, events } = createHarness({ client });
+
+  const result = await service.login('account', 'password', 'TENANT');
+
+  assert.equal(result.kind, 'session');
+  assert.equal(result.session.loginScope, 'TENANT');
+  assert.equal(result.session.organizationId, '0');
+  assert.deepEqual(client.calls[0], ['create', {
+    grantType: 'password',
+    account: 'account',
+    loginScope: 'TENANT',
+    password: 'password',
+  }]);
+  assert.equal(contextStore.current().loginScope, 'TENANT');
+  assert.equal(contextStore.current().organizationId, '0');
+  assert.equal(tokenManager.getAccessToken(), 'access-test');
+  assert.deepEqual(events, ['persist', 'context', 'tokens']);
+  assert.deepEqual(JSON.parse(storage.read()), result.session);
+});
+
+test('personal login rejects a session that does not match the requested scope', async () => {
+  const client = createClient({ createResponse: validSession });
+  const { service, storage, tokenManager } = createHarness({ client });
+
+  await assertSessionError(service.login('account', 'password', 'TENANT'), 'invalid-session');
+  assert.equal(storage.read(), null);
+  assert.equal(tokenManager.getAccessToken(), 'bootstrap-test');
+});
+
+test('login-context challenge can continue with a personal TENANT session', async () => {
+  const client = createClient({
+    createResponse: loginChallenge,
+    selectionResponse: personalSession,
+  });
+  const { service, storage, contextStore, events } = createHarness({ client });
+
+  const challenge = await service.login('account', 'password');
+  assert.equal(challenge.kind, 'organization-selection');
+  const session = await service.continueWithPersonal();
+
+  assert.deepEqual(client.calls[1], ['select-organization', {
+    continuationToken: 'continuation-test',
+    loginScope: 'TENANT',
+  }]);
+  assert.equal(session.loginScope, 'TENANT');
+  assert.equal(session.organizationId, '0');
+  assert.equal(contextStore.current().loginScope, 'TENANT');
+  assert.deepEqual(events, ['persist', 'context', 'tokens']);
+  assert.deepEqual(JSON.parse(storage.read()), session);
+  await assertSessionError(service.continueWithPersonal(), 'organization-selection-required');
+});
+
+test('restore accepts a personal TENANT session validated by IAM', async () => {
+  const client = createClient({
+    retrieveResponse: { ...personalSession, accessToken: 'current-access', authToken: 'current-auth' },
+  });
+  const { service, contextStore, tokenManager } = createHarness({
+    client,
+    stored: JSON.stringify(personalSession),
+  });
+
+  const restored = await service.restore();
+
+  assert.equal(restored.loginScope, 'TENANT');
+  assert.equal(restored.organizationId, '0');
+  assert.equal(contextStore.current().loginScope, 'TENANT');
+  assert.equal(tokenManager.getAccessToken(), 'current-access');
+  assert.equal(tokenManager.getAuthToken(), 'current-auth');
 });
 
 test('empty or corrupt caches never authenticate and never call IAM', async () => {

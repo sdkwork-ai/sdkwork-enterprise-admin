@@ -28,6 +28,7 @@ export const seatsZhCn = {
   noSubscriptionTitle: '暂无席位订阅', noSubscriptionHint: '企业尚未开通席位订阅。选择应用、席位数与订阅时长即可立即开通，开通后即可为成员分配席位。', subscribeNow: '开通席位订阅', subscribeTitle: '开通席位订阅', subscribeHint: '选择要订阅的应用，设置席位数与订阅时长。提交后订阅立即生效，席位可分配。', subscribeApplication: '订阅应用', searchApplications: '搜索应用', noApplications: '暂无可订阅的应用，请联系应用发布方上架应用。', subscribeSeatName: '席位名称', subscribeSeatCount: '席位数量', seatCountValidation: '席位数量须为 1–1000000 的整数。', subscribeDuration: '订阅时长', subscribeConfirm: '立即开通', subscribedSuccess: '席位订阅已开通。',
   activityTab: '操作记录', activityTitle: '席位操作记录', activityHint: '按时间记录分配、释放、策略、黑名单、容量调整与导出，不可篡改。', eventsEmpty: '暂无操作记录', eventActor: '操作方', actorPublisher: '发布方', actorEnterpriseAdmin: '企业管理员', actorSystem: '系统',
   eventCreated: '订单已创建', eventLinkIssued: '授权链接已签发', eventAuthorized: '企业已确认授权', eventTerminationRequested: '已申请终止', eventTerminationConfirmed: '终止已确认', eventExpired: '授权已到期', eventCancelled: '订单已取消', eventSeatAssigned: '席位已分配', eventSeatReleased: '席位已释放', eventOrderResized: '席位容量已调整', eventSeatPolicyCreated: '部门策略已创建', eventSeatPolicyUpdated: '部门策略已更新', eventSeatPolicyDeleted: '部门策略已删除', eventSeatBlacklistAdded: '成员已加入黑名单', eventSeatBlacklistRemoved: '成员已移出黑名单', eventSeatsBulkReleased: '席位已批量释放', eventSeatsExported: '席位名单已导出', eventUnknown: '订单事件',
+  organizationLoginRequired: '席位管理需要组织账号登录，请使用组织账号登录后重试。',
 } as const;
 
 export type SeatsMessages = { readonly [Key in keyof typeof seatsZhCn]: string };

@@ -23,6 +23,8 @@ export interface EnterpriseAdminAccount {
   readonly error: boolean;
   readonly isSigningOut: boolean;
   readonly organization: EnterpriseAdminAccountOrganization | null;
+  /** Server-projected login scope of the verified session (presentation only). */
+  readonly loginScope?: 'TENANT' | 'ORGANIZATION';
   /**
    * Tenant id projected by the verified IAM session response. It is display
    * and admin-target context only; it is never decoded from a JWT or used as

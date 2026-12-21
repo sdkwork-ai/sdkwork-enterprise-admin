@@ -98,6 +98,7 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
   Future<void> login({
     required String account,
     required String password,
+    String loginScope = 'ORGANIZATION',
   }) async {
     final String normalizedAccount = account.trim();
     if (normalizedAccount.isEmpty || password.isEmpty) {
@@ -108,6 +109,7 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
       final SessionCredentials session = await _iam.login(
         account: normalizedAccount,
         password: password,
+        loginScope: loginScope,
       );
       await _install(session);
     } on ContextSelectionFailure catch (failure) {
@@ -118,6 +120,36 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
       await _clearLocalState();
       if (error is SessionFailure) rethrow;
       throw classifySessionFailure(error);
+    }
+  }
+
+  /// Continues the current challenge with the tenant-global personal lane.
+  Future<void> continueWithPersonal() async {
+    final LoginContextSelectionChallenge? challenge = _pendingChallenge;
+    if (challenge == null) {
+      throw SessionFailure.contextSelectionRequired;
+    }
+    if (_continuationInFlight) {
+      throw SessionFailure.invalidResponse;
+    }
+    _continuationInFlight = true;
+    try {
+      _tokens.clearSession();
+      final SessionCredentials session = await _iam.continueWithPersonal(
+        challenge: challenge,
+      );
+      if (session.loginScope != 'TENANT' || session.organizationId != '0') {
+        throw SessionFailure.invalidResponse;
+      }
+      await _install(session, expectedOrganizationId: '0');
+    } catch (error) {
+      await _clearLocalState(
+        clearPendingChallenge: error is ContextSelectionFailure,
+      );
+      if (error is SessionFailure) rethrow;
+      throw classifySessionFailure(error);
+    } finally {
+      _continuationInFlight = false;
     }
   }
 

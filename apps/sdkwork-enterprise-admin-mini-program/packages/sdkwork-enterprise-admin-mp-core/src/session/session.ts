@@ -35,10 +35,10 @@ interface MpLoginContextSelectionChallenge {
   readonly organizations: readonly MpLoginContextOrganizationChoice[];
 }
 
-type MpOrganizationLoginContextSelectionBody = {
+type MpLoginContextSelectionBody = {
   readonly continuationToken: string;
-  readonly loginScope: "ORGANIZATION";
-  readonly organizationId: string;
+  readonly loginScope: "TENANT" | "ORGANIZATION";
+  readonly organizationId?: string;
 };
 
 export interface MpSession {
@@ -86,8 +86,9 @@ export interface MpSessionService {
   readonly isAuthenticated: () => boolean;
   cancelLogin(): void;
   continueOrganizationLogin(organizationId: string): Promise<MpAuthenticatedLoginResult>;
-  login(account: string, password: string): Promise<MpLoginResult>;
-  loginWithWechatCode(): Promise<MpLoginResult>;
+  continuePersonalLogin(): Promise<MpAuthenticatedLoginResult>;
+  login(account: string, password: string, loginScope?: "TENANT" | "ORGANIZATION"): Promise<MpLoginResult>;
+  loginWithWechatCode(loginScope?: "TENANT" | "ORGANIZATION"): Promise<MpLoginResult>;
   logout(): Promise<void>;
   restore(): Promise<boolean>;
 }
@@ -197,11 +198,21 @@ function isEligibleOrganizationId(value: unknown): value is string {
 
 function assertMpSessionLoginScope(
   context: MpAppContext,
-  requiredLoginScope: "ORGANIZATION",
+  requiredLoginScope?: "TENANT" | "ORGANIZATION",
 ): void {
+  // Coherence of the projected scope and organization claims for either login
+  // scope: ORGANIZATION requires a positive eligible organization id, TENANT
+  // keeps the tenant-global sentinel '0' or an absent id.
+  const coherent = context.loginScope === "ORGANIZATION"
+    ? isEligibleOrganizationId(context.organizationId)
+    : context.loginScope === "TENANT"
+      && (context.organizationId === undefined || context.organizationId === "0");
+  if (!coherent) {
+    throw new MpOrganizationLoginRequiredError();
+  }
   if (
     requiredLoginScope === "ORGANIZATION"
-    && (context.loginScope !== "ORGANIZATION" || !isEligibleOrganizationId(context.organizationId))
+    && context.loginScope !== "ORGANIZATION"
   ) {
     throw new MpOrganizationLoginRequiredError();
   }
@@ -256,7 +267,7 @@ function normalizeLoginContextSelectionChallenge(
 function buildOrganizationLoginContextSelectionBody(
   continuationToken: string,
   organizationId: string,
-): MpOrganizationLoginContextSelectionBody {
+): MpLoginContextSelectionBody {
   const normalizedOrganizationId = optionalString(organizationId);
   const normalizedContinuationToken = optionalString(continuationToken);
   if (!isEligibleOrganizationId(normalizedOrganizationId) || !normalizedContinuationToken) {
@@ -271,7 +282,7 @@ function buildOrganizationLoginContextSelectionBody(
 
 export function normalizeMpSession(
   value: unknown,
-  requiredLoginScope: "ORGANIZATION" = "ORGANIZATION",
+  requiredLoginScope?: "TENANT" | "ORGANIZATION",
 ): MpSession | undefined {
   const pending: Record<string, unknown>[] = [];
   const root = asRecord(value);
@@ -371,7 +382,7 @@ export function createMpSessionService(input: {
   readonly applicationAccessToken: string;
   readonly client: SdkworkAppClient;
   readonly codeHost: MpWechatCodeHost;
-  readonly requiredLoginScope: "ORGANIZATION";
+  readonly requiredLoginScope?: "TENANT" | "ORGANIZATION";
   readonly storage: MpSessionStorage;
   readonly tokenManager: AuthTokenManager;
 }): MpSessionService {
@@ -415,6 +426,7 @@ export function createMpSessionService(input: {
     value: unknown,
     allowChallenge: boolean,
     expectedOrganizationId?: string,
+    expectedLoginScope?: "TENANT" | "ORGANIZATION",
   ): MpLoginResult {
     const payload = findAuthPayload(value);
     if (!payload) {
@@ -435,6 +447,11 @@ export function createMpSessionService(input: {
     const session = normalizeMpSession(payload.value, input.requiredLoginScope);
     if (!session) {
       throw new Error("IAM returned an invalid organization session.");
+    }
+    if (expectedLoginScope !== undefined && session.context.loginScope !== expectedLoginScope) {
+      pendingChallenge = undefined;
+      resetToApplicationSession();
+      throw new Error("IAM returned a session for a different login scope.");
     }
     if (expectedOrganizationId && session.context.organizationId !== expectedOrganizationId) {
       pendingChallenge = undefined;
@@ -479,34 +496,53 @@ export function createMpSessionService(input: {
           organizationId: normalizedOrganizationId,
         })
         : await input.client.auth.sessions.loginContextSelection.create(body);
-      const result = resolveLoginResponse(response, false, normalizedOrganizationId);
+      const result = resolveLoginResponse(response, false, normalizedOrganizationId, "ORGANIZATION");
       if (result.status !== "authenticated") {
         throw new Error("IAM did not return an authenticated organization session.");
       }
       return result;
     },
-    async login(account, password) {
+    async continuePersonalLogin() {
+      const challenge = pendingChallenge;
+      if (!challenge) {
+        throw new Error("No organization selection is pending.");
+      }
+      current = undefined;
+      applyApplicationToken();
+      const response = await input.client.auth.sessions.loginContextSelection.create({
+        continuationToken: challenge.continuationToken,
+        loginScope: "TENANT",
+      });
+      const result = resolveLoginResponse(response, false, undefined, "TENANT");
+      if (result.status !== "authenticated") {
+        throw new Error("IAM did not return an authenticated personal session.");
+      }
+      return result;
+    },
+    async login(account, password, loginScope = "ORGANIZATION") {
       const normalizedAccount = trim(account);
       if (!normalizedAccount || !trim(password)) {
         throw new Error("Account and password are required.");
       }
+      const requestedScope: "TENANT" | "ORGANIZATION" = loginScope === "TENANT" ? "TENANT" : "ORGANIZATION";
       prepareLogin();
       const response = await input.client.auth.sessions.create({
         account: normalizedAccount,
         grantType: "password",
-        loginScope: "ORGANIZATION",
+        loginScope: requestedScope,
         password,
       });
-      return resolveLoginResponse(response, true);
+      return resolveLoginResponse(response, true, undefined, requestedScope);
     },
-    async loginWithWechatCode() {
+    async loginWithWechatCode(loginScope = "ORGANIZATION") {
+      const requestedScope: "TENANT" | "ORGANIZATION" = loginScope === "TENANT" ? "TENANT" : "ORGANIZATION";
       prepareLogin();
       const response = await input.client.oauth.miniProgramSessions.create({
         jsCode: await input.codeHost.loginCode(),
-        loginScope: "ORGANIZATION",
+        loginScope: requestedScope,
         providerCode: "wechat_mini_program",
       });
-      return resolveLoginResponse(response, true);
+      return resolveLoginResponse(response, true, undefined, requestedScope);
     },
     async logout() {
       pendingChallenge = undefined;

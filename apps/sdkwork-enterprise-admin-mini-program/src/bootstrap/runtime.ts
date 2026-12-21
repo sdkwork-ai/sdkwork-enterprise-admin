@@ -1,5 +1,4 @@
 import manifest from "../../agent.app.config.json";
-import iamIntegration from "../../config/components/iam.json";
 import uploadDeclaration from "../../specs/upload.declaration.json";
 import {
   createWeixinCodeHost,
@@ -45,14 +44,6 @@ export class MpCompositionError extends Error {
   }
 }
 
-function resolveRequiredLoginScope(): "ORGANIZATION" {
-  const scope: unknown = iamIntegration.config.requiredLoginScope;
-  if (scope !== "ORGANIZATION") {
-    throw new MpCompositionError("Enterprise Admin requires organization-only IAM login.");
-  }
-  return scope;
-}
-
 function resolveUploadAttribution() {
   if (uploadDeclaration.appId !== manifest.backend.appId) {
     throw new MpCompositionError("The Drive upload declaration does not match the application identity.");
@@ -88,7 +79,6 @@ export function bootstrapEnterpriseAdminMpRuntime(
     applicationAccessToken: config.accessToken,
     client: clients.iam,
     codeHost: createWeixinCodeHost(),
-    requiredLoginScope: resolveRequiredLoginScope(),
     storage: createWeixinSessionStorage(),
     tokenManager: clients.tokenManager,
   });

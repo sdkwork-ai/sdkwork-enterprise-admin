@@ -39,6 +39,7 @@ export interface AuditLogsMessages {
   readonly networkFailed: string;
   readonly timeout: string;
   readonly serverFailed: string;
+  readonly organizationLoginRequired: string;
 }
 
 export const auditLogsZhCn: AuditLogsMessages = {
@@ -82,4 +83,5 @@ export const auditLogsZhCn: AuditLogsMessages = {
   networkFailed: '无法连接 IAM 服务，请检查网络后重试。',
   timeout: 'IAM 服务响应超时，请稍后重试。',
   serverFailed: 'IAM 服务暂时不可用，请稍后重试。',
+  organizationLoginRequired: '该审计操作需要组织账号登录，请使用组织账号登录后重试。',
 };

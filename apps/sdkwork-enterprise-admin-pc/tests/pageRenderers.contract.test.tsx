@@ -105,7 +105,7 @@ function findText(text: string): Promise<HTMLElement> {
   return screen.findByText(text, {}, { timeout: 5000 });
 }
 
-function renderApp(pageRenderers: PageRenderers): void {
+function renderApp(pageRenderers: PageRenderers, organizationRequiredPages?: readonly ConsolePageId[]): void {
   render(
     <EnterpriseAdminApp
       runtime={RUNTIME}
@@ -115,6 +115,7 @@ function renderApp(pageRenderers: PageRenderers): void {
       consolePort={createConsolePort()}
       organizationPort={createOrganizationPort()}
       pageRenderers={pageRenderers}
+      {...(organizationRequiredPages === undefined ? {} : { organizationRequiredPages })}
     />,
   );
 }
@@ -175,6 +176,24 @@ describe('console page renderer injection contract', () => {
     // renders its honest unavailable status instead.
     expect(await findText('Page unavailable')).toBeTruthy();
     expect(screen.queryByText('SENTINEL:OVERVIEW')).toBeNull();
+  });
+
+  it('renders the honest organization-login-required state for tenant sessions on organization-bound pages', async () => {
+    pushRoute('/accounts');
+    let rendererCalled = false;
+    renderApp(
+      {
+        accounts: () => {
+          rendererCalled = true;
+          return <p>SENTINEL:ACCOUNTS</p>;
+        },
+      },
+      ['accounts'],
+    );
+
+    expect(await screen.findByText(/bound to one organization/i)).toBeTruthy();
+    expect(rendererCalled).toBe(false);
+    expect(screen.queryByText('SENTINEL:ACCOUNTS')).toBeNull();
   });
 
   it('forwards the agent editor route id to the agents renderer as route.agentId', async () => {

@@ -50,14 +50,14 @@ export interface H5SessionClient {
       create(body: {
         readonly grantType: 'password';
         readonly account: string;
-        readonly loginScope: 'ORGANIZATION';
+        readonly loginScope: H5LoginScope;
         readonly password: string;
       }): Promise<unknown>;
       readonly loginContextSelection: {
         create(body: {
           readonly continuationToken: string;
-          readonly loginScope: 'ORGANIZATION';
-          readonly organizationId: string;
+          readonly loginScope: H5LoginScope;
+          readonly organizationId?: string;
         }): Promise<unknown>;
       };
       readonly current: {
@@ -76,8 +76,9 @@ export interface H5SessionLoginSuccess {
 export type H5LoginResult = H5SessionLoginSuccess | H5OrganizationSelectionRequired;
 
 export interface H5SessionService {
-  login(account: string, password: string): Promise<H5LoginResult>;
+  login(account: string, password: string, loginScope?: H5LoginScope): Promise<H5LoginResult>;
   selectOrganization(organizationId: string): Promise<H5Session>;
+  continueWithPersonal(): Promise<H5Session>;
   cancelLogin(): void;
   logout(): Promise<void>;
   restore(): Promise<H5Session | null>;
@@ -216,6 +217,27 @@ export function isH5OrganizationSession(value: H5Session): boolean {
     && organizationId === contextOrganizationId;
 }
 
+/**
+ * Validates a complete session of either login scope. The server resolves the
+ * data lane from the verified token pair; the client only checks that the
+ * projected scope and organization claims are coherent.
+ */
+export function isH5LoginSession(value: H5Session): boolean {
+  const scope = value.loginScope;
+  if (scope !== 'TENANT' && scope !== 'ORGANIZATION') return false;
+  if (optionalLoginScope(value.context?.loginScope) !== scope) return false;
+  const organizationId = optionalIdentifier(value.organizationId);
+  const contextOrganizationId = optionalIdentifier(value.context?.organizationId);
+  if (scope === 'ORGANIZATION') {
+    return Boolean(organizationId && isLoginEligibleOrganizationId(organizationId))
+      && Boolean(contextOrganizationId && isLoginEligibleOrganizationId(contextOrganizationId))
+      && organizationId === contextOrganizationId;
+  }
+  // TENANT: the tenant-global sentinel is '0' or absent in both projections.
+  return (organizationId === undefined || organizationId === '0')
+    && (contextOrganizationId === undefined || contextOrganizationId === '0');
+}
+
 export function createH5SessionService(input: {
   readonly client: H5SessionClient;
   readonly tokenManager: AuthTokenManager;
@@ -264,7 +286,7 @@ export function createH5SessionService(input: {
   };
 
   const commit = async (value: H5Session): Promise<H5Session> => {
-    if (!isH5OrganizationSession(value)) {
+    if (!isH5LoginSession(value)) {
       await discardLocalState();
       throw new H5SessionError('invalid-session', H5_ORGANIZATION_REQUIRED_MESSAGE);
     }
@@ -297,19 +319,20 @@ export function createH5SessionService(input: {
   };
 
   return {
-    async login(account, password) {
+    async login(account, password, loginScope = 'ORGANIZATION') {
       pendingChallenge = null;
       const normalizedAccount = account.trim();
       if (!normalizedAccount || !password) {
         throw new H5SessionError('invalid-credentials', 'Account and password are required.');
       }
+      const requestedScope: H5LoginScope = loginScope === 'TENANT' ? 'TENANT' : 'ORGANIZATION';
 
       let response: unknown;
       try {
         response = await input.client.auth.sessions.create({
           grantType: 'password',
           account: normalizedAccount,
-          loginScope: 'ORGANIZATION',
+          loginScope: requestedScope,
           password,
         });
       } catch (error) {
@@ -326,7 +349,7 @@ export function createH5SessionService(input: {
       }
 
       const nextSession = normalizeH5Session(response);
-      if (!nextSession || !isH5OrganizationSession(nextSession)) {
+      if (!nextSession || !isH5LoginSession(nextSession) || nextSession.loginScope !== requestedScope) {
         await discardLocalState();
         throw new H5SessionError('invalid-session', H5_ORGANIZATION_REQUIRED_MESSAGE);
       }
@@ -370,12 +393,46 @@ export function createH5SessionService(input: {
 
       const nextSession = normalizeH5Session(response);
       if (!nextSession
-        || !isH5OrganizationSession(nextSession)
+        || !isH5LoginSession(nextSession)
+        || nextSession.loginScope !== 'ORGANIZATION'
         || nextSession.organizationId !== selectedOrganizationId) {
         await discardLocalState();
         throw new H5SessionError(
           'invalid-session',
           'IAM did not return a session for the selected organization.',
+        );
+      }
+      return commit(nextSession);
+    },
+
+    async continueWithPersonal() {
+      const challenge = pendingChallenge;
+      if (!challenge) {
+        throw new H5SessionError(
+          'organization-selection-required',
+          'Sign in again before selecting a login scope.',
+        );
+      }
+      pendingChallenge = null;
+      let response: unknown;
+      try {
+        response = await input.client.auth.sessions.loginContextSelection.create({
+          continuationToken: challenge.continuationToken,
+          loginScope: 'TENANT',
+        });
+      } catch (error) {
+        throw new H5SessionError(
+          'organization-selection-failed',
+          'The personal login continuation request failed.',
+          { cause: error },
+        );
+      }
+      const nextSession = normalizeH5Session(response);
+      if (!nextSession || !isH5LoginSession(nextSession) || nextSession.loginScope !== 'TENANT') {
+        await discardLocalState();
+        throw new H5SessionError(
+          'invalid-session',
+          'IAM did not return a personal TENANT session.',
         );
       }
       return commit(nextSession);
@@ -426,7 +483,7 @@ export function createH5SessionService(input: {
       } catch {
         cached = null;
       }
-      if (!cached || !isH5OrganizationSession(cached)) {
+      if (!cached || !isH5LoginSession(cached)) {
         const errors = await discardLocalState();
         throwIfLocalClearFailed(errors);
         return null;
@@ -439,7 +496,7 @@ export function createH5SessionService(input: {
       } catch {
         current = null;
       }
-      if (!current || !isH5OrganizationSession(current)) {
+      if (!current || !isH5LoginSession(current)) {
         const errors = await discardLocalState();
         throwIfLocalClearFailed(errors);
         return null;

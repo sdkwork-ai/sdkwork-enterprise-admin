@@ -7,11 +7,11 @@
   "sources": [
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/auth/login.json",
-      "sha256": "9cfd5271c8a415b1f8ad63904941addf42676bb88a754f89130fbc973668fb77"
+      "sha256": "cbe85ff8a37647ea9c8da99d43edf4f348436af9c49499a3c0479aa11b1c5972"
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/auth/organization_selection.json",
-      "sha256": "ebb4dcd4d426732236c81022ce27b787cbc7ab8995665618d586d57060399762"
+      "sha256": "206228dec851700cc756fb4f687384d85901c7a2e88b9ba1ceeb122979912c1f"
     },
     {
       "file": "lib/src/i18n/en-US/enterprise/admin/components/components.json",
@@ -35,11 +35,11 @@
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/auth/login.json",
-      "sha256": "94c16be07e31ba8ef9e614c964ee1fca6b66d6fb8a7d5fd9aef6cdbbcf612d38"
+      "sha256": "7d6fa912af27fe904140dd1eb7d3422269b46d85a2cfb0bac765f8658bb697de"
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/auth/organization_selection.json",
-      "sha256": "a4b343012814bd0b31cd5cb5c9d4fe0f4e018cdf574f1cc143fadd148d277d79"
+      "sha256": "e95eb55441ef171eff7b902e775b9eb87a0ef51bf5025e72ec2a3704990804fe"
     },
     {
       "file": "lib/src/i18n/zh-CN/enterprise/admin/components/components.json",

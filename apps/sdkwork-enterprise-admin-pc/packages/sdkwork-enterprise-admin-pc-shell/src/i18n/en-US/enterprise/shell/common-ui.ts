@@ -25,6 +25,7 @@ export const shellCommonUiEnUs = {
   networkFailed: 'The service could not be reached. Check your network and retry.',
   timeout: 'The service took too long to respond. Try again later.',
   serverFailed: 'The service is temporarily unavailable. Try again later.',
+  organizationLoginRequired: 'This operation requires an organization login. Sign in with an organization account and retry.',
   missingEmail: 'No email provided',
   missingPhone: 'No phone provided',
   notLoggedIn: 'Not signed in yet',

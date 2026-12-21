@@ -8,5 +8,6 @@
   "auth.organizationSelectionContinue": "Continue",
   "auth.organizationSelectionBack": "Back to sign in",
   "auth.organizationSelectionExpired": "This selection has expired. Sign in again to choose an organization.",
-  "auth.organizationSelectionInvalid": "The selected organization is no longer available. Sign in again to refresh your choices."
+  "auth.organizationSelectionInvalid": "The selected organization is no longer available. Sign in again to refresh your choices.",
+  "auth.organizationSelectionPersonal": "Continue with a personal account (tenant-level data)"
 }

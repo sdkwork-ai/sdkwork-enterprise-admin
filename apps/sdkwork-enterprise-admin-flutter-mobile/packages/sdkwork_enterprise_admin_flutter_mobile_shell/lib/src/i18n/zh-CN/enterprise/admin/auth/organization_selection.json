@@ -8,5 +8,6 @@
   "auth.organizationSelectionContinue": "继续",
   "auth.organizationSelectionBack": "返回登录",
   "auth.organizationSelectionExpired": "此次选择已过期。请重新登录并选择组织。",
-  "auth.organizationSelectionInvalid": "所选组织已不可用。请重新登录以刷新组织列表。"
+  "auth.organizationSelectionInvalid": "所选组织已不可用。请重新登录以刷新组织列表。",
+  "auth.organizationSelectionPersonal": "使用个人账号继续（租户级数据）"
 }

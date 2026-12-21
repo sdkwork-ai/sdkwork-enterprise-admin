@@ -20,6 +20,7 @@ interface RoleWorkspaceProps {
   readonly organizationPort?: OrganizationPort;
   /** Verified ORGANIZATION session's organization; pins role bindings to it. */
   readonly sessionOrganizationId?: string | null;
+  readonly sessionLoginScope?: 'TENANT' | 'ORGANIZATION';
   readonly onTabChange: (tab: RoleWorkspaceTab) => void;
   readonly navigationLabels?: RoleNavigationLabels;
   readonly onAuthorizationChange?: () => void;
@@ -27,7 +28,7 @@ interface RoleWorkspaceProps {
   readonly onError: (error: RolePanelError) => void;
 }
 
-export function RoleWorkspace({ role, service, messages, locale, permissions, activeTab, organizationPort, sessionOrganizationId, onTabChange, navigationLabels, onAuthorizationChange, onNotice, onError }: RoleWorkspaceProps) {
+export function RoleWorkspace({ role, service, messages, locale, permissions, activeTab, organizationPort, sessionOrganizationId, sessionLoginScope, onTabChange, navigationLabels, onAuthorizationChange, onNotice, onError }: RoleWorkspaceProps) {
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<RoleWorkspaceTab>>(() => new Set([activeTab]));
@@ -78,7 +79,7 @@ export function RoleWorkspace({ role, service, messages, locale, permissions, ac
       </header>
       <div key={role.id} className="ea-role-workspace-content">
         {tabsConfig.map((tab) => <div key={tab.value} id={`${id}-${tab.value}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}-tab`} hidden={activeTab !== tab.value} className="ea-role-tabpanel">
-          {visitedTabs.has(tab.value) && (tab.value === 'members' ? <RoleMembersPanel role={role} service={service} locale={locale} permissions={permissions} {...(organizationPort !== undefined ? { organizationPort } : {})} {...(sessionOrganizationId !== undefined ? { sessionOrganizationId } : {})} onAuthorizationChange={refreshAuthorization} onNotice={onNotice} onError={onError} />
+          {visitedTabs.has(tab.value) && (tab.value === 'members' ? <RoleMembersPanel role={role} service={service} locale={locale} permissions={permissions} {...(organizationPort !== undefined ? { organizationPort } : {})} {...(sessionOrganizationId !== undefined ? { sessionOrganizationId } : {})} {...(sessionLoginScope !== undefined ? { sessionLoginScope } : {})} onAuthorizationChange={refreshAuthorization} onNotice={onNotice} onError={onError} />
             : tab.value === 'resources' ? <RoleResourcesPanel role={role} service={service} locale={locale} permissions={permissions} authorizationRevision={authorizationRevision} onAuthorizationChange={refreshAuthorization} onNotice={onNotice} onError={onError} />
               : <RolePermissionsPanel role={role} service={service} locale={locale} permissions={permissions} authorizationRevision={authorizationRevision} {...(navigationLabels === undefined ? {} : { navigationLabels })} onAuthorizationChange={refreshAuthorization} onNotice={onNotice} onError={onError} />)}
         </div>)}

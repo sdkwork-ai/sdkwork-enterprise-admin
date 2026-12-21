@@ -20,6 +20,7 @@ class IamSessionAdapter implements IamSessionPort {
   Future<SessionCredentials> login({
     required String account,
     required String password,
+    String loginScope = 'ORGANIZATION',
   }) async {
     try {
       _restoreBootstrapCredentials();
@@ -28,7 +29,7 @@ class IamSessionAdapter implements IamSessionPort {
             iam.AppbaseSessionCreateCommand(
               grantType: 'password',
               account: account,
-              loginScope: 'ORGANIZATION',
+              loginScope: loginScope,
               password: password,
             ),
           );
@@ -36,6 +37,31 @@ class IamSessionAdapter implements IamSessionPort {
     } catch (error) {
       if (error is SessionFailure) rethrow;
       throw classifySessionFailure(error);
+    }
+  }
+
+  @override
+  Future<SessionCredentials> continueWithPersonal({
+    required LoginContextSelectionChallenge challenge,
+  }) async {
+    try {
+      _restoreBootstrapCredentials();
+      final iam.SdkWorkResourceResponse? response = await _client.auth
+          .sessionsLoginContextSelectionCreate(<String, Object?>{
+            'continuationToken': challenge.continuationToken,
+            'loginScope': 'TENANT',
+          });
+      final SessionCredentials session = _normalizeResource(response);
+      if (session.loginScope != 'TENANT' || session.organizationId != '0') {
+        throw SessionFailure.invalidResponse;
+      }
+      return session;
+    } catch (error) {
+      if (error is SessionFailure) rethrow;
+      throw classifySessionFailure(
+        error,
+        unauthorized: SessionFailure.unauthenticated,
+      );
     }
   }
 
@@ -182,14 +208,15 @@ class IamSessionAdapter implements IamSessionPort {
     final String? tenantId =
         _readString(root, const <String>['tenantId', 'tenant_id']) ??
         _readString(user, const <String>['tenantId', 'tenant_id']);
-    final String? organizationId = _readString(root, const <String>[
-      'organizationId',
-      'organization_id',
-    ]);
     final String? loginScope = _readString(root, const <String>[
       'loginScope',
       'login_scope',
     ]);
+    final String? organizationId = _readString(root, const <String>[
+          'organizationId',
+          'organization_id',
+        ]) ??
+        (loginScope == 'TENANT' ? '0' : null);
     final String? sessionId = _readString(root, const <String>[
       'sessionId',
       'session_id',

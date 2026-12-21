@@ -309,6 +309,7 @@ function AuthenticatedConsole({
     },
     error: profileStatus === 'error',
     isSigningOut: state.isBusy,
+    ...(loginScope === undefined ? {} : { loginScope }),
     ...(tenantId === undefined ? {} : { tenantId }),
     retry,
     signOut: () => controller.signOut(),

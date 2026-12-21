@@ -1,5 +1,5 @@
 export const shellEnUs = {
-  currentOrganization: 'Current organization', organizationUnavailable: 'Organization unavailable', switchModule: 'Switch module', currentModule: 'Current module', module: 'Modules',
+  currentOrganization: 'Current organization', organizationUnavailable: 'Organization unavailable', personalAccount: 'Personal account', switchModule: 'Switch module', currentModule: 'Current module', module: 'Modules',
   search: 'Search',
   accountLoading: 'Loading account information', accountUnavailable: 'Account information is unavailable', accountLoadFailed: 'Could not load account information. Try again.',
   retry: 'Try again', signOut: 'Sign out', signingOut: 'Signing out',
@@ -9,6 +9,7 @@ export const shellEnUs = {
   languageZhCn: '简体中文', languageEnglish: 'English',
   productName: 'Enterprise Admin', controlledBoundaries: 'Permissions and data boundaries controlled', loadingPage: 'Loading page', loadingPageHint: 'Preparing your enterprise configuration…', pageUnavailable: 'Page unavailable', pageNotConfigured: 'is not configured yet.', pageIntegrationUnavailable: 'This capability is not connected to an owning independent-module SDK. Live data and actions are unavailable.',
   pageNoOwner: 'This capability has no confirmed owning independent module yet. Real data can only be connected after ownership is decided and the module publishes its API.',
+  pageOrganizationLoginRequired: 'This page is bound to one organization. Sign in with an organization account to use it; the current TENANT (personal) session keeps only tenant-level scope.',
   capabilityReady: 'Configured',
   capabilityUnavailable: 'Not configured',
   runtimeComponents: 'Runtime components',

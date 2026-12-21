@@ -378,14 +378,14 @@ test('component selection resolves into all app-level configurations', () => {
   }
 });
 
-test('all enterprise-admin surfaces require an organization login', () => {
+test('all enterprise-admin surfaces accept both organization and tenant logins', () => {
   const selection = readJson('specs/components.selected.json');
   const iamSelection = selection.components.find((component) => component.id === 'iam');
-  assert.equal(iamSelection?.config.requiredLoginScope, 'ORGANIZATION');
+  assert.equal(iamSelection?.config.requiredLoginScope, undefined);
 
   for (const architecture of ARCHITECTURES) {
     const iam = readJson(`${architecture.root}/config/components/iam.json`);
-    assert.equal(iam.config.requiredLoginScope, 'ORGANIZATION', `${architecture.id}: organization-only IAM configuration`);
+    assert.equal(iam.config.requiredLoginScope, undefined, `${architecture.id}: IAM must not force an organization-only login`);
   }
 });
 

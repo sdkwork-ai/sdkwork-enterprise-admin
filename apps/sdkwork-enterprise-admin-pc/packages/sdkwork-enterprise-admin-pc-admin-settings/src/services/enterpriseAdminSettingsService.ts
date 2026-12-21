@@ -63,6 +63,7 @@ export class EnterpriseAdminSettingsValidationError extends Error {
 
 export type EnterpriseAdminSettingsServiceErrorCode =
   | 'AUTH_REQUIRED'
+  | 'ORGANIZATION_LOGIN_REQUIRED'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
@@ -94,10 +95,20 @@ function toSettingsServiceError(
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus')
     ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const problemCode = errorProperty(errorProperty(reason, 'problem'), 'code');
   const message = reason instanceof Error ? reason.message : '';
   if (message.includes('requires Access-Token before request dispatch')
     || sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID' || httpStatus === 401) {
     return new EnterpriseAdminSettingsServiceError('AUTH_REQUIRED', 'The session has no valid access token. Sign in again and retry.', reason);
+  }
+  if (
+    sdkCode === 40304
+    || sdkCode === 'organization_context_required'
+    || problemCode === 40304
+    || problemCode === 'organization_context_required'
+    || problemCode === 'iam_organization_login_required'
+  ) {
+    return new EnterpriseAdminSettingsServiceError('ORGANIZATION_LOGIN_REQUIRED', 'Enterprise settings require an organization login.', reason);
   }
   if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
     return new EnterpriseAdminSettingsServiceError('PERMISSION_DENIED', 'The current account is not allowed to manage enterprise settings.', reason);

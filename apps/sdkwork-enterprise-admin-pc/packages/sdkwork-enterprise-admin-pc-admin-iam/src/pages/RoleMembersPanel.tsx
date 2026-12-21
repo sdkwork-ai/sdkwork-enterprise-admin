@@ -29,12 +29,13 @@ export interface RoleMembersPanelProps {
   readonly organizationPort?: OrganizationPort;
   /** Verified ORGANIZATION session's organization; pins bindings to it. */
   readonly sessionOrganizationId?: string | null;
+  readonly sessionLoginScope?: 'TENANT' | 'ORGANIZATION';
   readonly onAuthorizationChange?: () => void;
   readonly onNotice: (notice: RoleNotice) => void;
   readonly onError: (error: RolePanelError) => void;
 }
 
-export function RoleMembersPanel({ role, service, locale, permissions, organizationPort, sessionOrganizationId, onAuthorizationChange, onNotice, onError }: RoleMembersPanelProps) {
+export function RoleMembersPanel({ role, service, locale, permissions, organizationPort, sessionOrganizationId, sessionLoginScope, onAuthorizationChange, onNotice, onError }: RoleMembersPanelProps) {
   const seatAdminRole = role.code === ORG_SEAT_ADMIN_ROLE_CODE;
   const messages = rolesMessagesFor(locale);
   const [keyword, setKeyword] = useState('');
@@ -177,7 +178,7 @@ export function RoleMembersPanel({ role, service, locale, permissions, organizat
         </table>
       </div>
       <Pagination page={result?.page ?? page} pageSize={result?.pageSize ?? pageSize} total={result?.total ?? 0} totalLabel={format(messages.totalMembers, { count: formatRoleNumber(locale, result?.total ?? 0) })} loading={loading} interactionDisabled={saving} messages={messages} locale={locale} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
-      {drawer !== null ? <RoleBindingDrawer key={drawer === 'create' ? 'create' : drawer.id} binding={drawer === 'create' ? null : drawer} role={role} service={service} {...(organizationPort !== undefined ? { organizationPort } : {})} {...(sessionOrganizationId !== undefined ? { sessionOrganizationId } : {})} messages={messages} locale={locale} saving={saving} onClose={() => setDrawer(null)} onSave={save} /> : null}
+      {drawer !== null ? <RoleBindingDrawer key={drawer === 'create' ? 'create' : drawer.id} binding={drawer === 'create' ? null : drawer} role={role} service={service} {...(organizationPort !== undefined ? { organizationPort } : {})} {...(sessionOrganizationId !== undefined ? { sessionOrganizationId } : {})} {...(sessionLoginScope !== undefined ? { sessionLoginScope } : {})} messages={messages} locale={locale} saving={saving} onClose={() => setDrawer(null)} onSave={save} /> : null}
       {removing !== null ? (
         <AccessibleDialog role="alertdialog" labelledBy={removeTitleId} describedBy={removeDescriptionId} busy={saving} initialFocusRef={cancelRemoveRef} onClose={() => setRemoving(null)}>
           <h2 id={removeTitleId}>{messages.removeMemberTitle}</h2>
@@ -192,12 +193,13 @@ export function RoleMembersPanel({ role, service, locale, permissions, organizat
   );
 }
 
-function RoleBindingDrawer({ binding, role, service, organizationPort, sessionOrganizationId, messages, locale, saving, onClose, onSave }: {
+function RoleBindingDrawer({ binding, role, service, organizationPort, sessionOrganizationId, sessionLoginScope, messages, locale, saving, onClose, onSave }: {
   readonly binding: IamRoleBinding | null;
   readonly role: IamRole;
   readonly service: EnterpriseAdminIamService;
   readonly organizationPort?: OrganizationPort;
   readonly sessionOrganizationId?: string | null;
+  readonly sessionLoginScope?: 'TENANT' | 'ORGANIZATION';
   readonly messages: RolesMessages;
   readonly locale: IamLocale;
   readonly saving: boolean;
@@ -208,7 +210,11 @@ function RoleBindingDrawer({ binding, role, service, organizationPort, sessionOr
   const validationId = useId();
   const principalGroupId = useId();
   const scopeIdInputId = useId();
-  const [principalKind, setPrincipalKind] = useState<IamRoleBindingPrincipalKind>(binding?.principalKind ?? 'organization_membership');
+  const tenantScope = sessionLoginScope === 'TENANT';
+  const principalKinds: readonly IamRoleBindingPrincipalKind[] = tenantScope
+    ? PRINCIPAL_KINDS.filter((kind) => kind !== 'organization_membership')
+    : PRINCIPAL_KINDS;
+  const [principalKind, setPrincipalKind] = useState<IamRoleBindingPrincipalKind>(binding?.principalKind ?? (tenantScope ? 'user' : 'organization_membership'));
   const [memberId, setMemberId] = useState(binding?.principalId ?? '');
   const [memberKeyword, setMemberKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
@@ -227,8 +233,8 @@ function RoleBindingDrawer({ binding, role, service, organizationPort, sessionOr
     : null;
   const pinnedOrganizationId = role.organizationId !== '0' ? role.organizationId : sessionOrganization;
   const organizationScoped = pinnedOrganizationId !== null;
-  const [scopeKind, setScopeKind] = useState<IamRoleBindingScopeKind>(binding?.scopeKind ?? 'organization');
-  const [scopeId, setScopeId] = useState(binding?.scopeId ?? (pinnedOrganizationId ?? ''));
+  const [scopeKind, setScopeKind] = useState<IamRoleBindingScopeKind>(binding?.scopeKind ?? (organizationScoped ? 'organization' : 'tenant'));
+  const [scopeId, setScopeId] = useState(binding?.scopeId ?? (pinnedOrganizationId ?? (organizationScoped ? '' : '0')));
   const [effect, setEffect] = useState<IamRoleBindingEffect>(binding?.effect ?? 'allow');
   const [dataScopeKind, setDataScopeKind] = useState<IamRoleBindingDataScope>(binding?.dataScopeKind ?? 'scope');
   const [effectiveFrom, setEffectiveFrom] = useState(toDateTimeLocal(binding?.effectiveFrom));
@@ -392,7 +398,7 @@ function RoleBindingDrawer({ binding, role, service, organizationPort, sessionOr
             {binding === null ? <fieldset id={principalGroupId} className="ea-department-picker" aria-invalid={validation === 'selectMember'} aria-describedby={validation === 'selectMember' ? validationId : undefined}>
               <legend>{messages.principalKind}</legend>
               <p>{messages.selectPrincipalHint}</p>
-              <div className="ea-role-principal-kinds">{PRINCIPAL_KINDS.map((kind) => <label key={kind}><input type="radio" name={`role-principal-${principalGroupId}`} value={kind} checked={principalKind === kind} aria-invalid={validation === 'selectMember'} aria-describedby={validation === 'selectMember' ? validationId : undefined} onChange={() => changePrincipalKind(kind)} />{principalLabel(kind, messages)}</label>)}</div>
+              <div className="ea-role-principal-kinds">{principalKinds.map((kind) => <label key={kind}><input type="radio" name={`role-principal-${principalGroupId}`} value={kind} checked={principalKind === kind} aria-invalid={validation === 'selectMember'} aria-describedby={validation === 'selectMember' ? validationId : undefined} onChange={() => changePrincipalKind(kind)} />{principalLabel(kind, messages)}</label>)}</div>
               <label className="ea-search-field"><input ref={searchRef} value={memberKeyword} onChange={(event) => setMemberKeyword(event.target.value)} placeholder={messages.searchPrincipalPicker} aria-label={messages.searchPrincipalPicker} />{memberKeyword ? <button type="button" aria-label={messages.resetFilters} onClick={() => setMemberKeyword('')}>×</button> : null}</label>
               <div className="ea-role-member-picker">
                 {membersLoading ? <TableState title={messages.loadingMembers} loading /> : membersFailed ? <TableState alert title={messages.membersLoadFailed} action={<button className="ea-button" type="button" onClick={() => void loadMembers()}>{messages.retry}</button>} /> : memberResult?.items.length ? memberResult.items.map((member) => <label className="ea-role-member-picker-row" key={member.id}><input type="radio" name={`role-member-${principalGroupId}`} value={member.id} checked={memberId === member.id} onChange={() => selectMember(member)} /><MemberIdentity name={member.displayName} subtitle={member.subtitle} />{member.organizationId !== null ? <span className="ea-muted">{member.organizationId}</span> : null}</label>) : <TableState title={messages.noMemberResults} />}

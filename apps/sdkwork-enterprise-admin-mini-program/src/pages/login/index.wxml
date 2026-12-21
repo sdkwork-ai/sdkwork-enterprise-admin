@@ -3,6 +3,21 @@
   <view wx:if="{{errorText}}" class="error" role="alert">{{errorText}}</view>
 
   <view wx:if="{{!organizationSelectionRequired}}" class="card">
+    <view class="selection-title">{{accountTypeLabel}}</view>
+    <view class="account-type-choices">
+      <button
+        class="row account-type-option {{accountType === 'enterprise' ? 'selected' : ''}}"
+        disabled="{{busy}}"
+        data-account-type="enterprise"
+        bindtap="onSelectAccountType"
+      >{{accountTypeEnterpriseText}}</button>
+      <button
+        class="row account-type-option {{accountType === 'personal' ? 'selected' : ''}}"
+        disabled="{{busy}}"
+        data-account-type="personal"
+        bindtap="onSelectAccountType"
+      >{{accountTypePersonalText}}</button>
+    </view>
     <input class="input" value="{{account}}" bindinput="onAccountInput" placeholder="{{accountPlaceholder}}" />
     <input class="input" type="password" value="{{password}}" bindinput="onPasswordInput" placeholder="{{passwordPlaceholder}}" />
     <button class="primary" loading="{{busy}}" bindtap="onLogin">{{submitText}}</button>
@@ -29,6 +44,7 @@
       disabled="{{busy || !selectedOrganizationId || organizations.length === 0}}"
       bindtap="onContinueOrganization"
     >{{continueOrganizationText}}</button>
+    <button class="secondary" disabled="{{busy}}" bindtap="onContinuePersonal">{{continuePersonalText}}</button>
     <button class="secondary" disabled="{{busy}}" bindtap="onCancelOrganizationSelection">{{cancelOrganizationText}}</button>
   </view>
 </view>

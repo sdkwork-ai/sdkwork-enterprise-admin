@@ -133,14 +133,13 @@ test('three tabs share one role selector and mount only the active workspace pan
   for (const panel of ['RoleMembersPanel', 'RoleResourcesPanel', 'RolePermissionsPanel']) assert.match(workspace, new RegExp(`<${panel}`));
 });
 
-test('role list only loads current-organization roles without scope tabs', () => {
+test('role list loads the current-organization scope for organization sessions and the tenant scope for TENANT sessions', () => {
   const list = source('RoleListPanel.tsx');
-  assert.match(list, /organizationScope: 'current-organization'/);
+  assert.match(list, /organizationScope: loginScope === 'TENANT' \? 'system' : 'current-organization'/);
   assert.doesNotMatch(list, /role="tablist"/);
   assert.doesNotMatch(list, /messages\.currentOrganizationTab/);
   assert.doesNotMatch(list, /messages\.systemRolesTab/);
   assert.doesNotMatch(list, /messages\.noSystemRoles/);
-  assert.doesNotMatch(list, /organizationScope: 'system'/);
   assert.match(list, /<DropdownMenu/);
   assert.match(list, /openOnHover/);
   assert.match(list, /id: 'create', icon: '\+'/);

@@ -9,6 +9,7 @@ export type RoleErrorContext = 'role' | 'members' | 'permissions';
 
 export function rolesErrorMessage(reason: unknown, messages: RolesMessages, context: RoleErrorContext = 'members'): string {
   if (reason instanceof EnterpriseAdminIamServiceError) {
+    if (reason.code === 'ORGANIZATION_LOGIN_REQUIRED') return messages.organizationLoginRequired;
     if (reason.code === 'PERMISSION_DENIED') {
       return context === 'role' ? messages.rolePermissionDenied
         : context === 'permissions' ? messages.permissionConfigurationDenied
@@ -39,6 +40,7 @@ export function rolesErrorMessage(reason: unknown, messages: RolesMessages, cont
 
 export function seatsErrorMessage(reason: unknown, messages: SeatsMessages): string {
   if (reason instanceof EnterpriseAdminIamServiceError) {
+    if (reason.code === 'ORGANIZATION_LOGIN_REQUIRED') return messages.organizationLoginRequired;
     if (reason.code === 'PERMISSION_DENIED') return messages.permissionDenied;
     if (reason.code === 'CONFLICT') return messages.conflict;
     if (reason.code === 'NOT_FOUND') return messages.notFound;
@@ -59,6 +61,7 @@ export function auditLogsErrorMessage(reason: unknown, messages: AuditLogsMessag
   if (reason instanceof EnterpriseAdminIamServiceError) {
     const copy: Readonly<Record<EnterpriseAdminIamServiceErrorCode, string>> = {
       AUTH_REQUIRED: messages.authRequired,
+      ORGANIZATION_LOGIN_REQUIRED: messages.organizationLoginRequired,
       PERMISSION_DENIED: messages.permissionDenied,
       NOT_FOUND: messages.notFound,
       VALIDATION_FAILED: messages.validationFailed,

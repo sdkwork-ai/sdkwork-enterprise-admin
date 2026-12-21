@@ -17,6 +17,33 @@ import { authEnUs } from './i18n/en-US/enterprise/app/auth';
 import { authZhCn } from './i18n/zh-CN/enterprise/app/auth';
 import { brandLogoUrl } from 'virtual:oem-branding';
 
+/**
+ * Pages whose owning operations are contractually bound to one non-zero
+ * organization. A TENANT (personal) session cannot satisfy them, so the
+ * console renders an honest organization-login-required state instead of
+ * querying with a sentinel target or presenting an empty success.
+ */
+const ORGANIZATION_REQUIRED_PAGES = [
+  'overview',
+  'accounts',
+  'seats',
+  'subscription',
+  'app-center',
+  'account-visibility',
+  'client-customization',
+  'client-landing',
+  'client-assistant',
+  'client-sharing',
+  'client-packaging',
+  'client-features',
+  'security',
+  'client-security',
+  'company-info',
+  'proxy',
+  'network',
+  'metering',
+] as const;
+
 // Admin pages and their owning-module SDK graphs are code-split per route so the
 // console shell does not statically pull every module SDK into the first load.
 const AdminWorkspacePage = lazy(() => import('@sdkwork/enterprise-admin-pc-console-personalization/page').then((module) => ({ default: module.AdminWorkspacePage })));
@@ -64,6 +91,7 @@ function EnterpriseAdminConsoleContent({
   const { locale } = useConsoleLocale();
   const authRuntime = auth.authRuntime;
   const organizationId = account.organization?.id ?? null;
+  const loginScope: 'TENANT' | 'ORGANIZATION' = organizationId === null ? 'TENANT' : 'ORGANIZATION';
   const organizationName = account.organization?.name ?? null;
   const tenantId = account.tenantId ?? null;
   const [composition, setComposition] = useState<EnterpriseAdminConsoleComposition | null>(null);
@@ -188,6 +216,7 @@ function EnterpriseAdminConsoleContent({
       organizationPort={composition.organizationPort}
       menuVisibilityPolicy={effectiveMenuVisibilityPolicy}
       menuVisibilityController={menuVisibility}
+      {...(loginScope === 'TENANT' ? { organizationRequiredPages: ORGANIZATION_REQUIRED_PAGES } : {})}
       pageRenderers={{
         workspace: ({ locale: pageLocale, availablePages, navigationPages, menuVisibility: menuVisibilityController, onNavigate, preferences: workspacePreferences }) => (
           <AdminWorkspacePage
@@ -205,6 +234,7 @@ function EnterpriseAdminConsoleContent({
             service={composition.iamService}
             organizationPort={composition.organizationPort}
             sessionOrganizationId={organizationId}
+            sessionLoginScope={loginScope}
             locale={pageLocale}
             permissionScopes={account.authorization.permissionScopes}
             navigationLabels={{

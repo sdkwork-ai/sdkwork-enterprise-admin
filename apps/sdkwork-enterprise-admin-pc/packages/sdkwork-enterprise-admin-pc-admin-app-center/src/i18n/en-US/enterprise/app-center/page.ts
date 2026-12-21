@@ -38,6 +38,7 @@ export const appCenterEnUs: AppCenterMessages = {
   networkFailed: 'The deployment service could not be reached. Check the network and retry.',
   timeout: 'The deployment service timed out. Try again later.',
   serverFailed: 'The deployment service is temporarily unavailable. Try again later.',
+  organizationLoginRequired: 'Deployed application management requires an organization login. Sign in with an organization account and retry.',
   close: 'Close',
   cancel: 'Cancel',
   kindStaticWeb: 'Static site',

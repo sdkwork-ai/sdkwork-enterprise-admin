@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { h5Message } from '@sdkwork/enterprise-admin-h5-commons';
-import { H5SessionError, type H5OrganizationSelectionRequired, type H5SessionService } from '@sdkwork/enterprise-admin-h5-core';
+import { H5SessionError, type H5LoginScope, type H5OrganizationSelectionRequired, type H5SessionService } from '@sdkwork/enterprise-admin-h5-core';
 
 export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn }: {
   readonly sessionService: H5SessionService;
@@ -10,6 +10,7 @@ export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn 
 }) {
   const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
+  const [accountType, setAccountType] = useState<'personal' | 'enterprise'>('enterprise');
   const [selection, setSelection] = useState<H5OrganizationSelectionRequired | null>(null);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
   const [pending, setPending] = useState(false);
@@ -20,7 +21,8 @@ export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn 
     setPending(true);
     setError(null);
     try {
-      const result = await sessionService.login(account, password);
+      const loginScope: H5LoginScope = accountType === 'personal' ? 'TENANT' : 'ORGANIZATION';
+      const result = await sessionService.login(account, password, loginScope);
       setPassword('');
       if (result.kind === 'session') {
         onSignedIn();
@@ -59,6 +61,19 @@ export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn 
     setError(null);
   };
 
+  const continuePersonal = async () => {
+    setPending(true);
+    setError(null);
+    try {
+      await sessionService.continueWithPersonal();
+      onSignedIn();
+    } catch {
+      setError(h5Message('enterprise.admin.h5.auth.selectionError'));
+    } finally {
+      setPending(false);
+    }
+  };
+
   if (selection) {
     return (
       <main className="login-page">
@@ -69,13 +84,17 @@ export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn 
           <p>{h5Message('enterprise.admin.h5.auth.selection.body')}</p>
           <fieldset className="organization-choices" disabled={pending}>
             <legend>{h5Message('enterprise.admin.h5.auth.selection.label')}</legend>
-            <label className="organization-choice is-disabled">
-              <input type="radio" name="loginScope" value="TENANT" disabled />
+            <button
+              type="button"
+              className="organization-choice"
+              disabled={pending}
+              onClick={() => void continuePersonal()}
+            >
               <span>
                 <strong>{h5Message('enterprise.admin.h5.auth.selection.personal')}</strong>
-                <small>{h5Message('enterprise.admin.h5.auth.selection.personalUnavailable')}</small>
+                <small>{h5Message('enterprise.admin.h5.auth.selection.personalAvailable')}</small>
               </span>
-            </label>
+            </button>
             {selection.organizations.length === 0 ? (
               <p className="selection-empty" role="status">
                 {h5Message('enterprise.admin.h5.auth.selection.empty')}
@@ -122,6 +141,29 @@ export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn 
         {brandLogoUrl ? <img className="login-brand-logo" src={brandLogoUrl} alt="" aria-hidden="true" /> : null}
         <p className="eyebrow">{brandName}</p>
         <h1>{h5Message('enterprise.admin.h5.auth.title')}</h1>
+        <fieldset className="account-type-choices" disabled={pending}>
+          <legend>{h5Message('enterprise.admin.h5.auth.accountType')}</legend>
+          <label>
+            <input
+              type="radio"
+              name="accountType"
+              value="enterprise"
+              checked={accountType === 'enterprise'}
+              onChange={() => setAccountType('enterprise')}
+            />
+            <span>{h5Message('enterprise.admin.h5.auth.accountType.enterprise')}</span>
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="accountType"
+              value="personal"
+              checked={accountType === 'personal'}
+              onChange={() => setAccountType('personal')}
+            />
+            <span>{h5Message('enterprise.admin.h5.auth.accountType.personal')}</span>
+          </label>
+        </fieldset>
         <label>
           <span>{h5Message('enterprise.admin.h5.auth.account')}</span>
           <input

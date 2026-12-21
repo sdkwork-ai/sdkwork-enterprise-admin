@@ -7,6 +7,7 @@ abstract interface class IamSessionPort {
   Future<SessionCredentials> login({
     required String account,
     required String password,
+    String loginScope = 'ORGANIZATION',
   });
 
   /// Continues a login-context challenge for one explicitly offered organization.
@@ -16,6 +17,11 @@ abstract interface class IamSessionPort {
   Future<SessionCredentials> continueWithOrganization({
     required LoginContextSelectionChallenge challenge,
     required String organizationId,
+  });
+
+  /// Continues a login-context challenge with the tenant-global personal lane.
+  Future<SessionCredentials> continueWithPersonal({
+    required LoginContextSelectionChallenge challenge,
   });
 
   /// Validates a restored session through the generated current-session API.

@@ -206,4 +206,5 @@ export interface OverviewMessages {
   readonly networkFailed: string;
   readonly timeout: string;
   readonly serverFailed: string;
+  readonly organizationLoginRequired: string;
 }

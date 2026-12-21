@@ -77,6 +77,10 @@ function buildOverviewRows(runtime: MpShellRuntime): MpOverviewRow[] {
 }
 interface MpPageData {
   account: string;
+  accountType: "enterprise" | "personal";
+  accountTypeEnterpriseText: string;
+  accountTypeLabel: string;
+  accountTypePersonalText: string;
   accountPlaceholder: string;
   authenticated: boolean;
   busy: boolean;
@@ -85,6 +89,7 @@ interface MpPageData {
   componentEmptyText: string;
   components: string[];
   continueOrganizationText: string;
+  continuePersonalText: string;
   environment: string;
   errorText: string;
   files: MpFileRow[];
@@ -129,7 +134,11 @@ export interface MpShellRuntime {
 
 interface MpNavigationEvent {
   readonly currentTarget: {
-    readonly dataset: { readonly routeId?: string; readonly organizationId?: string };
+    readonly dataset: {
+      readonly accountType?: string;
+      readonly organizationId?: string;
+      readonly routeId?: string;
+    };
   };
 }
 
@@ -261,6 +270,10 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
     return {
       data: {
         account: "",
+        accountType: "enterprise",
+        accountTypeEnterpriseText: mpMessage("enterprise.admin.mp.login.accountTypeEnterprise"),
+        accountTypeLabel: mpMessage("enterprise.admin.mp.login.accountType"),
+        accountTypePersonalText: mpMessage("enterprise.admin.mp.login.accountTypePersonal"),
         accountPlaceholder: mpMessage("enterprise.admin.mp.login.account"),
         authenticated: false,
         busy: false,
@@ -269,6 +282,7 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         componentEmptyText: mpMessage("enterprise.admin.mp.components.empty"),
         components: componentPicker.getState().visible.map((option) => option.label),
         continueOrganizationText: mpMessage("enterprise.admin.mp.login.continueOrganization"),
+        continuePersonalText: mpMessage("enterprise.admin.mp.login.continuePersonal"),
         environment: runtime.config.environment,
         errorText: "",
         files: [],
@@ -323,6 +337,11 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         }
         this.setData({ account: event.detail.value });
       },
+      onSelectAccountType(this: MpPageInstance, event: MpNavigationEvent) {
+        const accountType = event.currentTarget.dataset.accountType;
+        if (this.data.busy || (accountType !== "enterprise" && accountType !== "personal")) return;
+        this.setData({ accountType, errorText: "" });
+      },
       onPasswordInput(this: MpPageInstance, event: { detail: { value: string } }) {
         this.setData({ password: event.detail.value });
       },
@@ -363,12 +382,36 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
           this.setData({ busy: false });
         }
       },
+      async onContinuePersonal(this: MpPageInstance) {
+        if (this.data.busy || !this.data.organizationSelectionRequired) {
+          return;
+        }
+        this.setData({ busy: true, errorText: "" });
+        try {
+          await runtime.sessionService.continuePersonalLogin();
+          this.setData({ authenticated: true, password: "" });
+          runtime.navigation.reLaunch(ENTERPRISE_ADMIN_MP_HOME_PAGE_PATH);
+        } catch (error: unknown) {
+          if (isOrganizationLoginRequired(error)) {
+            clearOrganizationSelection(this, runtime);
+          }
+          this.setData({
+            errorText: mpMessage("enterprise.admin.mp.login.organizationSelectionFailed"),
+          });
+        } finally {
+          this.setData({ busy: false });
+        }
+      },
       async onLogin(this: MpPageInstance) {
         if (this.data.busy) return;
         clearOrganizationSelection(this, runtime);
         this.setData({ busy: true, errorText: "" });
         try {
-          const result = await runtime.sessionService.login(this.data.account, this.data.password);
+          const result = await runtime.sessionService.login(
+            this.data.account,
+            this.data.password,
+            this.data.accountType === "personal" ? "TENANT" : "ORGANIZATION",
+          );
           this.setData({ password: "" });
           presentLoginResult(this, result);
         } catch (error: unknown) {
@@ -386,7 +429,9 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         clearOrganizationSelection(this, runtime);
         this.setData({ busy: true, errorText: "" });
         try {
-          const result = await runtime.sessionService.loginWithWechatCode();
+          const result = await runtime.sessionService.loginWithWechatCode(
+            this.data.accountType === "personal" ? "TENANT" : "ORGANIZATION",
+          );
           presentLoginResult(this, result);
         } catch (error: unknown) {
           this.setData({

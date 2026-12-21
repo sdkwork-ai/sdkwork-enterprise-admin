@@ -17,5 +17,8 @@
   "auth.errorOffline": "无法连接 IAM，请检查网络后重试。",
   "auth.errorForbidden": "此账号不允许登录。",
   "auth.errorUnknown": "登录未完成，请稍后重试。",
-  "auth.privacyNote": "会话凭据仅保存在操作系统安全存储中。"
+  "auth.privacyNote": "会话凭据仅保存在操作系统安全存储中。",
+  "auth.accountTypeLabel": "账号类型",
+  "auth.accountTypePersonal": "个人",
+  "auth.accountTypeEnterprise": "组织"
 }

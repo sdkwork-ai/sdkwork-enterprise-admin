@@ -17,5 +17,8 @@
   "auth.errorOffline": "Cannot reach IAM. Check your connection and retry.",
   "auth.errorForbidden": "Sign-in is not permitted for this account.",
   "auth.errorUnknown": "Sign-in could not be completed. Retry later.",
-  "auth.privacyNote": "Session credentials are stored only in OS-backed secure storage."
+  "auth.privacyNote": "Session credentials are stored only in OS-backed secure storage.",
+  "auth.accountTypeLabel": "Account type",
+  "auth.accountTypePersonal": "Personal",
+  "auth.accountTypeEnterprise": "Organization"
 }

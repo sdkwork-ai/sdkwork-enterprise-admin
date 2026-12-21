@@ -541,6 +541,7 @@ export class EnterpriseAdminOverviewValidationError extends Error {
 
 export type EnterpriseAdminOverviewServiceErrorCode =
   | 'AUTH_REQUIRED'
+  | 'ORGANIZATION_LOGIN_REQUIRED'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
@@ -634,10 +635,20 @@ function toOverviewServiceError(reason: unknown): EnterpriseAdminOverviewValidat
   if (reason instanceof EnterpriseAdminOverviewServiceError) return reason;
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const problemCode = errorProperty(errorProperty(reason, 'problem'), 'code');
   const message = reason instanceof Error ? reason.message : '';
   if (message.includes('requires Access-Token before request dispatch')
     || sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID' || httpStatus === 401) {
     return new EnterpriseAdminOverviewServiceError('AUTH_REQUIRED', 'The overview request has no valid access token.', reason);
+  }
+  if (
+    sdkCode === 40304
+    || sdkCode === 'organization_context_required'
+    || problemCode === 40304
+    || problemCode === 'organization_context_required'
+    || problemCode === 'iam_organization_login_required'
+  ) {
+    return new EnterpriseAdminOverviewServiceError('ORGANIZATION_LOGIN_REQUIRED', 'The overview requires an organization login.', reason);
   }
   if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
     return new EnterpriseAdminOverviewServiceError('PERMISSION_DENIED', 'The current account cannot read this overview operation.', reason);

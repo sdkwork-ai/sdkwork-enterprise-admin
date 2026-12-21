@@ -2117,4 +2117,38 @@ describe('roles page organization scope', () => {
     await waitFor(() => expect(mocks.deleteRole).toHaveBeenCalledWith(enterpriseClone.id));
     await waitFor(() => expect(screen.queryAllByText('Organization Admin')).toHaveLength(0));
   });
+
+  it('tenant sessions list the tenant-level role scope instead of current-organization', async () => {
+    const { service, mocks } = rolesPageService();
+    render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} sessionLoginScope="TENANT" />);
+
+    await waitFor(() => expect(mocks.listRoles).toHaveBeenCalledWith(expect.objectContaining({ organizationScope: 'system' })));
+    expect(mocks.listRoles).not.toHaveBeenCalledWith(expect.objectContaining({ organizationScope: 'current-organization' }));
+  });
+
+  it('tenant sessions omit organization-membership principals and default to tenant scope', async () => {
+    const service = roleMembersService();
+    service.listRoleBindings.mockResolvedValue(bindingPage([], { page: 1, pageSize: 20, keyword: '' }));
+    service.listRolePrincipalCandidates.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 });
+    render(
+      <RoleMembersPanel
+        role={systemRole}
+        service={service as unknown as EnterpriseAdminIamService}
+        locale="en-US"
+        permissions={fullRolePermissions}
+        sessionLoginScope="TENANT"
+        onNotice={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('No role members yet');
+    fireEvent.click(screen.getByRole('button', { name: /Add member/ }));
+    const drawer = await screen.findByRole('dialog', { name: 'Add member' });
+    expect(within(drawer).queryByRole('radio', { name: 'Organization member' })).toBeNull();
+    expect((within(drawer).getByRole('radio', { name: 'User' }) as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect(service.listRolePrincipalCandidates).toHaveBeenCalledWith('user', expect.objectContaining({ page: 1 })));
+    const scopeSelect = within(drawer).getByLabelText('Scope type') as HTMLSelectElement;
+    expect(scopeSelect.value).toBe('tenant');
+  });
 });

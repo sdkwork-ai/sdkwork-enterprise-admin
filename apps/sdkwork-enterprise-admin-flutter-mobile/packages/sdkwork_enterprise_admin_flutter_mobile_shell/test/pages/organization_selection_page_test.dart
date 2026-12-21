@@ -191,6 +191,7 @@ class _FakeIam implements IamSessionPort {
   Future<SessionCredentials> login({
     required String account,
     required String password,
+    String loginScope = 'ORGANIZATION',
   }) async => throw ContextSelectionFailure(
     challenge: LoginContextSelectionChallenge(
       challengeType: 'LOGIN_CONTEXT_SELECTION',
@@ -221,6 +222,16 @@ class _FakeIam implements IamSessionPort {
     final SessionFailure? error = continuationError;
     if (error != null) throw error;
     return continuationGate ?? _credentials(organizationId: organizationId);
+  }
+
+  @override
+  Future<SessionCredentials> continueWithPersonal({
+    required LoginContextSelectionChallenge challenge,
+  }) async {
+    continuationCalls++;
+    final SessionFailure? error = continuationError;
+    if (error != null) throw error;
+    return continuationGate ?? _credentials(organizationId: '0', loginScope: 'TENANT');
   }
 
   @override

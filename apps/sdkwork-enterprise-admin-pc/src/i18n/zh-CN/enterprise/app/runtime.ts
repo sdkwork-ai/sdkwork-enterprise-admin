@@ -32,4 +32,5 @@ export const appRuntimeZhCn = {
   driveUnconfigured: '设置 VITE_SDKWORK_API_BASE_URL 以启用 Drive 上传',
   iamUnavailable: 'IAM 后端未配置，请设置后端 API 地址并登录后重试。',
   agentsUnavailable: '智能体后端未配置，请设置后端 API 地址并登录后重试。',
+  organizationLoginRequired: '该能力需要组织账号登录，当前会话仅具备租户级范围。',
 } as const;

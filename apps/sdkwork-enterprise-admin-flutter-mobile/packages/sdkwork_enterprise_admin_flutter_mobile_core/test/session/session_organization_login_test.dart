@@ -4,13 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sdkwork_enterprise_admin_flutter_mobile_core/sdkwork_enterprise_admin_flutter_mobile_core.dart';
 
 void main() {
-  group('organization-only session validation', () {
+  group('dual login-scope session validation', () {
     test(
-      'rejects TENANT, personal sentinel, and incoherent organization claims',
+      'accepts coherent TENANT and ORGANIZATION claims and rejects contradictions',
       () {
         expect(
-          () => _credentials(organizationId: '0', loginScope: 'TENANT'),
-          throwsFormatException,
+          _credentials(organizationId: '0', loginScope: 'TENANT').loginScope,
+          'TENANT',
         );
         expect(
           () => _credentials(organizationId: '0', loginScope: 'ORGANIZATION'),
@@ -28,11 +28,23 @@ void main() {
           ),
           throwsFormatException,
         );
+        expect(
+          () => SessionCredentials.normalized(
+            accessToken: _token('organization-1', 'TENANT'),
+            authToken: _token('organization-1', 'TENANT'),
+            tenantId: 'tenant-1',
+            userId: 'user-1',
+            organizationId: 'organization-1',
+            loginScope: 'TENANT',
+            sessionId: 'session-1',
+          ),
+          throwsFormatException,
+        );
       },
     );
 
     test(
-      'malformed cached TENANT state is cleared before IAM restoration',
+      'valid cached TENANT state is validated by IAM before restoration',
       () async {
         final _Harness harness = _Harness();
         addTearDown(harness.service.dispose);
@@ -48,11 +60,11 @@ void main() {
 
         await harness.service.initialize();
 
-        expect(harness.service.isAuthenticated, isFalse);
-        expect(harness.service.appContext, isNull);
-        expect(harness.storage.value, isNull);
-        expect(harness.iam.currentCalls, 0);
-        expect(harness.tokens.installCount, 0);
+        expect(harness.iam.currentCalls, 1);
+        expect(harness.service.isAuthenticated, isTrue);
+        expect(harness.service.appContext?.loginScope, 'TENANT');
+        expect(harness.service.appContext?.organizationId, '0');
+        expect(harness.tokens.installCount, 1);
       },
     );
   });
@@ -288,6 +300,7 @@ class _FakeIam implements IamSessionPort {
   Future<SessionCredentials> login({
     required String account,
     required String password,
+    String loginScope = 'ORGANIZATION',
   }) async {
     if (!challengeOnLogin) return initial;
     throw const ContextSelectionFailure(
@@ -318,6 +331,16 @@ class _FakeIam implements IamSessionPort {
     final SessionFailure? error = continuationError;
     if (error != null) throw error;
     return continued;
+  }
+
+  @override
+  Future<SessionCredentials> continueWithPersonal({
+    required LoginContextSelectionChallenge challenge,
+  }) async {
+    continuationCalls++;
+    final SessionFailure? error = continuationError;
+    if (error != null) throw error;
+    return _credentials(organizationId: '0', loginScope: 'TENANT');
   }
 
   @override

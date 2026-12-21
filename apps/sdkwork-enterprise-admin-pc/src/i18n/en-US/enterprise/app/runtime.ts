@@ -32,4 +32,5 @@ export const appRuntimeEnUs = {
   driveUnconfigured: 'Set VITE_SDKWORK_API_BASE_URL to enable Drive uploads',
   iamUnavailable: 'The IAM backend is not configured. Set the backend API URL and sign in.',
   agentsUnavailable: 'The agents backend is not configured. Set the backend API URL and sign in.',
+  organizationLoginRequired: 'This capability requires an organization login; the current session is tenant-scoped.',
 } as const;

@@ -273,6 +273,7 @@ export const rolesZhCn = {
   roleTemplateEmptySelection: '请选择一个角色模板查看角色与权限规划。',
   roleTemplatePatternHint: '权限以模式配置，后续新增的能力会自动匹配。',
   allIndustries: '全部行业',
+  organizationLoginRequired: '该角色操作需要组织账号登录，请使用组织账号登录后重试。',
 } as const;
 
 export type RolesMessages = { readonly [Key in keyof typeof rolesZhCn]: string };

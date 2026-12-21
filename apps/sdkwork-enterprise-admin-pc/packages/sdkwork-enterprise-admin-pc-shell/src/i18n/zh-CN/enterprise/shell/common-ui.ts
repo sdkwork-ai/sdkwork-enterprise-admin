@@ -23,6 +23,7 @@ export const shellCommonUiZhCn = {
   networkFailed: '无法连接服务，请检查网络后重试。',
   timeout: '服务响应超时，请稍后重试。',
   serverFailed: '服务暂时不可用，请稍后重试。',
+  organizationLoginRequired: '该操作需要组织账号登录。请使用组织账号登录后重试。',
   missingEmail: '未设置邮箱',
   missingPhone: '未设置手机号',
   notLoggedIn: '尚未登录',

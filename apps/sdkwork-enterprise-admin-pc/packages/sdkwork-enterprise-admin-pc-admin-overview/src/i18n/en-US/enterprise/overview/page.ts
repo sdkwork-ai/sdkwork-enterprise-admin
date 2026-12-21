@@ -199,4 +199,5 @@ export const overviewEnUs: OverviewMessages = {
   networkFailed: 'The backend service is unreachable. Check the network and retry.',
   timeout: 'The backend service timed out. Please retry later.',
   serverFailed: 'The backend service is temporarily unavailable. Please retry later.',
+  organizationLoginRequired: 'The organization overview requires an organization login. Sign in with an organization account and retry.',
 };

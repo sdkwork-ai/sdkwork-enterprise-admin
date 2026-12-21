@@ -92,6 +92,7 @@ class FakeIamSessionPort implements IamSessionPort {
   Future<SessionCredentials> login({
     required String account,
     required String password,
+    String loginScope = 'ORGANIZATION',
   }) async {
     loginCalls++;
     final SessionFailure? failure = loginFailure;
@@ -105,6 +106,11 @@ class FakeIamSessionPort implements IamSessionPort {
   Future<SessionCredentials> continueWithOrganization({
     required LoginContextSelectionChallenge challenge,
     required String organizationId,
+  }) async => throw SessionFailure.contextSelectionRequired;
+
+  @override
+  Future<SessionCredentials> continueWithPersonal({
+    required LoginContextSelectionChallenge challenge,
   }) async => throw SessionFailure.contextSelectionRequired;
 
   @override

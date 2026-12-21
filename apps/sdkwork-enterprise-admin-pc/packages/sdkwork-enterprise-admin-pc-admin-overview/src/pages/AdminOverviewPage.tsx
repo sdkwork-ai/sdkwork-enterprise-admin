@@ -1152,6 +1152,7 @@ function overviewErrorMessage(reason: unknown, messages: OverviewMessages): stri
   if (reason instanceof EnterpriseAdminOverviewServiceError) {
     const labels: Readonly<Record<EnterpriseAdminOverviewServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
+      ORGANIZATION_LOGIN_REQUIRED: messages.organizationLoginRequired,
       PERMISSION_DENIED: messages.permissionDenied,
       NOT_FOUND: messages.notFound,
       VALIDATION_FAILED: messages.validationFailed,

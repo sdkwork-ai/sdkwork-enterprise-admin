@@ -33,6 +33,8 @@ export interface RolesPageProps {
    * TENANT session, which keeps the tenant-level scope.
    */
   readonly sessionOrganizationId?: string | null;
+  /** Server-projected login scope; a TENANT session browses tenant-level roles. */
+  readonly sessionLoginScope?: 'TENANT' | 'ORGANIZATION';
   readonly onAuthorizationChange?: () => void;
 }
 
@@ -44,7 +46,7 @@ type DrawerState =
   | { readonly type: 'details'; readonly role: IamRole }
   | null;
 
-export function RolesPage({ service, locale, permissionScopes, navigationLabels, organizationPort, sessionOrganizationId, onAuthorizationChange }: RolesPageProps) {
+export function RolesPage({ service, locale, permissionScopes, navigationLabels, organizationPort, sessionOrganizationId, sessionLoginScope, onAuthorizationChange }: RolesPageProps) {
   const messages = rolesMessagesFor(locale);
   const permissions = resolveRoleActionPermissions(permissionScopes);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
@@ -128,12 +130,12 @@ export function RolesPage({ service, locale, permissionScopes, navigationLabels,
         </div>
       </header>
       <div className="ea-roles-layout">
-        <RoleListPanel service={service} messages={messages} locale={locale} permissions={permissions} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} onCreate={() => openDrawer({ type: 'create' })} onInitializeRoles={() => setRoleTemplatesOpen(true)} revision={revision} />
-        {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} permissions={permissions} activeTab={activeTab} {...(organizationPort !== undefined ? { organizationPort } : {})} {...(sessionOrganizationId !== undefined ? { sessionOrganizationId } : {})} onTabChange={setActiveTab} {...(onAuthorizationChange !== undefined ? { onAuthorizationChange } : {})} {...(navigationLabels === undefined ? {} : { navigationLabels })} onNotice={showNotice} onError={showPanelError} />
+        <RoleListPanel service={service} messages={messages} locale={locale} permissions={permissions} selectedRoleId={selectedRoleId} onSelectRole={selectRole} onSelectionChange={handleSelectionChange} onPermissions={openPermissions} onDetails={(role) => openDrawer({ type: 'details', role })} onEdit={(role) => openDrawer({ type: 'edit', role })} onDelete={setDeleteRole} onCreate={() => openDrawer({ type: 'create' })} onInitializeRoles={() => setRoleTemplatesOpen(true)} revision={revision} {...(sessionLoginScope !== undefined ? { loginScope: sessionLoginScope } : {})} />
+        {selectedRole !== null ? <RoleWorkspace key={selectedRole.id} role={selectedRole} service={service} messages={messages} locale={locale} permissions={permissions} activeTab={activeTab} {...(organizationPort !== undefined ? { organizationPort } : {})} {...(sessionOrganizationId !== undefined ? { sessionOrganizationId } : {})} {...(sessionLoginScope !== undefined ? { sessionLoginScope } : {})} onTabChange={setActiveTab} {...(onAuthorizationChange !== undefined ? { onAuthorizationChange } : {})} {...(navigationLabels === undefined ? {} : { navigationLabels })} onNotice={showNotice} onError={showPanelError} />
           : <section className="ea-panel ea-role-members-panel" aria-label={messages.roleConfiguration}><div className="ea-table-state ea-role-list-state"><strong>{messages.noSelectedRole}</strong><p>{messages.noSelectedRoleHint}</p></div></section>}
       </div>
 
-      {drawer?.type === 'create' || drawer?.type === 'edit' ? <RoleFormDrawer role={drawer.type === 'edit' ? drawer.role : null} service={service} messages={messages} error={drawerError} onClose={() => setDrawer(null)} onSave={async (command) => {
+      {drawer?.type === 'create' || drawer?.type === 'edit' ? <RoleFormDrawer role={drawer.type === 'edit' ? drawer.role : null} service={service} messages={messages} {...(sessionLoginScope !== undefined ? { loginScope: sessionLoginScope } : {})} error={drawerError} onClose={() => setDrawer(null)} onSave={async (command) => {
         if (drawer.type === 'edit' ? !permissions.canUpdateRole : !permissions.canCreateRole) return;
         setDrawerError(null);
         try {
@@ -189,10 +191,11 @@ interface RoleFormDuplicates {
   readonly nameZh: boolean;
 }
 
-function RoleFormDrawer({ role, service, messages, error, onClose, onSave }: {
+function RoleFormDrawer({ role, service, messages, loginScope, error, onClose, onSave }: {
   readonly role: IamRole | null;
   readonly service: EnterpriseAdminIamService;
   readonly messages: RolesMessages;
+  readonly loginScope?: 'TENANT' | 'ORGANIZATION';
   readonly error: unknown;
   readonly onClose: () => void;
   readonly onSave: (command: { readonly code?: string; readonly nameEn?: string; readonly nameZh?: string; readonly status?: 'active' | 'disabled' }) => Promise<void>;
@@ -237,7 +240,7 @@ function RoleFormDrawer({ role, service, messages, error, onClose, onSave }: {
         const trimmedZh = nameZh.trim();
         const probe = async (keyword: string): Promise<readonly IamRole[]> => {
           try {
-            return (await service.listRoles({ page: 1, pageSize: 20, keyword, organizationScope: 'current-organization' })).items;
+            return (await service.listRoles({ page: 1, pageSize: 20, keyword, organizationScope: loginScope === 'TENANT' ? 'system' : 'current-organization' })).items;
           } catch {
             return [];
           }
@@ -267,7 +270,7 @@ function RoleFormDrawer({ role, service, messages, error, onClose, onSave }: {
       })();
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [code, nameEn, nameZh, role?.id, service]);
+  }, [code, loginScope, nameEn, nameZh, role?.id, service]);
 
   const generateCode = (): void => {
     setCode(generateRoleCode(nameEn));

@@ -226,12 +226,18 @@ class _FakeIam implements IamSessionPort {
   Future<SessionCredentials> login({
     required String account,
     required String password,
+    String loginScope = 'ORGANIZATION',
   }) async => initial;
 
   @override
   Future<SessionCredentials> continueWithOrganization({
     required LoginContextSelectionChallenge challenge,
     required String organizationId,
+  }) async => _credentials('continued');
+
+  @override
+  Future<SessionCredentials> continueWithPersonal({
+    required LoginContextSelectionChallenge challenge,
   }) async => _credentials('continued');
 
   @override

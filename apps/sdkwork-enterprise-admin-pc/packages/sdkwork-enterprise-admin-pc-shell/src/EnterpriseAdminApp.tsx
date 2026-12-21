@@ -27,6 +27,7 @@ import { EnterpriseAdminShell } from './EnterpriseAdminShell.js';
 import { ConsoleThemeProvider } from './components/ConsoleThemeContext.js';
 import { ConsoleLocaleProvider, useConsoleLocale } from './components/ConsoleLocaleContext.js';
 import { PageLoading } from './components/PageLoading.js';
+import { UnavailablePage } from './components/UnavailablePage.js';
 import { ConsoleToastViewport } from './components/ConsoleToastViewport.js';
 import { consolePageRegistry } from './pageRegistry.js';
 import { localizeConsoleNavigation } from './navigation.js';
@@ -65,6 +66,12 @@ export interface EnterpriseAdminAppProps {
   readonly consolePort: ConsolePort;
   readonly organizationPort: OrganizationPort;
   readonly pageRenderers?: Partial<Record<ConsolePageId, ConsolePageRenderer>>;
+  /**
+   * Pages whose owning operations are bound to one non-zero organization.
+   * A TENANT (personal) session cannot satisfy them; the console renders an
+   * honest organization-login-required state instead of an empty success.
+   */
+  readonly organizationRequiredPages?: readonly ConsolePageId[];
   /** Effective menu-visibility policy; defaults to locked-visible. */
   readonly menuVisibilityPolicy?: ConsoleMenuVisibilityPolicy;
   /** Menu-visibility controller handed to configuration pages. */
@@ -86,7 +93,7 @@ export function EnterpriseAdminApp(props: EnterpriseAdminAppProps) {
   );
 }
 
-function EnterpriseAdminAppContent({ runtime, account, preferences, brand, consolePort, organizationPort, pageRenderers, menuVisibilityPolicy, menuVisibilityController }: EnterpriseAdminAppProps) {
+function EnterpriseAdminAppContent({ runtime, account, preferences, brand, consolePort, organizationPort, pageRenderers, organizationRequiredPages, menuVisibilityPolicy, menuVisibilityController }: EnterpriseAdminAppProps) {
   const { locale } = useConsoleLocale();
   const common = locale === 'zh-CN' ? shellCommonZhCn : shellCommonEnUs;
   const [route, setRoute] = useState<ConsoleRoute>(() => parseConsoleRoute(getCurrentConsolePath()));
@@ -175,7 +182,13 @@ function EnterpriseAdminAppContent({ runtime, account, preferences, brand, conso
 
   const ActivePage = consolePageRegistry[activePage];
   const renderer = pageRenderers?.[activePage];
-  const pageContent = !authorized
+  const organizationRequired = authorized && organizationRequiredPages?.includes(activePage) === true;
+  const activePageLabel = localizedNavigation
+    .flatMap((group) => group.children)
+    .find((entry) => entry.id === activePage)?.label ?? activePage;
+  const pageContent = organizationRequired
+    ? <UnavailablePage title={activePageLabel} reason="organization-required" />
+    : !authorized
     ? <section className="ea-page-stack" role="alert"><h1>{common.accessDenied}</h1><p>{common.accessDeniedHint}</p></section>
     : ActivePage === undefined
       ? <section className="ea-page-stack" role="alert"><h1>{common.noAccess}</h1><p>{common.noAccessHint}</p></section>

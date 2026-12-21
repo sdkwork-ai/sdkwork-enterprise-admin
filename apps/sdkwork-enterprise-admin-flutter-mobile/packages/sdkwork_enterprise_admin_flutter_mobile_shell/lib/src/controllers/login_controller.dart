@@ -27,13 +27,39 @@ class LoginController extends ChangeNotifier {
   Future<bool> login({
     required String account,
     required String password,
+    String loginScope = 'ORGANIZATION',
   }) async {
     if (_busy) return false;
     _busy = true;
     _failure = null;
     notifyListeners();
     try {
-      await _session.login(account: account, password: password);
+      await _session.login(
+        account: account,
+        password: password,
+        loginScope: loginScope,
+      );
+      return true;
+    } on SessionFailure catch (failure) {
+      _failure = failure;
+      return false;
+    } catch (_) {
+      _failure = SessionFailure.unknown;
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Continues the pending challenge with the tenant-global personal lane.
+  Future<bool> continueWithPersonal() async {
+    if (_busy) return false;
+    _busy = true;
+    _failure = null;
+    notifyListeners();
+    try {
+      await _session.continueWithPersonal();
       return true;
     } on SessionFailure catch (failure) {
       _failure = failure;

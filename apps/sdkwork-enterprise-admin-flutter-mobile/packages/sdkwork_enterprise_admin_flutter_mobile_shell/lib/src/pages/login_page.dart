@@ -23,6 +23,7 @@ class _LoginPageState extends State<LoginPage> {
   final TextEditingController _account = TextEditingController();
   final TextEditingController _password = TextEditingController();
   bool _obscurePassword = true;
+  String _loginScope = 'ORGANIZATION';
 
   @override
   void dispose() {
@@ -38,6 +39,7 @@ class _LoginPageState extends State<LoginPage> {
     await widget.controller.login(
       account: _account.text,
       password: _password.text,
+      loginScope: _loginScope,
     );
     if (widget.controller.requiresOrganizationSelection) {
       _password.clear();
@@ -78,6 +80,34 @@ class _LoginPageState extends State<LoginPage> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 24),
+                      Text(
+                        messages.auth_accountTypeLabel,
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      SegmentedButton<String>(
+                        segments: <ButtonSegment<String>>[
+                          ButtonSegment<String>(
+                            value: 'ORGANIZATION',
+                            label: Text(messages.auth_accountTypeEnterprise),
+                          ),
+                          ButtonSegment<String>(
+                            value: 'TENANT',
+                            label: Text(messages.auth_accountTypePersonal),
+                          ),
+                        ],
+                        selected: <String>{_loginScope},
+                        onSelectionChanged: busy
+                            ? null
+                            : (Set<String> selection) {
+                                if (selection.isNotEmpty) {
+                                  setState(
+                                    () => _loginScope = selection.first,
+                                  );
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 16),
                       TextFormField(
                         controller: _account,
                         enabled: !busy,

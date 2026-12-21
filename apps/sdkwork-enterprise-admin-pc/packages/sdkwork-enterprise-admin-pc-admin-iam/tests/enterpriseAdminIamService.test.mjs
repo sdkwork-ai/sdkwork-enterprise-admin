@@ -1025,3 +1025,22 @@ test('maps audit event detail failures to typed IAM errors', async () => {
     });
   }
 });
+
+test('maps an organization-scope 40304 rejection to ORGANIZATION_LOGIN_REQUIRED', async () => {
+  const organizationScope = Object.assign(new Error('organization context required'), {
+    code: 'FORBIDDEN',
+    httpStatus: 403,
+    problem: { status: 403, code: 40304, detail: 'an active organization context is required' },
+  });
+  const { apis } = createApis({
+    auditEvents: {
+      async list() { return { items: [], pageInfo }; },
+      async retrieve() { throw organizationScope; },
+    },
+  });
+  await assert.rejects(createEnterpriseAdminIamService(apis).retrieveAuditEvent('iamae-1'), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminIamServiceError);
+    assert.equal(reason.code, 'ORGANIZATION_LOGIN_REQUIRED');
+    return true;
+  });
+});

@@ -10,6 +10,9 @@ abstract class ShellMessages {
 
   String get auth_accountHint;
   String get auth_accountLabel;
+  String get auth_accountTypeEnterprise;
+  String get auth_accountTypeLabel;
+  String get auth_accountTypePersonal;
   String get auth_errorContextSelection;
   String get auth_errorForbidden;
   String get auth_errorInvalidCredentials;
@@ -26,6 +29,7 @@ abstract class ShellMessages {
   String get auth_organizationSelectionExpired;
   String get auth_organizationSelectionInstruction;
   String get auth_organizationSelectionInvalid;
+  String get auth_organizationSelectionPersonal;
   String get auth_organizationSelectionTitle;
   String get auth_passwordHint;
   String get auth_passwordLabel;
@@ -126,28 +130,31 @@ class ShellMessagesEnUs extends ShellMessages {
   String get auth_accountLabel => "Account";
 
   @override
-  String get auth_errorContextSelection =>
-      "Choose an active, verified organization to continue.";
+  String get auth_accountTypeEnterprise => "Organization";
 
   @override
-  String get auth_errorForbidden =>
-      "Sign-in is not permitted for this account.";
+  String get auth_accountTypeLabel => "Account type";
 
   @override
-  String get auth_errorInvalidCredentials =>
-      "The account or password is incorrect.";
+  String get auth_accountTypePersonal => "Personal";
 
   @override
-  String get auth_errorOffline =>
-      "Cannot reach IAM. Check your connection and retry.";
+  String get auth_errorContextSelection => "Choose an active, verified organization to continue.";
 
   @override
-  String get auth_errorOrganizationRequired =>
-      "Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.";
+  String get auth_errorForbidden => "Sign-in is not permitted for this account.";
 
   @override
-  String get auth_errorUnknown =>
-      "Sign-in could not be completed. Retry later.";
+  String get auth_errorInvalidCredentials => "The account or password is incorrect.";
+
+  @override
+  String get auth_errorOffline => "Cannot reach IAM. Check your connection and retry.";
+
+  @override
+  String get auth_errorOrganizationRequired => "Signed in with a personal account, but this application requires an organization session. If you belong to an organization, sign in again or contact your administrator. If you do not, ask an administrator to add you to an active organization.";
+
+  @override
+  String get auth_errorUnknown => "Sign-in could not be completed. Retry later.";
 
   @override
   String get auth_hidePassword => "Hide password";
@@ -156,35 +163,31 @@ class ShellMessagesEnUs extends ShellMessages {
   String get auth_organizationSelectionBack => "Back to sign in";
 
   @override
-  String get auth_organizationSelectionBody =>
-      "Your account belongs to one or more organizations.";
+  String get auth_organizationSelectionBody => "Your account belongs to one or more organizations.";
 
   @override
   String get auth_organizationSelectionContinue => "Continue";
 
   @override
-  String get auth_organizationSelectionContinuing =>
-      "Signing in to the selected organization…";
+  String get auth_organizationSelectionContinuing => "Signing in to the selected organization…";
 
   @override
-  String get auth_organizationSelectionEmptyBody =>
-      "This account has no active, verified organization membership. Contact your administrator or sign in with another account.";
+  String get auth_organizationSelectionEmptyBody => "This account has no active, verified organization membership. Contact your administrator or sign in with another account.";
 
   @override
-  String get auth_organizationSelectionEmptyTitle =>
-      "No organization available";
+  String get auth_organizationSelectionEmptyTitle => "No organization available";
 
   @override
-  String get auth_organizationSelectionExpired =>
-      "This selection has expired. Sign in again to choose an organization.";
+  String get auth_organizationSelectionExpired => "This selection has expired. Sign in again to choose an organization.";
 
   @override
-  String get auth_organizationSelectionInstruction =>
-      "Select the active, verified organization you want to use. No organization is selected automatically.";
+  String get auth_organizationSelectionInstruction => "Select the active, verified organization you want to use. No organization is selected automatically.";
 
   @override
-  String get auth_organizationSelectionInvalid =>
-      "The selected organization is no longer available. Sign in again to refresh your choices.";
+  String get auth_organizationSelectionInvalid => "The selected organization is no longer available. Sign in again to refresh your choices.";
+
+  @override
+  String get auth_organizationSelectionPersonal => "Continue with a personal account (tenant-level data)";
 
   @override
   String get auth_organizationSelectionTitle => "Choose an organization";
@@ -196,8 +199,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get auth_passwordLabel => "Password";
 
   @override
-  String get auth_privacyNote =>
-      "Session credentials are stored only in OS-backed secure storage.";
+  String get auth_privacyNote => "Session credentials are stored only in OS-backed secure storage.";
 
   @override
   String get auth_showPassword => "Show password";
@@ -221,36 +223,31 @@ class ShellMessagesEnUs extends ShellMessages {
   String get auth_validationPasswordRequired => "Enter your password.";
 
   @override
-  String get components_appbaseBody =>
-      "Foundation pickers and localized error recovery surfaces.";
+  String get components_appbaseBody => "Foundation pickers and localized error recovery surfaces.";
 
   @override
   String get components_appbaseTitle => "Appbase";
 
   @override
-  String get components_commonsBody =>
-      "Material theme, full-width cards, and reusable state views.";
+  String get components_commonsBody => "Material theme, full-width cards, and reusable state views.";
 
   @override
   String get components_commonsTitle => "Commons";
 
   @override
-  String get components_driveBody =>
-      "Composed attachment upload with presign, multipart, progress, and retry.";
+  String get components_driveBody => "Composed attachment upload with presign, multipart, progress, and retry.";
 
   @override
   String get components_driveTitle => "Drive Uploader";
 
   @override
-  String get components_iamBody =>
-      "Generated app SDK, password login, secure restoration, and refresh.";
+  String get components_iamBody => "Generated app SDK, password login, secure restoration, and refresh.";
 
   @override
   String get components_iamTitle => "IAM & session";
 
   @override
-  String get components_subtitle =>
-      "Selected foundations and their ownership boundaries.";
+  String get components_subtitle => "Selected foundations and their ownership boundaries.";
 
   @override
   String get components_title => "Components";
@@ -277,8 +274,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get files_offlineTitle => "You are offline";
 
   @override
-  String get files_permissionBody =>
-      "Allow file access or Drive upload permission, then retry.";
+  String get files_permissionBody => "Allow file access or Drive upload permission, then retry.";
 
   @override
   String get files_permissionTitle => "Permission required";
@@ -290,8 +286,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get files_readyTitle => "Ready to upload";
 
   @override
-  String get files_rejectedBody =>
-      "Choose a non-empty file no larger than 50 MiB with a supported type.";
+  String get files_rejectedBody => "Choose a non-empty file no larger than 50 MiB with a supported type.";
 
   @override
   String get files_rejectedTitle => "File not accepted";
@@ -300,8 +295,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get files_retry => "Retry";
 
   @override
-  String get files_subtitle =>
-      "Select a file; Drive Uploader owns the transfer protocol.";
+  String get files_subtitle => "Select a file; Drive Uploader owns the transfer protocol.";
 
   @override
   String get files_successBody => "Drive reference: {uri}";
@@ -313,8 +307,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get files_title => "Files";
 
   @override
-  String get files_unknownBody =>
-      "The upload could not be completed. Retry later.";
+  String get files_unknownBody => "The upload could not be completed. Retry later.";
 
   @override
   String get files_unknownTitle => "Upload failed";
@@ -386,8 +379,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get overview_title => "Overview";
 
   @override
-  String get overview_unavailableBody =>
-      "No validated IAM session context is available on this device.";
+  String get overview_unavailableBody => "No validated IAM session context is available on this device.";
 
   @override
   String get overview_unavailableTitle => "Session context unavailable";
@@ -402,8 +394,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get overview_userLabel => "User";
 
   @override
-  String get overview_welcomeBody =>
-      "Your authenticated mobile workspace is ready.";
+  String get overview_welcomeBody => "Your authenticated mobile workspace is ready.";
 
   @override
   String get overview_welcomeNamedBody => "Signed in as {name}.";
@@ -412,8 +403,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get overview_welcomeTitle => "Enterprise Admin";
 
   @override
-  String get states_boundaryBody =>
-      "The screen could not be rendered. Retry to rebuild the application.";
+  String get states_boundaryBody => "The screen could not be rendered. Retry to rebuild the application.";
 
   @override
   String get states_boundaryTitle => "Application error";
@@ -446,8 +436,7 @@ class ShellMessagesEnUs extends ShellMessages {
   String get states_offlineTitle => "You are offline";
 
   @override
-  String get states_permissionBody =>
-      "Grant the required permission and retry.";
+  String get states_permissionBody => "Grant the required permission and retry.";
 
   @override
   String get states_permissionTitle => "Permission required";
@@ -463,6 +452,7 @@ class ShellMessagesEnUs extends ShellMessages {
 
   @override
   String get states_unknownTitle => "Unexpected error";
+
 }
 
 class ShellMessagesZhCn extends ShellMessages {
@@ -473,6 +463,15 @@ class ShellMessagesZhCn extends ShellMessages {
 
   @override
   String get auth_accountLabel => "账号";
+
+  @override
+  String get auth_accountTypeEnterprise => "组织";
+
+  @override
+  String get auth_accountTypeLabel => "账号类型";
+
+  @override
+  String get auth_accountTypePersonal => "个人";
 
   @override
   String get auth_errorContextSelection => "请选择一个已启用且已验证的组织以继续。";
@@ -487,8 +486,7 @@ class ShellMessagesZhCn extends ShellMessages {
   String get auth_errorOffline => "无法连接 IAM，请检查网络后重试。";
 
   @override
-  String get auth_errorOrganizationRequired =>
-      "你登录的是个人账号会话，但此应用需要组织账号会话。若你已加入组织，请重新登录或联系管理员；若尚未加入，请联系管理员将你加入一个已开通的组织。";
+  String get auth_errorOrganizationRequired => "你登录的是个人账号会话，但此应用需要组织账号会话。若你已加入组织，请重新登录或联系管理员；若尚未加入，请联系管理员将你加入一个已开通的组织。";
 
   @override
   String get auth_errorUnknown => "登录未完成，请稍后重试。";
@@ -509,8 +507,7 @@ class ShellMessagesZhCn extends ShellMessages {
   String get auth_organizationSelectionContinuing => "正在登录所选组织…";
 
   @override
-  String get auth_organizationSelectionEmptyBody =>
-      "此账号没有已启用且已验证的组织成员资格。请联系管理员，或使用其他账号登录。";
+  String get auth_organizationSelectionEmptyBody => "此账号没有已启用且已验证的组织成员资格。请联系管理员，或使用其他账号登录。";
 
   @override
   String get auth_organizationSelectionEmptyTitle => "暂无可用组织";
@@ -519,11 +516,13 @@ class ShellMessagesZhCn extends ShellMessages {
   String get auth_organizationSelectionExpired => "此次选择已过期。请重新登录并选择组织。";
 
   @override
-  String get auth_organizationSelectionInstruction =>
-      "请选择您要使用的已启用且已验证的组织。系统不会自动选择组织。";
+  String get auth_organizationSelectionInstruction => "请选择您要使用的已启用且已验证的组织。系统不会自动选择组织。";
 
   @override
   String get auth_organizationSelectionInvalid => "所选组织已不可用。请重新登录以刷新组织列表。";
+
+  @override
+  String get auth_organizationSelectionPersonal => "使用个人账号继续（租户级数据）";
 
   @override
   String get auth_organizationSelectionTitle => "选择组织";
@@ -788,6 +787,7 @@ class ShellMessagesZhCn extends ShellMessages {
 
   @override
   String get states_unknownTitle => "意外错误";
+
 }
 
 /// Application shell localization delegate.
@@ -797,20 +797,13 @@ class EnterpriseAdminLocalizations {
   final ShellMessages messages;
 
   static EnterpriseAdminLocalizations of(BuildContext context) =>
-      Localizations.of<EnterpriseAdminLocalizations>(
-        context,
-        EnterpriseAdminLocalizations,
-      )!;
+      Localizations.of<EnterpriseAdminLocalizations>(context, EnterpriseAdminLocalizations)!;
 
-  static const List<Locale> supportedLocales = <Locale>[
-    Locale('en', 'US'),
-    Locale('zh', 'CN'),
-  ];
+  static const List<Locale> supportedLocales = <Locale>[Locale('en', 'US'), Locale('zh', 'CN')];
 }
 
 /// Loads deterministic generated messages for the active locale.
-class EnterpriseAdminLocalizationsDelegate
-    extends LocalizationsDelegate<EnterpriseAdminLocalizations> {
+class EnterpriseAdminLocalizationsDelegate extends LocalizationsDelegate<EnterpriseAdminLocalizations> {
   const EnterpriseAdminLocalizationsDelegate();
 
   @override
@@ -820,11 +813,9 @@ class EnterpriseAdminLocalizationsDelegate
   @override
   Future<EnterpriseAdminLocalizations> load(Locale locale) =>
       SynchronousFuture<EnterpriseAdminLocalizations>(
-        EnterpriseAdminLocalizations(
-          locale.toLanguageTag() == 'zh-CN'
-              ? const ShellMessagesZhCn()
-              : const ShellMessagesEnUs(),
-        ),
+        EnterpriseAdminLocalizations(locale.toLanguageTag() == 'zh-CN'
+            ? const ShellMessagesZhCn()
+            : const ShellMessagesEnUs()),
       );
 
   @override

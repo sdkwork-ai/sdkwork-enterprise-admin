@@ -26,6 +26,7 @@ const errorKeys: Readonly<Record<string, ShellCommonUiMessageKey>> = {
   NETWORK_ERROR: 'networkFailed',
   TIMEOUT: 'timeout',
   SERVER_FAILED: 'serverFailed',
+  ORGANIZATION_LOGIN_REQUIRED: 'organizationLoginRequired',
 };
 
 export function consoleErrorKey(reason: unknown, fallback: ConsoleErrorFallback): ShellCommonUiMessageKey {
