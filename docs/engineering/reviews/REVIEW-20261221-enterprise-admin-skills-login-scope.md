@@ -118,14 +118,20 @@ Run from `../sdkwork-skills` unless noted:
   - `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` → own=0 external=459 (sibling-owned external errors remain)
   - `node --test tests/repository-contract.test.mjs` → 41 passed
 
-## Residual pre-existing gap
+## App SDK binary download gap (resolved)
 
-`pnpm sdk:generate` in `../sdkwork-skills` stops at the app SDK because the existing binary
-download operation (`skillArtifactContent.retrieve`, `application/zip` success) is rejected by the
-SDK generator's JSON-envelope check. This is pre-existing (the tracked app SDK already lacked that
-operation); the backend SDK was regenerated directly and the app OpenAPI change in this round is
-description-only (no shape change). Fixing the generator's binary-success handling is a separate
-generator/repository task.
+`pnpm sdk:generate` previously stopped at the app SDK because the existing binary download
+operation (`skillArtifactContent.retrieve`, `application/zip` success) was rejected by the SDK
+generator's JSON-envelope check and the TypeScript client had no binary response path. The
+generator now recognises explicit binary success schemas for app SDKs, emits `binaryResponse: true`
+on the generated operation and returns a `Blob` from the shared HTTP client without JSON decoding
+(`490e951` in `../sdkwork-sdk-generator`). The base client's `rawResponse` path was fixed to check
+`response.ok` before reading bytes so successful binary downloads no longer throw
+(`60267ac` in `../sdkwork-sdk-commons`). The skills app SDK was regenerated from the unchanged
+authority (`8b857e5` in `../sdkwork-skills`): the manifest now carries all 16 operations, including
+`skillArtifactContent.retrieve` (returns `Promise<Blob>`) and `skillPackages.upload`; the backend
+SDK was regenerated with the shared client option. A runtime check with a mocked `application/zip`
+response returned a 4-byte `Blob` for the expected download URL.
 
 ## Follow-up verification (same day)
 
@@ -141,4 +147,5 @@ generator/repository task.
 - The skills PC app typecheck passes after repointing its backend service bulk-status calls to
   the direct `skillPackages.bulkStatus` / `skillCategories.bulkStatus` methods and routing Drive
   picker types through the core public export.
-- The only remaining pre-existing gap is the app SDK binary download generation described above.
+- `pnpm sdk:generate` in `../sdkwork-skills` now completes and is idempotent (second run: 0 created,
+  0 updated, 0 deleted); `pnpm typecheck:sdks` passes both SDK workspaces.
