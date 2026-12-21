@@ -120,6 +120,33 @@ function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// Older deployed backends still serialize some int64 fields as JSON numbers,
+// and the membership plan read model historically exposed `giftQuotaPoints`
+// instead of the contract's `giftQuota`. Normalize a copy of every response
+// before validation so legacy payloads stay usable without weakening the
+// canonical SDK types or losing precision on decimal-string fields.
+const INT64_FIELD_NAMES: ReadonlySet<string> = new Set([
+  'amount', 'attemptNo', 'count', 'discountAmount', 'giftQuota', 'giftQuotaPoints',
+  'packageCount', 'paidAmount', 'quantity', 'rank', 'seatsAvailable', 'seatsPurchased',
+  'seatsUsed', 'totalAmount', 'totalItems', 'totalOrders', 'unitPrice', 'version',
+]);
+
+function normalizeWireValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizeWireValue);
+  if (!isRecord(value)) return value;
+  const normalized: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    normalized[key] = INT64_FIELD_NAMES.has(key)
+      && typeof entry === 'number' && Number.isSafeInteger(entry)
+      ? String(entry)
+      : normalizeWireValue(entry);
+  }
+  if (normalized.giftQuota === undefined && normalized.giftQuotaPoints !== undefined) {
+    normalized.giftQuota = normalized.giftQuotaPoints;
+  }
+  return normalized;
+}
+
 function filter(value: string | undefined, field: string, maxLength: number): string | undefined {
   if (value === undefined) return undefined;
   if (value.trim() !== value || value.length === 0 || value.length > maxLength || !/^[\x21-\x7E]+$/u.test(value)) {
@@ -250,10 +277,11 @@ function readPage<T>(
   isItem: (item: unknown) => item is T,
   requested: { readonly page: number; readonly pageSize: number },
 ): CommercePage<T> {
-  if (!isRecord(value) || !Array.isArray(value.items) || !isRecord(value.pageInfo)) {
+  const normalized = normalizeWireValue(value);
+  if (!isRecord(normalized) || !Array.isArray(normalized.items) || !isRecord(normalized.pageInfo)) {
     throw new EnterpriseAdminCommerceError('INVALID_RESPONSE', 'Commerce page is malformed');
   }
-  const info = value.pageInfo;
+  const info = normalized.pageInfo;
   const totalItems = info.totalItems;
   // The generated PageInfo marks page/pageSize optional. Offset responses may
   // legitimately omit them, so fall back to the page the caller requested and
@@ -265,7 +293,7 @@ function readPage<T>(
     throw new EnterpriseAdminCommerceError('INVALID_RESPONSE', 'Commerce page metadata is malformed');
   }
   const items: T[] = [];
-  for (const item of value.items) {
+  for (const item of normalized.items) {
     if (!isItem(item)) throw invalidItem();
     items.push(item);
   }
@@ -274,8 +302,9 @@ function readPage<T>(
 }
 
 function readItem<T>(value: unknown, isItem: (item: unknown) => item is T): T {
-  if (!isItem(value)) throw invalidItem();
-  return value;
+  const normalized = normalizeWireValue(value);
+  if (!isItem(normalized)) throw invalidItem();
+  return normalized;
 }
 
 function requestOptions(signal: AbortSignal | undefined): { signal: AbortSignal } | undefined {

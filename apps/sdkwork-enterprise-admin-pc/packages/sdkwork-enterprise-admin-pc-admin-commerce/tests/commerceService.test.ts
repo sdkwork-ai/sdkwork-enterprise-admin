@@ -34,6 +34,12 @@ function fullPage<T>(items: T[] = []) {
   };
 }
 
+// Legacy deployments serialized int64 fields as JSON numbers instead of the
+// generated contract's decimal strings.
+function legacyPage<T>(items: T[] = []) {
+  return { items, pageInfo: { mode: 'offset' as const, totalItems: items.length, page: 1, pageSize: 20 } };
+}
+
 // The promotion generated PageInfo serializes page metadata as decimal strings.
 function promoPage<T>(items: T[] = []) {
   return {
@@ -187,6 +193,79 @@ describe('commerce service', () => {
     const result = await createEnterpriseAdminCommerceService(client).listMembershipPlans({ page: 1, pageSize: 20 });
     expect(plansList).toHaveBeenCalledWith({ page: 1, pageSize: 20, audience: 'team' }, undefined);
     expect(result.items[0]?.code).toBe('team-pro');
+  });
+
+  it('normalizes legacy numeric int64 order fields before validation', async () => {
+    const client = apis();
+    const legacySummary = {
+      ...summary, quantity: 3, totalAmount: 1000, paidAmount: 900, discountAmount: 100,
+    };
+    vi.mocked(client.orders.list).mockResolvedValue(
+      legacyPage([legacySummary]) as unknown as Awaited<ReturnType<typeof client.orders.list>>,
+    );
+    const service = createEnterpriseAdminCommerceService(client);
+    const result = await service.listOrders({ page: 1, pageSize: 20 });
+    expect(result).toMatchObject({ total: 1 });
+    expect(result.items[0]).toMatchObject({
+      quantity: '3', totalAmount: '1000', paidAmount: '900', discountAmount: '100',
+    });
+
+    const legacyItem = {
+      id: 'item-1', productName: 'Points', quantity: 2, unitPrice: 1000, totalAmount: 2000,
+    };
+    vi.mocked(client.orders.retrieve).mockResolvedValue({
+      ...legacySummary, items: [legacyItem],
+    } as unknown as OrderDetail);
+    const retrieved = await service.retrieveOrder('order-1');
+    expect(retrieved.quantity).toBe('3');
+    expect(retrieved.items[0]).toMatchObject({ quantity: '2', unitPrice: '1000', totalAmount: '2000' });
+  });
+
+  it('normalizes legacy membership plan aliases and numeric seat/plan counters', async () => {
+    const legacySubscription = {
+      subscriptionId: 'sub-1', organizationId: 'org-1', planId: 'plan-1', planName: 'Team',
+      status: 'active', startsAt: '2026-01-01T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z',
+      seatsPurchased: 3, seatsUsed: 0, seatsAvailable: 3, seatPolicy: 'strict',
+      autoAssignSeat: true, ownerUserId: 'user-1', organizationBindingStatus: 'bound',
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const legacyPlan = {
+      id: 'plan-1', code: 'team-pro', name: 'Team Pro', rank: 1, benefits: [], qualifications: [],
+      giftQuotaPoints: 0, status: 'active', category: 'token', audience: 'team', description: null,
+      packageCount: 2, billingCycles: ['month'],
+    };
+    const client = {
+      ...apis(),
+      memberships: {
+        teamSubscriptions: { list: vi.fn(async () => legacyPage([legacySubscription])) },
+        plans: { list: vi.fn(async () => legacyPage([legacyPlan])) },
+      },
+    } as unknown as EnterpriseAdminCommerceApis;
+    const service = createEnterpriseAdminCommerceService(client);
+    const subscriptions = await service.listTeamSubscriptions({ page: 1, pageSize: 20 });
+    expect(subscriptions.items[0]).toMatchObject({ seatsPurchased: '3', seatsUsed: '0', seatsAvailable: '3' });
+    const plans = await service.listMembershipPlans({ page: 1, pageSize: 20 });
+    expect(plans.items[0]).toMatchObject({ rank: '1', giftQuota: '0', giftQuotaPoints: '0', packageCount: '2' });
+  });
+
+  it('normalizes legacy numeric promotion versions', async () => {
+    const legacyCampaign = {
+      id: 'campaign-1', campaignNo: 'C-1', campaignCode: null, displayName: 'Spring', description: null,
+      channelScope: 'web', audienceScope: 'all', startsAt: '2026-03-01T00:00:00.000Z', endsAt: null,
+      status: 'draft', version: 1, updatedAt: '2026-02-01T00:00:00.000Z',
+    };
+    const client = {
+      ...apis(),
+      promotions: {
+        campaigns: {
+          list: vi.fn(async () => legacyPage([legacyCampaign])),
+          create: vi.fn(), update: vi.fn(), delete: vi.fn(),
+        },
+        offers: { list: vi.fn(async () => fullPage([])) },
+      },
+    } as unknown as EnterpriseAdminCommerceApis;
+    const result = await createEnterpriseAdminCommerceService(client).listPromotionCampaigns({ page: 1, pageSize: 20 });
+    expect(result.items[0]?.version).toBe('1');
   });
 
   it('creates, updates, and deletes tenant-scoped promotion campaigns with validation', async () => {
