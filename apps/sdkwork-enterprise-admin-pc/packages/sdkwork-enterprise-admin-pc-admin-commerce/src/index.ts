@@ -6,6 +6,7 @@ export {
 } from './services/commerceService.ts';
 export type {
   CommerceErrorCode,
+  CommerceOrderDetail,
   CommercePage as CommercePageResult,
   CommerceQuery,
   EnterpriseAdminCommerceApis,

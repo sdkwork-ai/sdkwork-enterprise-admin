@@ -67,6 +67,7 @@ describe('CommercePage', () => {
     const scroll = screen.getByText('SO-1').closest('.ea-table-scroll');
     expect(scroll?.parentElement?.classList.contains('ea-commerce-list')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Order detail' }));
+    expect(await screen.findByRole('dialog', { name: 'Order detail' })).toBeTruthy();
     expect(await screen.findByText('Points × 1 — USD 10.00')).toBeTruthy();
     expect(await screen.findByText(/paid · — → paid/)).toBeTruthy();
   });
@@ -80,9 +81,28 @@ describe('CommercePage', () => {
 
     render(<CommercePage service={service({ ...detail, refundStatus: 'reconciliation_required' })} locale="zh-CN" />);
     fireEvent.click(await screen.findByRole('button', { name: '订单详情' }));
-    const region = await screen.findByRole('region', { name: '订单详情' });
-    expect(within(region).getByText('需要对账')).toBeTruthy();
-    expect(within(region).getByRole('alert').textContent).toContain('此状态不能视为订单退款成功');
+    const dialog = await screen.findByRole('dialog', { name: '订单详情' });
+    expect(within(dialog).getByText('需要对账')).toBeTruthy();
+    expect(within(dialog).getByRole('alert').textContent).toContain('此状态不能视为订单退款成功');
+  });
+
+  it('renders order detail as a modal with legacy refund states and closes on Escape', async () => {
+    const legacy = { ...detail, refundStatus: 'none' } as unknown as OrderDetail;
+    const port = service(legacy);
+    render(<CommercePage service={port} locale="en-US" />);
+    const trigger = await screen.findByRole('button', { name: 'Order detail' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Order detail' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.closest('.ea-overlay')?.parentElement).toBe(document.body);
+    expect(document.querySelector('.ea-commerce-page')?.contains(dialog)).toBe(false);
+    await within(dialog).findByText('Points × 1 — USD 10.00');
+    const refundLabel = within(dialog).getByText('Refund status');
+    expect(refundLabel.closest('div')?.textContent).toContain('—');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('renders loading, empty and error/retry states', async () => {
@@ -125,7 +145,7 @@ describe('CommercePage', () => {
     render(<CommercePage service={port} locale="en-US" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Order detail' }));
     expect(await screen.findByText(/Message 1/)).toBeTruthy();
-    const dialog = screen.getByRole('region', { name: 'Order detail' });
+    const dialog = screen.getByRole('dialog', { name: 'Order detail' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
     expect(await screen.findByText(/Message 2/)).toBeTruthy();
     expect(port.listOrderEvents).toHaveBeenLastCalledWith('order-1', { page: 2, pageSize: 20 });

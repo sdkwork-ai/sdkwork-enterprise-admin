@@ -1729,6 +1729,12 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-commerce-tabs { overflow-x: auto; scrollbar-width: none; }
 .ea-commerce-tabs::-webkit-scrollbar { display: none; }
 .ea-commerce-tabs .ea-tab { flex: 0 0 auto; }
+.ea-overlay:has(> .ea-commerce-order-dialog) { align-items: center; justify-content: center; padding: 24px; }
+.ea-commerce-order-dialog { width: min(840px, calc(100% - 32px)); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); align-self: center; }
+.ea-commerce-order-dialog .ea-modal-header p { margin: 6px 0 0; color: var(--ea-muted); font-size: 12px; }
+.ea-commerce-order-dialog .ea-modal-body h4 { margin: 18px 0 8px; font-size: 13px; font-weight: 650; }
+.ea-commerce-order-dialog .ea-modal-body ul { display: grid; gap: 6px; margin: 0 0 16px; padding-left: 18px; color: var(--ea-text-secondary); font-size: 12px; line-height: 1.6; }
+.ea-commerce-order-dialog .ea-modal-body .ea-pagination { margin-top: 12px; padding-inline: 0; }
 .ea-seat-toolbar .ea-select-field { min-width: 128px; }
 .ea-seat-selection { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 18px; border-bottom: 1px solid var(--ea-line); background: var(--ea-accent-soft); color: var(--ea-accent); font-size: 12px; }
 .ea-seat-table { min-width: 940px; }

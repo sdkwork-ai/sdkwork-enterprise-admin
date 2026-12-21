@@ -84,15 +84,15 @@ describe('commerce service', () => {
     expect(client.orders.list).not.toHaveBeenCalled();
   });
 
-  it('preserves each valid order-side refund state and rejects unknown values', async () => {
-    for (const refundStatus of ['refunding', 'refunded', 'refund_failed', 'reconciliation_required'] as const) {
+  it('preserves contract and legacy backend order-side refund states', async () => {
+    for (const refundStatus of [
+      'refunding', 'refunded', 'refund_failed', 'reconciliation_required',
+      'none', 'requested', 'processing', 'provider_refund_processing', 'failed', 'rejected',
+    ]) {
       const client = apis();
-      vi.mocked(client.orders.retrieve).mockResolvedValue({ ...detail, refundStatus });
+      vi.mocked(client.orders.retrieve).mockResolvedValue({ ...detail, refundStatus } as unknown as OrderDetail);
       await expect(createEnterpriseAdminCommerceService(client).retrieveOrder('order-1')).resolves.toMatchObject({ refundStatus });
     }
-    const client = apis();
-    vi.mocked(client.orders.retrieve).mockResolvedValue({ ...detail, refundStatus: 'succeeded' } as unknown as OrderDetail);
-    await expect(createEnterpriseAdminCommerceService(client).retrieveOrder('order-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
 
   it('rejects malformed page metadata and maps transport failures', async () => {

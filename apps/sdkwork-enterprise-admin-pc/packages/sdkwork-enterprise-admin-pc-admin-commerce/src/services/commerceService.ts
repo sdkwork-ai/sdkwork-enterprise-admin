@@ -23,6 +23,16 @@ export interface CommercePage<T> {
   readonly pageSize: number;
 }
 
+/**
+ * Order detail with the order-side refund status kept as a display string.
+ * Older backends persist lifecycle values such as `none`, `requested`, or
+ * `provider_refund_processing` that are not in the generated SDK's narrower
+ * refund-status union. The console displays unknown states as raw text.
+ */
+export type CommerceOrderDetail = Omit<OrderDetail, 'refundStatus'> & {
+  readonly refundStatus?: string;
+};
+
 export type OrderRefundRequest = AccountValueRequestResponse & {
   readonly accountValueRequestId: string;
   readonly requestNo: string;
@@ -81,7 +91,7 @@ export interface EnterpriseAdminCommerceApis {
 
 export interface EnterpriseAdminCommerceService {
   listOrders(query: CommerceQuery): Promise<CommercePage<OrderSummary>>;
-  retrieveOrder(orderId: string, signal?: AbortSignal): Promise<OrderDetail>;
+  retrieveOrder(orderId: string, signal?: AbortSignal): Promise<CommerceOrderDetail>;
   listOrderEvents(orderId: string, query: CommerceQuery): Promise<CommercePage<OrderEvent>>;
   listOrderRefundRequests(query: CommerceQuery): Promise<CommercePage<OrderRefundRequest>>;
   reviewOrderRefundRequest(
@@ -206,9 +216,9 @@ function isOrderSummary(value: unknown): value is OrderSummary {
     && (value.remark === undefined || typeof value.remark === 'string');
 }
 
-function isOrderDetail(value: unknown): value is OrderDetail {
+function isOrderDetail(value: unknown): value is CommerceOrderDetail {
   return isOrderSummary(value) && isRecord(value) && Array.isArray(value.items) && value.items.every(isOrderItem)
-    && (value.refundStatus === undefined || requiredStatus(value, 'refundStatus', ['refunding', 'refunded', 'refund_failed', 'reconciliation_required']))
+    && (value.refundStatus === undefined || typeof value.refundStatus === 'string')
     && (value.outTradeNo === undefined || typeof value.outTradeNo === 'string')
     && (value.transactionId === undefined || typeof value.transactionId === 'string');
 }
