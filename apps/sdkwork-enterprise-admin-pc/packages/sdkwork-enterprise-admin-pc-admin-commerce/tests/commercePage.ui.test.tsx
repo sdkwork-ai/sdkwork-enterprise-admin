@@ -64,6 +64,8 @@ describe('CommercePage', () => {
   it('loads orders and opens detail with items and events', async () => {
     render(<CommercePage service={service()} locale="en-US" />);
     expect(await screen.findByText('SO-1')).toBeTruthy();
+    const scroll = screen.getByText('SO-1').closest('.ea-table-scroll');
+    expect(scroll?.parentElement?.classList.contains('ea-commerce-list')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Order detail' }));
     expect(await screen.findByText('Points × 1 — USD 10.00')).toBeTruthy();
     expect(await screen.findByText(/paid · — → paid/)).toBeTruthy();
@@ -89,7 +91,8 @@ describe('CommercePage', () => {
     port.listOrders = vi.fn(async () => { if (reject) throw new Error('offline'); return { items: [], total: 0, page: 1, pageSize: 20 }; });
     const view = render(<CommercePage service={port} locale="en-US" />);
     expect(screen.getByRole('status').textContent).toContain('Loading');
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    const alert = await screen.findByRole('alert');
+    expect(alert.closest('.ea-table-state')?.parentElement?.classList.contains('ea-commerce-list')).toBe(true);
     reject = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('No records')).toBeTruthy();

@@ -221,8 +221,9 @@ export function CommercePage({ service, locale }: CommercePageProps) {
           {tab === 'promotions' ? <button className="ea-button is-primary" type="button" onClick={() => setCampaignDialog({ campaign: null })}>+ {messages.createCampaign}</button> : null}
           <span className="ea-muted">{formatCommerceText(messages.total, { total: currentPage?.total ?? 0 })}</span>
         </div>
+        <div className="ea-commerce-list">
         {state.status === 'loading' ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div> : null}
-        {state.status === 'error' ? <div className="ea-message is-error" role="alert"><strong>{failureCode === 'VALIDATION_FAILED' ? messages.validation : failureCode === 'INVALID_RESPONSE' ? messages.invalid : messages.error}</strong><button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button></div> : null}
+        {state.status === 'error' ? <div className="ea-table-state"><div className="ea-message is-error" role="alert"><strong>{failureCode === 'VALIDATION_FAILED' ? messages.validation : failureCode === 'INVALID_RESPONSE' ? messages.invalid : messages.error}</strong><button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button></div></div> : null}
         {state.status === 'ready' && currentPage?.items.length === 0 ? <div className="ea-table-state"><strong>{messages.empty}</strong></div> : null}
         {state.status === 'ready' && currentPage !== null && currentPage.items.length > 0 ? <>
           {tab === 'orders' ? <OrderTable rows={orders?.items ?? []} messages={messages} locale={locale} onSelect={setSelected} /> : null}
@@ -232,6 +233,7 @@ export function CommercePage({ service, locale }: CommercePageProps) {
           {tab === 'memberships' ? <TeamSubscriptionTable rows={subscriptions?.items ?? []} messages={messages} /> : null}
           {tab === 'promotions' ? <CampaignTable rows={campaigns?.items ?? []} messages={messages} onEdit={(campaign) => setCampaignDialog({ campaign })} onDelete={setDeleteTarget} /> : null}
         </> : null}
+        </div>
         {tab === 'memberships' ? <section aria-label={messages.membershipPlans}>
           <h3>{messages.membershipPlans}</h3>
           {plansState.status === 'loading' ? <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div> : null}

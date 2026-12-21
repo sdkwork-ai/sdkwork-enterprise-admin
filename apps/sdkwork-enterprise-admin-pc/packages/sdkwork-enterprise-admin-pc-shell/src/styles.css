@@ -1081,12 +1081,22 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-fill-page .ea-skills-preview-grid, .ea-fill-page .ea-experts-preview-grid, .ea-fill-page .ea-plugins-preview-grid, .ea-fill-page .ea-applications-preview-grid { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
 .ea-fill-page .ea-seat-tabcard { min-height: 0; flex: 1; }
 .ea-fill-page .ea-seat-tabcard > [role="tabpanel"] { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+/* Commerce's tabbed list shares one growing list region between the toolbar
+   and pagination. Loading, error, empty, and table states all consume the
+   remaining panel height so pagination stays pinned to the panel bottom. */
+.ea-fill-page .ea-commerce-list { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+.ea-fill-page .ea-commerce-list > .ea-table-scroll { min-height: 0; flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.ea-fill-page .ea-commerce-list > .ea-table-state { min-height: 0; flex: 1 1 auto; }
+.ea-commerce-list > .ea-table-state > .ea-message { width: 100%; max-width: 760px; margin: 0; }
 @media (max-width: 960px) {
   .ea-app:has(.ea-fill-page) .ea-content { height: 100%; overflow-y: auto; }
   .ea-fill-page { height: auto; }
   .ea-fill-page .ea-table-panel, .ea-fill-page .ea-seat-table-card { flex: none; }
   .ea-fill-page .ea-table-scroll { flex: none; overflow-x: auto; overflow-y: visible; }
   .ea-fill-page .ea-table-panel > .ea-table-state { min-height: 200px; flex: none; }
+  .ea-fill-page .ea-commerce-list { flex: none; overflow: visible; }
+  .ea-fill-page .ea-commerce-list > .ea-table-scroll { flex: none; overflow-x: auto; overflow-y: visible; }
+  .ea-fill-page .ea-commerce-list > .ea-table-state { min-height: 200px; flex: none; }
   .ea-fill-page .ea-skills-preview-grid, .ea-fill-page .ea-experts-preview-grid, .ea-fill-page .ea-plugins-preview-grid, .ea-fill-page .ea-applications-preview-grid { flex: none; overflow-y: visible; }
   .ea-fill-page .ea-seat-tabcard { flex: none; }
 }
