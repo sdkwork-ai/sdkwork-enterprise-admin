@@ -7,16 +7,22 @@ import type {
 /**
  * Read-only enterprise memory governance over the Memory backend-admin surface
  * (`memory.spaces.*`, `memory.memories` list/retrieve on the root Memory API).
- * Tenant scope is resolved by the owning server from the verified credential;
- * the console never supplies tenant or organization identity. Memory content
- * is personal data: this slice is strictly read-only, renders record text as
- * escaped text only, and exposes no mutation, export, or candidate-review
- * operation to tenant administrators.
+ * Tenant and organization scope are resolved by the owning server from the
+ * verified credential: a TENANT login reads the tenant-global
+ * `organization_id=0` lane and an ORGANIZATION login reads only its own
+ * positive organization lane. The console never supplies tenant or
+ * organization identity. An organization-bound `40304` response maps to
+ * `ORGANIZATION_LOGIN_REQUIRED` so the pages render an honest unavailable
+ * state instead of an empty success. Memory content is personal data: this
+ * slice is strictly read-only, renders record text as escaped text only, and
+ * exposes no mutation, export, or candidate-review operation to tenant
+ * administrators.
  */
 
 export type MemoryServiceErrorCode =
   | 'AUTH_REQUIRED'
   | 'PERMISSION_DENIED'
+  | 'ORGANIZATION_LOGIN_REQUIRED'
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
   | 'REQUEST_FAILED'
@@ -130,8 +136,20 @@ function toMemoryError(reason: unknown): EnterpriseAdminMemoryServiceError {
   if (reason instanceof EnterpriseAdminMemoryServiceError) return reason;
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const problemCode = errorProperty(errorProperty(reason, 'problem'), 'code');
   if (sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID' || httpStatus === 401) {
     return new EnterpriseAdminMemoryServiceError('AUTH_REQUIRED', 'The session has no valid access token.', reason);
+  }
+  if (
+    sdkCode === 40304
+    || sdkCode === 'organization_context_required'
+    || problemCode === 40304
+  ) {
+    return new EnterpriseAdminMemoryServiceError(
+      'ORGANIZATION_LOGIN_REQUIRED',
+      'This operation requires an organization login.',
+      reason,
+    );
   }
   if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
     return new EnterpriseAdminMemoryServiceError('PERMISSION_DENIED', 'The current account lacks memory governance permission.', reason);

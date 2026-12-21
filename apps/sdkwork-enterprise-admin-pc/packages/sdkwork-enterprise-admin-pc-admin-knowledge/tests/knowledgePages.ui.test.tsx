@@ -8,7 +8,10 @@ import {
   EnterpriseAdminKnowledgeServiceError,
   type EnterpriseAdminKnowledgeService,
 } from '../src/services/knowledgeService.ts';
-import type { EnterpriseAdminMemoryService } from '../src/services/memoryService.ts';
+import {
+  EnterpriseAdminMemoryServiceError,
+  type EnterpriseAdminMemoryService,
+} from '../src/services/memoryService.ts';
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -277,6 +280,19 @@ describe('MemoriesPage', () => {
     render(<MemoriesPage service={service} locale="en-US" onOpenMemory={vi.fn()} />);
     expect(await screen.findByText('No memory records.')).toBeTruthy();
   });
+
+  it('renders an honest organization-login-required state instead of an empty success', async () => {
+    const service = memoryService({
+      listMemories: vi.fn(async () => {
+        throw new EnterpriseAdminMemoryServiceError('ORGANIZATION_LOGIN_REQUIRED', 'organization required');
+      }),
+    });
+    render(<MemoriesPage service={service} locale="en-US" onOpenMemory={vi.fn()} />);
+    expect(await screen.findByText(
+      'This action requires an organization login. Sign in again and choose an organization.',
+    )).toBeTruthy();
+    expect(screen.queryByText('No memory records.')).toBeNull();
+  });
 });
 
 describe('MemoryDetailPage', () => {
@@ -320,5 +336,20 @@ describe('MemoryDetailPage', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Deploy day' })).toBeTruthy();
+  });
+
+  it('renders the organization-login-required state for a scoped record detail', async () => {
+    const service = memoryService({
+      retrieveMemory: vi.fn(async () => {
+        throw new EnterpriseAdminMemoryServiceError('ORGANIZATION_LOGIN_REQUIRED', 'organization required');
+      }),
+    });
+    render(
+      <MemoryDetailPage service={service} locale="en-US" spaceId="mspace-1" memoryId="mem-1" onBack={vi.fn()} />,
+    );
+    expect(await screen.findByText(
+      'This action requires an organization login. Sign in again and choose an organization.',
+    )).toBeTruthy();
+    expect(screen.queryByText('Deploy on Fridays')).toBeNull();
   });
 });

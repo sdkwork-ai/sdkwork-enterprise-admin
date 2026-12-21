@@ -209,3 +209,35 @@ test('memory service validates input before dispatch and maps errors', async () 
   );
   assert.equal(calls.length, 1);
 });
+
+test('memory service distinguishes an organization-login-required 40304 from a permission denial', async () => {
+  const organizationRequired = createMemoryApis({
+    spacesList: async () => {
+      throw Object.assign(new Error('forbidden'), {
+        code: 'FORBIDDEN',
+        httpStatus: 403,
+        problem: { status: 403, code: 40304 },
+      });
+    },
+  });
+  await assert.rejects(
+    createEnterpriseAdminMemoryService(organizationRequired.apis).listSpaces({}),
+    (reason) => reason instanceof EnterpriseAdminMemoryServiceError
+      && reason.code === 'ORGANIZATION_LOGIN_REQUIRED',
+  );
+
+  const permissionDenied = createMemoryApis({
+    memoriesList: async () => {
+      throw Object.assign(new Error('forbidden'), {
+        code: 'FORBIDDEN',
+        httpStatus: 403,
+        problem: { status: 403, code: 40301 },
+      });
+    },
+  });
+  await assert.rejects(
+    createEnterpriseAdminMemoryService(permissionDenied.apis).listMemories({}),
+    (reason) => reason instanceof EnterpriseAdminMemoryServiceError
+      && reason.code === 'PERMISSION_DENIED',
+  );
+});
