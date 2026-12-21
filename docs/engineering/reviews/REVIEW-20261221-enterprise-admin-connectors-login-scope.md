@@ -114,3 +114,4 @@ Continuation verification:
 - No database migration or schema contract was changed in this continuation.
 - The owning MCP backend and shared service paths are covered for both ORGANIZATION (positive organization) and TENANT (sentinel `0`) scopes.
 - The MCP API operation-pattern gate no longer reports violations; the earlier stale `tmp/op-baseline` OpenAPI scratch copies were removed so the checker sees only the current authorities.
+- The full MCP static-test directory still has one pre-existing, unrelated failure: `tests/static/mcp-database-schema.test.mjs` sees duplicated `CREATE TABLE IF NOT EXISTS` blocks for the three catalog tables inside `database/ddl/baseline/postgres/0001_mcp_baseline.sql`. That database-baseline cleanup is outside this API/SDK normalization and was left unchanged.
