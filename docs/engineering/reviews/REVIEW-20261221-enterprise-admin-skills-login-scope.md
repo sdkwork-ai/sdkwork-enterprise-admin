@@ -82,7 +82,7 @@ shared skill picker surface).
 | Capability | Verdict | Evidence |
 | --- | --- | --- |
 | Skill list / summary / create / edit / delete / status / bulk status | LIVE | `enterpriseAdminSkillsService.ts` → generated `skillPackages.*`; organization predicate in repository SQL; UI tests loading/empty/error/validation/mutation; `postgres_login_scope_isolation_contracts` |
-| Artifacts (Drive/Git/upload sources) and archive upload | LIVE | `skillPackages.artifacts.*` + injected Drive uploader; artifact read-back and capability lookup scope-bound; app-api archive tests 22 passed |
+| Artifacts (Drive/Git/upload sources) and archive upload | LIVE | `skillPackages.artifacts.*` + injected Drive uploader; artifact read-back and capability lookup scope-bound; app-api archive and scope-guard tests 23 passed |
 | Categories tab | LIVE (owned tier mutable, shared reference read-only) | `skillCategories.*`; scope-aware `shared` projection (ORGANIZATION and TENANT); owned-sibling move; scoped count; UI read-only shared-row test |
 | Capabilities dialog | LIVE (owned tier mutable, shared reference read-only) | `skillCapabilities.*`; scope-aware `shared` projection (ORGANIZATION and TENANT); deterministic capability-key resolution; UI read-only shared-row test |
 | Featured skills | LIVE | `featuredShelves.*` exact organization scope; shelf upsert/delete and visibility tests |
@@ -98,7 +98,7 @@ Run from `../sdkwork-skills` unless noted:
 - `node ../sdkwork-specs/tools/check-api-operation-patterns.mjs --workspace .` → `api operation patterns check passed`
 - `pnpm api:check` → `[skills_openapi_materialize] ok app=16 backend=27`, `[skills_schema_quality_gate] ok`, `[skills_sdk_generate] check passed`
 - `cargo test -p sdkwork-intelligence-skills-service -p sdkwork-routes-skills-common -p sdkwork-routes-skills-backend-api --lib` → 22 + 27 + 6 passed
-- `cargo test -p sdkwork-routes-skills-app-api --lib` → 22 passed
+- `cargo test -p sdkwork-routes-skills-app-api --lib` → 23 passed
 - `cargo test -p sdkwork-intelligence-skills-repository-sqlx -p sdkwork-api-skills-assembly --lib` (no `SDKWORK_SKILLS_POSTGRES_URL`, live tests skip) → 34 + 8 passed
 - Live PostgreSQL tests, each run serially on a fresh disposable cluster because the baseline creates `pg_trgm` per schema:
   - `postgres_enforces_skills_repository_contracts` → 1 passed
