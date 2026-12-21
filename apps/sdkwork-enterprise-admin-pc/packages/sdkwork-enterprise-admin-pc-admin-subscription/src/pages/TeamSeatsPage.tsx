@@ -204,7 +204,11 @@ export function TeamSeatsPage({
   const canMutateSeats = canWriteSeats && overview?.allocationBlocked !== true;
   /** Reconcile/allocate are narrower: the owning service allows active|grace only. */
   const canReconcileSeats = canMutateSeats && writeAccess?.statusAllowsReconcile === true;
-  const canMutateBlacklist = canManageBlacklist && canWriteSeats;
+  // Blacklisting is a protective action: the backend permits it whenever the
+  // latest bound subscription exists, even if occupancy is paused (expired
+  // term, zero Credits, or an allocation anomaly). Do not inherit the
+  // new-occupancy gate here.
+  const canMutateBlacklist = canManageBlacklist;
   const mutationBlockedReason = !hasSubscription || !capabilities.manage || anomalyText !== undefined
     ? undefined
     : writeAccess?.blockedReason;
@@ -234,6 +238,9 @@ export function TeamSeatsPage({
   const seatTotalPages = seatTotal > 0 ? Math.max(1, Math.ceil(seatTotal / Math.max(1, seatPageSize))) : 1;
   const auditTotalPages = auditTotal > 0 ? Math.max(1, Math.ceil(auditTotal / AUDIT_PAGE_SIZE)) : 1;
   const blacklistSearchTerm = blacklistQuery.trim().toLowerCase();
+  const blacklistSearchPlaceholder = fullScope === true
+    ? messages.blacklistSearchPlaceholder
+    : messages.blacklistSearchPlaceholderScoped;
   const filteredBlacklist = blacklistSearchTerm.length === 0 ? blacklist : blacklist.filter((entry) => {
     const member = memberById.get(entry.userId);
     return [entry.userId, member?.name, member?.username, member?.email, member?.phone]
@@ -465,6 +472,14 @@ export function TeamSeatsPage({
     }
   }, [bulkOpen, bulkResult]);
 
+  useEffect(() => {
+    if (unmetPolicyId.length === 0) return;
+    const selectedIsAutoPolicy = policies.some(
+      (policy) => policy.policyId === unmetPolicyId && policy.allocationType === 'auto',
+    );
+    if (!selectedIsAutoPolicy) setUnmetPolicyId('');
+  }, [policies, unmetPolicyId]);
+
   /**
    * Operation outcomes are toasts: successes fade on their own, while failures
    * stay until the operator dismisses them so partial batch detail is not
@@ -535,11 +550,11 @@ export function TeamSeatsPage({
     });
   };
 
-  const assign = (userId: string): void => {
+  const assign = (userId: string, alreadySeated = false): void => {
     setAssignOpen(false);
     run(async () => {
       await service.assignSeat(userId);
-      showSuccessToast(messages.assignSuccess);
+      showSuccessToast(alreadySeated ? messages.assignDirectSourceSuccess : messages.assignSuccess);
       refresh();
     });
   };
@@ -1217,7 +1232,7 @@ export function TeamSeatsPage({
                 <label className="ea-search-field">
                   <input
                     value={blacklistQuery}
-                    placeholder={messages.blacklistSearchPlaceholder}
+                    placeholder={blacklistSearchPlaceholder}
                     aria-label={messages.blacklistSearch}
                     onChange={(event) => { setBlacklistQuery(event.target.value); setSelectedBlacklist(new Set()) }}
                   />
@@ -1252,7 +1267,6 @@ export function TeamSeatsPage({
                     className="ea-button is-primary"
                     type="button"
                     disabled={busy || !canMutateBlacklist}
-                    aria-describedby={mutationBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
                     onClick={() => {
                       setBlacklistValidation('');
                       setBlacklistAddSelected([]);
@@ -1325,7 +1339,6 @@ export function TeamSeatsPage({
                                   className="ea-text-button"
                                   type="button"
                                   disabled={busy || !canMutateBlacklist}
-                                  aria-describedby={mutationBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
                                   onClick={() => { setBlacklistRemoveTargets([entry]) }}
                                 >
                                   {messages.blacklistRemove}
@@ -1502,7 +1515,7 @@ export function TeamSeatsPage({
                   <button
                     className="ea-button is-primary"
                     type="button"
-                    disabled={busy || !canMutateSeats || available <= 0}
+                    disabled={busy || !canMutateSeats}
                     aria-describedby={assignBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
                     onClick={() => { setAssignOpen(true) }}
                   >
@@ -1663,7 +1676,6 @@ export function TeamSeatsPage({
                     type="button"
                     disabled={seatListLoading || seatPage <= 1}
                     onClick={() => {
-                      setSelectedSeats(new Map());
                       setSeatPage((current) => Math.max(1, current - 1));
                     }}
                   >
@@ -1674,7 +1686,6 @@ export function TeamSeatsPage({
                     type="button"
                     disabled={seatListLoading || (!seatHasMore && seatPage >= seatTotalPages)}
                     onClick={() => {
-                      setSelectedSeats(new Map());
                       setSeatPage((current) => current + 1);
                     }}
                   >
@@ -2001,6 +2012,7 @@ export function TeamSeatsPage({
           organizationPort={organizationPort}
           messages={messages}
           locale={locale}
+          canAssignNewSeat={available > 0}
           onClose={() => { setAssignOpen(false) }}
           onPick={assign}
         />
@@ -2504,6 +2516,9 @@ function resolveShrinkBlocker(input: {
   if (input.anomalyText !== undefined) {
     return input.messages.shrinkAnomalyBlocked;
   }
+  if (input.overview.seatsPurchased > 0 && input.overview.seatsUsed >= input.overview.seatsPurchased) {
+    return input.messages.shrinkAllSeatsOccupied;
+  }
   return undefined;
 }
 
@@ -2632,14 +2647,16 @@ interface SeatMemberPickerDialogProps {
   readonly organizationPort: OrganizationPort;
   readonly messages: TeamSubscriptionMessages;
   readonly locale: TeamSubscriptionLocale;
+  readonly canAssignNewSeat: boolean;
   readonly onClose: () => void;
-  readonly onPick: (userId: string) => void;
+  readonly onPick: (userId: string, alreadySeated: boolean) => void;
 }
 
 function SeatMemberPickerDialog({
   service,
   organizationPort,
   messages,
+  canAssignNewSeat,
   onClose,
   onPick,
 }: SeatMemberPickerDialogProps) {
@@ -2647,33 +2664,28 @@ function SeatMemberPickerDialog({
   const [members, setMembers] = useState<readonly OrganizationMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [excludedUserIds, setExcludedUserIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [excludedLoading, setExcludedLoading] = useState(true);
-  const [excludedFailed, setExcludedFailed] = useState(false);
+  const [occupiedUserIds, setOccupiedUserIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [occupiedLoading, setOccupiedLoading] = useState(true);
+  const [occupiedFailed, setOccupiedFailed] = useState(false);
   const [blacklistedUserIds, setBlacklistedUserIds] = useState<ReadonlySet<string>>(() => new Set());
   const [blacklistLoading, setBlacklistLoading] = useState(true);
   const [blacklistFailed, setBlacklistFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const search = keyword.trim();
   const searchRef = useRef<HTMLInputElement | null>(null);
-  // The roster response may have been fetched before the occupied-seat walk
-  // completed. Always apply the latest exclusion set synchronously at render
-  // time so a seat holder from another page can never be offered for a moment.
-  const visibleMembers = members.filter((member) => !excludedUserIds.has(member.id));
-
   useEffect(() => {
     let active = true;
-    setExcludedLoading(true);
-    setExcludedFailed(false);
+    setOccupiedLoading(true);
+    setOccupiedFailed(false);
     void loadOccupiedSeatUserIds(service).then((ids) => {
       if (!active) return;
-      setExcludedUserIds(ids);
+      setOccupiedUserIds(ids);
     }).catch(() => {
       if (!active) return;
-      setExcludedUserIds(new Set());
-      setExcludedFailed(true);
+      setOccupiedUserIds(new Set());
+      setOccupiedFailed(true);
     }).finally(() => {
-      if (active) setExcludedLoading(false);
+      if (active) setOccupiedLoading(false);
     });
     return () => { active = false; };
   }, [revision, service]);
@@ -2708,7 +2720,7 @@ function SeatMemberPickerDialog({
         page: 1,
         pageSize: 100,
       }).then((result) => {
-        if (active) setMembers(result.items.filter((member) => !excludedUserIds.has(member.id)));
+        if (active) setMembers(result.items);
       }).catch(() => {
         if (active) {
           setMembers([]);
@@ -2722,7 +2734,7 @@ function SeatMemberPickerDialog({
       active = false;
       window.clearTimeout(handle);
     };
-  }, [excludedUserIds, organizationPort, revision, search]);
+  }, [organizationPort, revision, search]);
 
   return (
     <AccessibleDialog
@@ -2747,34 +2759,39 @@ function SeatMemberPickerDialog({
             placeholder={messages.searchMembers}
           />
         </label>
-        {excludedLoading || loading || blacklistLoading ? (
+        {occupiedLoading || loading || blacklistLoading ? (
           <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.loading}</p></div>
-        ) : excludedFailed || failed || blacklistFailed ? (
+        ) : occupiedFailed || failed || blacklistFailed ? (
           <div className="ea-table-state" role="alert">
             <strong>{messages.loadFailed}</strong>
             <button className="ea-button" type="button" onClick={() => { setRevision((value) => value + 1) }}>{messages.retry}</button>
           </div>
-        ) : visibleMembers.length === 0 ? (
+        ) : members.length === 0 ? (
           <div className="ea-table-state"><strong>{messages.noMembers}</strong></div>
         ) : (
           <ul className="ea-team-member-list">
-            {visibleMembers.map((member) => {
+            {members.map((member) => {
               const blacklisted = blacklistedUserIds.has(member.id);
+              const occupied = occupiedUserIds.has(member.id);
+              const seatBlocked = !occupied && !canAssignNewSeat;
               return (
                 <li key={member.id}>
                   <div>
                     <strong>{member.name}</strong>
                     <small>{[member.username, member.email].filter((value) => value.trim().length > 0).join(' · ')}</small>
+                    {occupied ? <small role="note">{messages.memberAlreadySeated}</small> : null}
                     {blacklisted ? <small role="note">{messages.blacklistAssignBlocked}</small> : null}
                   </div>
                   <button
                     className="ea-button"
                     type="button"
-                    disabled={blacklisted}
-                    title={blacklisted ? messages.blacklistAssignBlocked : undefined}
-                    onClick={() => { onPick(member.id) }}
+                    disabled={blacklisted || seatBlocked}
+                    title={blacklisted
+                      ? messages.blacklistAssignBlocked
+                      : seatBlocked ? messages.seatsExhausted : undefined}
+                    onClick={() => { onPick(member.id, occupied) }}
                   >
-                    {messages.assignSeat}
+                    {occupied ? messages.assignDirectSource : messages.assignSeat}
                   </button>
                 </li>
               );

@@ -536,8 +536,8 @@ describe('TeamSubscriptionPage (shared Cloud Router team design)', () => {
     const port = createPort({ getOverview: vi.fn(async () => overview) });
     render(<TeamSubscriptionPage port={port} locale="en-US" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: '续费 / 升级' }));
-    fireEvent.click(await screen.findByRole('button', { name: '续费 5 个席位' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Renew / upgrade' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Renew 5 seats' }));
 
     await waitFor(() => expect(port.startCheckout).toHaveBeenCalledWith({
       action: 'renew',
@@ -889,15 +889,19 @@ describe('TeamSeatsPage', () => {
     expect(await screen.findByText('Seat #1')).toBeTruthy();
     expect(screen.getByText('Unavailable')).toBeTruthy();
     expect(screen.getByText('Reason: no_usable_token_bank_credits')).toBeTruthy();
-    expect(screen.getByText('Active-only seat actions are disabled while service availability is unavailable, unknown or not reported.')).toBeTruthy();
+    expect(screen.getByText('Active-only seat actions are disabled while service availability is unavailable, unknown or not reported. Eligible releases and member blacklist management remain available.')).toBeTruthy();
     expect(screen.getByText('The owning service reports no usable Credits or BYOK policy, so active-only seat actions are disabled.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
     expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(true);
     closeMoreActions();
     openBlacklistView();
-    expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Add to blacklist' }));
+    const addDialog = await screen.findByRole('dialog', { name: 'Add member to blacklist' });
+    fireEvent.change(within(addDialog).getByLabelText('Member user ID'), { target: { value: 'user-9' } });
+    fireEvent.click(within(addDialog).getByRole('button', { name: 'Add to blacklist' }));
+    await waitFor(() => expect(service.addSeatBlacklist).toHaveBeenCalledWith('user-9', ''));
     expect(service.assignSeat).not.toHaveBeenCalled();
-    expect(service.addSeatBlacklist).not.toHaveBeenCalled();
   });
 
   it('keeps restricted seat actions fail-closed when service availability is unknown or null', async () => {
@@ -927,7 +931,7 @@ describe('TeamSeatsPage', () => {
       expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(true);
       closeMoreActions();
       openBlacklistView();
-      expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(false);
     }
   });
 
@@ -949,6 +953,9 @@ describe('TeamSeatsPage', () => {
     expect(screen.getByText('The subscription has expired, so active-only seat actions are disabled.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
     expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(true);
+    closeMoreActions();
+    openBlacklistView();
+    expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(false);
   });
 
   it('adds a department policy with validation and changes its allocation type', async () => {
@@ -982,6 +989,54 @@ describe('TeamSeatsPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Allocation'), { target: { value: 'auto' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(service.updateSeatPolicyAllocation).toHaveBeenCalledWith('policy-1', 'auto'));
+  });
+
+  it('clears the unmet policy filter when the selected policy stops being automatic', async () => {
+    let policyType: 'auto' | 'login' = 'auto';
+    const listSeatPolicies = vi.fn(async () => ({
+      items: [{ ...policy, allocationType: policyType }],
+      total: 1,
+      page: 1,
+      pageSize: 100,
+    }));
+    const listUnmetSeatCandidates = vi.fn(async () => ({
+      items: policyType === 'auto' ? [unmetCandidate] : [],
+      total: policyType === 'auto' ? 1 : 0,
+      page: 1,
+      pageSize: 100,
+    }));
+    const updateSeatPolicyAllocation = vi.fn(async () => {
+      policyType = 'login';
+      return { ...policy, allocationType: 'login' as const };
+    });
+    const service = createService({
+      listSeatPolicies,
+      listUnmetSeatCandidates,
+      updateSeatPolicyAllocation,
+    });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('tab', { name: 'Department policies' });
+    openSeatTab('Department policies');
+    await screen.findByText('Department seat policies');
+    const filter = screen.getByLabelText('Policy') as HTMLSelectElement;
+    fireEvent.change(filter, { target: { value: 'policy-1' } });
+    expect(filter.value).toBe('policy-1');
+    expect(screen.getByText('1 candidate(s)')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change allocation' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(updateSeatPolicyAllocation).toHaveBeenCalledWith('policy-1', 'login'));
+    await waitFor(() => expect((screen.getByLabelText('Policy') as HTMLSelectElement).value).toBe(''));
   });
 
   it('requires an explicit release-or-keep disposition before deleting a policy', async () => {
@@ -1461,6 +1516,49 @@ describe('TeamSeatsPage', () => {
     expect(within(dialog).getByText(new RegExp(`Idempotency key: ${call?.idempotencyKey ?? ''}`))).toBeTruthy();
   });
 
+  it('keeps seat selections made across pages for one bulk release', async () => {
+    const aliceSeat = { ...seats[0], userId: 'user-1', seatNo: 1 };
+    const bobSeat = { ...seats[0], userId: 'user-2', seatNo: 21 };
+    const listSeats = vi.fn(async (query: { page?: number }) => (
+      query.page === 2
+        ? { items: [bobSeat], total: 21, page: 2, pageSize: 20, hasMore: false }
+        : { items: [aliceSeat], total: 21, page: 1, pageSize: 20, hasMore: true }
+    ));
+    const bulkReleaseSeats = vi.fn(async (input: { userIds: readonly string[]; idempotencyKey: string }) => ({
+      batchId: 'batch-cross-page',
+      items: input.userIds.map((userId) => ({ userId, status: 'success' as const, reason: null })),
+      successCount: input.userIds.length,
+      skippedCount: 0,
+      failedCount: 0,
+      seatsUsed: 0,
+      seatsPurchased: 5,
+    }));
+    const service = createService({ listSeats, bulkReleaseSeats });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice'), member('user-2', 'Bob')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('Alice');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Bob')).toBeTruthy();
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bob' }));
+    expect(screen.getByText('2 selected')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Release selected' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Release selected seats' }));
+    await waitFor(() => expect(bulkReleaseSeats).toHaveBeenCalled());
+    expect(bulkReleaseSeats.mock.calls[0]?.[0].userIds).toEqual(['user-1', 'user-2']);
+  });
+
   it('keeps the same bulk idempotency key when a failed request is retried', async () => {
     const bulkReleaseSeats = vi.fn()
       .mockRejectedValueOnce(new Error('network'))
@@ -1620,6 +1718,7 @@ describe('TeamSeatsPage', () => {
 
     expect(await screen.findByText(/The licensed seat total is 0\./)).toBeTruthy();
     expect(screen.getByText('N/A')).toBeTruthy();
+    expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByText('Data updated')).toBeTruthy();
     expect(screen.getByText('All organization: 0 assigned / 0 total, 0 available')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
@@ -1655,6 +1754,9 @@ describe('TeamSeatsPage', () => {
     fireEvent.change(target, { target: { value: '9' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Review shrink' }));
     expect(within(dialog).getByRole('alert').textContent).toContain('cannot exceed the current licensed seats (5)');
+    fireEvent.change(target, { target: { value: '1' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review shrink' }));
+    expect(within(dialog).getByRole('alert').textContent).toContain('cannot be lower than the occupied seats (2)');
     fireEvent.change(target, { target: { value: '3' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Review shrink' }));
     expect(within(dialog).getByText('Impact review')).toBeTruthy();
@@ -1764,6 +1866,35 @@ describe('TeamSeatsPage', () => {
     const entry = await screen.findByRole('button', { name: 'Shrink seats' });
     expect(entry.hasAttribute('disabled')).toBe(true);
     expect(screen.getByText(/The current subscription version is missing or malformed/u)).toBeTruthy();
+    fireEvent.click(entry);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(service.shrinkSeats).not.toHaveBeenCalled();
+  });
+
+  it('disables shrink when every purchased seat is occupied', async () => {
+    const fullyOccupiedOverview = {
+      ...seatOverview,
+      seatsUsed: 5,
+      inScopeSeatsUsed: 5,
+      organizationSeatsAvailable: 0,
+    };
+    const service = createService({
+      getSubscription: vi.fn(async () => ({ ...overview, subscriptionId: 'sub-1', subscriptionVersion: '7' })),
+      getSeatOverview: vi.fn(async () => fullyOccupiedOverview),
+    });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    const entry = await screen.findByRole('button', { name: 'Shrink seats' });
+    expect(entry.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('All purchased seats are occupied. Release an eligible seat before shrinking.')).toBeTruthy();
     fireEvent.click(entry);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(service.shrinkSeats).not.toHaveBeenCalled();
@@ -1898,7 +2029,7 @@ describe('TeamSeatsPage', () => {
     expect(await within(dialog).findByText('Shrunk with no refund')).toBeTruthy();
   });
 
-  it('excludes occupied seats from other server pages in the assign picker', async () => {
+  it('keeps occupied seats from other server pages visible so a direct source can be added', async () => {
     const listSeats = vi.fn(async (query: { page?: number; pageSize?: number }) => {
       if (query.pageSize === 200) {
         if (query.page === 2) {
@@ -1944,12 +2075,16 @@ describe('TeamSeatsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Assign seat' }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('Carol')).toBeTruthy();
-    expect(within(dialog).queryByText('Alice')).toBeNull();
-    expect(within(dialog).queryByText('Bob')).toBeNull();
+    expect(within(dialog).getByText('Alice')).toBeTruthy();
+    expect(within(dialog).getByText('Bob')).toBeTruthy();
+    expect(within(dialog).getAllByRole('button', { name: 'Add direct source' })).toHaveLength(2);
+    expect(within(dialog).getAllByText(
+      'Already holds a seat; adding a direct source consumes no new seat.',
+    )).toHaveLength(2);
     expect(listSeats).toHaveBeenCalledWith({ page: 2, pageSize: 200 });
   });
 
-  it('keeps a seat holder hidden when the occupied-seat walk resolves after the roster', async () => {
+  it('keeps the assign picker loading until the occupied-seat walk resolves, then offers a direct source', async () => {
     type SeatPage = {
       readonly items: readonly (typeof seats)[number][];
       readonly total: number;
@@ -2001,8 +2136,8 @@ describe('TeamSeatsPage', () => {
     // Let the roster response arrive while the occupied-seat walk is still pending.
     await waitFor(() => expect(organizationPort.listMembers).toHaveBeenCalled());
     await act(async () => { await Promise.resolve(); });
-    expect(within(dialog).queryByText('Alice')).toBeNull();
-    expect(within(dialog).queryByText('Bob')).toBeNull();
+    expect(within(dialog).getByRole('status')).toBeTruthy();
+    expect(within(dialog).queryByText('Carol')).toBeNull();
 
     await act(async () => {
       resolveWalk({
@@ -2015,8 +2150,56 @@ describe('TeamSeatsPage', () => {
       await Promise.resolve();
     });
     expect(await within(dialog).findByText('Carol')).toBeTruthy();
-    expect(within(dialog).queryByText('Alice')).toBeNull();
-    expect(within(dialog).queryByText('Bob')).toBeNull();
+    expect(within(dialog).getByText('Alice')).toBeTruthy();
+    expect(within(dialog).getByText('Bob')).toBeTruthy();
+    expect(within(dialog).getAllByRole('button', { name: 'Add direct source' })).toHaveLength(2);
+  });
+
+  it('keeps adding a direct source available when all seats are occupied, while disabling new members', async () => {
+    const fullOverview = {
+      ...seatOverview,
+      seatsPurchased: 5,
+      seatsUsed: 5,
+      inScopeSeatsUsed: 5,
+      organizationSeatsAvailable: 0,
+      utilization: 1,
+    };
+    const listSeats = vi.fn(async (query: { page?: number; pageSize?: number }) => (
+      query.pageSize === 200
+        ? { items: [seats[0]], total: 1, page: 1, pageSize: 200, hasMore: false }
+        : { items: [seats[0]], total: 1, page: 1, pageSize: 20, hasMore: false }
+    ));
+    const service = createService({
+      getSeatOverview: vi.fn(async () => fullOverview),
+      listSeats,
+    });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice'), member('user-2', 'Bob')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    expect(screen.getByText(/No free seat\. You can still add a direct source/)).toBeTruthy();
+    const assign = screen.getByRole('button', { name: 'Assign seat' });
+    expect(assign.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(assign);
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Alice')).toBeTruthy();
+    const bobRow = within(dialog).getByText('Bob').closest('li');
+    expect(bobRow).toBeTruthy();
+    expect(within(bobRow as HTMLElement).getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
+    const aliceRow = within(dialog).getByText('Alice').closest('li');
+    expect(aliceRow).toBeTruthy();
+    const direct = within(aliceRow as HTMLElement).getByRole('button', { name: 'Add direct source' });
+    expect(direct.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(direct);
+    await waitFor(() => expect(service.assignSeat).toHaveBeenCalledWith('user-1'));
+    expect(await screen.findByText('Direct source added. This member already held a seat.')).toBeTruthy();
   });
 
   it('lays the seat page out as one scrolling page with a compact summary and tabbed sections', async () => {

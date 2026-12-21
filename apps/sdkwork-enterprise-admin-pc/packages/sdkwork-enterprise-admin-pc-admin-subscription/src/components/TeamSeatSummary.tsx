@@ -36,6 +36,8 @@ export function TeamSeatSummary({
   actions,
 }: TeamSeatSummaryProps) {
   const width = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+  const hasPositiveTotal = total > 0;
+  const boundedUsed = Math.min(Math.max(0, used), Math.max(0, total));
   return (
     <section className="ea-seat-overview-card" aria-label={ariaLabel}>
       <div className="ea-seat-overview-heading">
@@ -46,16 +48,22 @@ export function TeamSeatSummary({
         {actions === undefined ? null : <div className="ea-seat-overview-actions">{actions}</div>}
       </div>
       <p className="ea-seat-capacity-sentence">{capacitySentence}</p>
-      <div
-        className="ea-seat-progress"
-        role="progressbar"
-        aria-label={progressLabel}
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={used}
-      >
-        <span style={{ width: `${width}%` }} />
-      </div>
+      {hasPositiveTotal ? (
+        <div
+          className="ea-seat-progress"
+          role="progressbar"
+          aria-label={progressLabel}
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={boundedUsed}
+        >
+          <span style={{ width: `${width}%` }} />
+        </div>
+      ) : (
+        <div className="ea-seat-progress" aria-hidden="true">
+          <span style={{ width: '0%' }} />
+        </div>
+      )}
       <dl className="ea-seat-overview-meta">
         {facts.map((fact) => (
           <div key={fact.label}>

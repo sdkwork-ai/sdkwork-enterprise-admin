@@ -100,6 +100,10 @@ export function SeatShrinkDialog({
       setValidation(formatCopy(messages.shrinkValidationExceeds, { count: currentSeats }));
       return;
     }
+    if (value < BigInt(Math.max(0, Math.trunc(occupiedSeats)))) {
+      setValidation(formatCopy(messages.shrinkValidationBelowOccupied, { count: occupiedSeats }));
+      return;
+    }
     setValidation('');
     setStage('review');
   };
