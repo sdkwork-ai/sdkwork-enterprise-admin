@@ -148,7 +148,7 @@ unavailable state).
 | 29 | `usage-details` | Turn-level usage records with audited CSV export | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.records.list`, `agents.usage.exports.create` (bounded, audited, explicit truncation) |
 | 30 | `analytics` | AI usage analytics dashboard | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.summary.retrieve`, `agents.usage.records.list` (client-side aggregation) |
 | 31 | `analytics-details` | Analytics dimension breakdown | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.usage.records.list` (client-side aggregation) |
-| 32 | `admin-logs` | Administrator audit events | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `auditEvents.list`, `auditEvents.retrieve` |
+| 32 | `admin-logs` | Administrator audit events, including the operator display name (`actorName`, resolved by IAM from the same-tenant user) with the actor ID kept as secondary/fallback display | SDK | `sdkwork-iam` | `@sdkwork/iam-backend-sdk` | `auditEvents.list`, `auditEvents.retrieve` |
 | 33 | `conversation-logs` | Agent conversation logs | SDK | `sdkwork-agents` | `@sdkwork/agents-backend-sdk` | `agents.sessions.list/retrieve`, `agents.sessionItems.list`, `agents.turns.list` |
 | 34 | `security` | Security policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
 | 35 | `client-security` | Client DLP & watermark policy | SDK | `sdkwork-settings` | `@sdkwork/settings-backend-sdk` | `preferences.*` |
@@ -262,7 +262,7 @@ integration-unavailable state. `RELEASE-BLOCKED` is a delivery annotation, not a
 | `usage-details` | READ-ONLY + audited export | `AdminUsageDetailsPage` over `agents.usage.records` cursor/offset pagination and filters, plus an Export CSV action over `agents.usage.exports.create` (bounded server-side walk, explicit `truncated` flag, audit event per export; implemented 2026-12-10 in `sdkwork-agents` and regenerated into the console SDK). |
 | `analytics` | READ-ONLY | `AdminAnalyticsPage`; server grouped totals when available and bounded client-side aggregation over the record window otherwise |
 | `analytics-details` | READ-ONLY | `AdminAnalyticsDetailsPage` over the same usage dimensions |
-| `admin-logs` | READ-ONLY | `AuditLogsPage` over IAM `auditEvents.list` with server pagination, plus an `auditEvents.retrieve` detail drawer that shows the owned columns and the raw event payload as escaped text |
+| `admin-logs` | READ-ONLY | `AuditLogsPage` over IAM `auditEvents.list` with server pagination, plus an `auditEvents.retrieve` detail drawer that shows the owned columns and the raw event payload as escaped text; the operator column and detail show `actorName` with `actorUserId` secondary/fallback |
 | `conversation-logs` | READ-ONLY | `ConversationLogsPage` over agents sessions/session items/turns (agent-scoped by the owning API) |
 | `security` | PREF / RELEASE-BLOCKED enforcement | Real Settings preference reads/writes with optimistic version. The 2026-12-10 workspace trace did not find consumers for MFA/session/device/watermark/DLP keys; UI labels the runtime effect unverified. This is not evidence that no external client consumes them, but it is insufficient to claim enforcement. |
 | `client-security` | PREF / RELEASE-BLOCKED enforcement | Same as `security`; file/command/network/sensitive-data controls require a verified runtime consumer and integration test before being called active. |

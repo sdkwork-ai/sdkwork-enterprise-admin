@@ -305,6 +305,7 @@ export interface IamAuditEvent {
   readonly resourceType: string;
   readonly resourceId: string | null;
   readonly actorUserId: string | null;
+  readonly actorName: string | null;
   readonly environment: string | null;
   readonly createdAt: string | null;
 }
@@ -323,6 +324,7 @@ export interface IamAuditEventDetail {
   readonly resourceType: string;
   readonly resourceId: string | null;
   readonly actorUserId: string | null;
+  readonly actorName: string | null;
   readonly environment: string | null;
   readonly createdAt: string | null;
   readonly payload: Readonly<Record<string, unknown>>;
@@ -1061,6 +1063,7 @@ export function parseIamAuditEvent(value: unknown): IamAuditEvent {
     resourceType: requiredText(value.resourceType, 'resourceType'),
     resourceId: optionalText(value.resourceId),
     actorUserId: optionalText(value.actorUserId),
+    actorName: optionalText(value.actorName),
     environment: optionalText(value.environment),
     createdAt: optionalText(value.createdAt),
   };
@@ -1088,6 +1091,7 @@ export function parseIamAuditEventDetail(value: unknown, requestedId: string): I
     resourceType: event.resourceType,
     resourceId: event.resourceId,
     actorUserId: event.actorUserId,
+    actorName: event.actorName,
     environment: event.environment,
     createdAt: event.createdAt,
     payload: plainRecordCopy(payload),
@@ -1131,8 +1135,8 @@ export function toIamAuditRecord(event: IamAuditEvent): ConsoleRecord {
     subtitle: event.resourceType,
     status: 'unknown',
     category: event.resourceType,
-    owner: event.actorUserId ?? 'system-actor',
-    meta: [event.resourceId ?? '', event.environment ?? ''],
+    owner: event.actorName ?? event.actorUserId ?? 'system-actor',
+    meta: [event.resourceId ?? '', event.environment ?? '', event.actorUserId ?? ''],
     updatedAt: event.createdAt ?? '',
   };
 }

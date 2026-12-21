@@ -7,6 +7,7 @@ export interface AuditLogsMessages {
   readonly resourceType: string;
   readonly resourceId: string;
   readonly actor: string;
+  readonly actorId: string;
   readonly environment: string;
   readonly createdAt: string;
   readonly actions: string;
@@ -49,6 +50,7 @@ export const auditLogsZhCn: AuditLogsMessages = {
   resourceType: '资源类型',
   resourceId: '资源标识',
   actor: '操作人',
+  actorId: '操作人 ID',
   environment: '环境',
   createdAt: '发生时间',
   actions: '操作',

@@ -93,6 +93,7 @@ const auditEvent = {
   resourceType: 'iam_user',
   resourceId: 'iamu-1',
   actorUserId: 'iamu-admin',
+  actorName: '林知远',
   environment: 'production',
   createdAt: '2026-11-28T09:00:00Z',
 };
@@ -383,8 +384,9 @@ test('parses IAM DTOs without inventing organization or permission fields', () =
   });
   assert.deepEqual(parseIamAuditEvent(auditEvent), {
     id: 'iamae-1', action: 'iam.user.update', resourceType: 'iam_user', resourceId: 'iamu-1',
-    actorUserId: 'iamu-admin', environment: 'production', createdAt: '2026-11-28T09:00:00Z',
+    actorUserId: 'iamu-admin', actorName: '林知远', environment: 'production', createdAt: '2026-11-28T09:00:00Z',
   });
+  assert.equal(parseIamAuditEvent({ ...auditEvent, actorName: undefined }).actorName, null);
   assert.deepEqual(parseIamPermission(permission), {
     id: 'iamp-1', code: 'iam.users.read', name: '查看用户', resource: 'users', action: 'read',
   });
@@ -402,7 +404,11 @@ test('parses IAM DTOs without inventing organization or permission fields', () =
   const seatAdminClone = parseIamRole({ ...role, code: 'org_seat_admin', organizationId: 'iamorg-1', standard: false });
   assert.equal(isStandardIamRole(seatAdminClone), true);
   assert.equal(isPlatformStandardIamRole(seatAdminClone), false);
-  assert.equal(toIamAuditRecord(parseIamAuditEvent(auditEvent)).status, 'unknown');
+  const auditRecord = toIamAuditRecord(parseIamAuditEvent(auditEvent));
+  assert.equal(auditRecord.status, 'unknown');
+  assert.equal(auditRecord.owner, '林知远');
+  assert.deepEqual(auditRecord.meta, ['iamu-1', 'production', 'iamu-admin']);
+  assert.equal(toIamAuditRecord(parseIamAuditEvent({ ...auditEvent, actorName: null })).owner, 'iamu-admin');
 });
 
 test('maps server pagination and status without client tenant selectors', async () => {
@@ -910,6 +916,7 @@ test('retrieves one audit event through the generated SDK and keeps the raw payl
     resourceType: 'iam_user',
     resourceId: 'iamu-1',
     actorUserId: 'iamu-admin',
+    actorName: '林知远',
     environment: 'production',
     createdAt: '2026-11-28T09:00:00Z',
     payload: {

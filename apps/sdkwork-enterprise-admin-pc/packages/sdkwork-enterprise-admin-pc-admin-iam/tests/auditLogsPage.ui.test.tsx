@@ -12,14 +12,17 @@ import {
 
 const en = auditLogsMessagesFor('en-US');
 
+const actorUserId = 'iamu-admin';
+const actorName = '林知远';
+
 const userUpdateRecord: ConsoleRecord = {
   id: 'iamae-1',
   title: 'iam.user.update',
   subtitle: 'iam_user',
   status: 'unknown',
   category: 'iam_user',
-  owner: 'iamu-admin',
-  meta: ['iamu-1', 'production'],
+  owner: actorName,
+  meta: ['iamu-1', 'production', actorUserId],
   updatedAt: '2026-11-28T09:00:00Z',
 };
 
@@ -29,14 +32,12 @@ const roleUpdateRecord: ConsoleRecord = {
   subtitle: 'iam_role',
   status: 'unknown',
   category: 'iam_role',
-  owner: 'iamu-owner',
-  meta: ['iamr-1', 'staging'],
+  owner: '周宁',
+  meta: ['iamr-1', 'staging', 'iamu-owner'],
   updatedAt: '2026-11-27T09:00:00Z',
 };
 
 const auditRows: readonly ConsoleRecord[] = [userUpdateRecord, roleUpdateRecord];
-
-const actorUserId = 'iamu-admin';
 
 const auditEventDetail: IamAuditEventDetail = {
   id: 'iamae-1',
@@ -44,6 +45,7 @@ const auditEventDetail: IamAuditEventDetail = {
   resourceType: 'iam_user',
   resourceId: 'iamu-1',
   actorUserId,
+  actorName,
   environment: 'production',
   createdAt: '2026-11-28T09:00:00Z',
   payload: { before: { status: 'locked' }, after: { status: 'active' } },
@@ -80,6 +82,8 @@ describe('audit logs workspace', () => {
     renderPage(service);
     expect(await screen.findByText(userUpdateRecord.title)).toBeTruthy();
     expect(screen.getByText(roleUpdateRecord.title)).toBeTruthy();
+    expect(screen.getByText(actorName)).toBeTruthy();
+    expect(screen.getByText(actorUserId)).toBeTruthy();
     expect(service.listAuditEvents).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
 
     fireEvent.change(screen.getByRole('textbox', { name: en.searchPlaceholder }), { target: { value: 'iam.role.update' } });
@@ -126,6 +130,8 @@ describe('audit logs workspace', () => {
     const drawer = await screen.findByRole('dialog');
     expect(within(drawer).getByText(en.detailsTitle)).toBeTruthy();
     expect(within(drawer).getByText(auditEventDetail.action)).toBeTruthy();
+    expect(within(drawer).getByText(actorName)).toBeTruthy();
+    expect(within(drawer).getByText(en.actorId)).toBeTruthy();
     expect(within(drawer).getByText(actorUserId)).toBeTruthy();
     const payloadBlock = within(drawer).getByLabelText(en.payloadTitle);
     expect(payloadBlock.tagName).toBe('PRE');

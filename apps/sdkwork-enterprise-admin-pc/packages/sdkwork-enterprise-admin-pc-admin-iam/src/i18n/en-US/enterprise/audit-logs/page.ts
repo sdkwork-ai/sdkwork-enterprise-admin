@@ -9,6 +9,7 @@ export const auditLogsEnUs: AuditLogsMessages = {
   resourceType: 'Resource type',
   resourceId: 'Resource ID',
   actor: 'Actor',
+  actorId: 'Actor ID',
   environment: 'Environment',
   createdAt: 'Occurred at',
   actions: 'Actions',

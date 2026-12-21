@@ -23,14 +23,16 @@ const DEFAULT_PAGE_SIZE = 20;
  * One audit row projected from the IAM console record.
  *
  * `toIamAuditRecord` keeps the event columns in the console projection: the action is
- * the title, the resource type is the subtitle, the actor is the owner, the meta list
- * carries the resource id and the environment, and the occurrence time is `updatedAt`.
+ * the title, the resource type is the subtitle, the actor display name is the owner,
+ * the meta list carries the resource id, environment and actor id, and the occurrence
+ * time is `updatedAt`.
  */
 interface AuditLogRow {
   readonly id: string;
   readonly action: string;
   readonly resourceType: string;
   readonly resourceId: string;
+  readonly actorName: string;
   readonly actorUserId: string;
   readonly environment: string;
   readonly createdAt: string;
@@ -42,7 +44,8 @@ function toAuditLogRow(record: ConsoleRecord): AuditLogRow {
     action: record.title,
     resourceType: record.subtitle,
     resourceId: record.meta[0] ?? '',
-    actorUserId: record.owner,
+    actorName: record.owner,
+    actorUserId: record.meta[2] ?? '',
     environment: record.meta[1] ?? '',
     createdAt: record.updatedAt,
   };
@@ -184,7 +187,12 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
                     <td><strong>{row.action}</strong></td>
                     <td>{row.resourceType}</td>
                     <td>{row.resourceId.length > 0 ? row.resourceId : '—'}</td>
-                    <td>{row.actorUserId.length > 0 ? row.actorUserId : '—'}</td>
+                    <td>
+                      <div>{row.actorName.length > 0 ? row.actorName : '—'}</div>
+                      {row.actorUserId.length > 0 && row.actorUserId !== row.actorName ? (
+                        <div className="ea-muted">{row.actorUserId}</div>
+                      ) : null}
+                    </td>
                     <td>{row.environment.length > 0 ? row.environment : '—'}</td>
                     <td>{formatCommerceDateTime(row.createdAt, locale)}</td>
                     <td className="ea-action-cell">
@@ -231,7 +239,8 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
                   <div><dt>{messages.action}</dt><dd>{detail.action}</dd></div>
                   <div><dt>{messages.resourceType}</dt><dd>{detail.resourceType}</dd></div>
                   <div><dt>{messages.resourceId}</dt><dd>{detail.resourceId ?? '—'}</dd></div>
-                  <div><dt>{messages.actor}</dt><dd>{detail.actorUserId ?? '—'}</dd></div>
+                  <div><dt>{messages.actor}</dt><dd>{detail.actorName ?? detail.actorUserId ?? '—'}</dd></div>
+                  <div><dt>{messages.actorId}</dt><dd>{detail.actorUserId ?? '—'}</dd></div>
                   <div><dt>{messages.environment}</dt><dd>{detail.environment ?? '—'}</dd></div>
                   <div><dt>{messages.createdAt}</dt><dd>{formatCommerceDateTime(detail.createdAt, locale)}</dd></div>
                 </dl>
