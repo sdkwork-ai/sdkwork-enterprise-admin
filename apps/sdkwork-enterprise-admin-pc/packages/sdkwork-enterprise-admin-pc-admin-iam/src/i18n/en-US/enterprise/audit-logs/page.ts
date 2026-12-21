@@ -41,4 +41,5 @@ export const auditLogsEnUs: AuditLogsMessages = {
   networkFailed: 'Could not connect to IAM. Check your network and retry.',
   timeout: 'The IAM service timed out. Please try again.',
   serverFailed: 'The IAM service is temporarily unavailable. Please try again.',
+  organizationLoginRequired: 'Audit logs require an organization login for this operation. Sign in with an organization account and retry.',
 };

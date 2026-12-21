@@ -74,6 +74,7 @@ export function appCenterErrorMessage(reason: unknown, messages: AppCenterMessag
   if (reason instanceof EnterpriseAdminAppCenterServiceError) {
     const byCode: Readonly<Record<EnterpriseAdminAppCenterServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
+      ORGANIZATION_LOGIN_REQUIRED: messages.organizationLoginRequired,
       PERMISSION_DENIED: messages.permissionDenied,
       NOT_FOUND: messages.notFound,
       VALIDATION_FAILED: messages.validationFailed,

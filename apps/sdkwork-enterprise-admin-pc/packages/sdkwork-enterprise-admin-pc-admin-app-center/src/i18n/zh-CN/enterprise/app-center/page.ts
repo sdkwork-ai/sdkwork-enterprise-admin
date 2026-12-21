@@ -36,6 +36,7 @@ export interface AppCenterMessages {
   readonly networkFailed: string;
   readonly timeout: string;
   readonly serverFailed: string;
+  readonly organizationLoginRequired: string;
   readonly close: string;
   readonly cancel: string;
   readonly kindStaticWeb: string;
@@ -157,6 +158,7 @@ export const appCenterZhCn: AppCenterMessages = {
   networkFailed: '无法连接部署服务，请检查网络后重试。',
   timeout: '部署服务响应超时，请稍后重试。',
   serverFailed: '部署服务暂时不可用，请稍后重试。',
+  organizationLoginRequired: '部署应用管理需要组织账号登录，请使用组织账号登录后重试。',
   close: '关闭',
   cancel: '取消',
   kindStaticWeb: '静态站点',

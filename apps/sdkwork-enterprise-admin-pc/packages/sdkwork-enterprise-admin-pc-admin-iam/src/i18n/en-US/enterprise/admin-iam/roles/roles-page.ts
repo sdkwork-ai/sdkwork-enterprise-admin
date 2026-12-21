@@ -275,4 +275,5 @@ export const rolesEnUs: RolesMessages = {
   roleTemplateEmptySelection: 'Select a role template to preview its roles and permission plan.',
   roleTemplatePatternHint: 'Permissions are declared as patterns, so capabilities added later are matched automatically.',
   allIndustries: 'All industries',
+  organizationLoginRequired: 'This role operation requires an organization login. Sign in with an organization account and retry.',
 };
