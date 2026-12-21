@@ -668,6 +668,25 @@ describe('TeamSubscriptionPage (shared Cloud Router team design)', () => {
     expect(screen.queryByRole('button', { name: 'Reconcile seats' })).toBeNull();
   });
 
+  it('keeps a manage-only subscription session usable without attempting seat roster reads', async () => {
+    const port = createPort({
+      getOverview: vi.fn(async () => overview),
+      listSeatAssignments: vi.fn(async () => { throw new Error('seat read permission is required'); }),
+      listRosterPage: vi.fn(async () => { throw new Error('seat read permission is required'); }),
+    });
+    render(
+      <TeamSubscriptionPage
+        locale="en-US"
+        port={port}
+        seatCapabilities={{ read: false, manage: true, export: false, subscriptionRead: true }}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Renew / upgrade' })).toBeTruthy();
+    expect(port.listSeatAssignments).not.toHaveBeenCalled();
+    expect(port.listRosterPage).not.toHaveBeenCalled();
+  });
+
   it('expands an active subscription by adding seats for the current plan', async () => {
     const port = createPort({
       getOverview: vi.fn(async () => overview),

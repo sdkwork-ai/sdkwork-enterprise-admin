@@ -121,6 +121,29 @@ Final round-3 verification:
   direct-source actions, audit detail, restricted progressbar `19/110`, no English fallback, and
   browser errors `[]`.
 
+## 8. Round 5 follow-up (2026-12-21)
+
+The fifth pass audited the subscription page's seat-permission integration and closed one
+commercial availability defect:
+
+| Area | Defect found | Fix and coverage |
+| --- | --- | --- |
+| FR-11 subscription-page seat permission boundary | `TeamSubscriptionPage` set `includeSeatRoster` to `read || manage`. A manage-only session therefore attempted `listSeatAssignments`/roster reads without seat read permission; the shared surface propagated the 403 and the whole subscription page failed instead of rendering billing actions. | `includeSeatRoster` is now gated by seat read only. A manage-only session keeps subscription/billing controls but never calls seat assignment or roster APIs. Added a regression test with throwing roster/seat-read mocks asserting `Renew / upgrade` still renders and neither seat read is called. |
+
+Final round-5 verification:
+
+- `pnpm --filter @sdkwork/enterprise-admin-pc-admin-subscription test`: Node `41/41`, Vitest
+  `62/62`; the seat UI suite has `53/53` cases.
+- `pnpm --dir apps/sdkwork-enterprise-admin-pc test`: Node `799/799`; Vitest `62/62` files and
+  `825/825` cases.
+- Contract gates: `47/47`.
+- Typechecks: `own=0` (package external `138`, full PC external `491`).
+- Vite production cloud bundle: PASS with `--skip-typecheck`; external sibling guarded `tsc`
+  errors remain as described above.
+- Browser regression: PASS at 1600×900 and 1366×768; single page scroll container, occupied-member
+  direct-source actions, audit detail, restricted progressbar `19/110`, no English fallback, and
+  browser errors `[]`.
+
 ## 7. Round 4 follow-up (2026-12-21)
 
 The fourth pass closed the remaining export/snapshot consistency issue and hardened input limits:

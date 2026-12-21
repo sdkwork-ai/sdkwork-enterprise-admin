@@ -142,7 +142,11 @@ export function TeamSubscriptionPage({
     },
     // The shared surface skips the seat ledger and IAM roster reads unless the
     // host explicitly opts in and also grants seat read or manage.
-    includeSeatRoster: seatCapabilities.read || seatCapabilities.manage,
+    // The shared surface's roster and policy reads are authorized by seat
+    // *read*; a manage-only session must not trigger them (and would fail the
+    // whole subscription surface with a 403). The subscription summary and
+    // billing flows remain available.
+    includeSeatRoster: seatCapabilities.read,
   }), [CheckoutModal, locale, onLoginRequired, onNotify, port, seatCapabilities, translate]);
 
   return (
