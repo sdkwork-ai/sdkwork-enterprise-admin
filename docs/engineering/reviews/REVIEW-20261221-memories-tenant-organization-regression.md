@@ -6,6 +6,7 @@ Owner: SDKWork maintainers
 Surface: Enterprise Admin PC `/memories` and `/memories/{spaceId}/{memoryId}`
 Owning backend: `sdkwork-memory` (`memory.spaces.list/retrieve`, `memory.memories.list/retrieve`
 and the shared backend-admin read paths)
+Commits: `sdkwork-memory` `8869399`; `sdkwork-enterprise-admin` `6c172fa`.
 
 ## 1. Scope
 
