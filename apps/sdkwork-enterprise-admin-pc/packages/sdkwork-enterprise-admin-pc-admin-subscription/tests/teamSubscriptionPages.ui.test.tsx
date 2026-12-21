@@ -813,6 +813,10 @@ describe('TeamSeatsPage', () => {
 
     expect(await screen.findByText('Seat #1')).toBeTruthy();
     expect(screen.getByText('In your scope: 1 assigned, 2 available organization-wide')).toBeTruthy();
+    const progress = screen.getByRole('progressbar', { name: 'Utilization' });
+    expect(progress.getAttribute('aria-valuenow')).toBe('2');
+    expect(progress.getAttribute('aria-valuemax')).toBe('5');
+    expect((progress.querySelector('span') as HTMLElement).style.width).toBe('40%');
     expect(screen.getByText('An organization-wide seat policy exists and affects this roster. Its details are not visible in your management scope.')).toBeTruthy();
     expect(screen.getByText('Department policies and unmet candidates are available only to full-organization seat administrators. The member blacklist is scoped to your management scope.')).toBeTruthy();
     expect(service.getSubscription).not.toHaveBeenCalled();
@@ -1679,6 +1683,51 @@ describe('TeamSeatsPage', () => {
     expect(screen.getByText('admin-1')).toBeTruthy();
     expect(screen.getByText('batch-1')).toBeTruthy();
     expect(screen.getByText('1 entry(ies)')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'View details for seat.assign' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Seat change detail' })).toBeTruthy();
+    expect(within(dialog).getByText('No extra change detail was recorded.')).toBeTruthy();
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('shows the complete audit actor, scope and change detail in the seat change drawer', async () => {
+    const detailedAuditEntry = {
+      ...auditEntry,
+      actorType: 'service_account',
+      actorRole: 'enterprise_admin',
+      actorScope: 'departments',
+      detail: { beforeSeats: 5, afterSeats: 3 },
+    };
+    const service = createService({
+      listSeatAudit: vi.fn(async () => ({
+        items: [detailedAuditEntry],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+        hasMore: false,
+      })),
+    });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+    await screen.findByRole('tab', { name: 'Audit log' });
+    openSeatTab('Audit log');
+    fireEvent.click(await screen.findByRole('button', { name: 'View details for seat.assign' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('service_account')).toBeTruthy();
+    expect(within(dialog).getByText('enterprise_admin')).toBeTruthy();
+    expect(within(dialog).getByText('departments')).toBeTruthy();
+    expect(within(dialog).getByText('sub-1')).toBeTruthy();
+    expect(dialog.querySelector('pre')?.textContent).toContain('"beforeSeats": 5');
+    expect(dialog.querySelector('pre')?.textContent).toContain('"afterSeats": 3');
   });
 
   it('shows utilization N/A and blocks allocation on a zero-total anomaly without clamping the total', async () => {

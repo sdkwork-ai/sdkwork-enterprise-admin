@@ -2037,6 +2037,21 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-seat-unmet-table { min-width: 520px; }
 .ea-seat-blacklist-table { min-width: 520px; }
 .ea-seat-audit-table { min-width: 700px; }
+.ea-seat-audit-detail-json {
+  margin: 0;
+  padding: 12px;
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--ea-line);
+  border-radius: 8px;
+  background: var(--ea-surface-soft);
+  color: var(--ea-text);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 .ea-seat-bulk-result-table { min-width: 620px; }
 .ea-check-field { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; }
 .ea-team-member-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--ea-line); border-radius: 9px; overflow: hidden; }

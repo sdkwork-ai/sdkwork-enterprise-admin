@@ -62,3 +62,37 @@ Browser evidence images are local-only under `.tmp/seat-shots-audit/` (not relea
 
 Within the adopted console seat scope, this round found no remaining P0/P1 defect in the audited
 flows. The browser and test evidence above supersede the earlier round's verification counts.
+
+## 5. Round 2 follow-up (2026-12-21)
+
+The repeated independent audit round closed two further issues:
+
+| Area | Defect found | Fix and coverage |
+| --- | --- | --- |
+| FR-01 / AC-01 restricted overview truth | The restricted summary computed its progress bar from `inScopeSeatsUsed / (inScopeSeatsUsed + organizationSeatsAvailable)`, producing 33% in the fixture while the adjacent server-returned utilization fact said 40% (`seatsUsed / seatsPurchased`). | The bar now uses the owning overview's `utilization` and `seatsUsed`/`seatsPurchased`, so the bar, progressbar semantics and utilization fact agree. The restricted capacity sentence still shows only scope-assigned and organization-wide remaining. The restricted test asserts `aria-valuenow=2`, `aria-valuemax=5` and a 40% bar. |
+| FR-15 audit completeness | The seat change-log table displayed time, action, outcome, member, actor ID, reason and batch, but hid the returned `actorType`, `actorRole`, `actorScope`, `subscriptionId` and the before/after `detail` payload. | Each audit row now has a **View details** action opening a drawer with the full actor/scope/subscription fields and a safe pretty-printed `detail` block, plus an explicit empty-detail state. Tests cover both an empty detail and a populated before/after detail. |
+
+The general administrator log surface remains the searchable/exportable admin-log surface;
+`teamSeatAudit.list` itself exposes only `page` and `page_size`, so this round did not invent a
+client-side search or export over a server-paginated audit contract. The seat change-log drawer
+now exposes every field that the owning contract actually returns.
+
+Round-2 verification:
+
+- `pnpm --filter @sdkwork/enterprise-admin-pc-admin-subscription test` passed: Node `41/41`,
+  Vitest `58/58` across 3 files. The seat UI suite now has `49/49` cases.
+- `pnpm --dir apps/sdkwork-enterprise-admin-pc test` passed: Node `799/799`; Vitest `62/62`
+  files and `821/821` cases. Earlier runs during concurrent sibling installs hit transient
+  `react-hook-form`/`qrcode` resolution failures in `sdkwork-payment`; after repairing the broken
+  generated junctions in that external pnpm store, the full run was green. The seat suites were
+  green in every run where the sibling store loaded.
+- Typechecks report `own=0`: the package gate had `external=138` and the full PC gate `external=491`
+  at the final run. Those diagnostics are in federated sibling packages after their shared UI
+  dependency/type updates, not in this repository.
+- The guarded bundle build was re-run with `--skip-typecheck` because the full `tsc` step currently
+  fails in the sibling order/promotion/membership packages on the same external UI type change. The
+  Vite production cloud bundle passed. The normal guarded build had passed before that external
+  dependency change.
+- Browser checks passed at 1600×900 and 1366×768: one page scroll container, occupied-member direct
+  source actions, audit detail showing `beforeSeats`/`afterSeats`, restricted progressbar
+  `19/110`, no English fallback UI, and browser errors `[]`.

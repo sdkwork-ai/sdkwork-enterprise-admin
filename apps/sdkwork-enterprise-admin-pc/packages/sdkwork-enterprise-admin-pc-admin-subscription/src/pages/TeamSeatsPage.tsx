@@ -135,6 +135,7 @@ export function TeamSeatsPage({
   const [auditHasMore, setAuditHasMore] = useState(false);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<'load' | 'forbidden' | null>(null);
+  const [auditDetailTarget, setAuditDetailTarget] = useState<TeamSeatAuditEntry | null>(null);
 
   const [assignOpen, setAssignOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -1021,11 +1022,18 @@ export function TeamSeatsPage({
     });
   }
 
-  const summaryUsed = fullScope === true ? (overview?.seatsUsed ?? 0) : (overview?.inScopeSeatsUsed ?? 0);
-  const summaryTotal = fullScope === true
-    ? (overview?.seatsPurchased ?? 0)
-    : ((overview?.inScopeSeatsUsed ?? 0) + (overview?.organizationSeatsAvailable ?? 0));
-  const summaryPercent = summaryTotal > 0 ? (summaryUsed / summaryTotal) * 100 : 0;
+  // The progress bar and the utilization fact must tell the same story. The
+  // owning overview defines utilization as occupied / purchased for the pool;
+  // restricted summaries keep their scope-only capacity sentence, but must
+  // not derive a second, different percentage from scope-used + available.
+  const summaryUsed = overview?.seatsUsed ?? 0;
+  const summaryTotal = overview?.seatsPurchased ?? 0;
+  const serverUtilization = overview?.utilization;
+  const summaryPercent = serverUtilization !== null
+    && serverUtilization !== undefined
+    && Number.isFinite(serverUtilization)
+    ? serverUtilization * 100
+    : summaryTotal > 0 ? (summaryUsed / summaryTotal) * 100 : 0;
   const summaryStatus = (fullScope === true
     ? (subscription?.subscriptionStatus ?? subscription?.status ?? overview?.subscriptionStatus)
     : overview?.subscriptionStatus) ?? null;
@@ -1935,6 +1943,7 @@ export function TeamSeatsPage({
                           <th scope="col">{messages.auditActorColumn}</th>
                           <th scope="col">{messages.auditReasonColumn}</th>
                           <th scope="col">{messages.auditRequestColumn}</th>
+                          <th scope="col">{messages.actions}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1947,6 +1956,16 @@ export function TeamSeatsPage({
                             <td>{entry.actorUserId ?? '—'}</td>
                             <td>{entry.reason ?? '—'}</td>
                             <td>{entry.batchId ?? '—'}</td>
+                            <td>
+                              <button
+                                className="ea-text-button"
+                                type="button"
+                                aria-label={formatCopy(messages.auditDetailsFor, { action: entry.action })}
+                                onClick={() => { setAuditDetailTarget(entry) }}
+                              >
+                                {messages.auditDetails}
+                              </button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -2080,6 +2099,62 @@ export function TeamSeatsPage({
           locale={locale}
           onClose={() => { setDetailTarget(null) }}
         />
+      ) : null}
+
+      {auditDetailTarget !== null ? (
+        <AccessibleDialog
+          className="ea-drawer ea-subscribe-dialog"
+          overlayClassName="ea-drawer-overlay"
+          labelledBy="ea-team-audit-detail-title"
+          onClose={() => { setAuditDetailTarget(null) }}
+        >
+          <header className="ea-drawer-header">
+            <div><h2 id="ea-team-audit-detail-title">{messages.auditDetailTitle}</h2></div>
+            <button
+              className="ea-icon-button"
+              type="button"
+              aria-label={messages.close}
+              onClick={() => { setAuditDetailTarget(null) }}
+            >
+              ×
+            </button>
+          </header>
+          <div className="ea-drawer-body ea-subscribe-body">
+            <p className="ea-drawer-hint">{messages.auditDetailHint}</p>
+            <dl className="ea-definition-list">
+              <div><dt>{messages.auditTimeColumn}</dt><dd>{formatDate(auditDetailTarget.createdAt, locale)}</dd></div>
+              <div><dt>{messages.auditActionColumn}</dt><dd>{auditDetailTarget.action}</dd></div>
+              <div><dt>{messages.detailOutcomeColumn}</dt><dd>{changeOutcomeLabel(auditDetailTarget.outcome, messages)}</dd></div>
+              <div>
+                <dt>{messages.auditMemberColumn}</dt>
+                <dd>
+                  {auditDetailTarget.userId === null
+                    ? '—'
+                    : (memberById.get(auditDetailTarget.userId)?.name
+                      ?? formatCopy(messages.memberFallback, { id: auditDetailTarget.userId }))}
+                </dd>
+              </div>
+              <div><dt>{messages.auditActorColumn}</dt><dd>{auditDetailTarget.actorUserId ?? messages.detailUnsupportedValue}</dd></div>
+              <div><dt>{messages.auditActorTypeColumn}</dt><dd>{auditDetailTarget.actorType ?? messages.detailUnsupportedValue}</dd></div>
+              <div><dt>{messages.auditActorRoleColumn}</dt><dd>{auditDetailTarget.actorRole ?? messages.detailUnsupportedValue}</dd></div>
+              <div><dt>{messages.auditActorScopeColumn}</dt><dd>{auditDetailTarget.actorScope ?? messages.detailUnsupportedValue}</dd></div>
+              <div><dt>{messages.auditReasonColumn}</dt><dd>{auditDetailTarget.reason ?? '—'}</dd></div>
+              <div><dt>{messages.auditRequestColumn}</dt><dd>{auditDetailTarget.batchId ?? '—'}</dd></div>
+              <div><dt>{messages.auditSubscriptionColumn}</dt><dd>{auditDetailTarget.subscriptionId}</dd></div>
+            </dl>
+            <section>
+              <h3>{messages.auditDetailColumn}</h3>
+              {Object.keys(auditDetailTarget.detail).length === 0 ? (
+                <p className="ea-muted">{messages.auditDetailEmpty}</p>
+              ) : (
+                <pre className="ea-seat-audit-detail-json">{JSON.stringify(auditDetailTarget.detail, null, 2)}</pre>
+              )}
+            </section>
+          </div>
+          <footer className="ea-drawer-footer">
+            <button className="ea-button" type="button" onClick={() => { setAuditDetailTarget(null) }}>{messages.close}</button>
+          </footer>
+        </AccessibleDialog>
       ) : null}
 
       {bulkOpen ? (
