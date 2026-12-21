@@ -6,7 +6,8 @@ Owner: SDKWork maintainers
 Surface: Enterprise Admin PC `/memories` and `/memories/{spaceId}/{memoryId}`
 Owning backend: `sdkwork-memory` (`memory.spaces.list/retrieve`, `memory.memories.list/retrieve`
 and the shared backend-admin read paths)
-Commits: `sdkwork-memory` `8869399`; `sdkwork-enterprise-admin` `6c172fa`.
+Commits: `sdkwork-memory` `8869399`, `f8f6718`, `419bbae`; `sdkwork-enterprise-admin`
+`6c172fa`, `cd5005b`.
 
 ## 1. Scope
 
@@ -32,10 +33,10 @@ the login lane from the verified credential: `TENANT` binds sentinel `organizati
    jobs, indexes, profiles, provider bindings, eval runs, policies and graph rows were
    tenant-scoped only, so an `ORGANIZATION` login could read every organization's data.
    PostgreSQL migration `0006_memory_organization_scope`, SQLite migration
-   `0019_memory_organization_scope`, both consolidated baselines and the schema-registry
-   sources now add `organization_id BIGINT/INTEGER NOT NULL DEFAULT 0` to all 27 remaining
-   tables, backfill existing rows from their owning `ai_space` lane, and include
-   `organization_id` in the tenant-preference unique key.
+   `0019_memory_organization_scope` and both consolidated baselines now add
+   `organization_id BIGINT/INTEGER NOT NULL DEFAULT 0` to all 27 remaining tables,
+   backfill existing rows from their owning `ai_space` lane, and include
+   `organization_id` in the tenant-preference and usage-daily unique keys.
 2. **Backend read/write predicates.** `NativeSqlMemoryStore` now binds `organization_id` on:
    spaces list/retrieve/update and space-cursor resolution; record list/retrieve
    (space-scoped and tenant-wide); event list/retrieve; candidate list/retrieve/detail;
@@ -64,6 +65,20 @@ the login lane from the verified credential: `TENANT` binds sentinel `organizati
    subject whose body names a different organization fails closed with platform code
    `40304` (`organization_context_required`), and the memory problem mapper renders that
    code as `SdkWorkResultCode::OrganizationAccessDenied`.
+7. **Policies, policy assignments, usage and preferences.** `policy_store.rs` now stores and
+   filters policies and policy assignments by `organization_id` (including the with-journal
+   mutations and policy-id resolution), scoped through the commercial routes, policy
+   assignment service calls and the app-api assignment list. `ai_usage_daily` writes and
+   reads bind the resolved lane, the usage unique index plus both migrations now include
+   `organization_id`, and learning-settings preferences (read and upsert) use the
+   organization-prefixed preference key. The commercial-readiness counters remain
+   tenant-wide by design and keep using the sentinel lane.
+8. **Graph entities and edges.** `graph_store.rs` writes `organization_id` on entity/edge
+   inserts and binds it in every retrieve/list/update/delete and entity-id resolution
+   (including the cursor subqueries). The SPI graph queries carry the resolved
+   `organization_id`; the commercial service, mem0 compatibility registration and the
+   SQLite graph reads pass the request's organization. The backend-admin entity/edge list
+   no longer returns another organization's rows.
 
 ## 3. Verification
 
@@ -72,11 +87,20 @@ Commands and results recorded for this change:
 - `cargo check -p sdkwork-memory-plugin-native-sql -p sdkwork-intelligence-memory-service --tests`
   — passed (test targets included).
 - `cargo test -p sdkwork-memory-plugin-native-sql --features sqlite --test sqlite_store_contract --test organization_scope_contract`
-  — **105 passed, 0 failed** and **6 passed, 0 failed**.
+  — **105 passed, 0 failed** and **8 passed, 0 failed**.
   The new `organization_scope_contract.rs` seeds the same tenant with `organization_id`
   `0`, `200001` and `200002` lanes and proves list/detail/retrieve/audit/candidate/trace/
   outbox/governance/learning-job isolation across both login scopes, plus subject /
-  memory-binding / capability-binding / capability-resolution isolation.
+  memory-binding / capability-binding / capability-resolution, policy / policy-assignment,
+  usage, preference and graph entity/edge isolation.
+- `cargo test -p sdkwork-memory-plugin-native-sql --features sqlite --test governance_access_contract`
+  — **4 passed, 0 failed**.
+- `cargo check --workspace --tests` — passed after the policy, usage, preference and graph
+  scope threading (including the app-api route crate and the integration-test crate).
+- `cargo test -p sdkwork-memory-integration-tests --test backend_api_admin_flow` — 6 tests
+  fail at their first request with HTTP 401 before any handler runs. This is the same
+  pre-existing shared web-framework dev-JWT fixture 401 recorded below; no scope assertion is
+  reached and the harness compiles and starts cleanly.
 - `cargo test -p sdkwork-intelligence-memory-service --lib` — **91 passed, 0 failed**.
 - `cargo test -p sdkwork-intelligence-memory-service --tests` — **137 passed, 0 failed**
   across the library plus 10 governance, 6 retrieval-workflow, 20 runtime-data-plane,
@@ -99,13 +123,14 @@ Commands and results recorded for this change:
 
 ## 4. Open Follow-ups (not hidden)
 
-- Policy and policy-assignment administration (`policy_store.rs`), graph entities/edges
-  (`graph_store.rs` — currently gated by the space authorization path), usage and
-  commercial-readiness snapshots, tenant preferences and tenant-wide retention sweeps
-  still use tenant-level store methods and need the same organization-lane predicate and
-  service/route threading in a follow-up change.
-- The commercial-readiness snapshot count uses the tenant sentinel `0` profile count until
-  the readiness command carries an organization lane.
+- Commercial-readiness snapshots and their tenant-wide counts (`ai_commercial_readiness_snapshot`,
+  `count_*_for_tenant`, `count_implementation_profiles_for_tenant(..., 0)`) are still a
+  tenant-level diagnostic. They are not a declared cross-scope analytics read model; if
+  the product exposes them to ORGANIZATION logins they need an explicit organization
+  lane or an API_SPEC §10.4.1 declaration.
+- Tenant-wide retention sweeps (`retention.rs`, called only by the lease-holding worker)
+  are system maintenance over expired rows and carry no request scope; they were left as
+  a platform sweep rather than threaded per organization.
 - PostgreSQL live integration was not run here; verification is SQLite store tests plus
   compilation of the PostgreSQL query code. Run the owning module's PostgreSQL suite before
   release.
