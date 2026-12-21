@@ -69,7 +69,7 @@ describe('CommercePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Order detail' }));
     expect(await screen.findByRole('dialog', { name: 'Order detail' })).toBeTruthy();
     expect(await screen.findByText('Points × 1 — USD 10.00')).toBeTruthy();
-    expect(await screen.findByText(/paid · — → paid/)).toBeTruthy();
+    expect(await screen.findByText(/Paid · — → Paid · System/)).toBeTruthy();
   });
 
   it('separates completed refunds from order-side reconciliation gaps', async () => {
@@ -99,10 +99,42 @@ describe('CommercePage', () => {
     expect(document.querySelector('.ea-commerce-page')?.contains(dialog)).toBe(false);
     await within(dialog).findByText('Points × 1 — USD 10.00');
     const refundLabel = within(dialog).getByText('Refund status');
-    expect(refundLabel.closest('div')?.textContent).toContain('—');
+    expect(refundLabel.closest('div')?.textContent).toContain('No refund');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('localizes the order list and order detail modal in zh-CN', async () => {
+    const created = '2026-11-30T00:00:00Z';
+    const localizedSummary: OrderSummary = {
+      ...summary, subject: 'membership', scene: 'membership', status: 'expired', statusName: 'Expired', createdAt: created,
+    };
+    const localizedDetail = {
+      ...detail,
+      ...localizedSummary,
+      refundStatus: 'none',
+      items: [{ id: 'item-1', productName: 'Points', quantity: '1', unitPrice: '1000', totalAmount: '1000' }],
+    } as unknown as OrderDetail;
+    const port = service(localizedDetail);
+    port.listOrders = vi.fn(async () => ({ items: [localizedSummary], total: 1, page: 1, pageSize: 20 }));
+    render(<CommercePage service={port} locale="zh-CN" />);
+    expect(await screen.findByText(localizedSummary.orderSn)).toBeTruthy();
+    expect(screen.getAllByText('会员订阅')).toHaveLength(2);
+    expect(screen.getByText('已过期')).toBeTruthy();
+    const expectedDate = new Date(created).toLocaleString('zh-CN');
+    expect(screen.getAllByText(expectedDate).length).toBeGreaterThan(0);
+    expect(screen.queryByText(created)).toBeNull();
+    const statusFilter = screen.getByRole('combobox', { name: '状态' });
+    expect(within(statusFilter).getByRole('option', { name: '待支付' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '订单详情' }));
+    const dialog = await screen.findByRole('dialog', { name: '订单详情' });
+    await within(dialog).findByText('Points × 1 — USD 10.00');
+    expect(within(dialog).getByText('未退款')).toBeTruthy();
+    expect(within(dialog).getByText('已过期')).toBeTruthy();
+    expect(within(dialog).getByText(/已支付 · — → 已支付 · 系统/)).toBeTruthy();
+    expect(within(dialog).getByText(new RegExp(expectedDate))).toBeTruthy();
   });
 
   it('renders loading, empty and error/retry states', async () => {
@@ -130,10 +162,10 @@ describe('CommercePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Order detail' }));
     expect(await screen.findByText('Points × 1 — USD 10.00')).toBeTruthy();
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.queryByText(/paid · — → paid/)).toBeNull();
+    expect(screen.queryByText(/Paid · — → Paid · System/)).toBeNull();
     reject = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText(/paid · — → paid/)).toBeTruthy();
+    expect(await screen.findByText(/Paid · — → Paid · System/)).toBeTruthy();
   });
 
   it('paginates event history and resets to the first page when another order opens', async () => {
