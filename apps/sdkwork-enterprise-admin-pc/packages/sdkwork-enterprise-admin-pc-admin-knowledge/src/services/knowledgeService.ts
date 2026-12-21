@@ -13,9 +13,13 @@ export type { KnowledgeSpaceScope };
  * (personal/team/public/enterprise) and the list filter is applied
  * server-side; tenant and organization scope are resolved by the owning
  * server from the verified credential, and the returned rows are scoped to
- * the caller's own organization lane — an enterprise administrator only
- * ever sees spaces created by members of their enterprise. The console
- * never supplies tenant or organization identity. Listing runs on the
+ * the caller's resolved login lane: a TENANT login reads the tenant-global
+ * `organization_id=0` lane, while an ORGANIZATION login reads only its own
+ * positive organization (an enterprise administrator only ever sees spaces
+ * created by members of their enterprise). The console never supplies tenant
+ * or organization identity. An organization-bound `40304` response maps to
+ * `ORGANIZATION_LOGIN_REQUIRED` so the page can render an honest unavailable
+ * state rather than an empty success. Listing runs on the
  * read tier (`knowledge.spaces.read` for enterprise administrators, or
  * `knowledge.platform.manage` for platform operators); creation runs on
  * the write tier (`knowledge.spaces.write` or
@@ -26,6 +30,7 @@ export type { KnowledgeSpaceScope };
 export type KnowledgeServiceErrorCode =
   | 'AUTH_REQUIRED'
   | 'PERMISSION_DENIED'
+  | 'ORGANIZATION_LOGIN_REQUIRED'
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
   | 'REQUEST_FAILED'
@@ -115,8 +120,20 @@ function toKnowledgeError(reason: unknown): EnterpriseAdminKnowledgeServiceError
   if (reason instanceof EnterpriseAdminKnowledgeServiceError) return reason;
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const problemCode = errorProperty(errorProperty(reason, 'problem'), 'code');
   if (sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID' || httpStatus === 401) {
     return new EnterpriseAdminKnowledgeServiceError('AUTH_REQUIRED', 'The session has no valid access token.', reason);
+  }
+  if (
+    sdkCode === 40304
+    || sdkCode === 'organization_context_required'
+    || problemCode === 40304
+  ) {
+    return new EnterpriseAdminKnowledgeServiceError(
+      'ORGANIZATION_LOGIN_REQUIRED',
+      'This operation requires an organization login.',
+      reason,
+    );
   }
   if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
     return new EnterpriseAdminKnowledgeServiceError('PERMISSION_DENIED', 'The current account lacks knowledge governance permission.', reason);

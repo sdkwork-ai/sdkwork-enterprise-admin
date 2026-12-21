@@ -160,6 +160,39 @@ describe('KnowledgeBasesPage', () => {
     expect(screen.getByRole('dialog', { name: 'New knowledge base' })).toBeTruthy();
   });
 
+  it('renders an honest organization-login-required state instead of an empty success', async () => {
+    const service = knowledgeService({
+      listSpaces: vi.fn(async () => {
+        throw new EnterpriseAdminKnowledgeServiceError('ORGANIZATION_LOGIN_REQUIRED', 'organization required');
+      }),
+    });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText(
+      'This action requires an organization login. Sign in again and choose an organization.',
+    )).toBeTruthy();
+    expect(screen.queryByText('No records')).toBeNull();
+  });
+
+  it('keeps the create dialog open with the organization-login-required message', async () => {
+    const service = knowledgeService({
+      createSpace: vi.fn(async () => {
+        throw new EnterpriseAdminKnowledgeServiceError('ORGANIZATION_LOGIN_REQUIRED', 'organization required');
+      }),
+    });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Team knowledge bases' }));
+    expect(await screen.findByText('Team KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /New knowledge base/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'New knowledge base' });
+    fireEvent.change(screen.getByPlaceholderText('Enter a knowledge base name'), { target: { value: 'Team KB 2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(await within(dialog).findByText(
+      'This action requires an organization login. Sign in again and choose an organization.',
+    )).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'New knowledge base' })).toBeTruthy();
+  });
+
   it('closes the create dialog on cancel without calling the service', async () => {
     const service = knowledgeService();
     render(<KnowledgeBasesPage service={service} locale="en-US" />);

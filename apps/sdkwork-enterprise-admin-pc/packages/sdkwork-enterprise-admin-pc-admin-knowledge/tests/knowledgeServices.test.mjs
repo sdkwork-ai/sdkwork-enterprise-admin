@@ -121,6 +121,23 @@ test('knowledge service maps 403 to PERMISSION_DENIED and rejects malformed reco
   );
 });
 
+test('knowledge service distinguishes an organization-login-required 40304 from a permission denial', async () => {
+  const organizationRequired = createKnowledgeApis({
+    spacesList: async () => {
+      throw Object.assign(new Error('forbidden'), {
+        code: 'FORBIDDEN',
+        httpStatus: 403,
+        problem: { status: 403, code: 40304 },
+      });
+    },
+  });
+  await assert.rejects(
+    createEnterpriseAdminKnowledgeService(organizationRequired.apis).listSpaces({ scope: 'team' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError
+      && reason.code === 'ORGANIZATION_LOGIN_REQUIRED',
+  );
+});
+
 test('knowledge service creates a space with the trimmed name, declared scope, and no tenant identity', async () => {
   const { apis, calls } = createKnowledgeApis();
   const service = createEnterpriseAdminKnowledgeService(apis);

@@ -26,6 +26,7 @@ function failureText(reason: unknown, messages: KnowledgeMessages): string {
     const errors: Readonly<Record<EnterpriseAdminKnowledgeServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
       PERMISSION_DENIED: messages.permissionDeniedKnowledge,
+      ORGANIZATION_LOGIN_REQUIRED: messages.organizationLoginRequired,
       NOT_FOUND: messages.notFoundKnowledge,
       VALIDATION_FAILED: messages.validationFailed,
       REQUEST_FAILED: messages.requestFailed,
