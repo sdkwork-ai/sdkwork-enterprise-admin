@@ -205,6 +205,18 @@ describe('createEnterpriseAdminTeamSubscriptionPort', () => {
       packageId: 'pkg-year',
       seats: 5,
     });
+    await port.startCheckout({ action: 'renew', packageId: 'pkg-year', seats: 3 });
+    expect(service.startCheckout).toHaveBeenLastCalledWith({
+      action: 'renew',
+      packageId: 'pkg-year',
+      seats: 3,
+    });
+    await port.startCheckout({ action: 'upgrade', packageId: 'pkg-year', seats: 3 });
+    expect(service.startCheckout).toHaveBeenLastCalledWith({
+      action: 'upgrade',
+      packageId: 'pkg-year',
+      seats: 3,
+    });
     const status = await port.getCheckoutStatus('order-1');
     expect(status.status).toBe('completed');
   });

@@ -579,6 +579,26 @@ test('add_seats sends the seat delta and rejects invalid checkout input', async 
   await assert.rejects(() => service.getCheckoutStatus(''), /order id/u);
 });
 
+test('renew and upgrade keep the current seat count and reject unsupported actions', async () => {
+  const apis = createApis();
+  const service = createEnterpriseAdminTeamSubscriptionService(apis);
+  await service.startCheckout({ action: 'renew', packageId: '1002', seats: 7 });
+  assert.deepEqual(apis.calls[0], ['createCheckout', {
+    action: 'renew',
+    packageId: 1002,
+    quantity: 7,
+    paymentMethod: 'WECHAT',
+    paymentProduct: 'mobile_cashier_h5',
+  }]);
+  await service.startCheckout({ action: 'upgrade', packageId: '1002', seats: 7 });
+  assert.equal(apis.calls[1][1].action, 'upgrade');
+  assert.equal(apis.calls[1][1].quantity, 7);
+  await assert.rejects(
+    () => service.startCheckout({ action: 'recharge', packageId: '1002', seats: 1 }),
+    /Unsupported team subscription checkout action/u,
+  );
+});
+
 test('a normal no-subscription answer keeps the empty subscription shape', async () => {
   const apis = createApis({ overview: overview({ hasSubscription: false, seatsPurchased: 0, seatsUsed: 0, seatsAvailable: 0 }) });
   const service = createEnterpriseAdminTeamSubscriptionService(apis);

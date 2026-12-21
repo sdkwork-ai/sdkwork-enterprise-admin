@@ -532,6 +532,20 @@ describe('TeamSubscriptionPage (shared Cloud Router team design)', () => {
     expect(document.querySelector('.ea-drawer')).toBeNull();
   });
 
+  it('renews an active subscription at its current seat count', async () => {
+    const port = createPort({ getOverview: vi.fn(async () => overview) });
+    render(<TeamSubscriptionPage port={port} locale="en-US" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '续费 / 升级' }));
+    fireEvent.click(await screen.findByRole('button', { name: '续费 5 个席位' }));
+
+    await waitFor(() => expect(port.startCheckout).toHaveBeenCalledWith({
+      action: 'renew',
+      packageId: 'pkg-year',
+      seats: 5,
+    }));
+  });
+
   it('shows the points balance and opens the shared points-recharge and coupon Modals', async () => {
     const pointsRecharge = {
       listPackages: vi.fn(async () => [

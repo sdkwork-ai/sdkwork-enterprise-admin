@@ -129,13 +129,14 @@ export interface TeamSeatShrinkInput {
   readonly idempotencyKey: string;
 }
 
-export type TeamSubscriptionCheckoutAction = 'purchase' | 'add_seats';
+export type TeamSubscriptionCheckoutAction = 'purchase' | 'renew' | 'upgrade' | 'add_seats';
+const TEAM_CHECKOUT_ACTIONS: readonly TeamSubscriptionCheckoutAction[] = ['purchase', 'renew', 'upgrade', 'add_seats'];
 
 export interface TeamSubscriptionCheckoutInput {
-  /** `purchase` buys the first subscription; `add_seats` adds seats to it. */
+  /** `purchase` buys the first subscription; `renew` extends it; `upgrade` changes the plan; `add_seats` adds seats. */
   readonly action: TeamSubscriptionCheckoutAction;
   readonly packageId: string;
-  /** Total seats for `purchase`, seats to ADD for `add_seats`. */
+  /** Total seats for `purchase`, `renew`, and `upgrade`; seats to ADD for `add_seats`. */
   readonly seats: number;
 }
 
@@ -210,7 +211,7 @@ export interface EnterpriseAdminTeamSubscriptionApis {
 
 /** Order-owned membership checkout input, as accepted by the order service. */
 export interface TeamCheckoutCreateInput {
-  readonly action: 'purchase' | 'add_seats';
+  readonly action: TeamSubscriptionCheckoutAction;
   readonly packageId: number;
   readonly quantity: number;
   readonly paymentMethod: string;
@@ -628,7 +629,7 @@ export function createEnterpriseAdminTeamSubscriptionService(
     async startCheckout(input) {
       const seats = validSeatCount(input.seats);
       const packageId = readPackageNumericId(input.packageId);
-      if (input.action !== 'purchase' && input.action !== 'add_seats') {
+      if (!TEAM_CHECKOUT_ACTIONS.includes(input.action)) {
         throw new Error('Unsupported team subscription checkout action.');
       }
       return toCheckoutPayment(await checkout.createCheckout({
