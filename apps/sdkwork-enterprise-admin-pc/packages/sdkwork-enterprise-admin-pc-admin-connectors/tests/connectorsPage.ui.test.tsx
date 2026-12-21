@@ -149,6 +149,7 @@ const category: McpServerCategory = {
   tags: [],
   attributes: {},
   lifecycleStatus: 'active',
+  shared: false,
 };
 
 function pageOf<T>(items: readonly T[], page = 1, pageSize = 20): ConnectorsPageResult<T> {
@@ -670,6 +671,41 @@ describe('AdminConnectorsPage', () => {
     expect(await screen.findByText('Category deleted.')).toBeTruthy();
   });
 
+  it('renders shared taxonomy rows read-only while keeping assignment and navigation available', async () => {
+    const sharedCategory: McpServerCategory = {
+      ...category,
+      id: '31',
+      uuid: 'cat-uuid-31',
+      categoryCode: 'shared-taxonomy',
+      name: 'Shared taxonomy',
+      shared: true,
+    };
+    const service = createFakeService({
+      listCategories: vi.fn<EnterpriseAdminConnectorsService['listCategories']>(async () => [
+        category,
+        sharedCategory,
+      ]),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('tab', { name: messages.categoriesTab }));
+    expect(await screen.findByText('Shared taxonomy')).toBeTruthy();
+    expect(screen.getByText(messages.sharedCatalogReadOnly)).toBeTruthy();
+
+    const edit = screen.getByRole('button', { name: `${messages.editCategory} Shared taxonomy` });
+    const toggle = screen.getByRole('button', { name: `${messages.disableCategory} Shared taxonomy` });
+    const moveUp = screen.getByRole('button', { name: `${messages.moveCategoryUp} Shared taxonomy` });
+    const moveDown = screen.getByRole('button', { name: `${messages.moveCategoryDown} Shared taxonomy` });
+    const remove = screen.getByRole('button', { name: `${messages.deleteCategoryTitle} Shared taxonomy` });
+    expect((edit as HTMLButtonElement).disabled).toBe(true);
+    expect((toggle as HTMLButtonElement).disabled).toBe(true);
+    expect((moveUp as HTMLButtonElement).disabled).toBe(true);
+    expect((moveDown as HTMLButtonElement).disabled).toBe(true);
+    expect((remove as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: `${messages.viewServersInCategory} Shared taxonomy` }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: `${messages.editCategory} Productivity` }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('upserts and deletes a tool from the server detail drawer', async () => {
     const service = createFakeService();
     render(<AdminConnectorsPage service={service} locale="en-US" />);
@@ -777,6 +813,18 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(within(alert).getByRole('button', { name: messages.retry }));
     expect(await screen.findByText('Alpha server')).toBeTruthy();
     expect(service.listServers).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders the honest organization-login-required state for a 40304 scope rejection', async () => {
+    const service = createFakeService({
+      listServers: vi.fn<EnterpriseAdminConnectorsService['listServers']>(async () => {
+        throw new EnterpriseAdminConnectorsServiceError('ORGANIZATION_LOGIN_REQUIRED', 'organization login required', null);
+      }),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(messages.organizationLoginRequired)).toBeTruthy();
+    expect(within(alert).queryByText(messages.permissionDenied)).toBeNull();
   });
 
   const previewFinanceServer: McpServer = {

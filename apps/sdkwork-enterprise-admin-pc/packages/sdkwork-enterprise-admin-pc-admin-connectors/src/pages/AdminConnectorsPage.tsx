@@ -354,6 +354,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   };
 
   const runCategoryToggleStatus = (category: McpServerCategory): void => {
+    if (category.shared) return;
     void runMutation(async () => {
       await service.updateCategory(category.categoryCode, {
         lifecycleStatus: category.lifecycleStatus === 'active' ? 'disabled' : 'active',
@@ -362,6 +363,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   };
 
   const runCategoryMove = (category: McpServerCategory, direction: 'up' | 'down'): void => {
+    if (category.shared) return;
     void runMutation(async () => {
       await service.moveCategory(category.categoryCode, direction);
     }, 'movedCategorySuccess', reloadCategories);
@@ -628,8 +630,8 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             busy={dialogBusy}
             onRetry={reloadCategories}
             onCreate={() => openDialog({ kind: 'createCategory' })}
-            onEdit={(category) => openDialog({ kind: 'editCategory', category })}
-            onDelete={(category) => openDialog({ kind: 'deleteCategory', category })}
+            onEdit={(category) => { if (!category.shared) openDialog({ kind: 'editCategory', category }); }}
+            onDelete={(category) => { if (!category.shared) openDialog({ kind: 'deleteCategory', category }); }}
             onMove={runCategoryMove}
             onToggleStatus={runCategoryToggleStatus}
             onViewServers={viewServersInCategory}

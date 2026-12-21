@@ -9,6 +9,7 @@ export function connectorsErrorMessage(reason: unknown, messages: ConnectorsMess
   if (reason instanceof EnterpriseAdminConnectorsValidationError) return messages.validationFailed;
   if (reason instanceof EnterpriseAdminConnectorsServiceError) {
     if (reason.code === 'AUTH_REQUIRED') return messages.authRequired;
+    if (reason.code === 'ORGANIZATION_LOGIN_REQUIRED') return messages.organizationLoginRequired;
     if (reason.code === 'PERMISSION_DENIED') return messages.permissionDenied;
     if (reason.code === 'NOT_FOUND') return messages.notFound;
     if (reason.code === 'VALIDATION_FAILED') return messages.validationFailed;

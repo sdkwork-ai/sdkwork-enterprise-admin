@@ -73,6 +73,8 @@ const categoryRecord = {
   icon_ref: null,
   tags: ['work'],
   lifecycle_status: 'active',
+  tenant_id: '100001',
+  organization_id: '42',
 };
 
 const invocationRecord = {
@@ -373,6 +375,36 @@ test('categories collect every server-side page', async () => {
   assert.equal(categories.length, 2);
   assert.equal(categories[1].categoryCode, 'tools');
   assert.deepEqual(calls.map(([name, params]) => [name, params.page]), [['listCategories', 1], ['listCategories', 2]]);
+});
+
+test('category shared projection follows the server-projected viewer scope', async () => {
+  const records = [
+    { ...categoryRecord, id: '31', uuid: 'cat-uuid-31', category_code: 'org-owned' },
+    { ...categoryRecord, id: '32', uuid: 'cat-uuid-32', category_code: 'tenant-shared', organization_id: '0' },
+    { ...categoryRecord, id: '33', uuid: 'cat-uuid-33', category_code: 'platform-shared', tenant_id: '0', organization_id: '0' },
+  ];
+  const { apis } = createApis({
+    listCategories: async () => ({
+      items: records,
+      pageInfo: { ...pageInfo, totalItems: '3' },
+    }),
+  });
+  const organization = await createEnterpriseAdminConnectorsService(
+    apis,
+    { tenantId: '100001', organizationId: '42' },
+  ).listCategories();
+  assert.deepEqual(
+    organization.map((entry) => [entry.categoryCode, entry.shared]),
+    [['org-owned', false], ['tenant-shared', true], ['platform-shared', true]],
+  );
+  const tenant = await createEnterpriseAdminConnectorsService(
+    apis,
+    { tenantId: '100001', organizationId: '0' },
+  ).listCategories();
+  assert.deepEqual(
+    tenant.map((entry) => [entry.categoryCode, entry.shared]),
+    [['org-owned', true], ['tenant-shared', false], ['platform-shared', true]],
+  );
 });
 
 test('createServer maps the console command onto the exact generated DTO', async () => {
@@ -763,6 +795,8 @@ test('SDK failures normalize to typed console error codes', async () => {
   const cases = [
     [{ code: 'FORBIDDEN' }, 'PERMISSION_DENIED'],
     [{ httpStatus: 403 }, 'PERMISSION_DENIED'],
+    [{ code: 40304 }, 'ORGANIZATION_LOGIN_REQUIRED'],
+    [{ code: 'organization_context_required' }, 'ORGANIZATION_LOGIN_REQUIRED'],
     [{ code: 'UNAUTHORIZED' }, 'AUTH_REQUIRED'],
     [{ httpStatus: 401 }, 'AUTH_REQUIRED'],
     [{ code: 'TOKEN_EXPIRED' }, 'AUTH_REQUIRED'],
@@ -797,6 +831,13 @@ test('SDK problem details and access-token dispatch failures map to auth/permiss
     assert.equal(reason.code, 'PERMISSION_DENIED');
     return true;
   });
+  const { apis: organizationProblemApis } = createApis({
+    listServers: async () => { throw sdkFailure({ problem: { status: 403, code: 40304 } }); },
+  });
+  await assert.rejects(createEnterpriseAdminConnectorsService(organizationProblemApis).listServers({ page: 1, pageSize: 8 }), (reason) => {
+    assert.equal(reason.code, 'ORGANIZATION_LOGIN_REQUIRED');
+    return true;
+  });
   const { apis: tokenApis } = createApis({
     listServers: async () => { throw new Error('non-open-api request requires Access-Token before request dispatch'); },
   });
@@ -822,6 +863,7 @@ test('locale catalogs keep identical keys, non-empty copy, and safe formatting',
 test('typed errors map to localized copy instead of raw exception messages', () => {
   const expected = {
     AUTH_REQUIRED: 'authRequired',
+    ORGANIZATION_LOGIN_REQUIRED: 'organizationLoginRequired',
     PERMISSION_DENIED: 'permissionDenied',
     NOT_FOUND: 'notFound',
     VALIDATION_FAILED: 'validationFailed',

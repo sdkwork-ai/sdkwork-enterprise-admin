@@ -29,10 +29,11 @@ interface CategoriesPanelProps {
 }
 
 /**
- * Full tenant category administration over `mcpAdmin` category operations:
+ * Resolved-scope category administration over `mcpAdmin` category operations:
  * search/status filtering over the fully loaded taxonomy, create/edit,
- * per-row enable/disable, sibling move, delete, tenant-wide bulk flips, and
- * jump-to-category-filtered server list.
+ * per-row enable/disable, sibling move, delete, own-lane bulk flips, and
+ * jump-to-category-filtered server list. Shared reference rows stay readable
+ * and selectable as assignments but never offer a mutation.
  */
 export function CategoriesPanel({
   categories,
@@ -74,7 +75,9 @@ export function CategoriesPanel({
     return haystack.includes(needle);
   });
   const siblingIndex = (category: McpServerCategory): { readonly index: number; readonly count: number } => {
-    const siblings = categories.filter((entry) => entry.parentId === category.parentId);
+    const siblings = categories.filter(
+      (entry) => !entry.shared && entry.parentId === category.parentId,
+    );
     return { index: siblings.findIndex((entry) => entry.id === category.id), count: siblings.length };
   };
 
@@ -145,6 +148,7 @@ export function CategoriesPanel({
                     <span className="ea-table-title">
                       <strong>{category.name}</strong>
                       <small title={category.categoryCode}>{category.categoryCode}</small>
+                      {category.shared ? <small>{messages.sharedCatalogReadOnly}</small> : null}
                     </span>
                   </td>
                   <td>{parentName(category)}</td>
@@ -155,29 +159,29 @@ export function CategoriesPanel({
                   <td className="ea-action-cell">
                     <div className="ea-connectors-row-actions">
                       <button className="ea-text-button" type="button" disabled={busy} aria-label={`${messages.viewServersInCategory} ${category.name}`} onClick={() => onViewServers(category.categoryCode)}>{messages.viewServersInCategory}</button>
-                      <button className="ea-text-button" type="button" disabled={busy} aria-label={`${messages.editCategory} ${category.name}`} onClick={() => onEdit(category)}>{messages.edit}</button>
+                      <button className="ea-text-button" type="button" disabled={busy || category.shared} aria-label={`${messages.editCategory} ${category.name}`} onClick={() => onEdit(category)}>{messages.edit}</button>
                       <button
                         className="ea-text-button"
                         type="button"
-                        disabled={busy}
+                        disabled={busy || category.shared}
                         aria-label={`${category.lifecycleStatus === 'active' ? messages.disableCategory : messages.enableCategory} ${category.name}`}
                         onClick={() => onToggleStatus(category)}
                       >{category.lifecycleStatus === 'active' ? messages.disableCategory : messages.enableCategory}</button>
                       <button
                         className="ea-text-button"
                         type="button"
-                        disabled={busy || siblings.index <= 0}
+                        disabled={busy || category.shared || siblings.index <= 0}
                         aria-label={`${messages.moveCategoryUp} ${category.name}`}
                         onClick={() => onMove(category, 'up')}
                       >{messages.moveCategoryUp}</button>
                       <button
                         className="ea-text-button"
                         type="button"
-                        disabled={busy || siblings.index < 0 || siblings.index >= siblings.count - 1}
+                        disabled={busy || category.shared || siblings.index < 0 || siblings.index >= siblings.count - 1}
                         aria-label={`${messages.moveCategoryDown} ${category.name}`}
                         onClick={() => onMove(category, 'down')}
                       >{messages.moveCategoryDown}</button>
-                      <button className="ea-text-button" type="button" disabled={busy} aria-label={`${messages.deleteCategoryTitle} ${category.name}`} onClick={() => onDelete(category)}>{messages.delete}</button>
+                      <button className="ea-text-button" type="button" disabled={busy || category.shared} aria-label={`${messages.deleteCategoryTitle} ${category.name}`} onClick={() => onDelete(category)}>{messages.delete}</button>
                     </div>
                   </td>
                 </tr>
