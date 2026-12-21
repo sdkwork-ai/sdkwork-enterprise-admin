@@ -84,6 +84,7 @@ describe('audit logs workspace', () => {
     expect(screen.getByText(roleUpdateRecord.title)).toBeTruthy();
     expect(screen.getByText(actorName)).toBeTruthy();
     expect(screen.getByText(actorUserId)).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: en.actorId })).toBeTruthy();
     expect(service.listAuditEvents).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
 
     fireEvent.change(screen.getByRole('textbox', { name: en.searchPlaceholder }), { target: { value: 'iam.role.update' } });

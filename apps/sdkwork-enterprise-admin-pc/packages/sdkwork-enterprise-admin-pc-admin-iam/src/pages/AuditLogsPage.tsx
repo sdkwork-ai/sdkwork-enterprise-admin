@@ -176,6 +176,7 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
                   <th scope="col">{messages.resourceType}</th>
                   <th scope="col">{messages.resourceId}</th>
                   <th scope="col">{messages.actor}</th>
+                  <th scope="col">{messages.actorId}</th>
                   <th scope="col">{messages.environment}</th>
                   <th scope="col">{messages.createdAt}</th>
                   <th scope="col">{messages.actions}</th>
@@ -187,12 +188,8 @@ export function AuditLogsPage({ service, locale }: AuditLogsPageProps) {
                     <td><strong>{row.action}</strong></td>
                     <td>{row.resourceType}</td>
                     <td>{row.resourceId.length > 0 ? row.resourceId : '—'}</td>
-                    <td>
-                      <div>{row.actorName.length > 0 ? row.actorName : '—'}</div>
-                      {row.actorUserId.length > 0 && row.actorUserId !== row.actorName ? (
-                        <div className="ea-muted">{row.actorUserId}</div>
-                      ) : null}
-                    </td>
+                    <td>{row.actorName.length > 0 ? row.actorName : '—'}</td>
+                    <td>{row.actorUserId.length > 0 ? row.actorUserId : '—'}</td>
                     <td>{row.environment.length > 0 ? row.environment : '—'}</td>
                     <td>{formatCommerceDateTime(row.createdAt, locale)}</td>
                     <td className="ea-action-cell">
