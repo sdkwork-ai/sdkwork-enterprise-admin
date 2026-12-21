@@ -96,3 +96,27 @@ Round-2 verification:
 - Browser checks passed at 1600×900 and 1366×768: one page scroll container, occupied-member direct
   source actions, audit detail showing `beforeSeats`/`afterSeats`, restricted progressbar
   `19/110`, no English fallback UI, and browser errors `[]`.
+
+## 6. Round 3 follow-up (2026-12-21)
+
+The third pass closed three more issues:
+
+| Area | Defect found | Fix and coverage |
+| --- | --- | --- |
+| FR-04/FR-05/FR-14 policy configuration gate | Policy create, allocation change and save reused the new-occupancy gate, so unavailable/unknown service availability disabled policy configuration even though the owning service allows policy writes while the term is usable and only blocks allocation. | Policy writes now use `canConfigurePolicies` (active/allocatable term plus the server `canManagePolicies` flag) without the assignment availability/anomaly gate. Assignment and login remain fail-closed. The service-availability notice states that policy configuration remains available, and a full-scope test asserts Create/Change/Save are enabled while Assign is disabled. |
+| FR-07/AC-18 bulk release idempotency | A failed bulk command kept its idempotency key even after filters or a page-size change invalidated the selection snapshot; rebuilding the same selection could reuse a key belonging to an invalidated snapshot. | `refresh`, seat-filter apply/reset and page-size changes now clear `bulkKeyRef` along with the selection. A failed request still reuses its key while the dialog stays open; a new test covers a filter-invalidated snapshot producing a new key. |
+| AC-23 accessibility | Over-capacity progressbars clamped `aria-valuenow` to the total but did not expose the real occupied count to assistive technology. | `aria-valuetext` now exposes `used / total`; the restricted test asserts `2 / 5`, and zero-total still emits no progressbar role. |
+
+Final round-3 verification:
+
+- `pnpm --filter @sdkwork/enterprise-admin-pc-admin-subscription test`: Node `41/41`, Vitest
+  `60/60`; the seat UI suite has `51/51` cases.
+- `pnpm --dir apps/sdkwork-enterprise-admin-pc test`: Node `799/799`; Vitest `62/62` files and
+  `823/823` cases.
+- Contract gates: `47/47`.
+- Typechecks: `own=0` (package external `138`, full PC external `491`).
+- Vite production cloud bundle: PASS with `--skip-typecheck`; the guarded `tsc` step still reports
+  the external sibling shared-UI type errors described above.
+- Browser regression: PASS at 1600×900 and 1366×768; single page scroll container, occupied-member
+  direct-source actions, audit detail, restricted progressbar `19/110`, no English fallback, and
+  browser errors `[]`.

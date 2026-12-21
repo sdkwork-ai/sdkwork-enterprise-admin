@@ -510,7 +510,7 @@ export const teamSubscriptionEnUs: TeamSubscriptionMessages = {
   serviceAvailabilityUnknown: 'Unknown',
   serviceAvailabilityNone: 'Not reported',
   serviceUnavailableReasonValue: 'Reason: {reason}',
-  serviceAvailabilityBlocked: 'Active-only seat actions are disabled while service availability is unavailable, unknown or not reported. Eligible releases and member blacklist management remain available.',
+  serviceAvailabilityBlocked: 'Active-only seat actions are disabled while service availability is unavailable, unknown or not reported. Eligible releases, member blacklist management and seat-policy configuration remain available.',
   serviceUnavailableBlocked: 'The owning service reports no usable Credits or BYOK policy, so active-only seat actions are disabled.',
   serviceAvailabilityUnknownBlocked: 'Service availability is unknown, so active-only seat actions are disabled until the owning service reports a usable state.',
 };

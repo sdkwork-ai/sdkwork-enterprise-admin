@@ -508,7 +508,7 @@ export const teamSubscriptionZhCn = {
   serviceAvailabilityUnknown: '未知',
   serviceAvailabilityNone: '未上报',
   serviceUnavailableReasonValue: '原因：{reason}',
-  serviceAvailabilityBlocked: '服务可用性为不可用、未知或未上报时，依赖有效订阅的席位操作已禁用；符合条件的席位释放与成员黑名单管理仍可使用。',
+  serviceAvailabilityBlocked: '服务可用性为不可用、未知或未上报时，依赖有效订阅的席位操作已禁用；符合条件的席位释放、成员黑名单管理与席位策略配置仍可使用。',
   serviceUnavailableBlocked: '归属服务报告没有可用积分或 BYOK 策略，因此依赖有效订阅的席位操作已禁用。',
   serviceAvailabilityUnknownBlocked: '服务可用性未知，因此依赖有效订阅的席位操作已禁用，直至归属服务报告可用状态。',
 } as const;

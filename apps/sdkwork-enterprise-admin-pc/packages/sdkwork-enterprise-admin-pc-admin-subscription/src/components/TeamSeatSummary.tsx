@@ -56,6 +56,7 @@ export function TeamSeatSummary({
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={boundedUsed}
+          aria-valuetext={`${used} / ${total}`}
         >
           <span style={{ width: `${width}%` }} />
         </div>

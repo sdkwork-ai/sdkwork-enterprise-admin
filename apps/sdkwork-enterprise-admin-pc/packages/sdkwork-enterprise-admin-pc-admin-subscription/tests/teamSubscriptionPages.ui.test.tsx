@@ -816,6 +816,7 @@ describe('TeamSeatsPage', () => {
     const progress = screen.getByRole('progressbar', { name: 'Utilization' });
     expect(progress.getAttribute('aria-valuenow')).toBe('2');
     expect(progress.getAttribute('aria-valuemax')).toBe('5');
+    expect(progress.getAttribute('aria-valuetext')).toBe('2 / 5');
     expect((progress.querySelector('span') as HTMLElement).style.width).toBe('40%');
     expect(screen.getByText('An organization-wide seat policy exists and affects this roster. Its details are not visible in your management scope.')).toBeTruthy();
     expect(screen.getByText('Department policies and unmet candidates are available only to full-organization seat administrators. The member blacklist is scoped to your management scope.')).toBeTruthy();
@@ -893,7 +894,7 @@ describe('TeamSeatsPage', () => {
     expect(await screen.findByText('Seat #1')).toBeTruthy();
     expect(screen.getByText('Unavailable')).toBeTruthy();
     expect(screen.getByText('Reason: no_usable_token_bank_credits')).toBeTruthy();
-    expect(screen.getByText('Active-only seat actions are disabled while service availability is unavailable, unknown or not reported. Eligible releases and member blacklist management remain available.')).toBeTruthy();
+    expect(screen.getByText('Active-only seat actions are disabled while service availability is unavailable, unknown or not reported. Eligible releases, member blacklist management and seat-policy configuration remain available.')).toBeTruthy();
     expect(screen.getByText('The owning service reports no usable Credits or BYOK policy, so active-only seat actions are disabled.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
     expect(moreAction('Record login allocation').hasAttribute('disabled')).toBe(true);
@@ -960,6 +961,35 @@ describe('TeamSeatsPage', () => {
     closeMoreActions();
     openBlacklistView();
     expect(screen.getByRole('button', { name: 'Add to blacklist' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('keeps policy configuration available while service availability blocks new occupancy', async () => {
+    const unavailableSeatOverview = {
+      ...seatOverview,
+      serviceAvailability: 'unavailable' as const,
+      serviceUnavailableReason: 'no_usable_token_bank_credits',
+    };
+    const service = createService({
+      getSeatOverview: vi.fn(async () => unavailableSeatOverview),
+      listSeatPolicies: vi.fn(async () => ({ items: [policy], total: 1, page: 1, pageSize: 100 })),
+    });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
+    openSeatTab('Department policies');
+    expect(await screen.findByText('Department seat policies')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create policy' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Change allocation' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Save seat policy' }).hasAttribute('disabled')).toBe(false);
   });
 
   it('adds a department policy with validation and changes its allocation type', async () => {
@@ -1596,6 +1626,38 @@ describe('TeamSeatsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Release selected seats' }));
     await waitFor(() => expect(bulkReleaseSeats).toHaveBeenCalledTimes(2));
     expect(bulkReleaseSeats.mock.calls[0]?.[0].idempotencyKey).toBe(bulkReleaseSeats.mock.calls[1]?.[0].idempotencyKey);
+  });
+
+  it('uses a new bulk idempotency key after the selection snapshot is invalidated', async () => {
+    const bulkReleaseSeats = vi.fn().mockRejectedValueOnce(new Error('network'));
+    render(
+      <TeamSeatsPage
+        service={createService({ bulkReleaseSeats })}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    await screen.findAllByText('Alice');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Release selected' }));
+    const firstDialog = await screen.findByRole('dialog');
+    const firstKey = within(firstDialog).getByText(/Idempotency key:/u).textContent;
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Release selected seats' }));
+    expect(await within(firstDialog).findByText(
+      'Could not release the selected seats. Retry with the same idempotency key.',
+    )).toBeTruthy();
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Alice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Release selected' }));
+    const secondDialog = await screen.findByRole('dialog');
+    const secondKey = within(secondDialog).getByText(/Idempotency key:/u).textContent;
+    expect(secondKey).not.toBe(firstKey);
   });
 
   it('uses a new bulk idempotency key when the same members are retried in a different order', async () => {

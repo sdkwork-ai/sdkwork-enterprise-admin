@@ -199,6 +199,13 @@ export function TeamSeatsPage({
 
   const writeAccess = overview === null ? null : resolveSeatWriteAccess(overview, subscription, messages);
   const subscriptionActive = writeAccess?.statusAllowsWrites === true;
+  // Policy configuration is not new occupancy: the owning service allows it
+  // while the subscription term is usable even if new allocation is paused
+  // by account service availability. Keep status/expiry gating, but do not
+  // inherit the assignment availability gate here.
+  const canConfigurePolicies = canManagePolicies
+    && writeAccess?.statusAllowsWrites === true
+    && writeAccess.expiryAllowsWrites === true;
   /** Status, expiry and service availability permit new seat occupancy. */
   const canWriteSeats = canAssign && writeAccess?.allowed === true;
   /** New occupancy is also blocked by the server-reported seat data anomaly. */
@@ -268,6 +275,7 @@ export function TeamSeatsPage({
     // or been released and the idempotency key belongs to the old payload.
     setSelectedSeats(new Map());
     setSelectedBlacklist(new Set());
+    bulkKeyRef.current = null;
     reload();
   }, [reload]);
 
@@ -539,8 +547,8 @@ export function TeamSeatsPage({
   };
 
   const savePolicy = (): void => {
-    if (!canMutateSeats) {
-      showOperationFailure(assignBlockedReason ?? messages.actionRequiresActiveSubscription);
+    if (!canConfigurePolicies) {
+      showOperationFailure(writeAccess?.blockedReason ?? messages.actionRequiresActiveSubscription);
       return;
     }
     run(async () => {
@@ -581,8 +589,8 @@ export function TeamSeatsPage({
   };
 
   const createPolicy = (): void => {
-    if (!canMutateSeats) {
-      showOperationFailure(assignBlockedReason ?? messages.actionRequiresActiveSubscription);
+    if (!canConfigurePolicies) {
+      showOperationFailure(writeAccess?.blockedReason ?? messages.actionRequiresActiveSubscription);
       return;
     }
     if (policyDepartmentId.trim().length === 0) {
@@ -602,8 +610,8 @@ export function TeamSeatsPage({
   const confirmAllocationUpdate = (): void => {
     const target = allocationTarget;
     if (target === null) return;
-    if (!canMutateSeats) {
-      showOperationFailure(assignBlockedReason ?? messages.actionRequiresActiveSubscription);
+    if (!canConfigurePolicies) {
+      showOperationFailure(writeAccess?.blockedReason ?? messages.actionRequiresActiveSubscription);
       return;
     }
     setAllocationTarget(null);
@@ -788,6 +796,7 @@ export function TeamSeatsPage({
 
   const applySeatFilters = (): void => {
     setSelectedSeats(new Map());
+    bulkKeyRef.current = null;
     setSeatPage(1);
     setSeatQuery({ ...seatFilters });
     setSeatListRevision((value) => value + 1);
@@ -795,6 +804,7 @@ export function TeamSeatsPage({
 
   const resetSeatFilters = (): void => {
     setSelectedSeats(new Map());
+    bulkKeyRef.current = null;
     setSeatFilters(EMPTY_SEAT_FILTERS);
     setSeatQuery(EMPTY_SEAT_FILTERS);
     setSeatPage(1);
@@ -803,6 +813,7 @@ export function TeamSeatsPage({
 
   const changeSeatPageSize = (next: number): void => {
     setSelectedSeats(new Map());
+    bulkKeyRef.current = null;
     setSeatPageSize(next);
     setSeatPage(1);
     setSeatListRevision((value) => value + 1);
@@ -1737,8 +1748,7 @@ export function TeamSeatsPage({
                       <button
                         className="ea-button"
                         type="button"
-                        disabled={busy || !canMutateSeats}
-                        aria-describedby={mutationBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
+                        disabled={busy || !canConfigurePolicies}
                         onClick={savePolicy}
                       >
                         {messages.updatePolicy}
@@ -1787,8 +1797,7 @@ export function TeamSeatsPage({
                     <button
                       className="ea-button is-primary"
                       type="button"
-                      disabled={busy || departments.length === 0 || !canMutateSeats}
-                      aria-describedby={mutationBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
+                      disabled={busy || departments.length === 0 || !canConfigurePolicies}
                       onClick={createPolicy}
                     >
                       {busy ? messages.policyCreating : messages.policyCreate}
@@ -1831,8 +1840,7 @@ export function TeamSeatsPage({
                                 <button
                                   className="ea-text-button"
                                   type="button"
-                                  disabled={busy || !canMutateSeats}
-                                  aria-describedby={mutationBlockedReason === undefined ? undefined : 'ea-team-seat-mutation-reason'}
+                                  disabled={busy || !canConfigurePolicies}
                                   onClick={() => { openAllocationUpdate(policy) }}
                                 >
                                   {messages.policyUpdate}
