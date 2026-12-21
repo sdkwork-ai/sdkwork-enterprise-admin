@@ -126,3 +126,19 @@ SDK generator's JSON-envelope check. This is pre-existing (the tracked app SDK a
 operation); the backend SDK was regenerated directly and the app OpenAPI change in this round is
 description-only (no shape change). Fixing the generator's binary-success handling is a separate
 generator/repository task.
+
+## Follow-up verification (same day)
+
+- `pnpm check` in `../sdkwork-skills` now passes end to end: pnpm script standard, agent workflow
+  standard, `verify-repo`, API response envelope, database framework standard, `api:check`,
+  `typecheck:sdks`, topology validation and API assembly validation all pass.
+- The former non-standard `catalog:*` scripts are renamed to the standard `skills:catalog:*`
+  vocabulary across `package.json`, the READMEs and the publish helper (`3189f23`). The workspace
+  consumer registry in `../sdkwork-specs` now declares the runtime packages the skills app already
+  depends on (command/search/drive-upload workspace packages), the generated workspace file is
+  re-synced and `allowBuilds: esbuild` is restored; the lockfile was refreshed with the aligned
+  catalog (`fe81635` in `../sdkwork-skills`, `4e0f512` in `../sdkwork-specs`).
+- The skills PC app typecheck passes after repointing its backend service bulk-status calls to
+  the direct `skillPackages.bulkStatus` / `skillCategories.bulkStatus` methods and routing Drive
+  picker types through the core public export.
+- The only remaining pre-existing gap is the app SDK binary download generation described above.
