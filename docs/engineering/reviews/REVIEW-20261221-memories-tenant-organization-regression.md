@@ -57,6 +57,13 @@ the login lane from the verified credential: `TENANT` binds sentinel `organizati
    `ORGANIZATION_LOGIN_REQUIRED` before the generic permission-denied mapping. The
    `/memories` list and detail pages render the localized
    `organizationLoginRequired` message and never show an empty success.
+6. **Commercial capability administration.** Subjects, memory bindings, capability bindings
+   and capability resolution now bind the resolved organization lane on insert, list,
+   retrieve, delete and resolve (including the with-journal mutations). The commercial
+   routes pass `MemoryBackendRequestContext.organization_id` into the service. Creating a
+   subject whose body names a different organization fails closed with platform code
+   `40304` (`organization_context_required`), and the memory problem mapper renders that
+   code as `SdkWorkResultCode::OrganizationAccessDenied`.
 
 ## 3. Verification
 
@@ -65,10 +72,11 @@ Commands and results recorded for this change:
 - `cargo check -p sdkwork-memory-plugin-native-sql -p sdkwork-intelligence-memory-service --tests`
   — passed (test targets included).
 - `cargo test -p sdkwork-memory-plugin-native-sql --features sqlite --test sqlite_store_contract --test organization_scope_contract`
-  — **105 passed, 0 failed** and **5 passed, 0 failed**.
+  — **105 passed, 0 failed** and **6 passed, 0 failed**.
   The new `organization_scope_contract.rs` seeds the same tenant with `organization_id`
   `0`, `200001` and `200002` lanes and proves list/detail/retrieve/audit/candidate/trace/
-  outbox/governance/learning-job isolation across both login scopes.
+  outbox/governance/learning-job isolation across both login scopes, plus subject /
+  memory-binding / capability-binding / capability-resolution isolation.
 - `cargo test -p sdkwork-intelligence-memory-service --lib` — **91 passed, 0 failed**.
 - `cargo test -p sdkwork-intelligence-memory-service --tests` — **137 passed, 0 failed**
   across the library plus 10 governance, 6 retrieval-workflow, 20 runtime-data-plane,
@@ -91,12 +99,11 @@ Commands and results recorded for this change:
 
 ## 4. Open Follow-ups (not hidden)
 
-- Commercial administration reads/writes that are not part of the `/memories` page —
-  subjects, memory bindings, capability bindings/resolve, policies and policy assignments,
-  graph entities/edges, usage/commercial-readiness snapshots and tenant-wide retention
-  sweeps — still use tenant-level store methods in `commercial_store.rs`,
-  `graph_store.rs`, `policy_store.rs` and parts of `store.rs`. They need the same
-  organization-lane predicate and service/route threading in a follow-up change.
+- Policy and policy-assignment administration (`policy_store.rs`), graph entities/edges
+  (`graph_store.rs` — currently gated by the space authorization path), usage and
+  commercial-readiness snapshots, tenant preferences and tenant-wide retention sweeps
+  still use tenant-level store methods and need the same organization-lane predicate and
+  service/route threading in a follow-up change.
 - The commercial-readiness snapshot count uses the tenant sentinel `0` profile count until
   the readiness command carries an organization lane.
 - PostgreSQL live integration was not run here; verification is SQLite store tests plus
