@@ -108,10 +108,13 @@ Continuation verification:
 - `cargo test -p sdkwork-intelligence-mcp-service -p sdkwork-intelligence-mcp-repository-sqlx -p sdkwork-routes-mcp-shared -p sdkwork-routes-mcp-backend-api -p sdkwork-routes-mcp-app-api --lib --offline` → all passed
 - `pnpm --dir apps/sdkwork-mcp-pc typecheck`, `pnpm --dir apps/sdkwork-mcp-h5 typecheck`, `pnpm --dir apps/sdkwork-mcp-pc test` → passed (18 PC tests)
 - enterprise-admin connector service tests 38 passed, connector UI tests 36 passed, connector package typecheck own=0 external=0, full PC typecheck own=0 external=469
+- `node --test tests/static/*.test.mjs` in `sdkwork-mcp` → 49 passed, 0 failed
+- `pnpm db:validate` and `pnpm db:catalog-seed:check` in `sdkwork-mcp` → passed (catalog seed generator matches committed seeds: 7 entries, 22 servers, 44 prompts, 2 categories)
+- Fresh PostgreSQL baseline install from `0001_mcp_baseline.sql` plus common catalog seed (applied twice to prove idempotency) → passed; full live repository suite 40 passed against that fresh database
 
 ## Residual notes
 
-- No database migration or schema contract was changed in this continuation.
+- No forward migration or schema contract model was changed in this continuation; the baseline only lost duplicate table declarations whose identical definitions remain in the folded `0004_mcp_connector_catalog` block.
 - The owning MCP backend and shared service paths are covered for both ORGANIZATION (positive organization) and TENANT (sentinel `0`) scopes.
 - The MCP API operation-pattern gate no longer reports violations; the earlier stale `tmp/op-baseline` OpenAPI scratch copies were removed so the checker sees only the current authorities.
-- The full MCP static-test directory still has one pre-existing, unrelated failure: `tests/static/mcp-database-schema.test.mjs` sees duplicated `CREATE TABLE IF NOT EXISTS` blocks for the three catalog tables inside `database/ddl/baseline/postgres/0001_mcp_baseline.sql`. That database-baseline cleanup is outside this API/SDK normalization and was left unchanged.
+- The earlier duplicate baseline table declarations were removed in `e224e20` (the identical definitions in folded migration `0004_mcp_connector_catalog` remain authoritative), and the catalog seed generator's category conflict target was aligned with the organization-scoped unique key in `331c515`. All MCP static tests now pass.
