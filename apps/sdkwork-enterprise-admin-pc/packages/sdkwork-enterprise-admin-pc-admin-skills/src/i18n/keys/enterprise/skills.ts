@@ -46,6 +46,7 @@ export interface SkillsMessages {
   readonly operationFailed: string;
   readonly authRequired: string;
   readonly permissionDenied: string;
+  readonly organizationScopeRequired: string;
   readonly notFound: string;
   readonly validationFailed: string;
   readonly conflict: string;
@@ -246,6 +247,7 @@ export interface SkillsMessages {
   readonly capabilitiesLoading: string;
   readonly capabilitiesFailed: string;
   readonly capabilitiesEmpty: string;
+  readonly sharedCatalogReadOnly: string;
   readonly manageFeaturedShelves: string;
   readonly createFeaturedShelf: string;
   readonly editFeaturedShelf: string;

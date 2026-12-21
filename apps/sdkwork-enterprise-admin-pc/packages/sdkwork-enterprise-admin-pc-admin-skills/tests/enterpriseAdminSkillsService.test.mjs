@@ -213,13 +213,11 @@ function createSkillsApis(handlers = {}) {
             : { total: '57', active: '31', disabled: '4', featured: '9' };
         },
       },
-      bulkStatus: {
-        async update(body, options) {
-          call('packages.bulkStatus.update', body, options);
-          return handlers.setPackagesStatus
-            ? handlers.setPackagesStatus(body, options)
-            : { updatedCount: 3, sourceStatus: body.status === 'active' ? 'disabled' : 'active', targetStatus: body.status };
-        },
+      async bulkStatus(body, options) {
+        call('packages.bulkStatus', body, options);
+        return handlers.setPackagesStatus
+          ? handlers.setPackagesStatus(body, options)
+          : { updatedCount: 3, sourceStatus: body.status === 'active' ? 'disabled' : 'active', targetStatus: body.status };
       },
       artifacts: {
         async list(packageId, params, options) {
@@ -265,13 +263,11 @@ function createSkillsApis(handlers = {}) {
         call('categories.move', categoryId, body, options);
         return handlers.moveCategory ? handlers.moveCategory(categoryId, body, options) : { code: 0 };
       },
-      bulkStatus: {
-        async update(body, options) {
-          call('categories.bulkStatus.update', body, options);
-          return handlers.setCategoriesStatus
-            ? handlers.setCategoriesStatus(body, options)
-            : { updatedCount: 2, sourceStatus: body.status === 1 ? 'disabled' : 'active', targetStatus: body.status === 1 ? 'active' : 'disabled' };
-        },
+      async bulkStatus(body, options) {
+        call('categories.bulkStatus', body, options);
+        return handlers.setCategoriesStatus
+          ? handlers.setCategoriesStatus(body, options)
+          : { updatedCount: 2, sourceStatus: body.status === 1 ? 'disabled' : 'active', targetStatus: body.status === 1 ? 'active' : 'disabled' };
       },
     },
     featuredShelves: {
@@ -508,6 +504,7 @@ test('listCategories walks every server page and projects console category views
     permissionCode: 'skills.category.automation',
     visible: true,
     active: true,
+    shared: false,
     version: '1',
     createdAt: '2026-10-01T09:00:00.000Z',
     updatedAt: '2026-11-01T09:00:00.000Z',
@@ -526,6 +523,7 @@ test('listCategories walks every server page and projects console category views
     permissionCode: 'skills.category.automation',
     visible: false,
     active: false,
+    shared: false,
     version: '1',
     createdAt: '2026-10-01T09:00:00.000Z',
     updatedAt: '2026-11-01T09:00:00.000Z',
@@ -534,6 +532,25 @@ test('listCategories walks every server page and projects console category views
     ['categories.list', { page: 1, pageSize: 200 }, { signal: controller.signal }],
     ['categories.list', { page: 2, pageSize: 200 }, { signal: controller.signal }],
   ]);
+});
+
+test('projects tenant-global category and capability rows as shared read-only catalog entries', async () => {
+  const { apis } = createSkillsApis({
+    listCategories: async (params) => createPage(
+      [createCategoryRecord({ organizationId: '0' })],
+      { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+    ),
+    listCapabilities: async (params) => createPage(
+      [createCapabilityRecord({ organizationId: '0' })],
+      { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+    ),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const categories = await service.listCategories();
+  assert.equal(categories[0].shared, true);
+  const capabilities = await service.listCapabilities();
+  assert.equal(capabilities[0].shared, true);
 });
 
 test('listArtifacts forwards the package id and signal and projects artifact views', async () => {
@@ -636,6 +653,14 @@ const serviceErrorCases = [
     name: '403',
     reason: Object.assign(new Error('forbidden'), { httpStatus: 403 }),
     code: 'PERMISSION_DENIED',
+  },
+  {
+    name: '40304',
+    reason: Object.assign(new Error('organization scope required'), {
+      httpStatus: 403,
+      problem: { status: 403, code: 40304 },
+    }),
+    code: 'ORGANIZATION_SCOPE_REQUIRED',
   },
   {
     name: '404',
@@ -760,7 +785,7 @@ test('tenant-wide package bulk flip dispatches through the generated namespaces'
 
   const packages = await service.setPackagesStatus('active');
   assert.deepEqual(packages, { updatedCount: 3, sourceStatus: 'disabled', targetStatus: 'active' });
-  assert.deepEqual(calls[0], ['packages.bulkStatus.update', { status: 'active' }, undefined]);
+  assert.deepEqual(calls[0], ['packages.bulkStatus', { status: 'active' }, undefined]);
 });
 
 test('production source consumes only the generated skills SDK entrypoint without local transport', () => {
@@ -937,7 +962,7 @@ test('category create, versioned update, delete, move, and bulk status dispatch 
   assert.deepEqual(byName('categories.move').at(-1), ['categories.move', 'category-1', { direction: 'up' }, undefined]);
 
   const bulk = await service.setCategoriesStatus('active');
-  assert.deepEqual(byName('categories.bulkStatus.update').at(-1), ['categories.bulkStatus.update', { status: 1 }, undefined]);
+  assert.deepEqual(byName('categories.bulkStatus').at(-1), ['categories.bulkStatus', { status: 1 }, undefined]);
   assert.equal(bulk.updatedCount, 2);
   assert.equal(bulk.targetStatus, 'active');
 
@@ -976,6 +1001,7 @@ test('capability list, create, and versioned update project console views', asyn
     description: 'Searches the web.',
     riskLevel: 'standard',
     active: true,
+    shared: false,
     version: '2',
     createdAt: '2026-11-01T09:00:00.000Z',
     updatedAt: '2026-11-20T10:00:00.000Z',

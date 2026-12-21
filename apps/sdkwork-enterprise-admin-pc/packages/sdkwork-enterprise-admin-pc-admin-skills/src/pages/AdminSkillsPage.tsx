@@ -109,6 +109,7 @@ export function skillsFailure(reason: unknown, messages: SkillsMessages): string
   if (reason instanceof EnterpriseAdminSkillsServiceError) {
     const errors: Readonly<Record<EnterpriseAdminSkillsServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
+      ORGANIZATION_SCOPE_REQUIRED: messages.organizationScopeRequired,
       PERMISSION_DENIED: messages.permissionDenied,
       NOT_FOUND: messages.notFound,
       VALIDATION_FAILED: messages.validationFailed,
@@ -2423,7 +2424,7 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
     return haystack.includes(needle);
   });
   const siblingIndex = (category: EnterpriseSkillCategory): { readonly index: number; readonly count: number } => {
-    const siblings = categories.filter((entry) => entry.parentId === category.parentId);
+    const siblings = categories.filter((entry) => !entry.shared && entry.parentId === category.parentId);
     return { index: siblings.findIndex((entry) => entry.id === category.id), count: siblings.length };
   };
 
@@ -2496,6 +2497,7 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
                       <span className="ea-table-title">
                         <strong>{category.name}</strong>
                         <small title={category.code}>{category.code}</small>
+                        {category.shared ? <small>{messages.sharedCatalogReadOnly}</small> : null}
                       </span>
                     </td>
                     <td>{parentNameOf(category)}</td>
@@ -2512,19 +2514,19 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
                     <td className="ea-action-cell">
                       <div className="ea-skills-row-actions">
                         <button type="button" disabled={busy} onClick={() => onViewSkills(category.code)}>{messages.viewSkillsInCategory}</button>
-                        <button type="button" disabled={busy} onClick={() => onEdit(category)}>{messages.edit}</button>
-                        <button type="button" disabled={busy} onClick={() => onToggleStatus(category)}>{category.active ? messages.disableCategory : messages.enableCategory}</button>
+                        <button type="button" disabled={busy || category.shared} onClick={() => onEdit(category)}>{messages.edit}</button>
+                        <button type="button" disabled={busy || category.shared} onClick={() => onToggleStatus(category)}>{category.active ? messages.disableCategory : messages.enableCategory}</button>
                         <button
                           type="button"
-                          disabled={busy || siblings.index <= 0}
+                          disabled={busy || category.shared || siblings.index <= 0}
                           onClick={() => onMove(category, 'up')}
                         >{messages.moveCategoryUp}</button>
                         <button
                           type="button"
-                          disabled={busy || siblings.index < 0 || siblings.index >= siblings.count - 1}
+                          disabled={busy || category.shared || siblings.index < 0 || siblings.index >= siblings.count - 1}
                           onClick={() => onMove(category, 'down')}
                         >{messages.moveCategoryDown}</button>
-                        <button type="button" className="is-danger" disabled={busy} onClick={() => onDelete(category)}>{messages.delete}</button>
+                        <button type="button" className="is-danger" disabled={busy || category.shared} onClick={() => onDelete(category)}>{messages.delete}</button>
                       </div>
                     </td>
                   </tr>
@@ -3936,11 +3938,17 @@ function SkillCapabilitiesDialog({ service, messages, busy, onClose, onCreate, o
                 <tbody>
                   {capabilities.map((capability) => (
                     <tr key={capability.id}>
-                      <td><span className="ea-table-title">{capability.name}{capability.active ? null : <small>{messages.statusDisabled}</small>}</span></td>
+                      <td>
+                        <span className="ea-table-title">
+                          {capability.name}
+                          {capability.active ? null : <small>{messages.statusDisabled}</small>}
+                          {capability.shared ? <small>{messages.sharedCatalogReadOnly}</small> : null}
+                        </span>
+                      </td>
                       <td>{capability.capabilityKey}</td>
                       <td>{capability.riskLevel === 'privileged' ? messages.riskPrivileged : capability.riskLevel === 'sensitive' ? messages.riskSensitive : messages.riskStandard}</td>
                       <td className="ea-action-cell">
-                        <button type="button" disabled={busy} onClick={() => onEdit(capability)}>{messages.edit}</button>
+                        <button type="button" disabled={busy || capability.shared} onClick={() => onEdit(capability)}>{messages.edit}</button>
                       </td>
                     </tr>
                   ))}

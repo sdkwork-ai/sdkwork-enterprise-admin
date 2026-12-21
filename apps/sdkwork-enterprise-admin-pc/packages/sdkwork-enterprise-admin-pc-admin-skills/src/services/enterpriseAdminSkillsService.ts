@@ -59,6 +59,12 @@ export interface EnterpriseSkillCategory {
   readonly permissionCode: string;
   readonly visible: boolean;
   readonly active: boolean;
+  /**
+   * True when the owning module returned a shared tenant-global/platform-global
+   * reference row (organizationId `0`). This console runs an ORGANIZATION
+   * login, so shared taxonomy rows are readable but never mutable here.
+   */
+  readonly shared: boolean;
   /** Optimistic-concurrency version the owning module requires on update. */
   readonly version: string;
   readonly createdAt: string;
@@ -109,6 +115,8 @@ export interface EnterpriseSkillCapability {
   readonly description: string;
   readonly riskLevel: EnterpriseSkillCapabilityRiskLevel;
   readonly active: boolean;
+  /** Shared tenant-global/platform-global capability catalog row (read-only here). */
+  readonly shared: boolean;
   readonly version: string;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -361,14 +369,14 @@ export interface EnterpriseAdminSkillsApis {
     'list' | 'retrieve' | 'create' | 'update' | 'delete'
   > & {
     readonly artifacts: Pick<SdkworkBackendClient['skills']['skillPackages']['artifacts'], 'list' | 'create'>;
-    readonly bulkStatus: Pick<SdkworkBackendClient['skills']['skillPackages']['bulkStatus'], 'update'>;
+    readonly bulkStatus: SdkworkBackendClient['skills']['skillPackages']['bulkStatus'];
     readonly summary: Pick<SdkworkBackendClient['skills']['skillPackages']['summary'], 'retrieve'>;
   };
   readonly categories: Pick<
     SdkworkBackendClient['skills']['skillCategories'],
     'list' | 'retrieve' | 'create' | 'update' | 'delete' | 'move'
   > & {
-    readonly bulkStatus: Pick<SdkworkBackendClient['skills']['skillCategories']['bulkStatus'], 'update'>;
+    readonly bulkStatus: SdkworkBackendClient['skills']['skillCategories']['bulkStatus'];
   };
   readonly capabilities: Pick<
     SdkworkBackendClient['skills']['skillCapabilities'],
@@ -425,6 +433,7 @@ export interface EnterpriseAdminSkillsService {
 
 export type EnterpriseAdminSkillsServiceErrorCode =
   | 'AUTH_REQUIRED'
+  | 'ORGANIZATION_SCOPE_REQUIRED'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
@@ -492,8 +501,17 @@ function toServiceError(reason: unknown): EnterpriseAdminSkillsValidationError |
     return reason;
   }
   const sdkCode = errorProperty(reason, 'code');
-  const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const problem = errorProperty(reason, 'problem');
+  const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(problem, 'status');
+  const platformCode = errorProperty(problem, 'code');
   const message = reason instanceof Error ? reason.message : '';
+  if (platformCode === 40304) {
+    return new EnterpriseAdminSkillsServiceError(
+      'ORGANIZATION_SCOPE_REQUIRED',
+      'This skill operation requires an organization login and an organization-owned target. Sign in to an organization and retry.',
+      reason,
+    );
+  }
   if (
     message.includes('requires Access-Token before request dispatch')
     || sdkCode === 'UNAUTHORIZED'
@@ -682,6 +700,7 @@ function parseEnterpriseSkillCategory(value: unknown): EnterpriseSkillCategory {
     permissionCode: optionalText(value.permissionCode),
     visible: optionalBoolean(value.visible, true),
     active: value.status === 1,
+    shared: requiredText(value.organizationId, 'organizationId') === '0',
     version: requiredText(value.version, 'version'),
     createdAt: requiredText(value.createdAt, 'createdAt'),
     updatedAt: requiredText(value.updatedAt, 'updatedAt'),
@@ -706,6 +725,7 @@ export function parseEnterpriseSkillCapability(value: unknown): EnterpriseSkillC
     description: optionalText(value.description),
     riskLevel: capabilityRiskLevelValue(value.riskLevel),
     active: value.status === 1,
+    shared: requiredText(value.organizationId, 'organizationId') === '0',
     version: requiredText(value.version, 'version'),
     createdAt: requiredText(value.createdAt, 'createdAt'),
     updatedAt: requiredText(value.updatedAt, 'updatedAt'),
@@ -1382,7 +1402,7 @@ export function createEnterpriseAdminSkillsService(
           status: status === 'active' ? 1 : 0,
           ...(categoryType !== undefined ? { categoryType: categoryTypeValue(categoryType) } : {}),
         };
-        return parseEnterpriseBulkSetStatusResult(await apis.categories.bulkStatus.update(body));
+        return parseEnterpriseBulkSetStatusResult(await apis.categories.bulkStatus(body));
       });
     },
 
@@ -1474,7 +1494,7 @@ export function createEnterpriseAdminSkillsService(
           throw new EnterpriseAdminSkillsValidationError('The bulk package target status is not supported.');
         }
         const body: SetSkillPackagesStatusCommand = { status };
-        return parseEnterpriseBulkSetStatusResult(await apis.packages.bulkStatus.update(body));
+        return parseEnterpriseBulkSetStatusResult(await apis.packages.bulkStatus(body));
       });
     },
 

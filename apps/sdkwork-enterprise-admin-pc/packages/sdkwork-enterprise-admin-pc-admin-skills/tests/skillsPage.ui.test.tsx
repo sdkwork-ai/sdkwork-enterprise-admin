@@ -34,6 +34,7 @@ const category: EnterpriseSkillCategory = {
   permissionCode: 'skills.category.automation',
   visible: true,
   active: true,
+  shared: false,
   version: '3',
   createdAt: '2026-10-01T09:00:00.000Z',
   updatedAt: '2026-11-01T09:00:00.000Z',
@@ -55,6 +56,7 @@ const capability: EnterpriseSkillCapability = {
   description: 'Searches the web.',
   riskLevel: 'standard',
   active: true,
+  shared: false,
   version: '2',
   createdAt: '2026-11-01T09:00:00.000Z',
   updatedAt: '2026-11-20T10:00:00.000Z',
@@ -165,6 +167,7 @@ function createService(
   initialShelves: readonly EnterpriseFeaturedShelf[] = [featuredShelfFixture],
   initialCategories: readonly EnterpriseSkillCategory[] = [category],
   initialMarketplace: readonly EnterpriseMarketplaceSkill[] = [marketplaceSkill],
+  initialCapabilities: readonly EnterpriseSkillCapability[] = [capability],
 ) {
   const listPackages = vi.fn(async (): Promise<EnterpriseAdminSkillsPage> => toPage(initialItems));
   const retrievePackageSummary = vi.fn(async (): Promise<EnterpriseSkillPackageSummary> => ({
@@ -197,7 +200,7 @@ function createService(
   const createPackage = vi.fn(async (_command: Parameters<EnterpriseAdminSkillsService['createPackage']>[0]): Promise<EnterpriseSkillPackage> => ({ ...skillPackage, id: 'package-2' }));
   const updatePackage = vi.fn(async (_packageId: string, _command: Parameters<EnterpriseAdminSkillsService['updatePackage']>[1]): Promise<EnterpriseSkillPackage> => skillPackage);
   const retrieveCategory = vi.fn(async (): Promise<EnterpriseSkillCategory> => category);
-  const listCapabilities = vi.fn(async (): Promise<readonly EnterpriseSkillCapability[]> => [capability]);
+  const listCapabilities = vi.fn(async (): Promise<readonly EnterpriseSkillCapability[]> => initialCapabilities);
   const retrieveCapability = vi.fn(async (): Promise<EnterpriseSkillCapability> => capability);
   const createCapability = vi.fn(async (): Promise<EnterpriseSkillCapability> => capability);
   const updateCapability = vi.fn(async (): Promise<EnterpriseSkillCapability> => capability);
@@ -1231,6 +1234,48 @@ describe('skill packages page', () => {
     expect(screen.getByRole('button', { name: 'View skills' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Enable all disabled categories' })).toBeTruthy();
+  });
+
+  it('renders shared taxonomy and capability catalog rows read-only for an organization login', async () => {
+    const sharedCategory: EnterpriseSkillCategory = {
+      ...category,
+      id: 'category-shared',
+      code: 'shared-taxonomy',
+      name: 'Shared taxonomy',
+      shared: true,
+    };
+    const sharedCapability: EnterpriseSkillCapability = {
+      ...capability,
+      id: 'capability-shared',
+      capabilityKey: 'platform.cap',
+      name: 'Platform capability',
+      shared: true,
+    };
+    const { service } = createService(
+      [skillPackage],
+      [],
+      [featuredShelfFixture],
+      [sharedCategory],
+      [marketplaceSkill],
+      [sharedCapability],
+    );
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
+    expect(await screen.findByText('Shared catalog (read-only)')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Edit' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Disable category' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Move up' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Move down' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Skill list' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage capabilities' }));
+    const manager = await screen.findByRole('dialog', { name: /Manage capabilities/u });
+    expect(await within(manager).findByText('Platform capability')).toBeTruthy();
+    expect(within(manager).getByText('Shared catalog (read-only)')).toBeTruthy();
+    expect((within(manager).getByRole('button', { name: 'Edit' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('creates a category through the category form dialog', async () => {
