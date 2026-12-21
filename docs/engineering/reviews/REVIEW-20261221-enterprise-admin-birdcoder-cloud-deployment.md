@@ -128,3 +128,57 @@ Migrating the edge to `sdkwork-webserver` (`deployments/webserver/`)
 is a separate, host-wide change; this redeploy intentionally kept the
 established nginx dialect/host contract (Adaptive Web dispatch,
 `NGINX_SPEC.md` §7.1/§7.2) unchanged.
+
+## Redeploy 2026-12-21 22:17 CST (evening, same day)
+
+- Workspace pull: `../pull-all-repos.sh` → `SUMMARY pulled=110 updated=0
+  skipped=4 failed=0` (log `pull-all-repos.log`). Skipped dirty:
+  `sdkwork-agents` (12), `sdkwork-api-cloud-gateway` (6), `sdkwork-birdcoder2`
+  (4), `sdkwork-daxuedazi` (3, plugin/submodule dirt); each verified
+  `HEAD..origin/main` behind = 0 via fetch, so no update was missed.
+  `sdkwork-enterprise-admin` HEAD `fc44e2b` == `origin/main` before build.
+- Gates: `pnpm check:oem` OK, `pnpm check:oem:release` OK,
+  `oem-build-context.mjs --oem-domain birdcoder.com` prepared (10 topology
+  profiles, 40 client carriers, 40 domain surface configs). The pre-build
+  `--check` run failed on stale `etc/topology/standalone.development.env`
+  (expected: committed carriers are the catalog-default set).
+- Builds PASS: `pnpm build:pc:prod:cloud -- --oem-domain birdcoder.com`
+  (entry `assets/index-Cu91eKmo.js`, document 1358 B) and
+  `pnpm build:h5:prod:cloud -- --oem-domain birdcoder.com`
+  (`assets/index-DOHU5CBv.js`, document 964 B). Both `runtime-env.json`:
+  `cloud.production`, `https://api.birdcoder.com`, `SDKWORK_OEM=birdcoder`,
+  binding SHA-256 `8e53daff…367b`. Bootstrap token audiences decode to
+  `390901993998127104` (PC) / `390901995227058176` (H5), both present in the
+  running gateway container's `SDKWORK_API_CLOUD_GATEWAY_IAM_ALLOWED_AUDIENCES`.
+- Deployment: backup `20261221T221711` under `backups/` (previous `web-pc`,
+  `web-h5`, nginx conf, h5 snippet); previous chunks retained under
+  `web/{pc,h5}.legacy/assets/` (529 PC / 28 H5 files);
+  `rsync -az --delete` of both `dist/cloud/prod/` trees; nginx conf + h5
+  snippet installed (md5 `f2a4dc20…` / `002a4e22…`, unchanged);
+  `nginx -t` ok, reload active.
+- Regression (server-side `--resolve` 127.0.0.1): 8 hosts × http/https ×
+  desktop/mobile UA = 32/32 correct — `admin.*` desktop → PC
+  (`index-Cu91eKmo.js`), `admin.*` mobile → H5 (`index-DOHU5CBv.js`),
+  `h5.*` any UA → H5; both schemes 200, no redirect. `/healthz` →
+  `{"status":"ok"}` 200, `/readyz` → `{"status":"ready"}` 200. Previous PC
+  chunk `index-zT_GxuJi.js` → 200 from legacy; bogus asset → 404. Public path
+  from server: the seven correctly-resolved names return 200 over https+http;
+  `api.birdcoder.com/` returns gateway 401 unauthenticated (expected).
+  `POST /app/v3/api/auth/sessions` with `{}` and the bootstrap token in the
+  SDK's `Access-Token` header → `40004 username, email, or phone is required`
+  on both PC and H5 tokens (audience accepted; no `40103`). The same probe
+  with an `Authorization: Bearer` header returns `40001`
+  credential-profile-contamination (wrong header for this profile; the SDK
+  transport uses `Access-Token`).
+- Certificates rechecked: `*.birdcoder.com` (YE2), `*.sdkwork.com` (YE1),
+  `*.birdcoder.cn` (YE2), `*.sdkwork.cn` (YE2), all expire 2027-03-14 at
+  `/etc/sdkwork/certs/<key>/current/`; all four
+  `sdkwork-certificate-renew@<key>.timer` active; SNI probes present the
+  matching wildcard per hostname. No issuance needed.
+- After deployment, the 52 carrier files rewritten for `birdcoder.com` were
+  restored to HEAD by exact enumerated pathspec; `pnpm check:oem` re-passed
+  and the tree was clean before this evidence commit.
+- Manual DNS step unchanged: `admin.sdkwork.com` still CNAMEs to
+  `console.noaper.com` → `49.233.195.66` (wrong host). Set
+  `admin.sdkwork.com A 49.233.93.219`; server-side serving for the name is
+  already verified correct.
