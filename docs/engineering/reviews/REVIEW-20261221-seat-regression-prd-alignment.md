@@ -120,3 +120,27 @@ Final round-3 verification:
 - Browser regression: PASS at 1600×900 and 1366×768; single page scroll container, occupied-member
   direct-source actions, audit detail, restricted progressbar `19/110`, no English fallback, and
   browser errors `[]`.
+
+## 7. Round 4 follow-up (2026-12-21)
+
+The fourth pass closed the remaining export/snapshot consistency issue and hardened input limits:
+
+| Area | Defect found | Fix and coverage |
+| --- | --- | --- |
+| FR-12 export result truth | After a successful export, changing search/source/state filters left the old CSV result and **Download CSV** action visible, so an operator could download a file that no longer matched the displayed filters. An in-flight response for the old filters could also overwrite the new snapshot. | Export filter changes now increment a request generation, clear the old result/error, and ignore stale in-flight responses. A test exports with one snapshot, changes the search filter and asserts the old result and download action disappear. |
+| FR-02/FR-03 backend input limits | Search inputs allowed more than the owning API's 128-character `q` limit, producing generic server validation failures on long pastes. | Seat roster search, export search and assign-picker search now cap input at 128 characters. |
+| AC-23 / FR-13 malformed numeric payloads | The shrink dialog and full-scope capacity sentence used raw optional `seatsUsed`/`seatsPurchased` values; a malformed overview could reach `BigInt(NaN)` or render an undefined total. | Shrink inputs and capacity sentence now use safe zero fallbacks; valid server values are unchanged. |
+
+Final round-4 verification:
+
+- `pnpm --filter @sdkwork/enterprise-admin-pc-admin-subscription test`: Node `41/41`, Vitest
+  `61/61`; the seat UI suite has `52/52` cases.
+- `pnpm --dir apps/sdkwork-enterprise-admin-pc test`: Node `799/799`; Vitest `62/62` files and
+  `824/824` cases.
+- Contract gates: `47/47`.
+- Typechecks: `own=0` (package external `138`, full PC external `491`).
+- Vite production cloud bundle: PASS with `--skip-typecheck`; the external sibling guarded `tsc`
+  errors remain as described above.
+- Browser regression: PASS at 1600×900 and 1366×768; single page scroll container, occupied-member
+  direct-source actions, audit detail, restricted progressbar `19/110`, no English fallback, and
+  browser errors `[]`.

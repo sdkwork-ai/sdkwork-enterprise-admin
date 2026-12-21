@@ -2396,6 +2396,35 @@ describe('TeamSeatsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('invalidates the previous export result when an export filter changes', async () => {
+    const exportSeats = vi.fn(async () => ({
+      fileName: 'team-seats.csv',
+      csv: 'name,user\nAlice,user-1\n',
+      rowCount: 1,
+      truncated: false,
+    }));
+    render(
+      <TeamSeatsPage
+        service={createService({ exportSeats })}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Seat #1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Export list' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Export CSV' }));
+    expect(await within(dialog).findByText('Export ready: 1 row(s).')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Download CSV' })).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText('Search name or member ID'), { target: { value: 'ali' } });
+    expect(within(dialog).queryByText('Export ready: 1 row(s).')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Download CSV' })).toBeNull();
+  });
+
   it('opens the blacklist as its own view with search, export, bulk remove and a header add dialog', async () => {
     const entries = [
       { ...blacklistEntry, userId: 'user-4', reason: 'policy violation' },

@@ -182,6 +182,7 @@ export function TeamSeatsPage({
   const [exporting, setExporting] = useState(false);
   const [exportResult, setExportResult] = useState<TeamSeatExportResult | null>(null);
   const [exportError, setExportError] = useState('');
+  const exportRequest = useRef(0);
 
   const fullScope = overview?.managementScope === 'all_organization';
   const hasSubscription = overview?.hasSubscription === true;
@@ -489,6 +490,16 @@ export function TeamSeatsPage({
     if (!selectedIsAutoPolicy) setUnmetPolicyId('');
   }, [policies, unmetPolicyId]);
 
+  useEffect(() => {
+    // A result belongs to the exact filter snapshot that produced it. Do not
+    // let an old CSV remain downloadable after the operator changes a filter,
+    // and ignore an in-flight response that belongs to the old snapshot.
+    exportRequest.current += 1;
+    setExportResult(null);
+    setExportError('');
+    setExporting(false);
+  }, [exportQuery, exportSource, exportState]);
+
   /**
    * Operation outcomes are toasts: successes fade on their own, while failures
    * stay until the operator dismisses them so partial batch detail is not
@@ -778,6 +789,7 @@ export function TeamSeatsPage({
   };
 
   const runExport = (): void => {
+    const requestId = ++exportRequest.current;
     setExporting(true);
     setExportError('');
     void service.exportSeats({
@@ -785,12 +797,13 @@ export function TeamSeatsPage({
       state: exportState === 'all' ? null : exportState,
       source: exportSource === 'all' ? null : exportSource,
     }).then((result) => {
-      setExportResult(result);
+      if (requestId === exportRequest.current) setExportResult(result);
     }).catch((reason: unknown) => {
+      if (requestId !== exportRequest.current) return;
       setExportResult(null);
       setExportError(isTeamSeatPermissionError(reason) ? messages.permissionDenied : messages.exportFailed);
     }).finally(() => {
-      setExporting(false);
+      if (requestId === exportRequest.current) setExporting(false);
     });
   };
 
@@ -925,6 +938,7 @@ export function TeamSeatsPage({
           <span>{messages.exportSearch}</span>
           <input
             value={exportQuery}
+            maxLength={128}
             onChange={(event) => { setExportQuery(event.target.value) }}
             placeholder={messages.exportSearch}
           />
@@ -1112,8 +1126,8 @@ export function TeamSeatsPage({
       capacitySentence={fullScope === true
         ? formatCopy(messages.overviewEnterprise, {
           used: summaryUsed,
-          total: overview.seatsPurchased,
-          remaining: overview.organizationSeatsAvailable,
+          total: summaryTotal,
+          remaining: overview.organizationSeatsAvailable ?? 0,
         })
         : formatCopy(messages.overviewScoped, {
           used: overview.inScopeSeatsUsed,
@@ -1472,6 +1486,7 @@ export function TeamSeatsPage({
                 <label className="ea-search-field">
                   <input
                     value={seatFilters.q}
+                    maxLength={128}
                     placeholder={messages.seatSearchPlaceholder}
                     aria-label={messages.seatSearch}
                     onChange={(event) => { setSeatFilters((current) => ({ ...current, q: event.target.value })) }}
@@ -2473,8 +2488,8 @@ export function TeamSeatsPage({
           locale={locale}
           subscriptionId={subscription?.subscriptionId ?? ''}
           expectedVersion={subscription?.subscriptionVersion ?? overview.subscriptionVersion ?? null}
-          currentSeats={overview.seatsPurchased}
-          occupiedSeats={overview.seatsUsed}
+          currentSeats={overview.seatsPurchased ?? 0}
+          occupiedSeats={overview.seatsUsed ?? 0}
           {...(shrinkBlocker === undefined ? {} : { unavailableReason: shrinkBlocker })}
           onClose={() => { setShrinkOpen(false) }}
           onChanged={refresh}
@@ -2838,6 +2853,7 @@ function SeatMemberPickerDialog({
           <input
             ref={searchRef}
             value={keyword}
+            maxLength={128}
             onChange={(event) => { setKeyword(event.target.value) }}
             placeholder={messages.searchMembers}
           />
