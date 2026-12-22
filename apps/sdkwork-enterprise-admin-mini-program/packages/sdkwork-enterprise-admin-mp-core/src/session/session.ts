@@ -104,6 +104,13 @@ export interface MpSessionService {
   login(account: string, password: string, loginScope?: "TENANT" | "ORGANIZATION"): Promise<MpLoginResult>;
   loginWithWechatCode(loginScope?: "TENANT" | "ORGANIZATION"): Promise<MpLoginResult>;
   logout(): Promise<void>;
+  requestPasswordReset(account: string): Promise<void>;
+  resetPassword(input: {
+    readonly account: string;
+    readonly code: string;
+    readonly confirmPassword: string;
+    readonly newPassword: string;
+  }): Promise<void>;
   restore(): Promise<boolean>;
 }
 
@@ -638,6 +645,32 @@ export function createMpSessionService(input: {
       } finally {
         removeStoredSession();
       }
+    },
+    async requestPasswordReset(account) {
+      const normalizedAccount = trim(account);
+      if (!normalizedAccount) {
+        throw new Error("Account is required.");
+      }
+      await input.client.auth.passwordResetRequests.create({
+        account: normalizedAccount,
+        channel: "EMAIL",
+      });
+    },
+    async resetPassword(resetInput) {
+      const account = trim(resetInput.account);
+      const code = trim(resetInput.code);
+      if (!account || !code || !resetInput.newPassword) {
+        throw new Error("Account, verification code, and new password are required.");
+      }
+      if (resetInput.newPassword !== resetInput.confirmPassword) {
+        throw new Error("The passwords do not match.");
+      }
+      await input.client.auth.passwordResets.create({
+        account,
+        code,
+        confirmPassword: resetInput.confirmPassword,
+        newPassword: resetInput.newPassword,
+      });
     },
     async restore() {
       pendingChallenge = undefined;

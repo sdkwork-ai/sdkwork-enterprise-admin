@@ -27,6 +27,11 @@ export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn 
   const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -116,6 +121,52 @@ export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn 
     }
   };
 
+  const requestResetCode = async () => {
+    setPending(true);
+    setError(null);
+    setRecoveryNotice(null);
+    try {
+      await sessionService.requestPasswordReset(account, 'EMAIL');
+      setRecoveryNotice(h5Message('enterprise.admin.h5.auth.forgot.sent'));
+    } catch {
+      setError(h5Message('enterprise.admin.h5.auth.forgot.error'));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const submitReset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!newPassword) {
+      setError(h5Message('enterprise.admin.h5.auth.forgot.passwordRequired'));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError(h5Message('enterprise.admin.h5.auth.forgot.passwordMismatch'));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      await sessionService.resetPassword({
+        account,
+        code: resetCode,
+        confirmPassword,
+        newPassword,
+      });
+      setRecoveryMode(false);
+      setPassword('');
+      setResetCode('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setRecoveryNotice(h5Message('enterprise.admin.h5.auth.forgot.done'));
+    } catch {
+      setError(h5Message('enterprise.admin.h5.auth.forgot.error'));
+    } finally {
+      setPending(false);
+    }
+  };
+
   if (policyUnavailable) {
     return (
       <main className="login-page">
@@ -124,6 +175,85 @@ export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn 
           <h1>{h5Message('enterprise.admin.h5.auth.title')}</h1>
           <p>{h5Message('enterprise.admin.h5.auth.error')}</p>
         </section>
+      </main>
+    );
+  }
+
+  if (recoveryMode) {
+    return (
+      <main className="login-page">
+        <form className="card login-card" aria-busy={pending} onSubmit={(event) => void submitReset(event)}>
+          {brandLogoUrl ? <img className="login-brand-logo" src={brandLogoUrl} alt="" aria-hidden="true" /> : null}
+          <p className="eyebrow">{brandName}</p>
+          <h1>{h5Message('enterprise.admin.h5.auth.forgot.title')}</h1>
+          <label>
+            <span>{h5Message('enterprise.admin.h5.auth.forgot.account')}</span>
+            <input
+              autoComplete="username"
+              value={account}
+              onInput={(event) => setAccount(event.currentTarget.value)}
+              disabled={pending}
+              required
+            />
+          </label>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={pending || !account.trim()}
+            onClick={() => void requestResetCode()}
+          >
+            {h5Message('enterprise.admin.h5.auth.forgot.sendCode')}
+          </button>
+          {recoveryNotice ? <p role="status">{recoveryNotice}</p> : null}
+          <label>
+            <span>{h5Message('enterprise.admin.h5.auth.forgot.code')}</span>
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={resetCode}
+              onInput={(event) => setResetCode(event.currentTarget.value)}
+              disabled={pending}
+              required
+            />
+          </label>
+          <label>
+            <span>{h5Message('enterprise.admin.h5.auth.forgot.newPassword')}</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onInput={(event) => setNewPassword(event.currentTarget.value)}
+              disabled={pending}
+              required
+            />
+          </label>
+          <label>
+            <span>{h5Message('enterprise.admin.h5.auth.forgot.confirmPassword')}</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onInput={(event) => setConfirmPassword(event.currentTarget.value)}
+              disabled={pending}
+              required
+            />
+          </label>
+          {error ? <p className="error-copy" role="alert">{error}</p> : null}
+          <button className="primary-button" type="submit" disabled={pending}>
+            {pending ? '…' : h5Message('enterprise.admin.h5.auth.forgot.submit')}
+          </button>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              setRecoveryMode(false);
+              setError(null);
+            }}
+          >
+            {h5Message('enterprise.admin.h5.auth.forgot.back')}
+          </button>
+        </form>
       </main>
     );
   }
@@ -248,8 +378,21 @@ export function LoginPage({ sessionService, brandName, brandLogoUrl, onSignedIn 
           />
         </label>
         {error ? <p className="error-copy" role="alert">{error}</p> : null}
+        {recoveryNotice ? <p role="status">{recoveryNotice}</p> : null}
         <button className="primary-button" type="submit" disabled={pending}>
           {pending ? '…' : h5Message('enterprise.admin.h5.auth.submit')}
+        </button>
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            setRecoveryMode(true);
+            setError(null);
+            setRecoveryNotice(null);
+          }}
+        >
+          {h5Message('enterprise.admin.h5.auth.forgot')}
         </button>
       </form>
     </main>

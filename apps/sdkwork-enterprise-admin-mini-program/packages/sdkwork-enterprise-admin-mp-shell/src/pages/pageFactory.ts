@@ -106,6 +106,20 @@ interface MpPageData {
   filesNextPageToken: string;
   filesRetryText: string;
   filesTitleText: string;
+  forgotBackText: string;
+  forgotCode: string;
+  forgotCodeText: string;
+  forgotConfirmPassword: string;
+  forgotConfirmPasswordText: string;
+  forgotDoneText: string;
+  forgotFailedText: string;
+  forgotMismatchText: string;
+  forgotNewPassword: string;
+  forgotNewPasswordText: string;
+  forgotSentText: string;
+  forgotSubmitText: string;
+  forgotText: string;
+  forgotTitle: string;
   nodeId: string;
   organizationDescription: string;
   organizationEmptyText: string;
@@ -119,6 +133,11 @@ interface MpPageData {
   selectedOrganizationId: string;
   showAccountTypeChoices: boolean;
   submitText: string;
+  newPassword: string;
+  confirmPassword: string;
+  recoveryMode: boolean;
+  recoveryNotice: string;
+  resetCode: string;
   title: string;
   uploadStatus: "idle" | "uploading" | "completed" | "failed";
   uploadText: string;
@@ -342,6 +361,20 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         filesNextPageToken: "",
         filesRetryText: mpMessage("enterprise.admin.mp.files.retry"),
         filesTitleText: mpMessage("enterprise.admin.mp.files.listTitle"),
+        forgotBackText: mpMessage("enterprise.admin.mp.login.forgotBack"),
+        forgotCode: "",
+        forgotCodeText: mpMessage("enterprise.admin.mp.login.forgotCode"),
+        forgotConfirmPassword: "",
+        forgotConfirmPasswordText: mpMessage("enterprise.admin.mp.login.forgotConfirmPassword"),
+        forgotDoneText: mpMessage("enterprise.admin.mp.login.forgotDone"),
+        forgotFailedText: mpMessage("enterprise.admin.mp.login.forgotFailed"),
+        forgotMismatchText: mpMessage("enterprise.admin.mp.login.forgotMismatch"),
+        forgotNewPassword: "",
+        forgotNewPasswordText: mpMessage("enterprise.admin.mp.login.forgotNewPassword"),
+        forgotSentText: mpMessage("enterprise.admin.mp.login.forgotSent"),
+        forgotSubmitText: mpMessage("enterprise.admin.mp.login.forgotSubmit"),
+        forgotText: mpMessage("enterprise.admin.mp.login.forgot"),
+        forgotTitle: mpMessage("enterprise.admin.mp.login.forgotTitle"),
         nodeId: "",
         organizationDescription: mpMessage("enterprise.admin.mp.login.organizationDescription"),
         organizationEmptyText: mpMessage("enterprise.admin.mp.login.organizationEmpty"),
@@ -349,12 +382,17 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         organizationTitle: mpMessage("enterprise.admin.mp.login.organizationTitle"),
         organizations: [],
         overviewRows: buildOverviewRows(runtime),
+        newPassword: "",
+        confirmPassword: "",
         password: "",
         passwordPlaceholder: mpMessage("enterprise.admin.mp.login.password"),
         profileId: runtime.config.profileId,
         selectedOrganizationId: "",
         showAccountTypeChoices: true,
         submitText: mpMessage("enterprise.admin.mp.login.submit"),
+        recoveryMode: false,
+        recoveryNotice: "",
+        resetCode: "",
         title: mpMessage(resolvedRoute.titleKey),
         uploadStatus: "idle",
         uploadText: "",
@@ -401,6 +439,75 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
       },
       onPasswordInput(this: MpPageInstance, event: { detail: { value: string } }) {
         this.setData({ password: event.detail.value });
+      },
+      onOpenForgotPassword(this: MpPageInstance) {
+        if (this.data.busy) return;
+        this.setData({
+          errorText: "",
+          recoveryMode: true,
+          recoveryNotice: "",
+          resetCode: "",
+          forgotNewPassword: "",
+          forgotConfirmPassword: "",
+        });
+      },
+      onCloseForgotPassword(this: MpPageInstance) {
+        if (this.data.busy) return;
+        this.setData({ errorText: "", recoveryMode: false });
+      },
+      onResetCodeInput(this: MpPageInstance, event: { detail: { value: string } }) {
+        this.setData({ resetCode: event.detail.value });
+      },
+      onForgotNewPasswordInput(this: MpPageInstance, event: { detail: { value: string } }) {
+        this.setData({ forgotNewPassword: event.detail.value });
+      },
+      onForgotConfirmPasswordInput(this: MpPageInstance, event: { detail: { value: string } }) {
+        this.setData({ forgotConfirmPassword: event.detail.value });
+      },
+      async onRequestResetCode(this: MpPageInstance) {
+        if (this.data.busy || !this.data.account.trim()) return;
+        this.setData({ busy: true, errorText: "", recoveryNotice: "" });
+        try {
+          await runtime.sessionService.requestPasswordReset(this.data.account);
+          this.setData({ recoveryNotice: this.data.forgotSentText });
+        } catch {
+          this.setData({ errorText: this.data.forgotFailedText });
+        } finally {
+          this.setData({ busy: false });
+        }
+      },
+      async onResetPassword(this: MpPageInstance) {
+        if (this.data.busy) return;
+        if (!this.data.resetCode.trim() || !this.data.forgotNewPassword) {
+          this.setData({ errorText: this.data.forgotFailedText });
+          return;
+        }
+        if (this.data.forgotNewPassword !== this.data.forgotConfirmPassword) {
+          this.setData({ errorText: this.data.forgotMismatchText });
+          return;
+        }
+        this.setData({ busy: true, errorText: "", recoveryNotice: "" });
+        try {
+          await runtime.sessionService.resetPassword({
+            account: this.data.account,
+            code: this.data.resetCode,
+            confirmPassword: this.data.forgotConfirmPassword,
+            newPassword: this.data.forgotNewPassword,
+          });
+          this.setData({
+            errorText: "",
+            password: "",
+            recoveryMode: false,
+            recoveryNotice: this.data.forgotDoneText,
+            resetCode: "",
+            forgotNewPassword: "",
+            forgotConfirmPassword: "",
+          });
+        } catch {
+          this.setData({ errorText: this.data.forgotFailedText });
+        } finally {
+          this.setData({ busy: false });
+        }
       },
       onSelectOrganization(this: MpPageInstance, event: MpNavigationEvent) {
         const organizationId = event.currentTarget.dataset.organizationId;

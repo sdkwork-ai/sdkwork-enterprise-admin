@@ -2,7 +2,7 @@
   <view class="brand">{{title}}</view>
   <view wx:if="{{errorText}}" class="error" role="alert">{{errorText}}</view>
 
-  <view wx:if="{{!organizationSelectionRequired && !accountScopeUnavailable}}" class="card">
+  <view wx:if="{{!organizationSelectionRequired && !accountScopeUnavailable && !recoveryMode}}" class="card">
     <view wx:if="{{showAccountTypeChoices}}" class="selection-title">{{accountTypeLabel}}</view>
     <view wx:if="{{showAccountTypeChoices}}" class="account-type-choices">
       <button
@@ -20,8 +20,22 @@
     </view>
     <input class="input" value="{{account}}" bindinput="onAccountInput" placeholder="{{accountPlaceholder}}" />
     <input class="input" type="password" value="{{password}}" bindinput="onPasswordInput" placeholder="{{passwordPlaceholder}}" />
+    <view wx:if="{{recoveryNotice}}" class="notice" role="status">{{recoveryNotice}}</view>
     <button class="primary" loading="{{busy}}" bindtap="onLogin">{{submitText}}</button>
     <button class="secondary" loading="{{busy}}" bindtap="onWechatLogin">{{wechatText}}</button>
+    <button class="link-button" disabled="{{busy}}" bindtap="onOpenForgotPassword">{{forgotText}}</button>
+  </view>
+
+  <view wx:if="{{recoveryMode && !accountScopeUnavailable}}" class="card">
+    <view class="selection-title">{{forgotTitle}}</view>
+    <input class="input" value="{{account}}" bindinput="onAccountInput" placeholder="{{accountPlaceholder}}" />
+    <button class="secondary" loading="{{busy}}" disabled="{{busy || !account}}" bindtap="onRequestResetCode">{{forgotSendCodeText}}</button>
+    <view wx:if="{{recoveryNotice}}" class="notice" role="status">{{recoveryNotice}}</view>
+    <input class="input" value="{{resetCode}}" bindinput="onResetCodeInput" placeholder="{{forgotCodeText}}" />
+    <input class="input" type="password" value="{{forgotNewPassword}}" bindinput="onForgotNewPasswordInput" placeholder="{{forgotNewPasswordText}}" />
+    <input class="input" type="password" value="{{forgotConfirmPassword}}" bindinput="onForgotConfirmPasswordInput" placeholder="{{forgotConfirmPasswordText}}" />
+    <button class="primary" loading="{{busy}}" disabled="{{busy || !resetCode || !forgotNewPassword || !forgotConfirmPassword}}" bindtap="onResetPassword">{{forgotSubmitText}}</button>
+    <button class="secondary" disabled="{{busy}}" bindtap="onCloseForgotPassword">{{forgotBackText}}</button>
   </view>
 
   <view wx:if="{{organizationSelectionRequired && !accountScopeUnavailable}}" class="card">

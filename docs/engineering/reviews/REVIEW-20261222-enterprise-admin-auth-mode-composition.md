@@ -121,11 +121,17 @@ gap was surface drift:
   hides disabled account-type options, hides the personal continuation in an
   enterprise-only mode, and renders an unavailable state for an all-disabled or
   failed policy read. H5 session tests cover the resolver and service method.
+  The login page now has a forgot-password flow backed by the generated
+  `auth.passwordResetRequests.create` / `auth.passwordResets.create` operations,
+  with client-side confirmation-match validation and a neutral sent notice.
 - Mini-program core `createMpSessionService` now exposes
   `getAccountScopePolicy()` over the generated runtime resource; the login page
   fetches the policy, hides disabled channel choices and personal continuation,
   blocks login/WeChat login when unavailable, and keeps the template in sync
   with the allowed channels.
+  The session service and login page now also implement forgot-password /
+  reset-password through the generated IAM app SDK, with a recovery mode,
+  notice/error states, and client-side confirmation validation.
 - Flutter core adds the optional `IamAccountScopePolicyPort` implemented by
   `IamSessionAdapter`; the shell `LoginController` loads the policy, the login
   page hides disabled channel segments and renders an unavailable state, and the
@@ -146,9 +152,9 @@ gap was surface drift:
 | `pnpm --dir apps/sdkwork-enterprise-admin-pc exec vitest run tests/auth.integration.test.tsx --reporter=dot` | 12 tests passed |
 | `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | own=0 across 25 projects (external sibling errors reported separately) |
 | `pnpm --dir apps/sdkwork-enterprise-admin-h5 typecheck` | own=0 across 5 projects (external sibling errors reported separately) |
-| `node --test packages/*/tests/*.test.mjs tests/*.test.mjs` (enterprise-admin H5) | 77 tests passed |
+| `node --test packages/*/tests/*.test.mjs tests/*.test.mjs` (enterprise-admin H5) | 79 tests passed |
 | `pnpm --dir apps/sdkwork-enterprise-admin-mini-program typecheck` | passed |
-| `node --test packages/*/tests/*.test.mjs tests/*.test.mjs` (enterprise-admin mini program) | 89 tests passed |
+| `node --test packages/*/tests/*.test.mjs tests/*.test.mjs` (enterprise-admin mini program) | 90 tests passed |
 | `pnpm --dir sdkwork-iam/apps/sdkwork-iam-mini-program typecheck` | passed |
 | `node scripts/build-runtime.mjs` (IAM mini program) | bundle built; `src/runtime/iam-app.js` regenerated |
 
@@ -174,6 +180,10 @@ gap was surface drift:
 - Flutter static analysis/tests were not run because the Dart/Flutter toolchain is
   not installed in this environment; the Dart changes were kept type-consistent
   with the existing controller signatures.
+- The enterprise-admin Flutter shell still lacks an application-level forgot-password
+  flow and registration flow of its own; unlike H5/MP, its login page has not yet
+  been wired to the generated IAM password-reset operations or the shared
+  Flutter recovery screen.
 - The repository's package-local run of the large `auth.page.test.tsx` file
   requires the workspace Vitest setup files (jest-dom) and was not used as the
   acceptance runner; the new account-scope render tests and the auth service

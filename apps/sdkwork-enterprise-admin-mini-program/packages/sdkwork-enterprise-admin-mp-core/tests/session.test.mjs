@@ -674,3 +674,39 @@ test("session service exposes the account-scope policy through the runtime resou
     enterpriseRegistrationEnabled: false,
   });
 });
+
+test("password reset requests and resets go through the generated IAM app SDK", async () => {
+  const harness = createHarness();
+  const resetRequests = [];
+  const resets = [];
+  harness.client.auth.passwordResetRequests = {
+    async create(body) {
+      resetRequests.push(body);
+    },
+  };
+  harness.client.auth.passwordResets = {
+    async create(body) {
+      resets.push(body);
+    },
+  };
+
+  await harness.service.requestPasswordReset(" owner@example.com ");
+  assert.deepEqual(resetRequests, [
+    { account: "owner@example.com", channel: "EMAIL" },
+  ]);
+
+  await harness.service.resetPassword({
+    account: " owner@example.com ",
+    code: " 123456 ",
+    confirmPassword: "NewPassw0rd!",
+    newPassword: "NewPassw0rd!",
+  });
+  assert.deepEqual(resets, [
+    {
+      account: "owner@example.com",
+      code: "123456",
+      confirmPassword: "NewPassw0rd!",
+      newPassword: "NewPassw0rd!",
+    },
+  ]);
+});

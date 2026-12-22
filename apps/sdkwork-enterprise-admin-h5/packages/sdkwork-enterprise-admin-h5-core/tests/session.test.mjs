@@ -129,6 +129,16 @@ function createClient({
   return {
     calls,
     auth: {
+      passwordResetRequests: {
+        async create(body) {
+          calls.push(['password-reset-request', body]);
+        },
+      },
+      passwordResets: {
+        async create(body) {
+          calls.push(['password-reset', body]);
+        },
+      },
       sessions: {
         async create(body) {
           calls.push(['create', body]);
@@ -754,4 +764,45 @@ test('session service exposes the account-scope policy through the runtime resou
     personalRegistrationEnabled: true,
     enterpriseRegistrationEnabled: false,
   });
+});
+
+test('password reset requests and resets go through the generated IAM app SDK', async () => {
+  const client = createClient();
+  const { service } = createHarness({ client });
+  await service.requestPasswordReset(' owner@example.com ', 'EMAIL');
+  assert.deepEqual(client.calls.at(-1), [
+    'password-reset-request',
+    { account: 'owner@example.com', channel: 'EMAIL' },
+  ]);
+
+  await service.resetPassword({
+    account: ' owner@example.com ',
+    code: ' 123456 ',
+    confirmPassword: 'NewPassw0rd!',
+    newPassword: 'NewPassw0rd!',
+  });
+  assert.deepEqual(client.calls.at(-1), [
+    'password-reset',
+    {
+      account: 'owner@example.com',
+      code: '123456',
+      confirmPassword: 'NewPassw0rd!',
+      newPassword: 'NewPassw0rd!',
+    },
+  ]);
+});
+
+test('password reset rejects mismatched confirmation before calling IAM', async () => {
+  const client = createClient();
+  const { service } = createHarness({ client });
+  await assert.rejects(
+    service.resetPassword({
+      account: 'owner@example.com',
+      code: '123456',
+      confirmPassword: 'Different1!',
+      newPassword: 'NewPassw0rd!',
+    }),
+    /do not match/u,
+  );
+  assert.equal(client.calls.some(([name]) => name === 'password-reset'), false);
 });

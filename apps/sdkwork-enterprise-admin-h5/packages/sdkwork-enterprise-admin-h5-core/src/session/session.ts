@@ -46,6 +46,12 @@ export interface H5SessionContextStore {
 
 export interface H5SessionClient {
   readonly auth: {
+    readonly passwordResetRequests?: {
+      create(body: Record<string, unknown>): Promise<unknown>;
+    };
+    readonly passwordResets?: {
+      create(body: Record<string, unknown>): Promise<unknown>;
+    };
     readonly sessions: {
       create(body: {
         readonly grantType: 'password';
@@ -97,6 +103,13 @@ export type H5LoginResult = H5SessionLoginSuccess | H5OrganizationSelectionRequi
 
 export interface H5SessionService {
   getAccountScopePolicy(): Promise<H5AccountScopePolicy | undefined>;
+  requestPasswordReset(account: string, channel?: 'EMAIL' | 'SMS'): Promise<void>;
+  resetPassword(input: {
+    readonly account: string;
+    readonly code: string;
+    readonly confirmPassword: string;
+    readonly newPassword: string;
+  }): Promise<void>;
   login(account: string, password: string, loginScope?: H5LoginScope): Promise<H5LoginResult>;
   selectOrganization(organizationId: string): Promise<H5Session>;
   continueWithPersonal(): Promise<H5Session>;
@@ -424,6 +437,51 @@ export function createH5SessionService(input: {
         return undefined;
       }
       return resolveH5AccountScopePolicyFromRuntimeMetadata(await retrieveRuntime());
+    },
+
+    async requestPasswordReset(account, channel = 'EMAIL') {
+      const normalizedAccount = account.trim();
+      if (!normalizedAccount) {
+        throw new H5SessionError('invalid-credentials', 'Account is required.');
+      }
+      const createRequest = input.client.auth.passwordResetRequests?.create;
+      if (typeof createRequest !== 'function') {
+        throw new H5SessionError(
+          'login-request-failed',
+          'Password reset is unavailable in this IAM client.',
+        );
+      }
+      await createRequest.call(input.client.auth.passwordResetRequests, {
+        account: normalizedAccount,
+        channel: channel === 'SMS' ? 'SMS' : 'EMAIL',
+      });
+    },
+
+    async resetPassword(resetInput) {
+      const account = resetInput.account.trim();
+      const code = resetInput.code.trim();
+      if (!account || !code) {
+        throw new H5SessionError('invalid-credentials', 'Account and verification code are required.');
+      }
+      if (!resetInput.newPassword) {
+        throw new H5SessionError('invalid-credentials', 'A new password is required.');
+      }
+      if (resetInput.newPassword !== resetInput.confirmPassword) {
+        throw new H5SessionError('invalid-credentials', 'The passwords do not match.');
+      }
+      const createReset = input.client.auth.passwordResets?.create;
+      if (typeof createReset !== 'function') {
+        throw new H5SessionError(
+          'login-request-failed',
+          'Password reset is unavailable in this IAM client.',
+        );
+      }
+      await createReset.call(input.client.auth.passwordResets, {
+        account,
+        code,
+        confirmPassword: resetInput.confirmPassword,
+        newPassword: resetInput.newPassword,
+      });
     },
 
     async login(account, password, loginScope = 'ORGANIZATION') {
