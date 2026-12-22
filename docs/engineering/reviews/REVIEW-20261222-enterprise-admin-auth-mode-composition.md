@@ -54,6 +54,14 @@ gap was surface drift:
     `runtimeConfig.accountScopePolicy`, derives channel lists through the shared
     resolver, and renders an explicit unavailable/retry state for an all-disabled
     or failed policy read. Localized copy added for en-US and zh-CN.
+  - first decoupled channel entrypoints: `@sdkwork/auth-pc-react/channels/personal`
+    exports `SdkworkAuthPersonalLoginPanel` /
+    `SdkworkAuthPersonalRegisterPanel`, and `.../channels/enterprise` exports
+    `SdkworkAuthEnterpriseLoginPanel` /
+    `SdkworkAuthEnterpriseRegisterPanel`; shared `SdkworkAuthRecoveryPanel`
+    lives with the channel modules. Login panels forward the fixed account type
+    on password/email-code/phone-code/session-bridge grants; register panels
+    fix account type and delegate validation/verification to the shared flow.
 - `@sdkwork/iam-h5-auth`:
   - Runtime config accepts `personalLoginEnabled` / `enterpriseLoginEnabled`;
     login/code/OAuth/mini-program inputs accept `accountType`; the controller
@@ -78,6 +86,11 @@ gap was surface drift:
     false, blocks sign-in when the policy is unavailable, and the
     context-selection page hides the personal continuation when personal login
     is disabled. The committed runtime bundle was rebuilt from the source.
+  - registration now fetches `personalRegistrationEnabled` /
+    `enterpriseRegistrationEnabled`, offers enterprise registration with the
+    required organization name, and renders an unavailable state when both
+    registration channels are disabled. Forgot-password hides the form when both
+    login channels are disabled.
 
 ### `sdkwork-enterprise-admin`
 
@@ -111,6 +124,7 @@ gap was surface drift:
 | `pnpm --dir apps/sdkwork-iam-pc/packages/sdkwork-auth-pc-react typecheck` | passed |
 | `pnpm --dir apps/sdkwork-iam-h5/packages/sdkwork-iam-h5-auth typecheck` | passed |
 | `pnpm --dir apps/sdkwork-iam-pc/packages/sdkwork-auth-pc-react exec vitest run tests/auth.account-scope.render.test.tsx tests/auth.service.test.ts --reporter=dot` | 2 files, 99 tests passed |
+| `pnpm --dir apps/sdkwork-iam-pc/packages/sdkwork-auth-pc-react exec vitest run tests/auth.channel-panels.test.tsx tests/auth.account-scope.render.test.tsx --reporter=dot` | 2 files, 5 tests passed |
 | `pnpm --dir sdkwork-iam exec vitest run apps/sdkwork-iam-h5/packages/sdkwork-iam-h5-auth/tests/auth-h5.controller.test.ts apps/sdkwork-iam-h5/packages/sdkwork-iam-h5-auth/tests/auth-h5.screen.test.tsx --config vitest.config.ts --configLoader native --pool vmThreads --reporter=dot` | 2 files, 34 tests passed |
 | `pnpm --dir sdkwork-iam exec vitest run apps/sdkwork-iam-common/packages/sdkwork-iam-contracts/tests/auth-runtime-metadata.standard.test.ts --config vitest.config.ts --configLoader native --pool vmThreads` | 10 tests passed |
 | `pnpm --dir apps/sdkwork-enterprise-admin-pc exec vitest run tests/auth.integration.test.tsx --reporter=dot` | 12 tests passed |
@@ -133,8 +147,9 @@ gap was surface drift:
   login UI. The IAM mini-program application has policy-aware login pages, but
   the reusable `@sdkwork/iam-mp-auth` package still has no login UI; extracting
   those pages into the reusable package remains a platform gap. The IAM
-  mini-program registration page is still personal-only and does not yet expose
-  enterprise registration.
+  mini-program registration page now offers enterprise registration when the
+  policy allows it, but it still uses one page with channel conditionals rather
+  than the decoupled channel components delivered first on PC.
 - Flutter static analysis/tests were not run because the Dart/Flutter toolchain is
   not installed in this environment; the Dart changes were kept type-consistent
   with the existing controller signatures.
