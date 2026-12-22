@@ -107,6 +107,11 @@ gap was surface drift:
     required organization name, and renders an unavailable state when both
     registration channels are disabled. Forgot-password hides the form when both
     login channels are disabled.
+  - login and register routes accept `?accountType=personal|enterprise` as a
+    route-level fixed-channel entrypoint. The page filters the server-resolved
+    allowed channels by that value, renders unavailable when the pinned channel
+    is disabled, hides the account-type switcher, and carries the pinned channel
+    from login to registration. The runtime bundle was rebuilt again.
 
 ### `sdkwork-enterprise-admin`
 
@@ -170,13 +175,14 @@ gap was surface drift:
   the reusable `@sdkwork/iam-mp-auth` package still has no login UI; extracting
   those pages into the reusable package remains a platform gap. The IAM
   mini-program registration page now offers enterprise registration when the
-  policy allows it, but it still uses one page with channel conditionals rather
-  than the decoupled channel components delivered first on PC.
+  policy allows it and login/register expose a route-level `accountType` lock,
+  but the pages still use channel conditionals rather than extracted channel
+  components or dedicated `@sdkwork/iam-mp-auth-*` packages.
 - PC/H5/Flutter now expose fixed-channel entrypoints, but the H5/Flutter
   entrypoints still reuse their host screen kernel (locking the channel with
   `fixedAccountType` and intersecting with server policy) rather than being
   fully independent implementations like the PC wrappers; the mini program
-  remains at page-level policy branching.
+  uses route-level fixed-channel entrypoints over page-level policy branching.
 - Flutter static analysis/tests were not run because the Dart/Flutter toolchain is
   not installed in this environment; the Dart changes were kept type-consistent
   with the existing controller signatures.
