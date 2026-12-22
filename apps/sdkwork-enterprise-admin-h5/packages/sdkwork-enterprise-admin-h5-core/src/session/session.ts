@@ -66,7 +66,27 @@ export interface H5SessionClient {
       };
     };
   };
+  readonly system?: {
+    readonly iam?: {
+      readonly runtime?: {
+        retrieve?(): Promise<unknown>;
+      };
+    };
+  };
 }
+
+export interface H5AccountScopePolicy {
+  readonly personalLoginEnabled: boolean;
+  readonly enterpriseLoginEnabled: boolean;
+  readonly personalRegistrationEnabled: boolean;
+  readonly enterpriseRegistrationEnabled: boolean;
+}
+
+export type H5LoginMode =
+  | 'PERSONAL_ONLY'
+  | 'ENTERPRISE_ONLY'
+  | 'BOTH'
+  | 'UNAVAILABLE';
 
 export interface H5SessionLoginSuccess {
   readonly kind: 'session';
@@ -76,6 +96,7 @@ export interface H5SessionLoginSuccess {
 export type H5LoginResult = H5SessionLoginSuccess | H5OrganizationSelectionRequired;
 
 export interface H5SessionService {
+  getAccountScopePolicy(): Promise<H5AccountScopePolicy | undefined>;
   login(account: string, password: string, loginScope?: H5LoginScope): Promise<H5LoginResult>;
   selectOrganization(organizationId: string): Promise<H5Session>;
   continueWithPersonal(): Promise<H5Session>;
@@ -83,6 +104,84 @@ export interface H5SessionService {
   logout(): Promise<void>;
   restore(): Promise<H5Session | null>;
   current(): H5Session | null;
+}
+
+function readOptionalBoolean(record: Record<string, unknown>, key: string): boolean | undefined {
+  const value = record[key];
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+/**
+ * Reads the IAM runtime account-scope policy from the generated SDK response.
+ *
+ * This is the interim H5 adapter for the enterprise-admin application: the
+ * shared resolver lives in `@sdkwork/iam-contracts`, which this H5 core package
+ * does not depend on yet. The semantics mirror that resolver so the surface
+ * never widens a server-disabled channel or self-heals an all-disabled policy.
+ */
+export function resolveH5AccountScopePolicyFromRuntimeMetadata(
+  value: unknown,
+): H5AccountScopePolicy | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  const root = value as Record<string, unknown>;
+  const auth = typeof root.auth === 'object' && root.auth !== null && !Array.isArray(root.auth)
+    ? root.auth as Record<string, unknown>
+    : undefined;
+  const policy = typeof root.accountScopePolicy === 'object'
+    && root.accountScopePolicy !== null
+    && !Array.isArray(root.accountScopePolicy)
+    ? root.accountScopePolicy as Record<string, unknown>
+    : auth && typeof auth.accountScopePolicy === 'object'
+      && auth.accountScopePolicy !== null
+      && !Array.isArray(auth.accountScopePolicy)
+      ? auth.accountScopePolicy as Record<string, unknown>
+      : undefined;
+  if (!policy) {
+    return undefined;
+  }
+  const personalLoginEnabled = readOptionalBoolean(policy, 'personalLoginEnabled') ?? true;
+  const enterpriseLoginEnabled = readOptionalBoolean(policy, 'enterpriseLoginEnabled') ?? true;
+  return {
+    personalLoginEnabled,
+    enterpriseLoginEnabled,
+    personalRegistrationEnabled: personalLoginEnabled
+      && (readOptionalBoolean(policy, 'personalRegistrationEnabled') ?? true),
+    enterpriseRegistrationEnabled: enterpriseLoginEnabled
+      && (readOptionalBoolean(policy, 'enterpriseRegistrationEnabled') ?? true),
+  };
+}
+
+export function resolveH5LoginMode(
+  policy: H5AccountScopePolicy | undefined,
+): H5LoginMode {
+  if (!policy) {
+    return 'BOTH';
+  }
+  if (!policy.personalLoginEnabled && !policy.enterpriseLoginEnabled) {
+    return 'UNAVAILABLE';
+  }
+  if (policy.personalLoginEnabled && policy.enterpriseLoginEnabled) {
+    return 'BOTH';
+  }
+  return policy.personalLoginEnabled ? 'PERSONAL_ONLY' : 'ENTERPRISE_ONLY';
+}
+
+export function resolveH5AllowedLoginScopes(
+  policy: H5AccountScopePolicy | undefined,
+): H5LoginScope[] {
+  const mode = resolveH5LoginMode(policy);
+  if (mode === 'PERSONAL_ONLY') {
+    return ['TENANT'];
+  }
+  if (mode === 'ENTERPRISE_ONLY') {
+    return ['ORGANIZATION'];
+  }
+  if (mode === 'UNAVAILABLE') {
+    return [];
+  }
+  return ['ORGANIZATION', 'TENANT'];
 }
 
 export type H5SessionErrorCode =
@@ -319,6 +418,14 @@ export function createH5SessionService(input: {
   };
 
   return {
+    async getAccountScopePolicy() {
+      const retrieveRuntime = input.client.system?.iam?.runtime?.retrieve;
+      if (typeof retrieveRuntime !== 'function') {
+        return undefined;
+      }
+      return resolveH5AccountScopePolicyFromRuntimeMetadata(await retrieveRuntime());
+    },
+
     async login(account, password, loginScope = 'ORGANIZATION') {
       pendingChallenge = null;
       const normalizedAccount = account.trim();

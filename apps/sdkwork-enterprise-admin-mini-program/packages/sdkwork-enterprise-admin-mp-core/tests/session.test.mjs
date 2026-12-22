@@ -9,6 +9,9 @@ const {
   MP_ORGANIZATION_LOGIN_REQUIRED_CODE,
   MP_SESSION_STORAGE_KEY,
   normalizeMpSession,
+  resolveMpAccountScopePolicyFromRuntimeMetadata,
+  resolveMpAllowedLoginScopes,
+  resolveMpLoginMode,
 } = await loadTypeScriptModule(fileURLToPath(new URL("../src/session/session.ts", import.meta.url)));
 const APPLICATION_TOKEN = "public.application.token";
 
@@ -155,6 +158,15 @@ function createHarness(options = {}) {
         async create(input) {
           calls.wechat.push(input);
           return options.response;
+        },
+      },
+    },
+    system: {
+      iam: {
+        runtime: {
+          async retrieve() {
+            return options.accountScopeResponse ?? {};
+          },
         },
       },
     },
@@ -612,4 +624,53 @@ test("logout restores the public token even when local removal fails", async () 
   harness.storage.remove = () => { throw new Error("storage unavailable"); };
   await assert.rejects(harness.service.logout(), /storage unavailable/u);
   assertPublicSession(harness);
+});
+
+test("reads the IAM runtime account-scope policy and derives allowed login scopes", async () => {
+  const enterpriseOnlyPolicy = resolveMpAccountScopePolicyFromRuntimeMetadata({
+    auth: {
+      accountScopePolicy: {
+        personalLoginEnabled: false,
+        enterpriseLoginEnabled: true,
+        personalRegistrationEnabled: true,
+        enterpriseRegistrationEnabled: true,
+      },
+    },
+  });
+  assert.deepEqual(enterpriseOnlyPolicy, {
+    personalLoginEnabled: false,
+    enterpriseLoginEnabled: true,
+    personalRegistrationEnabled: false,
+    enterpriseRegistrationEnabled: true,
+  });
+  assert.equal(resolveMpLoginMode(enterpriseOnlyPolicy), "ENTERPRISE_ONLY");
+  assert.deepEqual(resolveMpAllowedLoginScopes(enterpriseOnlyPolicy), ["ORGANIZATION"]);
+
+  const bothDisabled = resolveMpAccountScopePolicyFromRuntimeMetadata({
+    accountScopePolicy: {
+      personalLoginEnabled: false,
+      enterpriseLoginEnabled: false,
+    },
+  });
+  assert.equal(resolveMpLoginMode(bothDisabled), "UNAVAILABLE");
+  assert.deepEqual(resolveMpAllowedLoginScopes(bothDisabled), []);
+});
+
+test("session service exposes the account-scope policy through the runtime resource", async () => {
+  const harness = createHarness({
+    accountScopeResponse: {
+      accountScopePolicy: {
+        personalLoginEnabled: true,
+        enterpriseLoginEnabled: false,
+        personalRegistrationEnabled: true,
+        enterpriseRegistrationEnabled: false,
+      },
+    },
+  });
+  assert.deepEqual(await harness.service.getAccountScopePolicy(), {
+    personalLoginEnabled: true,
+    enterpriseLoginEnabled: false,
+    personalRegistrationEnabled: true,
+    enterpriseRegistrationEnabled: false,
+  });
 });

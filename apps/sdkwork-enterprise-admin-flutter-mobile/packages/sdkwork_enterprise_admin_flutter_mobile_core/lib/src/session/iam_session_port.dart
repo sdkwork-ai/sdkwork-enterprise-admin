@@ -1,6 +1,40 @@
 import 'session_credentials.dart';
 import 'session_failure.dart';
 
+/// Server-resolved account-scope policy for this runtime application.
+class IamAccountScopePolicy {
+  const IamAccountScopePolicy({
+    required this.personalLoginEnabled,
+    required this.enterpriseLoginEnabled,
+    required this.personalRegistrationEnabled,
+    required this.enterpriseRegistrationEnabled,
+  });
+
+  final bool personalLoginEnabled;
+  final bool enterpriseLoginEnabled;
+  final bool personalRegistrationEnabled;
+  final bool enterpriseRegistrationEnabled;
+
+  /// Login scopes the surface may offer. Empty means the policy is
+  /// explicitly unavailable (both login channels disabled).
+  List<String> get allowedLoginScopes => <String>[
+        if (enterpriseLoginEnabled) 'ORGANIZATION',
+        if (personalLoginEnabled) 'TENANT',
+      ];
+
+  bool get isUnavailable =>
+      !personalLoginEnabled && !enterpriseLoginEnabled;
+}
+
+/// Optional IAM capability for reading the runtime account-scope policy.
+///
+/// Kept separate from [IamSessionPort] so existing test doubles and hosts
+/// without the generated runtime resource keep compiling; the session service
+/// falls back to the historical both-channel surface when the port is absent.
+abstract interface class IamAccountScopePolicyPort {
+  Future<IamAccountScopePolicy?> accountScopePolicy();
+}
+
 /// Generated-IAM boundary used by the single application session service.
 abstract interface class IamSessionPort {
   /// Signs in with the generated password command shape.

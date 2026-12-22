@@ -26,6 +26,12 @@ class _LoginPageState extends State<LoginPage> {
   String _loginScope = 'ORGANIZATION';
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(widget.controller.loadAccountScopePolicy());
+  }
+
+  @override
   void dispose() {
     _account.dispose();
     _password.dispose();
@@ -36,10 +42,16 @@ class _LoginPageState extends State<LoginPage> {
     widget.controller.clearFailure();
     if (!(_formKey.currentState?.validate() ?? false)) return;
     FocusScope.of(context).unfocus();
+    final IamAccountScopePolicy? policy = widget.controller.accountScopePolicy;
+    final List<String> allowedScopes =
+        policy?.allowedLoginScopes ?? const <String>['ORGANIZATION', 'TENANT'];
+    final String effectiveScope = allowedScopes.contains(_loginScope)
+        ? _loginScope
+        : (allowedScopes.isEmpty ? 'ORGANIZATION' : allowedScopes.first);
     await widget.controller.login(
       account: _account.text,
       password: _password.text,
-      loginScope: _loginScope,
+      loginScope: effectiveScope,
     );
     if (widget.controller.requiresOrganizationSelection) {
       _password.clear();
@@ -59,6 +71,36 @@ class _LoginPageState extends State<LoginPage> {
     final ShellMessages messages = EnterpriseAdminLocalizations.of(
       context,
     ).messages;
+    if (widget.controller.accountScopeUnavailable) {
+      final bool busy = widget.controller.busy;
+      return Scaffold(
+        appBar: AppBar(title: Text(messages.auth_title)),
+        body: AppPageBody(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: AppInlineMessage(
+                kind: AppStateKind.error,
+                title: messages.states_errorTitle,
+                message: messages.auth_errorUnknown,
+                actionLabel: messages.states_retry,
+                onAction: busy
+                    ? null
+                    : () => unawaited(
+                        widget.controller.loadAccountScopePolicy(),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final IamAccountScopePolicy? policy = widget.controller.accountScopePolicy;
+    final List<String> allowedScopes =
+        policy?.allowedLoginScopes ?? const <String>['ORGANIZATION', 'TENANT'];
+    final String effectiveScope = allowedScopes.contains(_loginScope)
+        ? _loginScope
+        : (allowedScopes.isEmpty ? 'ORGANIZATION' : allowedScopes.first);
     return Scaffold(
       appBar: AppBar(title: Text(messages.auth_title)),
       body: ListenableBuilder(
@@ -80,34 +122,40 @@ class _LoginPageState extends State<LoginPage> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 24),
-                      Text(
-                        messages.auth_accountTypeLabel,
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      SegmentedButton<String>(
-                        segments: <ButtonSegment<String>>[
-                          ButtonSegment<String>(
-                            value: 'ORGANIZATION',
-                            label: Text(messages.auth_accountTypeEnterprise),
-                          ),
-                          ButtonSegment<String>(
-                            value: 'TENANT',
-                            label: Text(messages.auth_accountTypePersonal),
-                          ),
-                        ],
-                        selected: <String>{_loginScope},
-                        onSelectionChanged: busy
-                            ? null
-                            : (Set<String> selection) {
-                                if (selection.isNotEmpty) {
-                                  setState(
-                                    () => _loginScope = selection.first,
-                                  );
-                                }
-                              },
-                      ),
-                      const SizedBox(height: 16),
+                      if (allowedScopes.length > 1) ...<Widget>[
+                        Text(
+                          messages.auth_accountTypeLabel,
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        SegmentedButton<String>(
+                          segments: <ButtonSegment<String>>[
+                            if (allowedScopes.contains('ORGANIZATION'))
+                              ButtonSegment<String>(
+                                value: 'ORGANIZATION',
+                                label: Text(
+                                  messages.auth_accountTypeEnterprise,
+                                ),
+                              ),
+                            if (allowedScopes.contains('TENANT'))
+                              ButtonSegment<String>(
+                                value: 'TENANT',
+                                label: Text(messages.auth_accountTypePersonal),
+                              ),
+                          ],
+                          selected: <String>{effectiveScope},
+                          onSelectionChanged: busy
+                              ? null
+                              : (Set<String> selection) {
+                                  if (selection.isNotEmpty) {
+                                    setState(
+                                      () => _loginScope = selection.first,
+                                    );
+                                  }
+                                },
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       TextFormField(
                         controller: _account,
                         enabled: !busy,

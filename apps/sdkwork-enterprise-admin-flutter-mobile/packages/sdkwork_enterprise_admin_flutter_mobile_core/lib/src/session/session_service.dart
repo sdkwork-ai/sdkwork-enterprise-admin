@@ -62,6 +62,17 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
   /// Whether IAM is waiting for an explicit organization choice.
   bool get requiresOrganizationSelection => _pendingChallenge != null;
 
+  /// Reads the server-resolved account-scope policy for this runtime
+  /// application. Returns null when the IAM port does not expose the generated
+  /// runtime resource (the host then keeps the historical both-channel form).
+  Future<IamAccountScopePolicy?> getAccountScopePolicy() async {
+    final IamSessionPort port = _iam;
+    if (port is! IamAccountScopePolicyPort) {
+      return null;
+    }
+    return (port as IamAccountScopePolicyPort).accountScopePolicy();
+  }
+
   /// Organization choices only; the private continuation token stays in core.
   List<LoginContextOrganizationChoice> get organizationChoices =>
       _pendingChallenge?.organizations ??

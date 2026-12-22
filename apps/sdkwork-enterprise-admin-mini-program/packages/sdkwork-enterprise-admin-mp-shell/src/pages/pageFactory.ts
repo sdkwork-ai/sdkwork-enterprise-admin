@@ -7,6 +7,8 @@ import {
   ENTERPRISE_ADMIN_MP_ROUTES,
   MP_ORGANIZATION_LOGIN_REQUIRED_CODE,
   createMpOverviewModel,
+  resolveMpAllowedLoginScopes,
+  resolveMpLoginMode,
   resolveMpRoutePagePath,
   type DriveFileEntry,
   type DriveFilesPort,
@@ -18,6 +20,7 @@ import {
 } from "@sdkwork/enterprise-admin-mp-core";
 
 const FILES_ROUTE_ID = "app.enterprise.admin.files";
+const LOGIN_ROUTE_ID = "app.enterprise.admin.login";
 const FILES_PAGE_SIZE = 20;
 
 interface MpOverviewRow {
@@ -78,9 +81,11 @@ function buildOverviewRows(runtime: MpShellRuntime): MpOverviewRow[] {
 interface MpPageData {
   account: string;
   accountType: "enterprise" | "personal";
+  accountScopeUnavailable: boolean;
   accountTypeEnterpriseText: string;
   accountTypeLabel: string;
   accountTypePersonalText: string;
+  allowPersonalLogin: boolean;
   accountPlaceholder: string;
   authenticated: boolean;
   busy: boolean;
@@ -112,6 +117,7 @@ interface MpPageData {
   passwordPlaceholder: string;
   profileId: string;
   selectedOrganizationId: string;
+  showAccountTypeChoices: boolean;
   submitText: string;
   title: string;
   uploadStatus: "idle" | "uploading" | "completed" | "failed";
@@ -140,6 +146,46 @@ interface MpNavigationEvent {
       readonly routeId?: string;
     };
   };
+}
+
+async function loadAccountScopePolicy(
+  page: MpPageInstance,
+  runtime: MpShellRuntime,
+): Promise<void> {
+  try {
+    const policy = await runtime.sessionService.getAccountScopePolicy();
+    if (policy === undefined) {
+      return;
+    }
+    if (resolveMpLoginMode(policy) === "UNAVAILABLE") {
+      page.setData({
+        accountScopeUnavailable: true,
+        allowPersonalLogin: false,
+        errorText: mpMessage("enterprise.admin.mp.login.failed"),
+        showAccountTypeChoices: false,
+      });
+      return;
+    }
+    const allowedTypes = resolveMpAllowedLoginScopes(policy).map((scope) =>
+      scope === "TENANT" ? "personal" as const : "enterprise" as const,
+    );
+    const accountType = allowedTypes.includes(page.data.accountType)
+      ? page.data.accountType
+      : (allowedTypes[0] ?? "enterprise");
+    page.setData({
+      accountScopeUnavailable: false,
+      accountType,
+      allowPersonalLogin: allowedTypes.includes("personal"),
+      showAccountTypeChoices: allowedTypes.length > 1,
+    });
+  } catch {
+    page.setData({
+      accountScopeUnavailable: true,
+      allowPersonalLogin: false,
+      errorText: mpMessage("enterprise.admin.mp.login.failed"),
+      showAccountTypeChoices: false,
+    });
+  }
 }
 
 const MP_ENTERPRISE_MEMBERSHIP_REQUIRED_CODE = "iam_enterprise_membership_required";
@@ -271,9 +317,11 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
       data: {
         account: "",
         accountType: "enterprise",
+        accountScopeUnavailable: false,
         accountTypeEnterpriseText: mpMessage("enterprise.admin.mp.login.accountTypeEnterprise"),
         accountTypeLabel: mpMessage("enterprise.admin.mp.login.accountType"),
         accountTypePersonalText: mpMessage("enterprise.admin.mp.login.accountTypePersonal"),
+        allowPersonalLogin: true,
         accountPlaceholder: mpMessage("enterprise.admin.mp.login.account"),
         authenticated: false,
         busy: false,
@@ -305,6 +353,7 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         passwordPlaceholder: mpMessage("enterprise.admin.mp.login.password"),
         profileId: runtime.config.profileId,
         selectedOrganizationId: "",
+        showAccountTypeChoices: true,
         submitText: mpMessage("enterprise.admin.mp.login.submit"),
         title: mpMessage(resolvedRoute.titleKey),
         uploadStatus: "idle",
@@ -313,9 +362,15 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
       },
       onLoad(this: MpPageInstance) {
         render(this);
+        if (resolvedRoute.id === LOGIN_ROUTE_ID) {
+          void loadAccountScopePolicy(this, runtime);
+        }
       },
       onShow(this: MpPageInstance) {
         render(this);
+        if (resolvedRoute.id === LOGIN_ROUTE_ID) {
+          void loadAccountScopePolicy(this, runtime);
+        }
         if (resolvedRoute.auth === "required" && !runtime.sessionService.isAuthenticated()) {
           runtime.navigation.reLaunch(ENTERPRISE_ADMIN_MP_LOGIN_PAGE_PATH);
           return;
@@ -340,6 +395,8 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
       onSelectAccountType(this: MpPageInstance, event: MpNavigationEvent) {
         const accountType = event.currentTarget.dataset.accountType;
         if (this.data.busy || (accountType !== "enterprise" && accountType !== "personal")) return;
+        if (accountType === "personal" && !this.data.allowPersonalLogin) return;
+        if (accountType === "enterprise" && !this.data.showAccountTypeChoices && this.data.accountType !== "enterprise") return;
         this.setData({ accountType, errorText: "" });
       },
       onPasswordInput(this: MpPageInstance, event: { detail: { value: string } }) {
@@ -383,7 +440,7 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         }
       },
       async onContinuePersonal(this: MpPageInstance) {
-        if (this.data.busy || !this.data.organizationSelectionRequired) {
+        if (this.data.busy || !this.data.organizationSelectionRequired || !this.data.allowPersonalLogin) {
           return;
         }
         this.setData({ busy: true, errorText: "" });
@@ -403,7 +460,7 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         }
       },
       async onLogin(this: MpPageInstance) {
-        if (this.data.busy) return;
+        if (this.data.busy || this.data.accountScopeUnavailable) return;
         clearOrganizationSelection(this, runtime);
         this.setData({ busy: true, errorText: "" });
         try {
@@ -425,7 +482,7 @@ export function createMpPageFactory(runtime: MpShellRuntime) {
         }
       },
       async onWechatLogin(this: MpPageInstance) {
-        if (this.data.busy) return;
+        if (this.data.busy || this.data.accountScopeUnavailable) return;
         clearOrganizationSelection(this, runtime);
         this.setData({ busy: true, errorText: "" });
         try {

@@ -7,7 +7,7 @@ import '../session/session_credentials.dart';
 import '../session/session_failure.dart';
 
 /// Generated IAM implementation of the application session port.
-class IamSessionAdapter implements IamSessionPort {
+class IamSessionAdapter implements IamSessionPort, IamAccountScopePolicyPort {
   const IamSessionAdapter(
     this._client, {
     required void Function() restoreBootstrapCredentials,
@@ -15,6 +15,48 @@ class IamSessionAdapter implements IamSessionPort {
 
   final iam.SdkworkAppClient _client;
   final void Function() _restoreBootstrapCredentials;
+
+  @override
+  Future<IamAccountScopePolicy?> accountScopePolicy() async {
+    try {
+      _restoreBootstrapCredentials();
+      final iam.SdkWorkResourceResponse? response =
+          await _client.system.iamRuntimeRetrieve();
+      if (response == null ||
+          (response.code != null &&
+              (response.code! < 200 || response.code! >= 300))) {
+        throw SessionFailure.invalidResponse;
+      }
+      final Map<String, Object?> data = _asMap(response.data);
+      final Map<String, Object?> auth = _asMap(data['auth']);
+      final Map<String, Object?> policy = _asMap(data['accountScopePolicy']);
+      final Map<String, Object?> nestedPolicy =
+          _asMap(auth['accountScopePolicy']);
+      final Map<String, Object?> resolved =
+          policy.isNotEmpty ? policy : nestedPolicy;
+      if (resolved.isEmpty) {
+        return null;
+      }
+      bool enabled(String key) {
+        final Object? value = resolved[key];
+        return value is bool ? value : true;
+      }
+
+      final bool personalLoginEnabled = enabled('personalLoginEnabled');
+      final bool enterpriseLoginEnabled = enabled('enterpriseLoginEnabled');
+      return IamAccountScopePolicy(
+        personalLoginEnabled: personalLoginEnabled,
+        enterpriseLoginEnabled: enterpriseLoginEnabled,
+        personalRegistrationEnabled:
+            personalLoginEnabled && enabled('personalRegistrationEnabled'),
+        enterpriseRegistrationEnabled:
+            enterpriseLoginEnabled && enabled('enterpriseRegistrationEnabled'),
+      );
+    } catch (error) {
+      if (error is SessionFailure) rethrow;
+      throw classifySessionFailure(error);
+    }
+  }
 
   @override
   Future<SessionCredentials> login({

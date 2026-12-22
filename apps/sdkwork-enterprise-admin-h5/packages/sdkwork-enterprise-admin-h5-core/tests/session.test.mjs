@@ -20,6 +20,9 @@ const {
   createMemoryH5SessionContextStore,
   H5SessionError,
   normalizeH5Session,
+  resolveH5AccountScopePolicyFromRuntimeMetadata,
+  resolveH5AllowedLoginScopes,
+  resolveH5LoginMode,
 } = await import('../src/session/session.ts');
 
 const validSession = {
@@ -702,4 +705,53 @@ test('logout clears local state even when remote deletion fails', async () => {
   assert.equal(service.current(), null);
   assert.equal(tokenManager.getAccessToken(), 'bootstrap-test');
   assert.equal(tokenManager.getRefreshToken(), undefined);
+});
+
+test('reads the IAM runtime account-scope policy and derives allowed login scopes', async () => {
+  const enterpriseOnlyPolicy = resolveH5AccountScopePolicyFromRuntimeMetadata({
+    auth: {
+      accountScopePolicy: {
+        personalLoginEnabled: false,
+        enterpriseLoginEnabled: true,
+        personalRegistrationEnabled: true,
+        enterpriseRegistrationEnabled: true,
+      },
+    },
+  });
+  assert.deepEqual(enterpriseOnlyPolicy, {
+    personalLoginEnabled: false,
+    enterpriseLoginEnabled: true,
+    personalRegistrationEnabled: false,
+    enterpriseRegistrationEnabled: true,
+  });
+  assert.deepEqual(resolveH5AllowedLoginScopes(enterpriseOnlyPolicy), ['ORGANIZATION']);
+  assert.equal(resolveH5LoginMode(enterpriseOnlyPolicy), 'ENTERPRISE_ONLY');
+
+  const bothDisabled = resolveH5AccountScopePolicyFromRuntimeMetadata({
+    accountScopePolicy: {
+      personalLoginEnabled: false,
+      enterpriseLoginEnabled: false,
+    },
+  });
+  assert.equal(resolveH5LoginMode(bothDisabled), 'UNAVAILABLE');
+  assert.deepEqual(resolveH5AllowedLoginScopes(bothDisabled), []);
+});
+
+test('session service exposes the account-scope policy through the runtime resource', async () => {
+  const retrieve = async () => ({
+    accountScopePolicy: {
+      personalLoginEnabled: true,
+      enterpriseLoginEnabled: false,
+      personalRegistrationEnabled: true,
+      enterpriseRegistrationEnabled: false,
+    },
+  });
+  const client = { ...createClient(), system: { iam: { runtime: { retrieve } } } };
+  const { service } = createHarness({ client });
+  assert.deepEqual(await service.getAccountScopePolicy(), {
+    personalLoginEnabled: true,
+    enterpriseLoginEnabled: false,
+    personalRegistrationEnabled: true,
+    enterpriseRegistrationEnabled: false,
+  });
 });

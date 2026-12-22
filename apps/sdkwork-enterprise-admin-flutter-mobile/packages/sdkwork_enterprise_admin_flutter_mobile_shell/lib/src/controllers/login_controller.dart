@@ -8,12 +8,35 @@ class LoginController extends ChangeNotifier {
   final EnterpriseAdminSessionService _session;
   bool _busy = false;
   SessionFailure? _failure;
+  IamAccountScopePolicy? _accountScopePolicy;
+  bool _accountScopeUnavailable = false;
 
   /// Whether a login request is in flight.
   bool get busy => _busy;
 
   /// Sanitized failure mapped to localized copy by the page.
   SessionFailure? get failure => _failure;
+
+  /// Server-resolved account-scope policy, or null when the IAM port does not
+  /// expose the generated runtime resource.
+  IamAccountScopePolicy? get accountScopePolicy => _accountScopePolicy;
+
+  /// True when the policy read failed or explicitly disabled both channels.
+  bool get accountScopeUnavailable => _accountScopeUnavailable;
+
+  /// Loads the runtime policy before the login form chooses its channels.
+  Future<void> loadAccountScopePolicy() async {
+    try {
+      final IamAccountScopePolicy? policy =
+          await _session.getAccountScopePolicy();
+      _accountScopePolicy = policy;
+      _accountScopeUnavailable = policy?.isUnavailable ?? false;
+    } catch (_) {
+      _accountScopePolicy = null;
+      _accountScopeUnavailable = true;
+    }
+    notifyListeners();
+  }
 
   /// Whether the session service is awaiting an explicit organization choice.
   bool get requiresOrganizationSelection =>

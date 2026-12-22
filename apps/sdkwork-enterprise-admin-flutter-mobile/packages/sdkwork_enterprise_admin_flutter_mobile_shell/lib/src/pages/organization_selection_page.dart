@@ -41,6 +41,8 @@ class _OrganizationSelectionPageState extends State<OrganizationSelectionPage> {
     final ShellMessages messages = EnterpriseAdminLocalizations.of(
       context,
     ).messages;
+    final bool allowPersonalLogin =
+        widget.controller.accountScopePolicy?.personalLoginEnabled ?? true;
     return Scaffold(
       appBar: AppBar(title: Text(messages.auth_organizationSelectionTitle)),
       body: ListenableBuilder(
@@ -147,16 +149,18 @@ class _OrganizationSelectionPageState extends State<OrganizationSelectionPage> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () => unawaited(_continuePersonal()),
-                      icon: const Icon(Icons.person_outline_rounded),
-                      label: Text(
-                        messages.auth_organizationSelectionPersonal,
+                    if (allowPersonalLogin) ...<Widget>[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () => unawaited(_continuePersonal()),
+                        icon: const Icon(Icons.person_outline_rounded),
+                        label: Text(
+                          messages.auth_organizationSelectionPersonal,
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 12),
                     OutlinedButton(
                       onPressed: busy ? null : () => unawaited(_back()),

@@ -2,9 +2,9 @@
   <view class="brand">{{title}}</view>
   <view wx:if="{{errorText}}" class="error" role="alert">{{errorText}}</view>
 
-  <view wx:if="{{!organizationSelectionRequired}}" class="card">
-    <view class="selection-title">{{accountTypeLabel}}</view>
-    <view class="account-type-choices">
+  <view wx:if="{{!organizationSelectionRequired && !accountScopeUnavailable}}" class="card">
+    <view wx:if="{{showAccountTypeChoices}}" class="selection-title">{{accountTypeLabel}}</view>
+    <view wx:if="{{showAccountTypeChoices}}" class="account-type-choices">
       <button
         class="row account-type-option {{accountType === 'enterprise' ? 'selected' : ''}}"
         disabled="{{busy}}"
@@ -24,7 +24,7 @@
     <button class="secondary" loading="{{busy}}" bindtap="onWechatLogin">{{wechatText}}</button>
   </view>
 
-  <view wx:if="{{organizationSelectionRequired}}" class="card">
+  <view wx:if="{{organizationSelectionRequired && !accountScopeUnavailable}}" class="card">
     <view class="selection-title">{{organizationTitle}}</view>
     <view class="selection-description">{{organizationDescription}}</view>
     <view wx:if="{{organizations.length === 0}}" class="empty" role="status">{{organizationEmptyText}}</view>
@@ -44,7 +44,7 @@
       disabled="{{busy || !selectedOrganizationId || organizations.length === 0}}"
       bindtap="onContinueOrganization"
     >{{continueOrganizationText}}</button>
-    <button class="secondary" disabled="{{busy}}" bindtap="onContinuePersonal">{{continuePersonalText}}</button>
+    <button wx:if="{{allowPersonalLogin}}" class="secondary" disabled="{{busy}}" bindtap="onContinuePersonal">{{continuePersonalText}}</button>
     <button class="secondary" disabled="{{busy}}" bindtap="onCancelOrganizationSelection">{{cancelOrganizationText}}</button>
   </view>
 </view>

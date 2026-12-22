@@ -69,6 +69,15 @@ gap was surface drift:
   - The login screen renders a segmented account-type choice when the policy
     allows both channels, renders an unavailable state when none is allowed, and
     forwards the selected account type on password/code sign-in.
+- `sdkwork-iam-mini-program`:
+  - the runtime bundle's auth port reads `accountScopePolicy` from the generated
+    IAM runtime resource and forwards `accountType` on password/code/WeChat login
+    and registration;
+  - the login page fetches the policy, renders only the allowed account-type
+    choices, hides personal registration when `personalRegistrationEnabled` is
+    false, blocks sign-in when the policy is unavailable, and the
+    context-selection page hides the personal continuation when personal login
+    is disabled. The committed runtime bundle was rebuilt from the source.
 
 ### `sdkwork-enterprise-admin`
 
@@ -78,6 +87,21 @@ gap was surface drift:
   runtime application anchor.
 - The auth integration test asserts that no static channel policy is passed to
   the official auth page.
+- H5 core `createH5SessionService` now reads `system.iam.runtime.retrieve` and
+  exposes the resolved policy; `LoginPage` fetches it before choosing channels,
+  hides disabled account-type options, hides the personal continuation in an
+  enterprise-only mode, and renders an unavailable state for an all-disabled or
+  failed policy read. H5 session tests cover the resolver and service method.
+- Mini-program core `createMpSessionService` now exposes
+  `getAccountScopePolicy()` over the generated runtime resource; the login page
+  fetches the policy, hides disabled channel choices and personal continuation,
+  blocks login/WeChat login when unavailable, and keeps the template in sync
+  with the allowed channels.
+- Flutter core adds the optional `IamAccountScopePolicyPort` implemented by
+  `IamSessionAdapter`; the shell `LoginController` loads the policy, the login
+  page hides disabled channel segments and renders an unavailable state, and the
+  organization-selection page hides the personal continuation when personal
+  login is disabled.
 
 ## Verification
 
@@ -91,17 +115,26 @@ gap was surface drift:
 | `pnpm --dir sdkwork-iam exec vitest run apps/sdkwork-iam-common/packages/sdkwork-iam-contracts/tests/auth-runtime-metadata.standard.test.ts --config vitest.config.ts --configLoader native --pool vmThreads` | 10 tests passed |
 | `pnpm --dir apps/sdkwork-enterprise-admin-pc exec vitest run tests/auth.integration.test.tsx --reporter=dot` | 12 tests passed |
 | `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | own=0 across 25 projects (external sibling errors reported separately) |
+| `pnpm --dir apps/sdkwork-enterprise-admin-h5 typecheck` | own=0 across 5 projects (external sibling errors reported separately) |
+| `node --test packages/*/tests/*.test.mjs tests/*.test.mjs` (enterprise-admin H5) | 77 tests passed |
+| `pnpm --dir apps/sdkwork-enterprise-admin-mini-program typecheck` | passed |
+| `node --test packages/*/tests/*.test.mjs tests/*.test.mjs` (enterprise-admin mini program) | 89 tests passed |
+| `pnpm --dir sdkwork-iam/apps/sdkwork-iam-mini-program typecheck` | passed |
+| `node scripts/build-runtime.mjs` (IAM mini program) | bundle built; `src/runtime/iam-app.js` regenerated |
 
 ## Residual gaps
 
-- The enterprise-admin H5, mini-program, and Flutter login shells still have
-  their own application-local login pages with a static default account type.
-  They are not yet wired to `iam.runtime.retrieve`; they must be migrated to the
-  shared IAM surfaces or declared `platform-gap` entries per
-  `APP_IDENTITY_SETTINGS_COMPOSITION_SPEC.md` §2/§6. This change does not claim
-  their compliance.
+- The enterprise-admin H5 and mini-program core packages carry interim local
+  policy adapters mirroring the shared resolver because those packages do not
+  depend on `@sdkwork/iam-contracts` yet. They must switch to the shared
+  resolver when the dependency is linked; the semantics and tests already match
+  the shared contract.
 - `@sdkwork/iam-mp-auth` currently exports route/i18n/service scaffolding and no
-  login UI. A policy-aware mini-program auth surface remains a platform gap.
+  login UI. The IAM mini-program application has policy-aware login pages, but
+  the reusable `@sdkwork/iam-mp-auth` package still has no login UI; extracting
+  those pages into the reusable package remains a platform gap. The IAM
+  mini-program registration page is still personal-only and does not yet expose
+  enterprise registration.
 - Flutter static analysis/tests were not run because the Dart/Flutter toolchain is
   not installed in this environment; the Dart changes were kept type-consistent
   with the existing controller signatures.
@@ -113,6 +146,14 @@ gap was surface drift:
   `organization-selection-dialog.tsx` evidence file, and
   `check-repository-docs-standard.mjs` reports pre-existing IAM tech-shard
   naming/link issues unrelated to this change.
+- IAM mini-program `node --test tests/*.test.mjs` currently has pre-existing
+  failures: the committed `src/runtime/runtime-env.js` profile/token differs from
+  the materialized `config/mini-program/runtime-env.standalone.development.json`,
+  and `sdkwork-iam-mp-enterprise-certification` lacks its
+  `specs/component.spec.json`. Neither failure is caused by this change; the
+  typecheck and runtime bundle build passed. The regenerated runtime env side
+  effect from the build was restored so this change does not carry an unrelated
+  OEM/profile switch.
 - Operators must still save the per-application policy row for every served
   tenant and probe the real login endpoint per mode. The client can now reflect
   the server policy, but it cannot create or repair the server row.

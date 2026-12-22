@@ -457,7 +457,7 @@ test("organization login remains explicit, transient, and fail-closed in the nat
   const coreSpec = readJson("packages/sdkwork-enterprise-admin-mp-core/specs/component.spec.json");
   const rootSpec = readJson("specs/component.spec.json");
 
-  assert.match(loginTemplate, /wx:if="\{\{organizationSelectionRequired\}\}"/u);
+  assert.match(loginTemplate, /wx:if="\{\{organizationSelectionRequired && !accountScopeUnavailable\}\}"/u);
   assert.match(loginTemplate, /data-organization-id="\{\{item\.organizationId\}\}"/u);
   assert.match(loginTemplate, /disabled="\{\{busy \|\| !selectedOrganizationId \|\| organizations\.length === 0\}\}"/u);
   assert.match(pageFactory, /selectedOrganizationId: ""/u);
