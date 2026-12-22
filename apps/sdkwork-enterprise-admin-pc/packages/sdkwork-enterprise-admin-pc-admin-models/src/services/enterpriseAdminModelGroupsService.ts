@@ -153,6 +153,13 @@ export interface EnterpriseAdminAccountGroupMember {
   readonly priority: number;
   readonly routingWeight: number;
   readonly status: number;
+  /**
+   * Per-membership supported model lists (same shape as the group's
+   * `supportedModels`). Empty means the membership is not configured and the
+   * group declaration stays the fallback; when configured it overrides the
+   * group list for this account in this group.
+   */
+  readonly supportedModels: readonly EnterpriseAdminSupplierModelEntry[];
 }
 
 export interface EnterpriseAdminUpstreamSuppliersPage extends Omit<ConsoleListResult, 'items'> {
@@ -254,6 +261,7 @@ export interface EnterpriseAdminAccountGroupMemberCommand {
   readonly enabled?: boolean;
   readonly priority?: number;
   readonly routingWeight?: number;
+  readonly supportedModels?: readonly EnterpriseAdminSupplierModelEntry[];
 }
 
 export interface EnterpriseAdminSupplierAuthMethod {
@@ -664,6 +672,7 @@ export function parseEnterpriseAdminAccountGroupMember(value: unknown): Enterpri
     priority: optionalInteger(value.priority) ?? 0,
     routingWeight: optionalInteger(value.routingWeight) ?? 0,
     status: optionalInteger(value.status) ?? 0,
+    supportedModels: parseModelEntries(value.supportedModels),
   };
 }
 
@@ -1196,6 +1205,9 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
             : {}),
           ...(nonNegativeCommandInteger(member.routingWeight, 'routing weight') !== undefined
             ? { routingWeight: member.routingWeight }
+            : {}),
+          ...(member.supportedModels !== undefined
+            ? { supportedModels: modelEntriesBody(member.supportedModels) ?? [] }
             : {}),
         }));
         const response: unknown = await apis.members.update(id, { items }, { ifMatch });

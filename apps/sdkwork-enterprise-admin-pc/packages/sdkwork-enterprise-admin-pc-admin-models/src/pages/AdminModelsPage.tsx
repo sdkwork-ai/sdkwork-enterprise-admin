@@ -3,6 +3,7 @@ import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-c
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 import { AccountsWorkspace } from './AccountsWorkspace.tsx';
+import { DefaultVendorAccountsView } from './DefaultVendorAccountsView.tsx';
 import { modelsMessagesFor, type ModelsPageMessages } from '../i18n/index.ts';
 import {
   ENTERPRISE_ADMIN_MODEL_CREATE_TYPES,
@@ -33,7 +34,6 @@ import {
   type EnterpriseAdminAccountGroupMemberCommand,
   type EnterpriseAdminModelGroupsService,
   type EnterpriseAdminSupplierCommand,
-  type EnterpriseAdminSupplierModelEntry,
   type EnterpriseAdminSupplierProtocolCode,
   type EnterpriseAdminSupplierType,
   type EnterpriseAdminUpstreamAccount,
@@ -48,7 +48,10 @@ import {
   normalizeEnterpriseAdminVendorRegion,
   resolveEnterpriseAdminVendorProtocolDefaultUrl,
 } from '../services/enterpriseAdminVendorCatalog.ts';
+import { formatModelEntryLines, parseModelEntryLines } from '../services/modelEntryLines.ts';
 import './models.css';
+
+export { formatModelEntryLines, parseModelEntryLines } from '../services/modelEntryLines.ts';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -234,27 +237,6 @@ export function parseVendorLines(text: string): readonly string[] {
     vendors.push(vendor);
   }
   return vendors;
-}
-
-/** Parse the supported-models textarea: `vendor=model-a,model-b` per line; a bare vendor means all of its models. */
-export function parseModelEntryLines(text: string): readonly EnterpriseAdminSupplierModelEntry[] | null {
-  const entries: EnterpriseAdminSupplierModelEntry[] = [];
-  for (const rawLine of text.split('\n')) {
-    const line = rawLine.trim();
-    if (line.length === 0) continue;
-    const separator = line.indexOf('=');
-    const vendorCode = (separator >= 0 ? line.slice(0, separator) : line).trim().toLowerCase();
-    if (vendorCode.length === 0) return null;
-    const models = separator >= 0
-      ? line.slice(separator + 1).split(',').map((model) => model.trim()).filter((model) => model.length > 0)
-      : [];
-    entries.push({ vendorCode, models });
-  }
-  return entries;
-}
-
-export function formatModelEntryLines(entries: readonly EnterpriseAdminSupplierModelEntry[]): string {
-  return entries.map((entry) => entry.models.length > 0 ? `${entry.vendorCode}=${entry.models.join(',')}` : entry.vendorCode).join('\n');
 }
 
 function handleTabListKeyDown(event: ReactKeyboardEvent<HTMLElement>): void {
@@ -1033,9 +1015,10 @@ type GroupsNotice =
   | 'supplierCreatedSuccess'
   | 'supplierUpdatedSuccess'
   | 'supplierDeletedSuccess'
-  | 'poolSavedSuccess';
+  | 'poolSavedSuccess'
+  | 'defaultAccountsSaveSuccess';
 
-type GroupsView = 'catalog' | 'suppliers' | 'groups';
+type GroupsView = 'catalog' | 'suppliers' | 'groups' | 'defaultAccounts';
 
 function DeleteGroupsDialog({
   title,
@@ -2030,6 +2013,7 @@ interface PoolRowState {
   readonly enabled: boolean;
   readonly priority: string;
   readonly routingWeight: string;
+  readonly supportedModelsText: string;
 }
 
 function PoolDialog({
@@ -2087,12 +2071,13 @@ function PoolDialog({
           if (merged[account.id] !== undefined) continue;
           const member = memberByAccountId.get(account.id);
           merged[account.id] = member === undefined
-            ? { selected: false, enabled: true, priority: '', routingWeight: '' }
+            ? { selected: false, enabled: true, priority: '', routingWeight: '', supportedModelsText: '' }
             : {
               selected: true,
               enabled: member.enabled,
               priority: String(member.priority),
               routingWeight: String(member.routingWeight),
+              supportedModelsText: formatModelEntryLines(member.supportedModels),
             };
         }
         return merged;
@@ -2111,7 +2096,7 @@ function PoolDialog({
   const updateRow = (accountId: string, patch: Partial<PoolRowState>): void => {
     setRows((previous) => ({
       ...previous,
-      [accountId]: { selected: false, enabled: true, priority: '', routingWeight: '', ...previous[accountId], ...patch },
+      [accountId]: { selected: false, enabled: true, priority: '', routingWeight: '', supportedModelsText: '', ...previous[accountId], ...patch },
     }));
   };
 
@@ -2131,7 +2116,8 @@ function PoolDialog({
       if (row === undefined || !row.selected) continue;
       const priority = parseOptionalInt(row.priority);
       const routingWeight = parseOptionalInt(row.routingWeight);
-      if (priority === null || routingWeight === null) {
+      const supportedModels = parseModelEntryLines(row.supportedModelsText);
+      if (priority === null || routingWeight === null || supportedModels === null) {
         setFormIssue({ key: 'validationFailed' });
         return;
       }
@@ -2140,6 +2126,7 @@ function PoolDialog({
         enabled: row.enabled,
         ...(priority !== undefined ? { priority } : {}),
         ...(routingWeight !== undefined ? { routingWeight } : {}),
+        supportedModels,
       });
     }
     setBusy(true);
@@ -2189,7 +2176,7 @@ function PoolDialog({
           ) : accounts.length === 0 ? (
             <TableState title={messages.accountsEmpty} />
           ) : accounts.map((account) => {
-            const row = rows[account.id] ?? { selected: false, enabled: true, priority: '', routingWeight: '' };
+            const row = rows[account.id] ?? { selected: false, enabled: true, priority: '', routingWeight: '', supportedModelsText: '' };
             return (
               <div className="ea-form-field" key={account.id}>
                 <label>
@@ -2215,6 +2202,19 @@ function PoolDialog({
                       <input value={row.routingWeight} inputMode="numeric" disabled={busy} onChange={(event) => updateRow(account.id, { routingWeight: event.target.value })} />
                     </label>
                   </div>
+                ) : null}
+                {row.selected ? (
+                  <label className="ea-form-field">
+                    <span>{messages.memberSupportedModelsLabel}</span>
+                    <textarea
+                      value={row.supportedModelsText}
+                      rows={3}
+                      disabled={busy}
+                      placeholder="openai=gpt-4o,gpt-4o-mini"
+                      onChange={(event) => updateRow(account.id, { supportedModelsText: event.target.value })}
+                    />
+                    <small>{messages.memberSupportedModelsHint}</small>
+                  </label>
                 ) : null}
               </div>
             );
@@ -2284,13 +2284,14 @@ function AccountPoolPanel({
               <th>{messages.status}</th>
               <th>{messages.poolPriorityLabel}</th>
               <th>{messages.poolWeightLabel}</th>
+              <th>{messages.supportedModelsLabel}</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={4}><TableState title={messages.poolLoading} loading /></td></tr>
+              <tr><td colSpan={5}><TableState title={messages.poolLoading} loading /></td></tr>
             ) : errorMessage.length > 0 ? (
-              <tr><td colSpan={4}><TableState alert title={messages.poolLoadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
+              <tr><td colSpan={5}><TableState alert title={messages.poolLoadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
             ) : members.length > 0 ? members.map((member) => (
               <tr key={member.id}>
                 <td>
@@ -2305,10 +2306,15 @@ function AccountPoolPanel({
                 </td>
                 <td>{member.priority}</td>
                 <td>{member.routingWeight}</td>
+                <td>
+                  {member.supportedModels.length > 0
+                    ? <small>{formatModelEntryLines(member.supportedModels)}</small>
+                    : <small>{messages.memberSupportedModelsInherited}</small>}
+                </td>
               </tr>
             )) : (
               <tr>
-                <td colSpan={4}>
+                <td colSpan={5}>
                   <TableState title={messages.poolEmpty} description={messages.poolEmptyHint} />
                 </td>
               </tr>
@@ -2652,6 +2658,7 @@ export function AdminModelsPage({ service, groupsService, locale }: {
     ...(groupsService === undefined ? [] : [
       { value: 'suppliers' as const, label: messages.viewSuppliers },
       { value: 'groups' as const, label: messages.viewGroups },
+      { value: 'defaultAccounts' as const, label: messages.viewDefaultAccounts },
     ]),
   ];
 
@@ -2709,7 +2716,7 @@ export function AdminModelsPage({ service, groupsService, locale }: {
             onNotice={showNoticeToast}
             onError={showErrorToastForGroups}
           />
-        ) : (
+        ) : activeView === 'groups' ? (
           <AccountsWorkspace
             service={groupsService}
             groups={groups}
@@ -2718,6 +2725,17 @@ export function AdminModelsPage({ service, groupsService, locale }: {
             locale={locale}
             onRetryGroups={refreshGroups}
             onGroupChanged={refreshGroups}
+          />
+        ) : (
+          <DefaultVendorAccountsView
+            service={groupsService}
+            groups={groups}
+            messages={messages}
+            onSaved={() => {
+              showSuccessToast(messages.defaultAccountsSaveSuccess);
+              refreshGroups();
+            }}
+            onError={showErrorToastForGroups}
           />
         )}
       </section>

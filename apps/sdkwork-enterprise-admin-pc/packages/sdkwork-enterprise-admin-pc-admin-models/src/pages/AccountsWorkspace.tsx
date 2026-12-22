@@ -559,9 +559,10 @@ export function AccountsWorkspace({
           enabled: member.enabled,
           priority: member.priority,
           routingWeight: member.routingWeight,
+          supportedModels: member.supportedModels,
         }));
         if (!items.some((member) => member.accountId === created.id)) {
-          items.push({ accountId: created.id, enabled: true, priority: 100, routingWeight: 100 });
+          items.push({ accountId: created.id, enabled: true, priority: 100, routingWeight: 100, supportedModels: [] });
         }
         await service.replaceMembers(group.id, group.version, items);
       } catch (reason) {
@@ -587,6 +588,7 @@ export function AccountsWorkspace({
           enabled: member.enabled,
           priority: member.priority,
           routingWeight: member.routingWeight,
+          supportedModels: member.supportedModels,
         }));
         await service.replaceMembers(group.id, group.version, remaining);
       }

@@ -87,6 +87,7 @@ const memberItem = {
   priority: 2,
   routingWeight: 80,
   status: 1,
+  supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
 };
 
 function createApis() {
@@ -494,6 +495,7 @@ test('listAccounts and listMembers map pool candidates and members', async () =>
   assert.equal(accounts.items[0].supplierCode, 'openai-official');
   assert.equal(members[0].accountId, 'acc-1');
   assert.equal(members[0].routingWeight, 80);
+  assert.deepEqual(members[0].supportedModels, [{ vendorCode: 'openai', models: ['gpt-4o'] }]);
   assert.deepEqual(calls, [
     ['accounts.list', { page: 1, pageSize: 100, q: 'openai' }],
     ['members.list', 'grp-1'],
@@ -524,6 +526,33 @@ test('replaceMembers sends the full pool with If-Match and validates numbers', a
     EnterpriseAdminModelGroupsValidationError,
   );
   assert.equal(calls.length, 1);
+});
+
+test('replaceMembers carries per-membership supported models', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await service.replaceMembers('grp-1', '11', [
+    {
+      accountId: 'acc-1',
+      enabled: true,
+      priority: 2,
+      routingWeight: 80,
+      supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o', 'o3'] }],
+    },
+  ]);
+
+  assert.deepEqual(calls, [
+    ['members.update', 'grp-1', {
+      items: [{
+        accountId: 'acc-1',
+        enabled: true,
+        priority: 2,
+        routingWeight: 80,
+        supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o', 'o3'] }],
+      }],
+    }, { ifMatch: '11' }],
+  ]);
 });
 
 test('maps upstream failures into typed service error codes', async () => {

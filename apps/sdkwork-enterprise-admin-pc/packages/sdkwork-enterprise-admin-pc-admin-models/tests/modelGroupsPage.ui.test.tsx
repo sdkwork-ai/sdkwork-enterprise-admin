@@ -116,6 +116,7 @@ const member: EnterpriseAdminAccountGroupMember = {
   priority: 2,
   routingWeight: 80,
   status: 1,
+  supportedModels: [],
 };
 
 function createModelsService(): EnterpriseAdminModelsService {
@@ -531,5 +532,67 @@ describe('admin models page with account groups', () => {
     expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
     expect(screen.getByText('Account group service unavailable')).toBeTruthy();
     expect(screen.queryByRole('tab', { name: 'Suppliers' })).toBeNull();
+  });
+
+  it('lists default vendor accounts and saves the 1.0x group, base URL and member supported models', async () => {
+    const defaultAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-default',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      defaultBaseUrl: 'https://api.openai.com/v1',
+    };
+    const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-official',
+      groupCode: 'official.openai.llm.1x',
+      groupName: 'OpenAI Official LLM 1.0x Group',
+      saleMultiplier: '1.00',
+    };
+    const defaultMember: EnterpriseAdminAccountGroupMember = {
+      ...member,
+      id: 'mem-default',
+      accountId: 'acc-default',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      supportedModels: [],
+    };
+    const groupsService = createGroupsService({
+      listAccounts: vi.fn(async () => ({ items: [defaultAccount], total: 1, page: 1, pageSize: 100 })),
+      listAccountGroups: vi.fn(async () => ({ items: [group, officialGroup], total: 2, page: 1, pageSize: 100 })),
+      listMembers: vi.fn(async () => [defaultMember]),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Default vendor accounts' }));
+    expect(await screen.findByText('openai-default')).toBeTruthy();
+    expect(screen.getAllByText(/OpenAI Official LLM 1.0x Group/u).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    expect((form.getByLabelText('Vendor') as HTMLSelectElement).value).toBe('openai');
+    expect((form.getByLabelText('1.0x rate group') as HTMLSelectElement).value).toBe('grp-official');
+    const modelsInput = form.getByPlaceholderText('openai=gpt-4o,gpt-4o-mini') as HTMLTextAreaElement;
+    fireEvent.change(modelsInput, {
+      target: { value: 'openai=gpt-4o,gpt-4o-mini' },
+    });
+    expect(modelsInput.value).toBe('openai=gpt-4o,gpt-4o-mini');
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(groupsService.replaceMembers).toHaveBeenCalledWith(
+      'grp-official',
+      '11',
+      [expect.objectContaining({
+        accountId: 'acc-default',
+        supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o', 'gpt-4o-mini'] }],
+      })],
+    ));
+    await waitFor(() => expect(groupsService.updateAccount).toHaveBeenCalledWith(
+      'acc-default',
+      '3',
+      { defaultBaseUrl: 'https://api.openai.com/v1' },
+    ));
   });
 });
