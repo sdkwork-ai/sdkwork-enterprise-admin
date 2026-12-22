@@ -504,7 +504,6 @@ test('listCategories walks every server page and projects console category views
     permissionCode: 'skills.category.automation',
     visible: true,
     active: true,
-    shared: false,
     version: '1',
     createdAt: '2026-10-01T09:00:00.000Z',
     updatedAt: '2026-11-01T09:00:00.000Z',
@@ -523,7 +522,6 @@ test('listCategories walks every server page and projects console category views
     permissionCode: 'skills.category.automation',
     visible: false,
     active: false,
-    shared: false,
     version: '1',
     createdAt: '2026-10-01T09:00:00.000Z',
     updatedAt: '2026-11-01T09:00:00.000Z',
@@ -534,7 +532,7 @@ test('listCategories walks every server page and projects console category views
   ]);
 });
 
-test('projects tenant-global category and capability rows as shared read-only catalog entries', async () => {
+test('classifies only shared capability rows as read-only catalog entries', async () => {
   const { apis } = createSkillsApis({
     listCategories: async (params) => createPage(
       [createCategoryRecord({ organizationId: '0' })],
@@ -548,7 +546,7 @@ test('projects tenant-global category and capability rows as shared read-only ca
   const service = createEnterpriseAdminSkillsService(apis);
 
   const categories = await service.listCategories();
-  assert.equal(categories[0].shared, true);
+  assert.equal('shared' in categories[0], false);
   const capabilities = await service.listCapabilities();
   assert.equal(capabilities[0].shared, true);
 
@@ -558,13 +556,13 @@ test('projects tenant-global category and capability rows as shared read-only ca
     tenantId: 'tenant-1',
     organizationId: '0',
   });
-  assert.equal((await tenantService.listCategories())[0].shared, false);
+  assert.equal('shared' in (await tenantService.listCategories())[0], false);
   assert.equal((await tenantService.listCapabilities())[0].shared, false);
   const organizationService = createEnterpriseAdminSkillsService(apis, {
     tenantId: 'tenant-1',
     organizationId: 'org-1',
   });
-  assert.equal((await organizationService.listCategories())[0].shared, true);
+  assert.equal('shared' in (await organizationService.listCategories())[0], false);
   assert.equal((await organizationService.listCapabilities())[0].shared, true);
 });
 

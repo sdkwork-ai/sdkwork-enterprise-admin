@@ -34,7 +34,6 @@ const category: EnterpriseSkillCategory = {
   permissionCode: 'skills.category.automation',
   visible: true,
   active: true,
-  shared: false,
   version: '3',
   createdAt: '2026-10-01T09:00:00.000Z',
   updatedAt: '2026-11-01T09:00:00.000Z',
@@ -1236,14 +1235,7 @@ describe('skill packages page', () => {
     expect(screen.getByRole('button', { name: 'Enable all disabled categories' })).toBeTruthy();
   });
 
-  it('renders shared taxonomy and capability catalog rows read-only for an organization login', async () => {
-    const sharedCategory: EnterpriseSkillCategory = {
-      ...category,
-      id: 'category-shared',
-      code: 'shared-taxonomy',
-      name: 'Shared taxonomy',
-      shared: true,
-    };
+  it('keeps login-scope categories editable while rendering shared capability rows read-only', async () => {
     const sharedCapability: EnterpriseSkillCapability = {
       ...capability,
       id: 'capability-shared',
@@ -1255,7 +1247,7 @@ describe('skill packages page', () => {
       [skillPackage],
       [],
       [featuredShelfFixture],
-      [sharedCategory],
+      [category],
       [marketplaceSkill],
       [sharedCapability],
     );
@@ -1263,12 +1255,11 @@ describe('skill packages page', () => {
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
-    expect(await screen.findByText('Shared catalog (read-only)')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Edit' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Disable category' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Move up' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Move down' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText('Automation')).toBeTruthy();
+    expect(screen.queryByText('Shared catalog (read-only)')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Edit' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Disable category' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Skill list' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Manage capabilities' }));
@@ -1392,7 +1383,7 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Category order updated.')).toBeTruthy();
   });
 
-  it('flips every category tenant-wide after confirmation', async () => {
+  it('flips every category in the current login scope after confirmation', async () => {
     const { service, setCategoriesStatus } = createService();
     render(<AdminSkillsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
@@ -1400,7 +1391,7 @@ describe('skill packages page', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Enable all disabled categories' }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText(/every category of the current tenant/u)).toBeTruthy();
+    expect(within(dialog).getByText(/every category in the current login scope/u)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(setCategoriesStatus).toHaveBeenCalledWith('active'));

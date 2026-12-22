@@ -43,7 +43,12 @@ export interface EnterpriseSkillPackage {
   readonly updatedAt: string;
 }
 
-/** Console projection of a tenant skill category managed on the categories tab. */
+/**
+ * Console projection of a skill category owned by the resolved login scope.
+ * The owning module serves the organization's own categories to an
+ * ORGANIZATION login and the tenant-global (`organization_id = 0`) categories
+ * to a TENANT login, so every served category row is editable here.
+ */
 export interface EnterpriseSkillCategory {
   readonly id: string;
   readonly code: string;
@@ -59,12 +64,6 @@ export interface EnterpriseSkillCategory {
   readonly permissionCode: string;
   readonly visible: boolean;
   readonly active: boolean;
-  /**
-   * True when the owning module returned a shared tenant-global/platform-global
-   * reference row (organizationId `0`). This console runs an ORGANIZATION
-   * login, so shared taxonomy rows are readable but never mutable here.
-   */
-  readonly shared: boolean;
   /** Optimistic-concurrency version the owning module requires on update. */
   readonly version: string;
   readonly createdAt: string;
@@ -422,7 +421,7 @@ export interface EnterpriseAdminSkillsService {
   updateCategory(categoryId: string, command: EnterpriseSkillCategoryUpdateCommand): Promise<EnterpriseSkillCategory>;
   deleteCategory(categoryId: string): Promise<void>;
   moveCategory(categoryId: string, direction: EnterpriseSkillCategoryMoveDirection): Promise<void>;
-  /** Tenant-wide flip: `active` enables every disabled category; `disabled` disables every active one. */
+  /** Login-scope-wide flip: `active` enables every disabled category; `disabled` disables every active one. */
   setCategoriesStatus(status: 'active' | 'disabled', categoryType?: EnterpriseSkillCategoryType): Promise<EnterpriseBulkSetStatusResult>;
   listCapabilities(signal?: AbortSignal): Promise<readonly EnterpriseSkillCapability[]>;
   retrieveCapability(capabilityId: string, signal?: AbortSignal): Promise<EnterpriseSkillCapability>;
@@ -692,7 +691,12 @@ function categoryAttributes(value: unknown): Readonly<Record<string, string>> {
   return attributes;
 }
 
-function sharedCatalogRow(value: unknown, viewerScope?: EnterpriseAdminSkillsViewerScope): boolean {
+/**
+ * Read-only classification for the capability catalog, which keeps a declared
+ * tenant-global/platform-global fallback in the owning module. Categories are
+ * exact-scope resources and never use this classification.
+ */
+function sharedCapabilityRow(value: unknown, viewerScope?: EnterpriseAdminSkillsViewerScope): boolean {
   const record = isObject(value) ? value : {};
   const recordTenant = optionalText(record.tenantId);
   const recordOrganization = optionalText(record.organizationId);
@@ -708,10 +712,7 @@ function sharedCatalogRow(value: unknown, viewerScope?: EnterpriseAdminSkillsVie
   return recordOrganization === '0';
 }
 
-function parseEnterpriseSkillCategory(
-  value: unknown,
-  viewerScope?: EnterpriseAdminSkillsViewerScope,
-): EnterpriseSkillCategory {
+function parseEnterpriseSkillCategory(value: unknown): EnterpriseSkillCategory {
   if (!isObject(value)) {
     throw new EnterpriseAdminSkillsValidationError('The skill category response is not an object.');
   }
@@ -729,7 +730,6 @@ function parseEnterpriseSkillCategory(
     permissionCode: optionalText(value.permissionCode),
     visible: optionalBoolean(value.visible, true),
     active: value.status === 1,
-    shared: sharedCatalogRow(value, viewerScope),
     version: requiredText(value.version, 'version'),
     createdAt: requiredText(value.createdAt, 'createdAt'),
     updatedAt: requiredText(value.updatedAt, 'updatedAt'),
@@ -757,7 +757,7 @@ export function parseEnterpriseSkillCapability(
     description: optionalText(value.description),
     riskLevel: capabilityRiskLevelValue(value.riskLevel),
     active: value.status === 1,
-    shared: sharedCatalogRow(value, viewerScope),
+    shared: sharedCapabilityRow(value, viewerScope),
     version: requiredText(value.version, 'version'),
     createdAt: requiredText(value.createdAt, 'createdAt'),
     updatedAt: requiredText(value.updatedAt, 'updatedAt'),
@@ -1377,7 +1377,7 @@ export function createEnterpriseAdminSkillsService(
         const categories: EnterpriseSkillCategory[] = [];
         for (let page = 1; page <= 100; page += 1) {
           const result = await apis.categories.list({ page, pageSize: 200 }, requestOptions(signal));
-          categories.push(...result.items.map((item) => parseEnterpriseSkillCategory(item, viewerScope)));
+          categories.push(...result.items.map((item) => parseEnterpriseSkillCategory(item)));
           const total = Number(result.pageInfo.totalItems ?? result.items.length);
           if (!Number.isSafeInteger(total) || total < 0) {
             throw new EnterpriseAdminSkillsValidationError('The skill category pagination total is invalid.');
@@ -1393,20 +1393,20 @@ export function createEnterpriseAdminSkillsService(
     async retrieveCategory(categoryId, signal) {
       return requestSkills(async () => {
         const id = requiredText(categoryId, 'categoryId').trim();
-        return parseEnterpriseSkillCategory(await apis.categories.retrieve(id, requestOptions(signal)), viewerScope);
+        return parseEnterpriseSkillCategory(await apis.categories.retrieve(id, requestOptions(signal)));
       });
     },
 
     async createCategory(command) {
-        return requestSkills(async () => parseEnterpriseSkillCategory(await apis.categories.create(categoryCreateCommand(command)), viewerScope));
+        return requestSkills(async () => parseEnterpriseSkillCategory(await apis.categories.create(categoryCreateCommand(command))));
     },
 
     async updateCategory(categoryId, command) {
       return requestSkills(async () => {
         const id = requiredText(categoryId, 'categoryId').trim();
-        const current = parseEnterpriseSkillCategory(await apis.categories.retrieve(id), viewerScope);
+        const current = parseEnterpriseSkillCategory(await apis.categories.retrieve(id));
         const updated = await apis.categories.update(id, categoryUpdateCommand(current.version, command));
-        return parseEnterpriseSkillCategory(updated, viewerScope);
+        return parseEnterpriseSkillCategory(updated);
       });
     },
 

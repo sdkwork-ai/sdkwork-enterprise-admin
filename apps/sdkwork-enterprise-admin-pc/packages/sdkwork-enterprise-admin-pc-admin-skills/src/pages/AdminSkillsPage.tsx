@@ -2378,11 +2378,12 @@ function RemoveFeaturedSkillDialog({ label, messages, busy, error, onClose, onCo
 }
 
 /**
- * Category management surface over the tenant taxonomy the owning skills
- * module serves — mirroring the plugins categories panel: search/filter
- * the live category list, create and edit categories, reorder siblings,
- * jump to the category-filtered skill list, delete categories, and flip
- * every category tenant-wide.
+ * Category management surface over the login-scope taxonomy the owning skills
+ * module serves (an organization login reads its own organization's categories;
+ * a tenant login reads the tenant-global categories) — mirroring the plugins
+ * categories panel: search/filter the live category list, create and edit
+ * categories, reorder siblings, jump to the category-filtered skill list,
+ * delete categories, and flip every category in the current login scope.
  */
 function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterpriseSkillCategory[];
@@ -2424,7 +2425,7 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
     return haystack.includes(needle);
   });
   const siblingIndex = (category: EnterpriseSkillCategory): { readonly index: number; readonly count: number } => {
-    const siblings = categories.filter((entry) => !entry.shared && entry.parentId === category.parentId);
+    const siblings = categories.filter((entry) => entry.parentId === category.parentId);
     return { index: siblings.findIndex((entry) => entry.id === category.id), count: siblings.length };
   };
 
@@ -2497,7 +2498,6 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
                       <span className="ea-table-title">
                         <strong>{category.name}</strong>
                         <small title={category.code}>{category.code}</small>
-                        {category.shared ? <small>{messages.sharedCatalogReadOnly}</small> : null}
                       </span>
                     </td>
                     <td>{parentNameOf(category)}</td>
@@ -2514,19 +2514,19 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
                     <td className="ea-action-cell">
                       <div className="ea-skills-row-actions">
                         <button type="button" disabled={busy} onClick={() => onViewSkills(category.code)}>{messages.viewSkillsInCategory}</button>
-                        <button type="button" disabled={busy || category.shared} onClick={() => onEdit(category)}>{messages.edit}</button>
-                        <button type="button" disabled={busy || category.shared} onClick={() => onToggleStatus(category)}>{category.active ? messages.disableCategory : messages.enableCategory}</button>
+                        <button type="button" disabled={busy} onClick={() => onEdit(category)}>{messages.edit}</button>
+                        <button type="button" disabled={busy} onClick={() => onToggleStatus(category)}>{category.active ? messages.disableCategory : messages.enableCategory}</button>
                         <button
                           type="button"
-                          disabled={busy || category.shared || siblings.index <= 0}
+                          disabled={busy || siblings.index <= 0}
                           onClick={() => onMove(category, 'up')}
                         >{messages.moveCategoryUp}</button>
                         <button
                           type="button"
-                          disabled={busy || category.shared || siblings.index < 0 || siblings.index >= siblings.count - 1}
+                          disabled={busy || siblings.index < 0 || siblings.index >= siblings.count - 1}
                           onClick={() => onMove(category, 'down')}
                         >{messages.moveCategoryDown}</button>
-                        <button type="button" className="is-danger" disabled={busy || category.shared} onClick={() => onDelete(category)}>{messages.delete}</button>
+                        <button type="button" className="is-danger" disabled={busy} onClick={() => onDelete(category)}>{messages.delete}</button>
                       </div>
                     </td>
                   </tr>

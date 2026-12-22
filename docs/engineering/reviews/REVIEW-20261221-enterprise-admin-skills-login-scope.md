@@ -149,3 +149,13 @@ response returned a 4-byte `Blob` for the expected download URL.
   picker types through the core public export.
 - `pnpm sdk:generate` in `../sdkwork-skills` now completes and is idempotent (second run: 0 created,
   0 updated, 0 deleted); `pnpm typecheck:sdks` passes both SDK workspaces.
+
+## Follow-up (2026-12-22)
+
+The category/capability shared-reference fallback described above was superseded for
+**categories** by `REVIEW-20261222-enterprise-admin-skills-category-organization-scope.md`:
+skill category reads and category-code resolution now bind the resolved `(tenant_id, organization_id)`
+exactly (ORGANIZATION → own organization, TENANT → sentinel `0`), the `skills_category`
+fallback declaration was removed, and the console no longer projects categories as shared/read-only.
+The read-only `skills_capability` fallback remains as recorded in the owning module's
+`organization-global-fallback.json`.

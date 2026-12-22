@@ -16,9 +16,12 @@ Backend-admin enterprise skill package service and page for the Enterprise Admin
   enabled-only picker capped at 20 members, enforced in the service); the picker itself is the
   reusable centered `SkillPickerDialog` exported from the package entrypoint (multi-select by
   default, `multiple={false}` for single-select, own stylesheet); the categories tab fully
-  manages tenant categories mirroring the plugins panel (search/status filter, create/edit dialog
-  with parent descendant exclusion, sibling move, delete confirmation, tenant-wide bulk flips,
-  jump-to-filtered-list) over `skillCategories.create/update/delete/move` + `bulkStatus.update`;
+  manages the login-scope categories mirroring the plugins panel (search/status filter, create/edit
+  dialog with parent descendant exclusion, sibling move, delete confirmation, scope-wide bulk flips,
+  jump-to-filtered-list) over `skillCategories.create/update/delete/move` + `bulkStatus`. The owning
+  module scopes category reads exactly to the verified login: an organization login shows and edits
+  its own organization's categories, and a tenant login shows and edits the tenant-global
+  (`organization_id = 0`) categories; there is no shared category fallback;
   distribution-policy / member-custom-skill surfaces render the honest unavailable state because
   the owning module publishes no such operations.
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.

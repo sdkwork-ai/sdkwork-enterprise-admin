@@ -340,7 +340,7 @@ export const skillsEnUs: SkillsMessages = {
   pickerLoadFailed: 'Skill options failed to load.',
   featuredAlreadyAdded: 'Featured',
   featuredNoCandidates: 'No enabled skills available to add.',
-  categoriesHint: 'Tenant skill taxonomy served by the skills module. Create, edit, reorder, and retire categories here; skills keep their category assignment from the same list.',
+  categoriesHint: 'Skill taxonomy served by the skills module for the current login scope: an organization login shows the categories configured for that organization, and a tenant login shows the tenant-level categories. Create, edit, reorder, and retire categories here; skills keep their category assignment from the same list.',
   categoryTypeLabel: 'Type',
   categoryTypeMarket: 'Skill market',
   categoryTypeCollection: 'Skills collection',
@@ -384,5 +384,5 @@ export const skillsEnUs: SkillsMessages = {
   disableCategory: 'Disable category',
   bulkEnableCategories: 'Enable all disabled categories',
   bulkDisableCategories: 'Disable all active categories',
-  bulkConfirmCategoriesHint: 'This applies to every category of the current tenant and takes effect immediately.',
+  bulkConfirmCategoriesHint: 'This applies to every category in the current login scope (organization or tenant) and takes effect immediately.',
 };

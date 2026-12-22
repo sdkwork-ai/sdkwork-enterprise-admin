@@ -340,7 +340,7 @@ export const skillsZhCn: SkillsMessages = {
   pickerLoadFailed: '技能选项加载失败。',
   featuredAlreadyAdded: '已精选',
   featuredNoCandidates: '暂无可添加的已启用技能。',
-  categoriesHint: '由技能模块服务的租户级技能分类。在这里新建、编辑、排序与停用分类；技能的分类归属与此清单保持一致。',
+  categoriesHint: '由技能模块按当前登录范围提供的技能分类：组织登录显示本组织配置的分类，租户登录显示租户级分类。在这里新建、编辑、排序与停用分类；技能的分类归属与此清单保持一致。',
   categoryTypeLabel: '类型',
   categoryTypeMarket: '技能市场',
   categoryTypeCollection: '技能合集',
@@ -384,5 +384,5 @@ export const skillsZhCn: SkillsMessages = {
   disableCategory: '关闭分类',
   bulkEnableCategories: '启用全部已停用分类',
   bulkDisableCategories: '停用全部已启用分类',
-  bulkConfirmCategoriesHint: '此操作作用于当前租户的全部分类，且会立即生效。',
+  bulkConfirmCategoriesHint: '此操作作用于当前登录范围（组织或租户）的全部分类，且会立即生效。',
 };

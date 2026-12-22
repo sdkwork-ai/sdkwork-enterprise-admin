@@ -8,7 +8,7 @@
 - Consuming admin package: `apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-skills` (`@sdkwork/enterprise-admin-pc-admin-skills`)
 - Console page: `skills`
 
-Enterprise skill packages under the WorkBuddy IA tabs (client preview / skill list / featured skills / categories / distribution policies / member custom skills): browse, search, and filter packages, inspect published artifacts (one tab per artifact version in the detail drawer, for quick switching), change lifecycle status, delete packages, manage the primary featured collection shelf (preview strip, ordered member table, enabled-only picker capped at 20 members enforced in the service), fully manage tenant categories (mirroring the plugins categories panel), and read the role-restriction visibility policy. Distribution-policy and member-custom-skill operations are not published by the owning module, so those tabs render the honest unavailable state.
+Enterprise skill packages under the WorkBuddy IA tabs (client preview / skill list / featured skills / categories / distribution policies / member custom skills): browse, search, and filter packages, inspect published artifacts (one tab per artifact version in the detail drawer, for quick switching), change lifecycle status, delete packages, manage the primary featured collection shelf (preview strip, ordered member table, enabled-only picker capped at 20 members enforced in the service), fully manage the current login scope's categories (mirroring the plugins categories panel — an organization login shows its own organization's categories and a tenant login shows the tenant-global categories; category reads have no shared fallback), and read the role-restriction visibility policy. Distribution-policy and member-custom-skill operations are not published by the owning module, so those tabs render the honest unavailable state.
 
 The shared `SkillPickerDialog` (`src/components/SkillPickerDialog.tsx`) is the generic centered skill-selection modal exported from the package entrypoint: its header carries only the title, it searches by name/key/description, and it renders checkboxes (multi-select, the default) or radios (single-select, `multiple={false}`) with a hard selection cap, disabled rows carrying a reason, and live loading / failed-with-retry / empty / no-match states. The featured-shelf picker is its multi-select instantiation; picked keys submit in click order and the catalogue is re-read every time the dialog opens, so a skill created, renamed, enabled, or deleted since the last read is reflected.
 
@@ -25,14 +25,14 @@ The `/skills` list surface renders no visible page heading; the skill list tab c
 | `client.skills.skillPackages.delete` | Delete a skill package |
 | `client.skills.skillPackages.artifacts.list` | Read published artifact versions for a package |
 | `client.skills.skillPackages.artifacts.create` | Create an artifact version from the detail drawer |
-| `client.skills.skillPackages.bulkStatus.update` | Tenant-wide enable/disable flip with affected-count reporting |
-| `client.skills.skillCategories.list` | Tenant category taxonomy (filters, assignment, and the categories manager) |
+| `client.skills.skillPackages.bulkStatus` | Login-scope-wide enable/disable flip with affected-count reporting |
+| `client.skills.skillCategories.list` | Login-scope category taxonomy (filters, assignment, and the categories manager) |
 | `client.skills.skillCategories.retrieve` | Read the current category version before a versioned update |
-| `client.skills.skillCategories.create` | Create a tenant category |
+| `client.skills.skillCategories.create` | Create a category in the resolved login scope |
 | `client.skills.skillCategories.update` | Update a category (version read before update) |
 | `client.skills.skillCategories.delete` | Delete a category |
 | `client.skills.skillCategories.move` | Move a category among its siblings (`up` / `down`) |
-| `client.skills.skillCategories.bulkStatus.update` | Tenant-wide category enable/disable flip |
+| `client.skills.skillCategories.bulkStatus` | Login-scope-wide category enable/disable flip |
 | `client.skills.skillCapabilities.list` / `retrieve` / `create` / `update` | Governed capability keys (the owning contract publishes no delete) |
 | `client.skills.featuredShelves.list` / `update` / `delete` | Featured shelves (skill scope); membership capped at 20 in the service |
 | `client.skills.visibilityPolicy.retrieve` / `update` | Role-restriction visibility policy (version read before update) |
