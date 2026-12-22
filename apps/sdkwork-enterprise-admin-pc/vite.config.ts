@@ -1,5 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkworkPublicApplicationAccessTokenVitePlugin } from '@sdkwork/iam-credential-entry/vite';
 import react from '@vitejs/plugin-react';
@@ -10,6 +19,156 @@ import { resolveViteRuntimeProfile } from '../../../sdkwork-specs/tools/vite-run
 import { createOemBrandingVitePlugin } from '../../tools/oem-branding.mjs';
 
 const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const APP_DIR = fileURLToPath(new URL('.', import.meta.url));
+
+/**
+ * Workspace-linked packages Vite pre-bundles for the dev server. Served raw,
+ * their extensionless TypeScript imports resolve to sibling `.js` URLs that do
+ * not exist, so the optimizer must prebundle them from source.
+ */
+const OPTIMIZE_DEPS_INCLUDE = [
+  'react-router-dom',
+  '@sdkwork/agents-backend-sdk',
+  '@sdkwork/appbase-pc-react',
+  '@sdkwork/appstore-backend-sdk',
+  '@sdkwork/auth-pc-react',
+  '@sdkwork/auth-runtime-pc-react',
+  '@sdkwork/cloudrouter-backend-sdk',
+  '@sdkwork/core-pc-react',
+  '@sdkwork/deployments-app-sdk',
+  '@sdkwork/drive-app-sdk',
+  '@sdkwork/i18n-pc-react',
+  '@sdkwork/iam-app-sdk',
+  '@sdkwork/iam-backend-sdk',
+  '@sdkwork/knowledgebase-backend-sdk',
+  '@sdkwork/log-backend-sdk',
+  '@sdkwork/mcp-backend-sdk',
+  '@sdkwork/membership-app-sdk',
+  '@sdkwork/membership-backend-sdk',
+  '@sdkwork/membership-pc-subscription',
+  '@sdkwork/memory-backend-sdk',
+  '@sdkwork/messaging-app-sdk',
+  '@sdkwork/models-backend-sdk',
+  '@sdkwork/order-app-sdk',
+  '@sdkwork/order-backend-sdk',
+  '@sdkwork/order-service',
+  '@sdkwork/payment-backend-sdk',
+  '@sdkwork/plugins-backend-sdk',
+  '@sdkwork/promotion-backend-sdk',
+  '@sdkwork/prompts-backend-sdk',
+  '@sdkwork/sdk-common',
+  '@sdkwork/settings-app-sdk',
+  '@sdkwork/settings-backend-sdk',
+  '@sdkwork/skills-backend-sdk',
+  '@sdkwork/ui-pc-react',
+  '@sdkwork/utils',
+] as const;
+
+const WORKSPACE_SDK_SOURCE_DIRS = ['src', 'generated', 'composed'] as const;
+const WORKSPACE_SDK_SOURCE_FILE_PATTERN = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|json)$/u;
+const OPTIMIZE_DEPS_FINGERPRINT_FILE = 'sdkwork-linked-sdk-sources.fingerprint';
+
+function collectWorkspaceSdkFiles(root: string, relativeDir: string, files: string[]): void {
+  const directory = relativeDir.length === 0 ? root : join(root, relativeDir);
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (
+      entry.name === 'node_modules'
+      || entry.name === 'dist'
+      || entry.name === '.git'
+      || entry.name === 'target'
+    ) {
+      continue;
+    }
+    const relative = relativeDir.length === 0 ? entry.name : `${relativeDir}/${entry.name}`;
+    if (entry.isDirectory()) {
+      collectWorkspaceSdkFiles(root, relative, files);
+    } else if (WORKSPACE_SDK_SOURCE_FILE_PATTERN.test(entry.name)) {
+      files.push(relative);
+    }
+  }
+}
+
+/**
+ * Vite keys its `optimizeDeps` cache on the lockfile and config only. The
+ * `@sdkwork/*` packages are workspace links whose sources change without any
+ * lockfile edit (for example a regenerated MCP SDK whose operation namespaces
+ * changed from `mcp.mcpAdmin` to `mcp.servers`/`mcp.categories`). Without an
+ * explicit invalidation the dev server keeps serving the stale pre-bundle and
+ * the current app source throws on the old SDK shape before it can dispatch a
+ * request. Fingerprint the linked SDK sources so a changed SDK forces a fresh
+ * pre-bundle on the next dev-server start.
+ */
+function workspaceSdkSourceFingerprint(packageNames: readonly string[]): string {
+  const hash = createHash('sha256');
+  for (const packageName of [...packageNames].sort()) {
+    const entry = join(APP_DIR, 'node_modules', packageName);
+    if (!existsSync(entry)) continue;
+    let real: string;
+    try {
+      real = realpathSync(entry);
+    } catch {
+      continue;
+    }
+    hash.update(`package:${packageName}:${real}\n`);
+    const manifest = join(real, 'package.json');
+    if (existsSync(manifest)) {
+      const stat = statSync(manifest);
+      hash.update(`package.json:${stat.size}:${stat.mtimeMs}\n`);
+    }
+    for (const sourceDir of WORKSPACE_SDK_SOURCE_DIRS) {
+      const root = join(real, sourceDir);
+      if (!existsSync(root)) continue;
+      const files: string[] = [];
+      collectWorkspaceSdkFiles(root, '', files);
+      files.sort();
+      for (const file of files) {
+        const stat = statSync(join(root, file));
+        hash.update(`${sourceDir}/${file}:${stat.size}:${stat.mtimeMs}\n`);
+      }
+    }
+  }
+  return hash.digest('hex');
+}
+
+function readWorkspaceSdkSourceFingerprint(): string {
+  try {
+    return readFileSync(
+      join(APP_DIR, 'node_modules', '.vite', OPTIMIZE_DEPS_FINGERPRINT_FILE),
+      'utf8',
+    ).trim();
+  } catch {
+    // First run after the invalidation gate was added: force one fresh pre-bundle.
+    return '';
+  }
+}
+
+function writeWorkspaceSdkSourceFingerprint(fingerprint: string): void {
+  try {
+    const cacheDir = join(APP_DIR, 'node_modules', '.vite');
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(join(cacheDir, OPTIMIZE_DEPS_FINGERPRINT_FILE), fingerprint, 'utf8');
+  } catch {
+    // A read-only cache still gets the forced re-bundle for this process.
+  }
+}
+
+/**
+ * The fingerprint marker is written only once the dev server is actually
+ * created, so every config resolution during that startup still forces the
+ * fresh pre-bundle. A later start sees the marker and reuses the valid cache.
+ */
+function createWorkspaceSdkOptimizeDepsRefreshPlugin(
+  refresh: boolean,
+  fingerprint: string,
+): Plugin {
+  return {
+    name: 'sdkwork-refresh-linked-sdk-optimize-deps',
+    apply: 'serve',
+    configureServer() {
+      if (refresh) writeWorkspaceSdkSourceFingerprint(fingerprint);
+    },
+  };
+}
 
 function readBrowserRuntimeSource(profileId: string): string {
   const value: unknown = JSON.parse(readFileSync(
@@ -239,11 +398,22 @@ export default defineConfig(({ command, mode }) => {
         '/backend/v3/api': proxyOptions,
       }
     : undefined;
+  const workspaceSdkSourceFingerprintValue = command === 'serve'
+    ? workspaceSdkSourceFingerprint(
+        OPTIMIZE_DEPS_INCLUDE.filter((specifier) => specifier.startsWith('@sdkwork/')),
+      )
+    : '';
+  const refreshWorkspaceSdkOptimizeDeps = command === 'serve'
+    && readWorkspaceSdkSourceFingerprint() !== workspaceSdkSourceFingerprintValue;
 
   return {
     base: '/',
     plugins: [
       stripDevConditionalCacheHeaders(),
+      createWorkspaceSdkOptimizeDepsRefreshPlugin(
+        refreshWorkspaceSdkOptimizeDeps,
+        workspaceSdkSourceFingerprintValue,
+      ),
       createOemBrandingVitePlugin({ rootDir: REPOSITORY_ROOT, oemKey: brandingOemKey }),
       createSdkworkPublicApplicationAccessTokenVitePlugin({
         accessToken: env.SDKWORK_ACCESS_TOKEN ?? '',
@@ -269,43 +439,8 @@ export default defineConfig(({ command, mode }) => {
     // are on disk) and `fs.allow` rejects the sibling tree, so the first
     // post-login import of the console chunk 404s its whole SDK graph.
     optimizeDeps: {
-      include: [
-        'react-router-dom',
-        '@sdkwork/agents-backend-sdk',
-        '@sdkwork/appbase-pc-react',
-        '@sdkwork/appstore-backend-sdk',
-        '@sdkwork/auth-pc-react',
-        '@sdkwork/auth-runtime-pc-react',
-        '@sdkwork/cloudrouter-backend-sdk',
-        '@sdkwork/core-pc-react',
-        '@sdkwork/deployments-app-sdk',
-        '@sdkwork/drive-app-sdk',
-        '@sdkwork/i18n-pc-react',
-        '@sdkwork/iam-app-sdk',
-        '@sdkwork/iam-backend-sdk',
-        '@sdkwork/knowledgebase-backend-sdk',
-        '@sdkwork/log-backend-sdk',
-        '@sdkwork/mcp-backend-sdk',
-        '@sdkwork/membership-app-sdk',
-        '@sdkwork/membership-backend-sdk',
-        '@sdkwork/membership-pc-subscription',
-        '@sdkwork/memory-backend-sdk',
-        '@sdkwork/messaging-app-sdk',
-        '@sdkwork/models-backend-sdk',
-        '@sdkwork/order-app-sdk',
-        '@sdkwork/order-backend-sdk',
-        '@sdkwork/order-service',
-        '@sdkwork/payment-backend-sdk',
-        '@sdkwork/plugins-backend-sdk',
-        '@sdkwork/promotion-backend-sdk',
-        '@sdkwork/prompts-backend-sdk',
-        '@sdkwork/sdk-common',
-        '@sdkwork/settings-app-sdk',
-        '@sdkwork/settings-backend-sdk',
-        '@sdkwork/skills-backend-sdk',
-        '@sdkwork/ui-pc-react',
-        '@sdkwork/utils',
-      ],
+      ...(refreshWorkspaceSdkOptimizeDeps ? { force: true } : {}),
+      include: [...OPTIMIZE_DEPS_INCLUDE],
       exclude: ['@sdkwork/iam-credential-entry'],
     },
     define: {
