@@ -144,7 +144,7 @@ describe('enterprise admin authentication boundary', () => {
     renderAuthRoot({ controller });
 
     const authPage = await screen.findByText('Official authentication page');
-    expect(authPage.getAttribute('data-required-login-scope')).toBeNull();
+    expect(authPage.getAttribute('data-required-login-scope')).toBe('ORGANIZATION');
     // The console no longer pins a static channel set: the IAM auth controller
     // reads the server-resolved policy from runtime metadata.
     expect(authPage.getAttribute('data-policy-source')).toBe('server');
@@ -370,7 +370,7 @@ describe('enterprise admin authentication boundary', () => {
     renderAuthRoot({ controller, initialPath: '/auth/oauth/callback?code=one-time-code' });
 
     expect(await screen.findByText('Official OAuth callback')).toBeTruthy();
-    expect(screen.getByText('Official OAuth callback').getAttribute('data-required-login-scope')).toBeNull();
+    expect(screen.getByText('Official OAuth callback').getAttribute('data-required-login-scope')).toBe('ORGANIZATION');
     expect(screen.queryByText('Official authentication page')).toBeNull();
   });
 
