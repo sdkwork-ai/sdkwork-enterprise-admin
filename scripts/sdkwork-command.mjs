@@ -6,7 +6,6 @@ import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTopologyRuntime, loadTopologySpec } from '@sdkwork/app-topology';
-import { ensureRepoBootstrapAccessToken } from '@sdkwork/iam-application-bootstrap';
 import {
   readCredentialBundle,
   resolveRepoBootstrapAccessTokenPaths,
@@ -1063,6 +1062,7 @@ export async function resolveProductionCredential({ env = process.env, homeDir, 
     assertApplicationAccessToken(candidate, expected);
     return { accessToken: candidate, applicationId };
   }
+  const { ensureRepoBootstrapAccessToken } = await import('@sdkwork/iam-application-bootstrap');
   const lifecycle = await ensureRepoBootstrapAccessToken({
     repoRoot: ROOT,
     env: {
