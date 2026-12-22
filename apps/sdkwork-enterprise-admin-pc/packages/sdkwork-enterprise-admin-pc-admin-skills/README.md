@@ -22,6 +22,10 @@ Backend-admin enterprise skill package service and page for the Enterprise Admin
   module scopes category reads exactly to the verified login: an organization login shows and edits
   its own organization's categories, and a tenant login shows and edits the tenant-global
   (`organization_id = 0`) categories; there is no shared category fallback;
+  the client preview and its featured strip read the same resolved organization lane from
+  `marketplace.list` / `featuredShelves.list` (an organization login never receives another
+  organization's or the tenant-global catalog), and the preview catalog scrolls inside the
+  fill-page panel so a long featured + recommended grid stays reachable;
   distribution-policy / member-custom-skill surfaces render the honest unavailable state because
   the owning module publishes no such operations.
 - Ships `zh-CN` and `en-US` copy. No business record is stored or cached in the browser.

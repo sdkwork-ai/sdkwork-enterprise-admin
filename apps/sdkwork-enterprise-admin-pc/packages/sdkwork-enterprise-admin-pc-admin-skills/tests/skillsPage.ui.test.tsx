@@ -1125,12 +1125,15 @@ describe('skill packages page', () => {
 
   it('previews the client skills page with the featured strip and category chips', async () => {
     const { service, listMarketplaceSkills } = createService();
-    render(<AdminSkillsPage service={service} locale="en-US" />);
+    const { container } = render(<AdminSkillsPage service={service} locale="en-US" />);
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Client preview' }));
     expect(await screen.findByRole('heading', { name: 'Featured skills' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Recommended' })).toBeTruthy();
+    // The preview panel body is the fill-page scroll region for the stacked
+    // featured strip and recommended grid (shell styles.css).
+    expect(container.querySelector('.ea-skills-panel-body.ea-skills-preview-catalog')).toBeTruthy();
     // The storefront grid defaults to the unfiltered catalog (the All chip),
     // exactly like the member client.
     await waitFor(

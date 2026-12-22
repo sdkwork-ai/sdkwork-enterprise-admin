@@ -1079,6 +1079,10 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-fill-page .ea-models-tabpanel { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .ea-fill-page .ea-models-tabpanel > .ea-page-stack { min-height: 0; flex: 1; }
 .ea-fill-page .ea-table-panel > .ea-skills-panel-body, .ea-fill-page .ea-table-panel > .ea-plugins-panel-body, .ea-fill-page .ea-table-panel > .ea-experts-panel-body, .ea-fill-page .ea-table-panel > .ea-applications-panel-body { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
+/* The skills client preview stacks a featured strip and a recommended grid
+   inside the panel body; that whole catalog scrolls as one region instead of
+   being clipped by the fill-page panel. */
+.ea-fill-page .ea-table-panel > .ea-skills-panel-body.ea-skills-preview-catalog { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .ea-fill-page .ea-skills-preview-grid, .ea-fill-page .ea-experts-preview-grid, .ea-fill-page .ea-plugins-preview-grid, .ea-fill-page .ea-applications-preview-grid { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
 .ea-fill-page .ea-seat-tabcard { min-height: 0; flex: 1; }
 .ea-fill-page .ea-seat-tabcard > [role="tabpanel"] { display: flex; min-height: 0; flex: 1; flex-direction: column; }
@@ -1099,6 +1103,7 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
   .ea-fill-page .ea-commerce-list > .ea-table-scroll { flex: none; overflow-x: auto; overflow-y: visible; }
   .ea-fill-page .ea-commerce-list > .ea-table-state { min-height: 200px; flex: none; }
   .ea-fill-page .ea-skills-preview-grid, .ea-fill-page .ea-experts-preview-grid, .ea-fill-page .ea-plugins-preview-grid, .ea-fill-page .ea-applications-preview-grid { flex: none; overflow-y: visible; }
+  .ea-fill-page .ea-table-panel > .ea-skills-panel-body.ea-skills-preview-catalog { flex: none; overflow-y: visible; }
   .ea-fill-page .ea-seat-tabcard { flex: none; }
 }
 .ea-org-layout { display: grid; min-height: 0; flex: 1; grid-template-columns: 300px minmax(0, 1fr); align-items: stretch; gap: 18px; }

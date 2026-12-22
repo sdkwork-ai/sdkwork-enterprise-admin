@@ -578,6 +578,77 @@ describe('AdminApplicationsPage', () => {
     expect(service.retrieveApplication).toHaveBeenCalledWith('listing-1', expect.any(AbortSignal));
   });
 
+  it('hides curated slots and collection members outside the current organization inventory', async () => {
+    const window = { startsAt: '2026-01-01T00:00:00Z', endsAt: '2027-01-01T00:00:00Z' };
+    const service = createService({
+      listFeaturedSlots: vi.fn(async () => [
+        {
+          id: 'slot-own',
+          slotCode: 'own-slot',
+          listingId: 'listing-1',
+          status: 'active',
+          audienceScope: 'public',
+          platformScope: 'all',
+          ...window,
+        },
+        {
+          id: 'slot-foreign',
+          slotCode: 'foreign-slot',
+          listingId: 'listing-foreign',
+          status: 'active',
+          audienceScope: 'public',
+          platformScope: 'all',
+          ...window,
+        },
+      ]),
+      listCollections: vi.fn(async () => ({
+        items: [
+          {
+            id: 'collection-1',
+            collectionCode: 'editors-picks',
+            collectionType: 'editorial',
+            status: 'published',
+            audienceScope: 'public',
+            sortOrder: 10,
+            localizations: [{ locale: 'en-US', displayName: 'Editors picks', description: null }],
+            items: [
+              { listingId: 'listing-foreign', sortOrder: 0 },
+              { listingId: 'listing-1', sortOrder: 1 },
+            ],
+            createdAt: '2026-11-01T08:00:00Z',
+            updatedAt: '2026-11-02T08:00:00Z',
+          },
+          {
+            id: 'collection-foreign',
+            collectionCode: 'foreign-picks',
+            collectionType: 'editorial',
+            status: 'published',
+            audienceScope: 'public',
+            sortOrder: 20,
+            localizations: [{ locale: 'en-US', displayName: 'Foreign picks', description: null }],
+            items: [{ listingId: 'listing-foreign', sortOrder: 0 }],
+            createdAt: '2026-11-01T08:00:00Z',
+            updatedAt: '2026-11-02T08:00:00Z',
+          },
+        ],
+        pageInfo,
+      })),
+    });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    fireEvent.click(screen.getByRole('tab', { name: en.previewTab }));
+
+    const featured = await screen.findByRole('region', { name: en.previewFeaturedTitle });
+    expect(await within(featured).findByText('Notes App')).toBeTruthy();
+    expect(within(featured).queryByText('foreign-slot')).toBeNull();
+    expect(within(featured).queryByText('listing-foreign')).toBeNull();
+
+    const collections = await screen.findByRole('region', { name: en.previewCollectionsTitle });
+    expect(within(collections).getByText('Editors picks')).toBeTruthy();
+    expect(within(collections).getByRole('button', { name: 'Notes App' })).toBeTruthy();
+    expect(within(collections).queryByText('listing-foreign')).toBeNull();
+    expect(within(collections).queryByText('Foreign picks')).toBeNull();
+  });
+
   it('reads and saves the visibility policy with its string version and reflects each toggle immediately', async () => {
     const getVisibilityPolicy = vi.fn(async () => ({
       roleRestrictionEnabled: false,

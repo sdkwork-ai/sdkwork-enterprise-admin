@@ -1127,8 +1127,20 @@ function PreviewPanel({ service, messages, locale, slots, collections, featuredL
   const visibleItems = selectedCode.length === 0
     ? items
     : items.filter((app) => app.categories.some((binding) => binding.categoryCode === selectedCode));
-  const visibleSlots = slots.filter((slot) => isClientVisibleSlot(slot, Date.now()));
-  const publishedCollections = collections.filter((collection) => collection.status === 'published' || collection.status.length === 0);
+  // The curated storefront is tenant-global, but this operator preview belongs
+  // to the current organization: a slot or collection member that resolves to
+  // no listing in the organization's own application inventory is not shown
+  // (nor is its raw listing id printed as a fallback).
+  const visibleSlots = slots.filter(
+    (slot) => isClientVisibleSlot(slot, Date.now()) && resolvedById.has(slot.listingId),
+  );
+  const publishedCollections = useMemo(() => collections
+    .filter((collection) => collection.status === 'published' || collection.status.length === 0)
+    .map((collection) => ({
+      ...collection,
+      items: collection.items.filter((item) => resolvedById.has(item.listingId)),
+    }))
+    .filter((collection) => collection.items.length > 0), [collections, resolvedById]);
 
   return (
     <div className="ea-applications-panel-body ea-applications-preview">

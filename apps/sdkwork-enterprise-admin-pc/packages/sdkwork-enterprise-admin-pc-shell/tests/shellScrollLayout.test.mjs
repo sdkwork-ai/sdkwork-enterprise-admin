@@ -137,6 +137,20 @@ test('the groups workspace fills the available content height with internally sc
   assert.match(stylesSource, /\.ea-models-groups-page \{ height: auto; \}/u);
 });
 
+test('the skills client preview catalog scrolls inside the fill-page panel', () => {
+  // The preview stacks the featured strip and the recommended grid inside one
+  // panel body; that whole catalog is the scroll region instead of being
+  // clipped by the fill-page panel's overflow.
+  assert.match(
+    stylesSource,
+    /\.ea-fill-page \.ea-table-panel > \.ea-skills-panel-body\.ea-skills-preview-catalog \{[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain;[^}]*scrollbar-gutter: stable; \}/u,
+  );
+  assert.match(
+    stylesSource,
+    /@media \(max-width: 960px\) \{[\s\S]*?\.ea-fill-page \.ea-table-panel > \.ea-skills-panel-body\.ea-skills-preview-catalog \{ flex: none; overflow-y: visible; \}/u,
+  );
+});
+
 test('the mobile shell keeps the workspace below the topbar as the scroll bound', () => {
   const mobileBlock = stylesSource.match(/@media \(max-width: 720px\) \{[\s\S]*?\.ea-sidebar \{/u);
   assert.ok(mobileBlock !== null, 'expected the <=720px shell block');
