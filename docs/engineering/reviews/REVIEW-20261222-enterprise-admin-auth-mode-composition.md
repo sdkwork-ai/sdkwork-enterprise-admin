@@ -126,6 +126,11 @@ gap was surface drift:
   hides disabled account-type options, hides the personal continuation in an
   enterprise-only mode, and renders an unavailable state for an all-disabled or
   failed policy read. H5 session tests cover the resolver and service method.
+  H5 and mini-program core now depend on `@sdkwork/iam-contracts` and delegate
+  policy resolution to its pure `./auth-surface` subpath instead of carrying
+  interim local resolvers. The shared kernel was extracted into
+  `auth-account-scope.ts` so runtimes can load it without the full contracts
+  index or utility dependency graph.
   The login page now has a forgot-password flow backed by the generated
   `auth.passwordResetRequests.create` / `auth.passwordResets.create` operations,
   with client-side confirmation-match validation and a neutral sent notice.
@@ -165,11 +170,6 @@ gap was surface drift:
 
 ## Residual gaps
 
-- The enterprise-admin H5 and mini-program core packages carry interim local
-  policy adapters mirroring the shared resolver because those packages do not
-  depend on `@sdkwork/iam-contracts` yet. They must switch to the shared
-  resolver when the dependency is linked; the semantics and tests already match
-  the shared contract.
 - `@sdkwork/iam-mp-auth` currently exports route/i18n/service scaffolding and no
   login UI. The IAM mini-program application has policy-aware login pages, but
   the reusable `@sdkwork/iam-mp-auth` package still has no login UI; extracting

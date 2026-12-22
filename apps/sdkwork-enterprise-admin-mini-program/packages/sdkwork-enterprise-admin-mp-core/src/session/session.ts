@@ -1,4 +1,10 @@
 import type { SdkworkAppClient } from "@sdkwork/iam-app-sdk";
+import {
+  resolveSdkworkAuthAccountScopePolicyFromRuntimeMetadata,
+  resolveSdkworkAuthLoginMode,
+  type SdkworkAuthLoginMode,
+  type SdkworkAuthResolvedAccountScopePolicy,
+} from "@sdkwork/iam-contracts/auth-surface";
 import type { AuthTokenManager } from "@sdkwork/sdk-common";
 import { trim } from "@sdkwork/utils";
 import type { MpSessionStorage, MpWechatCodeHost } from "../host";
@@ -69,18 +75,9 @@ export type MpLoginResult =
   | MpAuthenticatedLoginResult
   | MpOrganizationSelectionRequiredResult;
 
-export interface MpAccountScopePolicy {
-  readonly personalLoginEnabled: boolean;
-  readonly enterpriseLoginEnabled: boolean;
-  readonly personalRegistrationEnabled: boolean;
-  readonly enterpriseRegistrationEnabled: boolean;
-}
+export type MpAccountScopePolicy = SdkworkAuthResolvedAccountScopePolicy;
 
-export type MpLoginMode =
-  | "PERSONAL_ONLY"
-  | "ENTERPRISE_ONLY"
-  | "BOTH"
-  | "UNAVAILABLE";
+export type MpLoginMode = SdkworkAuthLoginMode;
 
 export const MP_SESSION_STORAGE_KEY = "sdkwork-enterprise-admin-mp:session:v1";
 export const MP_ORGANIZATION_LOGIN_REQUIRED_CODE = "iam_organization_login_required";
@@ -114,54 +111,23 @@ export interface MpSessionService {
   restore(): Promise<boolean>;
 }
 
-function readOptionalBoolean(record: Record<string, unknown>, key: string): boolean | undefined {
-  const value = record[key];
-  return typeof value === "boolean" ? value : undefined;
-}
-
 /**
  * Reads the IAM runtime account-scope policy from the generated SDK response.
- *
- * Semantics mirror `@sdkwork/iam-contracts`: absent fields default open,
+ * Delegates to the shared IAM contracts resolver: absent fields default open,
  * explicit false is honored, registration requires its matching login channel,
- * and an explicitly both-disabled policy remains unavailable instead of being
- * self-healed into personal login.
+ * and an explicitly both-disabled policy remains unavailable.
  */
 export function resolveMpAccountScopePolicyFromRuntimeMetadata(
   value: unknown,
 ): MpAccountScopePolicy | undefined {
-  const root = asRecord(value);
-  if (!root) {
-    return undefined;
-  }
-  const auth = asRecord(root.auth);
-  const policy = asRecord(root.accountScopePolicy) ?? (auth ? asRecord(auth.accountScopePolicy) : undefined);
-  if (!policy) {
-    return undefined;
-  }
-  const personalLoginEnabled = readOptionalBoolean(policy, "personalLoginEnabled") ?? true;
-  const enterpriseLoginEnabled = readOptionalBoolean(policy, "enterpriseLoginEnabled") ?? true;
-  return {
-    personalLoginEnabled,
-    enterpriseLoginEnabled,
-    personalRegistrationEnabled: personalLoginEnabled
-      && (readOptionalBoolean(policy, "personalRegistrationEnabled") ?? true),
-    enterpriseRegistrationEnabled: enterpriseLoginEnabled
-      && (readOptionalBoolean(policy, "enterpriseRegistrationEnabled") ?? true),
-  };
+  return resolveSdkworkAuthAccountScopePolicyFromRuntimeMetadata(value);
 }
 
 export function resolveMpLoginMode(policy: MpAccountScopePolicy | undefined): MpLoginMode {
   if (!policy) {
     return "BOTH";
   }
-  if (!policy.personalLoginEnabled && !policy.enterpriseLoginEnabled) {
-    return "UNAVAILABLE";
-  }
-  if (policy.personalLoginEnabled && policy.enterpriseLoginEnabled) {
-    return "BOTH";
-  }
-  return policy.personalLoginEnabled ? "PERSONAL_ONLY" : "ENTERPRISE_ONLY";
+  return resolveSdkworkAuthLoginMode(policy);
 }
 
 export function resolveMpAllowedLoginScopes(
