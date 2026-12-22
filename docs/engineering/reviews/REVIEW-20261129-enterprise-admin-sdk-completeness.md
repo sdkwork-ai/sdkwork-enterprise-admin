@@ -1294,3 +1294,27 @@ shrink UI. Restricted in-scope assign/login/blacklist re-enable only when the ov
 active, unexpired subscription and available/byok service; unknown/null remains fail-closed and
 shows a visible reason. See the audit section in
 `REVIEW-20261218-workbuddy-seat-alignment.md`.
+
+## 2026-12-22 category organization-scope regression (plugins / experts / MCP / apps / agents)
+
+- **`/plugins` 分类管理**: LIVE — owning `sdkwork-plugins` category pages/list/lookup/visibility
+  gate bind exact `(tenant_id, organization_id)`; `ai_plugin_category` fallback declaration removed.
+  Every served row is editable in `AdminPluginsPage`; plugin service 16 / UI 36 tests passed.
+- **`/connectors` (MCP) 分类管理**: LIVE — owning `sdkwork-mcp` category pages/list/lookup and
+  catalog-entry category labels bind exact login scope; `ai_mcp_server_category` fallback
+  declaration removed. Console shared read-only category projection and viewer-scope argument
+  removed; connectors service 35 / UI 36 tests passed.
+- **`/experts` divisions / expert-team category assignment**: LIVE — `sdkwork-agents`
+  `EXPERT_DIVISIONS_SQL` / `EXPERT_FILL_SQL` / `ai_agent_category` queries already bind exact
+  tenant+organization; stale `specs/organization-global-fallback.json` removed; SQL isolation gate
+  passes.
+- **`/agents` 分类管理**: LIVE — agent category store binds exact tenant+organization; console
+  category copy now says current login scope; agents service 40 / page tests 18 passed.
+- **`/apps` 分类管理**: LIVE — `sdkwork-appstore` migration `0015` partitions
+  `appstore_category` and `appstore_category_localization` by `organization_id`; repository
+  category reads/writes/localizations and listing enrichment bind the resolved scope; appstore
+  repository + catalog service tests passed; appstore service 15 / UI 21 passed.
+
+Evidence: `REVIEW-20261222-enterprise-admin-categories-organization-scope.md`. The page/SDK
+operations themselves are unchanged; only the owning-module scope predicates, the Appstore schema
+partition, the console projection/copy and their tests changed.

@@ -112,7 +112,7 @@
   },
   "integration": {
     "authority": "The sdkwork-appstore backend API and generated backend SDK remain authoritative for published listing inventory, catalog curation (categories, collections, featured slots), listing metrics, operator analytics, release/artifact inventory, market distribution, and download-grant data.",
-    "dependencyPolicy": "Inject the appstore backend client listing, catalog, metrics, analytics, release, artifact, market release/channel, and download-grant slices at the composition boundary. Downloads use the server-issued short-lived grant; the console never constructs download URLs. Tenant scope is resolved by the owning server from the verified credential.",
+    "dependencyPolicy": "Inject the appstore backend client listing, catalog, metrics, analytics, release, artifact, market release/channel, and download-grant slices at the composition boundary. Downloads use the server-issued short-lived grant; the console never constructs download URLs. Tenant and organization scope are resolved by the owning server from the verified credential; since the owning module's migration 0015 (2026-12-22) catalog categories are organization-partitioned, so an ORGANIZATION login lists and edits only its own organization's categories, a TENANT login only the tenant-global (`organization_id = 0`) categories, with no shared category fallback or client-side scope selector.",
     "dependencyApiSurfaces": [
       {
         "capability": "published applications (apps page at /apps, displayed as Application management)",

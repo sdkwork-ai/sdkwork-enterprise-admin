@@ -38,6 +38,7 @@ MCP servers and connectors: browse and search servers, create/edit/delete server
 - Transport, visibility, lifecycle, publish-status, and auth-type values are normalized against the owning module's published code sets; unsupported values fail validation instead of being guessed.
 - Connector command shaping (stdio requires `command_ref`; remote transports require `endpoint_url`) is validated before the generated call.
 - Server and connector fields map to the owning DTO's snake_case wire shape; no field is synthesized.
+- MCP categories are exact-scope resources in the owning module (2026-12-22): an ORGANIZATION login lists and edits only its own organization's categories, a TENANT login lists and edits only the tenant-global (`organization_id = 0`) categories. The console does not receive or render shared/read-only category rows.
 
 ## Tool, Resource, And Prompt Listing
 

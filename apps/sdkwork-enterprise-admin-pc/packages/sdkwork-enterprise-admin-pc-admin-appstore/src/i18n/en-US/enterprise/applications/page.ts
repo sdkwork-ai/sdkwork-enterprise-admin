@@ -140,7 +140,7 @@ export const applicationsEnUs: ApplicationsMessages = {
   listingOptionsLoading: 'Loading application options…',
   listingOptionsFailed: 'Application options could not be loaded, so applications cannot be selected.',
   listingOptionsEmpty: 'No applications are available to select.',
-  categoriesHint: 'Categories are maintained by the Appstore catalog and delivered to the client. Create categories, edit names and hierarchy, and set their lifecycle state here.',
+  categoriesHint: 'Categories are maintained by the Appstore catalog for the current login scope: an organization login shows its own organization categories, and a tenant login shows the tenant-level categories. Create categories, edit names and hierarchy, and set their lifecycle state here.',
   addCategory: 'New category',
   editCategory: 'Edit category',
   categoryEmpty: 'No categories yet',

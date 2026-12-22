@@ -419,7 +419,7 @@ export const applicationsZhCn: ApplicationsMessages = {
   listingOptionsLoading: '正在加载应用选项…',
   listingOptionsFailed: '应用选项加载失败，当前无法选择应用。',
   listingOptionsEmpty: '暂无可选应用。',
-  categoriesHint: '分类由 Appstore 目录维护并下发至客户端；在此可新建分类、修改名称与层级、设置启停状态。',
+  categoriesHint: '分类由 Appstore 目录按当前登录范围维护：组织登录显示本组织配置的分类，租户登录显示租户级分类。在此可新建分类、修改名称与层级、设置启停状态。',
   addCategory: '新建分类',
   editCategory: '编辑分类',
   categoryEmpty: '暂无分类',

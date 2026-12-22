@@ -55,6 +55,10 @@ end-to-end (API_SPEC §13.6) and grouped for display without `Number` conversion
 `iconMediaResourceId` is an opaque media reference shown as text, never built into a URL; the
 distribution-policies tab renders the honest unavailable state because Appstore publishes no
 tenant/member allowlist-blocklist operation (see the page/SDK matrix §8.2).
+Catalog categories are organization-partitioned since the owning module's migration `0015`
+(2026-12-22): an ORGANIZATION login lists and edits only its own organization's categories and a
+TENANT login lists and edits only the tenant-global (`organization_id = 0`) categories; the console
+never sends an organization selector.
 
 ## Runtime Wiring
 

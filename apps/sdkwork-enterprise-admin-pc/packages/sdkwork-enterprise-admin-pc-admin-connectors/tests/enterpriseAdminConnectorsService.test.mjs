@@ -471,7 +471,7 @@ test('categories collect every server-side page', async () => {
   assert.deepEqual(calls.map(([name, params]) => [name, params.page]), [['listCategories', 1], ['listCategories', 2]]);
 });
 
-test('category shared projection follows the server-projected viewer scope', async () => {
+test('category projection stays scope-neutral and never marks served rows as shared', async () => {
   const records = [
     { ...categoryRecord, id: '31', uuid: 'cat-uuid-31', category_code: 'org-owned' },
     { ...categoryRecord, id: '32', uuid: 'cat-uuid-32', category_code: 'tenant-shared', organization_id: '0' },
@@ -483,22 +483,14 @@ test('category shared projection follows the server-projected viewer scope', asy
       pageInfo: { ...pageInfo, totalItems: '3' },
     }),
   });
-  const organization = await createEnterpriseAdminConnectorsService(
-    apis,
-    { tenantId: '100001', organizationId: '42' },
-  ).listCategories();
+  const categories = await createEnterpriseAdminConnectorsService(apis).listCategories();
   assert.deepEqual(
-    organization.map((entry) => [entry.categoryCode, entry.shared]),
-    [['org-owned', false], ['tenant-shared', true], ['platform-shared', true]],
+    categories.map((entry) => entry.categoryCode),
+    ['org-owned', 'tenant-shared', 'platform-shared'],
   );
-  const tenant = await createEnterpriseAdminConnectorsService(
-    apis,
-    { tenantId: '100001', organizationId: '0' },
-  ).listCategories();
-  assert.deepEqual(
-    tenant.map((entry) => [entry.categoryCode, entry.shared]),
-    [['org-owned', true], ['tenant-shared', false], ['platform-shared', true]],
-  );
+  for (const entry of categories) {
+    assert.equal('shared' in entry, false);
+  }
 });
 
 test('createServer maps the console command onto the exact generated DTO', async () => {

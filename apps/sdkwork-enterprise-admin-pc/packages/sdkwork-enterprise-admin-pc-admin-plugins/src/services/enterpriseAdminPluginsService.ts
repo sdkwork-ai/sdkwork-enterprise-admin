@@ -316,7 +316,7 @@ export interface EnterpriseAdminPluginsService {
   deleteCategory(categoryCode: string): Promise<void>;
   /** Swaps the category with its previous (`up`) or next (`down`) sibling. */
   moveCategory(categoryCode: string, direction: EnterprisePluginCategoryMoveDirection): Promise<void>;
-  /** Tenant-wide category flip: `active` enables every disabled category; `disabled` disables every active one. */
+  /** Login-scope category flip: `active` enables every disabled category; `disabled` disables every active one. */
   setCategoriesStatus(status: 'active' | 'disabled'): Promise<EnterpriseBulkSetStatusResult>;
   /** Tenant-wide flip: `active` enables every disabled plugin; `disabled` disables every active one. */
   setPluginsStatus(status: 'active' | 'disabled', categoryCode?: string): Promise<EnterpriseBulkSetStatusResult>;

@@ -149,7 +149,6 @@ const category: McpServerCategory = {
   tags: [],
   attributes: {},
   lifecycleStatus: 'active',
-  shared: false,
 };
 
 function pageOf<T>(items: readonly T[], page = 1, pageSize = 20): ConnectorsPageResult<T> {
@@ -671,38 +670,38 @@ describe('AdminConnectorsPage', () => {
     expect(await screen.findByText('Category deleted.')).toBeTruthy();
   });
 
-  it('renders shared taxonomy rows read-only while keeping assignment and navigation available', async () => {
-    const sharedCategory: McpServerCategory = {
+  it('keeps every login-scope category row editable', async () => {
+    const secondCategory: McpServerCategory = {
       ...category,
-      id: '31',
-      uuid: 'cat-uuid-31',
-      categoryCode: 'shared-taxonomy',
-      name: 'Shared taxonomy',
-      shared: true,
+      id: '32',
+      uuid: 'cat-uuid-32',
+      categoryCode: 'operations',
+      name: 'Operations',
+      sortOrder: 2,
     };
     const service = createFakeService({
       listCategories: vi.fn<EnterpriseAdminConnectorsService['listCategories']>(async () => [
         category,
-        sharedCategory,
+        secondCategory,
       ]),
     });
     render(<AdminConnectorsPage service={service} locale="en-US" />);
     await screen.findByText('Alpha server');
     fireEvent.click(screen.getByRole('tab', { name: messages.categoriesTab }));
-    expect(await screen.findByText('Shared taxonomy')).toBeTruthy();
-    expect(screen.getByText(messages.sharedCatalogReadOnly)).toBeTruthy();
+    expect(await screen.findByText('Operations')).toBeTruthy();
+    expect(screen.queryByText(messages.sharedCatalogReadOnly)).toBeNull();
 
-    const edit = screen.getByRole('button', { name: `${messages.editCategory} Shared taxonomy` });
-    const toggle = screen.getByRole('button', { name: `${messages.disableCategory} Shared taxonomy` });
-    const moveUp = screen.getByRole('button', { name: `${messages.moveCategoryUp} Shared taxonomy` });
-    const moveDown = screen.getByRole('button', { name: `${messages.moveCategoryDown} Shared taxonomy` });
-    const remove = screen.getByRole('button', { name: `${messages.deleteCategoryTitle} Shared taxonomy` });
-    expect((edit as HTMLButtonElement).disabled).toBe(true);
-    expect((toggle as HTMLButtonElement).disabled).toBe(true);
-    expect((moveUp as HTMLButtonElement).disabled).toBe(true);
+    const edit = screen.getByRole('button', { name: `${messages.editCategory} Operations` });
+    const toggle = screen.getByRole('button', { name: `${messages.disableCategory} Operations` });
+    const moveUp = screen.getByRole('button', { name: `${messages.moveCategoryUp} Operations` });
+    const moveDown = screen.getByRole('button', { name: `${messages.moveCategoryDown} Operations` });
+    const remove = screen.getByRole('button', { name: `${messages.deleteCategoryTitle} Operations` });
+    expect((edit as HTMLButtonElement).disabled).toBe(false);
+    expect((toggle as HTMLButtonElement).disabled).toBe(false);
+    expect((moveUp as HTMLButtonElement).disabled).toBe(false);
     expect((moveDown as HTMLButtonElement).disabled).toBe(true);
-    expect((remove as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: `${messages.viewServersInCategory} Shared taxonomy` }) as HTMLButtonElement).disabled).toBe(false);
+    expect((remove as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: `${messages.viewServersInCategory} Operations` }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole('button', { name: `${messages.editCategory} Productivity` }) as HTMLButtonElement).disabled).toBe(false);
   });
 

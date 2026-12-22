@@ -144,12 +144,6 @@ export interface McpServerCategory {
   /** Free-form taxonomy attributes keyed by operator-defined names. */
   readonly attributes: Readonly<Record<string, string>>;
   readonly lifecycleStatus: string;
-  /**
-   * True for a shared tenant-global/platform-global reference row that the
-   * server-projected viewer scope does not own. Shared rows are readable and
-   * selectable as category assignments, but never editable from this console.
-   */
-  readonly shared: boolean;
 }
 
 /** Console command for `mcpAdmin.categories.create`. */
@@ -179,16 +173,6 @@ export interface McpServerCategoryUpdateCommand {
 
 /** Neighbour direction for `mcpAdmin.categories.move`. */
 export type McpServerCategoryMoveDirection = 'up' | 'down';
-
-/**
- * Server-projected login scope used only to classify shared reference rows for
- * presentation. It is never sent with a request: the backend resolves the
- * credential scope itself.
- */
-export interface EnterpriseAdminConnectorsViewerScope {
-  readonly tenantId?: string | null;
-  readonly organizationId?: string;
-}
 
 export interface McpInvocation {
   readonly id: string;
@@ -707,28 +691,7 @@ export function parseMcpPrompt(value: unknown): McpPrompt {
   };
 }
 
-function sharedCategoryRow(
-  value: Readonly<Record<string, unknown>>,
-  viewerScope?: EnterpriseAdminConnectorsViewerScope,
-): boolean {
-  const recordTenant = optionalIdentifierText(value.tenant_id) ?? '';
-  const recordOrganization = optionalIdentifierText(value.organization_id) ?? '';
-  if (viewerScope?.organizationId !== undefined) {
-    const ownTenant = viewerScope.tenantId === undefined
-      || viewerScope.tenantId === null
-      || viewerScope.tenantId === ''
-      || recordTenant === viewerScope.tenantId;
-    return !(ownTenant && recordOrganization === viewerScope.organizationId);
-  }
-  // Callers without a session projection (unit fixtures) keep the
-  // organization-console default: tenant-global/platform rows are shared.
-  return recordOrganization === '0';
-}
-
-export function parseMcpServerCategory(
-  value: unknown,
-  viewerScope?: EnterpriseAdminConnectorsViewerScope,
-): McpServerCategory {
+export function parseMcpServerCategory(value: unknown): McpServerCategory {
   if (!isObject(value)) throw new EnterpriseAdminConnectorsValidationError('The MCP category response is not an object.');
   return {
     id: identifierText(value.id, 'category id'),
@@ -742,7 +705,6 @@ export function parseMcpServerCategory(
     tags: optionalStringList(value.tags),
     attributes: optionalStringRecord(value.attributes),
     lifecycleStatus: requiredText(value.lifecycle_status, 'lifecycle_status'),
-    shared: sharedCategoryRow(value, viewerScope),
   };
 }
 
@@ -1291,7 +1253,6 @@ function featuredShelfUpsertCommand(command: McpFeaturedShelfUpsertCommand): Ups
 
 export function createEnterpriseAdminConnectorsService(
   apis: EnterpriseAdminConnectorsApis,
-  viewerScope?: EnterpriseAdminConnectorsViewerScope,
 ): EnterpriseAdminConnectorsService {
   return {
     async listServers(query) {
@@ -1318,7 +1279,7 @@ export function createEnterpriseAdminConnectorsService(
         let page = 1;
         for (;;) {
           const result = await apis.mcpAdmin.categories.list({ page, pageSize: CATEGORY_PAGE_SIZE });
-          for (const item of result.items) collected.push(parseMcpServerCategory(item, viewerScope));
+          for (const item of result.items) collected.push(parseMcpServerCategory(item));
           const totalPages = typeof result.pageInfo.totalPages === 'number' && result.pageInfo.totalPages > 0
             ? result.pageInfo.totalPages
             : result.pageInfo.hasMore === true
@@ -1333,16 +1294,16 @@ export function createEnterpriseAdminConnectorsService(
     async getCategory(categoryCode) {
       return requestConnectors(async () => {
         const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
-        return parseMcpServerCategory(await apis.mcpAdmin.categories.retrieve(code), viewerScope);
+        return parseMcpServerCategory(await apis.mcpAdmin.categories.retrieve(code));
       });
     },
     async createCategory(command) {
-      return requestConnectors(async () => parseMcpServerCategory(await apis.mcpAdmin.categories.create(categoryCreateCommand(command)), viewerScope));
+        return requestConnectors(async () => parseMcpServerCategory(await apis.mcpAdmin.categories.create(categoryCreateCommand(command))));
     },
     async updateCategory(categoryCode, command) {
       return requestConnectors(async () => {
         const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
-        return parseMcpServerCategory(await apis.mcpAdmin.categories.update(code, categoryUpdateCommand(command)), viewerScope);
+        return parseMcpServerCategory(await apis.mcpAdmin.categories.update(code, categoryUpdateCommand(command)));
       });
     },
     async deleteCategory(categoryCode) {

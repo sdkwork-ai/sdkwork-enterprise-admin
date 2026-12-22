@@ -1932,10 +1932,11 @@ const CATEGORY_LIFECYCLE_STATUSES: readonly EnterprisePluginLifecycleStatus[] = 
 ];
 
 /**
- * Category management surface over the tenant taxonomy the owning plugins
- * module serves: search/filter the live category list, create and edit
- * categories, reorder siblings, jump to the category-filtered plugin list,
- * delete categories, and flip every category tenant-wide.
+ * Category management surface over the login-scope taxonomy the owning plugins
+ * module serves (ORGANIZATION reads its own organization categories; TENANT
+ * reads tenant-global categories): search/filter the live category list,
+ * create and edit categories, reorder siblings, jump to the category-filtered
+ * plugin list, delete categories, and flip every category in the login scope.
  */
 function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterprisePluginCategory[];

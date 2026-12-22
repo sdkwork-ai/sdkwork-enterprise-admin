@@ -112,6 +112,14 @@ Continuation verification:
 - `pnpm db:validate` and `pnpm db:catalog-seed:check` in `sdkwork-mcp` → passed (catalog seed generator matches committed seeds: 7 entries, 22 servers, 44 prompts, 2 categories)
 - Fresh PostgreSQL baseline install from `0001_mcp_baseline.sql` plus common catalog seed (applied twice to prove idempotency) → passed; full live repository suite 40 passed against that fresh database
 
+## Follow-up (2026-12-22)
+
+The shared category taxonomy fallback described above was superseded by
+`REVIEW-20261222-enterprise-admin-categories-organization-scope.md`: MCP category pages,
+listings, lookups and catalog-entry category labels now bind the resolved
+`(tenant_id, organization_id)` exactly, the `ai_mcp_server_category` fallback declaration was
+removed, and the console no longer projects or renders shared/read-only category rows.
+
 ## Residual notes
 
 - No forward migration or schema contract model was changed in this continuation; the baseline only lost duplicate table declarations whose identical definitions remain in the folded `0004_mcp_connector_catalog` block.
