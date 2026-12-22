@@ -193,6 +193,13 @@ gap was surface drift:
   the shared IAM Flutter screens provide personal/enterprise registration for
   C-end use. The i18n generator wrote the catalogs but its final `dart format`
   step could not run because the Dart toolchain is absent.
+- The full `@sdkwork/iam-contracts` test suite has one pre-existing
+  `runtime-entrypoint.standard` failure: native Node import of the package root
+  reaches `@sdkwork/utils`, whose index imports `httpApi.js` without a matching
+  emitted `.js` file. The policy-specific contracts tests (10) pass and the
+  package typecheck passes. Browser/H5 production builds were not run in this
+  environment; verification covered typechecks, service/page tests, the IAM
+  mini-program bundle build, and repository contract tests.
 - The repository's package-local run of the large `auth.page.test.tsx` file
   requires the workspace Vitest setup files (jest-dom) and was not used as the
   acceptance runner; the new account-scope render tests and the auth service
