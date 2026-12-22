@@ -70,6 +70,15 @@ gap was surface drift:
   - The login screen fetches the server policy, renders the allowed account
     types, hides/refuses an unavailable policy, and sends the selected account
     type on password and verification-code login.
+  - fixed-channel entrypoints are available from
+    `@sdkwork/iam-h5-auth/channels/personal` and
+    `.../channels/enterprise` (`SdkworkIamH5AuthPersonalLoginScreen`,
+    `SdkworkIamH5AuthPersonalRegisterScreen`,
+    `SdkworkIamH5AuthEnterpriseLoginScreen`,
+    `SdkworkIamH5AuthEnterpriseRegisterScreen`, shared
+    `SdkworkIamH5AuthRecoveryScreen`). They pin the channel and still intersect
+    it with the fetched server policy; a disabled fixed channel renders the
+    unavailable state.
 - `sdkwork_iam_flutter_mobile_auth`:
   - Runtime config gains `personalLoginEnabled` / `enterpriseLoginEnabled`,
     `hasLoginAccountScopePolicy`, `loginAccountTypes`, and `loginUnavailable`;
@@ -77,6 +86,13 @@ gap was surface drift:
   - The login screen renders a segmented account-type choice when the policy
     allows both channels, renders an unavailable state when none is allowed, and
     forwards the selected account type on password/code sign-in.
+  - fixed-channel wrappers (`IamFlutterMobilePersonalLoginScreen`,
+    `IamFlutterMobileEnterpriseLoginScreen`,
+    `IamFlutterMobilePersonalRegisterScreen`,
+    `IamFlutterMobileEnterpriseRegisterScreen`, shared
+    `IamFlutterMobileRecoveryScreen`) pin the channel at the entrypoint and
+    still respect the server-resolved policy; a disabled fixed channel shows
+    the unavailable state.
 - `sdkwork-iam-mini-program`:
   - the runtime bundle's auth port reads `accountScopePolicy` from the generated
     IAM runtime resource and forwards `accountType` on password/code/WeChat login
@@ -150,6 +166,11 @@ gap was surface drift:
   mini-program registration page now offers enterprise registration when the
   policy allows it, but it still uses one page with channel conditionals rather
   than the decoupled channel components delivered first on PC.
+- PC/H5/Flutter now expose fixed-channel entrypoints, but the H5/Flutter
+  entrypoints still reuse their host screen kernel (locking the channel with
+  `fixedAccountType` and intersecting with server policy) rather than being
+  fully independent implementations like the PC wrappers; the mini program
+  remains at page-level policy branching.
 - Flutter static analysis/tests were not run because the Dart/Flutter toolchain is
   not installed in this environment; the Dart changes were kept type-consistent
   with the existing controller signatures.
