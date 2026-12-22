@@ -20,6 +20,7 @@ vi.mock('@sdkwork/auth-pc-react', async (importOriginal) => {
     ...actual,
     SdkworkAuthPage: ({ runtimeConfig }: {
       runtimeConfig?: {
+        defaultAccountType?: string;
         requiredLoginScope?: string;
         accountScopePolicy?: { personalLoginEnabled?: boolean; enterpriseLoginEnabled?: boolean };
       };
@@ -28,6 +29,7 @@ vi.mock('@sdkwork/auth-pc-react', async (importOriginal) => {
         data-personal-login={String(runtimeConfig?.accountScopePolicy?.personalLoginEnabled)}
         data-enterprise-login={String(runtimeConfig?.accountScopePolicy?.enterpriseLoginEnabled)}
         data-required-login-scope={runtimeConfig?.requiredLoginScope}
+        data-default-account-type={runtimeConfig?.defaultAccountType}
         data-policy-source={runtimeConfig?.accountScopePolicy ? 'static' : 'server'}
       >
         Official authentication page
@@ -146,6 +148,7 @@ describe('enterprise admin authentication boundary', () => {
     // The console no longer pins a static channel set: the IAM auth controller
     // reads the server-resolved policy from runtime metadata.
     expect(authPage.getAttribute('data-policy-source')).toBe('server');
+    expect(authPage.getAttribute('data-default-account-type')).toBe('enterprise');
     expect(authPage.getAttribute('data-personal-login')).toBe('undefined');
     expect(authPage.getAttribute('data-enterprise-login')).toBe('undefined');
     expect(screen.queryByTestId('account-name')).toBeNull();

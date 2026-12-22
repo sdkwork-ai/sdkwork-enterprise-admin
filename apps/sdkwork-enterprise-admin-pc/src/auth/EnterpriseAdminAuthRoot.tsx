@@ -137,6 +137,10 @@ export function EnterpriseAdminAuthRoot({
     basePath: '/auth',
     controller,
     homePath: '/overview',
+    // This B-end console is operated by enterprise accounts. The preference
+    // only chooses the initial selection among channels the server allows; a
+    // server-disabled or unavailable enterprise channel never gets forced on.
+    runtimeConfig: { defaultAccountType: 'enterprise' as const },
     // Account-scope policy is read from IAM runtime metadata by the auth
     // controller. The console must not pin a static channel set: the server
     // policy is authoritative for every served runtime application anchor.
