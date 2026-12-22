@@ -16,6 +16,7 @@ Canon documentation for `sdkwork-enterprise-admin`.
 - [Browser access contract](browser-access-contract.md)
 - [Online dev contract](online-dev-contract.md)
 - [Documentation index](INDEX.yaml)
+- [Auth mode and surface composition review](engineering/reviews/REVIEW-20261222-enterprise-admin-auth-mode-composition.md)
 
 ## Layout
 

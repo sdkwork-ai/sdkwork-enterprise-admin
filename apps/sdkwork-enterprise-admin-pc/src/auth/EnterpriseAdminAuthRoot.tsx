@@ -137,16 +137,9 @@ export function EnterpriseAdminAuthRoot({
     basePath: '/auth',
     controller,
     homePath: '/overview',
-    // Both login scopes are first-class. The server resolves the data lane
-    // from the verified token pair; the console never selects an organization.
-    runtimeConfig: {
-      accountScopePolicy: {
-        personalLoginEnabled: true,
-        enterpriseLoginEnabled: true,
-        personalRegistrationEnabled: false,
-        enterpriseRegistrationEnabled: true,
-      },
-    },
+    // Account-scope policy is read from IAM runtime metadata by the auth
+    // controller. The console must not pin a static channel set: the server
+    // policy is authoritative for every served runtime application anchor.
   };
 
   return (
