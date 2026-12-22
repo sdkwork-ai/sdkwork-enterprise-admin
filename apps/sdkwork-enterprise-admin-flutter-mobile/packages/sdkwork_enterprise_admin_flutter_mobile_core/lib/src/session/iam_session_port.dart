@@ -35,6 +35,17 @@ abstract interface class IamAccountScopePolicyPort {
   Future<IamAccountScopePolicy?> accountScopePolicy();
 }
 
+/// Optional IAM capability for password recovery through the generated SDK.
+abstract interface class IamPasswordResetPort {
+  Future<void> requestPasswordReset({required String account});
+  Future<void> resetPassword({
+    required String account,
+    required String code,
+    required String confirmPassword,
+    required String newPassword,
+  });
+}
+
 /// Generated-IAM boundary used by the single application session service.
 abstract interface class IamSessionPort {
   /// Signs in with the generated password command shape.

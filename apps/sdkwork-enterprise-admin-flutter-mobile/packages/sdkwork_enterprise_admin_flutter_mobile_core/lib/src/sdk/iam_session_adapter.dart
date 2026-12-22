@@ -7,7 +7,8 @@ import '../session/session_credentials.dart';
 import '../session/session_failure.dart';
 
 /// Generated IAM implementation of the application session port.
-class IamSessionAdapter implements IamSessionPort, IamAccountScopePolicyPort {
+class IamSessionAdapter
+    implements IamSessionPort, IamAccountScopePolicyPort, IamPasswordResetPort {
   const IamSessionAdapter(
     this._client, {
     required void Function() restoreBootstrapCredentials,
@@ -15,6 +16,69 @@ class IamSessionAdapter implements IamSessionPort, IamAccountScopePolicyPort {
 
   final iam.SdkworkAppClient _client;
   final void Function() _restoreBootstrapCredentials;
+
+  @override
+  Future<void> requestPasswordReset({required String account}) async {
+    final String normalizedAccount = account.trim();
+    if (normalizedAccount.isEmpty) {
+      throw SessionFailure.invalidCredentials;
+    }
+    try {
+      _restoreBootstrapCredentials();
+      final iam.SdkWorkResourceResponse? response = await _client
+          .auth
+          .passwordResetRequestsCreate(<String, dynamic>{
+            'account': normalizedAccount,
+            'channel': 'EMAIL',
+          });
+      if (response == null ||
+          (response.code != null &&
+              (response.code! < 200 || response.code! >= 300))) {
+        throw SessionFailure.invalidResponse;
+      }
+    } catch (error) {
+      if (error is SessionFailure) rethrow;
+      throw classifySessionFailure(error);
+    }
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String account,
+    required String code,
+    required String confirmPassword,
+    required String newPassword,
+  }) async {
+    final String normalizedAccount = account.trim();
+    final String normalizedCode = code.trim();
+    if (normalizedAccount.isEmpty ||
+        normalizedCode.isEmpty ||
+        newPassword.isEmpty) {
+      throw SessionFailure.invalidCredentials;
+    }
+    if (newPassword != confirmPassword) {
+      throw SessionFailure.invalidCredentials;
+    }
+    try {
+      _restoreBootstrapCredentials();
+      final iam.SdkWorkResourceResponse? response = await _client
+          .auth
+          .passwordResetsCreate(<String, dynamic>{
+            'account': normalizedAccount,
+            'code': normalizedCode,
+            'confirmPassword': confirmPassword,
+            'newPassword': newPassword,
+          });
+      if (response == null ||
+          (response.code != null &&
+              (response.code! < 200 || response.code! >= 300))) {
+        throw SessionFailure.invalidResponse;
+      }
+    } catch (error) {
+      if (error is SessionFailure) rethrow;
+      throw classifySessionFailure(error);
+    }
+  }
 
   @override
   Future<IamAccountScopePolicy?> accountScopePolicy() async {

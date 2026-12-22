@@ -180,10 +180,13 @@ gap was surface drift:
 - Flutter static analysis/tests were not run because the Dart/Flutter toolchain is
   not installed in this environment; the Dart changes were kept type-consistent
   with the existing controller signatures.
-- The enterprise-admin Flutter shell still lacks an application-level forgot-password
-  flow and registration flow of its own; unlike H5/MP, its login page has not yet
-  been wired to the generated IAM password-reset operations or the shared
-  Flutter recovery screen.
+- The enterprise-admin Flutter shell now has an application-level forgot-password
+  flow backed by the generated IAM password-reset operations and regenerated
+  en-US/zh-CN catalog fragments. It still has no application-level registration
+  flow; the B-end console keeps registration disabled by product scope, while
+  the shared IAM Flutter screens provide personal/enterprise registration for
+  C-end use. The i18n generator wrote the catalogs but its final `dart format`
+  step could not run because the Dart toolchain is absent.
 - The repository's package-local run of the large `auth.page.test.tsx` file
   requires the workspace Vitest setup files (jest-dom) and was not used as the
   acceptance runner; the new account-scope render tests and the auth service

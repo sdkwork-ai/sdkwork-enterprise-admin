@@ -20,5 +20,18 @@
   "auth.privacyNote": "会话凭据仅保存在操作系统安全存储中。",
   "auth.accountTypeLabel": "账号类型",
   "auth.accountTypePersonal": "个人",
-  "auth.accountTypeEnterprise": "组织"
+  "auth.accountTypeEnterprise": "组织",
+  "auth.forgot": "忘记密码？",
+  "auth.forgotTitle": "重置密码",
+  "auth.forgotSendCode": "发送重置验证码",
+  "auth.forgotCodeLabel": "验证码",
+  "auth.forgotNewPasswordLabel": "新密码",
+  "auth.forgotConfirmPasswordLabel": "确认新密码",
+  "auth.forgotSubmit": "重置密码",
+  "auth.forgotBack": "返回登录",
+  "auth.forgotSent": "如果账号存在，重置验证码已发送。",
+  "auth.forgotDone": "密码已重置，请使用新密码登录。",
+  "auth.forgotError": "重置密码失败，请检查验证码后重试。",
+  "auth.forgotRequired": "请输入验证码和新密码。",
+  "auth.forgotMismatch": "两次输入的密码不一致。"
 }

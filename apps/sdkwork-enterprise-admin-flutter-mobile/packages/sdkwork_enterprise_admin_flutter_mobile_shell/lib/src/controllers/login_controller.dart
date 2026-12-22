@@ -125,6 +125,58 @@ class LoginController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Requests a password-reset code for the given account.
+  Future<bool> requestPasswordReset(String account) async {
+    if (_busy) return false;
+    _busy = true;
+    _failure = null;
+    notifyListeners();
+    try {
+      await _session.requestPasswordReset(account);
+      return true;
+    } on SessionFailure catch (failure) {
+      _failure = failure;
+      return false;
+    } catch (_) {
+      _failure = SessionFailure.unknown;
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Completes a password reset with the verification code.
+  Future<bool> resetPassword({
+    required String account,
+    required String code,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    if (_busy) return false;
+    _busy = true;
+    _failure = null;
+    notifyListeners();
+    try {
+      await _session.resetPassword(
+        account: account,
+        code: code,
+        confirmPassword: confirmPassword,
+        newPassword: newPassword,
+      );
+      return true;
+    } on SessionFailure catch (failure) {
+      _failure = failure;
+      return false;
+    } catch (_) {
+      _failure = SessionFailure.unknown;
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
   /// Clears stale validation feedback before a new submission.
   void clearFailure() {
     if (_failure == null) return;

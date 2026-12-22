@@ -73,6 +73,36 @@ class EnterpriseAdminSessionService extends ChangeNotifier {
     return (port as IamAccountScopePolicyPort).accountScopePolicy();
   }
 
+  /// Requests a password-reset code through the generated IAM app SDK.
+  Future<void> requestPasswordReset(String account) async {
+    final IamSessionPort port = _iam;
+    if (port is! IamPasswordResetPort) {
+      throw SessionFailure.unknown;
+    }
+    await (port as IamPasswordResetPort).requestPasswordReset(
+      account: account,
+    );
+  }
+
+  /// Completes a password reset through the generated IAM app SDK.
+  Future<void> resetPassword({
+    required String account,
+    required String code,
+    required String confirmPassword,
+    required String newPassword,
+  }) async {
+    final IamSessionPort port = _iam;
+    if (port is! IamPasswordResetPort) {
+      throw SessionFailure.unknown;
+    }
+    await (port as IamPasswordResetPort).resetPassword(
+      account: account,
+      code: code,
+      confirmPassword: confirmPassword,
+      newPassword: newPassword,
+    );
+  }
+
   /// Organization choices only; the private continuation token stays in core.
   List<LoginContextOrganizationChoice> get organizationChoices =>
       _pendingChallenge?.organizations ??

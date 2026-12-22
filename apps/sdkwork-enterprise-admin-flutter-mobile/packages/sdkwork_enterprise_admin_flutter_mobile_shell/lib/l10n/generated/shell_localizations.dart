@@ -19,6 +19,19 @@ abstract class ShellMessages {
   String get auth_errorOffline;
   String get auth_errorOrganizationRequired;
   String get auth_errorUnknown;
+  String get auth_forgot;
+  String get auth_forgotBack;
+  String get auth_forgotCodeLabel;
+  String get auth_forgotConfirmPasswordLabel;
+  String get auth_forgotDone;
+  String get auth_forgotError;
+  String get auth_forgotMismatch;
+  String get auth_forgotNewPasswordLabel;
+  String get auth_forgotRequired;
+  String get auth_forgotSendCode;
+  String get auth_forgotSent;
+  String get auth_forgotSubmit;
+  String get auth_forgotTitle;
   String get auth_hidePassword;
   String get auth_organizationSelectionBack;
   String get auth_organizationSelectionBody;
@@ -155,6 +168,45 @@ class ShellMessagesEnUs extends ShellMessages {
 
   @override
   String get auth_errorUnknown => "Sign-in could not be completed. Retry later.";
+
+  @override
+  String get auth_forgot => "Forgot password?";
+
+  @override
+  String get auth_forgotBack => "Back to sign in";
+
+  @override
+  String get auth_forgotCodeLabel => "Verification code";
+
+  @override
+  String get auth_forgotConfirmPasswordLabel => "Confirm new password";
+
+  @override
+  String get auth_forgotDone => "Password reset. Sign in with your new password.";
+
+  @override
+  String get auth_forgotError => "Unable to reset the password. Check the code and try again.";
+
+  @override
+  String get auth_forgotMismatch => "The passwords do not match.";
+
+  @override
+  String get auth_forgotNewPasswordLabel => "New password";
+
+  @override
+  String get auth_forgotRequired => "Enter the verification code and a new password.";
+
+  @override
+  String get auth_forgotSendCode => "Send reset code";
+
+  @override
+  String get auth_forgotSent => "If the account exists, a reset code has been sent.";
+
+  @override
+  String get auth_forgotSubmit => "Reset password";
+
+  @override
+  String get auth_forgotTitle => "Reset password";
 
   @override
   String get auth_hidePassword => "Hide password";
@@ -490,6 +542,45 @@ class ShellMessagesZhCn extends ShellMessages {
 
   @override
   String get auth_errorUnknown => "登录未完成，请稍后重试。";
+
+  @override
+  String get auth_forgot => "忘记密码？";
+
+  @override
+  String get auth_forgotBack => "返回登录";
+
+  @override
+  String get auth_forgotCodeLabel => "验证码";
+
+  @override
+  String get auth_forgotConfirmPasswordLabel => "确认新密码";
+
+  @override
+  String get auth_forgotDone => "密码已重置，请使用新密码登录。";
+
+  @override
+  String get auth_forgotError => "重置密码失败，请检查验证码后重试。";
+
+  @override
+  String get auth_forgotMismatch => "两次输入的密码不一致。";
+
+  @override
+  String get auth_forgotNewPasswordLabel => "新密码";
+
+  @override
+  String get auth_forgotRequired => "请输入验证码和新密码。";
+
+  @override
+  String get auth_forgotSendCode => "发送重置验证码";
+
+  @override
+  String get auth_forgotSent => "如果账号存在，重置验证码已发送。";
+
+  @override
+  String get auth_forgotSubmit => "重置密码";
+
+  @override
+  String get auth_forgotTitle => "重置密码";
 
   @override
   String get auth_hidePassword => "隐藏密码";

@@ -20,5 +20,18 @@
   "auth.privacyNote": "Session credentials are stored only in OS-backed secure storage.",
   "auth.accountTypeLabel": "Account type",
   "auth.accountTypePersonal": "Personal",
-  "auth.accountTypeEnterprise": "Organization"
+  "auth.accountTypeEnterprise": "Organization",
+  "auth.forgot": "Forgot password?",
+  "auth.forgotTitle": "Reset password",
+  "auth.forgotSendCode": "Send reset code",
+  "auth.forgotCodeLabel": "Verification code",
+  "auth.forgotNewPasswordLabel": "New password",
+  "auth.forgotConfirmPasswordLabel": "Confirm new password",
+  "auth.forgotSubmit": "Reset password",
+  "auth.forgotBack": "Back to sign in",
+  "auth.forgotSent": "If the account exists, a reset code has been sent.",
+  "auth.forgotDone": "Password reset. Sign in with your new password.",
+  "auth.forgotError": "Unable to reset the password. Check the code and try again.",
+  "auth.forgotRequired": "Enter the verification code and a new password.",
+  "auth.forgotMismatch": "The passwords do not match."
 }

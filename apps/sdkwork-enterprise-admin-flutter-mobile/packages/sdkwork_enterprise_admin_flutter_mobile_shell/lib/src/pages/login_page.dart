@@ -22,8 +22,14 @@ class _LoginPageState extends State<LoginPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _account = TextEditingController();
   final TextEditingController _password = TextEditingController();
+  final TextEditingController _resetCode = TextEditingController();
+  final TextEditingController _newPassword = TextEditingController();
+  final TextEditingController _confirmPassword = TextEditingController();
   bool _obscurePassword = true;
   String _loginScope = 'ORGANIZATION';
+  bool _recoveryMode = false;
+  String? _recoveryNotice;
+  String? _recoveryError;
 
   @override
   void initState() {
@@ -35,7 +41,72 @@ class _LoginPageState extends State<LoginPage> {
   void dispose() {
     _account.dispose();
     _password.dispose();
+    _resetCode.dispose();
+    _newPassword.dispose();
+    _confirmPassword.dispose();
     super.dispose();
+  }
+
+  Future<void> _requestResetCode(ShellMessages messages) async {
+    setState(() {
+      _recoveryError = null;
+      _recoveryNotice = null;
+    });
+    if (_account.text.trim().isEmpty) {
+      setState(() => _recoveryError = messages.auth_validationAccountRequired);
+      return;
+    }
+    final bool succeeded = await widget.controller.requestPasswordReset(
+      _account.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      if (succeeded) {
+        _recoveryNotice = messages.auth_forgotSent;
+      } else {
+        _recoveryError = _failureMessage(
+          messages,
+          widget.controller.failure ?? SessionFailure.unknown,
+        );
+      }
+    });
+  }
+
+  Future<void> _submitResetPassword(ShellMessages messages) async {
+    setState(() {
+      _recoveryError = null;
+      _recoveryNotice = null;
+    });
+    if (_resetCode.text.trim().isEmpty || _newPassword.text.isEmpty) {
+      setState(() => _recoveryError = messages.auth_forgotRequired);
+      return;
+    }
+    if (_newPassword.text != _confirmPassword.text) {
+      setState(() => _recoveryError = messages.auth_forgotMismatch);
+      return;
+    }
+    final bool succeeded = await widget.controller.resetPassword(
+      account: _account.text,
+      code: _resetCode.text,
+      newPassword: _newPassword.text,
+      confirmPassword: _confirmPassword.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      if (succeeded) {
+        _recoveryMode = false;
+        _recoveryNotice = messages.auth_forgotDone;
+        _password.clear();
+        _resetCode.clear();
+        _newPassword.clear();
+        _confirmPassword.clear();
+      } else {
+        _recoveryError = _failureMessage(
+          messages,
+          widget.controller.failure ?? SessionFailure.unknown,
+        );
+      }
+    });
   }
 
   Future<void> _submit() async {
@@ -64,6 +135,109 @@ class _LoginPageState extends State<LoginPage> {
     builder: (BuildContext context, Widget? child) => _buildContent(context),
   );
 
+  Widget _buildRecovery(ShellMessages messages) {
+    return Scaffold(
+      appBar: AppBar(title: Text(messages.auth_forgotTitle)),
+      body: ListenableBuilder(
+        listenable: widget.controller,
+        builder: (BuildContext context, Widget? child) {
+          final bool busy = widget.controller.busy;
+          return AppPageBody(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      messages.auth_forgotTitle,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 24),
+                    TextField(
+                      controller: _account,
+                      enabled: !busy,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: messages.auth_accountLabel,
+                        hintText: messages.auth_accountHint,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: busy
+                          ? null
+                          : () => unawaited(_requestResetCode(messages)),
+                      child: Text(messages.auth_forgotSendCode),
+                    ),
+                    if (_recoveryNotice != null) ...<Widget>[
+                      const SizedBox(height: 12),
+                      Text(_recoveryNotice!),
+                    ],
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _resetCode,
+                      enabled: !busy,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: messages.auth_forgotCodeLabel,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _newPassword,
+                      enabled: !busy,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: messages.auth_forgotNewPasswordLabel,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _confirmPassword,
+                      enabled: !busy,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: messages.auth_forgotConfirmPasswordLabel,
+                      ),
+                    ),
+                    if (_recoveryError != null) ...<Widget>[
+                      const SizedBox(height: 12),
+                      Text(
+                        _recoveryError!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      onPressed: busy
+                          ? null
+                          : () =>
+                                unawaited(_submitResetPassword(messages)),
+                      child: Text(messages.auth_forgotSubmit),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() {
+                              _recoveryMode = false;
+                              _recoveryError = null;
+                            }),
+                      child: Text(messages.auth_forgotBack),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildContent(BuildContext context) {
     if (widget.controller.requiresOrganizationSelection) {
       return OrganizationSelectionPage(controller: widget.controller);
@@ -71,6 +245,9 @@ class _LoginPageState extends State<LoginPage> {
     final ShellMessages messages = EnterpriseAdminLocalizations.of(
       context,
     ).messages;
+    if (_recoveryMode) {
+      return _buildRecovery(messages);
+    }
     if (widget.controller.accountScopeUnavailable) {
       final bool busy = widget.controller.busy;
       return Scaffold(
@@ -221,6 +398,23 @@ class _LoginPageState extends State<LoginPage> {
                           busy
                               ? messages.auth_submitting
                               : messages.auth_submit,
+                        ),
+                      ),
+                      if (_recoveryNotice != null) ...<Widget>[
+                        const SizedBox(height: 12),
+                        Text(_recoveryNotice!),
+                      ],
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => setState(() {
+                                  _recoveryMode = true;
+                                  _recoveryNotice = null;
+                                  _recoveryError = null;
+                                }),
+                          child: Text(messages.auth_forgot),
                         ),
                       ),
                       if (widget.controller.failure
