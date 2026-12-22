@@ -62,6 +62,44 @@ follows the category-scope alignment recorded in
    `sdkwork-appstore/docs/architecture/decisions/ADR-20261217-appstore-organization-scope.md`
    §4, gated by the operator permission scope.
 
+## Second regression round: remaining AI-resource child paths
+
+The first round fixed the catalog and featured-shelf reads. This follow-up walked the remaining
+agents/MCP child resources flagged in `REVIEW-20261220-ai-resources-organization-scope.md`.
+
+9. **Agents versions, provider bindings and composition slots still trusted a tenant-wide agent
+   lookup.** The app-api version create/activate handlers passed the resolved organization to the
+   service, but the service re-read the agent by `(tenant_id, agent_id)` only. Provider-binding
+   add/activate on the app-api skipped the organization pre-check, and composition-slot list passed
+   `organization_id = None` while get/update/delete commands carried no organization at all.
+   - Version create/activate now resolve the parent with
+     `repository.get_in_organization(tenant_id, organization_id, agent_id)`.
+   - All app-api version handlers and provider-binding add/activate/list handlers now require
+     `ensure_agent_in_request_organization`; add/activate use the `_in_organization` service
+     variants instead of the tenant-wide variant.
+   - Composition-slot get/update/delete commands now carry the resolved `organization_id`, the
+     service validates the parent agent in that organization before reading or mutating the slot,
+     and app-api list/get/create/update/delete all pass the resolved organization.
+   - Regression tests:
+     `app_provider_binding_mutations_reject_a_foreign_organization_agent`,
+     `app_agent_version_writes_reject_a_foreign_organization_agent`, and
+     `app_composition_slots_reject_a_foreign_organization_agent`.
+10. **MCP catalog-entry child rows were loaded by tenant and entry id only.** The batched
+    `ai_mcp_catalog_server` and `ai_mcp_catalog_prompt` reads attached children to a page of entry
+    ids without checking that the child row shared the entry's organization. Both statements now
+    join `ai_mcp_catalog_entry` on `(tenant_id, organization_id, entry id)` and project the joined
+    child, so the declared catalog-entry fallback remains readable while a child row can never be
+    spliced into an entry from another organization. The repository test
+    `catalog_child_queries_batch_one_page_of_entry_ids` now asserts the organization join.
+11. **Audited in this round without additional changes.** IAM backend-api route SQL (no nullable
+    organization predicate found), order dispatch and recharge base-data fallbacks (declared
+    read-only), payment and membership declared base-data/payment fallbacks, cloudrouter monitor
+    and admin operational reads (exact organization; static lint passed), deployment app inventory
+    (tenant-bound sessions bind `organization_id = 0` for TENANT and the positive id for
+    ORGANIZATION; `None` is only the no-tenant platform operator), prompts, log, settings,
+    knowledgebase stores, memory SQL, and promotion (no organization fallback declaration or
+    widening predicate).
+
 ## Page-by-page verdicts
 
 | Page / capability | Verdict | Evidence |
@@ -100,6 +138,27 @@ Run from `../sdkwork-plugins`:
 Run from `../sdkwork-appstore`:
 
 - `cargo test -p sdkwork-appstore-repository-sqlx --lib --offline` → **11 passed, 0 failed**.
+- `node ../sdkwork-specs/tools/check-tenant-isolation-sql.mjs --root .` →
+  `tenant isolation SQL standard ok (1 root(s) scanned)`.
+
+Run from `../sdkwork-agents`:
+
+- `cargo check -p sdkwork-intelligence-agents-service --lib --offline` → **exit 0**.
+- `cargo test -p sdkwork-intelligence-agents-service --lib --offline composition_slot` →
+  **10 passed, 0 failed**.
+- `cargo test -p sdkwork-intelligence-agents-service --lib --offline provider_binding` →
+  **10 passed, 0 failed**.
+- `cargo test -p sdkwork-intelligence-agents-service --lib --offline agent_version` →
+  **2 passed, 0 failed**.
+- `cargo test -p sdkwork-intelligence-agents-service --lib --offline app_provider_binding`,
+  `... app_agent_version`, and `... app_composition_slots` → **1 passed, 0 failed** each.
+- `node ../sdkwork-specs/tools/check-tenant-isolation-sql.mjs --root .` →
+  `tenant isolation SQL standard ok (1 root(s) scanned)`.
+
+Run from `../sdkwork-mcp`:
+
+- `cargo test -p sdkwork-intelligence-mcp-repository-sqlx --lib --offline` →
+  **29 passed, 0 failed**.
 - `node ../sdkwork-specs/tools/check-tenant-isolation-sql.mjs --root .` →
   `tenant isolation SQL standard ok (1 root(s) scanned)`.
 
