@@ -272,6 +272,15 @@ export interface EnterpriseAdminSupplierAuthMethod {
   readonly status: number;
 }
 
+/** One initial group membership created atomically with a new upstream account. */
+export interface EnterpriseAdminAccountMembershipCommand {
+  readonly groupId: string;
+  readonly enabled?: boolean;
+  readonly priority?: number;
+  readonly routingWeight?: number;
+  readonly supportedModels?: readonly EnterpriseAdminSupplierModelEntry[];
+}
+
 export interface EnterpriseAdminUpstreamAccountCommand {
   readonly accountName?: string;
   readonly accountCode?: string;
@@ -286,6 +295,8 @@ export interface EnterpriseAdminUpstreamAccountCommand {
   readonly mockEnabled?: boolean;
   readonly defaultBaseUrl?: string | null;
   readonly apiKey?: string;
+  /** Create-only: initial group memberships applied in the same backend transaction as the account. */
+  readonly memberships?: readonly EnterpriseAdminAccountMembershipCommand[];
 }
 
 export interface EnterpriseAdminModelGroupsApis {
@@ -968,6 +979,27 @@ function accountBody(command: EnterpriseAdminUpstreamAccountCommand, partial: bo
   const defaultBaseUrl = optionalCommandText(command.defaultBaseUrl);
   if (defaultBaseUrl !== undefined) body.defaultBaseUrl = defaultBaseUrl;
   if (!partial && command.apiKey !== undefined && command.apiKey.trim() !== '') body.apiKey = command.apiKey.trim();
+  if (!partial && command.memberships !== undefined) {
+    const seenGroupIds = new Set<string>();
+    body.memberships = command.memberships.map((membership) => {
+      const groupId = requiredCommandText(membership.groupId, 'account group');
+      if (seenGroupIds.has(groupId)) {
+        throw new EnterpriseAdminModelGroupsValidationError('An account group can be selected only once.');
+      }
+      seenGroupIds.add(groupId);
+      const priority = nonNegativeCommandInteger(membership.priority, 'membership priority');
+      const routingWeight = nonNegativeCommandInteger(membership.routingWeight, 'membership routing weight');
+      return {
+        groupId,
+        ...(membership.enabled !== undefined ? { enabled: membership.enabled } : {}),
+        ...(priority !== undefined ? { priority } : {}),
+        ...(routingWeight !== undefined ? { routingWeight } : {}),
+        ...(membership.supportedModels !== undefined
+          ? { supportedModels: modelEntriesBody(membership.supportedModels) ?? [] }
+          : {}),
+      };
+    });
+  }
   return body as unknown as CreateUpstreamAccountRequest;
 }
 

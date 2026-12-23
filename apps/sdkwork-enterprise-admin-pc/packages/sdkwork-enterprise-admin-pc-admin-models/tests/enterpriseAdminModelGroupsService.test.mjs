@@ -444,6 +444,10 @@ test('account list mutations and credential rotation use generated SDK contracts
     status: 'active',
     mockEnabled: false,
     apiKey: 'secret-token',
+    memberships: [
+      { groupId: 'grp-1', enabled: true, priority: 100, routingWeight: 100, supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] },
+      { groupId: 'grp-2', supportedModels: [] },
+    ],
   });
   assert.equal(created.accountName, 'OpenAI Backup');
   assert.equal(created.contractCostMultiplier, '1.2');
@@ -457,6 +461,10 @@ test('account list mutations and credential rotation use generated SDK contracts
   assert.equal(calls[0][0], 'accounts.create');
   assert.match(String(calls[0][2].idempotencyKey), /^create-upstream-account-/u);
   assert.equal(calls[0][1].apiKey, 'secret-token');
+  assert.deepEqual(calls[0][1].memberships, [
+    { groupId: 'grp-1', enabled: true, priority: 100, routingWeight: 100, supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] },
+    { groupId: 'grp-2', supportedModels: [] },
+  ]);
   assert.deepEqual(calls[1], ['accounts.update', 'acc-1', { contractCostMultiplier: '1.25' }, { ifMatch: '3' }]);
   assert.deepEqual(calls[2], ['accountCredentials.create', 'acc-1', { credentialName: 'primary', secret: 'rotated-secret', priority: 100 }, calls[2][3]]);
   assert.match(String(calls[2][3].idempotencyKey), /^create-upstream-account-credential-/u);

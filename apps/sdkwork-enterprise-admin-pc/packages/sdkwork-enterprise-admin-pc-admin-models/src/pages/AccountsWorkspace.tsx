@@ -12,6 +12,7 @@ import {
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
 } from '../services/enterpriseAdminModelGroupsService.ts';
+import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 
 type AccountEditorMode = 'create' | 'edit' | 'copy';
@@ -260,7 +261,7 @@ function AccountEditorDialog({
                 <span>{messages.accountGroupLabel} <em aria-hidden="true">*</em></span>
                 <select value={groupId} required disabled={busy} onChange={(event) => setGroupId(event.target.value)}>
                   <option value="">{messages.selectAccountGroup}</option>
-                  {groups.map((group) => <option key={group.id} value={group.id}>{group.groupName} ×{displayDecimal(group.saleMultiplier)}</option>)}
+                  {groups.map((group) => <option key={group.id} value={group.id}>{group.groupName} ×{formatSaleMultiplier(group.saleMultiplier)}</option>)}
                 </select>
               </label>
             ) : null}
@@ -684,7 +685,7 @@ export function AccountsWorkspace({
                   <small>{group.groupCode}</small>
                 </span>
                 <span className="ea-account-group-card-meta">
-                  <small>{messages.saleMultiplierLabel} ×{displayDecimal(group.saleMultiplier)}</small>
+                  <small>{messages.saleMultiplierLabel} ×{formatSaleMultiplier(group.saleMultiplier)}</small>
                   <span>{format(messages.accountCount, { count: memberships[group.id]?.length ?? 0 })}</span>
                 </span>
               </button>

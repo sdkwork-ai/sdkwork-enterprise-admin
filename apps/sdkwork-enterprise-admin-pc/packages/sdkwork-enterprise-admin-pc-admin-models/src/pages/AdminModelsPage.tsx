@@ -49,6 +49,7 @@ import {
   resolveEnterpriseAdminVendorProtocolDefaultUrl,
 } from '../services/enterpriseAdminVendorCatalog.ts';
 import { formatModelEntryLines, parseModelEntryLines } from '../services/modelEntryLines.ts';
+import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
 import './models.css';
 
 export { formatModelEntryLines, parseModelEntryLines } from '../services/modelEntryLines.ts';
@@ -627,7 +628,7 @@ function ModelCatalogView({ service, locale }: {
       </section>
 
       {detail !== null ? (
-        <ModelDetailDrawer
+        <ModelDetailDialog
           model={detail}
           vendorName={vendorName(detail)}
           messages={messages}
@@ -680,7 +681,7 @@ function ModelCatalogView({ service, locale }: {
   );
 }
 
-function ModelDetailDrawer({
+function ModelDetailDialog({
   model,
   vendorName,
   messages,
@@ -705,8 +706,8 @@ function ModelDetailDrawer({
     <EnterpriseAdminModal
       role="dialog"
       labelledBy={titleId}
-      className="ea-drawer"
-      overlayClassName="ea-drawer-overlay"
+      className="ea-model-detail-modal"
+      overlayClassName="ea-model-detail-overlay"
       initialFocusRef={closeRef}
       onClose={onClose}
     >
@@ -819,22 +820,21 @@ function CreateModelDialog({
     <EnterpriseAdminModal
       role="dialog"
       labelledBy={titleId}
-      className="ea-drawer"
-      overlayClassName="ea-drawer-overlay"
+      className="ea-model-create-modal"
+      overlayClassName="ea-model-create-overlay"
       busy={busy}
       initialFocusRef={nameRef}
       onClose={onClose}
     >
-      <header className="ea-drawer-header">
-        <div>
-          <h2 id={titleId}>{messages.createTitle}</h2>
-        </div>
+      <header className="ea-model-create-header">
+        <h2 id={titleId}>{messages.createTitle}</h2>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
-      <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
-        <div className="ea-drawer-body">
-          <p className="ea-drawer-hint">{messages.createDescription}</p>
+      <form className="ea-model-create-form" onSubmit={(event) => void submit(event)}>
+        <div className="ea-model-create-body">
+          <p className="ea-model-create-hint">{messages.createDescription}</p>
           {formErrorMessage.length > 0 ? <div className="ea-message is-error" role="alert">{formErrorMessage}</div> : null}
+          <div className="ea-model-create-grid">
           <label className="ea-form-field">
             <span>{messages.displayNameLabel} <em>*</em></span>
             <input ref={nameRef} value={displayName} maxLength={128} disabled={busy} placeholder={messages.displayNamePlaceholder} onChange={(event) => setDisplayName(event.target.value)} />
@@ -863,12 +863,13 @@ function CreateModelDialog({
             <input value={contextTokens} inputMode="numeric" disabled={busy} placeholder={messages.contextTokensPlaceholder} onChange={(event) => setContextTokens(event.target.value)} />
             <small>{messages.contextTokensHint}</small>
           </label>
-          <label className="ea-form-field">
+          <label className="ea-form-field ea-model-create-wide">
             <span>{messages.descriptionLabel}</span>
             <textarea value={description} rows={4} maxLength={2048} disabled={busy} placeholder={messages.descriptionPlaceholder} onChange={(event) => setDescription(event.target.value)} />
           </label>
+          </div>
         </div>
-        <footer className="ea-drawer-footer">
+        <footer className="ea-model-create-footer">
           <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
           <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.creating : messages.create}</button>
         </footer>
@@ -933,8 +934,8 @@ function EditModelDialog({
     <EnterpriseAdminModal
       role="dialog"
       labelledBy={titleId}
-      className="ea-drawer"
-      overlayClassName="ea-drawer-overlay"
+      className="ea-model-edit-modal"
+      overlayClassName="ea-model-edit-overlay"
       busy={busy}
       initialFocusRef={nameRef}
       onClose={onClose}
@@ -1405,23 +1406,24 @@ function SupplierDialog({
     <EnterpriseAdminModal
       role="dialog"
       labelledBy={titleId}
-      className="ea-drawer"
-      overlayClassName="ea-drawer-overlay"
+      className="ea-supplier-modal"
+      overlayClassName="ea-supplier-overlay"
       busy={busy}
       initialFocusRef={nameRef}
       onClose={onClose}
     >
-      <header className="ea-drawer-header">
+      <header className="ea-supplier-header">
         <div>
           <h2 id={titleId}>{supplier === null ? messages.createSupplierTitle : messages.editSupplierTitle}</h2>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
-      <form className="ea-drawer-form" onSubmit={(event) => void submit(event)}>
-        <div className="ea-drawer-body">
-          <p className="ea-drawer-hint">{messages.supplierDescription}</p>
+      <form className="ea-supplier-form" onSubmit={(event) => void submit(event)}>
+        <div className="ea-supplier-body">
+          <p className="ea-supplier-hint">{messages.supplierDescription}</p>
           {formErrorMessage.length > 0 ? <div className="ea-message is-error" role="alert">{formErrorMessage}</div> : null}
-          <fieldset className="ea-form-field ea-supplier-type-field">
+          <div className="ea-supplier-grid">
+          <fieldset className="ea-form-field ea-supplier-type-field ea-supplier-wide">
             <legend className="ea-form-label">{messages.supplierTypeLabel} <em>*</em></legend>
             <div className="ea-radio-group">
               {ENTERPRISE_ADMIN_SUPPLIER_TYPES.map((type) => (
@@ -1464,7 +1466,7 @@ function SupplierDialog({
               ) : null}
             </label>
           ) : (
-            <fieldset className="ea-form-field ea-protocol-field">
+            <fieldset className="ea-form-field ea-protocol-field ea-supplier-wide">
               <legend className="ea-form-label">{messages.supportedVendorsSelectLabel}</legend>
               <div className="ea-protocol-options">
                 {vendorOptions.map((vendor) => {
@@ -1532,7 +1534,7 @@ function SupplierDialog({
             <span>{messages.defaultBaseUrlLabel}</span>
             <input value={defaultBaseUrl} maxLength={512} disabled={busy} placeholder="https://api.example.com/v1" onChange={(event) => setDefaultBaseUrl(event.target.value)} />
           </label>
-          <fieldset className="ea-form-field ea-protocol-field">
+          <fieldset className="ea-form-field ea-protocol-field ea-supplier-wide">
             <legend className="ea-form-label">{messages.protocolsLabel} <em>*</em></legend>
             <div className="ea-protocol-options">
               {ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS.map((code) => {
@@ -1592,12 +1594,13 @@ function SupplierDialog({
               </select>
             </label>
           ) : null}
-          <label className="ea-form-field">
+          <label className="ea-form-field ea-supplier-wide">
             <span>{messages.descriptionLabel}</span>
             <textarea value={description} rows={4} maxLength={2048} disabled={busy} placeholder={messages.descriptionPlaceholder} onChange={(event) => setDescription(event.target.value)} />
           </label>
+          </div>
         </div>
-        <footer className="ea-drawer-footer">
+        <footer className="ea-supplier-footer">
           <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
           <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
         </footer>
@@ -1930,7 +1933,7 @@ export function GroupsWorkspace({
               >
                 <strong>{group.groupName}</strong>
                 <small>
-                  <span className="ea-group-list-multiplier">×{group.saleMultiplier || '1'}</span>
+                  <span className="ea-group-list-multiplier">×{formatSaleMultiplier(group.saleMultiplier)}</span>
                   {group.groupCode}{group.isDefault ? ` · ${messages.isDefaultLabel}` : ''}
                 </small>
               </button>
@@ -2145,8 +2148,8 @@ function PoolDialog({
     <EnterpriseAdminModal
       role="dialog"
       labelledBy={titleId}
-      className="ea-drawer"
-      overlayClassName="ea-drawer-overlay"
+      className="ea-pool-modal"
+      overlayClassName="ea-pool-overlay"
       busy={busy}
       onClose={onClose}
     >
@@ -2614,7 +2617,9 @@ export function AdminModelsPage({ service, groupsService, locale }: {
     groupsService === undefined ? 'unavailable' : 'loading',
   );
   const [groupsRevision, setGroupsRevision] = useState(0);
-  const [activeView, setActiveView] = useState<GroupsView>('catalog');
+  const [activeView, setActiveView] = useState<GroupsView>(() => (
+    groupsService === undefined ? 'catalog' : 'defaultAccounts'
+  ));
   const tabsId = useId();
   const showNoticeToast = (key: GroupsNotice): void => {
     showSuccessToast(messages[key]);

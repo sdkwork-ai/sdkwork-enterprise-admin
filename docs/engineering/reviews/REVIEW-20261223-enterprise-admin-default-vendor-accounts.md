@@ -13,12 +13,21 @@
   the same `{vendorCode, models}` declaration as the group's supported model
   list (`vendor=models`, empty models = whole vendor, empty list = inherit).
 - The Default vendor accounts list header has a **New** button that opens a
-  creation dialog: choose an official vendor that has no default account yet,
-  then submit the account name, authentication method/API key, the vendor's
-  default 1.0x group, base URL and supported models. Creation uses the
-  generated `upstreamAccounts.create` operation (`accountCode` derives as
-  `{vendor}-default`) and adds the new account to the chosen group with the
-  supported-model declaration through `upstreamAccountGroups.members.update`.
+  centered creation modal aligned with `sdkwork-cloudrouter`: choose an official
+  vendor that has no default account yet, then submit the account name,
+  authentication method/API key, base URL and one or more of the vendor's 1.0x
+  modality groups (dropdown multi-select, defaulting to the preferred LLM
+  group). Each selected group shows its own cloudrouter-style supported-models
+  editor (catalog vendor picker, per-vendor cards, model chips, search/manual
+  add) scoped to that group's modality. Creation uses one generated
+  `upstreamAccounts.create` request (`accountCode` derives as
+  `{vendor}-default`) carrying `memberships` (groupId/enabled/priority/
+  routingWeight/supportedModels); the cloudrouter backend creates the account
+  and every selected group membership atomically in one transaction.
+- All model-page dialogs (create/edit model, create/edit supplier, default
+  vendor edit/create, account editor, group editor, model detail, pool) use
+  centered modals; group sale multipliers render with at most four decimals and
+  trimmed trailing zeros (`1.0`, never `1.0000` or `1.000000000000`).
 - `sdkwork-cloudrouter` persists the declaration on
   `ai_upstream_account_group_member.supported_models` (migration `0075`,
   also folded into the baseline) and applies it in routing after the group has

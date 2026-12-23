@@ -126,13 +126,16 @@ describe('admin models page', () => {
     })));
   });
 
-  it('submits the create dialog with the expected catalog command', async () => {
+  it('submits the create modal with the expected catalog command', async () => {
     const service = createService();
     render(<AdminModelsPage service={service} locale="en-US" />);
     await screen.findByRole('button', { name: 'GPT-4o mini' });
     fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
 
     const dialog = await screen.findByRole('dialog');
+    expect(dialog.classList.contains('ea-model-create-modal')).toBe(true);
+    expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
+    expect(dialog.closest('.ea-overlay')?.classList.contains('ea-model-create-overlay')).toBe(true);
     const createdDialog = within(dialog);
     await createdDialog.findByRole('option', { name: 'OpenAI' });
     fireEvent.change(createdDialog.getByLabelText(/Display name/u), { target: { value: 'GPT-4o' } });
@@ -161,8 +164,8 @@ describe('admin models page', () => {
     expect(screen.queryByRole('button', { name: 'GPT-4o mini' })).toBeNull();
   });
 
-  it('renders region prices with an empty amount side in the detail drawer', async () => {
-    // A region price with no input-meter row carries priceIn: ''; the drawer
+  it('renders region prices with an empty amount side in the detail dialog', async () => {
+    // A region price with no input-meter row carries priceIn: ''; the dialog
     // must show the not-registered placeholder for that side, not fail.
     const service = createService({
       listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => pageOf([{
@@ -174,6 +177,9 @@ describe('admin models page', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'GPT-4o mini' }));
 
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.classList.contains('ea-model-detail-modal')).toBe(true);
+    expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
     expect(await screen.findByText('global/USD: Not registered → 0.6')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -324,6 +330,8 @@ describe('admin models page', () => {
     if (row !== null) fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
 
     const dialog = await screen.findByRole('dialog');
+    expect(dialog.classList.contains('ea-model-edit-modal')).toBe(true);
+    expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'GPT-4o mini v2' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
