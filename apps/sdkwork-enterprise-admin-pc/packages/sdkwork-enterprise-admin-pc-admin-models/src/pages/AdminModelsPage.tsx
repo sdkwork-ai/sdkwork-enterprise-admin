@@ -2113,10 +2113,25 @@ function PoolDialog({
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (busy) return;
-    const commands: EnterpriseAdminAccountGroupMemberCommand[] = [];
+    // The pool list only contains one account page. Seed the replacement with
+    // every existing member so accounts outside that page (and accounts in
+    // other groups) keep their memberships and per-group configuration.
+    const commandsByAccountId = new Map<string, EnterpriseAdminAccountGroupMemberCommand>(
+      members.map((member) => [member.accountId, {
+        accountId: member.accountId,
+        enabled: member.enabled,
+        priority: member.priority,
+        routingWeight: member.routingWeight,
+        supportedModels: member.supportedModels,
+      }]),
+    );
     for (const account of accounts) {
       const row = rows[account.id];
-      if (row === undefined || !row.selected) continue;
+      if (row === undefined) continue;
+      if (!row.selected) {
+        commandsByAccountId.delete(account.id);
+        continue;
+      }
       const priority = parseOptionalInt(row.priority);
       const routingWeight = parseOptionalInt(row.routingWeight);
       const supportedModels = parseModelEntryLines(row.supportedModelsText);
@@ -2124,7 +2139,7 @@ function PoolDialog({
         setFormIssue({ key: 'validationFailed' });
         return;
       }
-      commands.push({
+      commandsByAccountId.set(account.id, {
         accountId: account.id,
         enabled: row.enabled,
         ...(priority !== undefined ? { priority } : {}),
@@ -2135,7 +2150,7 @@ function PoolDialog({
     setBusy(true);
     setFormIssue(null);
     try {
-      await service.replaceMembers(group.id, group.version, commands);
+      await service.replaceMembers(group.id, group.version, [...commandsByAccountId.values()]);
       onSaved();
     } catch (reason) {
       setFormIssue({ reason });

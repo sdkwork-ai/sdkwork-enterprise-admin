@@ -14,6 +14,7 @@ import {
 } from '../services/enterpriseAdminModelGroupsService.ts';
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
+import { AccountGroupMultiSelect } from './AccountGroupMultiSelect.tsx';
 
 type AccountEditorMode = 'create' | 'edit' | 'copy';
 type AccountEditorState = { readonly mode: AccountEditorMode; readonly account: EnterpriseAdminUpstreamAccount | null };
@@ -108,7 +109,7 @@ function AccountEditorDialog({
   readonly selectedGroupId: string | null;
   readonly messages: ModelsPageMessages;
   readonly onClose: () => void;
-  readonly onSubmit: (command: EnterpriseAdminUpstreamAccountCommand, groupId: string) => Promise<void>;
+  readonly onSubmit: (command: EnterpriseAdminUpstreamAccountCommand) => Promise<void>;
 }) {
   const titleId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -132,11 +133,20 @@ function AccountEditorDialog({
   const [mockEnabled, setMockEnabled] = useState(account?.mockEnabled ?? false);
   const [defaultBaseUrl, setDefaultBaseUrl] = useState(account?.defaultBaseUrl ?? '');
   const [apiKey, setApiKey] = useState('');
-  const [groupId, setGroupId] = useState(selectedGroupId ?? groups[0]?.id ?? '');
+  const [selectedGroupIds, setSelectedGroupIds] = useState<readonly string[]>(() => {
+    if (editing && account !== null) return [...account.groupIds];
+    if (account !== null && account.groupIds.length > 0) return [...account.groupIds];
+    if (selectedGroupId !== null) return [selectedGroupId];
+    const defaults = groups.filter((group) => group.isDefault).map((group) => group.id);
+    return defaults.length > 0 ? defaults : (groups[0] === undefined ? [] : [groups[0].id]);
+  });
+  const [membershipByGroup, setMembershipByGroup] = useState<Readonly<Record<string, EnterpriseAdminAccountGroupMember>>>({});
+  const [membershipsLoading, setMembershipsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const selectedAuthMethod = authMethods.find((method) => method.code === authMethodCode);
   const apiKeyApplicable = selectedAuthMethod === undefined || selectedAuthMethod.type === 'api_key';
+  const groupOptions = groups;
 
   useEffect(() => {
     const firstSupplierId = suppliers[0]?.id;
@@ -169,11 +179,41 @@ function AccountEditorDialog({
     return () => { cancelled = true; };
   }, [account, service, supplierId]);
 
+  useEffect(() => {
+    if (account === null || account.groupIds.length === 0) {
+      setMembershipByGroup({});
+      setMembershipsLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setMembershipsLoading(true);
+    void Promise.all(account.groupIds.map((groupId) => service.listMembers(groupId))).then((results) => {
+      if (cancelled) return;
+      const next: Record<string, EnterpriseAdminAccountGroupMember> = {};
+      results.forEach((members, index) => {
+        const groupId = account.groupIds[index];
+        if (groupId === undefined) return;
+        const member = members.find((entry) => entry.accountId === account.id);
+        if (member !== undefined) next[groupId] = member;
+      });
+      setMembershipByGroup(next);
+    }).catch((reason: unknown) => {
+      if (!cancelled) {
+        setError(reason instanceof Error && reason.message.trim() !== ''
+          ? reason.message
+          : messages.operationFailed);
+      }
+    }).finally(() => {
+      if (!cancelled) setMembershipsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [account, messages.operationFailed, service]);
+
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || membershipsLoading) return;
     setError(null);
-    if (!editing && groupId === '') {
+    if (!editing && selectedGroupIds.length === 0) {
       setError(messages.accountGroupRequired);
       return;
     }
@@ -193,7 +233,20 @@ function AccountEditorDialog({
     }
     setBusy(true);
     try {
-      await onSubmit(command, groupId);
+      const sameGroupSet = account !== null
+        && selectedGroupIds.length === account.groupIds.length
+        && selectedGroupIds.every((groupId) => account.groupIds.includes(groupId));
+      const memberships = (account === null || !editing || !sameGroupSet) ? selectedGroupIds.map((groupId) => {
+        const existing = membershipByGroup[groupId];
+        return {
+          groupId,
+          enabled: existing?.enabled ?? true,
+          priority: existing?.priority ?? 100,
+          routingWeight: existing?.routingWeight ?? 100,
+          supportedModels: existing?.supportedModels ?? [],
+        };
+      }) : undefined;
+      await onSubmit(memberships === undefined ? command : { ...command, memberships });
     } catch (reason: unknown) {
       setError(reason instanceof Error && reason.message.trim() !== '' ? reason.message : messages.operationFailed);
     } finally {
@@ -256,15 +309,24 @@ function AccountEditorDialog({
                 <input type="password" value={apiKey} autoComplete="new-password" required={!editing} disabled={busy} placeholder={editing ? messages.apiKeyRotatePlaceholder : messages.apiKeyPlaceholder} onChange={(event) => setApiKey(event.target.value)} />
               </label>
             ) : null}
-            {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.accountGroupLabel} <em aria-hidden="true">*</em></span>
-                <select value={groupId} required disabled={busy} onChange={(event) => setGroupId(event.target.value)}>
-                  <option value="">{messages.selectAccountGroup}</option>
-                  {groups.map((group) => <option key={group.id} value={group.id}>{group.groupName} ×{formatSaleMultiplier(group.saleMultiplier)}</option>)}
-                </select>
-              </label>
-            ) : null}
+            <div className="ea-form-field ea-account-editor-wide">
+              <AccountGroupMultiSelect
+                options={groupOptions}
+                selectedIds={selectedGroupIds}
+                busy={busy || membershipsLoading}
+                messages={messages}
+                label={messages.accountGroupLabel}
+                placeholder={messages.selectAccountGroup}
+                emptyText={messages.groupsEmpty}
+                required={!editing}
+                onToggle={(groupId, checked) => {
+                  setSelectedGroupIds((current) => (checked
+                    ? (current.includes(groupId) ? current : [...current, groupId])
+                    : current.filter((id) => id !== groupId)));
+                  setError(null);
+                }}
+              />
+            </div>
             <label className="ea-form-field">
               <span>{messages.accountCostMultiplierLabel} <em aria-hidden="true">*</em></span>
               <input type="number" min="0" step="0.000001" value={contractCostMultiplier} required disabled={busy} onChange={(event) => setContractCostMultiplier(event.target.value)} />
@@ -421,7 +483,6 @@ export function AccountsWorkspace({
 }) {
   const [accounts, setAccounts] = useState<readonly EnterpriseAdminUpstreamAccount[]>([]);
   const [total, setTotal] = useState(0);
-  const [memberships, setMemberships] = useState<Readonly<Record<string, readonly EnterpriseAdminAccountGroupMember[]>>>({});
   const [suppliers, setSuppliers] = useState<readonly EnterpriseAdminUpstreamSupplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -461,13 +522,11 @@ export function AccountsWorkspace({
         signal: controller.signal,
       }),
       service.listSuppliers({ page: 1, pageSize: 200 }),
-      Promise.all(groups.map((group) => service.listMembers(group.id, controller.signal).then((items) => [group.id, items] as const))),
-    ]).then(([accountPage, supplierPage, membershipEntries]) => {
+    ]).then(([accountPage, supplierPage]) => {
       if (!current || controller.signal.aborted) return;
       setAccounts(accountPage.items);
       setTotal(accountPage.total);
       setSuppliers(supplierPage.items);
-      setMemberships(Object.fromEntries(membershipEntries));
     }).catch((reason: unknown) => {
       if (!current || controller.signal.aborted) return;
       setLoadError(reason instanceof Error && reason.message.trim() !== '' ? reason.message : messages.operationFailed);
@@ -478,26 +537,22 @@ export function AccountsWorkspace({
       current = false;
       controller.abort();
     };
-  }, [appliedQuery, groups, messages.operationFailed, page, pageSize, revision, service]);
+  }, [appliedQuery, messages.operationFailed, page, pageSize, revision, service]);
 
   useEffect(() => {
     setPage(1);
   }, [selectedKey, appliedQuery]);
 
-  const groupedAccountIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const items of Object.values(memberships)) {
-      for (const member of items) ids.add(member.accountId);
-    }
-    return ids;
-  }, [memberships]);
+  const ungroupedAccountCount = useMemo(
+    () => accounts.filter((account) => account.groupIds.length === 0).length,
+    [accounts],
+  );
 
   const visibleAccounts = useMemo(() => {
     if (selectedKey === ALL_ACCOUNTS) return accounts;
-    if (selectedKey === UNGROUPED_ACCOUNTS) return accounts.filter((account) => !groupedAccountIds.has(account.id));
-    const ids = new Set((memberships[selectedKey] ?? []).map((member) => member.accountId));
-    return accounts.filter((account) => ids.has(account.id));
-  }, [accounts, groupedAccountIds, memberships, selectedKey]);
+    if (selectedKey === UNGROUPED_ACCOUNTS) return accounts.filter((account) => account.groupIds.length === 0);
+    return accounts.filter((account) => account.groupIds.includes(selectedKey));
+  }, [accounts, selectedKey]);
 
   const filteredGroups = useMemo(() => {
     const keyword = groupQuery.trim().toLowerCase();
@@ -541,7 +596,7 @@ export function AccountsWorkspace({
     }
   };
 
-  const submitAccount = async (command: EnterpriseAdminUpstreamAccountCommand, groupId: string): Promise<void> => {
+  const submitAccount = async (command: EnterpriseAdminUpstreamAccountCommand): Promise<void> => {
     if (editor === null) return;
     if (editor.mode === 'edit' && editor.account !== null) {
       await service.updateAccount(editor.account.id, editor.account.version, command);
@@ -550,29 +605,8 @@ export function AccountsWorkspace({
       refreshAll();
       return;
     }
-    const created = await service.createAccount(command);
-    const group = groups.find((item) => item.id === groupId);
-    if (group !== undefined) {
-      try {
-        const members = await service.listMembers(group.id);
-        const items = members.map((member) => ({
-          accountId: member.accountId,
-          enabled: member.enabled,
-          priority: member.priority,
-          routingWeight: member.routingWeight,
-          supportedModels: member.supportedModels,
-        }));
-        if (!items.some((member) => member.accountId === created.id)) {
-          items.push({ accountId: created.id, enabled: true, priority: 100, routingWeight: 100, supportedModels: [] });
-        }
-        await service.replaceMembers(group.id, group.version, items);
-      } catch (reason) {
-        setEditor(null);
-        refreshAll();
-        throw reason;
-      }
-    }
-    notify(editor.mode === 'copy' ? messages.accountCreatedSuccess : messages.accountCreatedSuccess);
+    await service.createAccount(command);
+    notify(messages.accountCreatedSuccess);
     setEditor(null);
     refreshAll();
   };
@@ -581,19 +615,10 @@ export function AccountsWorkspace({
     if (deleteTarget === null || busy) return;
     setBusy(true);
     try {
-      for (const group of groups) {
-        if (!(memberships[group.id] ?? []).some((member) => member.accountId === deleteTarget.id)) continue;
-        const members = await service.listMembers(group.id);
-        const remaining = members.filter((member) => member.accountId !== deleteTarget.id).map((member) => ({
-          accountId: member.accountId,
-          enabled: member.enabled,
-          priority: member.priority,
-          routingWeight: member.routingWeight,
-          supportedModels: member.supportedModels,
-        }));
-        await service.replaceMembers(group.id, group.version, remaining);
-      }
-      await service.deleteAccount(deleteTarget.id, deleteTarget.version);
+      const current = deleteTarget.groupIds.length > 0
+        ? await service.updateAccount(deleteTarget.id, deleteTarget.version, { memberships: [] })
+        : deleteTarget;
+      await service.deleteAccount(current.id, current.version);
       setDeleteTarget(null);
       notify(messages.accountDeletedSuccess);
       refreshAll();
@@ -669,7 +694,7 @@ export function AccountsWorkspace({
           </button>
           <button type="button" className={`ea-account-group-item${selectedKey === UNGROUPED_ACCOUNTS ? ' is-active' : ''}`} aria-pressed={selectedKey === UNGROUPED_ACCOUNTS} onClick={() => setSelectedKey(UNGROUPED_ACCOUNTS)}>
             <strong>{messages.ungroupedAccounts}</strong>
-            <span>{format(messages.accountCount, { count: Math.max(0, total - groupedAccountIds.size) })}</span>
+            <span>{format(messages.accountCount, { count: ungroupedAccountCount })}</span>
           </button>
           {groupsState === 'loading' ? (
             <div className="ea-table-state is-loading"><strong>{messages.groupsLoading}</strong></div>
@@ -686,7 +711,7 @@ export function AccountsWorkspace({
                 </span>
                 <span className="ea-account-group-card-meta">
                   <small>{messages.saleMultiplierLabel} ×{formatSaleMultiplier(group.saleMultiplier)}</small>
-                  <span>{format(messages.accountCount, { count: memberships[group.id]?.length ?? 0 })}</span>
+                  <span>{format(messages.accountCount, { count: group.memberCount })}</span>
                 </span>
               </button>
               <button

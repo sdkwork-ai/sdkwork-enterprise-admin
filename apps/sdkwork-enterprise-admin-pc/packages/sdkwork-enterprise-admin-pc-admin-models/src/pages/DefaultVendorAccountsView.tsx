@@ -3,7 +3,6 @@ import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import type { ModelsPageMessages } from '../i18n/index.ts';
 import {
   type EnterpriseAdminAccountGroupMember,
-  type EnterpriseAdminAccountGroupMemberCommand,
   type EnterpriseAdminAccountGroupType,
   type EnterpriseAdminModelGroupsService,
   type EnterpriseAdminResourceVendor,
@@ -16,12 +15,14 @@ import {
 import { enterpriseAdminVendorDefaultBaseUrl } from '../services/enterpriseAdminVendorCatalog.ts';
 import { formatModelEntryLines } from '../services/modelEntryLines.ts';
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
+import { AccountGroupMultiSelect } from './AccountGroupMultiSelect.tsx';
 
 /**
  * Default vendor accounts: each vendor's seeded upstream account whose account
  * code ends with `-default`. The list shows the vendor, the default account,
- * the vendor's 1.0x rate groups, the base URL and the membership-level
- * supported models; editing a vendor defaults the group to its 1.0x group.
+ * every vendor 1.0x rate group it belongs to, the base URL and each
+ * membership's supported models; editing manages several groups together and
+ * preserves each retained membership's configuration.
  */
 export interface DefaultVendorAccountRow {
   readonly vendor: string;
@@ -426,39 +427,41 @@ export function DefaultVendorAccountsView({
     };
   }, [revision, service]);
 
-  const defaultGroups = useMemo(() => {
-    const map: Record<string, EnterpriseAdminUpstreamAccountGroup | undefined> = {};
-    for (const row of rows) map[row.vendor] = vendorOnePointZeroGroups(groups, row.vendor)[0];
-    return map;
-  }, [groups, rows]);
+  const referencedGroupIds = useMemo(
+    () => [...new Set(rows.flatMap((row) => row.account.groupIds))],
+    [rows],
+  );
 
   useEffect(() => {
-    if (state !== 'ready' || rows.length === 0) return undefined;
-    const ids = [...new Set(rows
-      .map((row) => defaultGroups[row.vendor]?.id)
-      .filter((id): id is string => id !== undefined))];
-    if (ids.length === 0) return undefined;
+    if (state !== 'ready' || referencedGroupIds.length === 0) {
+      setMembersByGroup({});
+      return undefined;
+    }
     let cancelled = false;
-    void Promise.all(ids.map(async (id) => [id, await service.listMembers(id)] as const))
+    void Promise.all(referencedGroupIds.map(async (id) => [id, await service.listMembers(id)] as const))
       .then((entries) => {
         if (cancelled) return;
-        setMembersByGroup((previous) => {
-          const next: Record<string, readonly EnterpriseAdminAccountGroupMember[]> = { ...previous };
-          for (const [id, items] of entries) next[id] = items;
-          return next;
-        });
+        setMembersByGroup(Object.fromEntries(entries));
       })
       .catch((reason: unknown) => {
         if (!cancelled) onError(reason);
       });
     return () => { cancelled = true; };
-  }, [defaultGroups, onError, rows, service, state]);
+  }, [onError, referencedGroupIds, service, state]);
 
-  const memberForRow = (row: DefaultVendorAccountRow): EnterpriseAdminAccountGroupMember | undefined => {
-    const group = defaultGroups[row.vendor];
-    if (group === undefined) return undefined;
-    return membersByGroup[group.id]?.find((member) => member.accountId === row.account.id);
-  };
+  const groupsForRow = (row: DefaultVendorAccountRow): readonly EnterpriseAdminUpstreamAccountGroup[] => (
+    row.account.groupIds
+      .map((id) => groups.find((group) => group.id === id))
+      .filter((group): group is EnterpriseAdminUpstreamAccountGroup => group !== undefined)
+  );
+
+  const membershipsForRow = (row: DefaultVendorAccountRow): readonly {
+    readonly group: EnterpriseAdminUpstreamAccountGroup;
+    readonly member: EnterpriseAdminAccountGroupMember;
+  }[] => groupsForRow(row).flatMap((group) => {
+    const member = membersByGroup[group.id]?.find((entry) => entry.accountId === row.account.id);
+    return member === undefined ? [] : [{ group, member }];
+  });
 
   const columns = 6;
   return (
@@ -489,8 +492,8 @@ export function DefaultVendorAccountsView({
             ) : rows.length === 0 ? (
               <tr><td colSpan={columns}><TableState title={messages.defaultAccountsEmpty} description={messages.defaultAccountsEmptyHint} /></td></tr>
             ) : rows.map((row) => {
-              const group = defaultGroups[row.vendor];
-              const member = memberForRow(row);
+              const rowGroups = groupsForRow(row);
+              const rowMemberships = membershipsForRow(row);
               const baseUrl = row.account.defaultBaseUrl ?? row.supplier?.defaultBaseUrl ?? '';
               return (
                 <tr key={row.vendor}>
@@ -500,12 +503,27 @@ export function DefaultVendorAccountsView({
                     <br />
                     <small>{row.account.accountCode}</small>
                   </td>
-                  <td>{group?.groupName ?? messages.defaultAccountsNoGroupHint}</td>
+                  <td>
+                    {rowGroups.length === 0
+                      ? <small>{messages.defaultAccountsNoGroupHint}</small>
+                      : rowGroups.map((group) => (
+                        <span className="ea-default-vendor-group-chip" key={group.id}>
+                          {group.groupName} ×{formatSaleMultiplier(group.saleMultiplier)}
+                        </span>
+                      ))}
+                  </td>
                   <td>{baseUrl === '' ? messages.notProvided : baseUrl}</td>
                   <td>
-                    {member === undefined || member.supportedModels.length === 0
-                      ? <small>{messages.memberSupportedModelsInherited}</small>
-                      : <small>{formatModelEntryLines(member.supportedModels)}</small>}
+                    {rowMemberships.length === 0 ? <small>{messages.memberSupportedModelsInherited}</small> : rowMemberships.map(({ group, member }) => (
+                      <div key={group.id} className="ea-default-vendor-membership-models">
+                        <span>{group.groupName}</span>
+                        <small>
+                          {member.supportedModels.length === 0
+                            ? messages.memberSupportedModelsInherited
+                            : formatModelEntryLines(member.supportedModels)}
+                        </small>
+                      </div>
+                    ))}
                   </td>
                   <td>
                     <button className="ea-button" type="button" onClick={() => setEditorVendor(row.vendor)}>{messages.edit}</button>
@@ -573,98 +591,131 @@ function DefaultVendorAccountDialog({
   const [row, setRow] = useState<DefaultVendorAccountRow | null>(
     () => rows.find((entry) => entry.vendor === initialVendor) ?? null,
   );
-  const [candidateGroups, setCandidateGroups] = useState<readonly EnterpriseAdminUpstreamAccountGroup[]>(
-    () => vendorOnePointZeroGroups(groups, initialVendor),
-  );
-  const [groupId, setGroupId] = useState(() => candidateGroups[0]?.id ?? '');
+  const [selectedGroupIds, setSelectedGroupIds] = useState<readonly string[]>(() => {
+    const initialRow = rows.find((entry) => entry.vendor === initialVendor);
+    return initialRow !== undefined && initialRow.account.groupIds.length > 0
+      ? [...initialRow.account.groupIds]
+      : initialSelectedGroupIds(initialVendor, groups);
+  });
   const [baseUrl, setBaseUrl] = useState(() => row?.account.defaultBaseUrl ?? '');
-  const [supportedEntries, setSupportedEntries] = useState<readonly EnterpriseAdminSupplierModelEntry[]>([]);
-  const [membersByGroup, setMembersByGroup] = useState<Readonly<Record<string, readonly EnterpriseAdminAccountGroupMember[]>>>({});
-  const [modelsDirty, setModelsDirty] = useState(false);
+  const [supportedByGroup, setSupportedByGroup] = useState<Readonly<Record<string, readonly EnterpriseAdminSupplierModelEntry[]>>>({});
+  const [membershipByGroup, setMembershipByGroup] = useState<Readonly<Record<string, EnterpriseAdminAccountGroupMember>>>({});
+  const [membershipsLoading, setMembershipsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const vendorOptions = useMemo(() => rows.map((entry) => entry.vendor), [rows]);
+  const candidateGroups = useMemo(() => vendorOnePointZeroGroups(groups, vendor), [groups, vendor]);
+  const selectedGroups = useMemo(
+    () => groups.filter((group) => selectedGroupIds.includes(group.id)),
+    [groups, selectedGroupIds],
+  );
+  const groupOptions = useMemo(() => {
+    const selectedOnly = selectedGroups.filter((group) => !candidateGroups.some((candidate) => candidate.id === group.id));
+    return [...candidateGroups, ...selectedOnly];
+  }, [candidateGroups, selectedGroups]);
 
   useEffect(() => {
-    if (groupId === '' || membersByGroup[groupId] !== undefined) return undefined;
-    const controller = new AbortController();
+    if (row === null) {
+      setMembershipByGroup({});
+      setSupportedByGroup({});
+      setMembershipsLoading(false);
+      return undefined;
+    }
+    const groupIds = row.account.groupIds;
+    if (groupIds.length === 0) {
+      setMembershipByGroup({});
+      setSupportedByGroup({});
+      setMembershipsLoading(false);
+      return undefined;
+    }
     let cancelled = false;
-    void service.listMembers(groupId, controller.signal).then((items) => {
+    setMembershipsLoading(true);
+    void Promise.all(groupIds.map((groupId) => service.listMembers(groupId))).then((results) => {
       if (cancelled) return;
-      setMembersByGroup((previous) => ({ ...previous, [groupId]: items }));
-    }).catch(() => undefined);
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [groupId, membersByGroup, service]);
-
-  const loadedMember = membersByGroup[groupId]?.find((entry) => entry.accountId === row?.account.id);
-  const effectiveEntries = modelsDirty ? supportedEntries : (loadedMember?.supportedModels ?? []);
-  const selectedGroup = candidateGroups.find((entry) => entry.id === groupId) ?? groups.find((entry) => entry.id === groupId);
+      const nextMembership: Record<string, EnterpriseAdminAccountGroupMember> = {};
+      const nextSupported: Record<string, readonly EnterpriseAdminSupplierModelEntry[]> = {};
+      results.forEach((members, index) => {
+        const groupId = groupIds[index];
+        if (groupId === undefined) return;
+        const member = members.find((entry) => entry.accountId === row.account.id);
+        if (member !== undefined) {
+          nextMembership[groupId] = member;
+          nextSupported[groupId] = member.supportedModels;
+        }
+      });
+      setMembershipByGroup(nextMembership);
+      setSupportedByGroup(nextSupported);
+    }).catch((reason: unknown) => {
+      if (!cancelled) {
+        setError(reason instanceof Error && reason.message.trim() !== ''
+          ? reason.message
+          : messages.operationFailed);
+      }
+    }).finally(() => {
+      if (!cancelled) setMembershipsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [messages.operationFailed, row, service]);
 
   const changeVendor = (nextVendor: string): void => {
     const nextRow = rows.find((entry) => entry.vendor === nextVendor) ?? null;
-    const nextGroups = vendorOnePointZeroGroups(groups, nextVendor);
+    const nextGroupIds = nextRow !== null && nextRow.account.groupIds.length > 0
+      ? [...nextRow.account.groupIds]
+      : initialSelectedGroupIds(nextVendor, groups);
     setVendor(nextVendor);
     setRow(nextRow);
-    setCandidateGroups(nextGroups);
-    setGroupId(nextGroups[0]?.id ?? '');
+    setSelectedGroupIds(nextGroupIds);
     setBaseUrl(nextRow?.account.defaultBaseUrl ?? '');
-    setSupportedEntries([]);
-    setModelsDirty(false);
+    setMembershipByGroup({});
+    setSupportedByGroup({});
     setError(null);
   };
 
-  const changeGroup = (nextGroupId: string): void => {
-    setGroupId(nextGroupId);
-    setSupportedEntries([]);
-    setModelsDirty(false);
+  const toggleGroup = (groupId: string, checked: boolean): void => {
+    setSelectedGroupIds((current) => (checked
+      ? (current.includes(groupId) ? current : [...current, groupId])
+      : current.filter((id) => id !== groupId)));
     setError(null);
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || membershipsLoading) return;
     setError(null);
     if (row === null) {
       setError(messages.defaultAccountsAccountMissing);
       return;
     }
-    if (groupId === '') {
-      setError(messages.defaultAccountsGroupRequired);
-      return;
-    }
-    const parsedModels = normalizeSupportedEntries(effectiveEntries);
-    const group = groups.find((entry) => entry.id === groupId);
-    if (group === undefined) {
+    if (selectedGroupIds.length === 0) {
       setError(messages.defaultAccountsGroupRequired);
       return;
     }
     setBusy(true);
     try {
       const trimmedBaseUrl = baseUrl.trim();
+      const sameGroupSet = selectedGroupIds.length === row.account.groupIds.length
+        && selectedGroupIds.every((groupId) => row.account.groupIds.includes(groupId));
+      const modelsChanged = selectedGroupIds.some((groupId) => (
+        JSON.stringify(normalizeSupportedEntries(supportedByGroup[groupId] ?? membershipByGroup[groupId]?.supportedModels ?? []))
+        !== JSON.stringify(normalizeSupportedEntries(membershipByGroup[groupId]?.supportedModels ?? []))
+      ));
       await service.updateAccount(row.account.id, row.account.version, {
         defaultBaseUrl: trimmedBaseUrl.length > 0 ? trimmedBaseUrl : null,
+        ...(!sameGroupSet || modelsChanged ? {
+          memberships: selectedGroupIds.map((groupId) => {
+            const existing = membershipByGroup[groupId];
+            return {
+              groupId,
+              enabled: existing?.enabled ?? true,
+              priority: existing?.priority ?? 100,
+              routingWeight: existing?.routingWeight ?? 100,
+              supportedModels: normalizeSupportedEntries(
+                supportedByGroup[groupId] ?? existing?.supportedModels ?? [],
+              ),
+            };
+          }),
+        } : {}),
       });
-      const members = await service.listMembers(groupId);
-      const commands: EnterpriseAdminAccountGroupMemberCommand[] = members.map((member) => ({
-        accountId: member.accountId,
-        enabled: member.enabled,
-        priority: member.priority,
-        routingWeight: member.routingWeight,
-        supportedModels: member.accountId === row.account.id ? parsedModels : member.supportedModels,
-      }));
-      if (!members.some((member) => member.accountId === row.account.id)) {
-        commands.push({
-          accountId: row.account.id,
-          enabled: true,
-          priority: 100,
-          routingWeight: 100,
-          supportedModels: parsedModels,
-        });
-      }
-      await service.replaceMembers(groupId, group.version, commands);
       onSaved();
     } catch (reason) {
       setError(reason instanceof Error && reason.message.trim() !== ''
@@ -710,30 +761,40 @@ function DefaultVendorAccountDialog({
                   <strong>{row.account.accountName} ({row.account.accountCode})</strong>
                 </div>
               </div>
-              <label className="ea-form-field">
-                <span>{messages.defaultAccountsGroupLabel}</span>
-                <select value={groupId} disabled={busy || candidateGroups.length === 0} onChange={(event) => changeGroup(event.target.value)}>
-                  {candidateGroups.length === 0 ? <option value="">{messages.defaultAccountsNoGroupHint}</option> : null}
-                  {candidateGroups.map((option) => (
-                    <option key={option.id} value={option.id}>{option.groupName} ×{formatSaleMultiplier(option.saleMultiplier)}</option>
-                  ))}
-                </select>
-                {candidateGroups.length === 0 ? <small>{messages.defaultAccountsNoGroupHint}</small> : null}
-              </label>
+              <div className="ea-form-field">
+                <AccountGroupMultiSelect
+                  options={groupOptions}
+                  selectedIds={selectedGroupIds}
+                  busy={busy || membershipsLoading}
+                  messages={messages}
+                  label={messages.defaultAccountsGroupLabel}
+                  placeholder={messages.defaultAccountsGroupPlaceholder}
+                  emptyText={messages.defaultAccountsNoGroupHint}
+                  onToggle={toggleGroup}
+                />
+                {groupOptions.length === 0 ? <small>{messages.defaultAccountsNoGroupHint}</small> : null}
+              </div>
               <label className="ea-form-field">
                 <span>{messages.defaultAccountsBaseUrlLabel}</span>
                 <input value={baseUrl} disabled={busy} placeholder={messages.defaultAccountsBaseUrlPlaceholder} onChange={(event) => setBaseUrl(event.target.value)} />
               </label>
               <div className="ea-form-field">
                 <span>{messages.defaultAccountsModelsLabel}</span>
-                <SupportedModelsEditor
-                  service={service}
-                  messages={messages}
-                  entries={effectiveEntries}
-                  groupType={selectedGroup?.groupType ?? 'llm'}
-                  busy={busy}
-                  onChange={(next) => { setSupportedEntries(next); setModelsDirty(true); }}
-                />
+                {membershipsLoading ? <small>{messages.loading}</small> : selectedGroupIds.length === 0
+                  ? <small>{messages.defaultAccountsGroupRequired}</small>
+                  : selectedGroups.map((group) => (
+                    <div className="ea-default-vendor-group-models" key={group.id}>
+                      <strong>{group.groupName} · {defaultVendorGroupTypeLabel(group.groupType, messages)}</strong>
+                      <SupportedModelsEditor
+                        service={service}
+                        messages={messages}
+                        entries={supportedByGroup[group.id] ?? membershipByGroup[group.id]?.supportedModels ?? []}
+                        groupType={group.groupType}
+                        busy={busy}
+                        onChange={(next) => setSupportedByGroup((previous) => ({ ...previous, [group.id]: next }))}
+                      />
+                    </div>
+                  ))}
                 <small>{messages.defaultAccountsModelsHint}</small>
               </div>
             </>
@@ -741,7 +802,7 @@ function DefaultVendorAccountDialog({
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
-          <button className="ea-button is-primary" type="submit" disabled={busy || row === null}>{busy ? messages.saving : messages.save}</button>
+          <button className="ea-button is-primary" type="submit" disabled={busy || membershipsLoading || row === null}>{busy ? messages.saving : messages.save}</button>
         </footer>
       </form>
     </EnterpriseAdminModal>
@@ -802,100 +863,6 @@ function defaultVendorGroupTypeLabel(
 const FALLBACK_AUTH_METHODS: readonly EnterpriseAdminSupplierAuthMethod[] = [
   { id: 'fallback-api-key', code: 'api_key', name: 'API Key', type: 'api_key', status: 1 },
 ];
-
-/**
- * Group dropdown multi-select (shell `ea-multi-select` pattern, as in the
- * skills category picker): trigger shows the selected group names, the panel
- * lists every candidate 1.0x group with a checkbox, and selected groups are
- * also shown as removable tags below.
- */
-function DefaultVendorGroupMultiSelect({
-  options,
-  selectedIds,
-  busy,
-  messages,
-  onToggle,
-}: {
-  readonly options: readonly EnterpriseAdminUpstreamAccountGroup[];
-  readonly selectedIds: readonly string[];
-  readonly busy: boolean;
-  readonly messages: ModelsPageMessages;
-  readonly onToggle: (groupId: string, checked: boolean) => void;
-}) {
-  const labelId = useId();
-  const panelId = useId();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (event: MouseEvent): void => {
-      if (rootRef.current !== null && event.target instanceof Node && !rootRef.current.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [open]);
-
-  const nameById = useMemo(
-    () => new Map(options.map((group) => [group.id, `${group.groupName} ×${formatSaleMultiplier(group.saleMultiplier)}`])),
-    [options],
-  );
-  const selectedNames = selectedIds.map((id) => nameById.get(id) ?? id);
-
-  return (
-    <>
-      <span id={labelId}>{messages.defaultAccountsGroupLabel} <em aria-hidden="true">*</em></span>
-      <div
-        className="ea-multi-select"
-        ref={rootRef}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            setOpen(false);
-            triggerRef.current?.focus();
-          }
-        }}
-      >
-        <button
-          ref={triggerRef}
-          type="button"
-          className={`ea-multi-select-trigger${selectedIds.length === 0 ? ' is-placeholder' : ''}`}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-controls={panelId}
-          aria-labelledby={labelId}
-          disabled={busy}
-          onClick={() => setOpen((current) => !current)}
-        >
-          <span className="ea-multi-select-trigger-text">{selectedIds.length > 0 ? selectedNames.join(', ') : messages.defaultAccountsGroupPlaceholder}</span>
-          <span className={`ea-multi-select-chevron${open ? ' is-open' : ''}`} aria-hidden="true">▾</span>
-        </button>
-        {open ? (
-          <div id={panelId} className="ea-multi-select-panel" role="listbox" aria-multiselectable="true" aria-labelledby={labelId}>
-            {options.length > 0 ? options.map((option) => (
-              <label key={option.id} className="ea-multi-select-option" role="option" aria-selected={selectedIds.includes(option.id)}>
-                <input type="checkbox" checked={selectedIds.includes(option.id)} disabled={busy} onChange={(event) => onToggle(option.id, event.currentTarget.checked)} />
-                <span>{option.groupName} ×{formatSaleMultiplier(option.saleMultiplier)} · {defaultVendorGroupTypeLabel(option.groupType, messages)}</span>
-              </label>
-            )) : <p className="ea-multi-select-empty">{messages.defaultAccountsNoGroupHint}</p>}
-          </div>
-        ) : null}
-      </div>
-      {selectedIds.length > 0 ? (
-        <div className="ea-multi-select-tags">
-          {selectedIds.map((id) => (
-            <span key={id} className="ea-multi-select-tag">
-              <span>{nameById.get(id) ?? id}</span>
-              <button type="button" aria-label={interpolateSupportedModels(messages.defaultAccountsRemoveGroup, { group: nameById.get(id) ?? id })} disabled={busy} onClick={() => onToggle(id, false)}>×</button>
-            </span>
-          ))}
-        </div>
-      ) : null}
-    </>
-  );
-}
 
 function CreateDefaultVendorAccountDialog({
   service,
@@ -1102,11 +1069,14 @@ function CreateDefaultVendorAccountDialog({
                 <input value={draft.baseUrl} disabled={busy} placeholder={messages.defaultAccountsBaseUrlPlaceholder} onChange={(event) => setDraft((previous) => ({ ...previous, baseUrl: event.target.value }))} />
               </label>
               <div className="ea-form-field ea-default-vendor-create-wide">
-                <DefaultVendorGroupMultiSelect
+                <AccountGroupMultiSelect
                   options={candidateGroups}
                   selectedIds={selectedGroupIds}
                   busy={busy}
                   messages={messages}
+                  label={messages.defaultAccountsGroupLabel}
+                  placeholder={messages.defaultAccountsGroupPlaceholder}
+                  emptyText={messages.defaultAccountsNoGroupHint}
                   onToggle={toggleGroup}
                 />
                 {candidateGroups.length === 0 ? <small>{messages.defaultAccountsNoGroupHint}</small> : null}

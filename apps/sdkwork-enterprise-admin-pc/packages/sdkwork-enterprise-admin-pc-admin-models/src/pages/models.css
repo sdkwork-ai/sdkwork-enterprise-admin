@@ -521,6 +521,9 @@
 .ea-default-vendor-create-wide { grid-column: 1 / -1; }
 .ea-default-vendor-group-models { display: grid; gap: 8px; }
 .ea-default-vendor-group-models > strong { color: var(--ea-text-secondary); font-size: 12px; }
+.ea-default-vendor-group-chip { display: inline-flex; margin: 0 6px 4px 0; padding: 2px 7px; border: 1px solid var(--ea-line); border-radius: 999px; color: var(--ea-text-secondary); font-size: 11px; white-space: nowrap; }
+.ea-default-vendor-membership-models { display: grid; gap: 2px; margin-bottom: 4px; }
+.ea-default-vendor-membership-models > span { color: var(--ea-text-secondary); font-size: 11px; font-weight: 600; }
 .ea-default-vendor-create-footer { display: flex; flex: none; justify-content: flex-end; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--ea-line); }
 .ea-default-vendor-create-footer .ea-button { min-width: 88px; }
 @media (max-width: 640px) {

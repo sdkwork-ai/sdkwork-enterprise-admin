@@ -57,6 +57,7 @@ const groupItem = {
   routingStrategy: 'weighted',
   fallbackMode: 'same_supplier',
   priority: 5,
+  memberCount: 4,
   saleMultiplier: '1.20',
   tags: ['official', 'stable'],
   status: 1,
@@ -76,6 +77,7 @@ const accountItem = {
   status: 1,
   healthStatus: 1,
   version: '3',
+  groupIds: ['grp-1', 'grp-2'],
 };
 
 const memberItem = {
@@ -364,6 +366,7 @@ test('listAccountGroups maps capability declarations and drops unknown modalitie
   assert.deepEqual(group.supportedVendors, ['openai', 'anthropic']);
   assert.equal(group.isDefault, true);
   assert.equal(group.version, '11');
+  assert.equal(group.memberCount, 4);
 });
 
 test('createAccountGroup sends idempotency and normalized capability fields', async () => {
@@ -501,12 +504,34 @@ test('listAccounts and listMembers map pool candidates and members', async () =>
   const members = await service.listMembers('grp-1');
 
   assert.equal(accounts.items[0].supplierCode, 'openai-official');
+  assert.deepEqual(accounts.items[0].groupIds, ['grp-1', 'grp-2']);
   assert.equal(members[0].accountId, 'acc-1');
   assert.equal(members[0].routingWeight, 80);
   assert.deepEqual(members[0].supportedModels, [{ vendorCode: 'openai', models: ['gpt-4o'] }]);
   assert.deepEqual(calls, [
     ['accounts.list', { page: 1, pageSize: 100, q: 'openai' }],
     ['members.list', 'grp-1'],
+  ]);
+});
+
+test('updateAccount sends a complete membership replacement with If-Match', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await service.updateAccount('acc-1', '3', {
+    memberships: [
+      { groupId: 'grp-2', enabled: false, priority: 20, routingWeight: 250, supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] },
+      { groupId: 'grp-1' },
+    ],
+  });
+
+  assert.deepEqual(calls, [
+    ['accounts.update', 'acc-1', {
+      memberships: [
+        { groupId: 'grp-2', enabled: false, priority: 20, routingWeight: 250, supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }] },
+        { groupId: 'grp-1' },
+      ],
+    }, { ifMatch: '3' }],
   ]);
 });
 

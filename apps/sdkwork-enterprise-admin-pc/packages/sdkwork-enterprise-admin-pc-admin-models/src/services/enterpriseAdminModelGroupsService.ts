@@ -37,6 +37,8 @@ export type EnterpriseAdminAccountGroupTag = NonNullable<CreateUpstreamAccountGr
 export const ENTERPRISE_ADMIN_SUPPLIER_TYPES = ['official', 'relay'] as const satisfies readonly EnterpriseAdminSupplierType[];
 /** Upper bound of the supplier-level supported-vendor declaration; mirrors the backend rule. */
 export const ENTERPRISE_ADMIN_MAX_SUPPORTED_VENDOR_CODES = 50;
+/** Upper bound of batch membership declarations accepted by one account write. */
+export const ENTERPRISE_ADMIN_MAX_ACCOUNT_GROUPS = 100;
 export const ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS = [
   'openai_chat_completions',
   'openai_responses',
@@ -115,6 +117,8 @@ export interface EnterpriseAdminUpstreamAccountGroup {
   readonly routingStrategy: EnterpriseAdminAccountGroupRoutingStrategy;
   readonly fallbackMode: EnterpriseAdminAccountGroupFallbackMode;
   readonly priority: number;
+  /** Server-side count of accounts currently in this group. */
+  readonly memberCount: number;
   readonly saleMultiplier: string;
   readonly tags: readonly string[];
   readonly status: EnterpriseAdminUpstreamStatus;
@@ -142,6 +146,8 @@ export interface EnterpriseAdminUpstreamAccount {
   readonly status: EnterpriseAdminUpstreamStatus;
   readonly healthStatus: number;
   readonly version: string;
+  /** Current group memberships; the account and groups form a many-to-many set. */
+  readonly groupIds: readonly string[];
 }
 
 export interface EnterpriseAdminAccountGroupMember {
@@ -295,7 +301,12 @@ export interface EnterpriseAdminUpstreamAccountCommand {
   readonly mockEnabled?: boolean;
   readonly defaultBaseUrl?: string | null;
   readonly apiKey?: string;
-  /** Create-only: initial group memberships applied in the same backend transaction as the account. */
+  /**
+   * Account-group memberships applied in the same backend transaction as the
+   * account write. On create this is the initial set; on update it replaces the
+   * complete set (an empty array removes the account from every group).
+   * Omitted on update keeps the current memberships.
+   */
   readonly memberships?: readonly EnterpriseAdminAccountMembershipCommand[];
 }
 
@@ -593,6 +604,7 @@ export function parseEnterpriseAdminAccountGroup(value: unknown): EnterpriseAdmi
     routingStrategy: routingStrategy(value.routingStrategy),
     fallbackMode: fallbackMode(value.fallbackMode),
     priority: optionalInteger(value.priority) ?? 0,
+    memberCount: optionalInteger(value.memberCount) ?? 0,
     saleMultiplier: optionalText(value.saleMultiplier),
     tags: textList(value.tags),
     status: upstreamStatus(value.status),
@@ -667,6 +679,7 @@ export function parseEnterpriseAdminUpstreamAccount(value: unknown): EnterpriseA
     status: upstreamStatus(value.status),
     healthStatus: optionalInteger(value.healthStatus) ?? 0,
     version: requiredText(value.version, 'version'),
+    groupIds: textList(value.groupIds),
   };
 }
 
@@ -979,7 +992,12 @@ function accountBody(command: EnterpriseAdminUpstreamAccountCommand, partial: bo
   const defaultBaseUrl = optionalCommandText(command.defaultBaseUrl);
   if (defaultBaseUrl !== undefined) body.defaultBaseUrl = defaultBaseUrl;
   if (!partial && command.apiKey !== undefined && command.apiKey.trim() !== '') body.apiKey = command.apiKey.trim();
-  if (!partial && command.memberships !== undefined) {
+  if (command.memberships !== undefined) {
+    if (command.memberships.length > ENTERPRISE_ADMIN_MAX_ACCOUNT_GROUPS) {
+      throw new EnterpriseAdminModelGroupsValidationError(
+        `An account can belong to at most ${ENTERPRISE_ADMIN_MAX_ACCOUNT_GROUPS} account groups.`,
+      );
+    }
     const seenGroupIds = new Set<string>();
     body.memberships = command.memberships.map((membership) => {
       const groupId = requiredCommandText(membership.groupId, 'account group');
