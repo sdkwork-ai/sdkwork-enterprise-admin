@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type {
-  EnterpriseAdminAccountGroupMember,
-  EnterpriseAdminGroupOfficialRate,
-  EnterpriseAdminModelGroupsService,
-  EnterpriseAdminOfficialGroupInitialization,
-  EnterpriseAdminUpstreamAccount,
-  EnterpriseAdminUpstreamAccountGroup,
-  EnterpriseAdminUpstreamSupplier,
+import {
+  EnterpriseAdminModelGroupsServiceError,
+  type EnterpriseAdminAccountGroupMember,
+  type EnterpriseAdminGroupOfficialRate,
+  type EnterpriseAdminModelGroupsService,
+  type EnterpriseAdminOfficialGroupInitialization,
+  type EnterpriseAdminUpstreamAccount,
+  type EnterpriseAdminUpstreamAccountGroup,
+  type EnterpriseAdminUpstreamSupplier,
 } from '../src/services/enterpriseAdminModelGroupsService.ts';
 import type {
   EnterpriseAdminModel,
@@ -156,6 +157,29 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
   const service: EnterpriseAdminModelGroupsService = {
     listSuppliers: vi.fn(async () => ({ items: [supplier], total: 1, page: 1, pageSize: 20 })),
     createSupplier: vi.fn(async () => supplier),
+    createRelayAccount: vi.fn(async (command) => ({
+      supplier: {
+        ...supplier,
+        id: 'sup-relay',
+        supplierCode: 'relay-one',
+        supplierName: command.supplierName,
+        displayName: command.displayName ?? command.supplierName,
+        supplierType: 'relay' as const,
+        defaultVendorCode: null,
+        supportedVendorCodes: command.supportedVendorCodes,
+        protocols: command.protocols,
+        defaultBaseUrl: command.defaultBaseUrl,
+      },
+      account: {
+        ...account,
+        id: 'acc-relay',
+        accountCode: 'relay-one-account',
+        accountName: command.accountName,
+        supplierId: 'sup-relay',
+        supplierCode: 'relay-one',
+        authMethodCode: 'api-key',
+      },
+    })),
     initializeSuppliers: vi.fn(async () => ({ total: 47, created: 31, updated: 2, skipped: 14 })),
     updateSupplier: vi.fn(async () => supplier),
     deleteSupplier: vi.fn(async () => undefined),
@@ -174,6 +198,17 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
     updateAccount: vi.fn(async () => account),
     deleteAccount: vi.fn(async () => undefined),
     listSupplierAuthMethods: vi.fn(async () => [{ id: 'auth-1', code: 'api_key', name: 'API Key', type: 'api_key' as const, status: 1 }]),
+    discoverModels: vi.fn(async () => ({
+      supplierId: 'sup-1',
+      supplierCode: 'openai-official',
+      accountId: 'acc-1',
+      authMethodCode: 'api_key',
+      baseUrl: 'https://api.openai.com/v1',
+      models: ['gpt-4o', 'gpt-4o-mini'],
+      statusCode: 200,
+      latencyMs: '42',
+      discoveredAt: '2026-12-24T00:00:00Z',
+    })),
     listMembers: vi.fn(async () => [member]),
     replaceMembers: vi.fn(async () => [member]),
     previewGroupModels: vi.fn(async () => []),
@@ -658,12 +693,21 @@ describe('admin models page with account groups', () => {
     fireEvent.click(groupTrigger);
     expect((form.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }) as HTMLInputElement).checked).toBe(true);
     expect((form.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }) as HTMLInputElement).checked).toBe(true);
-    const vendorPicker = form.getAllByLabelText('Select provider')[0] as HTMLSelectElement;
-    await waitFor(() => expect([...vendorPicker.options].some((option) => option.value === 'openai')).toBe(true));
-    fireEvent.change(vendorPicker, { target: { value: 'openai' } });
-    fireEvent.click(form.getAllByRole('button', { name: '+ Add provider' })[0] as HTMLElement);
+
+    await waitFor(() => expect(form.getAllByRole('button', { name: 'Fetch available models' })).toHaveLength(2));
+    fireEvent.click(form.getAllByRole('button', { name: 'Fetch available models' })[0] as HTMLElement);
+    const picker = await screen.findByRole('dialog', { name: 'Select available models' });
+    const pickerScope = within(picker);
+    expect((pickerScope.getByRole('checkbox', { name: 'gpt-4o' }) as HTMLInputElement).checked).toBe(true);
+    expect((pickerScope.getByRole('checkbox', { name: 'gpt-4o-mini' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(pickerScope.getByRole('button', { name: 'Update model list' }));
     expect(await form.findByText('gpt-4o')).toBeTruthy();
     expect(form.getByText('gpt-4o-mini')).toBeTruthy();
+
+    const modelInputs = form.getAllByLabelText('Model ID');
+    fireEvent.change(modelInputs[1] as HTMLElement, { target: { value: 'gpt-image-1' } });
+    fireEvent.click(form.getAllByRole('button', { name: /Add model/u })[1] as HTMLElement);
+    expect(await form.findByText('gpt-image-1')).toBeTruthy();
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(groupsService.updateAccount).toHaveBeenCalledWith(
@@ -684,12 +728,20 @@ describe('admin models page with account groups', () => {
             enabled: true,
             priority: 2,
             routingWeight: 80,
-            supportedModels: [],
+            supportedModels: [{ vendorCode: 'openai', models: ['gpt-image-1'] }],
           }),
         ],
       },
     ));
     expect(groupsService.replaceMembers).not.toHaveBeenCalled();
+    expect(groupsService.discoverModels).toHaveBeenCalledWith(expect.objectContaining({
+      supplierId: 'sup-1',
+      accountId: 'acc-default',
+      authMethodCode: 'api_key',
+      baseUrl: 'https://api.openai.com/v1',
+    }));
+    const discoveryCommand = vi.mocked(groupsService.discoverModels).mock.calls[0]?.[0];
+    expect(discoveryCommand?.apiKey).toBeUndefined();
   });
 
   it('creates a default vendor account from the list header modal', async () => {
@@ -726,7 +778,11 @@ describe('admin models page with account groups', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Default vendor accounts' }));
     expect(await screen.findByText('No default vendor accounts')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '+ New' }));
+    fireEvent.click(screen.getByRole('button', { name: /New account & models/u }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'New official direct' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'New relay' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New official direct' }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog.classList.contains('ea-default-vendor-create-modal')).toBe(true);
     expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
@@ -738,20 +794,27 @@ describe('admin models page with account groups', () => {
     fireEvent.click(groupTrigger);
     expect((form.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }) as HTMLInputElement).checked).toBe(true);
     expect((form.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }) as HTMLInputElement).checked).toBe(false);
-    fireEvent.click(form.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }));
     expect((form.getByLabelText(/Account name/u) as HTMLInputElement).value).toBe('OpenAI');
     expect((form.getByLabelText(/Base URL/u) as HTMLInputElement).value).toBe('https://api.openai.com/v1');
-    const addProviderToEditor = async (index: number): Promise<void> => {
-      const vendorPicker = form.getAllByLabelText('Select provider')[index] as HTMLSelectElement;
-      await waitFor(() => expect([...vendorPicker.options].some((option) => option.value === 'openai')).toBe(true));
-      fireEvent.change(vendorPicker, { target: { value: 'openai' } });
-      fireEvent.click(form.getAllByRole('button', { name: '+ Add provider' })[index] as HTMLElement);
-    };
-    await addProviderToEditor(0);
-    expect(await form.findByText('gpt-4o')).toBeTruthy();
-    await addProviderToEditor(1);
-    await waitFor(() => expect(form.getAllByText('gpt-4o')).toHaveLength(2));
+
+    const fetchButton = form.getByRole('button', { name: 'Fetch available models' }) as HTMLButtonElement;
+    expect(fetchButton.disabled).toBe(true);
+    expect(fetchButton.getAttribute('title')).toBe('Enter the API key first');
+    expect(form.queryByText('Enter the API key first')).toBeNull();
     fireEvent.change(form.getByLabelText(/API Key/u), { target: { value: 'sk-test-key' } });
+    await waitFor(() => expect(fetchButton.disabled).toBe(false));
+    fireEvent.click(fetchButton);
+    const picker = await screen.findByRole('dialog', { name: 'Select available models' });
+    fireEvent.click(within(picker).getByRole('button', { name: 'Update model list' }));
+    expect(await form.findByText('gpt-4o')).toBeTruthy();
+    expect(form.getByText('gpt-4o-mini')).toBeTruthy();
+
+    fireEvent.click(form.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }));
+    await waitFor(() => expect(form.getAllByRole('button', { name: 'Fetch available models' })).toHaveLength(2));
+    const modelInputs = form.getAllByLabelText('Model ID');
+    fireEvent.change(modelInputs[1] as HTMLElement, { target: { value: 'gpt-image-1' } });
+    fireEvent.click(form.getAllByRole('button', { name: /Add model/u })[1] as HTMLElement);
+    expect(await form.findByText('gpt-image-1')).toBeTruthy();
     fireEvent.click(form.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() => expect(groupsService.createAccount).toHaveBeenCalledWith(expect.objectContaining({
@@ -768,18 +831,189 @@ describe('admin models page with account groups', () => {
           enabled: true,
           priority: 100,
           routingWeight: 100,
-          supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+          supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o', 'gpt-4o-mini'] }],
         }),
         expect.objectContaining({
           groupId: 'grp-official-image',
           enabled: true,
           priority: 100,
           routingWeight: 100,
-          supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+          supportedModels: [{ vendorCode: 'openai', models: ['gpt-image-1'] }],
         }),
       ],
     })));
     expect(groupsService.replaceMembers).not.toHaveBeenCalled();
+    expect(groupsService.discoverModels).toHaveBeenCalledWith(expect.objectContaining({
+      supplierId: 'sup-1',
+      authMethodCode: 'api_key',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-test-key',
+    }));
+    const discoveryCommand = vi.mocked(groupsService.discoverModels).mock.calls[0]?.[0];
+    expect(discoveryCommand?.accountId).toBeUndefined();
     expect(await screen.findByText('Default vendor account created.')).toBeTruthy();
+  });
+
+  it('creates a relay account and models from the create dropdown', async () => {
+    const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-official',
+      groupCode: 'official.openai.llm.1x',
+      groupName: 'OpenAI Official LLM 1.0x Group',
+      saleMultiplier: '1.00',
+    };
+    const groupsService = createGroupsService({
+      listAccountGroups: vi.fn(async () => ({ items: [officialGroup], total: 1, page: 1, pageSize: 100 })),
+      listMembers: vi.fn(async () => []),
+      listResourceVendors: vi.fn(async () => [
+        { code: 'openai', label: 'OpenAI' },
+        { code: 'anthropic', label: 'Anthropic' },
+      ]),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('tab', { name: 'Default vendor accounts' });
+
+    fireEvent.click(screen.getByRole('button', { name: /New account & models/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New relay' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    expect(form.getByRole('heading', { name: 'New relay' })).toBeTruthy();
+    fireEvent.change(form.getByLabelText(/Supplier name/u), { target: { value: 'Relay One' } });
+    fireEvent.change(form.getByPlaceholderText('https://relay.example/v1'), { target: { value: 'https://relay.example/v1' } });
+    // Relay mode selects all three protocols with derived Base URLs and all catalog vendors by default.
+    expect((form.getByLabelText('Anthropic Messages base URL') as HTMLInputElement).value).toBe('https://relay.example');
+    expect((form.getByRole('checkbox', { name: /OpenAI \(openai\)/u }) as HTMLInputElement).checked).toBe(true);
+    expect((form.getByRole('checkbox', { name: 'Anthropic (anthropic)' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(form.getByRole('checkbox', { name: 'Anthropic (anthropic)' }));
+    fireEvent.change(form.getByLabelText(/Account name/u), { target: { value: 'Relay One Main' } });
+    fireEvent.change(form.getByLabelText(/API Key/u), { target: { value: 'sk-relay' } });
+    fireEvent.click(form.getByRole('button', { name: /Account groups/u }));
+    fireEvent.click(form.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }));
+    fireEvent.click(form.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() => expect(groupsService.createRelayAccount).toHaveBeenCalledWith({
+      supplierName: 'Relay One',
+      adapterCode: 'openai',
+      defaultBaseUrl: 'https://relay.example/v1',
+      protocols: [
+        { protocolCode: 'openai_chat_completions', baseUrl: 'https://relay.example/v1' },
+        { protocolCode: 'openai_responses', baseUrl: 'https://relay.example/v1' },
+        { protocolCode: 'anthropic_messages', baseUrl: 'https://relay.example' },
+      ],
+      supportedVendorCodes: ['openai'],
+      accountName: 'Relay One Main',
+      apiKey: 'sk-relay',
+      memberships: [{ groupId: 'grp-official', enabled: true, priority: 100, routingWeight: 100, supportedModels: [] }],
+    }));
+    expect(await screen.findByText('Relay account created. View it under Groups & accounts.')).toBeTruthy();
+  });
+
+  it('preserves configured models absent from the upstream catalog when picking discovery results', async () => {
+    const defaultAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-default',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      defaultBaseUrl: 'https://api.openai.com/v1',
+      groupIds: ['grp-official'],
+    };
+    const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-official',
+      groupCode: 'official.openai.llm.1x',
+      groupName: 'OpenAI Official LLM 1.0x Group',
+      saleMultiplier: '1.00',
+    };
+    const defaultMember: EnterpriseAdminAccountGroupMember = {
+      ...member,
+      id: 'mem-default',
+      accountId: 'acc-default',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      supportedModels: [{ vendorCode: 'openai', models: ['custom-model'] }],
+    };
+    const groupsService = createGroupsService({
+      listAccounts: vi.fn(async () => ({ items: [defaultAccount], total: 1, page: 1, pageSize: 100 })),
+      listAccountGroups: vi.fn(async () => ({ items: [officialGroup], total: 1, page: 1, pageSize: 100 })),
+      listMembers: vi.fn(async () => [defaultMember]),
+      discoverModels: vi.fn(async () => ({
+        supplierId: 'sup-1',
+        supplierCode: 'openai-official',
+        accountId: 'acc-default',
+        authMethodCode: 'api_key',
+        baseUrl: 'https://api.openai.com/v1',
+        models: ['gpt-4o', 'gpt-4o-mini'],
+        statusCode: 200,
+        latencyMs: '25',
+        discoveredAt: '2026-12-24T00:00:00Z',
+      })),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByText('openai-default');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    await waitFor(() => expect(form.getByRole('button', { name: 'Fetch available models' })).toBeTruthy());
+    expect(form.getByText('custom-model')).toBeTruthy();
+    fireEvent.click(form.getByRole('button', { name: 'Fetch available models' }));
+    const picker = await screen.findByRole('dialog', { name: 'Select available models' });
+    const pickerScope = within(picker);
+    expect((pickerScope.getByRole('checkbox', { name: 'gpt-4o' }) as HTMLInputElement).checked).toBe(false);
+    expect((pickerScope.getByRole('checkbox', { name: 'gpt-4o-mini' }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(pickerScope.getByRole('checkbox', { name: 'gpt-4o' }));
+    fireEvent.click(pickerScope.getByRole('button', { name: 'Update model list' }));
+    expect(await form.findByText('custom-model')).toBeTruthy();
+    expect(form.getByText('gpt-4o')).toBeTruthy();
+    expect(form.queryByText('gpt-4o-mini')).toBeNull();
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(groupsService.updateAccount).toHaveBeenCalledWith(
+      'acc-default',
+      '3',
+      expect.objectContaining({
+        memberships: [
+          expect.objectContaining({
+            groupId: 'grp-official',
+            supportedModels: [{ vendorCode: 'openai', models: ['custom-model', 'gpt-4o'] }],
+          }),
+        ],
+      }),
+    ));
+  });
+
+  it('shows a localized discovery failure and keeps custom model entry usable', async () => {
+    const defaultAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-default',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      defaultBaseUrl: 'https://api.openai.com/v1',
+      groupIds: ['grp-official'],
+    };
+    const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-official',
+      groupCode: 'official.openai.llm.1x',
+      groupName: 'OpenAI Official LLM 1.0x Group',
+      saleMultiplier: '1.00',
+    };
+    const groupsService = createGroupsService({
+      listAccounts: vi.fn(async () => ({ items: [defaultAccount], total: 1, page: 1, pageSize: 100 })),
+      listAccountGroups: vi.fn(async () => ({ items: [officialGroup], total: 1, page: 1, pageSize: 100 })),
+      listMembers: vi.fn(async () => [{ ...member, id: 'mem-default', accountId: 'acc-default', supportedModels: [] }]),
+      discoverModels: vi.fn(async () => {
+        throw new EnterpriseAdminModelGroupsServiceError('UPSTREAM_FAILED', 'upstream failed', undefined);
+      }),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByText('openai-default');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    await waitFor(() => expect(form.getByRole('button', { name: 'Fetch available models' })).toBeTruthy());
+    fireEvent.click(form.getByRole('button', { name: 'Fetch available models' }));
+    expect(await form.findByText('The upstream provider request failed. Check the base URL, authentication method, and credential, then retry.')).toBeTruthy();
+    fireEvent.change(form.getByLabelText('Model ID'), { target: { value: 'manual-model' } });
+    fireEvent.click(form.getByRole('button', { name: /Add model/u }));
+    expect(await form.findByText('manual-model')).toBeTruthy();
   });
 });

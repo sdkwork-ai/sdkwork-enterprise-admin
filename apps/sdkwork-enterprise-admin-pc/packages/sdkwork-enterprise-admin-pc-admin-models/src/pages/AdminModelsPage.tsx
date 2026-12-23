@@ -130,6 +130,7 @@ export function modelGroupsFailureMessage(reason: unknown, messages: ModelsPageM
       NOT_FOUND: messages.notFound,
       VALIDATION_FAILED: messages.validationFailed,
       CONFLICT: messages.conflict,
+      UPSTREAM_FAILED: messages.upstreamRequestFailed,
       NETWORK_FAILED: messages.networkFailed,
       TIMEOUT: messages.timeout,
       SERVER_FAILED: messages.serverFailed,
@@ -2754,8 +2755,12 @@ export function AdminModelsPage({ service, groupsService, locale }: {
             service={groupsService}
             groups={groups}
             messages={messages}
-            onSaved={(created) => {
-              showSuccessToast(created ? messages.defaultAccountsCreateSuccess : messages.defaultAccountsSaveSuccess);
+            onSaved={(outcome) => {
+              showSuccessToast(outcome === 'relayCreated'
+                ? messages.defaultAccountsRelayCreateSuccess
+                : outcome === 'created'
+                  ? messages.defaultAccountsCreateSuccess
+                  : messages.defaultAccountsSaveSuccess);
               refreshGroups();
             }}
             onError={showErrorToastForGroups}

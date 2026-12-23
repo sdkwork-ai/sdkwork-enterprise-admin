@@ -1,5 +1,8 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
+/** Open modal order so only the topmost dialog handles Escape and focus cycling. */
+const openModalStack: symbol[] = [];
+
 function useDialogFocus(
   onClose: () => void,
   busy: boolean,
@@ -10,9 +13,12 @@ function useDialogFocus(
   closeRef.current = onClose;
   const busyRef = useRef(busy);
   busyRef.current = busy;
+  const stackTokenRef = useRef<symbol>(Symbol('enterprise-admin-modal'));
 
   useEffect(() => {
     const dialog = dialogRef.current;
+    const token = stackTokenRef.current;
+    openModalStack.push(token);
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -27,6 +33,7 @@ function useDialogFocus(
     ].join(', ');
 
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (openModalStack[openModalStack.length - 1] !== token) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         if (!busyRef.current) closeRef.current();
@@ -49,6 +56,8 @@ function useDialogFocus(
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      const index = openModalStack.lastIndexOf(token);
+      if (index >= 0) openModalStack.splice(index, 1);
       document.body.style.overflow = previousOverflow;
       if (previousFocus?.isConnected) previousFocus.focus();
     };

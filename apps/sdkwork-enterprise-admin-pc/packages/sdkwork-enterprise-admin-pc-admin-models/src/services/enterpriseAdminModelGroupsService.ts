@@ -12,6 +12,8 @@ import type {
   UpstreamAccountGroupModelListEntry,
   UpstreamAccountGroupResourcePrice,
   UpstreamAccountGroupResourcePriceInput,
+  UpstreamSupplierAuthMethodInput,
+  UpstreamSupplierEndpointInput,
 } from '@sdkwork/cloudrouter-backend-sdk';
 import type { ConsoleListResult } from '@sdkwork/enterprise-admin-pc-core';
 
@@ -39,6 +41,8 @@ export const ENTERPRISE_ADMIN_SUPPLIER_TYPES = ['official', 'relay'] as const sa
 export const ENTERPRISE_ADMIN_MAX_SUPPORTED_VENDOR_CODES = 50;
 /** Upper bound of batch membership declarations accepted by one account write. */
 export const ENTERPRISE_ADMIN_MAX_ACCOUNT_GROUPS = 100;
+/** Upper bound of supported model ids per vendor entry (mirrors the backend rule). */
+export const ENTERPRISE_ADMIN_MAX_MEMBER_MODELS = 200;
 export const ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS = [
   'openai_chat_completions',
   'openai_responses',
@@ -310,13 +314,57 @@ export interface EnterpriseAdminUpstreamAccountCommand {
   readonly memberships?: readonly EnterpriseAdminAccountMembershipCommand[];
 }
 
+/** One upstream account's live `GET /v1/models` discovery result. */
+export interface EnterpriseAdminModelDiscoveryResult {
+  readonly supplierId: string;
+  readonly supplierCode: string;
+  readonly accountId: string | null;
+  readonly authMethodCode: string;
+  readonly baseUrl: string;
+  /** Unique, trimmed model identifiers in upstream order. */
+  readonly models: readonly string[];
+  readonly statusCode: number;
+  readonly latencyMs: string;
+  readonly discoveredAt: string;
+}
+
+export interface EnterpriseAdminModelDiscoveryCommand {
+  readonly supplierId: string;
+  /** Present when editing a saved account (reuses its stored active credential). */
+  readonly accountId?: string;
+  readonly authMethodCode: string;
+  readonly baseUrl: string;
+  /** Draft credential for an account that is not saved yet; never persisted here. */
+  readonly apiKey?: string;
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface EnterpriseAdminRelayAccountCommand {
+  readonly supplierName: string;
+  readonly displayName?: string;
+  readonly adapterCode: string;
+  readonly defaultBaseUrl: string;
+  readonly protocols: readonly EnterpriseAdminSupplierProtocol[];
+  readonly supportedVendorCodes: readonly string[];
+  readonly accountName: string;
+  readonly apiKey: string;
+  readonly memberships: readonly EnterpriseAdminAccountMembershipCommand[];
+}
+
+export interface EnterpriseAdminRelayAccountResult {
+  readonly supplier: EnterpriseAdminUpstreamSupplier;
+  readonly account: EnterpriseAdminUpstreamAccount;
+}
+
 export interface EnterpriseAdminModelGroupsApis {
-  readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'initialize' | 'update' | 'delete'>;
+  readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'retrieve' | 'initialize' | 'update' | 'delete'>;
   readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete' | 'initializationPreview' | 'initializeOfficial'>;
-  readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list' | 'create' | 'update' | 'delete'>;
+  readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list' | 'create' | 'update' | 'delete' | 'discoverModels'>;
   readonly members: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['members'], 'list' | 'update'>;
   readonly accountCredentials: Pick<SdkworkBackendClient['ai']['upstreamAccounts']['credentials'], 'create'>;
-  readonly supplierAuthMethods: Pick<SdkworkBackendClient['ai']['upstreamSuppliers']['authMethods'], 'list'>;
+  readonly supplierAuthMethods: Pick<SdkworkBackendClient['ai']['upstreamSuppliers']['authMethods'], 'list' | 'update'>;
+  readonly supplierEndpoints: Pick<SdkworkBackendClient['ai']['upstreamSuppliers']['endpoints'], 'update'>;
   readonly prices: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['prices'], 'list' | 'update'>;
   readonly groupTags: Pick<SdkworkBackendClient['ai']['upstreamAccountGroupTags'], 'list'>;
   readonly officialRates: Pick<SdkworkBackendClient['pricing']['officialRates'], 'list'>;
@@ -326,6 +374,12 @@ export interface EnterpriseAdminModelGroupsApis {
 export interface EnterpriseAdminModelGroupsService {
   listSuppliers(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminUpstreamSuppliersPage>;
   createSupplier(command: EnterpriseAdminSupplierCommand): Promise<EnterpriseAdminUpstreamSupplier>;
+  /**
+   * Create a relay upstream provider (supplier), its API-key auth method and
+   * protocol endpoints, then create its upstream account with group memberships
+   * in one operator action, mirroring sdkwork-cloudrouter's relay onboarding.
+   */
+  createRelayAccount(command: EnterpriseAdminRelayAccountCommand): Promise<EnterpriseAdminRelayAccountResult>;
   /**
    * Dispatch the backend-owned idempotent supplier bootstrap. The official and
    * third-party catalog definitions, tenant/organization scope, backfill and
@@ -347,6 +401,8 @@ export interface EnterpriseAdminModelGroupsService {
   updateAccount(id: string, version: string, command: EnterpriseAdminUpstreamAccountCommand): Promise<EnterpriseAdminUpstreamAccount>;
   deleteAccount(id: string, version: string): Promise<void>;
   listSupplierAuthMethods(supplierId: string): Promise<readonly EnterpriseAdminSupplierAuthMethod[]>;
+  /** Probe the upstream provider's `GET /v1/models` using the form draft or stored account credential. */
+  discoverModels(command: EnterpriseAdminModelDiscoveryCommand): Promise<EnterpriseAdminModelDiscoveryResult>;
   listMembers(groupId: string, signal?: AbortSignal): Promise<readonly EnterpriseAdminAccountGroupMember[]>;
   replaceMembers(groupId: string, version: string, members: readonly EnterpriseAdminAccountGroupMemberCommand[]): Promise<readonly EnterpriseAdminAccountGroupMember[]>;
   previewGroupModels(groupType: EnterpriseAdminAccountGroupType, vendorCodes: readonly string[]): Promise<readonly EnterpriseAdminSupplierModelEntry[]>;
@@ -380,6 +436,7 @@ export type EnterpriseAdminModelGroupsServiceErrorCode =
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
   | 'CONFLICT'
+  | 'UPSTREAM_FAILED'
   | 'NETWORK_FAILED'
   | 'TIMEOUT'
   | 'SERVER_FAILED';
@@ -433,6 +490,9 @@ function toGroupsServiceError(reason: unknown): EnterpriseAdminModelGroupsValida
   }
   if (sdkCode === 'CONFLICT' || httpStatus === 409) {
     return new EnterpriseAdminModelGroupsServiceError('CONFLICT', 'The record changed since it was loaded. Reload and retry.', reason);
+  }
+  if (sdkCode === 'BAD_GATEWAY' || sdkCode === 'SERVICE_UNAVAILABLE' || httpStatus === 502 || httpStatus === 503) {
+    return new EnterpriseAdminModelGroupsServiceError('UPSTREAM_FAILED', 'The upstream provider request failed.', reason);
   }
   if (sdkCode === 'NETWORK_ERROR') {
     return new EnterpriseAdminModelGroupsServiceError('NETWORK_FAILED', 'The upstream service could not be reached.', reason);
@@ -1021,6 +1081,35 @@ function accountBody(command: EnterpriseAdminUpstreamAccountCommand, partial: bo
   return body as unknown as CreateUpstreamAccountRequest;
 }
 
+function parseModelDiscovery(value: unknown): EnterpriseAdminModelDiscoveryResult {
+  if (!isObject(value) || !Array.isArray(value.models)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream model discovery response is invalid.');
+  }
+  const models: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of value.models) {
+    if (typeof entry !== 'string') continue;
+    const id = entry.trim();
+    if (id.length === 0 || seen.has(id.toLowerCase())) continue;
+    seen.add(id.toLowerCase());
+    models.push(id);
+  }
+  if (models.length > 1_000) {
+    throw new EnterpriseAdminModelGroupsValidationError('The upstream model discovery response contains too many models.');
+  }
+  return {
+    supplierId: requiredText(value.supplierId, 'discovery.supplierId'),
+    supplierCode: requiredText(value.supplierCode, 'discovery.supplierCode'),
+    accountId: nullableText(value.accountId),
+    authMethodCode: requiredText(value.authMethodCode, 'discovery.authMethodCode'),
+    baseUrl: requiredText(value.baseUrl, 'discovery.baseUrl'),
+    models,
+    statusCode: nonNegativeInteger(value.statusCode, 'discovery.statusCode'),
+    latencyMs: requiredText(value.latencyMs, 'discovery.latencyMs'),
+    discoveredAt: requiredText(value.discoveredAt, 'discovery.discoveredAt'),
+  };
+}
+
 function createIdempotencyKey(scope: string): string {
   return `${scope}-${globalThis.crypto.randomUUID()}`;
 }
@@ -1072,6 +1161,111 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
       return requestGroups(async () => {
         const body = supplierBody(command, false) as CreateUpstreamSupplierRequest;
         return parseEnterpriseAdminUpstreamSupplier(await apis.suppliers.create(body, { idempotencyKey: createIdempotencyKey('create-upstream-supplier') }));
+      });
+    },
+
+    async createRelayAccount(command) {
+      return requestGroups(async () => {
+        const supplierName = requiredCommandText(command.supplierName, 'supplier name');
+        const adapterCode = requiredCommandText(command.adapterCode, 'adapter code');
+        const defaultBaseUrl = requiredCommandText(command.defaultBaseUrl, 'base URL');
+        if (command.protocols.length === 0) {
+          throw new EnterpriseAdminModelGroupsValidationError('Configure at least one protocol.');
+        }
+        const protocols = command.protocols.map((protocol) => {
+          if (!(ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS as readonly string[]).includes(protocol.protocolCode)) {
+            throw new EnterpriseAdminModelGroupsValidationError('Choose a supported protocol.');
+          }
+          return {
+            protocolCode: protocol.protocolCode,
+            baseUrl: requiredCommandText(protocol.baseUrl, 'protocol base URL'),
+          };
+        });
+        const supportedVendorCodes = supportedVendorCodesBody(command.supportedVendorCodes);
+        if (supportedVendorCodes === undefined || supportedVendorCodes.length === 0) {
+          throw new EnterpriseAdminModelGroupsValidationError('Select at least one supported vendor.');
+        }
+        const accountName = requiredCommandText(command.accountName, 'account name');
+        const apiKey = requiredCommandText(command.apiKey, 'API key');
+        if (command.memberships.length === 0) {
+          throw new EnterpriseAdminModelGroupsValidationError('Select at least one account group.');
+        }
+        if (command.memberships.length > ENTERPRISE_ADMIN_MAX_ACCOUNT_GROUPS) {
+          throw new EnterpriseAdminModelGroupsValidationError(
+            `An account can belong to at most ${ENTERPRISE_ADMIN_MAX_ACCOUNT_GROUPS} account groups.`,
+          );
+        }
+        const seenGroupIds = new Set<string>();
+        const memberships = command.memberships.map((membership) => {
+          const groupId = requiredCommandText(membership.groupId, 'account group');
+          if (seenGroupIds.has(groupId)) {
+            throw new EnterpriseAdminModelGroupsValidationError('An account group can be selected only once.');
+          }
+          seenGroupIds.add(groupId);
+          const priority = nonNegativeCommandInteger(membership.priority ?? 100, 'membership priority') ?? 100;
+          const routingWeight = nonNegativeCommandInteger(membership.routingWeight ?? 100, 'membership routing weight') ?? 100;
+          return {
+            groupId,
+            enabled: membership.enabled ?? true,
+            priority,
+            routingWeight,
+            supportedModels: modelEntriesBody(membership.supportedModels) ?? [],
+          };
+        });
+        const displayName = command.displayName?.trim();
+        const relayCommand: EnterpriseAdminSupplierCommand = {
+          supplierName,
+          supplierType: 'relay',
+          adapterCode,
+          defaultBaseUrl,
+          protocols,
+          supportedVendorCodes: command.supportedVendorCodes,
+          ...(displayName !== undefined && displayName.length > 0 ? { displayName } : {}),
+        };
+        const supplier = parseEnterpriseAdminUpstreamSupplier(await apis.suppliers.create(
+          supplierBody(relayCommand, false) as CreateUpstreamSupplierRequest,
+          { idempotencyKey: createIdempotencyKey('create-upstream-supplier') },
+        ));
+        const authMethod: UpstreamSupplierAuthMethodInput = {
+          authMethodCode: 'api-key',
+          authMethodName: 'API Key',
+          authType: 'api_key',
+          priority: 100,
+          status: 1,
+          configSchema: {},
+          runtimeAuthConfig: { credentialTransport: 'bearer', credentialParameter: null, defaultHeaders: {} },
+        };
+        await apis.supplierAuthMethods.update(supplier.id, { items: [authMethod] }, { ifMatch: supplier.version });
+        let current = parseEnterpriseAdminUpstreamSupplier(await apis.suppliers.retrieve(supplier.id));
+        const endpoints: UpstreamSupplierEndpointInput[] = protocols.map((protocol, index) => ({
+          endpointCode: `protocol-${protocol.protocolCode}`,
+          endpointName: protocol.protocolCode,
+          baseUrl: protocol.baseUrl,
+          protocolCode: protocol.protocolCode,
+          environment: 1,
+          priority: 100 + index,
+          routingWeight: 100,
+          status: 1,
+          vendorCodes: [...supportedVendorCodes],
+        }));
+        const endpointResponse: unknown = await apis.supplierEndpoints.update(
+          current.id,
+          { items: endpoints },
+          { ifMatch: current.version },
+        );
+        if (!isObject(endpointResponse) || !Array.isArray(endpointResponse.items)) {
+          throw new EnterpriseAdminModelGroupsValidationError('The upstream endpoint update response is invalid.');
+        }
+        current = parseEnterpriseAdminUpstreamSupplier(await apis.suppliers.retrieve(current.id));
+        const account = parseEnterpriseAdminUpstreamAccount(await apis.accounts.create({
+          accountName,
+          supplierId: current.id,
+          authMethodCode: authMethod.authMethodCode,
+          contractCostMultiplier: '1',
+          apiKey,
+          memberships,
+        }, { idempotencyKey: createIdempotencyKey('create-upstream-account') }));
+        return { supplier: current, account };
       });
     },
 
@@ -1229,6 +1423,31 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
             status: optionalInteger(method.status) ?? 1,
           };
         });
+      });
+    },
+
+    async discoverModels(command) {
+      return requestGroups(async () => {
+        const supplierId = requiredCommandText(command.supplierId, 'supplier id');
+        const authMethodCode = requiredCommandText(command.authMethodCode, 'authentication method');
+        const baseUrl = requiredCommandText(command.baseUrl, 'base URL');
+        const accountId = command.accountId?.trim();
+        const apiKey = command.apiKey?.trim();
+        if ((accountId === undefined || accountId.length === 0) && (apiKey === undefined || apiKey.length === 0)) {
+          throw new EnterpriseAdminModelGroupsValidationError('Enter the API key before fetching available models.');
+        }
+        if (command.timeoutMs !== undefined && (!Number.isSafeInteger(command.timeoutMs) || command.timeoutMs < 100 || command.timeoutMs > 30_000)) {
+          throw new EnterpriseAdminModelGroupsValidationError('Enter a timeout between 100 and 30000 milliseconds.');
+        }
+        const response: unknown = await apis.accounts.discoverModels({
+          supplierId,
+          authMethodCode,
+          baseUrl,
+          ...(accountId !== undefined && accountId.length > 0 ? { accountId } : {}),
+          ...(apiKey !== undefined && apiKey.length > 0 ? { apiKey } : {}),
+          ...(command.timeoutMs !== undefined ? { timeoutMs: command.timeoutMs } : {}),
+        }, command.signal === undefined ? undefined : { signal: command.signal });
+        return parseModelDiscovery(response);
       });
     },
 

@@ -2,12 +2,17 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import type { ModelsPageMessages } from '../i18n/index.ts';
 import {
+  ENTERPRISE_ADMIN_MAX_MEMBER_MODELS,
+  ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS,
+  EnterpriseAdminModelGroupsServiceError,
+  EnterpriseAdminModelGroupsValidationError,
   type EnterpriseAdminAccountGroupMember,
   type EnterpriseAdminAccountGroupType,
   type EnterpriseAdminModelGroupsService,
   type EnterpriseAdminResourceVendor,
   type EnterpriseAdminSupplierAuthMethod,
   type EnterpriseAdminSupplierModelEntry,
+  type EnterpriseAdminSupplierProtocolCode,
   type EnterpriseAdminUpstreamAccount,
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
@@ -186,194 +191,419 @@ function parseSupportedModelNames(value: string): string[] {
   return value.split(/[,，\n]/u).map((model) => model.trim()).filter(Boolean);
 }
 
+interface VendorModelDiscoveryContext {
+  readonly supplierId?: string | undefined;
+  readonly accountId?: string | undefined;
+  readonly authMethodCode?: string | undefined;
+  readonly baseUrl?: string | undefined;
+  readonly apiKey?: string | undefined;
+}
+
+function uniqueModelIds(values: readonly string[]): readonly string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    const id = value.trim();
+    if (id.length === 0) continue;
+    const key = id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(id);
+  }
+  return result;
+}
+
+function modelDiscoveryErrorMessage(reason: unknown, messages: ModelsPageMessages): string {
+  if (reason instanceof EnterpriseAdminModelGroupsServiceError) {
+    switch (reason.code) {
+      case 'AUTH_REQUIRED': return messages.authRequired;
+      case 'PERMISSION_DENIED': return messages.permissionDenied;
+      case 'NOT_FOUND': return messages.notFound;
+      case 'CONFLICT': return messages.conflict;
+      case 'TIMEOUT': return messages.timeout;
+      case 'NETWORK_FAILED': return messages.networkFailed;
+      case 'UPSTREAM_FAILED': return messages.upstreamRequestFailed;
+      case 'VALIDATION_FAILED': return messages.vendorModelsFetchFailed;
+      default: return messages.vendorModelsFetchFailed;
+    }
+  }
+  if (reason instanceof EnterpriseAdminModelGroupsValidationError) return messages.vendorModelsFetchFailed;
+  return messages.vendorModelsFetchFailed;
+}
+
 /**
- * Supported-models editor for a default vendor membership, aligned with the
- * sdkwork-cloudrouter ModelSupportEditor (and the enterprise group editor):
- * pick a vendor from the catalog and its models for the group type are filled
- * in automatically; per-vendor cards hold removable model chips plus a
- * search/manual add row. An entry with no models means the whole vendor; an
- * empty entry list inherits the group configuration.
+ * Supported-models editor for a default vendor membership.
+ *
+ * The declaration is a `{ vendorCode, models }` entry: no entry inherits the
+ * group list, an entry with `models: []` supports every model of the vendor,
+ * and an entry with model ids is an explicit list. Operators can type custom
+ * model ids or interrogate the provider's live `GET /v1/models` endpoint with
+ * the current form values and pick from the discovered catalog; configured
+ * models the provider does not list are preserved.
  */
 function SupportedModelsEditor({
   service,
   messages,
   entries,
-  groupType,
+  vendor,
   busy,
+  discoverContext,
   onChange,
 }: {
   readonly service: EnterpriseAdminModelGroupsService;
   readonly messages: ModelsPageMessages;
   readonly entries: readonly EnterpriseAdminSupplierModelEntry[];
-  readonly groupType: EnterpriseAdminAccountGroupType;
+  readonly vendor: string;
   readonly busy: boolean;
+  readonly discoverContext: VendorModelDiscoveryContext;
   readonly onChange: (entries: readonly EnterpriseAdminSupplierModelEntry[]) => void;
 }) {
-  const [resourceVendors, setResourceVendors] = useState<readonly EnterpriseAdminResourceVendor[]>([]);
-  const [vendorModels, setVendorModels] = useState<Readonly<Record<string, readonly string[]>>>({});
-  const [pickerVendor, setPickerVendor] = useState('');
-  const [addingVendor, setAddingVendor] = useState(false);
-  const [modelQuery, setModelQuery] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void service.listResourceVendors(controller.signal).then((items) => {
-      if (!controller.signal.aborted) setResourceVendors(items);
-    }).catch(() => undefined);
-    return () => controller.abort();
-  }, [service]);
-
-  const normalizedEntries = useMemo(() => normalizeSupportedEntries(entries), [entries]);
-  const entryCodesKey = useMemo(
-    () => normalizedEntries.map((entry) => entry.vendorCode).join('\u0000'),
-    [normalizedEntries],
+  const normalizedVendor = vendor.trim();
+  const entry = useMemo(
+    () => normalizeSupportedEntries(entries).find((item) => item.vendorCode.toLowerCase() === normalizedVendor.toLowerCase()),
+    [entries, normalizedVendor],
   );
+  const mode: 'inherit' | 'all' | 'explicit' = entry === undefined
+    ? 'inherit'
+    : entry.models.length === 0 ? 'all' : 'explicit';
+  const models = useMemo(
+    () => (entry === undefined || entry.models.length === 0 ? [] : entry.models),
+    [entry],
+  );
+  const [addText, setAddText] = useState('');
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const [discoverBusy, setDiscoverBusy] = useState(false);
+  const [discoverError, setDiscoverError] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<readonly string[] | undefined>(undefined);
+  const [candidateQuery, setCandidateQuery] = useState('');
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
+  const pickerTitleId = useId();
+  const requestRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    if (entryCodesKey === '') return undefined;
-    let cancelled = false;
-    void service.previewGroupModels(groupType, entryCodesKey.split('\u0000')).then((preview) => {
-      if (cancelled) return;
-      setVendorModels((current) => {
-        const next: Record<string, readonly string[]> = { ...current };
-        for (const entry of preview) next[entry.vendorCode.toLowerCase()] = entry.models;
-        return next;
-      });
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [entryCodesKey, groupType, service]);
+  useEffect(() => () => {
+    requestRef.current?.abort();
+  }, []);
 
-  const availableVendors = useMemo(() => {
-    const codes = new Map<string, { code: string; label: string }>();
-    for (const vendor of resourceVendors) codes.set(vendor.code.toLowerCase(), vendor);
-    for (const entry of normalizedEntries) {
-      const code = entry.vendorCode.trim();
-      if (code !== '' && !codes.has(code.toLowerCase())) codes.set(code.toLowerCase(), { code, label: code });
-    }
-    const selected = new Set(normalizedEntries.map((entry) => entry.vendorCode.toLowerCase()));
-    return [...codes.values()]
-      .sort((left, right) => left.label.localeCompare(right.label))
-      .map((vendor) => ({ ...vendor, selected: selected.has(vendor.code.toLowerCase()) }));
-  }, [normalizedEntries, resourceVendors]);
+  const disabled = busy || discoverBusy;
+  const supplierId = discoverContext.supplierId?.trim() ?? '';
+  const accountId = discoverContext.accountId?.trim() ?? '';
+  const authMethodCode = discoverContext.authMethodCode?.trim() ?? '';
+  const baseUrl = discoverContext.baseUrl?.trim() ?? '';
+  const apiKey = discoverContext.apiKey?.trim() ?? '';
+  const fetchBlocked = supplierId.length === 0 || authMethodCode.length === 0
+    ? messages.vendorModelsFetchDisabledContext
+    : baseUrl.length === 0
+      ? messages.vendorModelsFetchDisabledBaseUrl
+      : accountId.length === 0 && apiKey.length === 0
+        ? messages.vendorModelsFetchDisabledKey
+        : null;
 
-  const addableVendors = availableVendors.filter((vendor) => !vendor.selected);
-  const modelCount = normalizedEntries.reduce((sum, entry) => sum + (entry.models.length > 0
-    ? entry.models.length
-    : (vendorModels[entry.vendorCode.toLowerCase()]?.length ?? 1)), 0);
-
-  const commit = (next: readonly EnterpriseAdminSupplierModelEntry[]): void => {
-    onChange(normalizeSupportedEntries(next));
+  const commit = (records: readonly EnterpriseAdminSupplierModelEntry[]): void => {
+    setEditorError(null);
+    onChange(normalizeSupportedEntries(records));
   };
 
-  const addVendor = async (): Promise<void> => {
-    const code = pickerVendor.trim();
-    if (code === '' || addingVendor) return;
-    setAddingVendor(true);
+  const commitModels = (next: readonly string[]): void => {
+    if (normalizedVendor.length === 0) return;
+    const normalized = uniqueModelIds(next);
+    commit(normalized.length === 0 ? [] : [{ vendorCode: normalizedVendor, models: normalized }]);
+  };
+
+  const appendModels = (incoming: readonly string[]): boolean => {
+    const ids = uniqueModelIds(incoming);
+    if (ids.length === 0) return false;
+    const next = [...models];
+    let added = false;
+    for (const id of ids) {
+      if (next.some((existing) => existing.toLowerCase() === id.toLowerCase())) continue;
+      if (next.length >= ENTERPRISE_ADMIN_MAX_MEMBER_MODELS) {
+        setEditorError(interpolateSupportedModels(messages.vendorModelsTooMany, {
+          max: ENTERPRISE_ADMIN_MAX_MEMBER_MODELS,
+        }));
+        return false;
+      }
+      next.push(id);
+      added = true;
+    }
+    if (!added) {
+      setEditorError(messages.vendorModelsAlreadyAdded);
+      return false;
+    }
+    commitModels(next);
+    return true;
+  };
+
+  const addFromInput = (): void => {
+    if (disabled) return;
+    if (appendModels(parseSupportedModelNames(addText))) setAddText('');
+  };
+
+  const removeModel = (index: number): void => {
+    if (disabled) return;
+    commitModels(models.filter((_, at) => at !== index));
+  };
+
+  const useAllModels = (): void => {
+    if (disabled || normalizedVendor.length === 0) return;
+    setAddText('');
+    setEditorError(null);
+    setDiscoverError(null);
+    commit([{ vendorCode: normalizedVendor, models: [] }]);
+  };
+
+  const inheritGroupModels = (): void => {
+    if (disabled) return;
+    setAddText('');
+    setEditorError(null);
+    setDiscoverError(null);
+    commit([]);
+  };
+
+  const fetchAvailable = async (): Promise<void> => {
+    if (disabled || fetchBlocked !== null) return;
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setDiscoverBusy(true);
+    setDiscoverError(null);
+    setEditorError(null);
     try {
-      const preview = await service.previewGroupModels(groupType, [code]);
-      const models = preview.find((entry) => entry.vendorCode.toLowerCase() === code.toLowerCase())?.models ?? [];
-      setVendorModels((current) => ({ ...current, [code.toLowerCase()]: models }));
-      commit([...normalizedEntries, { vendorCode: code, models }]);
-    } catch {
-      commit([...normalizedEntries, { vendorCode: code, models: [] }]);
+      const result = await service.discoverModels({
+        supplierId,
+        authMethodCode,
+        baseUrl,
+        ...(accountId.length > 0 ? { accountId } : {}),
+        ...(accountId.length === 0 && apiKey.length > 0 ? { apiKey } : {}),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (result.models.length === 0) {
+        setDiscoverError(messages.vendorModelsFetchEmpty);
+        return;
+      }
+      setCandidates(result.models);
+      setCandidateQuery('');
+      setFlipped(new Set());
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      setDiscoverError(modelDiscoveryErrorMessage(reason, messages));
     } finally {
-      setAddingVendor(false);
-      setPickerVendor('');
+      if (requestRef.current === controller) requestRef.current = null;
+      if (!controller.signal.aborted) setDiscoverBusy(false);
     }
   };
 
-  const addModels = (vendorCode: string, names: readonly string[]): void => {
-    commit(normalizedEntries.map((entry) => (
-      entry.vendorCode.toLowerCase() === vendorCode.toLowerCase()
-        ? { ...entry, models: [...entry.models, ...names] }
-        : entry
-    )));
-    setModelQuery((current) => ({ ...current, [vendorCode.toLowerCase()]: '' }));
+  const candidateList = candidates ?? [];
+  const candidateLower = useMemo(
+    () => new Set(candidateList.map((id) => id.toLowerCase())),
+    [candidateList],
+  );
+  const configuredLower = useMemo(
+    () => new Set(models.map((id) => id.toLowerCase())),
+    [models],
+  );
+  const pickedByDefault = (id: string): boolean => models.length === 0 || configuredLower.has(id.toLowerCase());
+  const isPicked = (id: string): boolean => pickedByDefault(id) !== flipped.has(id.toLowerCase());
+  const normalizedQuery = candidateQuery.trim().toLowerCase();
+  const visibleCandidates = candidateList.filter((id) => normalizedQuery.length === 0 || id.toLowerCase().includes(normalizedQuery));
+  const allVisiblePicked = visibleCandidates.length > 0 && visibleCandidates.every((id) => isPicked(id));
+  const preservedModels = models.filter((model) => !candidateLower.has(model.toLowerCase()));
+  const pendingModels = uniqueModelIds([
+    ...preservedModels,
+    ...candidateList.filter((id) => isPicked(id)),
+  ]);
+  const pendingEmpty = pendingModels.length === 0;
+  const pendingTooMany = pendingModels.length > ENTERPRISE_ADMIN_MAX_MEMBER_MODELS;
+  const canConfirm = !disabled && !pendingEmpty && !pendingTooMany;
+
+  const toggleCandidate = (id: string): void => {
+    const key = id.toLowerCase();
+    setFlipped((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   };
 
-  const removeModel = (vendorCode: string, model: string): void => {
-    commit(normalizedEntries.map((entry) => (
-      entry.vendorCode.toLowerCase() === vendorCode.toLowerCase()
-        ? { ...entry, models: entry.models.filter((item) => item.toLowerCase() !== model.toLowerCase()) }
-        : entry
-    )));
+  const toggleVisible = (): void => {
+    const target = !allVisiblePicked;
+    setFlipped((current) => {
+      const next = new Set(current);
+      for (const id of visibleCandidates) {
+        const key = id.toLowerCase();
+        if (pickedByDefault(id) === target) next.delete(key);
+        else next.add(key);
+      }
+      return next;
+    });
   };
+
+  const closePicker = (): void => {
+    setCandidates(undefined);
+    setCandidateQuery('');
+    setFlipped(new Set());
+  };
+
+  const confirmPicker = (): void => {
+    if (!canConfirm) return;
+    commitModels(pendingModels);
+    closePicker();
+  };
+
+  const statusText = mode === 'inherit'
+    ? messages.vendorModelsInherited
+    : mode === 'all'
+      ? messages.vendorModelsAll
+      : interpolateSupportedModels(messages.vendorModelsCount, { count: models.length });
 
   return (
-    <div className="ea-group-access-panel">
-      <p className="ea-group-access-hint">{messages.supportedModelsHint}</p>
-      <div className="ea-group-vendor-picker">
-        <select aria-label={messages.selectVendor} value={pickerVendor} disabled={busy || addingVendor || addableVendors.length === 0} onChange={(event) => setPickerVendor(event.target.value)}>
-          <option value="">{addableVendors.length === 0 ? messages.noVendorsAvailable : messages.selectVendor}</option>
-          {addableVendors.map((vendor) => <option key={vendor.code} value={vendor.code}>{vendor.label === vendor.code ? vendor.code : `${vendor.label} (${vendor.code})`}</option>)}
-        </select>
-        <button className="ea-button is-primary" type="button" disabled={busy || addingVendor || pickerVendor === ''} onClick={() => void addVendor()}>+ {messages.addVendor}</button>
+    <div className="ea-vendor-models-editor">
+      <div className="ea-vendor-models-toolbar">
+        <small className="ea-vendor-models-status">{statusText}</small>
+        <div className="ea-vendor-models-actions">
+          {mode !== 'inherit' ? (
+            <button className="ea-button" type="button" disabled={disabled} onClick={inheritGroupModels}>
+              {messages.vendorModelsInheritAction}
+            </button>
+          ) : null}
+          {mode === 'explicit' ? (
+            <button className="ea-button" type="button" disabled={disabled} onClick={useAllModels}>
+              {messages.vendorModelsUseAll}
+            </button>
+          ) : null}
+          <button
+            className="ea-button"
+            type="button"
+            disabled={disabled || fetchBlocked !== null}
+            title={fetchBlocked ?? undefined}
+            onClick={() => void fetchAvailable()}
+          >
+            {discoverBusy ? messages.vendorModelsFetching : messages.vendorModelsFetch}
+          </button>
+        </div>
       </div>
-      <p className="ea-group-access-summary">{interpolateSupportedModels(messages.supportedModelsSummary, { vendors: normalizedEntries.length, models: modelCount })}</p>
-      {normalizedEntries.length === 0 ? (
-        <div className="ea-group-access-empty">{messages.supportedModelsEmpty}</div>
-      ) : normalizedEntries.map((entry) => {
-        const key = entry.vendorCode.toLowerCase();
-        const query = modelQuery[key] ?? '';
-        const candidates = vendorModels[key] ?? [];
-        const available = candidates.filter((model) => !entry.models.some((item) => item.toLowerCase() === model.toLowerCase()) && model.toLowerCase().includes(query.toLowerCase()));
-        const allSelected = entry.models.length > 0 && candidates.length > 0 && available.length === 0;
-        return (
-          <article className="ea-group-model-card" key={entry.vendorCode}>
-            <header>
-              <div>
-                <strong>{entry.vendorCode}</strong>
-                <small>{entry.models.length > 0 ? interpolateSupportedModels(messages.modelCountText, { count: entry.models.length }) : messages.wholeVendor}</small>
-              </div>
-              <button type="button" className="ea-icon-button" aria-label={interpolateSupportedModels(messages.removeVendor, { vendor: entry.vendorCode })} disabled={busy} onClick={() => commit(normalizedEntries.filter((item) => item.vendorCode.toLowerCase() !== key))}>×</button>
-            </header>
-            {entry.models.length === 0 ? (
-              <div className="ea-group-whole-vendor">
-                <strong>{messages.wholeVendor}</strong>
-                <p>{messages.wholeVendorHint}</p>
-                {candidates.length > 0 ? (
-                  <button type="button" className="ea-button" disabled={busy} onClick={() => addModels(entry.vendorCode, candidates)}>{messages.customizeModels}</button>
-                ) : <small>{messages.loadingModels}</small>}
-              </div>
+
+      {discoverError !== null ? <div className="ea-message is-error" role="alert">{discoverError}</div> : null}
+      {editorError !== null ? <div className="ea-message is-error" role="alert">{editorError}</div> : null}
+
+      {mode === 'explicit' ? (
+        <ul className="ea-vendor-model-list" aria-label={messages.defaultAccountsModelsLabel}>
+          {models.map((model, index) => (
+            <li key={`${model}-${index}`} className="ea-vendor-model-card">
+              <span className="ea-vendor-model-index">{index + 1}</span>
+              <code className="ea-vendor-model-id">{model}</code>
+              <button
+                className="ea-icon-button"
+                type="button"
+                aria-label={interpolateSupportedModels(messages.vendorModelsRemoveModel, { model })}
+                disabled={disabled}
+                onClick={() => removeModel(index)}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="ea-vendor-model-add-row">
+        <input
+          value={addText}
+          aria-label={messages.vendorModelsIdLabel}
+          placeholder={messages.vendorModelsIdPlaceholder}
+          disabled={disabled}
+          onChange={(event) => {
+            setAddText(event.target.value);
+            if (editorError !== null) setEditorError(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            addFromInput();
+          }}
+        />
+        <button
+          className="ea-button is-primary"
+          type="button"
+          disabled={disabled || addText.trim() === ''}
+          onClick={addFromInput}
+        >
+          + {messages.vendorModelsAddModel}
+        </button>
+      </div>
+
+      {candidates !== undefined ? (
+        <EnterpriseAdminModal
+          role="dialog"
+          labelledBy={pickerTitleId}
+          className="ea-model-picker-modal"
+          overlayClassName="ea-model-picker-overlay"
+          busy={disabled}
+          onClose={() => { if (!disabled) closePicker(); }}
+        >
+          <header className="ea-default-vendor-create-header">
+            <div>
+              <h2 id={pickerTitleId}>{messages.vendorModelsPickerTitle}</h2>
+              <p className="ea-default-vendor-create-hint">
+                {interpolateSupportedModels(messages.vendorModelsPickerDescription, { count: candidateList.length })}
+              </p>
+            </div>
+            <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={disabled} onClick={closePicker}>×</button>
+          </header>
+          <div className="ea-model-picker-body">
+            <div className="ea-model-picker-toolbar">
+              <input
+                type="search"
+                value={candidateQuery}
+                aria-label={messages.vendorModelsPickerSearch}
+                placeholder={messages.vendorModelsPickerSearchPlaceholder}
+                disabled={disabled}
+                onChange={(event) => setCandidateQuery(event.target.value)}
+              />
+              <button
+                className="ea-button"
+                type="button"
+                disabled={disabled || visibleCandidates.length === 0}
+                onClick={toggleVisible}
+              >
+                {allVisiblePicked ? messages.vendorModelsPickerClearVisible : messages.vendorModelsPickerSelectVisible}
+              </button>
+            </div>
+            {visibleCandidates.length === 0 ? (
+              <div className="ea-group-access-empty" role="status">{messages.vendorModelsPickerNoMatches}</div>
             ) : (
-              <>
-                <div className="ea-group-model-chips">
-                  {entry.models.map((model) => (
-                    <span key={model} className="ea-group-model-chip">
-                      {model}
-                      <button type="button" aria-label={interpolateSupportedModels(messages.removeModel, { model })} disabled={busy} onClick={() => removeModel(entry.vendorCode, model)}>×</button>
-                    </span>
-                  ))}
-                </div>
-                <div className="ea-group-model-add">
-                  <input
-                    value={query}
-                    placeholder={messages.addModelPlaceholder}
-                    disabled={busy}
-                    onChange={(event) => setModelQuery((current) => ({ ...current, [key]: event.target.value }))}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Enter') return;
-                      event.preventDefault();
-                      const names = parseSupportedModelNames(query);
-                      if (names.length > 0) addModels(entry.vendorCode, names);
-                    }}
-                  />
-                  <button className="ea-button" type="button" disabled={busy || query.trim() === ''} onClick={() => addModels(entry.vendorCode, parseSupportedModelNames(query))}>{messages.addModel}</button>
-                </div>
-                {query.trim() !== '' && available.length > 0 ? (
-                  <div className="ea-group-model-suggestions">
-                    {available.slice(0, 12).map((model) => (
-                      <button key={model} type="button" disabled={busy} onClick={() => addModels(entry.vendorCode, [model])}>{model}</button>
-                    ))}
-                  </div>
-                ) : null}
-                {query.trim() !== '' && available.length === 0 ? <small>{allSelected ? messages.supportedModelsHint : messages.modelSearchEmpty}</small> : null}
-                {candidates.length === 0 ? <small>{messages.catalogModelsUnavailable}</small> : null}
-              </>
+              <ul className="ea-model-picker-list">
+                {visibleCandidates.map((id) => (
+                  <li key={id} className="ea-model-picker-item">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={isPicked(id)}
+                        disabled={disabled}
+                        onChange={() => toggleCandidate(id)}
+                      />
+                      <code title={id}>{id}</code>
+                    </label>
+                  </li>
+                ))}
+              </ul>
             )}
-          </article>
-        );
-      })}
+            {pendingEmpty ? <small className="ea-model-picker-note" role="alert">{messages.vendorModelsPickerEmptyDisabled}</small> : null}
+            {pendingTooMany ? (
+              <small className="ea-model-picker-note" role="alert">
+                {interpolateSupportedModels(messages.vendorModelsTooMany, { max: ENTERPRISE_ADMIN_MAX_MEMBER_MODELS })}
+              </small>
+            ) : null}
+          </div>
+          <footer className="ea-default-vendor-create-footer">
+            <button className="ea-button" type="button" disabled={disabled} onClick={closePicker}>{messages.cancel}</button>
+            <button className="ea-button is-primary" type="button" disabled={!canConfirm} onClick={confirmPicker}>
+              {messages.vendorModelsPickerConfirm}
+            </button>
+          </footer>
+        </EnterpriseAdminModal>
+      ) : null}
     </div>
   );
 }
@@ -388,7 +618,7 @@ export function DefaultVendorAccountsView({
   readonly service: EnterpriseAdminModelGroupsService;
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly messages: ModelsPageMessages;
-  readonly onSaved: (created: boolean) => void;
+  readonly onSaved: (outcome: 'updated' | 'created' | 'relayCreated') => void;
   readonly onError: (reason: unknown) => void;
 }) {
   const [rows, setRows] = useState<readonly DefaultVendorAccountRow[]>([]);
@@ -397,8 +627,31 @@ export function DefaultVendorAccountsView({
   const [revision, setRevision] = useState(0);
   const [membersByGroup, setMembersByGroup] = useState<Readonly<Record<string, readonly EnterpriseAdminAccountGroupMember[]>>>({});
   const [editorVendor, setEditorVendor] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<'official' | 'relay' | null>(null);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const createMenuRef = useRef<HTMLDivElement>(null);
+  const createTriggerRef = useRef<HTMLButtonElement>(null);
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
+
+  useEffect(() => {
+    if (!createMenuOpen) return undefined;
+    const onPointerDown = (event: MouseEvent): void => {
+      if (createMenuRef.current !== null && event.target instanceof Node && !createMenuRef.current.contains(event.target)) {
+        setCreateMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      setCreateMenuOpen(false);
+      createTriggerRef.current?.focus();
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [createMenuOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -470,7 +723,46 @@ export function DefaultVendorAccountsView({
         <span>{messages.defaultAccountsDescription}</span>
         <span className="ea-toolbar-spacer" />
         <button className="ea-button" type="button" disabled={state === 'loading'} onClick={refresh}>{messages.refresh}</button>
-        <button className="ea-button is-primary" type="button" disabled={state !== 'ready'} onClick={() => setCreating(true)}>+ {messages.defaultAccountsCreate}</button>
+        <div className="ea-split-create" ref={createMenuRef}>
+          <button
+            ref={createTriggerRef}
+            className="ea-button is-primary ea-split-create-trigger"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={createMenuOpen}
+            disabled={state !== 'ready'}
+            onClick={() => setCreateMenuOpen((current) => !current)}
+          >
+            + {messages.defaultAccountsCreate}
+            <span className="ea-split-create-caret" aria-hidden="true">▾</span>
+          </button>
+          {createMenuOpen ? (
+            <div className="ea-split-create-menu" role="menu" aria-label={messages.defaultAccountsCreate}>
+              <button
+                className="ea-split-create-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setCreating('official');
+                }}
+              >
+                {messages.defaultAccountsCreateOfficial}
+              </button>
+              <button
+                className="ea-split-create-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setCreating('relay');
+                }}
+              >
+                {messages.defaultAccountsCreateRelay}
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="ea-table-scroll">
         <table className="ea-table ea-models-default-vendor-table">
@@ -546,22 +838,35 @@ export function DefaultVendorAccountsView({
           onSaved={() => {
             setEditorVendor(null);
             refresh();
-            onSaved(false);
+            onSaved('updated');
           }}
         />
       ) : null}
-      {creating ? (
+      {creating === 'official' ? (
         <CreateDefaultVendorAccountDialog
           service={service}
           rows={rows}
           suppliers={suppliers}
           groups={groups}
           messages={messages}
-          onClose={() => setCreating(false)}
+          onClose={() => setCreating(null)}
           onSaved={() => {
-            setCreating(false);
+            setCreating(null);
             refresh();
-            onSaved(true);
+            onSaved('created');
+          }}
+        />
+      ) : null}
+      {creating === 'relay' ? (
+        <CreateRelayAccountDialog
+          service={service}
+          groups={groups}
+          messages={messages}
+          onClose={() => setCreating(null)}
+          onSaved={() => {
+            setCreating(null);
+            refresh();
+            onSaved('relayCreated');
           }}
         />
       ) : null}
@@ -789,8 +1094,14 @@ function DefaultVendorAccountDialog({
                         service={service}
                         messages={messages}
                         entries={supportedByGroup[group.id] ?? membershipByGroup[group.id]?.supportedModels ?? []}
-                        groupType={group.groupType}
+                        vendor={vendor}
                         busy={busy}
+                        discoverContext={{
+                          supplierId: row.account.supplierId,
+                          accountId: row.account.id,
+                          authMethodCode: row.account.authMethodCode,
+                          baseUrl: baseUrl.trim().length > 0 ? baseUrl : (row.supplier?.defaultBaseUrl ?? ''),
+                        }}
                         onChange={(next) => setSupportedByGroup((previous) => ({ ...previous, [group.id]: next }))}
                       />
                     </div>
@@ -863,6 +1174,329 @@ function defaultVendorGroupTypeLabel(
 const FALLBACK_AUTH_METHODS: readonly EnterpriseAdminSupplierAuthMethod[] = [
   { id: 'fallback-api-key', code: 'api_key', name: 'API Key', type: 'api_key', status: 1 },
 ];
+
+function relayProtocolLabel(protocolCode: EnterpriseAdminSupplierProtocolCode, messages: ModelsPageMessages): string {
+  const labels: Readonly<Record<EnterpriseAdminSupplierProtocolCode, string>> = {
+    openai_chat_completions: messages.protocolOpenaiChat,
+    openai_responses: messages.protocolOpenaiResponses,
+    anthropic_messages: messages.protocolAnthropicMessages,
+  };
+  return labels[protocolCode];
+}
+
+function relayProtocolBaseUrl(protocolCode: EnterpriseAdminSupplierProtocolCode, value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return '';
+  return protocolCode === 'anthropic_messages' ? trimmed.replace(/\/v1\/?$/u, '') : trimmed;
+}
+
+function CreateRelayAccountDialog({
+  service,
+  groups,
+  messages,
+  onClose,
+  onSaved,
+}: {
+  readonly service: EnterpriseAdminModelGroupsService;
+  readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
+  readonly messages: ModelsPageMessages;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}) {
+  const titleId = useId();
+  const supplierNameRef = useRef<HTMLInputElement>(null);
+  const [supplierName, setSupplierName] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [adapterCode, setAdapterCode] = useState('openai');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [protocols, setProtocols] = useState<readonly { readonly protocolCode: EnterpriseAdminSupplierProtocolCode; readonly baseUrl: string }[]>(
+    () => ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS.map((protocolCode) => ({ protocolCode, baseUrl: '' })),
+  );
+  const [vendorOptions, setVendorOptions] = useState<readonly EnterpriseAdminResourceVendor[]>([]);
+  const [vendorsState, setVendorsState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [vendorRevision, setVendorRevision] = useState(0);
+  const [supportedVendorCodes, setSupportedVendorCodes] = useState<readonly string[]>([]);
+  const [accountName, setAccountName] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [selectedGroupIds, setSelectedGroupIds] = useState<readonly string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setVendorsState('loading');
+    void service.listResourceVendors(controller.signal).then((items) => {
+      if (!current || controller.signal.aborted) return;
+      setVendorOptions(items);
+      setSupportedVendorCodes((currentCodes) => (currentCodes.length > 0 ? currentCodes : items.map((item) => item.code)));
+      setVendorsState('ready');
+    }).catch(() => {
+      if (current && !controller.signal.aborted) setVendorsState('failed');
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [service, vendorRevision]);
+
+  const sortedProtocols = useMemo(
+    () => [...protocols].sort((left, right) => (
+      ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS.indexOf(left.protocolCode)
+      - ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS.indexOf(right.protocolCode)
+    )),
+    [protocols],
+  );
+
+  const changeBaseUrl = (nextValue: string): void => {
+    const previousValue = baseUrl;
+    setProtocols((current) => current.map((row) => {
+      const previousDerived = relayProtocolBaseUrl(row.protocolCode, previousValue);
+      if (row.baseUrl.length > 0 && row.baseUrl !== previousDerived) return row;
+      return { ...row, baseUrl: relayProtocolBaseUrl(row.protocolCode, nextValue) };
+    }));
+    setBaseUrl(nextValue);
+    setError(null);
+  };
+
+  const toggleProtocol = (protocolCode: EnterpriseAdminSupplierProtocolCode, checked: boolean): void => {
+    setProtocols((current) => {
+      if (!checked) return current.filter((row) => row.protocolCode !== protocolCode);
+      if (current.some((row) => row.protocolCode === protocolCode)) return current;
+      return [...current, { protocolCode, baseUrl: relayProtocolBaseUrl(protocolCode, baseUrl) }];
+    });
+    setError(null);
+  };
+
+  const toggleGroup = (groupId: string, checked: boolean): void => {
+    setSelectedGroupIds((current) => (checked
+      ? (current.includes(groupId) ? current : [...current, groupId])
+      : current.filter((id) => id !== groupId)));
+    setError(null);
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (busy) return;
+    setError(null);
+    if (supplierName.trim().length === 0) {
+      setError(messages.supplierNameRequired);
+      supplierNameRef.current?.focus();
+      return;
+    }
+    if (adapterCode.trim().length === 0) {
+      setError(messages.adapterCodeRequired);
+      return;
+    }
+    if (baseUrl.trim().length === 0) {
+      setError(messages.defaultBaseUrlRequired);
+      return;
+    }
+    if (protocols.length === 0) {
+      setError(messages.protocolRequired);
+      return;
+    }
+    if (protocols.some((protocol) => protocol.baseUrl.trim().length === 0)) {
+      setError(messages.protocolBaseUrlRequired);
+      return;
+    }
+    if (supportedVendorCodes.length === 0) {
+      setError(messages.relayVendorRequired);
+      return;
+    }
+    if (accountName.trim().length === 0) {
+      setError(messages.accountNameRequired);
+      return;
+    }
+    if (apiKey.trim().length === 0) {
+      setError(messages.apiKeyRequired);
+      return;
+    }
+    const selectedGroups = groups.filter((group) => selectedGroupIds.includes(group.id));
+    if (selectedGroups.length === 0) {
+      setError(messages.defaultAccountsGroupRequired);
+      return;
+    }
+    setBusy(true);
+    try {
+      await service.createRelayAccount({
+        supplierName: supplierName.trim(),
+        ...(displayName.trim().length > 0 ? { displayName: displayName.trim() } : {}),
+        adapterCode: adapterCode.trim(),
+        defaultBaseUrl: baseUrl.trim(),
+        protocols: sortedProtocols.map((protocol) => ({
+          protocolCode: protocol.protocolCode,
+          baseUrl: protocol.baseUrl.trim(),
+        })),
+        supportedVendorCodes: [...supportedVendorCodes],
+        accountName: accountName.trim(),
+        apiKey: apiKey.trim(),
+        memberships: selectedGroups.map((group) => ({
+          groupId: group.id,
+          enabled: true,
+          priority: 100,
+          routingWeight: 100,
+          supportedModels: [],
+        })),
+      });
+      onSaved();
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message.trim() !== ''
+        ? reason.message
+        : messages.operationFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <EnterpriseAdminModal
+      role="dialog"
+      labelledBy={titleId}
+      className="ea-default-vendor-create-modal"
+      overlayClassName="ea-default-vendor-create-overlay"
+      busy={busy}
+      initialFocusRef={supplierNameRef}
+      onClose={onClose}
+    >
+      <header className="ea-default-vendor-create-header">
+        <h2 id={titleId}>{messages.defaultAccountsCreateRelay}</h2>
+        <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+      </header>
+      <form className="ea-default-vendor-create-form" onSubmit={(event) => void submit(event)}>
+        <div className="ea-default-vendor-create-body">
+          <p className="ea-default-vendor-create-hint">{messages.relayCreateHint}</p>
+          {error !== null ? <div className="ea-message is-error" role="alert">{error}</div> : null}
+          <div className="ea-default-vendor-create-grid">
+            <label className="ea-form-field">
+              <span>{messages.supplierNameLabel} <em aria-hidden="true">*</em></span>
+              <input
+                ref={supplierNameRef}
+                value={supplierName}
+                disabled={busy}
+                maxLength={128}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setAccountName((current) => (current.length === 0 || current === supplierName ? next : current));
+                  setSupplierName(next);
+                }}
+              />
+            </label>
+            <label className="ea-form-field">
+              <span>{messages.displayNameLabel}</span>
+              <input value={displayName} disabled={busy} maxLength={128} onChange={(event) => setDisplayName(event.target.value)} />
+            </label>
+            <label className="ea-form-field">
+              <span>{messages.adapterCodeLabel} <em aria-hidden="true">*</em></span>
+              <input value={adapterCode} disabled={busy} maxLength={64} placeholder="openai" onChange={(event) => setAdapterCode(event.target.value)} />
+            </label>
+            <label className="ea-form-field">
+              <span>{messages.defaultBaseUrlLabel} <em aria-hidden="true">*</em></span>
+              <input
+                value={baseUrl}
+                disabled={busy}
+                maxLength={512}
+                placeholder="https://relay.example/v1"
+                onChange={(event) => changeBaseUrl(event.target.value)}
+              />
+            </label>
+            <fieldset className="ea-form-field ea-protocol-field ea-default-vendor-create-wide">
+              <legend className="ea-form-label">{messages.protocolsLabel} <em aria-hidden="true">*</em></legend>
+              <div className="ea-protocol-options">
+                {ENTERPRISE_ADMIN_SUPPLIER_PROTOCOLS.map((protocolCode) => {
+                  const checked = protocols.some((row) => row.protocolCode === protocolCode);
+                  return (
+                    <label key={protocolCode} className={`ea-protocol-option${checked ? ' is-checked' : ''}`}>
+                      <input type="checkbox" checked={checked} disabled={busy} onChange={(event) => toggleProtocol(protocolCode, event.target.checked)} />
+                      <span>{relayProtocolLabel(protocolCode, messages)}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {sortedProtocols.map((protocol) => (
+                <div className="ea-protocol-row" key={protocol.protocolCode}>
+                  <span>{relayProtocolLabel(protocol.protocolCode, messages)}</span>
+                  <input
+                    aria-label={messages.protocolBaseUrlFor.replace('{protocol}', relayProtocolLabel(protocol.protocolCode, messages))}
+                    value={protocol.baseUrl}
+                    maxLength={512}
+                    disabled={busy}
+                    placeholder="https://api.example.com/v1"
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setProtocols((rows) => rows.map((row) => row.protocolCode === protocol.protocolCode ? { ...row, baseUrl: next } : row));
+                    }}
+                  />
+                </div>
+              ))}
+            </fieldset>
+            <fieldset className="ea-form-field ea-protocol-field ea-default-vendor-create-wide">
+              <legend className="ea-form-label">{messages.supportedVendorsSelectLabel} <em aria-hidden="true">*</em></legend>
+              {vendorsState === 'loading' ? <small>{messages.vendorLoading}</small> : null}
+              {vendorsState === 'failed' ? (
+                <div className="ea-inline-state">
+                  <small>{messages.vendorLoadFailed}</small>
+                  <button className="ea-button" type="button" disabled={busy} onClick={() => setVendorRevision((value) => value + 1)}>{messages.retry}</button>
+                </div>
+              ) : null}
+              {vendorsState === 'ready' && vendorOptions.length === 0 ? <small>{messages.vendorEmpty}</small> : null}
+              {vendorsState === 'ready' && vendorOptions.length > 0 ? (
+                <div className="ea-protocol-options ea-relay-vendor-options">
+                  {vendorOptions.map((vendor) => {
+                    const checked = supportedVendorCodes.includes(vendor.code);
+                    return (
+                      <label key={vendor.code} className={`ea-protocol-option${checked ? ' is-checked' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={busy}
+                          onChange={(event) => {
+                            setSupportedVendorCodes((current) => (
+                              event.target.checked
+                                ? [...current, vendor.code]
+                                : current.filter((code) => code !== vendor.code)
+                            ));
+                            setError(null);
+                          }}
+                        />
+                        <span>{vendor.label === vendor.code ? vendor.code : `${vendor.label} (${vendor.code})`}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </fieldset>
+            <label className="ea-form-field">
+              <span>{messages.accountNameLabel} <em aria-hidden="true">*</em></span>
+              <input value={accountName} disabled={busy} maxLength={128} onChange={(event) => setAccountName(event.target.value)} />
+            </label>
+            <label className="ea-form-field">
+              <span>{messages.apiKeyLabel} <em aria-hidden="true">*</em></span>
+              <input type="password" autoComplete="new-password" value={apiKey} disabled={busy} placeholder={messages.apiKeyPlaceholder} onChange={(event) => setApiKey(event.target.value)} />
+            </label>
+            <div className="ea-form-field ea-default-vendor-create-wide">
+              <AccountGroupMultiSelect
+                options={groups}
+                selectedIds={selectedGroupIds}
+                busy={busy}
+                messages={messages}
+                label={messages.relayGroupLabel}
+                placeholder={messages.relayGroupPlaceholder}
+                emptyText={messages.groupsEmpty}
+                onToggle={toggleGroup}
+              />
+              <small>{messages.relayModelsHint}</small>
+            </div>
+          </div>
+        </div>
+        <footer className="ea-default-vendor-create-footer">
+          <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+          <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.creating : messages.relayCreateAction}</button>
+        </footer>
+      </form>
+    </EnterpriseAdminModal>
+  );
+}
 
 function CreateDefaultVendorAccountDialog({
   service,
@@ -1092,8 +1726,14 @@ function CreateDefaultVendorAccountDialog({
                       service={service}
                       messages={messages}
                       entries={supportedByGroup[group.id] ?? []}
-                      groupType={group.groupType}
+                      vendor={draft.vendor}
                       busy={busy}
+                      discoverContext={{
+                        supplierId: supplier?.id,
+                        authMethodCode: draft.authMethodCode,
+                        baseUrl: draft.baseUrl,
+                        apiKey,
+                      }}
                       onChange={(next) => setSupportedByGroup((previous) => ({ ...previous, [group.id]: next }))}
                     />
                   </div>

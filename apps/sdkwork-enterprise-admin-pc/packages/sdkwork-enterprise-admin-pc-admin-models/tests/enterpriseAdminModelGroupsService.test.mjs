@@ -104,6 +104,10 @@ function createApis() {
         calls.push(['suppliers.create', body, params]);
         return { ...supplierItem, ...body, version: '8' };
       },
+      async retrieve(id) {
+        calls.push(['suppliers.retrieve', id]);
+        return { ...supplierItem, id, supplierType: 'relay', defaultVendorCode: null, version: '9' };
+      },
       async initialize() {
         calls.push(['suppliers.initialize']);
         return { total: 47, created: 31, updated: 2, skipped: 14 };
@@ -167,6 +171,20 @@ function createApis() {
         calls.push(['accounts.delete', id, params]);
         return undefined;
       },
+      async discoverModels(body) {
+        calls.push(['accounts.discoverModels', body]);
+        return {
+          supplierId: body.supplierId,
+          supplierCode: 'openai-official',
+          accountId: body.accountId ?? null,
+          authMethodCode: body.authMethodCode,
+          baseUrl: body.baseUrl,
+          models: [' gpt-4o ', 'gpt-4o', 'gpt-4o-mini'],
+          statusCode: 200,
+          latencyMs: '42',
+          discoveredAt: '2026-12-24T00:00:00Z',
+        };
+      },
     },
     accountCredentials: {
       async create(accountId, body, params) {
@@ -178,6 +196,16 @@ function createApis() {
       async list(supplierId) {
         calls.push(['supplierAuthMethods.list', supplierId]);
         return { items: [{ id: 'auth-1', authMethodCode: 'api_key', authMethodName: 'API Key', authType: 'api_key', status: 1 }] };
+      },
+      async update(supplierId, body, params) {
+        calls.push(['supplierAuthMethods.update', supplierId, body, params]);
+        return { id: supplierId, items: body.items };
+      },
+    },
+    supplierEndpoints: {
+      async update(supplierId, body, params) {
+        calls.push(['supplierEndpoints.update', supplierId, body, params]);
+        return { id: supplierId, items: body.items };
       },
     },
     members: {
@@ -588,12 +616,104 @@ test('replaceMembers carries per-membership supported models', async () => {
   ]);
 });
 
+test('createRelayAccount creates a relay supplier, auth method, protocol endpoints, then its account', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const result = await service.createRelayAccount({
+    supplierName: 'Relay One',
+    displayName: 'Relay One',
+    adapterCode: 'openai',
+    defaultBaseUrl: 'https://relay.example/v1',
+    protocols: [
+      { protocolCode: 'openai_chat_completions', baseUrl: 'https://relay.example/v1' },
+      { protocolCode: 'anthropic_messages', baseUrl: 'https://relay.example' },
+    ],
+    supportedVendorCodes: [' OpenAI ', 'anthropic', 'openai'],
+    accountName: 'Relay One Main',
+    apiKey: 'sk-relay-secret',
+    memberships: [{ groupId: 'grp-1', enabled: true, priority: 100, routingWeight: 100, supportedModels: [] }],
+  });
+
+  assert.deepEqual(calls.map((call) => call[0]), [
+    'suppliers.create',
+    'supplierAuthMethods.update',
+    'suppliers.retrieve',
+    'supplierEndpoints.update',
+    'suppliers.retrieve',
+    'accounts.create',
+  ]);
+  const supplierBody = calls[0][1];
+  assert.equal(supplierBody.supplierType, 'relay');
+  assert.equal(supplierBody.defaultVendorCode, undefined);
+  assert.deepEqual(supplierBody.supportedVendorCodes, ['openai', 'anthropic']);
+  assert.deepEqual(supplierBody.protocols, [
+    { protocolCode: 'openai_chat_completions', baseUrl: 'https://relay.example/v1' },
+    { protocolCode: 'anthropic_messages', baseUrl: 'https://relay.example' },
+  ]);
+  assert.equal(calls[1][3].ifMatch, '8');
+  assert.equal(calls[1][2].items[0].authMethodCode, 'api-key');
+  assert.equal(calls[1][2].items[0].authType, 'api_key');
+  assert.equal(calls[3][3].ifMatch, '9');
+  assert.deepEqual(calls[3][2].items.map((item) => item.endpointCode), [
+    'protocol-openai_chat_completions',
+    'protocol-anthropic_messages',
+  ]);
+  assert.deepEqual(calls[3][2].items[0].vendorCodes, ['openai', 'anthropic']);
+  const accountBody = calls[5][1];
+  assert.equal(accountBody.accountName, 'Relay One Main');
+  assert.equal(accountBody.supplierId, 'sup-1');
+  assert.equal(accountBody.authMethodCode, 'api-key');
+  assert.equal(accountBody.contractCostMultiplier, '1');
+  assert.equal(accountBody.apiKey, 'sk-relay-secret');
+  assert.deepEqual(accountBody.memberships, [{
+    groupId: 'grp-1',
+    enabled: true,
+    priority: 100,
+    routingWeight: 100,
+    supportedModels: [],
+  }]);
+  assert.equal(result.supplier.supplierType, 'relay');
+  assert.equal(result.account.accountName, 'Relay One Main');
+});
+
+test('createRelayAccount validates required fields before dispatch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+  const valid = {
+    supplierName: 'Relay One',
+    adapterCode: 'openai',
+    defaultBaseUrl: 'https://relay.example/v1',
+    protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://relay.example/v1' }],
+    supportedVendorCodes: ['openai'],
+    accountName: 'Relay One Main',
+    apiKey: 'sk-relay-secret',
+    memberships: [{ groupId: 'grp-1' }],
+  };
+  for (const override of [
+    { supplierName: '  ' },
+    { defaultBaseUrl: '' },
+    { protocols: [] },
+    { supportedVendorCodes: [] },
+    { accountName: '' },
+    { apiKey: '' },
+    { memberships: [] },
+  ]) {
+    await assert.rejects(
+      service.createRelayAccount({ ...valid, ...override }),
+      EnterpriseAdminModelGroupsValidationError,
+    );
+  }
+  assert.equal(calls.length, 0);
+});
+
 test('maps upstream failures into typed service error codes', async () => {
   const cases = [
     [Object.assign(new Error('denied'), { code: 'FORBIDDEN' }), 'PERMISSION_DENIED'],
     [Object.assign(new Error('stale'), { httpStatus: 412 }), 'VALIDATION_FAILED'],
     [Object.assign(new Error('conflict'), { httpStatus: 409 }), 'CONFLICT'],
     [Object.assign(new Error('missing'), { httpStatus: 404 }), 'NOT_FOUND'],
+    [Object.assign(new Error('upstream'), { httpStatus: 502 }), 'UPSTREAM_FAILED'],
     [new Error('unexpected upstream failure'), 'SERVER_FAILED'],
   ];
   for (const [reason, expected] of cases) {
@@ -606,4 +726,85 @@ test('maps upstream failures into typed service error codes', async () => {
       return true;
     });
   }
+});
+
+test('discoverModels forwards a draft credential and normalizes discovered model ids', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const result = await service.discoverModels({
+    supplierId: 'sup-1',
+    authMethodCode: 'api_key',
+    baseUrl: ' https://api.openai.com/v1 ',
+    apiKey: ' sk-draft ',
+    timeoutMs: 5000,
+  });
+
+  assert.deepEqual(calls, [['accounts.discoverModels', {
+    supplierId: 'sup-1',
+    authMethodCode: 'api_key',
+    baseUrl: 'https://api.openai.com/v1',
+    apiKey: 'sk-draft',
+    timeoutMs: 5000,
+  }]]);
+  assert.equal(result.accountId, null);
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.latencyMs, '42');
+  assert.deepEqual(result.models, ['gpt-4o', 'gpt-4o-mini']);
+});
+
+test('discoverModels reuses a saved account credential without sending a draft key', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await service.discoverModels({
+    supplierId: 'sup-1',
+    accountId: 'acc-1',
+    authMethodCode: 'api_key',
+    baseUrl: 'https://api.openai.com/v1',
+  });
+
+  assert.deepEqual(calls, [['accounts.discoverModels', {
+    supplierId: 'sup-1',
+    accountId: 'acc-1',
+    authMethodCode: 'api_key',
+    baseUrl: 'https://api.openai.com/v1',
+  }]]);
+});
+
+test('discoverModels validates its command before dispatch and maps upstream failures', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await assert.rejects(
+    service.discoverModels({
+      supplierId: 'sup-1',
+      authMethodCode: 'api_key',
+      baseUrl: 'https://api.openai.com/v1',
+    }),
+    EnterpriseAdminModelGroupsValidationError,
+  );
+  await assert.rejects(
+    service.discoverModels({
+      supplierId: 'sup-1',
+      authMethodCode: 'api_key',
+      baseUrl: '   ',
+      apiKey: 'sk-draft',
+    }),
+    EnterpriseAdminModelGroupsValidationError,
+  );
+  assert.equal(calls.length, 0);
+
+  apis.accounts.discoverModels = async () => {
+    throw Object.assign(new Error('bad gateway'), { httpStatus: 502 });
+  };
+  await assert.rejects(
+    service.discoverModels({
+      supplierId: 'sup-1',
+      authMethodCode: 'api_key',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-draft',
+    }),
+    (error) => error instanceof EnterpriseAdminModelGroupsServiceError && error.code === 'UPSTREAM_FAILED',
+  );
 });
