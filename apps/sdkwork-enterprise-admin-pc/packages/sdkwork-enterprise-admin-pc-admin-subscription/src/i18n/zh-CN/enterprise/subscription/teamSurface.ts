@@ -48,6 +48,7 @@ export const teamSurfaceZhCn: Readonly<Record<string, string>> = {
   "token_plan.team.checkout_success": "团队订阅已开通，现在可以为成员分配席位。",
   "token_plan.team.change_success": "团队订阅已续费或升级，权益已更新。",
   "token_plan.team.downgrade_hint": "不能降级到更低档位；请选择更高档位升级，或续费当前套餐。",
+  "token_plan.team.back_to_overview": "返回订阅概览",
   "token_plan.team.manage_plan": "续费 / 升级",
   "token_plan.team.plan_title": "续费或升级团队订阅",
   "token_plan.team.renew_hint": "在当前订阅基础上续期，已购席位数保持不变。",

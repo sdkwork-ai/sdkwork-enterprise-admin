@@ -48,6 +48,7 @@ export const teamSurfaceEnUs: Readonly<Record<string, string>> = {
   "token_plan.team.checkout_success": "Team subscription activated. Manage seats for your members now.",
   "token_plan.team.change_success": "Team subscription renewed or upgraded. Entitlements are updated.",
   "token_plan.team.downgrade_hint": "Downgrading to a lower tier is not allowed; choose a higher tier to upgrade, or renew the current plan.",
+  "token_plan.team.back_to_overview": "Back to subscription overview",
   "token_plan.team.manage_plan": "Renew / upgrade",
   "token_plan.team.plan_title": "Renew or upgrade team subscription",
   "token_plan.team.renew_hint": "Extend the current subscription; the purchased seat count stays unchanged.",
