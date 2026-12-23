@@ -562,8 +562,11 @@ describe('admin models page with account groups', () => {
       listAccountGroups: vi.fn(async () => ({ items: [group, officialGroup], total: 2, page: 1, pageSize: 100 })),
       listMembers: vi.fn(async () => [defaultMember]),
     });
-    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    const { container } = render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    const viewTabs = within(container.querySelector('.ea-models-tabbar') as HTMLElement).getAllByRole('tab');
+    expect(viewTabs[0]?.textContent).toBe('Default vendor accounts');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Default vendor accounts' }));
     expect(await screen.findByText('openai-default')).toBeTruthy();
@@ -573,7 +576,7 @@ describe('admin models page with account groups', () => {
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
     expect((form.getByLabelText('Vendor') as HTMLSelectElement).value).toBe('openai');
-    expect((form.getByLabelText('1.0x rate group') as HTMLSelectElement).value).toBe('grp-official');
+    expect((form.getByLabelText(/1\.0x rate group/u) as HTMLSelectElement).value).toBe('grp-official');
     const modelsInput = form.getByPlaceholderText('openai=gpt-4o,gpt-4o-mini') as HTMLTextAreaElement;
     fireEvent.change(modelsInput, {
       target: { value: 'openai=gpt-4o,gpt-4o-mini' },
@@ -594,5 +597,66 @@ describe('admin models page with account groups', () => {
       '3',
       { defaultBaseUrl: 'https://api.openai.com/v1' },
     ));
+  });
+
+  it('creates a default vendor account from the list header form', async () => {
+    const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-official',
+      groupCode: 'official.openai.llm.1x',
+      groupName: 'OpenAI Official LLM 1.0x Group',
+      saleMultiplier: '1.00',
+    };
+    const created: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-default',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI',
+      defaultBaseUrl: 'https://api.openai.com/v1',
+    };
+    const groupsService = createGroupsService({
+      listAccountGroups: vi.fn(async () => ({ items: [group, officialGroup], total: 2, page: 1, pageSize: 100 })),
+      listMembers: vi.fn(async () => []),
+      createAccount: vi.fn(async () => created),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Default vendor accounts' }));
+    expect(await screen.findByText('No default vendor accounts')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '+ New' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    expect((form.getByLabelText('Vendor') as HTMLSelectElement).value).toBe('openai');
+    expect((form.getByLabelText(/1\.0x rate group/u) as HTMLSelectElement).value).toBe('grp-official');
+    expect((form.getByLabelText(/Account name/u) as HTMLInputElement).value).toBe('OpenAI');
+    expect((form.getByLabelText(/Base URL/u) as HTMLInputElement).value).toBe('https://api.openai.com/v1');
+    fireEvent.change(form.getByPlaceholderText('openai=gpt-4o,gpt-4o-mini'), {
+      target: { value: 'openai=gpt-4o' },
+    });
+    fireEvent.change(form.getByLabelText(/API Key/u), { target: { value: 'sk-test-key' } });
+    fireEvent.click(form.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() => expect(groupsService.createAccount).toHaveBeenCalledWith(expect.objectContaining({
+      accountName: 'OpenAI',
+      accountCode: 'openai-default',
+      supplierId: 'sup-1',
+      authMethodCode: 'api_key',
+      contractCostMultiplier: '1',
+      defaultBaseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-test-key',
+    })));
+    await waitFor(() => expect(groupsService.replaceMembers).toHaveBeenCalledWith(
+      'grp-official',
+      '11',
+      [expect.objectContaining({
+        accountId: 'acc-default',
+        enabled: true,
+        priority: 100,
+        routingWeight: 100,
+        supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+      })],
+    ));
+    expect(await screen.findByText('Default vendor account created.')).toBeTruthy();
   });
 });

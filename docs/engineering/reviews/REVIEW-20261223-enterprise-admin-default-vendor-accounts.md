@@ -12,6 +12,13 @@
 - The group-pool editor now configures `supportedModels` per membership using
   the same `{vendorCode, models}` declaration as the group's supported model
   list (`vendor=models`, empty models = whole vendor, empty list = inherit).
+- The Default vendor accounts list header has a **New** button that opens a
+  creation dialog: choose an official vendor that has no default account yet,
+  then submit the account name, authentication method/API key, the vendor's
+  default 1.0x group, base URL and supported models. Creation uses the
+  generated `upstreamAccounts.create` operation (`accountCode` derives as
+  `{vendor}-default`) and adds the new account to the chosen group with the
+  supported-model declaration through `upstreamAccountGroups.members.update`.
 - `sdkwork-cloudrouter` persists the declaration on
   `ai_upstream_account_group_member.supported_models` (migration `0075`,
   also folded into the baseline) and applies it in routing after the group has
@@ -36,7 +43,8 @@
 - Enterprise admin models package: `typecheck-strict --scope own` 0 diagnostics.
 - `node --test tests/enterpriseAdminModelGroupsService.test.mjs tests/enterpriseAdminModelsService.test.mjs tests/enterpriseAdminVendorCatalog.test.mjs` — 43 pass.
 - `vitest run packages/sdkwork-enterprise-admin-pc-admin-models/tests` — 36 pass
-  (including the new default-vendor-account tab/edit test).
+  (including the default-vendor-account tab/edit test and the list-header
+  creation test).
 - `cargo check -p sdkwork-cloudrouter-router-service --lib` and
   `cargo check -p sdkwork-routes-cloudrouter-backend-api --lib` succeed.
 - `cargo test -p sdkwork-cloudrouter-router-service --lib routing_filter::tests` — 24 pass,

@@ -2654,11 +2654,13 @@ export function AdminModelsPage({ service, groupsService, locale }: {
   }, [groupsRevision, groupsService]);
 
   const views: readonly { readonly value: GroupsView; readonly label: string }[] = [
+    ...(groupsService === undefined ? [] : [
+      { value: 'defaultAccounts' as const, label: messages.viewDefaultAccounts },
+    ]),
     { value: 'catalog', label: messages.viewCatalog },
     ...(groupsService === undefined ? [] : [
       { value: 'suppliers' as const, label: messages.viewSuppliers },
       { value: 'groups' as const, label: messages.viewGroups },
-      { value: 'defaultAccounts' as const, label: messages.viewDefaultAccounts },
     ]),
   ];
 
@@ -2676,8 +2678,9 @@ export function AdminModelsPage({ service, groupsService, locale }: {
           <p>{messages.groupsUnavailableHint}</p>
         </div>
       ) : (
-        // One tab bar: model catalog / suppliers / groups. The groups view
-        // is a master-detail workspace (groups left, group accounts right).
+        // One tab bar: default vendor accounts / model catalog / suppliers /
+        // groups. The groups view is a master-detail workspace (groups left,
+        // group accounts right).
         <div className="ea-tabs ea-models-tabbar">
           <div className="ea-tab-segments" role="tablist" aria-label={messages.title} onKeyDown={handleTabListKeyDown}>
             {views.map((view) => (
@@ -2731,8 +2734,8 @@ export function AdminModelsPage({ service, groupsService, locale }: {
             service={groupsService}
             groups={groups}
             messages={messages}
-            onSaved={() => {
-              showSuccessToast(messages.defaultAccountsSaveSuccess);
+            onSaved={(created) => {
+              showSuccessToast(created ? messages.defaultAccountsCreateSuccess : messages.defaultAccountsSaveSuccess);
               refreshGroups();
             }}
             onError={showErrorToastForGroups}

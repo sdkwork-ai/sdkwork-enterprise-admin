@@ -425,4 +425,12 @@ export const modelsPageEnUs: ModelsPageMessages = {
   defaultAccountsSaveSuccess: 'Default vendor account updated.',
   defaultAccountsNoGroupHint: 'This vendor has no 1.0x rate group yet. Initialize the official groups first.',
   defaultAccountsAccountMissing: 'No default account was found for this vendor.',
+  defaultAccountsCreate: 'New',
+  defaultAccountsCreateTitle: 'New default vendor account',
+  defaultAccountsCreateHint: 'Pick an official vendor and fill in its default account details. The account is created and added to the vendor\'s 1.0x rate group.',
+  defaultAccountsCreateSuccess: 'Default vendor account created.',
+  defaultAccountsVendorRequired: 'Select a vendor.',
+  defaultAccountsNoVendorCandidate: 'No vendor is available to add. Initialize the official suppliers first; each vendor has one default account.',
+  defaultAccountsCodeHint: 'The account code is derived as {code}.',
+  apiKeyRequired: 'Enter the API key.',
 };

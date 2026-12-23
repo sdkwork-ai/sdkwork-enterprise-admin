@@ -423,6 +423,14 @@ export const modelsPageZhCn = {
   defaultAccountsSaveSuccess: '默认供应商账号已更新。',
   defaultAccountsNoGroupHint: '该厂商暂无 1.0 倍率分组，请先初始化官方分组。',
   defaultAccountsAccountMissing: '未找到该厂商的默认账号。',
+  defaultAccountsCreate: '新增',
+  defaultAccountsCreateTitle: '新增默认供应商账号',
+  defaultAccountsCreateHint: '选择官方厂商并填写其默认账号信息；保存后将创建上游账号并加入该厂商的 1.0 倍率分组。',
+  defaultAccountsCreateSuccess: '默认供应商账号已创建。',
+  defaultAccountsVendorRequired: '请选择厂商。',
+  defaultAccountsNoVendorCandidate: '暂无可新增的厂商。请先初始化官方供应商；每个厂商仅有一个默认账号。',
+  defaultAccountsCodeHint: '账号编码自动使用 {code}。',
+  apiKeyRequired: '请填写 API Key。',
 } as const;
 
 export type ModelsPageMessages = { readonly [Key in keyof typeof modelsPageZhCn]: string };
