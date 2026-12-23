@@ -51,7 +51,6 @@ test('the shared team surface renew and upgrade actions are explicitly localized
     'token_plan.team.renew_seats',
     'token_plan.team.upgrade_hint',
     'token_plan.team.upgrade_plan',
-    'token_plan.team.upgrade_seats_below_min',
   ];
   for (const key of required) {
     assert.equal(typeof zh[key], 'string', `${key} must be localized in zh-CN`);

@@ -54,7 +54,6 @@ export const teamSurfaceZhCn: Readonly<Record<string, string>> = {
   "token_plan.team.renew_seats": "续费 {{seats}} 个席位",
   "token_plan.team.upgrade_hint": "升级到所选套餐档位，已购席位数保持不变。",
   "token_plan.team.upgrade_plan": "升级到 {{plan}}",
-  "token_plan.team.upgrade_seats_below_min": "已购席位数低于该套餐的最低起购数，请先增加席位后再升级。",
   "token_plan.team.confirm_billed_to": "付款组织",
   "token_plan.team.confirm_cancel": "取消",
   "token_plan.team.confirm_certify": "立即完成企业认证",

@@ -54,7 +54,6 @@ export const teamSurfaceEnUs: Readonly<Record<string, string>> = {
   "token_plan.team.renew_seats": "Renew {{seats}} seats",
   "token_plan.team.upgrade_hint": "Upgrade to the selected plan tier; the purchased seat count stays unchanged.",
   "token_plan.team.upgrade_plan": "Upgrade to {{plan}}",
-  "token_plan.team.upgrade_seats_below_min": "The purchased seat count is below this plan's minimum. Add seats before upgrading.",
   "token_plan.team.confirm_billed_to": "Billing organization",
   "token_plan.team.confirm_cancel": "Cancel",
   "token_plan.team.confirm_certify": "Complete enterprise verification",
