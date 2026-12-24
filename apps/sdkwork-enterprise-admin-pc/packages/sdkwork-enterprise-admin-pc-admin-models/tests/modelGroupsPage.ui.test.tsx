@@ -237,26 +237,26 @@ describe('admin models page with account groups', () => {
     expect(await screen.findByText('openai-official')).toBeTruthy();
     expect(within(screen.getByRole('table')).getByText('Official')).toBeTruthy();
 
-    const trigger = screen.getByRole('button', { name: '+ Add supplier' });
+    const trigger = screen.getByRole('button', { name: '+ Add upstream supplier' });
     const host = trigger.closest('.ea-split-create');
     expect(host).not.toBeNull();
     expect(screen.queryByRole('menu')).toBeNull();
     fireEvent.mouseEnter(host as HTMLElement);
     expect(await screen.findByRole('menu')).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: 'Add official supplier' })).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: 'Add relay supplier' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Add official upstream supplier' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Add relay upstream supplier' })).toBeTruthy();
     fireEvent.mouseLeave(host as HTMLElement);
     expect(screen.queryByRole('menu')).toBeNull();
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Add relay supplier' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add relay upstream supplier' }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog.classList.contains('ea-supplier-modal')).toBe(true);
     expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
     expect(dialog.closest('.ea-overlay')?.classList.contains('ea-supplier-overlay')).toBe(true);
     const form = within(dialog);
-    expect(form.getByRole('heading', { name: 'Add relay supplier' })).toBeTruthy();
+    expect(form.getByRole('heading', { name: 'Add relay upstream supplier' })).toBeTruthy();
     expect(form.queryByRole('radio')).toBeNull();
-    fireEvent.change(form.getByLabelText(/Supplier name/u), { target: { value: 'Relay One' } });
+    fireEvent.change(form.getByLabelText(/Upstream supplier name/u), { target: { value: 'Relay One' } });
     fireEvent.change(form.getByLabelText(/Adapter code/u), { target: { value: 'openai-compatible' } });
     fireEvent.click(form.getByRole('checkbox', { name: 'OpenAI Chat Completions' }));
     fireEvent.change(form.getByLabelText('OpenAI Chat Completions base URL'), { target: { value: 'https://relay.example/v1' } });
@@ -281,7 +281,7 @@ describe('admin models page with account groups', () => {
       supportedVendorCodes: ['openai', 'anthropic'],
       protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://relay.example/v1' }],
     })));
-    expect(await screen.findByText('Supplier created.')).toBeTruthy();
+    expect(await screen.findByText('Upstream supplier created.')).toBeTruthy();
   });
 
   it('auto-fills an official supplier from the selected vendor catalog entry', async () => {
@@ -292,11 +292,11 @@ describe('admin models page with account groups', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Upstream suppliers' }));
     expect(await screen.findByText('openai-official')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Add supplier' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Add official supplier' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Add upstream supplier' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add official upstream supplier' }));
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
-    expect(form.getByRole('heading', { name: 'Add official supplier' })).toBeTruthy();
+    expect(form.getByRole('heading', { name: 'Add official upstream supplier' })).toBeTruthy();
     expect(form.queryByRole('radio')).toBeNull();
 
     const vendorSelect = form.getByLabelText(/Official vendor/u) as HTMLSelectElement;
@@ -305,10 +305,10 @@ describe('admin models page with account groups', () => {
 
     // Name, adapter, code, and protocols auto-fill from the vendor; the
     // supplier name remains editable operator input afterwards.
-    expect((form.getByLabelText(/Supplier name/u) as HTMLInputElement).value).toBe('OpenAI Official');
+    expect((form.getByLabelText(/Upstream supplier name/u) as HTMLInputElement).value).toBe('OpenAI Official');
     expect((form.getByLabelText(/Adapter code/u) as HTMLInputElement).value).toBe('openai');
     expect((form.getByLabelText(/Adapter code/u) as HTMLInputElement).disabled).toBe(true);
-    expect((form.getByLabelText(/Supplier code/u) as HTMLInputElement).value).toBe('openai-official');
+    expect((form.getByLabelText(/Upstream supplier code/u) as HTMLInputElement).value).toBe('openai-official');
     expect((form.getByRole('checkbox', { name: 'OpenAI Chat Completions' }) as HTMLInputElement).checked).toBe(true);
     expect((form.getByRole('checkbox', { name: 'OpenAI Responses' }) as HTMLInputElement).checked).toBe(true);
     expect((form.getByRole('checkbox', { name: 'Anthropic Messages' }) as HTMLInputElement).disabled).toBe(true);
@@ -331,7 +331,7 @@ describe('admin models page with account groups', () => {
         { protocolCode: 'openai_responses', baseUrl: 'https://api.openai.com/v1' },
       ],
     })));
-    expect(await screen.findByText('Supplier created.')).toBeTruthy();
+    expect(await screen.findByText('Upstream supplier created.')).toBeTruthy();
   });
 
   it('truncates long supported-vendor code lists and expands them on click', async () => {
@@ -373,16 +373,22 @@ describe('admin models page with account groups', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Upstream suppliers' }));
     expect(await screen.findByText('openai-official')).toBeTruthy();
-    const supplierType = screen.getByLabelText('Supplier type');
-    expect(supplierType.closest('.ea-select-field')).not.toBeNull();
-    expect(supplierType.closest('.ea-form-field')).toBeNull();
-    expect(supplierType.closest('.ea-table-toolbar')?.querySelector('.ea-search-field')).not.toBeNull();
+    const supplierTypeGroup = screen.getByRole('group', { name: 'Upstream supplier type' });
+    expect(supplierTypeGroup.closest('.ea-table-toolbar')?.querySelector('.ea-search-field')).not.toBeNull();
+    expect(within(supplierTypeGroup).getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value)).toEqual([
+      '', 'official', 'relay',
+    ]);
+    expect(within(supplierTypeGroup).getByRole('radio', { name: 'All' })).toBeTruthy();
+    expect(within(supplierTypeGroup).getByRole('radio', { name: 'Official' })).toBeTruthy();
+    expect(within(supplierTypeGroup).getByRole('radio', { name: 'Relay' })).toBeTruthy();
+    const allRadio = within(supplierTypeGroup).getByRole('radio', { name: 'All' }) as HTMLInputElement;
+    expect(allRadio.checked).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Initialize suppliers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Initialize upstream suppliers' }));
     await waitFor(() => expect(groupsService.initializeSuppliers).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(/Suppliers initialized: 47 total, 31 created/u)).toBeTruthy();
+    expect(await screen.findByText(/Upstream suppliers initialized: 47 total, 31 created/u)).toBeTruthy();
 
-    fireEvent.change(supplierType, { target: { value: 'relay' } });
+    fireEvent.click(within(supplierTypeGroup).getByRole('radio', { name: 'Relay' }));
     await waitFor(() => expect(groupsService.listSuppliers).toHaveBeenLastCalledWith(expect.objectContaining({
       page: 1,
       supplierType: 'relay',
@@ -829,6 +835,7 @@ describe('admin models page with account groups', () => {
     const supplierPickerScope = within(supplierPicker);
     expect((supplierPickerScope.getByRole('radio', { name: /OpenAI/u }) as HTMLInputElement).checked).toBe(true);
     expect(supplierPickerScope.getByText('openai · https://api.openai.com/v1')).toBeTruthy();
+    expect(supplierPickerScope.getByRole('button', { name: /Add official upstream supplier/u })).toBeTruthy();
     fireEvent.click(supplierPickerScope.getByRole('button', { name: 'Select' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Select an upstream supplier' })).toBeNull());
     const groupTrigger = form.getByRole('button', { name: /1\.0x rate group/u });
@@ -947,6 +954,8 @@ describe('admin models page with account groups', () => {
     const form = within(dialog);
     expect(form.getByRole('heading', { name: 'New relay' })).toBeTruthy();
     const supplierTrigger = form.getByRole('button', { name: /Upstream supplier/u });
+    expect((form.getByRole('button', { name: 'Create account' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(form.queryByLabelText(/Account name/u)).toBeNull();
     fireEvent.click(supplierTrigger);
     const supplierPicker = await screen.findByRole('dialog', { name: 'Select an upstream supplier' });
     const supplierPickerScope = within(supplierPicker);
@@ -957,6 +966,7 @@ describe('admin models page with account groups', () => {
     expect(supplierTrigger.textContent).toContain('Relay One');
     expect(supplierTrigger.textContent).toContain('relay-one');
     await waitFor(() => expect((form.getByLabelText(/Authentication method/u) as HTMLSelectElement).disabled).toBe(false));
+    expect(form.getByLabelText(/Account name/u)).toBeTruthy();
     fireEvent.change(form.getByLabelText(/Account name/u), { target: { value: 'Relay One Main' } });
     fireEvent.change(form.getByLabelText(/API Key/u), { target: { value: 'sk-relay' } });
     fireEvent.click(form.getByRole('button', { name: /Account groups/u }));
@@ -973,6 +983,139 @@ describe('admin models page with account groups', () => {
     }));
     expect(groupsService.createSupplier).not.toHaveBeenCalled();
     expect(await screen.findByText('Relay account created. View it under Groups & accounts.')).toBeTruthy();
+  });
+
+  it('creates a relay upstream supplier from the account picker and selects it', async () => {
+    const createdRelay: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-new-relay',
+      supplierCode: 'new-relay',
+      supplierName: 'New Relay',
+      displayName: 'New Relay',
+      supplierType: 'relay',
+      adapterCode: 'openai-compatible',
+      defaultBaseUrl: 'https://new-relay.example/v1',
+      defaultVendorCode: null,
+      supportedVendorCodes: ['openai'],
+      protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://new-relay.example/v1' }],
+      version: '1',
+    };
+    let supplierCreated = false;
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({
+        items: supplierCreated ? [createdRelay] : [],
+        total: supplierCreated ? 1 : 0,
+        page: 1,
+        pageSize: 100,
+      })),
+      createSupplier: vi.fn(async () => {
+        supplierCreated = true;
+        return createdRelay;
+      }),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('tab', { name: 'Default vendor accounts' });
+
+    fireEvent.click(screen.getByRole('button', { name: /New account & models/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New relay' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    const supplierTrigger = form.getByRole('button', { name: /Upstream supplier/u });
+    expect((supplierTrigger as HTMLButtonElement).disabled).toBe(false);
+    expect(form.getByText('No relay upstream supplier is available yet. Open the picker to create one.')).toBeTruthy();
+    fireEvent.click(supplierTrigger);
+    const picker = await screen.findByRole('dialog', { name: 'Select an upstream supplier' });
+    const pickerScope = within(picker);
+    expect(pickerScope.getByText('No upstream suppliers available.')).toBeTruthy();
+    fireEvent.click(pickerScope.getByRole('button', { name: /Add relay upstream supplier/u }));
+    const createDialog = await screen.findByRole('dialog', { name: 'Add relay upstream supplier' });
+    const createForm = within(createDialog);
+    fireEvent.change(createForm.getByLabelText(/Upstream supplier name/u), { target: { value: 'New Relay' } });
+    fireEvent.change(createForm.getByLabelText(/Adapter code/u), { target: { value: 'openai-compatible' } });
+    fireEvent.click(createForm.getByRole('checkbox', { name: 'OpenAI Chat Completions' }));
+    fireEvent.change(createForm.getByLabelText('OpenAI Chat Completions base URL'), { target: { value: 'https://new-relay.example/v1' } });
+    fireEvent.click(createForm.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(groupsService.createSupplier).toHaveBeenCalledWith(expect.objectContaining({
+      supplierName: 'New Relay',
+      supplierType: 'relay',
+      adapterCode: 'openai-compatible',
+      protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://new-relay.example/v1' }],
+    })));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add relay upstream supplier' })).toBeNull());
+    const pickerAfter = screen.getByRole('dialog', { name: 'Select an upstream supplier' });
+    const pickerAfterScope = within(pickerAfter);
+    await waitFor(() => expect((pickerAfterScope.getByRole('radio', { name: /New Relay/u }) as HTMLInputElement).checked).toBe(true));
+    fireEvent.click(pickerAfterScope.getByRole('button', { name: 'Select' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Select an upstream supplier' })).toBeNull());
+    await waitFor(() => expect(supplierTrigger.textContent).toContain('New Relay'));
+  });
+
+  it('creates an official upstream supplier from the account picker and selects it', async () => {
+    const createdOfficial: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-new-official',
+      supplierCode: 'anthropic-official',
+      supplierName: 'Anthropic Official',
+      displayName: 'Anthropic',
+      supplierType: 'official',
+      adapterCode: 'anthropic',
+      defaultBaseUrl: 'https://api.anthropic.com',
+      defaultVendorCode: 'anthropic',
+      supportedVendorCodes: ['anthropic'],
+      protocols: [{ protocolCode: 'anthropic_messages', baseUrl: 'https://api.anthropic.com' }],
+      version: '1',
+    };
+    let supplierCreated = false;
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({
+        items: supplierCreated ? [createdOfficial] : [],
+        total: supplierCreated ? 1 : 0,
+        page: 1,
+        pageSize: 100,
+      })),
+      createSupplier: vi.fn(async () => {
+        supplierCreated = true;
+        return createdOfficial;
+      }),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('tab', { name: 'Default vendor accounts' });
+
+    fireEvent.click(screen.getByRole('button', { name: /New account & models/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New official direct' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    const supplierTrigger = form.getByRole('button', { name: /Upstream supplier/u });
+    expect((supplierTrigger as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(supplierTrigger);
+    const picker = await screen.findByRole('dialog', { name: 'Select an upstream supplier' });
+    const pickerScope = within(picker);
+    expect(pickerScope.getByText('No upstream suppliers available.')).toBeTruthy();
+    fireEvent.click(pickerScope.getByRole('button', { name: /Add official upstream supplier/u }));
+    const createDialog = await screen.findByRole('dialog', { name: 'Add official upstream supplier' });
+    const createForm = within(createDialog);
+    const vendorSelect = createForm.getByLabelText(/Official vendor/u) as HTMLSelectElement;
+    await waitFor(() => expect(vendorSelect.disabled).toBe(false));
+    fireEvent.change(vendorSelect, { target: { value: 'anthropic' } });
+    expect((createForm.getByLabelText(/Upstream supplier name/u) as HTMLInputElement).value).toBe('Anthropic Official');
+    expect((createForm.getByLabelText(/Upstream supplier code/u) as HTMLInputElement).value).toBe('anthropic-official');
+    fireEvent.click(createForm.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(groupsService.createSupplier).toHaveBeenCalledWith(expect.objectContaining({
+      supplierName: 'Anthropic Official',
+      supplierType: 'official',
+      adapterCode: 'anthropic',
+      supplierCode: 'anthropic-official',
+      defaultVendorCode: 'anthropic',
+    })));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add official upstream supplier' })).toBeNull());
+    const pickerAfter = screen.getByRole('dialog', { name: 'Select an upstream supplier' });
+    const pickerAfterScope = within(pickerAfter);
+    await waitFor(() => expect((pickerAfterScope.getByRole('radio', { name: /Anthropic/u }) as HTMLInputElement).checked).toBe(true));
+    fireEvent.click(pickerAfterScope.getByRole('button', { name: 'Select' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Select an upstream supplier' })).toBeNull());
+    await waitFor(() => expect(supplierTrigger.textContent).toContain('Anthropic'));
   });
 
   it('preserves configured models absent from the upstream catalog when picking discovery results', async () => {

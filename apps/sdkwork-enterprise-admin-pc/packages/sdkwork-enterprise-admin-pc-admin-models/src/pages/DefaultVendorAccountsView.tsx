@@ -14,10 +14,12 @@ import {
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
 } from '../services/enterpriseAdminModelGroupsService.ts';
+import type { EnterpriseAdminModelsService } from '../services/enterpriseAdminModelsService.ts';
 import { enterpriseAdminVendorDefaultBaseUrl } from '../services/enterpriseAdminVendorCatalog.ts';
 import { formatModelEntryLines } from '../services/modelEntryLines.ts';
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
 import { AccountGroupMultiSelect } from './AccountGroupMultiSelect.tsx';
+import { SupplierDialog } from './SupplierDialog.tsx';
 
 /**
  * Default vendor accounts: each vendor's seeded upstream account whose account
@@ -607,12 +609,14 @@ function SupportedModelsEditor({
 
 export function DefaultVendorAccountsView({
   service,
+  modelsService,
   groups,
   messages,
   onSaved,
   onError,
 }: {
   readonly service: EnterpriseAdminModelGroupsService;
+  readonly modelsService: EnterpriseAdminModelsService;
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly messages: ModelsPageMessages;
   readonly onSaved: (outcome: 'updated' | 'created' | 'relayCreated') => void;
@@ -629,6 +633,15 @@ export function DefaultVendorAccountsView({
   const createMenuRef = useRef<HTMLDivElement>(null);
   const createTriggerRef = useRef<HTMLButtonElement>(null);
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
+  const registerCreatedSupplier = useCallback((created: EnterpriseAdminUpstreamSupplier): void => {
+    setSuppliers((current) => {
+      const exists = current.some((item) => item.id === created.id);
+      return exists
+        ? current.map((item) => (item.id === created.id ? created : item))
+        : [...current, created];
+    });
+    refresh();
+  }, [refresh]);
 
   useEffect(() => {
     if (!createMenuOpen) return undefined;
@@ -851,10 +864,12 @@ export function DefaultVendorAccountsView({
       {creating === 'official' ? (
         <CreateDefaultVendorAccountDialog
           service={service}
+          modelsService={modelsService}
           rows={rows}
           suppliers={suppliers}
           groups={groups}
           messages={messages}
+          onSupplierCreated={registerCreatedSupplier}
           onClose={() => setCreating(null)}
           onSaved={() => {
             setCreating(null);
@@ -866,9 +881,11 @@ export function DefaultVendorAccountsView({
       {creating === 'relay' ? (
         <CreateRelayAccountDialog
           service={service}
+          modelsService={modelsService}
           suppliers={suppliers}
           groups={groups}
           messages={messages}
+          onSupplierCreated={registerCreatedSupplier}
           onClose={() => setCreating(null)}
           onSaved={() => {
             setCreating(null);
@@ -1211,6 +1228,14 @@ interface SupplierPickerItem {
   readonly vendor?: string;
 }
 
+interface SupplierPickerCreateContext {
+  readonly service: EnterpriseAdminModelGroupsService;
+  readonly modelsService: EnterpriseAdminModelsService;
+  readonly supplierType: EnterpriseAdminUpstreamSupplier['supplierType'];
+  readonly label: string;
+  readonly onCreated: (supplier: EnterpriseAdminUpstreamSupplier) => void;
+}
+
 function supplierDisplayName(supplier: EnterpriseAdminUpstreamSupplier): string {
   return supplier.displayName.trim().length > 0 ? supplier.displayName : supplier.supplierName;
 }
@@ -1270,6 +1295,7 @@ function SupplierPickerDialog({
   items,
   selectedSupplierId,
   messages,
+  create,
   onSelect,
   onClose,
 }: {
@@ -1278,6 +1304,7 @@ function SupplierPickerDialog({
   readonly items: readonly SupplierPickerItem[];
   readonly selectedSupplierId: string;
   readonly messages: ModelsPageMessages;
+  readonly create?: SupplierPickerCreateContext | undefined;
   readonly onSelect: (supplierId: string) => void;
   readonly onClose: () => void;
 }) {
@@ -1285,6 +1312,7 @@ function SupplierPickerDialog({
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [localSelected, setLocalSelected] = useState(selectedSupplierId);
+  const [creatingSupplier, setCreatingSupplier] = useState(false);
   const normalizedQuery = query.trim().toLowerCase();
   const visibleItems = items.filter(({ supplier, vendor }) => (
     normalizedQuery.length === 0
@@ -1292,14 +1320,15 @@ function SupplierPickerDialog({
       .some((value) => value.toLowerCase().includes(normalizedQuery))
   ));
   return (
-    <EnterpriseAdminModal
-      role="dialog"
-      labelledBy={titleId}
-      className="ea-supplier-picker-modal"
-      overlayClassName="ea-supplier-picker-overlay"
-      initialFocusRef={searchRef}
-      onClose={onClose}
-    >
+    <>
+      <EnterpriseAdminModal
+        role="dialog"
+        labelledBy={titleId}
+        className="ea-supplier-picker-modal"
+        overlayClassName="ea-supplier-picker-overlay"
+        initialFocusRef={searchRef}
+        onClose={onClose}
+      >
       <header className="ea-default-vendor-create-header">
         <h2 id={titleId}>{title}</h2>
         <button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>×</button>
@@ -1347,6 +1376,15 @@ function SupplierPickerDialog({
         )}
       </div>
       <footer className="ea-default-vendor-create-footer">
+        {create === undefined ? null : (
+          <button
+            className="ea-button ea-supplier-picker-create"
+            type="button"
+            onClick={() => setCreatingSupplier(true)}
+          >
+            + {create.label}
+          </button>
+        )}
         <button className="ea-button" type="button" onClick={onClose}>{messages.cancel}</button>
         <button
           className="ea-button is-primary"
@@ -1357,22 +1395,42 @@ function SupplierPickerDialog({
           {messages.supplierPickerConfirm}
         </button>
       </footer>
-    </EnterpriseAdminModal>
+      </EnterpriseAdminModal>
+      {creatingSupplier && create !== undefined ? (
+        <SupplierDialog
+          key={`picker-create-${create.supplierType}`}
+          service={create.service}
+          modelsService={create.modelsService}
+          request={{ mode: 'create', supplierType: create.supplierType }}
+          messages={messages}
+          onClose={() => setCreatingSupplier(false)}
+          onSaved={(_notice, createdSupplier) => {
+            setCreatingSupplier(false);
+            setLocalSelected(createdSupplier.id);
+            create.onCreated(createdSupplier);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
 function CreateRelayAccountDialog({
   service,
+  modelsService,
   suppliers,
   groups,
   messages,
+  onSupplierCreated,
   onClose,
   onSaved,
 }: {
   readonly service: EnterpriseAdminModelGroupsService;
+  readonly modelsService: EnterpriseAdminModelsService;
   readonly suppliers: readonly EnterpriseAdminUpstreamSupplier[];
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly messages: ModelsPageMessages;
+  readonly onSupplierCreated: (supplier: EnterpriseAdminUpstreamSupplier) => void;
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }) {
@@ -1447,13 +1505,13 @@ function CreateRelayAccountDialog({
     event.preventDefault();
     if (busy) return;
     setError(null);
+    if (selectedSupplier === undefined) {
+      setError(relaySuppliers.length === 0 ? messages.relayNoSupplierCandidate : messages.supplierPickerRequired);
+      return;
+    }
     if (accountName.trim().length === 0) {
       setError(messages.accountNameRequired);
       accountNameRef.current?.focus();
-      return;
-    }
-    if (selectedSupplier === undefined) {
-      setError(relaySuppliers.length === 0 ? messages.relayNoSupplierCandidate : messages.supplierPickerRequired);
       return;
     }
     if (authMethodCode.trim().length === 0) {
@@ -1513,60 +1571,61 @@ function CreateRelayAccountDialog({
         <div className="ea-default-vendor-create-body">
           <p className="ea-default-vendor-create-hint">{messages.relayCreateHint}</p>
           {error !== null ? <div className="ea-message is-error" role="alert">{error}</div> : null}
-          <div className="ea-default-vendor-create-grid">
-            <label className="ea-form-field">
-              <span>{messages.accountNameLabel} <em aria-hidden="true">*</em></span>
-              <input ref={accountNameRef} value={accountName} disabled={busy} maxLength={128} onChange={(event) => setAccountName(event.target.value)} />
-            </label>
-            {apiKeyApplicable ? (
+          <SupplierPickerField
+            label={messages.supplierPickerLabel}
+            placeholder={messages.supplierPickerPlaceholder}
+            supplier={selectedSupplier}
+            disabled={busy}
+            hint={relaySuppliers.length === 0 ? messages.relayNoSupplierCandidate : undefined}
+            onOpen={() => setPickerOpen(true)}
+          />
+          {selectedSupplier === undefined ? null : (
+            <div className="ea-default-vendor-create-grid">
               <label className="ea-form-field">
-                <span>{messages.apiKeyLabel} <em aria-hidden="true">*</em></span>
-                <input type="password" autoComplete="new-password" value={apiKey} disabled={busy} placeholder={messages.apiKeyPlaceholder} onChange={(event) => setApiKey(event.target.value)} />
+                <span>{messages.accountNameLabel} <em aria-hidden="true">*</em></span>
+                <input ref={accountNameRef} value={accountName} disabled={busy} maxLength={128} onChange={(event) => setAccountName(event.target.value)} />
               </label>
-            ) : null}
-            <SupplierPickerField
-              className="ea-default-vendor-create-wide"
-              label={messages.supplierPickerLabel}
-              placeholder={messages.supplierPickerPlaceholder}
-              supplier={selectedSupplier}
-              disabled={busy || relaySuppliers.length === 0}
-              hint={relaySuppliers.length === 0 ? messages.relayNoSupplierCandidate : undefined}
-              onOpen={() => setPickerOpen(true)}
-            />
-            <label className="ea-form-field">
-              <span>{messages.accountAuthMethodLabel} <em aria-hidden="true">*</em></span>
-              <select
-                value={authMethodCode}
-                disabled={busy || selectedSupplier === undefined || authMethods.length === 0}
-                onChange={(event) => {
-                  setAuthMethodCode(event.target.value);
-                  setError(null);
-                }}
-              >
-                {authMethods.some((method) => method.code === authMethodCode) || authMethodCode.length === 0 ? null : (
-                  <option value={authMethodCode}>{authMethodCode}</option>
-                )}
-                {authMethods.map((method) => <option key={method.id} value={method.code}>{method.name}</option>)}
-              </select>
-            </label>
-            <div className="ea-form-field ea-default-vendor-create-wide">
-              <AccountGroupMultiSelect
-                options={groups}
-                selectedIds={selectedGroupIds}
-                busy={busy}
-                messages={messages}
-                label={messages.relayGroupLabel}
-                placeholder={messages.relayGroupPlaceholder}
-                emptyText={messages.groupsEmpty}
-                onToggle={toggleGroup}
-              />
-              <small>{messages.relayModelsHint}</small>
+              <label className="ea-form-field">
+                <span>{messages.accountAuthMethodLabel} <em aria-hidden="true">*</em></span>
+                <select
+                  value={authMethodCode}
+                  disabled={busy || authMethods.length === 0}
+                  onChange={(event) => {
+                    setAuthMethodCode(event.target.value);
+                    setError(null);
+                  }}
+                >
+                  {authMethods.some((method) => method.code === authMethodCode) || authMethodCode.length === 0 ? null : (
+                    <option value={authMethodCode}>{authMethodCode}</option>
+                  )}
+                  {authMethods.map((method) => <option key={method.id} value={method.code}>{method.name}</option>)}
+                </select>
+              </label>
+              {apiKeyApplicable ? (
+                <label className="ea-form-field">
+                  <span>{messages.apiKeyLabel} <em aria-hidden="true">*</em></span>
+                  <input type="password" autoComplete="new-password" value={apiKey} disabled={busy} placeholder={messages.apiKeyPlaceholder} onChange={(event) => setApiKey(event.target.value)} />
+                </label>
+              ) : null}
+              <div className="ea-form-field ea-default-vendor-create-wide">
+                <AccountGroupMultiSelect
+                  options={groups}
+                  selectedIds={selectedGroupIds}
+                  busy={busy}
+                  messages={messages}
+                  label={messages.relayGroupLabel}
+                  placeholder={messages.relayGroupPlaceholder}
+                  emptyText={messages.groupsEmpty}
+                  onToggle={toggleGroup}
+                />
+                <small>{messages.relayModelsHint}</small>
+              </div>
             </div>
-          </div>
+          )}
         </div>
         <footer className="ea-default-vendor-create-footer">
           <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
-          <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.creating : messages.relayCreateAction}</button>
+          <button className="ea-button is-primary" type="submit" disabled={busy || selectedSupplier === undefined}>{busy ? messages.creating : messages.relayCreateAction}</button>
         </footer>
       </form>
       {pickerOpen ? (
@@ -1576,6 +1635,13 @@ function CreateRelayAccountDialog({
           items={relaySuppliers.map((supplier) => ({ supplier }))}
           selectedSupplierId={selectedSupplierId}
           messages={messages}
+          create={{
+            service,
+            modelsService,
+            supplierType: 'relay',
+            label: messages.createSupplierRelay,
+            onCreated: onSupplierCreated,
+          }}
           onSelect={selectSupplier}
           onClose={() => setPickerOpen(false)}
         />
@@ -1586,18 +1652,22 @@ function CreateRelayAccountDialog({
 
 function CreateDefaultVendorAccountDialog({
   service,
+  modelsService,
   rows,
   suppliers,
   groups,
   messages,
+  onSupplierCreated,
   onClose,
   onSaved,
 }: {
   readonly service: EnterpriseAdminModelGroupsService;
+  readonly modelsService: EnterpriseAdminModelsService;
   readonly rows: readonly DefaultVendorAccountRow[];
   readonly suppliers: readonly EnterpriseAdminUpstreamSupplier[];
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly messages: ModelsPageMessages;
+  readonly onSupplierCreated: (supplier: EnterpriseAdminUpstreamSupplier) => void;
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }) {
@@ -1757,7 +1827,7 @@ function CreateDefaultVendorAccountDialog({
             placeholder={messages.supplierPickerPlaceholder}
             supplier={supplier}
             vendor={candidate?.vendor}
-            disabled={busy || candidates.length === 0}
+            disabled={busy}
             hint={candidates.length === 0 ? messages.defaultAccountsNoVendorCandidate : undefined}
             onOpen={() => setSupplierPickerOpen(true)}
           />
@@ -1842,6 +1912,13 @@ function CreateDefaultVendorAccountDialog({
           items={candidates.map((entry) => ({ supplier: entry.supplier, vendor: entry.vendor }))}
           selectedSupplierId={supplier?.id ?? ''}
           messages={messages}
+          create={{
+            service,
+            modelsService,
+            supplierType: 'official',
+            label: messages.createSupplierOfficial,
+            onCreated: onSupplierCreated,
+          }}
           onSelect={(supplierId) => {
             const next = candidates.find((entry) => entry.supplier.id === supplierId);
             if (next !== undefined) changeVendor(next.vendor);

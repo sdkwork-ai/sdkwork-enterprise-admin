@@ -107,6 +107,8 @@ describe('admin models page', () => {
     expect(screen.getByText('128,000')).toBeTruthy();
     expect(listModels).toHaveBeenCalledTimes(1);
     expect(listModels).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 20 }));
+    // The model catalog is application-level shared data: no organization-level create action.
+    expect(screen.queryByRole('button', { name: /Add model/u })).toBeNull();
   });
 
   it('debounces search keywords before requesting a filtered page', async () => {
@@ -126,42 +128,14 @@ describe('admin models page', () => {
     })));
   });
 
-  it('submits the create modal with the expected catalog command', async () => {
-    const service = createService();
-    render(<AdminModelsPage service={service} locale="en-US" />);
-    await screen.findByRole('button', { name: 'GPT-4o mini' });
-    fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
-
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog.classList.contains('ea-model-create-modal')).toBe(true);
-    expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
-    expect(dialog.closest('.ea-overlay')?.classList.contains('ea-model-create-overlay')).toBe(true);
-    const createdDialog = within(dialog);
-    await createdDialog.findByRole('option', { name: 'OpenAI' });
-    fireEvent.change(createdDialog.getByLabelText(/Display name/u), { target: { value: 'GPT-4o' } });
-    fireEvent.change(createdDialog.getByLabelText(/Model identifier/u), { target: { value: 'gpt-4o' } });
-    fireEvent.change(createdDialog.getByLabelText(/Context tokens/u), { target: { value: '128000' } });
-    fireEvent.change(createdDialog.getByLabelText(/Description/u), { target: { value: 'Flagship model' } });
-    fireEvent.click(createdDialog.getByRole('button', { name: 'Add model' }));
-
-    await waitFor(() => expect(service.createModel).toHaveBeenCalledWith({
-      vendorId: '1',
-      model: 'gpt-4o',
-      displayName: 'GPT-4o',
-      type: 'chat',
-      contextTokens: '128000',
-      description: 'Flagship model',
-    }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  });
-
   it('renders the honest empty catalog state instead of a fabricated row', async () => {
     const service = createService({ listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => pageOf([])) });
     render(<AdminModelsPage service={service} locale="en-US" />);
 
     expect(await screen.findByText('No models yet')).toBeTruthy();
-    expect(screen.getByText('Add the first enterprise model to start maintaining the catalog.')).toBeTruthy();
+    expect(screen.getByText('The model catalog is maintained at the application level; no models are available yet.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'GPT-4o mini' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add model/u })).toBeNull();
   });
 
   it('renders region prices with an empty amount side in the detail dialog', async () => {
@@ -182,25 +156,6 @@ describe('admin models page', () => {
     expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
     expect(await screen.findByText('global/USD: Not registered → 0.6')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('blocks the create dialog on missing required fields before calling the service', async () => {
-    const service = createService({ listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => pageOf([])) });
-    render(<AdminModelsPage service={service} locale="en-US" />);
-    await screen.findByText('No models yet');
-    fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
-
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add model' }));
-
-    expect(await within(dialog).findByText('Enter a display name.')).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'GPT-4o' } });
-    fireEvent.change(within(dialog).getByLabelText(/Model identifier/u), { target: { value: 'gpt-4o' } });
-    fireEvent.change(within(dialog).getByLabelText(/Context tokens/u), { target: { value: 'not-a-number' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add model' }));
-
-    expect(await within(dialog).findByText('Context tokens must be a positive integer.')).toBeTruthy();
-    expect(service.createModel).not.toHaveBeenCalled();
   });
 
   it('shows the failure state and retries the catalog request', async () => {
@@ -343,51 +298,6 @@ describe('admin models page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('offers every creatable model type in the add-model dialog', async () => {
-    const service = createService();
-    render(<AdminModelsPage service={service} locale="en-US" />);
-    await screen.findByRole('button', { name: 'GPT-4o mini' });
-    fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
-
-    const dialog = await screen.findByRole('dialog');
-    const select = within(dialog).getByLabelText(/Model type/u) as HTMLSelectElement;
-    const offered = [...select.options].map((option) => option.textContent);
-    expect(offered).toEqual([
-      'Select a model type',
-      'Chat',
-      'Image',
-      'Embedding',
-      'Audio',
-      'Video',
-      'Rerank',
-      'Moderation',
-    ]);
-  });
-
-  it('creates a rerank model with the generated wire type', async () => {
-    const service = createService();
-    render(<AdminModelsPage service={service} locale="en-US" />);
-    await screen.findByRole('button', { name: 'GPT-4o mini' });
-    fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
-
-    const dialog = await screen.findByRole('dialog');
-    const createdDialog = within(dialog);
-    await createdDialog.findByRole('option', { name: 'OpenAI' });
-    fireEvent.change(createdDialog.getByLabelText(/Display name/u), { target: { value: 'BGE reranker' } });
-    fireEvent.change(createdDialog.getByLabelText(/Model identifier/u), { target: { value: 'bge-reranker' } });
-    fireEvent.change(createdDialog.getByLabelText(/Model type/u), { target: { value: 'rerank' } });
-    fireEvent.change(createdDialog.getByLabelText(/Context tokens/u), { target: { value: '8192' } });
-    fireEvent.click(createdDialog.getByRole('button', { name: 'Add model' }));
-
-    await waitFor(() => expect(service.createModel).toHaveBeenCalledWith({
-      vendorId: '1',
-      model: 'bge-reranker',
-      displayName: 'BGE reranker',
-      type: 'rerank',
-      contextTokens: '8192',
-    }));
-  });
-
   it('edits a model type only when the operator changes it', async () => {
     const service = createService();
     render(<AdminModelsPage service={service} locale="en-US" />);
@@ -469,25 +379,11 @@ describe('admin models page', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Audio' }));
 
     expect(await screen.findByText('No Audio models yet')).toBeTruthy();
-    expect(screen.getByText('Add Audio models to start maintaining them here.')).toBeTruthy();
+    expect(screen.getByText('The model catalog is maintained at the application level; no Audio models are available yet.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
 
     await waitFor(() => expect(screen.getByRole('tab', { name: 'All' }).getAttribute('aria-selected')).toBe('true'));
     expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
-  });
-
-  it('preselects the active modality tab type in the create dialog', async () => {
-    const service = createService();
-    render(<AdminModelsPage service={service} locale="en-US" />);
-    await screen.findByRole('button', { name: 'GPT-4o mini' });
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Video' }));
-    await waitFor(() => expect(service.listModels).toHaveBeenCalledWith(expect.objectContaining({ type: 'video' })));
-    fireEvent.click(screen.getByRole('button', { name: '+ Add model' }));
-
-    const dialog = await screen.findByRole('dialog');
-    const select = within(dialog).getByLabelText(/Model type/u) as HTMLSelectElement;
-    expect(select.value).toBe('video');
   });
 
   it('renders the modality tabs in zh-CN', async () => {

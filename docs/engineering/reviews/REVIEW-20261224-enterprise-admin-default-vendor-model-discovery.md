@@ -21,26 +21,38 @@
     selects an official upstream supplier through a popup picker (showing
     supplier code, vendor, and default base URL), then account name, auth
     method, API key, base URL, 1.0x groups and supported models;
-  - **新建中转站** opens the relay account dialog with account name and API key
-    first, then an upstream supplier selected through the same popup picker
-    from existing relay suppliers, the supplier authentication method, and
-    account groups. Submitting creates the account linked to the selected
-    upstream supplier with the selected group memberships; the account's
-    supported models inherit the selected groups. Relay suppliers themselves
-    are maintained uniformly in the renamed **上游供应商** (`Upstream suppliers`)
-    tab.
-- The **上游供应商** (`Upstream suppliers`) tab **新增供应商** action is also a
-  hover-triggered dropdown menu. Its **新增官方供应商** (`Add official supplier`)
-  and **新增中转站供应商** (`Add relay supplier`) entries open two independent
+  - **新建中转站** opens the relay account dialog with the upstream supplier
+    picker first, then after selecting a relay supplier through the same popup
+    picker, account name, authentication method, API key and account groups.
+    Submitting creates the account linked to the selected upstream supplier with
+    the selected group memberships; the account's supported models inherit the
+    selected groups. Relay suppliers themselves are maintained uniformly in the
+    renamed **上游供应商** (`Upstream suppliers`) tab.
+- The **上游供应商** (`Upstream suppliers`) tab **新增上游供应商** action is also a
+  hover-triggered dropdown menu. Its **新增官方上游供应商** (`Add official upstream supplier`)
+  and **新增中转站上游供应商** (`Add relay upstream supplier`) entries open two independent
   supplier creation dialogs without a type radio group: the official dialog
   shows the official vendor selector with auto-filled protocols/addresses, and
   the relay dialog shows manual protocols and a dropdown multi-select for
   supported vendors (selected vendors render as removable tags).
   Editing an existing supplier keeps the official/relay type selector.
+- The upstream supplier picker in the official/relay account creation dialogs
+  also supports creating a supplier in place: a contextual **新增官方上游供应商** /
+  **新增中转站上游供应商** button opens the matching supplier creation dialog
+  nested above the picker, and the saved supplier is registered in the account
+  view and left selected in the picker. The picker trigger stays available even
+  when no supplier exists yet.
+- The Upstream suppliers toolbar type filter is a segmented radio group
+  (**全部** / **官方** / **中转站**) instead of a select dropdown, so the active
+  filter is visible at a glance.
 - The suppliers table's **支持厂商编码** column keeps long vendor-code lists in
   a bounded column with a single-line ellipsis and a **展开** / **收起** toggle;
   clicking the cell expands the full list to wrap in place, and the collapsed
   view exposes the full text as a tooltip.
+- The model catalog view no longer offers **新增模型** / **Add model**:
+  the catalog is application-level shared data, so organization-level
+  creation is removed while detail, edit, delete, status toggle, search,
+  modality tabs, and pagination remain. Empty-state copy is read-only.
 - The editor state is quiet: a compact status label (`Inherits group`, `All models`,
   `N models`) plus the action row, no redundant explanatory paragraphs. The default
   vendor create/edit modals widen to 860px and the picker to 680px.
@@ -76,7 +88,7 @@
   discovery parsing, draft vs saved-account command, validation, upstream 502
   mapping, and supplier/account SDK contracts).
 - `pnpm exec vitest run packages/sdkwork-enterprise-admin-pc-admin-models/tests`
-  — 43 pass (including edit fetch picker, create fetch + custom model, preserved
+  — 40 pass (including edit fetch picker, create fetch + custom model, preserved
   unlisted models, discovery error state, hover create dropdown, official and
   relay upstream-supplier picker creation, and the existing model catalog tests).
 - CloudRouter: API contract manifest/OpenAPI/materialization/standard-extension
