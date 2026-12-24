@@ -15,6 +15,7 @@ import {
   type EnterpriseAdminSupplierModelEntry,
   type EnterpriseAdminUpstreamAccountGroup,
 } from '../services/enterpriseAdminModelGroupsService.ts';
+import { SearchableSelect } from './SearchableSelect.tsx';
 
 type AccessTab = 'allowed' | 'forbidden' | 'price';
 type PriceMode = 'multiplier' | 'markup' | 'unit_price' | 'free';
@@ -722,10 +723,20 @@ export function AccountGroupDialog({
                 <div role="tabpanel" aria-label={messages.accessAllowed} className="ea-group-access-panel">
                   <p className="ea-group-access-hint">{messages.supportedModelsHint}</p>
                   <div className="ea-group-vendor-picker">
-                    <select aria-label={messages.selectVendor} value={pickerVendor} disabled={busy || addingVendor || addableVendors.length === 0} onChange={(event) => setPickerVendor(event.target.value)}>
-                      <option value="">{addableVendors.length === 0 ? noVendorText : messages.selectVendor}</option>
-                      {addableVendors.map((vendor) => <option key={vendor.code} value={vendor.code}>{vendor.label === vendor.code ? vendor.code : `${vendor.label} (${vendor.code})`}</option>)}
-                    </select>
+                    <SearchableSelect
+                      ariaLabel={messages.selectVendor}
+                      value={pickerVendor}
+                      options={addableVendors.map((vendor) => ({
+                        value: vendor.code,
+                        label: vendor.label === vendor.code ? vendor.code : `${vendor.label} (${vendor.code})`,
+                      }))}
+                      onChange={setPickerVendor}
+                      disabled={busy || addingVendor || addableVendors.length === 0}
+                      placeholder={addableVendors.length === 0 ? noVendorText : messages.selectVendor}
+                      searchPlaceholder={messages.vendorSearchPlaceholder}
+                      emptyText={noVendorText}
+                      noMatchesText={messages.vendorSearchEmpty}
+                    />
                     <button className="ea-button is-primary" type="button" disabled={busy || addingVendor || pickerVendor === ''} onClick={() => void addVendor()}>+ {messages.addVendor}</button>
                   </div>
                   <p className="ea-group-access-summary">{interpolate(messages.supportedModelsSummary, { vendors: allowed.length, models: modelCount })}</p>
@@ -807,15 +818,17 @@ export function AccountGroupDialog({
                     {blocked.length === 0 ? <div className="ea-group-access-empty">{messages.accessEmpty}</div> : null}
                     {blocked.map((entry, index) => (
                       <div className="ea-group-blacklist-row" key={`${entry.vendorCode}-${index}`}>
-                        <select
-                          aria-label={messages.accessVendor}
+                        <SearchableSelect
+                          ariaLabel={messages.accessVendor}
                           value={entry.vendorCode}
+                          options={[...new Set([...availableVendors.map((vendor) => vendor.code), ...(entry.vendorCode ? [entry.vendorCode] : [])])].map((vendor) => ({ value: vendor, label: vendor }))}
+                          onChange={(value) => setBlocked((current) => current.map((item, itemIndex) => itemIndex === index ? { vendorCode: value, models: [] } : item))}
                           disabled={busy}
-                          onChange={(event) => setBlocked((current) => current.map((item, itemIndex) => itemIndex === index ? { vendorCode: event.target.value, models: [] } : item))}
-                        >
-                          <option value="">{messages.accessVendor}</option>
-                          {[...new Set([...availableVendors.map((vendor) => vendor.code), ...(entry.vendorCode ? [entry.vendorCode] : [])])].map((vendor) => <option key={vendor} value={vendor}>{vendor}</option>)}
-                        </select>
+                          placeholder={messages.accessVendor}
+                          searchPlaceholder={messages.vendorSearchPlaceholder}
+                          emptyText={messages.noVendorsAvailable}
+                          noMatchesText={messages.vendorSearchEmpty}
+                        />
                         <input
                           aria-label={messages.accessModels}
                           placeholder={messages.accessModelsPlaceholder}

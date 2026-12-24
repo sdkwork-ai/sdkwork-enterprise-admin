@@ -53,9 +53,19 @@
   the catalog is application-level shared data, so organization-level
   creation is removed while detail, edit, delete, status toggle, search,
   modality tabs, and pagination remain. Empty-state copy is read-only.
+- Dropdown audit: every dropdown backed by a dynamic list now has a search
+  input that filters options. Account-group and supported-vendor multi-selects
+  filter inside their portal popovers; the supplier official-vendor selector,
+  the account-editor upstream-supplier selector, and the group-editor
+  vendor/blocked-vendor selectors use a shared searchable portal select.
+  Small fixed-enum selects (status, type, region, page size, auth method) stay
+  native selects.
 - The editor state is quiet: a compact status label (`Inherits group`, `All models`,
   `N models`) plus the action row, no redundant explanatory paragraphs. The default
   vendor create/edit modals widen to 860px and the picker to 680px.
+- Account-group and supported-vendor multi-select panels render in a body portal
+  with fixed positioning, so opening them overlays the dialog without expanding
+  the form or adding an outer scrollbar; they stay above nested modals.
 - Discovery uses the form's current base URL, supplier, and auth method. In edit mode
   the server resolves the account's stored active credential; in create mode the
   operator-entered API key travels only in the request body and is never persisted

@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import type { ModelsPageMessages } from '../i18n/index.ts';
 import {
@@ -24,6 +25,8 @@ import {
   normalizeEnterpriseAdminVendorRegion,
   resolveEnterpriseAdminVendorProtocolDefaultUrl,
 } from '../services/enterpriseAdminVendorCatalog.ts';
+import { useFloatingListbox } from './useFloatingListbox.ts';
+import { SearchableSelect } from './SearchableSelect.tsx';
 
 type MessageIssue = { readonly key: keyof ModelsPageMessages } | { readonly reason: unknown };
 
@@ -100,38 +103,33 @@ function VendorCodeMultiSelect({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (event: MouseEvent): void => {
-      if (rootRef.current !== null && event.target instanceof Node && !rootRef.current.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [open]);
+  const [query, setQuery] = useState('');
+  const close = useCallback((returnFocus: boolean): void => {
+    setOpen(false);
+    setQuery('');
+    if (returnFocus) triggerRef.current?.focus();
+  }, []);
+  const { panelRef, style } = useFloatingListbox({ open, onClose: close, triggerRef, rootRef });
 
   const nameByCode = useMemo(
     () => new Map(options.map((vendor) => [vendor.vendorCode, `${vendor.name} (${vendor.vendorCode})`])),
     [options],
   );
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleOptions = useMemo(() => {
+    if (normalizedQuery.length === 0) return options;
+    return options.filter((vendor) => (
+      vendor.name.toLowerCase().includes(normalizedQuery)
+      || vendor.vendorCode.toLowerCase().includes(normalizedQuery)
+    ));
+  }, [normalizedQuery, options]);
   const selectedNames = selectedCodes.map((code) => nameByCode.get(code) ?? code);
   const triggerDisabled = busy || disabled;
 
   return (
     <div className="ea-form-field ea-supplier-wide">
       <span id={labelId}>{label}</span>
-      <div
-        className="ea-multi-select"
-        ref={rootRef}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            setOpen(false);
-            triggerRef.current?.focus();
-          }
-        }}
-      >
+      <div className="ea-multi-select" ref={rootRef}>
         <button
           ref={triggerRef}
           type="button"
@@ -141,14 +139,31 @@ function VendorCodeMultiSelect({
           aria-controls={panelId}
           aria-labelledby={labelId}
           disabled={triggerDisabled}
-          onClick={() => setOpen((current) => !current)}
+          onClick={() => {
+            setQuery('');
+            setOpen((current) => !current);
+          }}
         >
           <span className="ea-multi-select-trigger-text">{selectedCodes.length > 0 ? selectedNames.join(', ') : placeholder}</span>
           <span className={`ea-multi-select-chevron${open ? ' is-open' : ''}`} aria-hidden="true">▾</span>
         </button>
-        {open ? (
-          <div id={panelId} className="ea-multi-select-panel" role="listbox" aria-multiselectable="true" aria-labelledby={labelId}>
-            {options.length > 0 ? options.map((vendor) => {
+      </div>
+      {open && style !== null ? createPortal(
+        <div ref={panelRef} className="ea-multi-select-popover" style={style}>
+          <input
+            type="search"
+            className="ea-multi-select-search"
+            value={query}
+            aria-label={messages.supportedVendorsSearchPlaceholder}
+            placeholder={messages.supportedVendorsSearchPlaceholder}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <div id={panelId} className="ea-multi-select-list" role="listbox" aria-multiselectable="true" aria-labelledby={labelId}>
+            {options.length === 0 ? (
+              <p className="ea-multi-select-empty">{emptyText}</p>
+            ) : visibleOptions.length === 0 ? (
+              <p className="ea-multi-select-empty">{messages.supportedVendorsSearchEmpty}</p>
+            ) : visibleOptions.map((vendor) => {
               const checked = selectedCodes.includes(vendor.vendorCode);
               return (
                 <label key={vendor.vendorCode} className="ea-multi-select-option" role="option" aria-selected={checked}>
@@ -161,10 +176,11 @@ function VendorCodeMultiSelect({
                   <span>{vendor.name} ({vendor.vendorCode})</span>
                 </label>
               );
-            }) : <p className="ea-multi-select-empty">{emptyText}</p>}
+            })}
           </div>
-        ) : null}
-      </div>
+        </div>,
+        document.body,
+      ) : null}
       {selectedCodes.length > 0 ? (
         <div className="ea-multi-select-tags">
           {selectedCodes.map((code) => {
@@ -215,8 +231,9 @@ export function SupplierDialog({
 }) {
   const titleId = useId();
   const supplierTypeName = useId();
+  const officialVendorLabelId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
-  const officialVendorRef = useRef<HTMLSelectElement>(null);
+  const officialVendorRef = useRef<HTMLButtonElement>(null);
   const supplier = request.mode === 'edit' ? request.supplier : null;
   const fixedSupplierType = request.mode === 'create' ? request.supplierType : null;
   const isCreate = supplier === null;
@@ -592,17 +609,23 @@ export function SupplierDialog({
             </fieldset>
           ) : null}
           {supplierType === 'official' ? (
-            <label className="ea-form-field">
-              <span>{messages.officialVendorLabel} <em>*</em></span>
-              <select
-                ref={officialVendorRef}
+            <div className="ea-form-field">
+              <span id={officialVendorLabelId}>{messages.officialVendorLabel} <em aria-hidden="true">*</em></span>
+              <SearchableSelect
+                ariaLabelledBy={officialVendorLabelId}
+                triggerRef={officialVendorRef}
                 value={defaultVendorCode}
+                options={vendorOptions.map((vendor) => ({
+                  value: vendor.vendorCode,
+                  label: `${vendor.name} (${vendor.vendorCode})`,
+                }))}
                 disabled={busy || vendorsState !== 'ready' || vendorOptions.length === 0}
-                onChange={(event) => handleOfficialVendorChange(event.target.value)}
-              >
-                <option value="">{messages.officialVendorPlaceholder}</option>
-                {vendorOptions.map((vendor) => <option key={vendor.vendorCode} value={vendor.vendorCode}>{vendor.name} ({vendor.vendorCode})</option>)}
-              </select>
+                placeholder={messages.officialVendorPlaceholder}
+                searchPlaceholder={messages.officialVendorSearchPlaceholder}
+                emptyText={messages.vendorEmpty}
+                noMatchesText={messages.officialVendorSearchEmpty}
+                onChange={handleOfficialVendorChange}
+              />
               {vendorsState === 'loading' ? <small>{messages.vendorLoading}</small> : null}
               {vendorsState === 'ready' && vendors.length === 0 ? <small>{messages.vendorEmpty}</small> : null}
               {vendorsState === 'failed' ? (
@@ -611,7 +634,7 @@ export function SupplierDialog({
                   <button className="ea-button" type="button" disabled={busy} onClick={() => setVendorRevision((value) => value + 1)}>{messages.retry}</button>
                 </>
               ) : null}
-            </label>
+            </div>
           ) : (
             <VendorCodeMultiSelect
               options={vendorOptions}

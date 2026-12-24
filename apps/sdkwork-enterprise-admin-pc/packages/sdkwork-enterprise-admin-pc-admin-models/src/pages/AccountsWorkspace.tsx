@@ -15,6 +15,7 @@ import {
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 import { AccountGroupMultiSelect } from './AccountGroupMultiSelect.tsx';
+import { SearchableSelect } from './SearchableSelect.tsx';
 
 type AccountEditorMode = 'create' | 'edit' | 'copy';
 type AccountEditorState = { readonly mode: AccountEditorMode; readonly account: EnterpriseAdminUpstreamAccount | null };
@@ -112,6 +113,7 @@ function AccountEditorDialog({
   readonly onSubmit: (command: EnterpriseAdminUpstreamAccountCommand) => Promise<void>;
 }) {
   const titleId = useId();
+  const supplierFieldLabelId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const editing = mode === 'edit';
   const [accountName, setAccountName] = useState(() => (
@@ -285,15 +287,23 @@ function AccountEditorDialog({
                 <small>{messages.accountCodeHint}</small>
               </label>
             ) : null}
-            <label className="ea-form-field">
-              <span>{messages.accountSupplierLabel} <em aria-hidden="true">*</em></span>
-              <select value={supplierId} required disabled={busy || editing} onChange={(event) => setSupplierId(event.target.value)}>
-                <option value="">{messages.selectSupplier}</option>
-                {suppliers.map((supplier) => (
-                  <option key={supplier.id} value={supplier.id}>{supplier.displayName || supplier.supplierName} ({supplier.supplierCode})</option>
-                ))}
-              </select>
-            </label>
+            <div className="ea-form-field">
+              <span id={supplierFieldLabelId}>{messages.accountSupplierLabel} <em aria-hidden="true">*</em></span>
+              <SearchableSelect
+                ariaLabelledBy={supplierFieldLabelId}
+                value={supplierId}
+                options={suppliers.map((supplier) => ({
+                  value: supplier.id,
+                  label: `${supplier.displayName || supplier.supplierName} (${supplier.supplierCode})`,
+                }))}
+                disabled={busy || editing}
+                placeholder={messages.selectSupplier}
+                searchPlaceholder={messages.supplierSearchPlaceholder}
+                emptyText={messages.suppliersEmpty}
+                noMatchesText={messages.supplierSearchEmpty}
+                onChange={setSupplierId}
+              />
+            </div>
             <label className="ea-form-field">
               <span>{messages.accountAuthMethodLabel} <em aria-hidden="true">*</em></span>
               <select value={authMethodCode} required disabled={busy || authMethods.length === 0} onChange={(event) => setAuthMethodCode(event.target.value)}>

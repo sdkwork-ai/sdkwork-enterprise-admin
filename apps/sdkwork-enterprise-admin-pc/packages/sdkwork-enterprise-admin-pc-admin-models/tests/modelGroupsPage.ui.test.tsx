@@ -265,13 +265,23 @@ describe('admin models page with account groups', () => {
     expect(supportedTrigger.textContent).toContain('Select supported vendors');
     fireEvent.click(supportedTrigger);
     expect(supportedTrigger.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(form.getByRole('checkbox', { name: 'OpenAI (openai)' }));
-    fireEvent.click(form.getByRole('checkbox', { name: 'Anthropic (anthropic)' }));
+    const supportedPanel = screen.getByRole('listbox', { name: /Supported vendors/u });
+    expect(supportedPanel.parentElement?.parentElement).toBe(document.body);
+    expect(supportedPanel.parentElement?.style.position).toBe('fixed');
+    expect(form.queryByRole('listbox', { name: /Supported vendors/u })).toBeNull();
+    const supportedSearch = screen.getByRole('searchbox', { name: 'Search supported vendors' });
+    fireEvent.change(supportedSearch, { target: { value: 'openai' } });
+    expect(screen.queryByRole('checkbox', { name: 'Anthropic (anthropic)' })).toBeNull();
+    fireEvent.change(supportedSearch, { target: { value: 'missing' } });
+    expect(screen.getByText('No matching supported vendors')).toBeTruthy();
+    fireEvent.change(supportedSearch, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'OpenAI (openai)' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Anthropic (anthropic)' }));
     expect(form.getByRole('button', { name: 'Remove vendor OpenAI (openai)' })).toBeTruthy();
     expect(form.getByRole('button', { name: 'Remove vendor Anthropic (anthropic)' })).toBeTruthy();
     fireEvent.click(supportedTrigger);
     expect(supportedTrigger.getAttribute('aria-expanded')).toBe('false');
-    expect(form.queryByRole('checkbox', { name: 'OpenAI (openai)' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'OpenAI (openai)' })).toBeNull();
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(groupsService.createSupplier).toHaveBeenCalledWith(expect.objectContaining({
@@ -299,9 +309,13 @@ describe('admin models page with account groups', () => {
     expect(form.getByRole('heading', { name: 'Add official upstream supplier' })).toBeTruthy();
     expect(form.queryByRole('radio')).toBeNull();
 
-    const vendorSelect = form.getByLabelText(/Official vendor/u) as HTMLSelectElement;
-    await waitFor(() => expect(vendorSelect.disabled).toBe(false));
-    fireEvent.change(vendorSelect, { target: { value: 'openai' } });
+    const vendorTrigger = form.getByRole('button', { name: /Official vendor/u }) as HTMLButtonElement;
+    await waitFor(() => expect(vendorTrigger.disabled).toBe(false));
+    fireEvent.click(vendorTrigger);
+    const vendorSearch = screen.getByRole('searchbox', { name: 'Search official vendors' });
+    fireEvent.change(vendorSearch, { target: { value: 'openai' } });
+    expect(screen.queryByRole('option', { name: /Anthropic/u })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: /OpenAI \(openai\)/u }));
 
     // Name, adapter, code, and protocols auto-fill from the vendor; the
     // supplier name remains editable operator input afterwards.
@@ -442,8 +456,8 @@ describe('admin models page with account groups', () => {
     fireEvent.change(form.getByLabelText(/API Key/u), { target: { value: 'secret-token' } });
     fireEvent.change(form.getByLabelText(/Cost multiplier/u), { target: { value: '1.2' } });
     fireEvent.click(form.getByRole('button', { name: /Account groups/u }));
-    expect((form.getByRole('checkbox', { name: /Flagship Chat/u }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(form.getByRole('checkbox', { name: /Flagship Image/u }));
+    expect((screen.getByRole('checkbox', { name: /Flagship Chat/u }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Flagship Image/u }));
     fireEvent.click(form.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() => expect(groupsService.createAccount).toHaveBeenCalledWith(expect.objectContaining({
@@ -485,8 +499,8 @@ describe('admin models page with account groups', () => {
     const form = within(dialog);
     await waitFor(() => expect((form.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(form.getByRole('button', { name: /Account groups/u }));
-    expect((form.getByRole('checkbox', { name: /Flagship Chat/u }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(form.getByRole('checkbox', { name: /Flagship Image/u }));
+    expect((screen.getByRole('checkbox', { name: /Flagship Chat/u }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Flagship Image/u }));
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(groupsService.updateAccount).toHaveBeenCalledWith(
@@ -574,8 +588,13 @@ describe('admin models page with account groups', () => {
     fireEvent.change(form.getByLabelText(/Group name/u), { target: { value: 'Cloud Group' } });
     fireEvent.change(form.getByLabelText(/Sale multiplier/u), { target: { value: '1.5' } });
 
-    await waitFor(() => expect((form.getByLabelText('Select provider') as HTMLSelectElement).disabled).toBe(false));
-    fireEvent.change(form.getByLabelText('Select provider'), { target: { value: 'openai' } });
+    const vendorTrigger = form.getByRole('button', { name: 'Select provider' }) as HTMLButtonElement;
+    await waitFor(() => expect(vendorTrigger.disabled).toBe(false));
+    fireEvent.click(vendorTrigger);
+    const vendorSearch = screen.getByRole('searchbox', { name: 'Search vendors' });
+    fireEvent.change(vendorSearch, { target: { value: 'openai' } });
+    expect(screen.queryByRole('option', { name: 'gpt-4o' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: 'openai' }));
     fireEvent.click(form.getByRole('button', { name: '+ Add provider' }));
     expect(await form.findByText('gpt-4o')).toBeTruthy();
 
@@ -730,8 +749,15 @@ describe('admin models page with account groups', () => {
     expect(groupTrigger.textContent).toContain('OpenAI Official LLM 1.0x Group ×1.0');
     expect(groupTrigger.textContent).toContain('OpenAI Official Image 1.0x Group ×1.0');
     fireEvent.click(groupTrigger);
-    expect((form.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }) as HTMLInputElement).checked).toBe(true);
-    expect((form.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }) as HTMLInputElement).checked).toBe(true);
+    const groupSearch = screen.getByRole('searchbox', { name: 'Search account groups' });
+    fireEvent.change(groupSearch, { target: { value: 'Image' } });
+    expect(screen.queryByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u })).toBeTruthy();
+    fireEvent.change(groupSearch, { target: { value: 'missing' } });
+    expect(screen.getByText('No matching account groups')).toBeTruthy();
+    fireEvent.change(groupSearch, { target: { value: '' } });
+    expect((screen.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }) as HTMLInputElement).checked).toBe(true);
 
     await waitFor(() => expect(form.getAllByRole('button', { name: 'Fetch available models' })).toHaveLength(2));
     fireEvent.click(form.getAllByRole('button', { name: 'Fetch available models' })[0] as HTMLElement);
@@ -841,8 +867,8 @@ describe('admin models page with account groups', () => {
     const groupTrigger = form.getByRole('button', { name: /1\.0x rate group/u });
     expect(groupTrigger.textContent).toContain('OpenAI Official LLM 1.0x Group ×1.0');
     fireEvent.click(groupTrigger);
-    expect((form.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }) as HTMLInputElement).checked).toBe(true);
-    expect((form.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }) as HTMLInputElement).checked).toBe(false);
     expect((form.getByLabelText(/Account name/u) as HTMLInputElement).value).toBe('OpenAI');
     expect((form.getByLabelText(/Base URL/u) as HTMLInputElement).value).toBe('https://api.openai.com/v1');
 
@@ -858,7 +884,7 @@ describe('admin models page with account groups', () => {
     expect(await form.findByText('gpt-4o')).toBeTruthy();
     expect(form.getByText('gpt-4o-mini')).toBeTruthy();
 
-    fireEvent.click(form.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /OpenAI Official Image 1\.0x Group/u }));
     await waitFor(() => expect(form.getAllByRole('button', { name: 'Fetch available models' })).toHaveLength(2));
     const modelInputs = form.getAllByLabelText('Model ID');
     fireEvent.change(modelInputs[1] as HTMLElement, { target: { value: 'gpt-image-1' } });
@@ -970,7 +996,11 @@ describe('admin models page with account groups', () => {
     fireEvent.change(form.getByLabelText(/Account name/u), { target: { value: 'Relay One Main' } });
     fireEvent.change(form.getByLabelText(/API Key/u), { target: { value: 'sk-relay' } });
     fireEvent.click(form.getByRole('button', { name: /Account groups/u }));
-    fireEvent.click(form.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }));
+    const groupPanel = screen.getByRole('listbox', { name: /Account groups/u });
+    expect(groupPanel.parentElement?.parentElement).toBe(document.body);
+    expect(groupPanel.parentElement?.style.position).toBe('fixed');
+    expect(form.queryByRole('listbox', { name: /Account groups/u })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }));
     fireEvent.click(form.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() => expect(groupsService.createAccount).toHaveBeenCalledWith({
@@ -1095,9 +1125,13 @@ describe('admin models page with account groups', () => {
     fireEvent.click(pickerScope.getByRole('button', { name: /Add official upstream supplier/u }));
     const createDialog = await screen.findByRole('dialog', { name: 'Add official upstream supplier' });
     const createForm = within(createDialog);
-    const vendorSelect = createForm.getByLabelText(/Official vendor/u) as HTMLSelectElement;
-    await waitFor(() => expect(vendorSelect.disabled).toBe(false));
-    fireEvent.change(vendorSelect, { target: { value: 'anthropic' } });
+    const vendorTrigger = createForm.getByRole('button', { name: /Official vendor/u }) as HTMLButtonElement;
+    await waitFor(() => expect(vendorTrigger.disabled).toBe(false));
+    fireEvent.click(vendorTrigger);
+    const vendorSearch = screen.getByRole('searchbox', { name: 'Search official vendors' });
+    fireEvent.change(vendorSearch, { target: { value: 'anthropic' } });
+    expect(screen.queryByRole('option', { name: /OpenAI/u })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: /Anthropic \(anthropic\)/u }));
     expect((createForm.getByLabelText(/Upstream supplier name/u) as HTMLInputElement).value).toBe('Anthropic Official');
     expect((createForm.getByLabelText(/Upstream supplier code/u) as HTMLInputElement).value).toBe('anthropic-official');
     fireEvent.click(createForm.getByRole('button', { name: 'Save' }));
