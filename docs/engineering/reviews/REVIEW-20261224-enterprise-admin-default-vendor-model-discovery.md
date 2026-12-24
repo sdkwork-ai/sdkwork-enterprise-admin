@@ -37,6 +37,10 @@
   the relay dialog shows manual protocols and a dropdown multi-select for
   supported vendors (selected vendors render as removable tags).
   Editing an existing supplier keeps the official/relay type selector.
+- The suppliers table's **支持厂商编码** column keeps long vendor-code lists in
+  a bounded column with a single-line ellipsis and a **展开** / **收起** toggle;
+  clicking the cell expands the full list to wrap in place, and the collapsed
+  view exposes the full text as a tooltip.
 - The editor state is quiet: a compact status label (`Inherits group`, `All models`,
   `N models`) plus the action row, no redundant explanatory paragraphs. The default
   vendor create/edit modals widen to 860px and the picker to 680px.
@@ -72,7 +76,7 @@
   discovery parsing, draft vs saved-account command, validation, upstream 502
   mapping, and supplier/account SDK contracts).
 - `pnpm exec vitest run packages/sdkwork-enterprise-admin-pc-admin-models/tests`
-  — 42 pass (including edit fetch picker, create fetch + custom model, preserved
+  — 43 pass (including edit fetch picker, create fetch + custom model, preserved
   unlisted models, discovery error state, hover create dropdown, official and
   relay upstream-supplier picker creation, and the existing model catalog tests).
 - CloudRouter: API contract manifest/OpenAPI/materialization/standard-extension

@@ -153,6 +153,8 @@ export const modelsPageEnUs: ModelsPageMessages = {
   supportedVendorsSelectHint: 'Select the official vendors this relay can serve; leave empty when undeclared.',
   supportedVendorsPlaceholder: 'Select supported vendors',
   supportedVendorsRemove: 'Remove vendor {vendor}',
+  supportedVendorsExpand: 'Show all',
+  supportedVendorsCollapse: 'Show less',
   regionCodeLabel: 'Region code',
   regionGlobal: 'Global',
   regionCn: 'Mainland China',

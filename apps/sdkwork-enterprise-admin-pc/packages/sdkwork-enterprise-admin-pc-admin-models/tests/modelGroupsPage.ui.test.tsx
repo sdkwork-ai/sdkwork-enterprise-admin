@@ -334,6 +334,38 @@ describe('admin models page with account groups', () => {
     expect(await screen.findByText('Supplier created.')).toBeTruthy();
   });
 
+  it('truncates long supported-vendor code lists and expands them on click', async () => {
+    const relaySupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-relay',
+      supplierCode: 'relay-global',
+      supplierName: 'Relay Global',
+      displayName: 'Relay Global',
+      supplierType: 'relay',
+      defaultVendorCode: null,
+      supportedVendorCodes: ['openai', 'anthropic', 'gemini', 'deepseek'],
+    };
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [relaySupplier], total: 1, page: 1, pageSize: 20 })),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('tab', { name: 'Default vendor accounts' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Upstream suppliers' }));
+    const toggle = await screen.findByRole('button', { name: /openai, anthropic, gemini, deepseek/u });
+    expect(toggle.classList.contains('ea-supported-vendors')).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('title')).toBe('openai, anthropic, gemini, deepseek');
+    expect(toggle.textContent).toContain('Show all');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('title')).toBeNull();
+    expect(toggle.textContent).toContain('Show less');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('Show all');
+  });
+
   it('initializes bundled suppliers and filters the list by supplier type', async () => {
     const groupsService = createGroupsService();
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);

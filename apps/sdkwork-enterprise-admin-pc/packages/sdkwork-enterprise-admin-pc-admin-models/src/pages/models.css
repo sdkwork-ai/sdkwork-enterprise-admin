@@ -718,6 +718,62 @@
   .ea-model-create-modal { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
   .ea-model-create-grid { grid-template-columns: minmax(0, 1fr); }
 }
+/* Supplier table: a long supported-vendor list stays inside its column, shows
+   an ellipsis, and expands in place when clicked. */
+.ea-models-page .ea-models-suppliers-table { min-width: 960px; table-layout: fixed; }
+.ea-models-suppliers-table th:nth-child(1) { width: 18%; }
+.ea-models-suppliers-table th:nth-child(2) { width: 7%; }
+.ea-models-suppliers-table th:nth-child(3) { width: 13%; }
+.ea-models-suppliers-table th:nth-child(4) { width: 30%; }
+.ea-models-suppliers-table th:nth-child(5) { width: 9%; }
+.ea-models-suppliers-table th:nth-child(6) { width: 9%; }
+.ea-models-suppliers-table th:nth-child(7) { width: 14%; }
+.ea-supported-vendors-plain {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ea-supported-vendors {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.ea-supported-vendors:focus-visible { outline: 0; }
+.ea-supported-vendors:focus-visible .ea-supported-vendors-text,
+.ea-supported-vendors:hover .ea-supported-vendors-toggle { text-decoration: underline; }
+.ea-supported-vendors-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ea-supported-vendors.is-expanded .ea-supported-vendors-text {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  text-overflow: clip;
+}
+.ea-supported-vendors-toggle {
+  flex: 0 0 auto;
+  color: var(--ea-accent-strong);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
 /* Supplier dialog (create and edit): centered modal. */
 .ea-supplier-overlay { align-items: center; justify-content: center; padding: 24px; }
 .ea-supplier-modal {

@@ -1184,6 +1184,36 @@ type SupplierDialogRequest =
   | { readonly mode: 'create'; readonly supplierType: EnterpriseAdminSupplierType }
   | { readonly mode: 'edit'; readonly supplier: EnterpriseAdminUpstreamSupplier };
 
+function SupportedVendorCodesCell({
+  supplier,
+  messages,
+}: {
+  readonly supplier: EnterpriseAdminUpstreamSupplier;
+  readonly messages: ModelsPageMessages;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const codes = supplier.supportedVendorCodes;
+  if (codes.length === 0) return <>{supplier.defaultVendorCode ?? messages.notProvided}</>;
+  const text = codes.join(', ');
+  if (codes.length === 1) {
+    return <span className="ea-supported-vendors-plain" title={text}>{text}</span>;
+  }
+  return (
+    <button
+      type="button"
+      className={`ea-supported-vendors${expanded ? ' is-expanded' : ''}`}
+      aria-expanded={expanded}
+      title={expanded ? undefined : text}
+      onClick={() => setExpanded((current) => !current)}
+    >
+      <span className="ea-supported-vendors-text">{text}</span>
+      <span className="ea-supported-vendors-toggle" aria-hidden="true">
+        {expanded ? messages.supportedVendorsCollapse : messages.supportedVendorsExpand}
+      </span>
+    </button>
+  );
+}
+
 function SupplierDialog({
   service,
   modelsService,
@@ -1975,9 +2005,9 @@ function SuppliersPanel({
                 </td>
                 <td>{supplierTypeLabel(supplier.supplierType, messages)}</td>
                 <td>{supplier.adapterCode}</td>
-                <td>{supplier.supportedVendorCodes.length > 0
-                  ? supplier.supportedVendorCodes.join(', ')
-                  : supplier.defaultVendorCode ?? messages.notProvided}</td>
+                <td className="ea-supported-vendors-cell">
+                  <SupportedVendorCodesCell supplier={supplier} messages={messages} />
+                </td>
                 <td>{supplier.regionCode ?? messages.notProvided}</td>
                 <td>
                   <span className={`ea-status-badge is-${supplier.status === 'active' ? 'active' : 'inactive'}`}>

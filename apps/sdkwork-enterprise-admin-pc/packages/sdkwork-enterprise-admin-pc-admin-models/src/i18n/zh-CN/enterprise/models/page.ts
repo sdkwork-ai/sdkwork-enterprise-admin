@@ -151,6 +151,8 @@ export const modelsPageZhCn = {
   supportedVendorsSelectHint: '选择该中转站可服务的官方厂商；留空表示未声明。',
   supportedVendorsPlaceholder: '选择支持厂商',
   supportedVendorsRemove: '移除厂商 {vendor}',
+  supportedVendorsExpand: '展开',
+  supportedVendorsCollapse: '收起',
   regionCodeLabel: '区域编码',
   regionGlobal: '全球',
   regionCn: '中国大陆',
