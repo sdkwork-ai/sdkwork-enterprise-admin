@@ -157,29 +157,6 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
   const service: EnterpriseAdminModelGroupsService = {
     listSuppliers: vi.fn(async () => ({ items: [supplier], total: 1, page: 1, pageSize: 20 })),
     createSupplier: vi.fn(async () => supplier),
-    createRelayAccount: vi.fn(async (command) => ({
-      supplier: {
-        ...supplier,
-        id: 'sup-relay',
-        supplierCode: 'relay-one',
-        supplierName: command.supplierName,
-        displayName: command.displayName ?? command.supplierName,
-        supplierType: 'relay' as const,
-        defaultVendorCode: null,
-        supportedVendorCodes: command.supportedVendorCodes,
-        protocols: command.protocols,
-        defaultBaseUrl: command.defaultBaseUrl,
-      },
-      account: {
-        ...account,
-        id: 'acc-relay',
-        accountCode: 'relay-one-account',
-        accountName: command.accountName,
-        supplierId: 'sup-relay',
-        supplierCode: 'relay-one',
-        authMethodCode: 'api-key',
-      },
-    })),
     initializeSuppliers: vi.fn(async () => ({ total: 47, created: 31, updated: 2, skipped: 14 })),
     updateSupplier: vi.fn(async () => supplier),
     deleteSupplier: vi.fn(async () => undefined),
@@ -229,7 +206,7 @@ describe('admin models page with account groups', () => {
 
     expect(await screen.findByText('No default vendor accounts')).toBeTruthy();
     expect((screen.getByRole('tab', { name: 'Default vendor accounts' }) as HTMLElement).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tab', { name: 'Suppliers' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Upstream suppliers' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Groups & accounts' })).toBeTruthy();
     // Groups are listed in the panel, not as scope tabs; the create action
     // lives in the list toolbar, not the tab bar.
@@ -251,30 +228,50 @@ describe('admin models page with account groups', () => {
     expect(await screen.findByRole('button', { name: /OpenAI Main/u })).toBeTruthy();
   });
 
-  it('shows supplier management with official/relay types and creates a relay supplier', async () => {
+  it('opens the supplier create menu on hover and creates a relay supplier in its own dialog', async () => {
     const groupsService = createGroupsService();
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('tab', { name: 'Default vendor accounts' });
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Upstream suppliers' }));
     expect(await screen.findByText('openai-official')).toBeTruthy();
     expect(within(screen.getByRole('table')).getByText('Official')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Add supplier' }));
+    const trigger = screen.getByRole('button', { name: '+ Add supplier' });
+    const host = trigger.closest('.ea-split-create');
+    expect(host).not.toBeNull();
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.mouseEnter(host as HTMLElement);
+    expect(await screen.findByRole('menu')).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Add official supplier' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Add relay supplier' })).toBeTruthy();
+    fireEvent.mouseLeave(host as HTMLElement);
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add relay supplier' }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog.classList.contains('ea-supplier-modal')).toBe(true);
     expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
     expect(dialog.closest('.ea-overlay')?.classList.contains('ea-supplier-overlay')).toBe(true);
     const form = within(dialog);
-    // The type choice is a radio group at the top of the dialog, not a select.
-    fireEvent.click(form.getByRole('radio', { name: /Relay/u }));
+    expect(form.getByRole('heading', { name: 'Add relay supplier' })).toBeTruthy();
+    expect(form.queryByRole('radio')).toBeNull();
     fireEvent.change(form.getByLabelText(/Supplier name/u), { target: { value: 'Relay One' } });
     fireEvent.change(form.getByLabelText(/Adapter code/u), { target: { value: 'openai-compatible' } });
     fireEvent.click(form.getByRole('checkbox', { name: 'OpenAI Chat Completions' }));
     fireEvent.change(form.getByLabelText('OpenAI Chat Completions base URL'), { target: { value: 'https://relay.example/v1' } });
-    // Relay suppliers declare every vendor they can serve (multi-select).
+    // Relay suppliers declare every vendor they can serve through a multi-select dropdown.
+    const supportedTrigger = form.getByRole('button', { name: /Supported vendors/u });
+    expect(supportedTrigger.textContent).toContain('Select supported vendors');
+    fireEvent.click(supportedTrigger);
+    expect(supportedTrigger.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(form.getByRole('checkbox', { name: 'OpenAI (openai)' }));
     fireEvent.click(form.getByRole('checkbox', { name: 'Anthropic (anthropic)' }));
+    expect(form.getByRole('button', { name: 'Remove vendor OpenAI (openai)' })).toBeTruthy();
+    expect(form.getByRole('button', { name: 'Remove vendor Anthropic (anthropic)' })).toBeTruthy();
+    fireEvent.click(supportedTrigger);
+    expect(supportedTrigger.getAttribute('aria-expanded')).toBe('false');
+    expect(form.queryByRole('checkbox', { name: 'OpenAI (openai)' })).toBeNull();
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(groupsService.createSupplier).toHaveBeenCalledWith(expect.objectContaining({
@@ -292,13 +289,15 @@ describe('admin models page with account groups', () => {
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('tab', { name: 'Default vendor accounts' });
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Upstream suppliers' }));
     expect(await screen.findByText('openai-official')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add supplier' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add official supplier' }));
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
-    expect((form.getByRole('radio', { name: /Official/u }) as HTMLInputElement).checked).toBe(true);
+    expect(form.getByRole('heading', { name: 'Add official supplier' })).toBeTruthy();
+    expect(form.queryByRole('radio')).toBeNull();
 
     const vendorSelect = form.getByLabelText(/Official vendor/u) as HTMLSelectElement;
     await waitFor(() => expect(vendorSelect.disabled).toBe(false));
@@ -340,7 +339,7 @@ describe('admin models page with account groups', () => {
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('tab', { name: 'Default vendor accounts' });
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Upstream suppliers' }));
     expect(await screen.findByText('openai-official')).toBeTruthy();
     const supplierType = screen.getByLabelText('Supplier type');
     expect(supplierType.closest('.ea-select-field')).not.toBeNull();
@@ -573,7 +572,7 @@ describe('admin models page with account groups', () => {
     expect((screen.getByRole('tab', { name: 'Default vendor accounts' }) as HTMLElement).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByText('No account groups yet')).toBeNull();
     expect(screen.getByRole('tab', { name: 'Model catalog' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Suppliers' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Upstream suppliers' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Groups & accounts' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'New group' })).toBeNull();
 
@@ -629,7 +628,7 @@ describe('admin models page with account groups', () => {
 
     expect(await screen.findByRole('button', { name: 'GPT-4o mini' })).toBeTruthy();
     expect(screen.getByText('Account group service unavailable')).toBeTruthy();
-    expect(screen.queryByRole('tab', { name: 'Suppliers' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Upstream suppliers' })).toBeNull();
   });
 
   it('lists default vendor accounts and saves all 1.0x groups, base URL and member supported models', async () => {
@@ -686,7 +685,9 @@ describe('admin models page with account groups', () => {
     expect(dialog.classList.contains('ea-default-vendor-edit-modal')).toBe(true);
     expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
     const form = within(dialog);
-    expect((form.getByLabelText('Vendor') as HTMLSelectElement).value).toBe('openai');
+    const supplierTrigger = form.getByRole('button', { name: /Upstream supplier/u });
+    expect(supplierTrigger.textContent).toContain('OpenAI');
+    expect(supplierTrigger.textContent).toContain('openai-official');
     const groupTrigger = form.getByRole('button', { name: /1\.0x rate group/u });
     expect(groupTrigger.textContent).toContain('OpenAI Official LLM 1.0x Group ×1.0');
     expect(groupTrigger.textContent).toContain('OpenAI Official Image 1.0x Group ×1.0');
@@ -788,7 +789,16 @@ describe('admin models page with account groups', () => {
     expect(dialog.closest('.ea-drawer, .ea-drawer-overlay')).toBeNull();
     expect(dialog.closest('.ea-overlay')?.classList.contains('ea-default-vendor-create-overlay')).toBe(true);
     const form = within(dialog);
-    expect((form.getByLabelText('Vendor') as HTMLSelectElement).value).toBe('openai');
+    const supplierTrigger = form.getByRole('button', { name: /Upstream supplier/u });
+    expect(supplierTrigger.textContent).toContain('OpenAI');
+    expect(supplierTrigger.textContent).toContain('openai-official');
+    fireEvent.click(supplierTrigger);
+    const supplierPicker = await screen.findByRole('dialog', { name: 'Select an upstream supplier' });
+    const supplierPickerScope = within(supplierPicker);
+    expect((supplierPickerScope.getByRole('radio', { name: /OpenAI/u }) as HTMLInputElement).checked).toBe(true);
+    expect(supplierPickerScope.getByText('openai · https://api.openai.com/v1')).toBeTruthy();
+    fireEvent.click(supplierPickerScope.getByRole('button', { name: 'Select' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Select an upstream supplier' })).toBeNull());
     const groupTrigger = form.getByRole('button', { name: /1\.0x rate group/u });
     expect(groupTrigger.textContent).toContain('OpenAI Official LLM 1.0x Group ×1.0');
     fireEvent.click(groupTrigger);
@@ -854,7 +864,22 @@ describe('admin models page with account groups', () => {
     expect(await screen.findByText('Default vendor account created.')).toBeTruthy();
   });
 
-  it('creates a relay account and models from the create dropdown', async () => {
+  it('opens the create menu on hover and closes it on mouse leave', async () => {
+    render(<AdminModelsPage service={createModelsService()} groupsService={createGroupsService()} locale="en-US" />);
+    await screen.findByRole('tab', { name: 'Default vendor accounts' });
+    const trigger = screen.getByRole('button', { name: /New account & models/u });
+    const host = trigger.closest('.ea-split-create');
+    expect(host).not.toBeNull();
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.mouseEnter(host as HTMLElement);
+    expect(await screen.findByRole('menu')).toBeTruthy();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.mouseLeave(host as HTMLElement);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('creates a relay account from a selected upstream supplier', async () => {
     const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
       ...group,
       id: 'grp-official',
@@ -862,13 +887,24 @@ describe('admin models page with account groups', () => {
       groupName: 'OpenAI Official LLM 1.0x Group',
       saleMultiplier: '1.00',
     };
+    const relaySupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-relay',
+      supplierCode: 'relay-one',
+      supplierName: 'Relay One',
+      displayName: 'Relay One',
+      supplierType: 'relay',
+      adapterCode: 'openai-compatible',
+      defaultBaseUrl: 'https://relay.example/v1',
+      defaultVendorCode: null,
+      supportedVendorCodes: ['openai', 'anthropic'],
+      protocols: [{ protocolCode: 'openai_chat_completions', baseUrl: 'https://relay.example/v1' }],
+      version: '8',
+    };
     const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [supplier, relaySupplier], total: 2, page: 1, pageSize: 100 })),
       listAccountGroups: vi.fn(async () => ({ items: [officialGroup], total: 1, page: 1, pageSize: 100 })),
       listMembers: vi.fn(async () => []),
-      listResourceVendors: vi.fn(async () => [
-        { code: 'openai', label: 'OpenAI' },
-        { code: 'anthropic', label: 'Anthropic' },
-      ]),
     });
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByRole('tab', { name: 'Default vendor accounts' });
@@ -878,33 +914,32 @@ describe('admin models page with account groups', () => {
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
     expect(form.getByRole('heading', { name: 'New relay' })).toBeTruthy();
-    fireEvent.change(form.getByLabelText(/Supplier name/u), { target: { value: 'Relay One' } });
-    fireEvent.change(form.getByPlaceholderText('https://relay.example/v1'), { target: { value: 'https://relay.example/v1' } });
-    // Relay mode selects all three protocols with derived Base URLs and all catalog vendors by default.
-    expect((form.getByLabelText('Anthropic Messages base URL') as HTMLInputElement).value).toBe('https://relay.example');
-    expect((form.getByRole('checkbox', { name: /OpenAI \(openai\)/u }) as HTMLInputElement).checked).toBe(true);
-    expect((form.getByRole('checkbox', { name: 'Anthropic (anthropic)' }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(form.getByRole('checkbox', { name: 'Anthropic (anthropic)' }));
+    const supplierTrigger = form.getByRole('button', { name: /Upstream supplier/u });
+    fireEvent.click(supplierTrigger);
+    const supplierPicker = await screen.findByRole('dialog', { name: 'Select an upstream supplier' });
+    const supplierPickerScope = within(supplierPicker);
+    expect((supplierPickerScope.getByRole('button', { name: 'Select' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(supplierPickerScope.getByRole('radio', { name: /Relay One/u }));
+    fireEvent.click(supplierPickerScope.getByRole('button', { name: 'Select' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Select an upstream supplier' })).toBeNull());
+    expect(supplierTrigger.textContent).toContain('Relay One');
+    expect(supplierTrigger.textContent).toContain('relay-one');
+    await waitFor(() => expect((form.getByLabelText(/Authentication method/u) as HTMLSelectElement).disabled).toBe(false));
     fireEvent.change(form.getByLabelText(/Account name/u), { target: { value: 'Relay One Main' } });
     fireEvent.change(form.getByLabelText(/API Key/u), { target: { value: 'sk-relay' } });
     fireEvent.click(form.getByRole('button', { name: /Account groups/u }));
     fireEvent.click(form.getByRole('checkbox', { name: /OpenAI Official LLM 1\.0x Group/u }));
     fireEvent.click(form.getByRole('button', { name: 'Create account' }));
 
-    await waitFor(() => expect(groupsService.createRelayAccount).toHaveBeenCalledWith({
-      supplierName: 'Relay One',
-      adapterCode: 'openai',
-      defaultBaseUrl: 'https://relay.example/v1',
-      protocols: [
-        { protocolCode: 'openai_chat_completions', baseUrl: 'https://relay.example/v1' },
-        { protocolCode: 'openai_responses', baseUrl: 'https://relay.example/v1' },
-        { protocolCode: 'anthropic_messages', baseUrl: 'https://relay.example' },
-      ],
-      supportedVendorCodes: ['openai'],
+    await waitFor(() => expect(groupsService.createAccount).toHaveBeenCalledWith({
       accountName: 'Relay One Main',
+      supplierId: 'sup-relay',
+      authMethodCode: 'api_key',
+      contractCostMultiplier: '1',
       apiKey: 'sk-relay',
       memberships: [{ groupId: 'grp-official', enabled: true, priority: 100, routingWeight: 100, supportedModels: [] }],
     }));
+    expect(groupsService.createSupplier).not.toHaveBeenCalled();
     expect(await screen.findByText('Relay account created. View it under Groups & accounts.')).toBeTruthy();
   });
 

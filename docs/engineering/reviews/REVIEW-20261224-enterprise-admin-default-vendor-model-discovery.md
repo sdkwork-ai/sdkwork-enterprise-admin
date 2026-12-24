@@ -13,19 +13,30 @@
     models the upstream did not list are preserved, at least one model is required to
     confirm).
 - The create action in the **Default vendor accounts** toolbar is now one split
-  button labelled **新建账号和模型** (`New account & models`) with a dropdown menu:
-  - **新建官方直连** opens the existing official direct default account dialog
-    (choose an official vendor, API key, base URL, 1.0x groups and supported
-    models);
-  - **新建中转站** opens a relay onboarding dialog modeled on sdkwork-cloudrouter's
-    relay upstream provider form: supplier name/display name, adapter code, base
-    URL, selectable LLM protocols with per-protocol base URL inputs (Anthropic
-    strips a trailing `/v1`), and multi-select supported vendors (default all
-    catalog vendors). Submitting calls one service command that creates the relay
-    supplier, replaces its API-key auth method (`api-key`), reloads the supplier
-    version, replaces protocol endpoints with the supported vendor bindings, and
-    creates the account with the selected group memberships; the account's
-    supported models inherit the selected groups.
+  button labelled **新建账号和模型** (`New account & models`) whose dropdown menu
+  opens on pointer hover (and on click/keyboard for touch, Escape and outside
+  click close; the hover bridge keeps the pointer path to the menu inside the
+  popover):
+  - **新建官方直连** opens the official direct default account dialog, which
+    selects an official upstream supplier through a popup picker (showing
+    supplier code, vendor, and default base URL), then account name, auth
+    method, API key, base URL, 1.0x groups and supported models;
+  - **新建中转站** opens the relay account dialog with account name and API key
+    first, then an upstream supplier selected through the same popup picker
+    from existing relay suppliers, the supplier authentication method, and
+    account groups. Submitting creates the account linked to the selected
+    upstream supplier with the selected group memberships; the account's
+    supported models inherit the selected groups. Relay suppliers themselves
+    are maintained uniformly in the renamed **上游供应商** (`Upstream suppliers`)
+    tab.
+- The **上游供应商** (`Upstream suppliers`) tab **新增供应商** action is also a
+  hover-triggered dropdown menu. Its **新增官方供应商** (`Add official supplier`)
+  and **新增中转站供应商** (`Add relay supplier`) entries open two independent
+  supplier creation dialogs without a type radio group: the official dialog
+  shows the official vendor selector with auto-filled protocols/addresses, and
+  the relay dialog shows manual protocols and a dropdown multi-select for
+  supported vendors (selected vendors render as removable tags).
+  Editing an existing supplier keeps the official/relay type selector.
 - The editor state is quiet: a compact status label (`Inherits group`, `All models`,
   `N models`) plus the action row, no redundant explanatory paragraphs. The default
   vendor create/edit modals widen to 860px and the picker to 680px.
@@ -57,13 +68,13 @@
 
 - Enterprise admin models package: `pnpm --filter
   @sdkwork/enterprise-admin-pc-admin-models typecheck` — 0 diagnostics.
-- `node --test tests/*.test.mjs` in the models package — 49 pass (including
+- `node --test tests/*.test.mjs` in the models package — 47 pass (including
   discovery parsing, draft vs saved-account command, validation, upstream 502
-  mapping, and relay onboarding sequence/validation).
+  mapping, and supplier/account SDK contracts).
 - `pnpm exec vitest run packages/sdkwork-enterprise-admin-pc-admin-models/tests`
-  — 41 pass (including edit fetch picker, create fetch + custom model, preserved
-  unlisted models, discovery error state, create dropdown, relay dialog, and the
-  existing model catalog tests).
+  — 42 pass (including edit fetch picker, create fetch + custom model, preserved
+  unlisted models, discovery error state, hover create dropdown, official and
+  relay upstream-supplier picker creation, and the existing model catalog tests).
 - CloudRouter: API contract manifest/OpenAPI/materialization/standard-extension
   checks current; `check-api-operation-patterns`, `check-api-response-envelope`,
   and `check-tenant-isolation-sql` pass; CloudRouter PC admin-upstream typecheck

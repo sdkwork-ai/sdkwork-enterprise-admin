@@ -162,6 +162,127 @@ export function supplierProtocolLabel(
   return labels[code];
 }
 
+function VendorCodeMultiSelect({
+  options,
+  selectedCodes,
+  busy,
+  disabled,
+  messages,
+  label,
+  placeholder,
+  emptyText,
+  hint,
+  footer,
+  onToggle,
+}: {
+  readonly options: readonly EnterpriseAdminModelVendor[];
+  readonly selectedCodes: readonly string[];
+  readonly busy: boolean;
+  readonly disabled: boolean;
+  readonly messages: ModelsPageMessages;
+  readonly label: string;
+  readonly placeholder: string;
+  readonly emptyText: string;
+  readonly hint?: string | undefined;
+  readonly footer?: ReactNode;
+  readonly onToggle: (vendorCode: string, checked: boolean) => void;
+}) {
+  const labelId = useId();
+  const panelId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event: MouseEvent): void => {
+      if (rootRef.current !== null && event.target instanceof Node && !rootRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [open]);
+
+  const nameByCode = useMemo(
+    () => new Map(options.map((vendor) => [vendor.vendorCode, `${vendor.name} (${vendor.vendorCode})`])),
+    [options],
+  );
+  const selectedNames = selectedCodes.map((code) => nameByCode.get(code) ?? code);
+  const triggerDisabled = busy || disabled;
+
+  return (
+    <div className="ea-form-field ea-supplier-wide">
+      <span id={labelId}>{label}</span>
+      <div
+        className="ea-multi-select"
+        ref={rootRef}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            setOpen(false);
+            triggerRef.current?.focus();
+          }
+        }}
+      >
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`ea-multi-select-trigger${selectedCodes.length === 0 ? ' is-placeholder' : ''}`}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-labelledby={labelId}
+          disabled={triggerDisabled}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <span className="ea-multi-select-trigger-text">{selectedCodes.length > 0 ? selectedNames.join(', ') : placeholder}</span>
+          <span className={`ea-multi-select-chevron${open ? ' is-open' : ''}`} aria-hidden="true">▾</span>
+        </button>
+        {open ? (
+          <div id={panelId} className="ea-multi-select-panel" role="listbox" aria-multiselectable="true" aria-labelledby={labelId}>
+            {options.length > 0 ? options.map((vendor) => {
+              const checked = selectedCodes.includes(vendor.vendorCode);
+              return (
+                <label key={vendor.vendorCode} className="ea-multi-select-option" role="option" aria-selected={checked}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={triggerDisabled}
+                    onChange={(event) => onToggle(vendor.vendorCode, event.currentTarget.checked)}
+                  />
+                  <span>{vendor.name} ({vendor.vendorCode})</span>
+                </label>
+              );
+            }) : <p className="ea-multi-select-empty">{emptyText}</p>}
+          </div>
+        ) : null}
+      </div>
+      {selectedCodes.length > 0 ? (
+        <div className="ea-multi-select-tags">
+          {selectedCodes.map((code) => {
+            const name = nameByCode.get(code) ?? code;
+            return (
+              <span key={code} className="ea-multi-select-tag">
+                <span>{name}</span>
+                <button
+                  type="button"
+                  aria-label={messages.supportedVendorsRemove.replace('{vendor}', name)}
+                  disabled={triggerDisabled}
+                  onClick={() => onToggle(code, false)}
+                >
+                  ×
+                </button>
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+      {hint === undefined ? null : <small>{hint}</small>}
+      {footer}
+    </div>
+  );
+}
+
 export function accountGroupTypeLabel(type: EnterpriseAdminUpstreamAccountGroup['groupType'], messages: ModelsPageMessages): string {
   const labels: Readonly<Record<EnterpriseAdminUpstreamAccountGroup['groupType'], string>> = {
     mixed: messages.groupTypeMixed,
@@ -1059,17 +1180,21 @@ interface SupplierPanelCallbacks {
   readonly onError: (reason: unknown) => void;
 }
 
+type SupplierDialogRequest =
+  | { readonly mode: 'create'; readonly supplierType: EnterpriseAdminSupplierType }
+  | { readonly mode: 'edit'; readonly supplier: EnterpriseAdminUpstreamSupplier };
+
 function SupplierDialog({
   service,
   modelsService,
-  supplier,
+  request,
   messages,
   onClose,
   onSaved,
 }: {
   readonly service: EnterpriseAdminModelGroupsService;
   readonly modelsService: EnterpriseAdminModelsService;
-  readonly supplier: EnterpriseAdminUpstreamSupplier | null;
+  readonly request: SupplierDialogRequest;
   readonly messages: ModelsPageMessages;
   readonly onClose: () => void;
   readonly onSaved: (notice: 'supplierCreatedSuccess' | 'supplierUpdatedSuccess') => void;
@@ -1078,9 +1203,13 @@ function SupplierDialog({
   const supplierTypeName = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const officialVendorRef = useRef<HTMLSelectElement>(null);
+  const supplier = request.mode === 'edit' ? request.supplier : null;
+  const fixedSupplierType = request.mode === 'create' ? request.supplierType : null;
   const isCreate = supplier === null;
   const [supplierName, setSupplierName] = useState(supplier?.supplierName ?? '');
-  const [supplierType, setSupplierType] = useState<EnterpriseAdminUpstreamSupplier['supplierType']>(supplier?.supplierType ?? 'official');
+  const [supplierType, setSupplierType] = useState<EnterpriseAdminUpstreamSupplier['supplierType']>(
+    () => supplier?.supplierType ?? fixedSupplierType ?? 'official',
+  );
   const [adapterCode, setAdapterCode] = useState(supplier?.adapterCode ?? '');
   const [supplierCode, setSupplierCode] = useState(supplier?.supplierCode ?? '');
   const [displayName, setDisplayName] = useState(supplier?.displayName ?? '');
@@ -1403,6 +1532,10 @@ function SupplierDialog({
     }
   };
 
+  const dialogTitle = request.mode === 'create'
+    ? (request.supplierType === 'official' ? messages.createSupplierOfficial : messages.createSupplierRelay)
+    : messages.editSupplierTitle;
+
   return (
     <EnterpriseAdminModal
       role="dialog"
@@ -1415,7 +1548,7 @@ function SupplierDialog({
     >
       <header className="ea-supplier-header">
         <div>
-          <h2 id={titleId}>{supplier === null ? messages.createSupplierTitle : messages.editSupplierTitle}</h2>
+          <h2 id={titleId}>{dialogTitle}</h2>
         </div>
         <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
       </header>
@@ -1424,27 +1557,29 @@ function SupplierDialog({
           <p className="ea-supplier-hint">{messages.supplierDescription}</p>
           {formErrorMessage.length > 0 ? <div className="ea-message is-error" role="alert">{formErrorMessage}</div> : null}
           <div className="ea-supplier-grid">
-          <fieldset className="ea-form-field ea-supplier-type-field ea-supplier-wide">
-            <legend className="ea-form-label">{messages.supplierTypeLabel} <em>*</em></legend>
-            <div className="ea-radio-group">
-              {ENTERPRISE_ADMIN_SUPPLIER_TYPES.map((type) => (
-                <label key={type} className={`ea-radio-option${supplierType === type ? ' is-selected' : ''}`}>
-                  <input
-                    type="radio"
-                    name={supplierTypeName}
-                    value={type}
-                    checked={supplierType === type}
-                    disabled={busy}
-                    onChange={() => handleSupplierTypeChange(type)}
-                  />
-                  <span>
-                    <strong>{supplierTypeLabel(type, messages)}</strong>
-                    <small>{type === 'official' ? messages.supplierOfficialHint : messages.supplierRelayHint}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          {supplier !== null ? (
+            <fieldset className="ea-form-field ea-supplier-type-field ea-supplier-wide">
+              <legend className="ea-form-label">{messages.supplierTypeLabel} <em>*</em></legend>
+              <div className="ea-radio-group">
+                {ENTERPRISE_ADMIN_SUPPLIER_TYPES.map((type) => (
+                  <label key={type} className={`ea-radio-option${supplierType === type ? ' is-selected' : ''}`}>
+                    <input
+                      type="radio"
+                      name={supplierTypeName}
+                      value={type}
+                      checked={supplierType === type}
+                      disabled={busy}
+                      onChange={() => handleSupplierTypeChange(type)}
+                    />
+                    <span>
+                      <strong>{supplierTypeLabel(type, messages)}</strong>
+                      <small>{type === 'official' ? messages.supplierOfficialHint : messages.supplierRelayHint}</small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
           {supplierType === 'official' ? (
             <label className="ea-form-field">
               <span>{messages.officialVendorLabel} <em>*</em></span>
@@ -1467,38 +1602,34 @@ function SupplierDialog({
               ) : null}
             </label>
           ) : (
-            <fieldset className="ea-form-field ea-protocol-field ea-supplier-wide">
-              <legend className="ea-form-label">{messages.supportedVendorsSelectLabel}</legend>
-              <div className="ea-protocol-options">
-                {vendorOptions.map((vendor) => {
-                  const checked = supportedVendorCodes.includes(vendor.vendorCode);
-                  return (
-                    <label key={vendor.vendorCode} className={`ea-protocol-option${checked ? ' is-checked' : ''}`}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={busy || vendorsState !== 'ready'}
-                        onChange={(event) => setSupportedVendorCodes((current) => (
-                          event.target.checked
-                            ? [...current, vendor.vendorCode]
-                            : current.filter((code) => code !== vendor.vendorCode)
-                        ))}
-                      />
-                      <span>{vendor.name} ({vendor.vendorCode})</span>
-                    </label>
-                  );
-                })}
-              </div>
-              <small>{messages.supportedVendorsSelectHint}</small>
-              {vendorsState === 'loading' ? <small>{messages.vendorLoading}</small> : null}
-              {vendorsState === 'ready' && vendors.length === 0 ? <small>{messages.vendorEmpty}</small> : null}
-              {vendorsState === 'failed' ? (
+            <VendorCodeMultiSelect
+              options={vendorOptions}
+              selectedCodes={supportedVendorCodes}
+              busy={busy}
+              disabled={vendorsState !== 'ready'}
+              messages={messages}
+              label={messages.supportedVendorsSelectLabel}
+              placeholder={messages.supportedVendorsPlaceholder}
+              emptyText={messages.vendorEmpty}
+              hint={messages.supportedVendorsSelectHint}
+              footer={(
                 <>
-                  <small>{messages.vendorLoadFailed}</small>
-                  <button className="ea-button" type="button" disabled={busy} onClick={() => setVendorRevision((value) => value + 1)}>{messages.retry}</button>
+                  {vendorsState === 'loading' ? <small>{messages.vendorLoading}</small> : null}
+                  {vendorsState === 'ready' && vendors.length === 0 ? <small>{messages.vendorEmpty}</small> : null}
+                  {vendorsState === 'failed' ? (
+                    <div className="ea-inline-state">
+                      <small>{messages.vendorLoadFailed}</small>
+                      <button className="ea-button" type="button" disabled={busy} onClick={() => setVendorRevision((value) => value + 1)}>{messages.retry}</button>
+                    </div>
+                  ) : null}
                 </>
-              ) : null}
-            </fieldset>
+              )}
+              onToggle={(vendorCode, checked) => setSupportedVendorCodes((current) => (
+                checked
+                  ? (current.includes(vendorCode) ? current : [...current, vendorCode])
+                  : current.filter((code) => code !== vendorCode)
+              ))}
+            />
           )}
           <label className="ea-form-field">
             <span>{messages.regionCodeLabel}</span>
@@ -1632,7 +1763,10 @@ function SuppliersPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<MessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
-  const [dialog, setDialog] = useState<'create' | EnterpriseAdminUpstreamSupplier | null>(null);
+  const [dialog, setDialog] = useState<SupplierDialogRequest | null>(null);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const createMenuRef = useRef<HTMLDivElement>(null);
+  const createTriggerRef = useRef<HTMLButtonElement>(null);
   const [pendingDelete, setPendingDelete] = useState<EnterpriseAdminUpstreamSupplier | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [initializeBusy, setInitializeBusy] = useState(false);
@@ -1641,6 +1775,26 @@ function SuppliersPanel({
   const suppliers = result?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
+
+  useEffect(() => {
+    if (!createMenuOpen) return undefined;
+    const onPointerDown = (event: MouseEvent): void => {
+      if (createMenuRef.current !== null && event.target instanceof Node && !createMenuRef.current.contains(event.target)) {
+        setCreateMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      setCreateMenuOpen(false);
+      createTriggerRef.current?.focus();
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [createMenuOpen]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1747,7 +1901,52 @@ function SuppliersPanel({
         <button className="ea-button" type="button" disabled={loading || initializeBusy} onClick={() => void initializeSuppliers()}>
           {initializeBusy ? messages.initializingSuppliers : messages.initializeSuppliers}
         </button>
-        <button className="ea-button is-primary" type="button" onClick={() => setDialog('create')}>+ {messages.createSupplier}</button>
+        <div
+          className="ea-split-create"
+          ref={createMenuRef}
+          onMouseEnter={() => setCreateMenuOpen(true)}
+          onMouseLeave={() => setCreateMenuOpen(false)}
+        >
+          <button
+            ref={createTriggerRef}
+            className="ea-button is-primary ea-split-create-trigger"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={createMenuOpen}
+            onClick={() => setCreateMenuOpen(true)}
+          >
+            + {messages.createSupplier}
+            <span className="ea-split-create-caret" aria-hidden="true">▾</span>
+          </button>
+          {createMenuOpen ? (
+            <div className="ea-split-create-popover">
+              <div className="ea-split-create-menu" role="menu" aria-label={messages.createSupplier}>
+                <button
+                  className="ea-split-create-item"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    setDialog({ mode: 'create', supplierType: 'official' });
+                  }}
+                >
+                  {messages.createSupplierOfficial}
+                </button>
+                <button
+                  className="ea-split-create-item"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    setDialog({ mode: 'create', supplierType: 'relay' });
+                  }}
+                >
+                  {messages.createSupplierRelay}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="ea-table-scroll">
         <table className="ea-table ea-models-suppliers-table">
@@ -1786,7 +1985,7 @@ function SuppliersPanel({
                   </span>
                 </td>
                 <td className="ea-action-cell">
-                  <button type="button" onClick={() => setDialog(supplier)}>{messages.edit}</button>
+                  <button type="button" onClick={() => setDialog({ mode: 'edit', supplier })}>{messages.edit}</button>
                   <button type="button" onClick={() => setPendingDelete(supplier)}>{messages.delete}</button>
                 </td>
               </tr>
@@ -1819,9 +2018,12 @@ function SuppliersPanel({
       />
       {dialog !== null ? (
         <SupplierDialog
+          key={dialog.mode === 'create'
+            ? `create-${dialog.supplierType}`
+            : `edit-${dialog.supplier.id}-${dialog.supplier.version}`}
           service={service}
           modelsService={modelsService}
-          supplier={dialog === 'create' ? null : dialog}
+          request={dialog}
           messages={messages}
           onClose={() => setDialog(null)}
           onSaved={(notice) => {
