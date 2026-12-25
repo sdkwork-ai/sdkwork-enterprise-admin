@@ -60,6 +60,9 @@ export {
 export type {
   EnterpriseAdminAgentsSessionApis,
   EnterpriseAdminAgentsSessionService,
+  EnterpriseAdminSessionDriveRef,
+  EnterpriseAdminSessionDriveRefRole,
+  EnterpriseAdminSessionDriveRefStatus,
   EnterpriseAdminSessionEntrySurface,
   EnterpriseAdminSessionItem,
   EnterpriseAdminSessionItemKind,
@@ -79,6 +82,20 @@ export type {
 } from './services/enterpriseAdminAgentsSessionService.ts';
 export { ConversationLogsPage } from './pages/ConversationLogsPage.tsx';
 export type { ConversationLogsPageProps } from './pages/ConversationLogsPage.tsx';
+export {
+  createEnterpriseAdminSessionManagementService,
+} from './services/enterpriseAdminSessionManagementService.ts';
+export type {
+  EnterpriseAdminOrganizationSessionPage,
+  EnterpriseAdminOrganizationSessionQuery,
+  EnterpriseAdminSessionAgentOption,
+  EnterpriseAdminSessionManagementApis,
+  EnterpriseAdminSessionManagementService,
+  EnterpriseAdminSessionMessagePage,
+  EnterpriseAdminSessionMessageQuery,
+} from './services/enterpriseAdminSessionManagementService.ts';
+export { SessionManagementPage } from './pages/SessionManagementPage.tsx';
+export type { SessionManagementPageProps } from './pages/SessionManagementPage.tsx';
 export {
   createEnterpriseAdminAutomationsService,
 } from './services/enterpriseAdminAutomationsService.ts';

@@ -66,10 +66,10 @@ describe('role menu access preview', () => {
     // iam.roles.read + iam:self => roles plus the six visible iam:self pages
     // (workspace, account-egress, oauth-official-accounts,
     // oauth-mini-program-accounts, client-capabilities, appearance) allowed
-    // (7); `suites` is product-hidden from the menu (51 declared pages -
-    // `suites` = 50 visible), and apps now requires
-    // appstore.listings.admin.read, so it is locked with the other 43 pages.
-    expect(await screen.findByText('7 allowed · 43 locked')).toBeTruthy();
+    // (7); `suites` is product-hidden from the menu (52 declared pages -
+    // `suites` = 51 visible), and apps now requires
+    // appstore.listings.admin.read, so it is locked with the other 44 pages.
+    expect(await screen.findByText('7 allowed · 44 locked')).toBeTruthy();
     expect(screen.getByText('Role management', { selector: 'dt > span' }).closest('dt')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Role management (1/1)');
     expect(screen.getByText('Enterprise settings', { selector: 'dt > span' }).closest('dt')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Enterprise settings (2/6)');
     expect(screen.getByText(/Personal workspace, Theme & appearance/)).toBeTruthy();

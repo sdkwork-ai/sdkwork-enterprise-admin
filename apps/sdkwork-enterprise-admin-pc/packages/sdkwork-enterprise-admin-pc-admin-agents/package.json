@@ -25,6 +25,11 @@
       "import": "./src/pages/ConversationLogsPage.tsx",
       "default": "./src/pages/ConversationLogsPage.tsx"
     },
+    "./session-management": {
+      "types": "./src/pages/SessionManagementPage.tsx",
+      "import": "./src/pages/SessionManagementPage.tsx",
+      "default": "./src/pages/SessionManagementPage.tsx"
+    },
     "./playbooks": {
       "types": "./src/pages/PlaybooksPage.tsx",
       "import": "./src/pages/PlaybooksPage.tsx",

@@ -20,7 +20,7 @@ import {
 test('enterprise navigation exposes 17 groups and unique page routes', () => {
   const pages = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
   assert.equal(consoleNavigation.length, 17);
-  assert.equal(pages.length, 51);
+  assert.equal(pages.length, 52);
   assert.equal(new Set(pages).size, pages.length);
   assert.equal(isConsolePageId('client-downloads'), true);
   assert.equal(isConsolePageId('appearance'), true);

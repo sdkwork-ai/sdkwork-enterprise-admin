@@ -39,6 +39,7 @@ export type ConsolePageId =
   | 'analytics-details'
   | 'admin-logs'
   | 'conversation-logs'
+  | 'session-management'
   | 'security'
   | 'client-security'
   | 'company-info'
@@ -228,6 +229,7 @@ export const consoleNavigation: readonly ConsoleNavigationGroup[] = [
     children: [
       item('admin-logs', 'Administrator logs', 'Audit administrator actions and changes', 'audit', 'action'),
       item('conversation-logs', 'Conversation logs', 'Search conversations and tool calls within authorized scope', 'conversation', 'session'),
+      item('session-management', 'Session management', 'Browse member sessions and render professional message timelines', 'session', 'message', 'conversation', 'member'),
     ],
   },
   {

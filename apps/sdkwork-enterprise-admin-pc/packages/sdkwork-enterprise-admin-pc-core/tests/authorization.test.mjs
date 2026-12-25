@@ -61,6 +61,7 @@ test('agent expert and usage pages require the API-authoritative ai.agents.read 
   assert.equal(isConsolePageAuthorized(projection('agent.business.list'), 'analytics'), false);
   assert.equal(isConsolePageAuthorized(projection('agent.business.list'), 'agents'), true);
   assert.equal(isConsolePageAuthorized(projection('agent.business.session.list'), 'conversation-logs'), true);
+  assert.equal(isConsolePageAuthorized(projection('agent.business.session.list'), 'session-management'), true);
 });
 
 test('memories navigation requires both space and record read permissions', () => {

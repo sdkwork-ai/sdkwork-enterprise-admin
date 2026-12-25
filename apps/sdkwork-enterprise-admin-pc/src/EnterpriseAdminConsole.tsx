@@ -42,6 +42,7 @@ const ORGANIZATION_REQUIRED_PAGES = [
   'proxy',
   'network',
   'metering',
+  'session-management',
 ] as const;
 
 // Admin pages and their owning-module SDK graphs are code-split per route so the
@@ -55,6 +56,7 @@ const MemoriesPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-knowl
 const MemoryDetailPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-knowledge/memory-detail').then((module) => ({ default: module.MemoryDetailPage })));
 const AgentEditorPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/editor').then((module) => ({ default: module.AgentEditorPage })));
 const ConversationLogsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/conversation-logs').then((module) => ({ default: module.ConversationLogsPage })));
+const SessionManagementPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-agents/session-management').then((module) => ({ default: module.SessionManagementPage })));
 const AdminClientDownloadsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-appstore/page').then((module) => ({ default: module.AdminClientDownloadsPage })));
 const AdminApplicationsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-appstore/applications').then((module) => ({ default: module.AdminApplicationsPage })));
 const AdminAppCenterPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-app-center/page').then((module) => ({ default: module.AdminAppCenterPage })));
@@ -182,6 +184,7 @@ function EnterpriseAdminConsoleContent({
   const pluginsService = composition.pluginsService;
   const connectorsService = composition.connectorsService;
   const agentsSessionService = composition.agentsSessionService;
+  const sessionManagementService = composition.sessionManagementService;
   const promptsService = composition.promptsService;
   const observabilityService = composition.observabilityService;
   const overviewService = composition.overviewService;
@@ -337,6 +340,15 @@ function EnterpriseAdminConsoleContent({
         }),
         ...(agentsSessionService === null ? {} : {
           'conversation-logs': ({ locale: pageLocale }) => <ConversationLogsPage service={agentsSessionService} locale={pageLocale} />,
+        }),
+        ...(sessionManagementService === null ? {} : {
+          'session-management': ({ locale: pageLocale }) => (
+            <SessionManagementPage
+              service={sessionManagementService}
+              organizationPort={composition.organizationPort}
+              locale={pageLocale}
+            />
+          ),
         }),
         ...(promptsService === null ? {} : {
           instructions: ({ locale: pageLocale }) => <AdminInstructionsPage service={promptsService} locale={pageLocale} />,

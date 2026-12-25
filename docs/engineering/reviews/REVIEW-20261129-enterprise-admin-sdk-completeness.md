@@ -88,6 +88,7 @@ fake service. `settings-preference` rows share `enterpriseAdminSettingsService.t
 | 31 | `analytics-details` | READ-ONLY | Agents `usage.records.list` (bounded client aggregation) | loading, empty, error + retry, dimension rows |
 | 32 | `admin-logs` | READ-ONLY | IAM `auditEvents.list`, `auditEvents.retrieve` | loading, empty, error + retry, server pagination, retrieve detail payload, separate operator name/ID columns in list, both fields in detail |
 | 33 | `conversation-logs` | READ-ONLY | Agents `sessions.list/retrieve`, `sessionItems.list`, `turns.list` | loading, empty, error + retry, scope-required, detail drawer |
+| 52 | `session-management` | READ-ONLY | Agents `sessions.listOrganization/retrieve`, `sessionItems.list` (cursor `sort=-sequence`, tool args/results, drive refs), `agents.list`; IAM `organizationMemberships.roster.list`/`departments.list` through the injected organization port | loading, empty, error + retry, organization-login-required, member switcher search/select/all, session keyword/status/archived filters, cursor load-more, older-message cursor, metadata, copy, expand/collapse all, professional rendered user/assistant/reasoning/tool/artifact/system/error/redacted message cards, zh-CN/en-US parity |
 | 34 | `security` | LIVE | Settings `preferences.retrieve/update` | shared settings states |
 | 35 | `client-security` | LIVE | Settings `preferences.retrieve/update` | shared settings states |
 | 36 | `company-info` | LIVE | Settings `preferences.retrieve/update` | shared settings states |

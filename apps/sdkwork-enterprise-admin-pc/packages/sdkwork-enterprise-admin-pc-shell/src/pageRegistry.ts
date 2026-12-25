@@ -60,6 +60,7 @@ export const consolePageRegistry: Readonly<Record<ConsolePageId, ConsolePageComp
   'analytics-details': AnalyticsDetailsPage,
   'admin-logs': ConsolePage,
   'conversation-logs': ConsolePage,
+  'session-management': ConsolePage,
   security: ConsolePage,
   'client-security': ConsolePage,
   'company-info': ConsolePage,

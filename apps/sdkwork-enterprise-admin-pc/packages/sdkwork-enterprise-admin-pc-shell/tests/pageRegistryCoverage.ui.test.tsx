@@ -30,7 +30,7 @@ import { consolePageRegistry } from '../src/pageRegistry';
  * fail instead of silently shipping untested.
  */
 
-/** All 51 routes, derived from the core navigation authority. */
+/** All routable routes, derived from the core navigation authority. */
 const CONSOLE_PAGE_IDS = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
 
 /**

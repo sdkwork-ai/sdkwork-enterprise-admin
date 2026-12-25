@@ -1,4 +1,5 @@
 import type {
+  AgentItemDriveRefRecord,
   AgentSessionEntrySurface,
   AgentSessionItemKind,
   AgentSessionItemRecord,
@@ -71,6 +72,25 @@ export interface EnterpriseAdminSessionSummary {
   readonly archivedAt: string | null;
 }
 
+/** Drive reference role reported by the owning sdkwork-agents module. */
+export type EnterpriseAdminSessionDriveRefRole = AgentItemDriveRefRecord['resourceRole'];
+
+/** Drive reference lifecycle status reported by the owning sdkwork-agents module. */
+export type EnterpriseAdminSessionDriveRefStatus = AgentItemDriveRefRecord['status'];
+
+/** Projected Drive reference attached to one session item. */
+export interface EnterpriseAdminSessionDriveRef {
+  readonly resourceRole: EnterpriseAdminSessionDriveRefRole;
+  readonly driveSpaceId: string;
+  readonly driveNodeId: string;
+  readonly mediaResourceId: string | null;
+  readonly objectBlobId: string | null;
+  readonly resourceHash: string | null;
+  readonly altText: string | null;
+  readonly sortOrder: number;
+  readonly status: EnterpriseAdminSessionDriveRefStatus;
+}
+
 /** Projected ordered session item returned by the owning sdkwork-agents module. */
 export interface EnterpriseAdminSessionItem {
   readonly itemId: string;
@@ -83,11 +103,17 @@ export interface EnterpriseAdminSessionItem {
   readonly modelId: string | null;
   readonly providerId: string | null;
   readonly toolName: string | null;
+  readonly toolCallId: string | null;
+  readonly toolArguments: Readonly<Record<string, unknown>> | null;
+  readonly toolResult: Readonly<Record<string, unknown>> | null;
+  readonly parentItemId: string | null;
+  readonly driveRefs: readonly EnterpriseAdminSessionDriveRef[];
   readonly turnId: string | null;
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly createdAt: string;
   readonly completedAt: string | null;
+  readonly redactedAt: string | null;
 }
 
 /** Projected durable turn returned by the owning sdkwork-agents module. */
@@ -317,7 +343,7 @@ function turnModeValue(value: unknown): EnterpriseAdminTurnMode {
   throw new EnterpriseAdminAgentsValidationError('Agent service response has an unsupported turn mode.');
 }
 
-function parseSession(value: AgentSessionRecord): EnterpriseAdminSessionSummary {
+export function parseEnterpriseAdminSession(value: AgentSessionRecord): EnterpriseAdminSessionSummary {
   return {
     sessionId: requiredText(value.sessionId, 'sessionId'),
     agentId: requiredText(value.agentId, 'agentId'),
@@ -338,7 +364,34 @@ function parseSession(value: AgentSessionRecord): EnterpriseAdminSessionSummary 
   };
 }
 
-function parseSessionItem(value: AgentSessionItemRecord): EnterpriseAdminSessionItem {
+function objectRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function parseDriveRef(value: AgentItemDriveRefRecord): EnterpriseAdminSessionDriveRef {
+  const role = value.resourceRole;
+  if (role !== 'attachment' && role !== 'image' && role !== 'audio' && role !== 'generated_output' && role !== 'artifact') {
+    throw new EnterpriseAdminAgentsValidationError('Agent session item has an unsupported drive reference role.');
+  }
+  const status = value.status;
+  if (status !== 'active' && status !== 'unavailable' && status !== 'deleted') {
+    throw new EnterpriseAdminAgentsValidationError('Agent session item has an unsupported drive reference status.');
+  }
+  return {
+    resourceRole: role,
+    driveSpaceId: requiredText(value.driveSpaceId, 'driveSpaceId'),
+    driveNodeId: requiredText(value.driveNodeId, 'driveNodeId'),
+    mediaResourceId: nullableText(value.mediaResourceId),
+    objectBlobId: nullableText(value.objectBlobId),
+    resourceHash: nullableText(value.resourceHash),
+    altText: nullableText(value.altText),
+    sortOrder: integerValue(value.sortOrder, 'sortOrder'),
+    status,
+  };
+}
+
+export function parseEnterpriseAdminSessionItem(value: AgentSessionItemRecord): EnterpriseAdminSessionItem {
   return {
     itemId: requiredText(value.itemId, 'itemId'),
     sessionId: requiredText(value.sessionId, 'sessionId'),
@@ -350,15 +403,21 @@ function parseSessionItem(value: AgentSessionItemRecord): EnterpriseAdminSession
     modelId: nullableText(value.modelId),
     providerId: nullableText(value.providerId),
     toolName: nullableText(value.toolName),
+    toolCallId: nullableText(value.toolCallId),
+    toolArguments: objectRecord(value.toolArguments),
+    toolResult: objectRecord(value.toolResult),
+    parentItemId: nullableText(value.parentItemId),
+    driveRefs: (Array.isArray(value.driveRefs) ? value.driveRefs : []).map(parseDriveRef),
     turnId: nullableText(value.turnId),
     inputTokens: integerValue(value.inputTokens, 'inputTokens'),
     outputTokens: integerValue(value.outputTokens, 'outputTokens'),
     createdAt: requiredText(value.createdAt, 'createdAt'),
     completedAt: nullableText(value.completedAt),
+    redactedAt: nullableText(value.redactedAt),
   };
 }
 
-function parseTurn(value: AgentTurnRecord): EnterpriseAdminTurn {
+export function parseEnterpriseAdminTurn(value: AgentTurnRecord): EnterpriseAdminTurn {
   return {
     turnId: requiredText(value.turnId, 'turnId'),
     sessionId: requiredText(value.sessionId, 'sessionId'),
@@ -421,7 +480,7 @@ export function createEnterpriseAdminAgentsSessionService(
         );
         const unique = new Map<string, EnterpriseAdminSessionSummary>();
         for (const record of records) {
-          const session = parseSession(record);
+          const session = parseEnterpriseAdminSession(record);
           unique.set(session.sessionId, session);
         }
         const sessions = [...unique.values()]
@@ -437,7 +496,7 @@ export function createEnterpriseAdminAgentsSessionService(
         const resolvedAgentId = requiredIdentifier(agentId, 'agentId');
         const resolvedSessionId = requiredIdentifier(sessionId, 'sessionId');
         const record = await apis.sessions.retrieve(resolvedAgentId, resolvedSessionId, signal === undefined ? undefined : { signal });
-        return parseSession(record);
+        return parseEnterpriseAdminSession(record);
       });
     },
 
@@ -456,7 +515,7 @@ export function createEnterpriseAdminAgentsSessionService(
           'Agent session items exceed the supported loading limit for one session.',
         );
         const items = records
-          .map(parseSessionItem)
+          .map(parseEnterpriseAdminSessionItem)
           .sort((left, right) => left.sequence - right.sequence || left.itemId.localeCompare(right.itemId));
         return slicePage(items, page, pageSize);
       });
@@ -476,7 +535,7 @@ export function createEnterpriseAdminAgentsSessionService(
           'Agent session turns exceed the supported loading limit for one session.',
         );
         const turns = records
-          .map(parseTurn)
+          .map(parseEnterpriseAdminTurn)
           .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.turnId.localeCompare(right.turnId));
         return slicePage(turns, page, pageSize);
       });

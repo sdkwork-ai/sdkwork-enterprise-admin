@@ -37,9 +37,9 @@ test('resource changes contain only additions and removals against persisted gra
 
 test('menu access preview derives allowed and locked pages from granted codes', () => {
   const summary = summarizeRoleMenuAccess(['iam.roles.read', 'iam:self']);
-  // 51 declared pages minus the product-hidden `suites` menu entry.
-  assert.equal(summary.total, 50);
-  assert.equal(summary.allowed + summary.locked, 50);
+  // 52 declared pages minus the product-hidden `suites` menu entry.
+  assert.equal(summary.total, 51);
+  assert.equal(summary.allowed + summary.locked, 51);
   assert.equal(summary.groups.some((group) => group.allowedPageIds.includes('suites')), false);
   const rolesGroup = summary.groups.find((group) => group.groupId === 'roles');
   assert.deepEqual(rolesGroup.allowedPageIds, ['roles']);
@@ -50,10 +50,10 @@ test('menu access preview derives allowed and locked pages from granted codes', 
 
   const none = summarizeRoleMenuAccess([]);
   assert.equal(none.allowed, 0);
-  assert.equal(none.locked, 50);
+  assert.equal(none.locked, 51);
 
   const all = summarizeRoleMenuAccess(['*']);
-  assert.equal(all.allowed, 50);
+  assert.equal(all.allowed, 51);
   assert.equal(all.locked, 0);
   assert.equal(all.groups.some((group) => group.allowedPageIds.includes('suites')), false);
 });

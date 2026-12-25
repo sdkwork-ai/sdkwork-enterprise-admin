@@ -87,6 +87,7 @@ export const consolePageAuthorization: Readonly<Record<ConsolePageId, ConsolePag
   'analytics-details': { requiredPermission: 'ai.agents.read' },
   'admin-logs': { requiredPermission: 'iam.audit_events.read' },
   'conversation-logs': { requiredPermission: 'agent.business.session.list' },
+  'session-management': { requiredPermission: 'agent.business.session.list' },
   security: { requiredPermission: 'enterprise.settings.read' },
   'client-security': { requiredPermission: 'enterprise.settings.read' },
   'company-info': { requiredPermission: 'enterprise.settings.read' },

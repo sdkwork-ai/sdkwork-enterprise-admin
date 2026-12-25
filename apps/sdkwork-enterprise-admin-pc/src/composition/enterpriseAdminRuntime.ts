@@ -8,10 +8,12 @@ import {
   createEnterpriseAdminAgentsService,
   createEnterpriseAdminAgentsSessionService,
   createEnterpriseAdminAutomationsService,
+  createEnterpriseAdminSessionManagementService,
   EnterpriseAdminAgentsValidationError,
   type EnterpriseAdminAgentsService,
   type EnterpriseAdminAgentsSessionService,
   type EnterpriseAdminAutomationsService,
+  type EnterpriseAdminSessionManagementService,
   type EnterpriseAgentEditorCatalogs,
 } from '@sdkwork/enterprise-admin-pc-admin-agents';
 import {
@@ -155,6 +157,7 @@ export interface EnterpriseAdminConsoleComposition {
   readonly agentsService: EnterpriseAdminAgentsService;
   readonly automationsService: EnterpriseAdminAutomationsService;
   readonly agentsSessionService: EnterpriseAdminAgentsSessionService | null;
+  readonly sessionManagementService: EnterpriseAdminSessionManagementService | null;
   readonly connectorsService: EnterpriseAdminConnectorsService | null;
   readonly modelsService: EnterpriseAdminModelsService | null;
   readonly modelGroupsService: EnterpriseAdminModelGroupsService | null;
@@ -229,6 +232,13 @@ export function createEnterpriseAdminConsoleComposition({
         sessions: agentsBackendClient.ai.agents.sessions,
         sessionItems: agentsBackendClient.ai.agents.sessionItems,
         turns: agentsBackendClient.ai.agents.turns,
+      });
+  const sessionManagementService = agentsBackendClient === null
+    ? null
+    : createEnterpriseAdminSessionManagementService({
+        sessions: agentsBackendClient.ai.agents.sessions,
+        sessionItems: agentsBackendClient.ai.agents.sessionItems,
+        agents: agentsBackendClient.ai.agents,
       });
   const connectorsService = mcpBackendClient === null
     ? null
@@ -650,6 +660,7 @@ export function createEnterpriseAdminConsoleComposition({
     agentsService,
     automationsService,
     agentsSessionService,
+    sessionManagementService,
     connectorsService,
     modelsService,
     modelGroupsService,

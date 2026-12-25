@@ -48,6 +48,7 @@ export const shellNavigationZhCn = {
     logs: { label: '日志管理', items: {
       'admin-logs': ['管理员日志', '审计管理员操作与变更记录', '审计 操作'],
       'conversation-logs': ['对话日志', '按授权范围检索对话与工具调用', '对话 会话'],
+      'session-management': ['会话管理', '按组织成员查看会话列表与专业消息时间线', '会话 消息 成员 日志'],
     } },
     security: { label: '安全中心', items: {
       security: ['综合管理', '统一管理安全策略与风险控制', '安全 策略 风险'],

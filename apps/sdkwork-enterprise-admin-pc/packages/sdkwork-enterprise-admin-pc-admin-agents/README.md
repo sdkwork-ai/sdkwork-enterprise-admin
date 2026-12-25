@@ -16,6 +16,7 @@ Backend-admin console support for enterprise AI agents on the Enterprise Admin P
 - `./agents` — `AgentsPage`
 - `./editor` — `AgentEditorPage`
 - `./conversation-logs` — `ConversationLogsPage` + session service
+- `./session-management` — `SessionManagementPage` + member-centric session management service (generated `agents.sessions.listOrganization`, session items and agent directory)
 
 ## Verification
 

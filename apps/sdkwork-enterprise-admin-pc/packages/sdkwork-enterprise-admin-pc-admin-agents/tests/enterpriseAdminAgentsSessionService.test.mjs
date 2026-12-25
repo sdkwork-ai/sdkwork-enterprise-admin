@@ -294,11 +294,17 @@ test('listSessionItems follows cursors, sorts by sequence, slices pages, and map
     modelId: null,
     providerId: null,
     toolName: 'search',
+    toolCallId: null,
+    toolArguments: null,
+    toolResult: null,
+    parentItemId: null,
+    driveRefs: [],
     turnId: null,
     inputTokens: 12,
     outputTokens: 0,
     createdAt: '2026-11-28T10:00:10.000Z',
     completedAt: null,
+    redactedAt: null,
   }]);
 });
 

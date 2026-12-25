@@ -28,13 +28,15 @@
   ],
   "contracts": {
     "layerRole": "frontend-feature",
-    "publicExports": [".", "./agents", "./editor", "./conversation-logs", "./playbooks"],
+    "publicExports": [".", "./agents", "./editor", "./conversation-logs", "./session-management", "./playbooks"],
     "providedPorts": [
       { "name": "enterprise-admin-agents-service", "export": "." },
       { "name": "enterprise-admin-agents-page", "export": "./agents" },
       { "name": "enterprise-admin-agent-editor-page", "export": "./editor" },
       { "name": "enterprise-admin-agents-session-service", "export": "." },
       { "name": "enterprise-admin-conversation-logs-page", "export": "./conversation-logs" },
+      { "name": "enterprise-admin-session-management-service", "export": "." },
+      { "name": "enterprise-admin-session-management-page", "export": "./session-management" },
       { "name": "enterprise-admin-automations-service", "export": "." },
       { "name": "enterprise-admin-playbooks-page", "export": "./playbooks" }
     ],

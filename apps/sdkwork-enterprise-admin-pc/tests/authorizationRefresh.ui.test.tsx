@@ -56,6 +56,7 @@ const compositionStub = {
     commerceService: null,
     agentsService: {},
     agentsSessionService: null,
+    sessionManagementService: null,
     connectorsService: null,
     modelsService: null,
     modelGroupsService: null,

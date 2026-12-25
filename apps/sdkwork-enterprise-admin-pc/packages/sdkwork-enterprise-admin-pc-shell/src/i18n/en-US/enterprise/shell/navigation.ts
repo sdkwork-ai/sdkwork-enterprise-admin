@@ -48,6 +48,7 @@ export const shellNavigationEnUs = {
     logs: { label: 'Logs', items: {
       'admin-logs': ['Administrator logs', 'Audit administrator actions and changes', 'audit action'],
       'conversation-logs': ['Conversation logs', 'Search conversations and tool calls within authorized scope', 'conversation session'],
+      'session-management': ['Session management', 'Browse member sessions and professional message timelines', 'session message member logs'],
     } },
     security: { label: 'Security center', items: {
       security: ['General management', 'Manage security policies and risk controls', 'security policy risk'],

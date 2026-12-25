@@ -46,11 +46,17 @@ const item: EnterpriseAdminSessionItem = {
   modelId: null,
   providerId: null,
   toolName: null,
+  toolCallId: null,
+  toolArguments: null,
+  toolResult: null,
+  parentItemId: null,
+  driveRefs: [],
   turnId: 'turn-1',
   inputTokens: 12,
   outputTokens: 0,
   createdAt: '2026-11-28T10:00:10.000Z',
   completedAt: '2026-11-28T10:00:11.000Z',
+  redactedAt: null,
 };
 
 const turn: EnterpriseAdminTurn = {

@@ -289,7 +289,7 @@ test('locale fragments have identical non-empty keys', () => {
 test('pages resolve the injected locale without browser or shell dependencies', () => {
   for (const locale of ['zh-CN', 'en-US']) {
     assert.deepEqual(readdirSync(new URL(`../src/i18n/${locale}/`, import.meta.url)).sort(), ['enterprise']);
-    assert.deepEqual(readdirSync(new URL(`../src/i18n/${locale}/enterprise/agents/`, import.meta.url)).sort(), ['audit-events.ts', 'common.ts', 'conversation-logs', 'editor.ts', 'index.ts', 'list.ts', 'media-tools.ts']);
+    assert.deepEqual(readdirSync(new URL(`../src/i18n/${locale}/enterprise/agents/`, import.meta.url)).sort(), ['audit-events.ts', 'common.ts', 'conversation-logs', 'editor.ts', 'index.ts', 'list.ts', 'media-tools.ts', 'session-management']);
   }
   includesAll(agentsPage, [
     'readonly locale: AgentsLocale;',
