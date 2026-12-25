@@ -45,6 +45,8 @@ import {
   type CategoryFormValues,
 } from '../components/CategoryFormDialog.tsx';
 import { ClientPreviewPanel } from '../components/ClientPreviewPanel.tsx';
+import { McpPublicMarketDialog } from '../components/McpPublicMarketDialog.tsx';
+import { lifecycleLabel } from '../connectorsView.ts';
 import './connectors.css';
 import './connectors-preview.css';
 
@@ -77,6 +79,9 @@ type ConnectorsDialog =
   | { readonly kind: 'visibility' }
   | { readonly kind: 'bulkServers'; readonly status: 'active' | 'disabled' }
   | { readonly kind: 'bulkCategories'; readonly status: 'active' | 'disabled' }
+  | { readonly kind: 'importServers' }
+  | { readonly kind: 'importCategories' }
+  | { readonly kind: 'importShelves' }
   | null;
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -457,6 +462,11 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
           </button>
         ))}
         <div className="ea-tabs-actions">
+          {view === 'servers' ? (
+            <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'importServers' })}>{messages.importFromPublicMarket}</button>
+          ) : view === 'categories' ? (
+            <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'importCategories' })}>{messages.importFromPublicMarket}</button>
+          ) : null}
           <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'manageShelves' })}>{messages.manageFeaturedShelves}</button>
           <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'visibility' })}>{messages.visibilityPolicy}</button>
           {view === 'servers' || view === 'preview' ? (
@@ -765,6 +775,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
           onCreate={() => openDialog({ kind: 'createShelf' })}
           onEdit={(shelf) => openDialog({ kind: 'editShelf', shelf })}
           onDelete={(shelf) => openDialog({ kind: 'deleteShelf', shelf })}
+          onImportPublic={() => openDialog({ kind: 'importShelves' })}
         />
       ) : null}
       {dialog?.kind === 'createShelf' || dialog?.kind === 'editShelf' ? (
@@ -855,6 +866,42 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
           messages={messages}
           onClose={closeDialog}
           onConfirm={runBulkCategoriesConfirm}
+        />
+      ) : null}
+      {dialog?.kind === 'importServers' || dialog?.kind === 'importCategories' || dialog?.kind === 'importShelves' ? (
+        <McpPublicMarketDialog
+          kind={dialog.kind === 'importServers' ? 'server' : dialog.kind === 'importCategories' ? 'category' : 'featured'}
+          service={service}
+          locale={locale}
+          messages={messages}
+          categoryName={(categoryCode) => {
+            if (categoryCode === null) return messages.categoryNone;
+            return categories.find((category) => category.categoryCode === categoryCode)?.name ?? categoryCode;
+          }}
+          lifecycleLabel={(status) => lifecycleLabel(status, messages)}
+          describeError={(reason) => connectorsErrorMessage(reason, messages)}
+          onClose={() => { if (!dialogBusy) setDialog(null); }}
+          onImported={(names) => {
+            if (names.length === 0) return;
+            const first = names[0] ?? '';
+            if (dialog.kind === 'importServers') {
+              showSuccessToast(names.length === 1
+                ? formatConnectorsMessage(messages.publicServerImported, { name: first })
+                : formatConnectorsMessage(messages.publicServerImportedCount, { count: names.length }));
+              refreshLists();
+            } else if (dialog.kind === 'importCategories') {
+              showSuccessToast(names.length === 1
+                ? formatConnectorsMessage(messages.publicCategoryImported, { name: first })
+                : formatConnectorsMessage(messages.publicCategoryImportedCount, { count: names.length }));
+              reloadCategories();
+              refreshLists();
+            } else {
+              showSuccessToast(names.length === 1
+                ? formatConnectorsMessage(messages.publicFeaturedImported, { title: first })
+                : formatConnectorsMessage(messages.publicFeaturedImportedCount, { count: names.length }));
+              refreshLists();
+            }
+          }}
         />
       ) : null}
     </div>

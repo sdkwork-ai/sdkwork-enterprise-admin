@@ -275,6 +275,30 @@ function createApis(overrides = {}) {
       calls.push(['listFeaturedShelves', params]);
       return { items: [shelfRecord], pageInfo };
     },
+    async listPublicServers(params) {
+      calls.push(['listPublicServers', params]);
+      return { items: [{ ...serverRecord, server_key: 'mcp.public', name: 'Public server' }], pageInfo };
+    },
+    async importPublicServer(serverKey) {
+      calls.push(['importPublicServer', serverKey]);
+      return { ...serverRecord, server_key: serverKey, name: 'Imported public server' };
+    },
+    async listPublicCategories(params) {
+      calls.push(['listPublicCategories', params]);
+      return { items: [{ ...categoryRecord, category_code: 'public-cat', name: 'Public category' }], pageInfo };
+    },
+    async importPublicCategory(categoryCode) {
+      calls.push(['importPublicCategory', categoryCode]);
+      return { ...categoryRecord, category_code: categoryCode, name: 'Imported public category' };
+    },
+    async listPublicFeaturedShelves(params) {
+      calls.push(['listPublicFeaturedShelves', params]);
+      return { items: [{ ...shelfRecord, shelfCode: 'public-featured', title: 'Public featured' }], pageInfo };
+    },
+    async importPublicFeaturedShelf(shelfCode) {
+      calls.push(['importPublicFeaturedShelf', shelfCode]);
+      return { ...shelfRecord, shelfCode, title: 'Imported public featured' };
+    },
     async upsertFeaturedShelf(scope, shelfCode, body) {
       calls.push(['upsertFeaturedShelf', scope, shelfCode, body]);
       return { ...shelfRecord, ...body, shelfCode };
@@ -301,6 +325,10 @@ function createApis(overrides = {}) {
       delete: flat.deleteCategory,
       move: flat.moveCategory,
       bulkStatus: flat.setCategoriesStatus,
+      public: {
+        list: flat.listPublicCategories,
+        import: flat.importPublicCategory,
+      },
     },
     servers: {
       list: flat.listServers,
@@ -308,6 +336,10 @@ function createApis(overrides = {}) {
       update: flat.updateServer,
       delete: flat.deleteServer,
       bulkStatus: flat.setServersStatus,
+      public: {
+        list: flat.listPublicServers,
+        import: flat.importPublicServer,
+      },
       summary: { retrieve: flat.summarizeServers },
       connectors: {
         list: flat.listConnectors,
@@ -339,6 +371,10 @@ function createApis(overrides = {}) {
       list: flat.listFeaturedShelves,
       update: flat.upsertFeaturedShelf,
       delete: flat.deleteFeaturedShelf,
+      public: {
+        list: flat.listPublicFeaturedShelves,
+        import: flat.importPublicFeaturedShelf,
+      },
     },
     visibilityPolicy: {
       retrieve: flat.getVisibilityPolicy,
@@ -379,6 +415,12 @@ function createApis(overrides = {}) {
     listFeaturedShelves: [mcpAdmin.featuredShelves, 'list'],
     upsertFeaturedShelf: [mcpAdmin.featuredShelves, 'update'],
     deleteFeaturedShelf: [mcpAdmin.featuredShelves, 'delete'],
+    listPublicServers: [mcpAdmin.servers.public, 'list'],
+    importPublicServer: [mcpAdmin.servers.public, 'import'],
+    listPublicCategories: [mcpAdmin.categories.public, 'list'],
+    importPublicCategory: [mcpAdmin.categories.public, 'import'],
+    listPublicFeaturedShelves: [mcpAdmin.featuredShelves.public, 'list'],
+    importPublicFeaturedShelf: [mcpAdmin.featuredShelves.public, 'import'],
     getVisibilityPolicy: [mcpAdmin.visibilityPolicy, 'retrieve'],
     updateVisibilityPolicy: [mcpAdmin.visibilityPolicy, 'update'],
   };
@@ -1192,6 +1234,66 @@ test('server bulk flips, shelves, and visibility policy dispatch through mcpAdmi
   assert.equal(policy.roleRestrictionEnabled, true);
   assert.deepEqual(calls.map((call) => call[0]).slice(4), ['getVisibilityPolicy', 'updateVisibilityPolicy']);
   assert.deepEqual(calls[5][1], { role_restriction_enabled: true, expected_version: '9' });
+});
+
+test('public market list and import operations dispatch through generated nested APIs', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+
+  const servers = await service.listPublicMarketServers({ page: 2, pageSize: 8, keyword: ' public ', categoryCode: 'productivity' });
+  assert.equal(servers.items[0].serverKey, 'mcp.public');
+  assert.equal(servers.items[0].sourceScope, 'tenant');
+  assert.deepEqual(calls[0], ['listPublicServers', { page: 2, pageSize: 8, q: 'public', categoryCode: 'productivity' }]);
+
+  const importedServer = await service.importPublicMarketServer('mcp.public');
+  assert.equal(importedServer.name, 'Imported public server');
+  assert.deepEqual(calls[1], ['importPublicServer', 'mcp.public']);
+
+  const categories = await service.listPublicMarketCategories();
+  assert.equal(categories[0].categoryCode, 'public-cat');
+  assert.equal(categories[0].sourceScope, 'tenant');
+  assert.deepEqual(calls[2], ['listPublicCategories', { page: 1, pageSize: 100 }]);
+
+  const importedCategory = await service.importPublicMarketCategory('public-cat');
+  assert.equal(importedCategory.name, 'Imported public category');
+  assert.deepEqual(calls[3], ['importPublicCategory', 'public-cat']);
+
+  const shelves = await service.listPublicMarketFeaturedShelves({ page: 1, pageSize: 10, keyword: ' featured ' });
+  assert.equal(shelves.items[0].shelfCode, 'public-featured');
+  assert.equal(shelves.items[0].sourceScope, 'tenant');
+  assert.deepEqual(calls[4], ['listPublicFeaturedShelves', { scope: 'mcp', page: 1, pageSize: 10, q: 'featured' }]);
+
+  const importedShelf = await service.importPublicMarketFeaturedShelf('public-featured');
+  assert.equal(importedShelf.title, 'Imported public featured');
+  assert.deepEqual(calls[5], ['importPublicFeaturedShelf', 'public-featured']);
+});
+
+test('public market imports map conflicts and tenant logins to typed errors', async () => {
+  const conflict = sdkFailure({ code: 'CONFLICT' });
+  const { apis: conflictApis } = createApis({
+    importPublicServer: async () => { throw conflict; },
+  });
+  await assert.rejects(createEnterpriseAdminConnectorsService(conflictApis).importPublicMarketServer('mcp.public'), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminConnectorsServiceError);
+    assert.equal(reason.code, 'CONFLICT');
+    return true;
+  });
+
+  const tenant = sdkFailure({ code: 40304 });
+  const { apis: tenantApis } = createApis({
+    importPublicCategory: async () => { throw tenant; },
+  });
+  await assert.rejects(createEnterpriseAdminConnectorsService(tenantApis).importPublicMarketCategory('public-cat'), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminConnectorsServiceError);
+    assert.equal(reason.code, 'ORGANIZATION_LOGIN_REQUIRED');
+    return true;
+  });
+
+  const { apis: validationApis } = createApis();
+  await assert.rejects(createEnterpriseAdminConnectorsService(validationApis).importPublicMarketServer('Bad Key'), (reason) => {
+    assert.ok(reason instanceof EnterpriseAdminConnectorsValidationError);
+    return true;
+  });
 });
 
 test('package manifest declares the generated MCP SDK consumer contract', async () => {

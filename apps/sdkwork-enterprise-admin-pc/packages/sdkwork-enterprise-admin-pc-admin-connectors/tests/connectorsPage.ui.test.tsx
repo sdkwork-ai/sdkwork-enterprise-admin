@@ -234,6 +234,51 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
       items: [],
     })),
     deleteFeaturedShelf: vi.fn<EnterpriseAdminConnectorsService['deleteFeaturedShelf']>(async () => undefined),
+    listPublicMarketServers: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketServers']>(async () => pageOf([
+      { ...server, serverKey: 'mcp.public', name: 'Public server', sourceScope: 'tenant' as const },
+    ])),
+    importPublicMarketServer: vi.fn<EnterpriseAdminConnectorsService['importPublicMarketServer']>(async (serverKey) => ({
+      ...server,
+      id: '91',
+      uuid: 'srv-uuid-91',
+      serverKey,
+      name: 'Imported public server',
+    })),
+    listPublicMarketCategories: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketCategories']>(async () => [
+      { ...category, categoryCode: 'public-cat', name: 'Public category', sourceScope: 'tenant' as const },
+    ]),
+    importPublicMarketCategory: vi.fn<EnterpriseAdminConnectorsService['importPublicMarketCategory']>(async (categoryCode) => ({
+      ...category,
+      id: '92',
+      uuid: 'cat-uuid-92',
+      categoryCode,
+      name: 'Imported public category',
+    })),
+    listPublicMarketFeaturedShelves: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketFeaturedShelves']>(async () => pageOf([{
+      shelfCode: 'public-featured',
+      scope: 'mcp',
+      kind: 'collection',
+      title: 'Public featured',
+      description: '',
+      artworkUrl: null,
+      sortOrder: 1,
+      visibility: 'organization',
+      allowedRoleCodes: [],
+      items: [{ itemKey: 'mcp.public', sortOrder: 0, installWithCollection: true, displayName: null, displayDescription: null }],
+      sourceScope: 'tenant' as const,
+    }])),
+    importPublicMarketFeaturedShelf: vi.fn<EnterpriseAdminConnectorsService['importPublicMarketFeaturedShelf']>(async (shelfCode) => ({
+      shelfCode,
+      scope: 'mcp',
+      kind: 'collection',
+      title: 'Imported public featured',
+      description: '',
+      artworkUrl: null,
+      sortOrder: 1,
+      visibility: 'organization',
+      allowedRoleCodes: [],
+      items: [],
+    })),
     retrieveVisibilityPolicy: vi.fn<EnterpriseAdminConnectorsService['retrieveVisibilityPolicy']>(async () => ({
       roleRestrictionEnabled: false,
       version: '1',
@@ -1121,6 +1166,88 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(within(alert).getByRole('button', { name: messages.retry }));
     expect(await screen.findAllByText('Alpha server')).toBeTruthy();
     expect(previewAttempts).toBeGreaterThanOrEqual(2);
+  });
+
+  it('imports public-market MCP servers through the list-style checklist dialog', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(screen.getByRole('button', { name: messages.importFromPublicMarket }));
+    const dialog = await screen.findByRole('dialog', { name: messages.publicServerTitle });
+    expect(await within(dialog).findByText('Public server')).toBeTruthy();
+    expect(service.listPublicMarketServers).toHaveBeenCalledWith({ page: 1, pageSize: 10 });
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: messages.publicMarketSelectAll }));
+    const importSelected = within(dialog).getByRole('button', { name: messages.publicMarketImportSelected }) as HTMLButtonElement;
+    expect(importSelected.disabled).toBe(false);
+    fireEvent.click(importSelected);
+
+    await waitFor(() => expect(service.importPublicMarketServer).toHaveBeenCalledWith('mcp.public'));
+    expect(await screen.findByText('MCP connector "Imported public server" was imported from the public market.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: messages.publicServerTitle })).toBeNull());
+  });
+
+  it('surfaces tenant-login and duplicate conflicts honestly in the public import dialog', async () => {
+    const service = createFakeService({
+      importPublicMarketServer: vi.fn<EnterpriseAdminConnectorsService['importPublicMarketServer']>(async () => {
+        throw new EnterpriseAdminConnectorsServiceError('ORGANIZATION_LOGIN_REQUIRED', 'organization login required', null);
+      }),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('button', { name: messages.importFromPublicMarket }));
+    const dialog = await screen.findByRole('dialog', { name: messages.publicServerTitle });
+    await within(dialog).findByText('Public server');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: messages.publicSkillImport }));
+    expect(await within(dialog).findByText(messages.publicImportRequiresOrganization)).toBeTruthy();
+  });
+
+  it('imports public-market categories from the categories tab and featured shelves from the shelves dialog', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(screen.getByRole('tab', { name: messages.categoriesTab }));
+    await screen.findByText('Productivity');
+    fireEvent.click(screen.getByRole('button', { name: messages.importFromPublicMarket }));
+    const categoryDialog = await screen.findByRole('dialog', { name: messages.publicCategoryTitle });
+    expect(await within(categoryDialog).findByText('Public category')).toBeTruthy();
+    fireEvent.click(within(categoryDialog).getByRole('checkbox', { name: /Select Public category/u }));
+    fireEvent.click(within(categoryDialog).getByRole('button', { name: messages.publicMarketImportSelected }));
+    await waitFor(() => expect(service.importPublicMarketCategory).toHaveBeenCalledWith('public-cat'));
+    expect(await screen.findByText('Category "Imported public category" was imported from the public market.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: messages.manageFeaturedShelves }));
+    const shelvesDialog = await screen.findByRole('dialog', { name: messages.manageFeaturedShelves });
+    fireEvent.click(within(shelvesDialog).getByRole('button', { name: messages.importFromPublicMarket }));
+    const featuredDialog = await screen.findByRole('dialog', { name: messages.publicFeaturedTitle });
+    expect(await within(featuredDialog).findByText('Public featured')).toBeTruthy();
+    fireEvent.click(within(featuredDialog).getByRole('button', { name: messages.publicSkillImport }));
+    await waitFor(() => expect(service.importPublicMarketFeaturedShelf).toHaveBeenCalledWith('public-featured'));
+    expect(await screen.findByText('Featured shelf "Imported public featured" was imported from the public market.')).toBeTruthy();
+  });
+
+  it('shows a retryable public-market load error and its empty state', async () => {
+    let attempts = 0;
+    const service = createFakeService({
+      listPublicMarketServers: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketServers']>(async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new EnterpriseAdminConnectorsServiceError('NETWORK_FAILED', 'network down', null);
+        }
+        return pageOf([]);
+      }),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    fireEvent.click(screen.getByRole('button', { name: messages.importFromPublicMarket }));
+    const dialog = await screen.findByRole('dialog', { name: messages.publicServerTitle });
+    expect(await within(dialog).findByText(messages.publicServerLoadFailed)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: messages.retry }));
+    expect(await within(dialog).findByText(messages.publicServerEmpty)).toBeTruthy();
+    expect(within(dialog).getByText(messages.publicServerEmptyHint)).toBeTruthy();
   });
 
   it('renders the honest empty catalog state in the preview', async () => {

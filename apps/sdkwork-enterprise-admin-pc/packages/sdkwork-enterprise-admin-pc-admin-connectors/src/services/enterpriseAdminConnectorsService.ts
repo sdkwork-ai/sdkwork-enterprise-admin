@@ -146,6 +146,28 @@ export interface McpServerCategory {
   readonly lifecycleStatus: string;
 }
 
+/** Console projection of one public-market MCP server (`servers.public.list`). */
+export interface McpPublicServer extends McpServer {
+  readonly sourceScope: 'tenant';
+}
+
+/** Console projection of one public-market MCP category (`categories.public.list`). */
+export interface McpPublicCategory extends McpServerCategory {
+  readonly sourceScope: 'tenant';
+}
+
+/** Console projection of one public-market MCP featured shelf (`featuredShelves.public.list`). */
+export interface McpPublicFeaturedShelf extends McpFeaturedShelf {
+  readonly sourceScope: 'tenant';
+}
+
+export interface McpPublicFeaturedShelvesQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+  readonly signal?: AbortSignal;
+}
+
 /** Console command for `mcpAdmin.categories.create`. */
 export interface McpServerCategoryCreateCommand {
   readonly categoryCode: string;
@@ -409,6 +431,18 @@ export interface EnterpriseAdminConnectorsService {
   listFeaturedShelves(): Promise<readonly McpFeaturedShelf[]>;
   upsertFeaturedShelf(command: McpFeaturedShelfUpsertCommand): Promise<McpFeaturedShelf>;
   deleteFeaturedShelf(shelfCode: string): Promise<void>;
+  /** Public-market MCP servers (`servers.public.list`) for the import picker. */
+  listPublicMarketServers(query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpPublicServer>>;
+  /** Clones one public-market MCP server (with children) into the caller's organization. */
+  importPublicMarketServer(serverKey: string): Promise<McpServer>;
+  /** Public-market MCP categories (`categories.public.list`). */
+  listPublicMarketCategories(): Promise<readonly McpPublicCategory[]>;
+  /** Clones one public-market MCP category (with its public ancestor chain) into the caller's organization. */
+  importPublicMarketCategory(categoryCode: string): Promise<McpServerCategory>;
+  /** Public-market MCP featured shelves (`featuredShelves.public.list`). */
+  listPublicMarketFeaturedShelves(query: McpPublicFeaturedShelvesQuery): Promise<ConnectorsPageResult<McpPublicFeaturedShelf>>;
+  /** Clones one public-market MCP featured shelf into the caller's organization. */
+  importPublicMarketFeaturedShelf(shelfCode: string): Promise<McpFeaturedShelf>;
   retrieveVisibilityPolicy(): Promise<McpVisibilityPolicy>;
   updateVisibilityPolicy(roleRestrictionEnabled: boolean): Promise<McpVisibilityPolicy>;
 }
@@ -423,11 +457,14 @@ export interface EnterpriseAdminConnectorsApis {
     readonly categories: Pick<
       SdkworkBackendClient['mcp']['categories'],
       'list' | 'create' | 'retrieve' | 'update' | 'delete' | 'move' | 'bulkStatus'
-    >;
+    > & {
+      readonly public: Pick<SdkworkBackendClient['mcp']['categories']['public'], 'list' | 'import'>;
+    };
     readonly servers: Pick<
       SdkworkBackendClient['mcp']['servers'],
       'list' | 'create' | 'update' | 'delete' | 'bulkStatus'
     > & {
+      readonly public: Pick<SdkworkBackendClient['mcp']['servers']['public'], 'list' | 'import'>;
       readonly summary: Pick<
         SdkworkBackendClient['mcp']['servers']['summary'],
         'retrieve'
@@ -456,7 +493,9 @@ export interface EnterpriseAdminConnectorsApis {
     readonly featuredShelves: Pick<
       SdkworkBackendClient['mcp']['featuredShelves'],
       'list' | 'update' | 'delete'
-    >;
+    > & {
+      readonly public: Pick<SdkworkBackendClient['mcp']['featuredShelves']['public'], 'list' | 'import'>;
+    };
     readonly visibilityPolicy: Pick<
       SdkworkBackendClient['mcp']['visibilityPolicy'],
       'retrieve' | 'update'
@@ -1512,6 +1551,73 @@ export function createEnterpriseAdminConnectorsService(
     async deleteFeaturedShelf(shelfCode) {
       await requestConnectors(async () => {
         await apis.mcpAdmin.featuredShelves.delete('mcp', validatedShelfCode(shelfCode));
+      });
+    },
+    async listPublicMarketServers(query) {
+      return requestConnectors(async () => {
+        const normalized = normalizeQuery(query);
+        const page = await apis.mcpAdmin.servers.public.list(listParams(normalized));
+        return toPageResult(page, page.pageInfo, normalized, (item) => ({
+          ...parseMcpServer(item),
+          sourceScope: 'tenant' as const,
+        }));
+      });
+    },
+    async importPublicMarketServer(serverKey) {
+      return requestConnectors(async () => {
+        const key = requiredMatchedText(serverKey, SERVER_KEY_PATTERN, 'server_key');
+        return parseMcpServer(await apis.mcpAdmin.servers.public.import(key));
+      });
+    },
+    async listPublicMarketCategories() {
+      return requestConnectors(async () => {
+        const collected: McpPublicCategory[] = [];
+        let page = 1;
+        for (;;) {
+          const result = await apis.mcpAdmin.categories.public.list({ page, pageSize: CATEGORY_PAGE_SIZE });
+          for (const item of result.items) {
+            collected.push({ ...parseMcpServerCategory(item), sourceScope: 'tenant' });
+          }
+          const totalPages = typeof result.pageInfo.totalPages === 'number' && result.pageInfo.totalPages > 0
+            ? result.pageInfo.totalPages
+            : result.pageInfo.hasMore === true
+              ? page + 1
+              : page;
+          if (result.items.length === 0 || page >= totalPages || page >= MAX_CATEGORY_PAGES) break;
+          page += 1;
+        }
+        return collected;
+      });
+    },
+    async importPublicMarketCategory(categoryCode) {
+      return requestConnectors(async () => {
+        const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
+        return parseMcpServerCategory(await apis.mcpAdmin.categories.public.import(code));
+      });
+    },
+    async listPublicMarketFeaturedShelves(query) {
+      return requestConnectors(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const page = pageNumber(query.page, 1);
+        const pageSize = pageSizeValue(query.pageSize, 20);
+        const result = await apis.mcpAdmin.featuredShelves.public.list({
+          scope: 'mcp',
+          page,
+          pageSize,
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+        }, query.signal === undefined ? undefined : { signal: query.signal });
+        return {
+          items: result.items.map((item) => ({ ...parseMcpFeaturedShelf(item), sourceScope: 'tenant' as const })),
+          total: totalItems(result.pageInfo.totalItems),
+          page,
+          pageSize,
+        };
+      });
+    },
+    async importPublicMarketFeaturedShelf(shelfCode) {
+      return requestConnectors(async () => {
+        const code = validatedShelfCode(shelfCode);
+        return parseMcpFeaturedShelf(await apis.mcpAdmin.featuredShelves.public.import(code));
       });
     },
     async retrieveVisibilityPolicy() {

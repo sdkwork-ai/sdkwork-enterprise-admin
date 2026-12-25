@@ -26,9 +26,10 @@ interface FeaturedShelvesDialogProps {
   readonly onCreate: () => void;
   readonly onEdit: (shelf: McpFeaturedShelf) => void;
   readonly onDelete: (shelf: McpFeaturedShelf) => void;
+  readonly onImportPublic?: () => void;
 }
 
-export function FeaturedShelvesDialog({ service, messages, busy, onClose, onCreate, onEdit, onDelete }: FeaturedShelvesDialogProps) {
+export function FeaturedShelvesDialog({ service, messages, busy, onClose, onCreate, onEdit, onDelete, onImportPublic }: FeaturedShelvesDialogProps) {
   const titleId = useId();
   const [shelves, setShelves] = useState<readonly McpFeaturedShelf[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -62,6 +63,9 @@ export function FeaturedShelvesDialog({ service, messages, busy, onClose, onCrea
         <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
         <div className="ea-page-actions">
           <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createFeaturedShelf}</button>
+          {onImportPublic === undefined ? null : (
+            <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
+          )}
         </div>
         {loadError.length > 0 ? (
           <div className="ea-message is-error" role="alert">

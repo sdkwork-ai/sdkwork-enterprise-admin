@@ -18,3 +18,33 @@
    padding separates them from the table below instead of a line glued to
    the table head. */
 .ea-connectors-page .ea-table-panel .ea-table-toolbar { border-bottom: 0; }
+
+/* MCP public-market import dialog: a large list-style picker with a
+   checkbox column, mirroring the connectors table. */
+.ea-overlay.ea-mcp-public-overlay { align-items: center; justify-content: center; padding: 24px; }
+.ea-modal.ea-mcp-public-dialog {
+  align-self: center;
+  width: min(1120px, calc(100% - 48px));
+  height: min(720px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
+}
+.ea-mcp-public-body { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 12px; overflow: hidden; }
+.ea-mcp-public-hint { margin: 0; }
+.ea-mcp-public-search { flex: 0 0 auto; width: 100%; }
+.ea-mcp-public-table-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--ea-line); border-radius: 10px; }
+.ea-mcp-public-table { min-width: 780px; }
+.ea-mcp-public-table thead th { position: sticky; top: 0; z-index: 2; }
+.ea-mcp-public-check { width: 40px; text-align: center; }
+.ea-mcp-public-check input { accent-color: var(--ea-accent); cursor: pointer; }
+.ea-mcp-public-row { cursor: pointer; }
+.ea-mcp-public-row.is-selected { background: var(--ea-accent-soft); }
+.ea-mcp-public-summary { color: var(--ea-muted); font-size: 12px; }
+
+@media (max-width: 720px) {
+  .ea-overlay.ea-mcp-public-overlay { padding: 12px; }
+  .ea-modal.ea-mcp-public-dialog {
+    width: calc(100% - 24px);
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+}
