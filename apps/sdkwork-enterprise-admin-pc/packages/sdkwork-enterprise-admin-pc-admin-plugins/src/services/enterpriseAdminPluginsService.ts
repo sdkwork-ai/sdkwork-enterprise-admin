@@ -342,6 +342,9 @@ export interface EnterpriseAdminPluginsApis {
     | 'updateVisibilityPolicy'
     | 'listPublicPlugins'
     | 'importPublicPlugin'
+    | 'publishPublicPlugin'
+    | 'unpublishPublicPlugin'
+    | 'listPublicPluginPublications'
     | 'listPublicCategories'
     | 'importPublicCategory'
   >;
@@ -382,6 +385,12 @@ export interface EnterpriseAdminPluginsService {
   listPublicMarketPlugins(query: EnterpriseAdminPluginsListQuery): Promise<EnterprisePublicPluginsPage>;
   /** Clones one public-market plugin (with child targets/media/capabilities) into the caller's organization. */
   importPublicMarketPlugin(pluginKey: string): Promise<EnterprisePlugin>;
+  /** Publishes one organization-owned plugin to the tenant-global public market (`pluginsAdmin.publishPublicPlugin`). */
+  publishPluginToPublicMarket(pluginKey: string): Promise<void>;
+  /** Unpublishes one organization-owned plugin from the public market (`pluginsAdmin.unpublishPublicPlugin`). */
+  unpublishPluginFromPublicMarket(pluginKey: string): Promise<void>;
+  /** Active public-market publication source plugin keys of the caller's organization (`pluginsAdmin.listPublicPluginPublications`). */
+  listPublishedPublicMarketPluginKeys(signal?: AbortSignal): Promise<readonly string[]>;
   /** Public-market plugin category rows (`pluginsAdmin.listPublicCategories`). */
   listPublicMarketCategories(query: EnterprisePublicMarketCategoriesQuery): Promise<EnterprisePublicMarketCategoriesPage>;
   /** Clones one public-market plugin category (with its public ancestor chain) into the caller's organization. */
@@ -1016,6 +1025,30 @@ function validatedPluginKey(value: string): string {
   return pluginKey;
 }
 
+function parsePublicMarketPublicationKeys(value: unknown): readonly string[] {
+  if (!isObject(value) || !Array.isArray(value.items)) {
+    throw new EnterpriseAdminPluginsValidationError(
+      'The public market publication response is missing the publication list.',
+    );
+  }
+  const keys: string[] = [];
+  for (const item of value.items) {
+    if (!isObject(item)) {
+      throw new EnterpriseAdminPluginsValidationError(
+        'The public market publication entry is invalid.',
+      );
+    }
+    const sourceKey = requiredText(item.sourceKey, 'sourceKey').trim();
+    if (!PLUGIN_KEY_PATTERN.test(sourceKey)) {
+      throw new EnterpriseAdminPluginsValidationError(
+        'The public market publication sourceKey is invalid.',
+      );
+    }
+    keys.push(sourceKey);
+  }
+  return [...new Set(keys)];
+}
+
 const SHELF_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
 
 function validatedShelfCode(value: string): string {
@@ -1195,6 +1228,29 @@ export function createEnterpriseAdminPluginsService(
       return requestPlugins(async () => {
         const key = validatedPluginKey(pluginKey);
         return parseEnterprisePlugin(await apis.pluginsAdmin.importPublicPlugin(key));
+      });
+    },
+
+    async publishPluginToPublicMarket(pluginKey) {
+      await requestPlugins(async () => {
+        const key = validatedPluginKey(pluginKey);
+        await apis.pluginsAdmin.publishPublicPlugin(key);
+      });
+    },
+
+    async unpublishPluginFromPublicMarket(pluginKey) {
+      await requestPlugins(async () => {
+        const key = validatedPluginKey(pluginKey);
+        await apis.pluginsAdmin.unpublishPublicPlugin(key);
+      });
+    },
+
+    async listPublishedPublicMarketPluginKeys(signal) {
+      return requestPlugins(async () => {
+        const result = await apis.pluginsAdmin.listPublicPluginPublications(
+          requestOptions(signal),
+        );
+        return parsePublicMarketPublicationKeys(result);
       });
     },
 

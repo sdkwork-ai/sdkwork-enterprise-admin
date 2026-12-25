@@ -328,4 +328,9 @@ export const pluginsZhCn: PluginsMessages = {
   statsEmpty: '已加载窗口内暂无插件使用数据。',
   statsFailed: '使用统计加载失败。',
   statsLoadedHint: '已加载 {loaded} / {total} 个目录插件。',
+  publishToPublicMarket: '发布到公开市场',
+  unpublishFromPublicMarket: '从公开市场中下架',
+  publishedToPublicMarketSuccess: '已发布到公开市场。',
+  unpublishedFromPublicMarketSuccess: '已从公开市场下架。',
+  publicationsLoadFailed: '公开市场发布状态加载失败。',
 };

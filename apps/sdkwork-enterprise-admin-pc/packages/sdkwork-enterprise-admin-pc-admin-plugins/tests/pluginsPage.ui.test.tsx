@@ -97,7 +97,7 @@ async function fileSha256(file: File): Promise<string> {
   return sha256HexOfBytes(new Uint8Array(await file.arrayBuffer()));
 }
 
-function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
+function createService(initialItems: readonly EnterprisePlugin[] = [plugin], initialPublishedKeys: readonly string[] = []) {
   const listPlugins = vi.fn(async (): Promise<EnterpriseAdminPluginsPage> => toPage(initialItems));
   const retrievePluginSummary = vi.fn(async (): Promise<EnterprisePluginSummary> => ({
     total: 57,
@@ -160,6 +160,14 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     pluginKey: 'public-plugin',
     name: 'Public plugin',
   }));
+  let publishedPluginKeys: string[] = [...initialPublishedKeys];
+  const listPublishedPublicMarketPluginKeys = vi.fn(async (): Promise<readonly string[]> => [...publishedPluginKeys]);
+  const publishPluginToPublicMarket = vi.fn(async (pluginKey: string): Promise<void> => {
+    if (!publishedPluginKeys.includes(pluginKey)) publishedPluginKeys = [...publishedPluginKeys, pluginKey];
+  });
+  const unpublishPluginFromPublicMarket = vi.fn(async (pluginKey: string): Promise<void> => {
+    publishedPluginKeys = publishedPluginKeys.filter((entry) => entry !== pluginKey);
+  });
   const listPublicMarketCategories = vi.fn(async (): Promise<EnterprisePublicMarketCategoriesPage> => ({
     items: [publicCategory],
     total: 1,
@@ -214,6 +222,9 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     deleteFeaturedShelf,
     listPublicMarketPlugins,
     importPublicMarketPlugin,
+    publishPluginToPublicMarket,
+    unpublishPluginFromPublicMarket,
+    listPublishedPublicMarketPluginKeys,
     listPublicMarketCategories,
     importPublicMarketCategory,
     listPublicMarketFeaturedShelves,
@@ -239,6 +250,9 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     updateVisibilityPolicy,
     listPublicMarketPlugins,
     importPublicMarketPlugin,
+    publishPluginToPublicMarket,
+    unpublishPluginFromPublicMarket,
+    listPublishedPublicMarketPluginKeys,
     listPublicMarketCategories,
     importPublicMarketCategory,
     listPublicMarketFeaturedShelves,
@@ -796,6 +810,62 @@ describe('plugins page', () => {
       categoryCode: 'developer-tools',
       tags: ['alpha'],
     })));
+  });
+
+  it('publishes a plugin to the public market and unpublishes it from the row actions menu', async () => {
+    const {
+      service,
+      publishPluginToPublicMarket,
+      unpublishPluginFromPublicMarket,
+      listPublishedPublicMarketPluginKeys,
+    } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+    await waitFor(() => expect(listPublishedPublicMarketPluginKeys).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Publish to public market' }));
+    await waitFor(() => expect(publishPluginToPublicMarket).toHaveBeenCalledWith('workflow-assistant'));
+    expect(await screen.findByText('Published to the public market.')).toBeTruthy();
+
+    await waitFor(() => expect(listPublishedPublicMarketPluginKeys.mock.calls.length).toBeGreaterThan(1));
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Unpublish from public market' }));
+    await waitFor(() => expect(unpublishPluginFromPublicMarket).toHaveBeenCalledWith('workflow-assistant'));
+    expect(await screen.findByText('Unpublished from the public market.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    expect(await screen.findByRole('menuitem', { name: 'Publish to public market' })).toBeTruthy();
+  });
+
+  it('renders localized conflict errors for public market publication actions', async () => {
+    const { service, publishPluginToPublicMarket } = createService();
+    publishPluginToPublicMarket.mockRejectedValueOnce(new EnterpriseAdminPluginsServiceError(
+      'CONFLICT',
+      'conflict',
+      new Error('409'),
+    ));
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Publish to public market' }));
+    expect(await screen.findByText('The plugin was updated by another operation. Refresh and retry.')).toBeTruthy();
+  });
+
+  it('renders localized organization-login errors for public market publication actions', async () => {
+    const { service, unpublishPluginFromPublicMarket } = createService([plugin], ['workflow-assistant']);
+    unpublishPluginFromPublicMarket.mockRejectedValueOnce(new EnterpriseAdminPluginsServiceError(
+      'ORGANIZATION_LOGIN_REQUIRED',
+      'organization required',
+      new Error('40304'),
+    ));
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Unpublish from public market' }));
+    expect(await screen.findByText(
+      'This plugin action requires an organization login. Sign in again and choose an organization.',
+    )).toBeTruthy();
   });
 
   it('shows the failure state and recovers after retry', async () => {

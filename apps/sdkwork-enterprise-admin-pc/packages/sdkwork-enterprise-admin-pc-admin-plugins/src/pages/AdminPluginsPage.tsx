@@ -361,6 +361,8 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
   const [error, setError] = useState<PluginsMessageIssue | null>(null);
   const [summary, setSummary] = useState<EnterprisePluginSummary | null>(null);
   const [summaryError, setSummaryError] = useState<PluginsMessageIssue | null>(null);
+  const [publishedPluginKeys, setPublishedPluginKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [publicationsError, setPublicationsError] = useState<PluginsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
   const [categories, setCategories] = useState<readonly EnterprisePluginCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -388,6 +390,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
   const categoriesErrorMessage = issueMessage(categoriesError, messages);
+  const publicationsErrorMessage = issueMessage(publicationsError, messages);
   const plugins = result?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
   const sortedCategories = useMemo(
@@ -488,6 +491,26 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
       controller.abort();
     };
   }, [categoryCode, debouncedKeyword, page, pageSize, revision, service]);
+
+  // Publication membership drives each row's publish/unpublish menu item and
+  // reloads with the plugin list revision after every mutation.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setPublicationsError(null);
+    void service.listPublishedPublicMarketPluginKeys(controller.signal).then((keys) => {
+      if (current && !controller.signal.aborted) setPublishedPluginKeys(new Set(keys));
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) {
+        setPublishedPluginKeys(new Set());
+        setPublicationsError({ reason });
+      }
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [revision, service]);
 
   // Header counters describe every plugin matching the current filters, not
   // just the rows on screen; the server aggregate is the single authority.
@@ -729,6 +752,33 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
     }
   };
 
+  const runPublicMarketPublication = async (plugin: EnterprisePlugin): Promise<void> => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    setError(null);
+    const published = publishedPluginKeys.has(plugin.pluginKey);
+    try {
+      if (published) {
+        await service.unpublishPluginFromPublicMarket(plugin.pluginKey);
+        showSuccessToast(messages.unpublishedFromPublicMarketSuccess);
+      } else {
+        await service.publishPluginToPublicMarket(plugin.pluginKey);
+        showSuccessToast(messages.publishedToPublicMarketSuccess);
+      }
+      setPublishedPluginKeys((current) => {
+        const next = new Set(current);
+        if (published) next.delete(plugin.pluginKey);
+        else next.add(plugin.pluginKey);
+        return next;
+      });
+      refresh();
+    } catch (reason) {
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const topTabLabel = (tab: PluginsTopTab): string => {
     switch (tab) {
       case 'preview': return messages.clientPreviewTab;
@@ -832,6 +882,12 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
           {summaryError !== null ? (
             <p className="ea-muted" role="status">
               {messages.summaryFailed}{' '}
+              <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
+            </p>
+          ) : null}
+          {publicationsError !== null ? (
+            <p className="ea-muted" role="status">
+              {messages.publicationsLoadFailed} {publicationsErrorMessage}{' '}
               <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
             </p>
           ) : null}
@@ -946,6 +1002,9 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
                                 }] : []),
                                 { id: 'classification', label: messages.classificationAndTags, disabled: actionBusy, onSelect: () => setClassificationTarget(plugin) },
                                 { id: 'publish', label: messages.publishingSettings, disabled: actionBusy, onSelect: () => setPublishTarget(plugin) },
+                                publishedPluginKeys.has(plugin.pluginKey)
+                                  ? { id: 'unpublish-public-market', label: messages.unpublishFromPublicMarket, disabled: actionBusy, onSelect: () => { void runPublicMarketPublication(plugin); } }
+                                  : { id: 'publish-public-market', label: messages.publishToPublicMarket, disabled: actionBusy, onSelect: () => { void runPublicMarketPublication(plugin); } },
                                 { id: 'delete', label: messages.delete, danger: true, disabled: actionBusy, onSelect: () => setPendingDelete(plugin) },
                               ]}
                             />

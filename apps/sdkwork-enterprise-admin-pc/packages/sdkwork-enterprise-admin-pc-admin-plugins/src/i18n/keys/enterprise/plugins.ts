@@ -328,4 +328,9 @@ export interface PluginsMessages {
   readonly statsEmpty: string;
   readonly statsFailed: string;
   readonly statsLoadedHint: string;
+  readonly publishToPublicMarket: string;
+  readonly unpublishFromPublicMarket: string;
+  readonly publishedToPublicMarketSuccess: string;
+  readonly unpublishedFromPublicMarketSuccess: string;
+  readonly publicationsLoadFailed: string;
 }

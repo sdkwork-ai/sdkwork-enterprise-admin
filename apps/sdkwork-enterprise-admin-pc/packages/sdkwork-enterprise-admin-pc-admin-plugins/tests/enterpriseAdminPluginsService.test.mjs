@@ -127,6 +127,25 @@ function createPluginsApis(handlers = {}) {
         ? handlers.importPublicPlugin(pluginKey, options)
         : createPluginRecord({ id: 'plugin-imported', pluginKey, name: 'Imported plugin' });
     },
+    async publishPublicPlugin(pluginKey, options) {
+      call('pluginsAdmin.publishPublicPlugin', pluginKey, options);
+      return handlers.publishPublicPlugin
+        ? handlers.publishPublicPlugin(pluginKey, options)
+        : { sourceId: 'plugin-1', sourceKey: pluginKey, publicId: 'plugin-public-1' };
+    },
+    async unpublishPublicPlugin(pluginKey, options) {
+      call('pluginsAdmin.unpublishPublicPlugin', pluginKey, options);
+      return handlers.unpublishPublicPlugin ? handlers.unpublishPublicPlugin(pluginKey, options) : undefined;
+    },
+    async listPublicPluginPublications(options) {
+      call('pluginsAdmin.listPublicPluginPublications', options);
+      return handlers.listPublicPluginPublications
+        ? handlers.listPublicPluginPublications(options)
+        : {
+          items: [{ sourceId: 'plugin-1', sourceKey: 'workflow-assistant', publicId: 'plugin-public-1' }],
+          pageInfo: { page: 1, pageSize: 20, totalItems: '1' },
+        };
+    },
     async summarizePlugins(params, options) {
       call('pluginsAdmin.summarizePlugins', params, options);
       return handlers.summarizePlugins
@@ -281,6 +300,67 @@ test('public-market plugin list and import dispatch through the generated namesp
   assert.deepEqual(calls[1], ['pluginsAdmin.importPublicPlugin', 'public-plugin', undefined]);
   assert.equal(imported.pluginKey, 'public-plugin');
   await assert.rejects(() => service.importPublicMarketPlugin('Bad Key'), EnterpriseAdminPluginsValidationError);
+});
+
+test('public-market publication dispatch, validation, and conflict/tenant error mapping', async () => {
+  const { apis, calls } = createPluginsApis({});
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  await service.publishPluginToPublicMarket(' workflow-assistant ');
+  assert.deepEqual(calls[0], ['pluginsAdmin.publishPublicPlugin', 'workflow-assistant', undefined]);
+  await service.unpublishPluginFromPublicMarket('workflow-assistant');
+  assert.deepEqual(calls[1], ['pluginsAdmin.unpublishPublicPlugin', 'workflow-assistant', undefined]);
+
+  const controller = new AbortController();
+  const keys = await service.listPublishedPublicMarketPluginKeys(controller.signal);
+  assert.deepEqual(keys, ['workflow-assistant']);
+  assert.deepEqual(calls[2], ['pluginsAdmin.listPublicPluginPublications', { signal: controller.signal }]);
+
+  await assert.rejects(
+    () => service.publishPluginToPublicMarket('Bad Key'),
+    (error) => error instanceof EnterpriseAdminPluginsValidationError,
+  );
+  await assert.rejects(
+    () => service.unpublishPluginFromPublicMarket(''),
+    (error) => error instanceof EnterpriseAdminPluginsValidationError,
+  );
+  const dispatchCount = calls.length;
+
+  const conflictApi = createPluginsApis({
+    publishPublicPlugin: async () => {
+      throw Object.assign(new Error('Conflict'), { code: 'CONFLICT', httpStatus: 409 });
+    },
+  });
+  const conflictService = createEnterpriseAdminPluginsService(conflictApi.apis);
+  await assert.rejects(
+    () => conflictService.publishPluginToPublicMarket('workflow-assistant'),
+    (error) => error instanceof EnterpriseAdminPluginsServiceError && error.code === 'CONFLICT',
+  );
+
+  const tenantApi = createPluginsApis({
+    unpublishPublicPlugin: async () => {
+      throw Object.assign(new Error('Organization required'), {
+        code: 'FORBIDDEN',
+        httpStatus: 403,
+        problem: { status: 403, code: 40304 },
+      });
+    },
+  });
+  const tenantService = createEnterpriseAdminPluginsService(tenantApi.apis);
+  await assert.rejects(
+    () => tenantService.unpublishPluginFromPublicMarket('workflow-assistant'),
+    (error) => error instanceof EnterpriseAdminPluginsServiceError && error.code === 'ORGANIZATION_LOGIN_REQUIRED',
+  );
+
+  const malformedApi = createPluginsApis({
+    listPublicPluginPublications: async () => ({ items: [{ sourceKey: 'Bad Key' }], pageInfo: {} }),
+  });
+  const malformedService = createEnterpriseAdminPluginsService(malformedApi.apis);
+  await assert.rejects(
+    () => malformedService.listPublishedPublicMarketPluginKeys(),
+    (error) => error instanceof EnterpriseAdminPluginsValidationError,
+  );
+  assert.equal(calls.length, dispatchCount);
 });
 
 test('public-market plugin category and featured shelf import dispatch through the generated namespace', async () => {

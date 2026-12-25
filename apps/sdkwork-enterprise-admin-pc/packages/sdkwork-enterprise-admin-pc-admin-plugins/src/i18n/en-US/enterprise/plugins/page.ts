@@ -328,4 +328,9 @@ export const pluginsEnUs: PluginsMessages = {
   statsEmpty: 'No plugin usage data in the loaded window yet.',
   statsFailed: 'Usage statistics failed to load.',
   statsLoadedHint: 'Loaded {loaded} of {total} catalog plugins.',
+  publishToPublicMarket: 'Publish to public market',
+  unpublishFromPublicMarket: 'Unpublish from public market',
+  publishedToPublicMarketSuccess: 'Published to the public market.',
+  unpublishedFromPublicMarketSuccess: 'Unpublished from the public market.',
+  publicationsLoadFailed: 'Public market publication status failed to load.',
 };
