@@ -208,7 +208,7 @@ describe('session management page', () => {
     render(<SessionManagementPage locale="en-US" service={service} organizationPort={createOrganizationPort()} />);
 
     expect((await screen.findAllByText('Quarterly planning')).length).toBeGreaterThan(0);
-    expect(screen.getByText('Support Agent')).toBeTruthy();
+    expect(screen.getAllByText('Support Agent').length).toBeGreaterThan(0);
     expect(listOrganizationSessions).toHaveBeenCalledWith(expect.objectContaining({
       includeArchived: false,
       pageSize: 30,
@@ -246,7 +246,7 @@ describe('session management page', () => {
     await waitFor(() => expect(retrieveSession).toHaveBeenCalledWith('agent.one', 'session.one', expect.any(AbortSignal)));
     await waitFor(() => expect(listSessionMessages).toHaveBeenCalledWith('agent.one', 'session.one', expect.objectContaining({ pageSize: 50 })));
 
-    const timeline = await screen.findByRole('list', { name: 'Sessions' });
+    const timeline = await screen.findByRole('list', { name: 'Session message list' });
     expect(within(timeline).getByText('Please summarize', { exact: false })).toBeTruthy();
     expect(within(timeline).getAllByText('Reasoning').length).toBeGreaterThan(0);
     expect(within(timeline).getAllByText('Tool call').length).toBeGreaterThan(0);
@@ -268,7 +268,7 @@ describe('session management page', () => {
   });
 
   it('loads older messages with the cursor and keeps chronological order', async () => {
-    const older = item({ itemId: 'item.0', sequence: 0, kind: 'system_instruction', status: 'completed', content: 'System setup instruction' });
+    const older = item({ itemId: 'item.0', sequence: 0, kind: 'status_notice', status: 'completed', content: 'System setup instruction' });
     const first = item({ itemId: 'item.1', sequence: 1, kind: 'user_input', status: 'completed', content: 'Newest message' });
     const { service, listSessionMessages } = createService({
       listSessionMessages: async (_agentId, _sessionId, query) => (
@@ -284,13 +284,13 @@ describe('session management page', () => {
     fireEvent.click(loadOlder);
     await waitFor(() => expect(listSessionMessages).toHaveBeenLastCalledWith('agent.one', 'session.one', expect.objectContaining({ cursor: 'older-cursor' })));
     expect(await screen.findByText('System setup instruction')).toBeTruthy();
-    const timeline = screen.getByRole('list', { name: 'Sessions' });
+    const timeline = screen.getByRole('list', { name: 'Session message list' });
     const cards = within(timeline).getAllByRole('listitem');
     expect(cards.length).toBeGreaterThanOrEqual(2);
   });
 
   it('shows honest loading, empty, and error-with-retry states for sessions and messages', async () => {
-    const { service, listOrganizationSessions } = createService({
+    const { service } = createService({
       listOrganizationSessions: async () => ({ items: [], nextCursor: null, hasMore: false }),
     });
     const { unmount } = render(<SessionManagementPage locale="en-US" service={service} organizationPort={createOrganizationPort()} />);
@@ -329,12 +329,13 @@ describe('session management page', () => {
     const { service } = createService();
     render(<SessionManagementPage locale="en-US" service={service} organizationPort={organizationPort} />);
 
-    expect((await screen.findAllByText('Quarterly planning')).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Quarterly planning')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Organization members' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
     failMembers = false;
     fireEvent.click(screen.getByRole('button', { name: 'Reload members' }));
-    expect(await screen.findByText('Alice Chen')).toBeTruthy();
+    const popover = screen.getByRole('dialog', { name: 'Organization members' });
+    expect(await within(popover).findByText('Alice Chen')).toBeTruthy();
   });
 
   it('supports zh-CN copy without leaking Han text outside the locale catalog', async () => {

@@ -56,6 +56,7 @@ export interface SessionManagementMessages {
   readonly selectSessionTitle: string;
   readonly selectSessionHint: string;
   readonly messagesLoading: string;
+  readonly messageListLabel: string;
   readonly messagesFailed: string;
   readonly messagesEmptyTitle: string;
   readonly messagesEmptyHint: string;

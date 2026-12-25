@@ -645,7 +645,7 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
             ) : null}
           </header>
 
-          <div className="ea-session-list-scroll" role="list" aria-label={messages.sessionListTitle}>
+          <div className="ea-session-list-scroll" aria-label={messages.sessionListTitle}>
             {sessionsLoading ? (
               <SessionState title={messages.sessionsLoading} loading />
             ) : sessionsError !== null ? (
@@ -668,7 +668,6 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
                   <button
                     key={session.sessionId}
                     type="button"
-                    role="listitem"
                     aria-current={selected ? 'true' : undefined}
                     className={`ea-session-item${selected ? ' is-selected' : ''}`}
                     title={session.sessionId}
@@ -830,7 +829,7 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
                         </button>
                       </div>
                     ) : null}
-                    <ol className="ea-session-message-list" aria-label={messages.sessionListTitle}>
+                    <ol className="ea-session-message-list" aria-label={messages.messageListLabel}>
                       {messageItems.map((item) => (
                         <SessionMessageCard
                           key={item.itemId}

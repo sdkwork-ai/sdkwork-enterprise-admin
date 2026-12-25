@@ -55,6 +55,7 @@ export const sessionManagementEnUs: SessionManagementMessages = {
   selectSessionTitle: 'Select a session',
   selectSessionHint: 'Choose a session from the left list to inspect its full message timeline.',
   messagesLoading: 'Loading session messages',
+  messageListLabel: 'Session message list',
   messagesFailed: 'Could not load session messages',
   messagesEmptyTitle: 'No messages',
   messagesEmptyHint: 'This session has no recorded message items yet.',

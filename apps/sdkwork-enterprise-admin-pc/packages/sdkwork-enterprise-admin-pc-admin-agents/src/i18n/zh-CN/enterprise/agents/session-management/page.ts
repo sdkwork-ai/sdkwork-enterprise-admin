@@ -55,6 +55,7 @@ export const sessionManagementZhCn: SessionManagementMessages = {
   selectSessionTitle: '选择一个会话',
   selectSessionHint: '从左侧会话列表选择会话，查看完整消息时间线。',
   messagesLoading: '正在加载会话消息',
+  messageListLabel: '会话消息列表',
   messagesFailed: '会话消息加载失败',
   messagesEmptyTitle: '暂无消息',
   messagesEmptyHint: '该会话还没有记录任何消息条目。',
