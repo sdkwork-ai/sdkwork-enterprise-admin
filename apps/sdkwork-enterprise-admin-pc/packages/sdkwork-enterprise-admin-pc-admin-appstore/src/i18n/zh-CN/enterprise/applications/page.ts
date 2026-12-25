@@ -277,6 +277,55 @@ export interface ApplicationsMessages {
   readonly visibilityFailed: string;
   readonly policyVersion: string;
   readonly policyUpdatedBy: string;
+  readonly publicMarketImportButton: string;
+  readonly publicMarketSelectAll: string;
+  readonly publicMarketSelectRow: string;
+  readonly publicMarketSelectedCount: string;
+  readonly publicMarketImportSelected: string;
+  readonly publicMarketImport: string;
+  readonly publicMarketImporting: string;
+  readonly publicMarketSource: string;
+  readonly publicMarketSourceTenant: string;
+  readonly publicImportRequiresOrganization: string;
+  readonly publicMarketConflict: string;
+  readonly publicMarketName: string;
+  readonly publicMarketCode: string;
+  readonly publicMarketInfo: string;
+  readonly publicMarketPageOf: string;
+  readonly publicMarketTotal: string;
+  readonly publicMarketItemCount: string;
+  readonly publicListingTitle: string;
+  readonly publicListingHint: string;
+  readonly publicListingEmpty: string;
+  readonly publicListingEmptyHint: string;
+  readonly publicListingLoadFailed: string;
+  readonly publicListingImported: string;
+  readonly publicListingImportedCount: string;
+  readonly publicListingAlreadyInOrganization: string;
+  readonly publicCategoryTitle: string;
+  readonly publicCategoryHint: string;
+  readonly publicCategoryEmpty: string;
+  readonly publicCategoryEmptyHint: string;
+  readonly publicCategoryLoadFailed: string;
+  readonly publicCategoryImported: string;
+  readonly publicCategoryImportedCount: string;
+  readonly publicCategoryAlreadyInOrganization: string;
+  readonly publicFeaturedTitle: string;
+  readonly publicFeaturedHint: string;
+  readonly publicFeaturedEmpty: string;
+  readonly publicFeaturedEmptyHint: string;
+  readonly publicFeaturedLoadFailed: string;
+  readonly publicFeaturedImported: string;
+  readonly publicFeaturedImportedCount: string;
+  readonly publicFeaturedAlreadyInOrganization: string;
+  readonly publicCollectionTitle: string;
+  readonly publicCollectionHint: string;
+  readonly publicCollectionEmpty: string;
+  readonly publicCollectionEmptyHint: string;
+  readonly publicCollectionLoadFailed: string;
+  readonly publicCollectionImported: string;
+  readonly publicCollectionImportedCount: string;
+  readonly publicCollectionAlreadyInOrganization: string;
 }
 
 export const applicationsZhCn: ApplicationsMessages = {
@@ -558,4 +607,53 @@ export const applicationsZhCn: ApplicationsMessages = {
   visibilityFailed: '可见性策略加载失败。',
   policyVersion: '策略版本',
   policyUpdatedBy: '更新人',
+  publicMarketImportButton: '从公共市场导入',
+  publicMarketSelectAll: '全选当前页',
+  publicMarketSelectRow: '选择 {name}',
+  publicMarketSelectedCount: '已选 {count} 项',
+  publicMarketImportSelected: '导入所选',
+  publicMarketImport: '导入',
+  publicMarketImporting: '导入中',
+  publicMarketSource: '来源',
+  publicMarketSourceTenant: '公共市场',
+  publicImportRequiresOrganization: '当前登录为租户级视图，无法导入到组织。可浏览公共市场，但导入需要组织账号登录。',
+  publicMarketConflict: '该条目已存在于当前组织，无法重复导入。',
+  publicMarketName: '名称',
+  publicMarketCode: '编码',
+  publicMarketInfo: '详情',
+  publicMarketPageOf: '第 {page} / {totalPages} 页',
+  publicMarketTotal: '共 {total} 条',
+  publicMarketItemCount: '{count} 个应用',
+  publicListingTitle: '从公共市场导入应用',
+  publicListingHint: '公共市场是当前租户的全局已上架应用（TENANT 视图数据）；导入会将副本及其版本、安装包、媒体与分类归属克隆到当前组织，公共原件保持不变。',
+  publicListingEmpty: '公共市场暂无应用',
+  publicListingEmptyHint: '租户管理员上架公共应用后，可导入的应用会显示在这里。',
+  publicListingLoadFailed: '公共市场应用加载失败',
+  publicListingImported: '应用「{name}」已从公共市场导入。',
+  publicListingImportedCount: '已从公共市场导入 {count} 个应用。',
+  publicListingAlreadyInOrganization: '该应用已存在于当前组织，无法重复导入。',
+  publicCategoryTitle: '从公共市场导入分类',
+  publicCategoryHint: '公共市场是当前租户的全局分类（TENANT 视图数据）；导入会将分类（含公共祖先链）克隆到当前组织，公共原件保持不变。',
+  publicCategoryEmpty: '公共市场暂无分类',
+  publicCategoryEmptyHint: '租户管理员创建公共分类后，可导入的分类会显示在这里。',
+  publicCategoryLoadFailed: '公共市场分类加载失败',
+  publicCategoryImported: '分类「{name}」已从公共市场导入。',
+  publicCategoryImportedCount: '已从公共市场导入 {count} 个分类。',
+  publicCategoryAlreadyInOrganization: '该分类编码已存在于当前组织，无法重复导入。',
+  publicFeaturedTitle: '从公共市场导入精选位',
+  publicFeaturedHint: '公共市场是当前租户的全局精选位（TENANT 视图数据）；导入会将精选位克隆到当前组织，并解析或克隆其投放应用。',
+  publicFeaturedEmpty: '公共市场暂无精选位',
+  publicFeaturedEmptyHint: '租户管理员配置公共精选位后，可导入的精选位会显示在这里。',
+  publicFeaturedLoadFailed: '公共市场精选位加载失败',
+  publicFeaturedImported: '精选位「{name}」已从公共市场导入。',
+  publicFeaturedImportedCount: '已从公共市场导入 {count} 个精选位。',
+  publicFeaturedAlreadyInOrganization: '该精选位编码已存在于当前组织，无法重复导入。',
+  publicCollectionTitle: '从公共市场导入编辑合集',
+  publicCollectionHint: '公共市场是当前租户的全局编辑合集（TENANT 视图数据）；导入会将合集克隆到当前组织，并解析或克隆其成员应用。',
+  publicCollectionEmpty: '公共市场暂无编辑合集',
+  publicCollectionEmptyHint: '租户管理员配置公共编辑合集后，可导入的合集会显示在这里。',
+  publicCollectionLoadFailed: '公共市场编辑合集加载失败',
+  publicCollectionImported: '编辑合集「{name}」已从公共市场导入。',
+  publicCollectionImportedCount: '已从公共市场导入 {count} 个编辑合集。',
+  publicCollectionAlreadyInOrganization: '该合集编码已存在于当前组织，无法重复导入。',
 };

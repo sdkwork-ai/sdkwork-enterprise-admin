@@ -14,6 +14,10 @@ import {
   type RoleVisibilityLabels,
 } from '@sdkwork/enterprise-admin-pc-ui';
 import { AccessibleDialog } from '../components/AccessibleDialog.tsx';
+import {
+  ApplicationPublicMarketDialog,
+  type ApplicationPublicMarketKind,
+} from '../components/ApplicationPublicMarketDialog.tsx';
 import { useDebouncedValue } from '../hooks/useDebouncedValue.ts';
 import {
   applicationsMessagesFor,
@@ -79,6 +83,7 @@ export function applicationsErrorMessage(reason: unknown, messages: Applications
   if (reason instanceof EnterpriseAdminApplicationsServiceError) {
     const values: Readonly<Record<EnterpriseAdminApplicationsServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
+      ORGANIZATION_LOGIN_REQUIRED: messages.publicImportRequiresOrganization,
       PERMISSION_DENIED: messages.permissionDenied,
       NOT_FOUND: messages.notFound,
       VALIDATION_FAILED: messages.validationFailed,
@@ -296,6 +301,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
   const [categoryDialog, setCategoryDialog] = useState<{ readonly category: ApplicationCategory | null } | null>(null);
   const [categoryDeleteTarget, setCategoryDeleteTarget] = useState<ApplicationCategory | null>(null);
   const [categoriesRevision, setCategoriesRevision] = useState(0);
+  const [publicMarketDialog, setPublicMarketDialog] = useState<ApplicationPublicMarketKind | null>(null);
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState('');
   const requestRevision = useRef(0);
@@ -303,6 +309,29 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
   const reloadFeatured = useCallback((): void => setFeaturedRevision((value) => value + 1), []);
   const reloadCategories = useCallback((): void => setCategoriesRevision((value) => value + 1), []);
+  const publicImported = useCallback((kind: ApplicationPublicMarketKind, names: readonly string[]): void => {
+    if (names.length === 0) return;
+    const single = kind === 'listing'
+      ? messages.publicListingImported
+      : kind === 'category'
+        ? messages.publicCategoryImported
+        : kind === 'featuredSlot'
+          ? messages.publicFeaturedImported
+          : messages.publicCollectionImported;
+    const multiple = kind === 'listing'
+      ? messages.publicListingImportedCount
+      : kind === 'category'
+        ? messages.publicCategoryImportedCount
+        : kind === 'featuredSlot'
+          ? messages.publicFeaturedImportedCount
+          : messages.publicCollectionImportedCount;
+    showSuccessToast(names.length === 1
+      ? formatApplicationsMessage(single, { name: names[0] ?? '' })
+      : formatApplicationsMessage(multiple, { count: names.length }));
+    refresh();
+    reloadFeatured();
+    reloadCategories();
+  }, [messages, refresh, reloadCategories, reloadFeatured]);
   const errorText = error === null ? '' : applicationsErrorMessage(error.reason, messages);
   const filtersActive = debouncedKeyword.length > 0 || statusFilter !== 'all' || reviewFilter !== 'all';
 
@@ -638,6 +667,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
               </select>
             </label>
             <span className="ea-toolbar-spacer" />
+            <button className="ea-button" type="button" onClick={() => setPublicMarketDialog('listing')}>{messages.publicMarketImportButton}</button>
             <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.refresh}</button>
           </div>
           <div className="ea-table-scroll">
@@ -780,8 +810,10 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
             listingNameById={listingNameById}
             onRetry={reloadFeatured}
             onAddSlot={() => openFeaturedDialog(null)}
+            onImportSlots={() => setPublicMarketDialog('featuredSlot')}
             onEditSlot={openFeaturedDialog}
             onAddCollection={() => openCollectionDialog({ kind: 'create' })}
+            onImportCollections={() => setPublicMarketDialog('collection')}
             onEditCollection={(collection) => openCollectionDialog({ kind: 'edit', collection })}
             onEditCollectionItems={(collection) => openCollectionDialog({ kind: 'items', collection })}
           />
@@ -797,6 +829,7 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
             revision={categoriesRevision}
             busy={formBusy}
             onAdd={() => openCategoryDialog(null)}
+            onImportPublic={() => setPublicMarketDialog('category')}
             onEdit={openCategoryDialog}
             onToggleStatus={toggleCategoryStatus}
             onDelete={(category) => { setFormError(''); setCategoryDeleteTarget(category); }}
@@ -1005,6 +1038,18 @@ export function AdminApplicationsPage({ service, locale, roleOptionsPort }: Admi
             messages.deletedCategorySuccess,
             () => { setCategoryDeleteTarget(null); reloadCategories(); },
           )}
+        />
+      ) : null}
+
+      {publicMarketDialog !== null ? (
+        <ApplicationPublicMarketDialog
+          kind={publicMarketDialog}
+          service={service}
+          locale={locale}
+          messages={messages}
+          describeError={(reason) => applicationsErrorMessage(reason, messages)}
+          onClose={() => setPublicMarketDialog(null)}
+          onImported={(names) => publicImported(publicMarketDialog, names)}
         />
       ) : null}
     </div>
@@ -1331,7 +1376,7 @@ function collectionDisplayName(collection: ApplicationCollection, locale: Applic
   return preferred?.displayName ?? collection.collectionCode;
 }
 
-function FeaturedPanel({ messages, locale, slots, collections, loading, error, listingNameById, onRetry, onAddSlot, onEditSlot, onAddCollection, onEditCollection, onEditCollectionItems }: {
+function FeaturedPanel({ messages, locale, slots, collections, loading, error, listingNameById, onRetry, onAddSlot, onImportSlots, onEditSlot, onAddCollection, onImportCollections, onEditCollection, onEditCollectionItems }: {
   readonly messages: ApplicationsMessages;
   readonly locale: ApplicationsLocale;
   readonly slots: readonly ApplicationFeaturedSlot[];
@@ -1341,8 +1386,10 @@ function FeaturedPanel({ messages, locale, slots, collections, loading, error, l
   readonly listingNameById: ReadonlyMap<string, string>;
   readonly onRetry: () => void;
   readonly onAddSlot: () => void;
+  readonly onImportSlots: () => void;
   readonly onEditSlot: (slot: ApplicationFeaturedSlot) => void;
   readonly onAddCollection: () => void;
+  readonly onImportCollections: () => void;
   readonly onEditCollection: (collection: ApplicationCollection) => void;
   readonly onEditCollectionItems: (collection: ApplicationCollection) => void;
 }) {
@@ -1360,6 +1407,7 @@ function FeaturedPanel({ messages, locale, slots, collections, loading, error, l
         <>
           <div className="ea-applications-panel-title-row">
             <h3 className="ea-applications-section-title">{messages.previewFeaturedTitle}</h3>
+            <button className="ea-button" type="button" onClick={onImportSlots}>{messages.publicMarketImportButton}</button>
             <button className="ea-button is-primary" type="button" onClick={onAddSlot}>+ {messages.addFeaturedSlot}</button>
           </div>
           {slots.length === 0 ? (
@@ -1395,6 +1443,7 @@ function FeaturedPanel({ messages, locale, slots, collections, loading, error, l
 
           <div className="ea-applications-panel-title-row">
             <h3 className="ea-applications-section-title">{messages.collectionsTitle}</h3>
+            <button className="ea-button" type="button" onClick={onImportCollections}>{messages.publicMarketImportButton}</button>
             <button className="ea-button is-primary" type="button" onClick={onAddCollection}>+ {messages.addCollection}</button>
           </div>
           {collections.length === 0 ? (
@@ -1436,13 +1485,14 @@ function FeaturedPanel({ messages, locale, slots, collections, loading, error, l
   );
 }
 
-function CategoriesPanel({ service, messages, locale, revision, busy, onAdd, onEdit, onToggleStatus, onDelete }: {
+function CategoriesPanel({ service, messages, locale, revision, busy, onAdd, onImportPublic, onEdit, onToggleStatus, onDelete }: {
   readonly service: EnterpriseAdminApplicationsService;
   readonly messages: ApplicationsMessages;
   readonly locale: ApplicationsLocale;
   readonly revision: number;
   readonly busy: boolean;
   readonly onAdd: () => void;
+  readonly onImportPublic: () => void;
   readonly onEdit: (category: ApplicationCategory) => void;
   readonly onToggleStatus: (category: ApplicationCategory) => void;
   readonly onDelete: (category: ApplicationCategory) => void;
@@ -1504,6 +1554,7 @@ function CategoriesPanel({ service, messages, locale, revision, busy, onAdd, onE
           <p>{messages.categoriesHint}</p>
         </div>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.publicMarketImportButton}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={onAdd}>+ {messages.addCategory}</button>
       </div>
       <div className="ea-table-toolbar">

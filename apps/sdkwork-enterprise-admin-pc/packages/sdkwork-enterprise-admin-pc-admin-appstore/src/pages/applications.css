@@ -314,3 +314,14 @@
   .ea-applications-dialog-head .ea-button { margin-left: 0; }
   .ea-applications-dialog.is-drawer { width: calc(100vw - 24px); }
 }
+
+/* Public-market import dialog: large checkbox table with server paging. */
+.ea-applications-public-dialog { width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); }
+.ea-applications-public-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.ea-applications-public-search { max-width: 360px; }
+.ea-applications-public-table-scroll { max-height: min(58dvh, 520px); overflow: auto; border: 1px solid var(--ea-line); border-radius: 10px; }
+.ea-applications-public-table { min-width: 720px; }
+.ea-applications-public-check { width: 36px; text-align: center; }
+.ea-applications-public-row { cursor: pointer; }
+.ea-applications-public-row.is-selected { background: var(--ea-accent-soft); }
+.ea-applications-public-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

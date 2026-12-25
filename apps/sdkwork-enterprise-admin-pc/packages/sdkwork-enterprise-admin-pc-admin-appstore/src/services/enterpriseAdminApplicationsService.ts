@@ -314,16 +314,77 @@ export interface ApplicationDateRangeQuery {
   readonly signal?: AbortSignal;
 }
 
+/** Query for public-market list operations (server cursor pagination). */
+export interface ApplicationPublicMarketQuery {
+  readonly keyword?: string;
+  readonly cursor?: string | null;
+  readonly pageSize?: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface ApplicationPublicMarketPage {
+  readonly items: readonly PublishedApplication[];
+  readonly pageInfo: ApplicationPageInfo;
+}
+
+export interface ApplicationPublicMarketCategoryPage {
+  readonly items: readonly ApplicationCategory[];
+  readonly pageInfo: ApplicationPageInfo;
+}
+
+export interface ApplicationPublicMarketCollectionPage {
+  readonly items: readonly ApplicationCollection[];
+  readonly pageInfo: ApplicationPageInfo;
+}
+
+export interface ApplicationPublicMarketFeaturedSlotPage {
+  readonly items: readonly ApplicationFeaturedSlot[];
+  readonly pageInfo: ApplicationPageInfo;
+}
+
 /** Structural slices of the generated Appstore backend client wired by the composition root. */
 export interface EnterpriseAdminApplicationsApis {
   readonly listings: Pick<
     SdkworkBackendClient['listings']['appstore']['listings']['admin'],
     'list' | 'retrieve' | 'visibility' | 'status' | 'roleGrants' | 'summary'
-  >;
+  > & {
+    readonly public: Pick<
+      SdkworkBackendClient['listings']['appstore']['listings']['admin']['public'],
+      'list' | 'import'
+    >;
+  };
   readonly catalogAdmin: Pick<
     SdkworkBackendClient['catalog']['appstore']['catalog']['admin'],
     'categories' | 'collections' | 'featured'
-  >;
+  > & {
+    readonly categories: Pick<
+      SdkworkBackendClient['catalog']['appstore']['catalog']['admin']['categories'],
+      'list'
+    > & {
+      readonly public: Pick<
+        SdkworkBackendClient['catalog']['appstore']['catalog']['admin']['categories']['public'],
+        'list'
+      >;
+    };
+    readonly collections: Pick<
+      SdkworkBackendClient['catalog']['appstore']['catalog']['admin']['collections'],
+      'list'
+    > & {
+      readonly public: Pick<
+        SdkworkBackendClient['catalog']['appstore']['catalog']['admin']['collections']['public'],
+        'list'
+      >;
+    };
+    readonly featured: Pick<
+      SdkworkBackendClient['catalog']['appstore']['catalog']['admin']['featured'],
+      'list'
+    > & {
+      readonly public: Pick<
+        SdkworkBackendClient['catalog']['appstore']['catalog']['admin']['featured']['public'],
+        'list'
+      >;
+    };
+  };
   readonly visibilityPolicy: Pick<
     SdkworkBackendClient['catalog']['appstore']['catalog']['visibilityPolicy'],
     'retrieve' | 'update'
@@ -331,15 +392,30 @@ export interface EnterpriseAdminApplicationsApis {
   readonly categories: Pick<
     SdkworkBackendClient['catalog']['appstore']['catalog']['categories'],
     'create' | 'update'
-  >;
+  > & {
+    readonly public: Pick<
+      SdkworkBackendClient['catalog']['appstore']['catalog']['categories']['public'],
+      'import'
+    >;
+  };
   readonly collections: Pick<
     SdkworkBackendClient['catalog']['appstore']['catalog']['collections'],
     'create' | 'update' | 'items'
-  >;
+  > & {
+    readonly public: Pick<
+      SdkworkBackendClient['catalog']['appstore']['catalog']['collections']['public'],
+      'import'
+    >;
+  };
   readonly featured: Pick<
     SdkworkBackendClient['catalog']['appstore']['catalog']['featured'],
     'update'
-  >;
+  > & {
+    readonly public: Pick<
+      SdkworkBackendClient['catalog']['appstore']['catalog']['featured']['public'],
+      'import'
+    >;
+  };
   readonly metrics: Pick<
     SdkworkBackendClient['metrics']['appstore']['metrics']['listings'],
     'retrieve'
@@ -382,6 +458,22 @@ export interface EnterpriseAdminApplicationsService {
   ): Promise<PublishedApplication>;
   /** Tenant catalog role-visibility policy (`appstore.catalog.visibilityPolicy.retrieve`). */
   getVisibilityPolicy(signal?: AbortSignal): Promise<ApplicationVisibilityPolicy>;
+  /** Public-market listing page (`appstore.listings.admin.public.list`). */
+  listPublicMarketApplications(query?: ApplicationPublicMarketQuery): Promise<ApplicationPublicMarketPage>;
+  /** Clone one public-market listing into the caller organization. */
+  importPublicMarketApplication(listingId: string): Promise<void>;
+  /** Public-market category page (`appstore.catalog.admin.categories.public.list`). */
+  listPublicMarketCategories(query?: ApplicationPublicMarketQuery): Promise<ApplicationPublicMarketCategoryPage>;
+  /** Clone one public-market category and its ancestor chain into the caller organization. */
+  importPublicMarketCategory(categoryCode: string): Promise<void>;
+  /** Public-market featured slot page (`appstore.catalog.admin.featured.public.list`). */
+  listPublicMarketFeaturedSlots(query?: ApplicationPublicMarketQuery): Promise<ApplicationPublicMarketFeaturedSlotPage>;
+  /** Clone one public-market featured slot into the caller organization. */
+  importPublicMarketFeaturedSlot(slotCode: string): Promise<void>;
+  /** Public-market collection page (`appstore.catalog.admin.collections.public.list`). */
+  listPublicMarketCollections(query?: ApplicationPublicMarketQuery): Promise<ApplicationPublicMarketCollectionPage>;
+  /** Clone one public-market collection into the caller organization. */
+  importPublicMarketCollection(collectionCode: string): Promise<void>;
   /** Update the tenant role-visibility policy (`appstore.catalog.visibilityPolicy.update`). */
   updateVisibilityPolicy(
     roleRestrictionEnabled: boolean,
@@ -424,6 +516,7 @@ export interface EnterpriseAdminApplicationsService {
 
 export type EnterpriseAdminApplicationsServiceErrorCode =
   | 'AUTH_REQUIRED'
+  | 'ORGANIZATION_LOGIN_REQUIRED'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
@@ -471,6 +564,18 @@ type ReleasesListParams = NonNullable<
 >;
 type ArtifactsListParams = NonNullable<
   Parameters<SdkworkBackendClient['releases']['appstore']['releases']['artifacts']['list']>[1]
+>;
+type PublicListingsListParams = NonNullable<
+  Parameters<SdkworkBackendClient['listings']['appstore']['listings']['admin']['public']['list']>[0]
+>;
+type PublicCategoriesListParams = NonNullable<
+  Parameters<SdkworkBackendClient['catalog']['appstore']['catalog']['admin']['categories']['public']['list']>[0]
+>;
+type PublicCollectionsListParams = NonNullable<
+  Parameters<SdkworkBackendClient['catalog']['appstore']['catalog']['admin']['collections']['public']['list']>[0]
+>;
+type PublicFeaturedListParams = NonNullable<
+  Parameters<SdkworkBackendClient['catalog']['appstore']['catalog']['admin']['featured']['public']['list']>[0]
 >;
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -876,11 +981,15 @@ function toServiceError(
   if (reason instanceof EnterpriseAdminApplicationsServiceError) return reason;
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const problemCode = errorProperty(errorProperty(reason, 'problem'), 'code');
   const message = reason instanceof Error ? reason.message : '';
   if (message.includes('requires Access-Token before request dispatch')
     || sdkCode === 'UNAUTHORIZED' || sdkCode === 'TOKEN_EXPIRED' || sdkCode === 'TOKEN_INVALID'
     || httpStatus === 401) {
     return new EnterpriseAdminApplicationsServiceError('AUTH_REQUIRED', 'The session has no valid access token.', reason);
+  }
+  if (sdkCode === 40304 || sdkCode === 'organization_context_required' || problemCode === 40304) {
+    return new EnterpriseAdminApplicationsServiceError('ORGANIZATION_LOGIN_REQUIRED', 'This operation requires an organization login.', reason);
   }
   if (sdkCode === 'FORBIDDEN' || httpStatus === 403) {
     return new EnterpriseAdminApplicationsServiceError('PERMISSION_DENIED', 'The account cannot operate published applications.', reason);
@@ -1069,6 +1178,93 @@ export function createEnterpriseAdminApplicationsService(
             signal === undefined ? undefined : { signal },
           ),
         );
+      });
+    },
+    async listPublicMarketApplications(query = {}) {
+      return request(async () => {
+        const keyword = optionalCommandText(query.keyword, 'keyword');
+        const cursor = optionalCursor(query.cursor);
+        const params: PublicListingsListParams = {
+          pageSize: normalizePageSize(query.pageSize),
+          ...(keyword === undefined ? {} : { q: keyword }),
+          ...(cursor === undefined ? {} : { cursor }),
+        };
+        const page = await apis.listings.public.list(
+          params,
+          query.signal === undefined ? undefined : { signal: query.signal },
+        );
+        const mapped = pageMappingOf(page, normalizePageSize(query.pageSize));
+        return { items: mapped.items.map(parsePublishedApplication), pageInfo: mapped.pageInfo };
+      });
+    },
+    async importPublicMarketApplication(listingId) {
+      return request(async () => {
+        const id = commandText(listingId, 'listingId');
+        await apis.listings.public.import(id);
+      });
+    },
+    async listPublicMarketCategories(query = {}) {
+      return request(async () => {
+        const keyword = optionalCommandText(query.keyword, 'keyword');
+        const cursor = optionalCursor(query.cursor);
+        const params: PublicCategoriesListParams = {
+          pageSize: normalizePageSize(query.pageSize),
+          ...(keyword === undefined ? {} : { q: keyword }),
+          ...(cursor === undefined ? {} : { cursor }),
+        };
+        const page = await apis.catalogAdmin.categories.public.list(
+          params,
+          query.signal === undefined ? undefined : { signal: query.signal },
+        );
+        const mapped = pageMappingOf(page, normalizePageSize(query.pageSize));
+        return { items: mapped.items.map(parseApplicationCategory), pageInfo: mapped.pageInfo };
+      });
+    },
+    async importPublicMarketCategory(categoryCode) {
+      return request(async () => {
+        const code = commandText(categoryCode, 'categoryCode');
+        await apis.categories.public.import(code);
+      });
+    },
+    async listPublicMarketFeaturedSlots(query = {}) {
+      return request(async () => {
+        const keyword = optionalCommandText(query.keyword, 'keyword');
+        const params: PublicFeaturedListParams = keyword === undefined ? {} : { q: keyword };
+        const page = await apis.catalogAdmin.featured.public.list(
+          params,
+          query.signal === undefined ? undefined : { signal: query.signal },
+        );
+        const mapped = pageMappingOf(page, normalizePageSize(query.pageSize));
+        return { items: mapped.items.map(parseApplicationFeaturedSlot), pageInfo: mapped.pageInfo };
+      });
+    },
+    async importPublicMarketFeaturedSlot(slotCode) {
+      return request(async () => {
+        const code = commandText(slotCode, 'slotCode');
+        await apis.featured.public.import(code);
+      });
+    },
+    async listPublicMarketCollections(query = {}) {
+      return request(async () => {
+        const keyword = optionalCommandText(query.keyword, 'keyword');
+        const cursor = optionalCursor(query.cursor);
+        const params: PublicCollectionsListParams = {
+          pageSize: normalizePageSize(query.pageSize),
+          ...(keyword === undefined ? {} : { q: keyword }),
+          ...(cursor === undefined ? {} : { cursor }),
+        };
+        const page = await apis.catalogAdmin.collections.public.list(
+          params,
+          query.signal === undefined ? undefined : { signal: query.signal },
+        );
+        const mapped = pageMappingOf(page, normalizePageSize(query.pageSize));
+        return { items: mapped.items.map(parseApplicationCollection), pageInfo: mapped.pageInfo };
+      });
+    },
+    async importPublicMarketCollection(collectionCode) {
+      return request(async () => {
+        const code = commandText(collectionCode, 'collectionCode');
+        await apis.collections.public.import(code);
       });
     },
     async listCategories(query = {}) {

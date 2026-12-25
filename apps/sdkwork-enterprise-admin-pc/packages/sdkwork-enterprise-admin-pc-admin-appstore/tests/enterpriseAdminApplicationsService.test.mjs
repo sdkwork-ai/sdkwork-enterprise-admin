@@ -150,10 +150,24 @@ function createFakeApis() {
       summary: {
         retrieve: record('listings.summary.retrieve', { total: '88', published: '31', inReview: '4', featured: '9' }),
       },
+      public: {
+        list: record('listings.public.list', { items: [applicationRecord], pageInfo }),
+        import: record('listings.public.import', { item: applicationRecord }),
+      },
     },
     catalogAdmin: {
-      categories: { list: record('catalog.categories.list', { items: [categoryRecord], pageInfo }) },
-      collections: { list: record('catalog.collections.list', { items: [collectionRecord], pageInfo }) },
+      categories: {
+        list: record('catalog.categories.list', { items: [categoryRecord], pageInfo }),
+        public: {
+          list: record('catalog.categories.public.list', { items: [categoryRecord], pageInfo }),
+        },
+      },
+      collections: {
+        list: record('catalog.collections.list', { items: [collectionRecord], pageInfo }),
+        public: {
+          list: record('catalog.collections.public.list', { items: [collectionRecord], pageInfo }),
+        },
+      },
       featured: {
         list: record('catalog.featured.list', {
           items: [{
@@ -164,18 +178,34 @@ function createFakeApis() {
           }],
           pageInfo: { mode: 'cursor', pageSize: 20, totalItems: 1, hasMore: false, nextCursor: null },
         }),
+        public: {
+          list: record('catalog.featured.public.list', {
+            items: [{
+              id: 'slot-1', tenantId: 'tenant-1', slotCode: 'home-hero', listingId: 'listing-1',
+              status: 'Active', audienceScope: 'Public', platformScope: 'ALL', regionScope: [],
+              startsAt: '2026-12-01T00:00:00Z', endsAt: '2026-12-31T00:00:00Z',
+              createdAt: '2026-11-01T08:00:00Z', updatedAt: '2026-11-01T08:00:00Z',
+            }],
+            pageInfo: { mode: 'cursor', pageSize: 20, totalItems: 1, hasMore: false, nextCursor: null },
+          }),
+        },
       },
     },
     categories: {
       create: record('catalog.categories.create', {}),
       update: record('catalog.categories.update', {}),
+      public: { import: record('catalog.categories.public.import', {}) },
     },
     collections: {
       create: record('collections.create', {}),
       update: record('collections.update', {}),
       items: { update: record('collections.items.update', {}) },
+      public: { import: record('collections.public.import', {}) },
     },
-    featured: { update: record('featured.update', {}) },
+    featured: {
+      update: record('featured.update', {}),
+      public: { import: record('featured.public.import', {}) },
+    },
     visibilityPolicy: {
       retrieve: record('catalog.visibilityPolicy.retrieve', {
         roleRestrictionEnabled: false,
@@ -536,6 +566,51 @@ test('listing releases reuse the storefront release projection with the listing 
   assert.equal(page.items[0].versionName, '2.4.0');
   assert.equal(page.items[0].releaseStatus, 'published');
   assert.deepEqual(calls[0].args[0], { pageSize: 50, listingId: 'listing-1' });
+});
+
+test('public-market list and import operations forward through the generated SDK and map errors', async () => {
+  const { apis, calls } = createFakeApis();
+  const service = createEnterpriseAdminApplicationsService(apis);
+
+  const apps = await service.listPublicMarketApplications({ keyword: ' notes ', cursor: 'cursor-1', pageSize: 10 });
+  assert.equal(apps.items[0].displayName, 'Notes App');
+  assert.deepEqual(calls[0].args[0], { pageSize: 10, q: 'notes', cursor: 'cursor-1' });
+  await service.importPublicMarketApplication('listing-1');
+  assert.deepEqual(calls[1].args, ['listing-1']);
+
+  const categories = await service.listPublicMarketCategories({ keyword: ' prod ', cursor: 'cursor-2', pageSize: 10 });
+  assert.equal(categories.items[0].categoryCode, 'productivity');
+  assert.deepEqual(calls[2].args[0], { pageSize: 10, q: 'prod', cursor: 'cursor-2' });
+  await service.importPublicMarketCategory('productivity');
+  assert.deepEqual(calls[3].args, ['productivity']);
+
+  const collections = await service.listPublicMarketCollections({ keyword: ' staff ', cursor: 'cursor-3', pageSize: 10 });
+  assert.equal(collections.items[0].collectionCode, 'staff-picks');
+  assert.deepEqual(calls.at(-1).args[0], { pageSize: 10, q: 'staff', cursor: 'cursor-3' });
+  await service.importPublicMarketCollection('staff-picks');
+  assert.deepEqual(calls.at(-1).args, ['staff-picks']);
+
+  const slots = await service.listPublicMarketFeaturedSlots({ keyword: ' hero ', pageSize: 10 });
+  assert.equal(slots.items[0].slotCode, 'home-hero');
+  assert.deepEqual(calls.at(-1).args[0], { q: 'hero' });
+  await service.importPublicMarketFeaturedSlot('home-hero');
+  assert.deepEqual(calls.at(-1).args, ['home-hero']);
+
+  await assert.rejects(() => service.importPublicMarketApplication('  '), EnterpriseAdminApplicationsValidationError);
+  await assert.rejects(() => service.importPublicMarketCategory(''), EnterpriseAdminApplicationsValidationError);
+  await assert.rejects(() => service.importPublicMarketCollection(' '), EnterpriseAdminApplicationsValidationError);
+  await assert.rejects(() => service.importPublicMarketFeaturedSlot(''), EnterpriseAdminApplicationsValidationError);
+
+  apis.listings.public.import = async () => { throw { code: 40304 }; };
+  await assert.rejects(
+    () => service.importPublicMarketApplication('listing-1'),
+    (error) => error instanceof EnterpriseAdminApplicationsServiceError && error.code === 'ORGANIZATION_LOGIN_REQUIRED',
+  );
+  apis.categories.public.import = async () => { throw { httpStatus: 409 }; };
+  await assert.rejects(
+    () => service.importPublicMarketCategory('productivity'),
+    (error) => error instanceof EnterpriseAdminApplicationsServiceError && error.code === 'CONFLICT',
+  );
 });
 
 test('applications i18n catalogs keep identical keys and placeholders', () => {

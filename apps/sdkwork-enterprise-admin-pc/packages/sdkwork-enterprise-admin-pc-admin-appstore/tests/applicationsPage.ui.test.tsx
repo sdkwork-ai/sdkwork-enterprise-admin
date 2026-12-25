@@ -113,6 +113,54 @@ function createService(overrides: Partial<EnterpriseAdminApplicationsService> = 
     createCollection: vi.fn(async () => undefined),
     updateCollection: vi.fn(async () => undefined),
     updateCollectionItems: vi.fn(async () => undefined),
+    listPublicMarketApplications: vi.fn(async () => pageOf([application])),
+    importPublicMarketApplication: vi.fn(async () => undefined),
+    listPublicMarketCategories: vi.fn(async () => ({
+      items: [{
+        id: 'public-category-1',
+        categoryCode: 'public-productivity',
+        parentCategoryId: null,
+        categoryLevel: 1,
+        status: 'active' as const,
+        sortOrder: 10,
+        iconMediaResourceId: null,
+        localizations: [{ locale: 'en-US', displayName: 'Public Productivity', description: null }],
+        createdAt: '2026-10-01T08:00:00Z',
+        updatedAt: '2026-11-01T08:00:00Z',
+      }],
+      pageInfo,
+    })),
+    importPublicMarketCategory: vi.fn(async () => undefined),
+    listPublicMarketFeaturedSlots: vi.fn(async () => ({
+      items: [{
+        id: 'public-slot-1',
+        slotCode: 'public-home-hero',
+        listingId: 'listing-1',
+        status: 'active',
+        audienceScope: 'public',
+        platformScope: 'all',
+        startsAt: '2026-01-01T08:00:00Z',
+        endsAt: '2027-12-01T08:00:00Z',
+      }],
+      pageInfo,
+    })),
+    importPublicMarketFeaturedSlot: vi.fn(async () => undefined),
+    listPublicMarketCollections: vi.fn(async () => ({
+      items: [{
+        id: 'public-collection-1',
+        collectionCode: 'public-editors-picks',
+        collectionType: 'editorial',
+        status: 'published',
+        audienceScope: 'public',
+        sortOrder: 10,
+        localizations: [{ locale: 'en-US', displayName: 'Public Editors picks', description: null }],
+        items: [{ listingId: 'listing-1', sortOrder: 0 }],
+        createdAt: '2026-11-01T08:00:00Z',
+        updatedAt: '2026-11-02T08:00:00Z',
+      }],
+      pageInfo,
+    })),
+    importPublicMarketCollection: vi.fn(async () => undefined),
     listListingReleases: vi.fn(async () => ({
       items: [{
         id: 'release-1',
@@ -758,5 +806,84 @@ describe('AdminApplicationsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: en.deleteCategory }));
     await waitFor(() => expect(service.updateCategory).toHaveBeenCalledWith({ categoryId: 'category-1', status: 'deleted' }));
     expect(await screen.findByText(en.deletedCategorySuccess)).toBeTruthy();
+  });
+
+  it('opens the public-market application dialog from the list tab and imports a row', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    await screen.findByText('Notes App');
+
+    fireEvent.click(screen.getByRole('button', { name: en.publicMarketImportButton }));
+    const dialog = await screen.findByRole('dialog', { name: en.publicListingTitle });
+    expect(service.listPublicMarketApplications).toHaveBeenCalledWith(expect.objectContaining({ pageSize: 10 }));
+    expect(await within(dialog).findByText('Notes App')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: en.publicMarketImport }));
+    await waitFor(() => expect(service.importPublicMarketApplication).toHaveBeenCalledWith('listing-1'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('renders honest public-market conflict and organization-login-required errors', async () => {
+    const conflict = new EnterpriseAdminApplicationsServiceError('CONFLICT', 'exists', new Error('conflict'));
+    const service = createService({
+      importPublicMarketApplication: vi.fn(async () => { throw conflict; }),
+    });
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    await screen.findByText('Notes App');
+    fireEvent.click(screen.getByRole('button', { name: en.publicMarketImportButton }));
+    const dialog = await screen.findByRole('dialog', { name: en.publicListingTitle });
+    await within(dialog).findByText('Notes App');
+    fireEvent.click(within(dialog).getByRole('button', { name: en.publicMarketImport }));
+    expect(await within(dialog).findByText(en.publicListingAlreadyInOrganization)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: en.close }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    cleanup();
+    const requiresOrg = createService({
+      importPublicMarketApplication: vi.fn(async () => {
+        throw new EnterpriseAdminApplicationsServiceError('ORGANIZATION_LOGIN_REQUIRED', 'org required', new Error('40304'));
+      }),
+    });
+    render(<AdminApplicationsPage service={requiresOrg} locale="en-US" />);
+    await screen.findByText('Notes App');
+    fireEvent.click(screen.getByRole('button', { name: en.publicMarketImportButton }));
+    const secondDialog = await screen.findByRole('dialog', { name: en.publicListingTitle });
+    await within(secondDialog).findByText('Notes App');
+    fireEvent.click(within(secondDialog).getByRole('button', { name: en.publicMarketImport }));
+    expect(await within(secondDialog).findByText(en.publicImportRequiresOrganization)).toBeTruthy();
+  });
+
+  it('offers public-market import entries on featured and categories tabs', async () => {
+    const service = createService();
+    render(<AdminApplicationsPage service={service} locale="en-US" />);
+    await screen.findByText('Notes App');
+
+    fireEvent.click(screen.getByRole('tab', { name: en.featuredTab }));
+    const featuredPanel = await screen.findByRole('tabpanel', { name: en.featuredTab });
+    const featuredButtons = await within(featuredPanel).findAllByRole('button', { name: en.publicMarketImportButton });
+    expect(featuredButtons.length).toBe(2);
+    const [importSlotButton, importCollectionButton] = featuredButtons;
+    if (importSlotButton === undefined || importCollectionButton === undefined) throw new Error('missing public-market import buttons');
+    fireEvent.click(importSlotButton);
+    const slotDialog = await screen.findByRole('dialog', { name: en.publicFeaturedTitle });
+    expect(await within(slotDialog).findByText('public-home-hero')).toBeTruthy();
+    fireEvent.click(within(slotDialog).getByRole('button', { name: en.publicMarketImport }));
+    await waitFor(() => expect(service.importPublicMarketFeaturedSlot).toHaveBeenCalledWith('public-home-hero'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(importCollectionButton);
+    const collectionDialog = await screen.findByRole('dialog', { name: en.publicCollectionTitle });
+    expect(await within(collectionDialog).findByText('Public Editors picks')).toBeTruthy();
+    fireEvent.click(within(collectionDialog).getByRole('button', { name: en.publicMarketImport }));
+    await waitFor(() => expect(service.importPublicMarketCollection).toHaveBeenCalledWith('public-editors-picks'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('tab', { name: en.categoriesTab }));
+    const categoriesPanel = await screen.findByRole('tabpanel', { name: en.categoriesTab });
+    await within(categoriesPanel).findByText('Productivity');
+    fireEvent.click(within(categoriesPanel).getByRole('button', { name: en.publicMarketImportButton }));
+    const categoryDialog = await screen.findByRole('dialog', { name: en.publicCategoryTitle });
+    expect(await within(categoryDialog).findByText('Public Productivity')).toBeTruthy();
+    fireEvent.click(within(categoryDialog).getByRole('button', { name: en.publicMarketImport }));
+    await waitFor(() => expect(service.importPublicMarketCategory).toHaveBeenCalledWith('public-productivity'));
   });
 });
