@@ -97,11 +97,13 @@ function page(items, pageInfo = {}) {
 function createApis(handlers = {}) {
   const calls = [];
   const apis = {
-    sessions: {
-      listOrganization: handlers.listOrganization ?? (async (params) => {
-        calls.push(['sessions.listOrganization', params]);
+    organizationSessions: {
+      list: handlers.listOrganization ?? (async (params) => {
+        calls.push(['organizationSessions.list', params]);
         return page([sessionRecord()]);
       }),
+    },
+    sessions: {
       retrieve: handlers.retrieve ?? (async (agentId, sessionId) => {
         calls.push(['sessions.retrieve', agentId, sessionId]);
         return sessionRecord({ sessionId, agentId });
@@ -126,7 +128,7 @@ function createApis(handlers = {}) {
 test('listOrganizationSessions forwards member, agent, keyword, status, archive, cursor and parses sessions', async () => {
   const { apis, calls } = createApis({
     listOrganization: async (params) => {
-      calls.push(['sessions.listOrganization', params]);
+      calls.push(['organizationSessions.list', params]);
       return page([sessionRecord()], { nextCursor: 'cursor-2', hasMore: true });
     },
   });
@@ -142,7 +144,7 @@ test('listOrganizationSessions forwards member, agent, keyword, status, archive,
     signal: controller.signal,
   });
 
-  assert.deepEqual(calls[0], ['sessions.listOrganization', {
+  assert.deepEqual(calls[0], ['organizationSessions.list', {
     pageSize: 30,
     ownerUserId: '101',
     agentId: 'agent.one',
@@ -307,7 +309,7 @@ test('session-management production source obeys SDK and transport boundaries', 
   }
   assert.ok(serviceSource.includes("from '@sdkwork/agents-backend-sdk'"));
   assert.ok(!pageSource.includes('@sdkwork/agents-backend-sdk'));
-  assert.ok(serviceSource.includes('apis.sessions.listOrganization'));
+  assert.ok(serviceSource.includes('apis.organizationSessions.list'));
   assert.ok(serviceSource.includes('apis.sessionItems.list'));
   assert.ok(serviceSource.includes('apis.agents.list'));
   assert.ok(pageSource.includes('service.listOrganizationSessions'));

@@ -236,6 +236,7 @@ export function createEnterpriseAdminConsoleComposition({
   const sessionManagementService = agentsBackendClient === null
     ? null
     : createEnterpriseAdminSessionManagementService({
+        organizationSessions: agentsBackendClient.ai.agents.organizationSessions,
         sessions: agentsBackendClient.ai.agents.sessions,
         sessionItems: agentsBackendClient.ai.agents.sessionItems,
         agents: agentsBackendClient.ai.agents,

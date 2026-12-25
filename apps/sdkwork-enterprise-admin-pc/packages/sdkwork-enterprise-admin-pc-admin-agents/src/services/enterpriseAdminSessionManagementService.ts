@@ -62,9 +62,13 @@ export interface EnterpriseAdminSessionMessagePage {
  * Only the generated `@sdkwork/agents-backend-sdk` operations are allowed.
  */
 export interface EnterpriseAdminSessionManagementApis {
+  readonly organizationSessions: Pick<
+    SdkworkBackendClient['ai']['agents']['organizationSessions'],
+    'list'
+  >;
   readonly sessions: Pick<
     SdkworkBackendClient['ai']['agents']['sessions'],
-    'list' | 'retrieve' | 'listOrganization'
+    'retrieve'
   >;
   readonly sessionItems: Pick<SdkworkBackendClient['ai']['agents']['sessionItems'], 'list'>;
   readonly agents: Pick<SdkworkBackendClient['ai']['agents'], 'list'>;
@@ -140,7 +144,7 @@ export function createEnterpriseAdminSessionManagementService(
           throw new EnterpriseAdminAgentsValidationError('Session list pageSize must be between 1 and 200.');
         }
         const keyword = query.keyword?.trim() ?? '';
-        const result = await apis.sessions.listOrganization({
+        const result = await apis.organizationSessions.list({
           pageSize,
           ...(query.ownerUserId === undefined || query.ownerUserId.length === 0 ? {} : { ownerUserId: query.ownerUserId }),
           ...(query.agentId === undefined || query.agentId.length === 0 ? {} : { agentId: query.agentId }),
