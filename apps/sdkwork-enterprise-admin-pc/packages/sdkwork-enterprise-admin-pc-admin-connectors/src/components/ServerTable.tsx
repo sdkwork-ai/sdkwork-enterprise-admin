@@ -21,6 +21,9 @@ export interface ServerTableProps {
   readonly onToggleStatus: (server: McpServer) => void;
   readonly onPublishSettings: (server: McpServer) => void;
   readonly onDelete: (server: McpServer) => void;
+  readonly publishedServerIds: readonly string[];
+  readonly publicationBusy: boolean;
+  readonly onTogglePublicMarket: (server: McpServer) => void;
 }
 
 export function ServerTable({
@@ -40,6 +43,9 @@ export function ServerTable({
   onToggleStatus,
   onPublishSettings,
   onDelete,
+  publishedServerIds,
+  publicationBusy,
+  onTogglePublicMarket,
 }: ServerTableProps) {
   const rows = result?.items ?? [];
   return (
@@ -106,6 +112,14 @@ export function ServerTable({
                             onSelect: () => onToggleStatus(server),
                           }] : []),
                           { id: 'publish', label: messages.publishingSettings, onSelect: () => onPublishSettings(server) },
+                          ...(publishedServerIds.includes(server.id) || server.lifecycleStatus === 'active' ? [{
+                            id: 'public-market',
+                            label: publishedServerIds.includes(server.id)
+                              ? messages.unpublishFromPublicMarket
+                              : messages.publishToPublicMarket,
+                            disabled: publicationBusy,
+                            onSelect: () => onTogglePublicMarket(server),
+                          }] : []),
                           { id: 'delete', label: messages.delete, danger: true, onSelect: () => onDelete(server) },
                         ]}
                       />

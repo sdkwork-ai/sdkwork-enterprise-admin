@@ -283,6 +283,18 @@ function createApis(overrides = {}) {
       calls.push(['importPublicServer', serverKey]);
       return { ...serverRecord, server_key: serverKey, name: 'Imported public server' };
     },
+    async publishPublicServer(serverKey) {
+      calls.push(['publishPublicServer', serverKey]);
+      return { source_id: serverRecord.id, source_key: serverKey, public_id: '999' };
+    },
+    async unpublishPublicServer(serverKey) {
+      calls.push(['unpublishPublicServer', serverKey]);
+      return { code: 0 };
+    },
+    async listPublicServerPublications(params) {
+      calls.push(['listPublicServerPublications', params]);
+      return { items: [{ source_id: serverRecord.id, source_key: serverRecord.server_key, public_id: '999' }], pageInfo };
+    },
     async listPublicCategories(params) {
       calls.push(['listPublicCategories', params]);
       return { items: [{ ...categoryRecord, category_code: 'public-cat', name: 'Public category' }], pageInfo };
@@ -339,6 +351,9 @@ function createApis(overrides = {}) {
       public: {
         list: flat.listPublicServers,
         import: flat.importPublicServer,
+        publish: flat.publishPublicServer,
+        unpublish: flat.unpublishPublicServer,
+        publications: { list: flat.listPublicServerPublications },
       },
       summary: { retrieve: flat.summarizeServers },
       connectors: {
@@ -417,6 +432,9 @@ function createApis(overrides = {}) {
     deleteFeaturedShelf: [mcpAdmin.featuredShelves, 'delete'],
     listPublicServers: [mcpAdmin.servers.public, 'list'],
     importPublicServer: [mcpAdmin.servers.public, 'import'],
+    publishPublicServer: [mcpAdmin.servers.public, 'publish'],
+    unpublishPublicServer: [mcpAdmin.servers.public, 'unpublish'],
+    listPublicServerPublications: [mcpAdmin.servers.public.publications, 'list'],
     listPublicCategories: [mcpAdmin.categories.public, 'list'],
     importPublicCategory: [mcpAdmin.categories.public, 'import'],
     listPublicFeaturedShelves: [mcpAdmin.featuredShelves.public, 'list'],
@@ -1266,6 +1284,16 @@ test('public market list and import operations dispatch through generated nested
   const importedShelf = await service.importPublicMarketFeaturedShelf('public-featured');
   assert.equal(importedShelf.title, 'Imported public featured');
   assert.deepEqual(calls[5], ['importPublicFeaturedShelf', 'public-featured']);
+
+  const publications = await service.listPublicMarketServerPublications();
+  assert.deepEqual(publications, ['11']);
+  assert.deepEqual(calls[6], ['listPublicServerPublications', { page: 1, pageSize: 100 }]);
+
+  await service.publishPublicMarketServer('mcp.alpha');
+  assert.deepEqual(calls[7], ['publishPublicServer', 'mcp.alpha']);
+
+  await service.unpublishPublicMarketServer('mcp.alpha');
+  assert.deepEqual(calls[8], ['unpublishPublicServer', 'mcp.alpha']);
 });
 
 test('public market imports map conflicts and tenant logins to typed errors', async () => {

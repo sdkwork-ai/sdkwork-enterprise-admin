@@ -25,7 +25,7 @@ import type {
 } from '../services/enterpriseAdminConnectorsService.ts';
 import { ServerTable } from '../components/ServerTable.tsx';
 import { ConnectorTable } from '../components/ConnectorTable.tsx';
-import { roleVisibilityCodesForMode, showSuccessToast, type RoleOptionsPort } from '@sdkwork/enterprise-admin-pc-core';
+import { roleVisibilityCodesForMode, showErrorToast, showSuccessToast, type RoleOptionsPort } from '@sdkwork/enterprise-admin-pc-core';
 import { ServerFormDialog, type ServerFormValues } from '../components/ServerFormDialog.tsx';
 import { ServerPublishSettingsDialog } from '../components/ServerPublishSettingsDialog.tsx';
 import { ServerRolesDialog } from '../components/ServerRolesDialog.tsx';
@@ -178,6 +178,9 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   const [serverSummary, setServerSummary] = useState<McpServerSummary | null>(null);
   const [serverSummaryError, setServerSummaryError] = useState<unknown | null>(null);
   const [serversRevision, setServersRevision] = useState(0);
+  const [publishedServerIds, setPublishedServerIds] = useState<readonly string[]>([]);
+  const [publicationsRevision, setPublicationsRevision] = useState(0);
+  const [publicationBusy, setPublicationBusy] = useState(false);
 
   const [categories, setCategories] = useState<readonly McpServerCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -215,6 +218,16 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   const reloadCategories = useCallback((): void => {
     setCategoriesRevision((value) => value + 1);
   }, []);
+
+  useEffect(() => {
+    let current = true;
+    void service.listPublicMarketServerPublications().then((next) => {
+      if (current) setPublishedServerIds(next);
+    }).catch(() => {
+      if (current) setPublishedServerIds([]);
+    });
+    return () => { current = false; };
+  }, [publicationsRevision, serversRevision, service]);
 
   useEffect(() => {
     let current = true;
@@ -330,6 +343,31 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
     if (dialog === null || (dialog.kind !== 'createShelf' && dialog.kind !== 'editShelf')) return;
     const success = dialog.kind === 'createShelf' ? 'createdShelfSuccess' : 'updatedShelfSuccess';
     void runMutation(async () => { await service.upsertFeaturedShelf(command); }, success, () => setDialog({ kind: 'manageShelves' }));
+  };
+
+  const togglePublicMarket = (server: McpServer): void => {
+    if (publicationBusy) return;
+    const published = publishedServerIds.includes(server.id);
+    setPublicationBusy(true);
+    void (async () => {
+      try {
+        if (published) {
+          await service.unpublishPublicMarketServer(server.serverKey);
+        } else {
+          await service.publishPublicMarketServer(server.serverKey);
+        }
+        showSuccessToast(formatConnectorsMessage(
+          published ? messages.publicServerUnpublished : messages.publicServerPublished,
+          { name: server.name },
+        ));
+        setPublicationsRevision((value) => value + 1);
+        setServersRevision((value) => value + 1);
+      } catch (reason) {
+        showErrorToast(messages.operationFailed, connectorsErrorMessage(reason, messages));
+      } finally {
+        setPublicationBusy(false);
+      }
+    })();
   };
 
   const runBulkConfirm = (): void => {
@@ -563,6 +601,9 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             }}
             onPublishSettings={(server) => openDialog({ kind: 'serverPublish', server })}
             onDelete={(server) => openDialog({ kind: 'deleteServer', server })}
+            publishedServerIds={publishedServerIds}
+            publicationBusy={publicationBusy}
+            onTogglePublicMarket={togglePublicMarket}
           />
         </section>
         </>

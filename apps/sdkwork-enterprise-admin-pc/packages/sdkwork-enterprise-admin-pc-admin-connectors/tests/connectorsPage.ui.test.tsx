@@ -244,6 +244,9 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
       serverKey,
       name: 'Imported public server',
     })),
+    listPublicMarketServerPublications: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketServerPublications']>(async () => ['11']),
+    publishPublicMarketServer: vi.fn<EnterpriseAdminConnectorsService['publishPublicMarketServer']>(async () => undefined),
+    unpublishPublicMarketServer: vi.fn<EnterpriseAdminConnectorsService['unpublishPublicMarketServer']>(async () => undefined),
     listPublicMarketCategories: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketCategories']>(async () => [
       { ...category, categoryCode: 'public-cat', name: 'Public category', sourceScope: 'tenant' as const },
     ]),
@@ -1248,6 +1251,48 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: messages.retry }));
     expect(await within(dialog).findByText(messages.publicServerEmpty)).toBeTruthy();
     expect(within(dialog).getByText(messages.publicServerEmptyHint)).toBeTruthy();
+  });
+
+  it('publishes and unpublishes one MCP server from its row actions menu', async () => {
+    let published = false;
+    const service = createFakeService({
+      listPublicMarketServerPublications: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketServerPublications']>(async () => (published ? ['11'] : [])),
+      publishPublicMarketServer: vi.fn<EnterpriseAdminConnectorsService['publishPublicMarketServer']>(async () => { published = true; }),
+      unpublishPublicMarketServer: vi.fn<EnterpriseAdminConnectorsService['unpublishPublicMarketServer']>(async () => { published = false; }),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    await waitFor(() => expect(service.listPublicMarketServerPublications).toHaveBeenCalled());
+
+    let row = screen.getByText('Alpha server').closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: messages.publishToPublicMarket }));
+    await waitFor(() => expect(service.publishPublicMarketServer).toHaveBeenCalledWith('mcp.alpha'));
+    expect(await screen.findByText('MCP connector "Alpha server" was published to the public market.')).toBeTruthy();
+
+    await waitFor(() => expect((service.listPublicMarketServerPublications as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(1));
+    row = (await screen.findByText('Alpha server')).closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: messages.unpublishFromPublicMarket }));
+    await waitFor(() => expect(service.unpublishPublicMarketServer).toHaveBeenCalledWith('mcp.alpha'));
+    expect(await screen.findByText('MCP connector "Alpha server" was unpublished from the public market.')).toBeTruthy();
+  });
+
+  it('unpublishes an already published MCP server and reports scope errors honestly', async () => {
+    const service = createFakeService({
+      unpublishPublicMarketServer: vi.fn<EnterpriseAdminConnectorsService['unpublishPublicMarketServer']>(async () => {
+        throw new EnterpriseAdminConnectorsServiceError('ORGANIZATION_LOGIN_REQUIRED', 'organization login required', null);
+      }),
+    });
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+    await waitFor(() => expect(service.listPublicMarketServerPublications).toHaveBeenCalled());
+
+    const row = screen.getByText('Alpha server').closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: messages.unpublishFromPublicMarket }));
+    await waitFor(() => expect(service.unpublishPublicMarketServer).toHaveBeenCalledWith('mcp.alpha'));
+    expect(await screen.findByText(messages.organizationLoginRequired)).toBeTruthy();
   });
 
   it('renders the honest empty catalog state in the preview', async () => {

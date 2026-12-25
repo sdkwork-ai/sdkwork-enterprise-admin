@@ -439,6 +439,12 @@ export interface EnterpriseAdminConnectorsService {
   listPublicMarketCategories(): Promise<readonly McpPublicCategory[]>;
   /** Clones one public-market MCP category (with its public ancestor chain) into the caller's organization. */
   importPublicMarketCategory(categoryCode: string): Promise<McpServerCategory>;
+  /** Public-market publication source server ids owned by the current organization. */
+  listPublicMarketServerPublications(): Promise<readonly string[]>;
+  /** Clones one organization-owned MCP server (with children and grants) into the tenant-global public market. */
+  publishPublicMarketServer(serverKey: string): Promise<void>;
+  /** Removes the public-market clone published from this organization's server. */
+  unpublishPublicMarketServer(serverKey: string): Promise<void>;
   /** Public-market MCP featured shelves (`featuredShelves.public.list`). */
   listPublicMarketFeaturedShelves(query: McpPublicFeaturedShelvesQuery): Promise<ConnectorsPageResult<McpPublicFeaturedShelf>>;
   /** Clones one public-market MCP featured shelf into the caller's organization. */
@@ -464,7 +470,10 @@ export interface EnterpriseAdminConnectorsApis {
       SdkworkBackendClient['mcp']['servers'],
       'list' | 'create' | 'update' | 'delete' | 'bulkStatus'
     > & {
-      readonly public: Pick<SdkworkBackendClient['mcp']['servers']['public'], 'list' | 'import'>;
+      readonly public: Pick<
+        SdkworkBackendClient['mcp']['servers']['public'],
+        'list' | 'import' | 'publish' | 'unpublish' | 'publications'
+      >;
       readonly summary: Pick<
         SdkworkBackendClient['mcp']['servers']['summary'],
         'retrieve'
@@ -1593,6 +1602,39 @@ export function createEnterpriseAdminConnectorsService(
       return requestConnectors(async () => {
         const code = requiredMatchedText(categoryCode, ENTITY_KEY_PATTERN, 'category_code');
         return parseMcpServerCategory(await apis.mcpAdmin.categories.public.import(code));
+      });
+    },
+    async listPublicMarketServerPublications() {
+      return requestConnectors(async () => {
+        const collected: string[] = [];
+        let page = 1;
+        for (;;) {
+          const result = await apis.mcpAdmin.servers.public.publications.list({ page, pageSize: 100 });
+          for (const item of result.items) {
+            const sourceId = isObject(item) ? item.source_id : undefined;
+            if (typeof sourceId !== 'string' || !/^[0-9]+$/u.test(sourceId)) {
+              throw new EnterpriseAdminConnectorsValidationError('The MCP public publication source id is invalid.');
+            }
+            collected.push(sourceId);
+          }
+          const total = totalItems(result.pageInfo.totalItems ?? result.items.length);
+          if (result.items.length === 0 || page >= Math.max(1, Math.ceil(total / 100)) || page >= 100) {
+            return collected;
+          }
+          page += 1;
+        }
+      });
+    },
+    async publishPublicMarketServer(serverKey) {
+      return requestConnectors(async () => {
+        const key = requiredMatchedText(serverKey, SERVER_KEY_PATTERN, 'server_key');
+        await apis.mcpAdmin.servers.public.publish(key);
+      });
+    },
+    async unpublishPublicMarketServer(serverKey) {
+      return requestConnectors(async () => {
+        const key = requiredMatchedText(serverKey, SERVER_KEY_PATTERN, 'server_key');
+        await apis.mcpAdmin.servers.public.unpublish(key);
       });
     },
     async listPublicMarketFeaturedShelves(query) {
