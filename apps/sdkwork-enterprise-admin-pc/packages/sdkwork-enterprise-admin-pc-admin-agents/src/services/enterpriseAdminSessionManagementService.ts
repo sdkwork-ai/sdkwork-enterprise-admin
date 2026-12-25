@@ -24,7 +24,7 @@ export interface EnterpriseAdminSessionAgentOption {
   readonly visibility: AgentRecord['visibility'];
 }
 
-/** Query for organization-session listing through `agents.sessions.listOrganization`. */
+/** Query for organization-session listing through `agents.organizationSessions.list`. */
 export interface EnterpriseAdminOrganizationSessionQuery {
   readonly ownerUserId?: string;
   readonly agentId?: string;
