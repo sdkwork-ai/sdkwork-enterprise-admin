@@ -185,9 +185,9 @@ test('navigation visibility drops hidden entries and empty groups only', () => {
   assert.deepEqual(flat.find(([id]) => id === 'workspace'), ['workspace', 'allowed']);
   assert.deepEqual(flat.find(([id]) => id === 'accounts'), ['accounts', 'locked']);
   // Default policy keeps the discoverable menu (locked) for empty scopes,
-  // except product-hidden pages, which never appear (51 declared - `suites`).
+  // except product-hidden pages, which never appear (52 declared - `suites`).
   const everything = resolveConsoleNavigationVisibility(consoleNavigation, projection());
-  assert.equal(everything.flatMap((entry) => entry.entries).length, 50);
+  assert.equal(everything.flatMap((entry) => entry.entries).length, 51);
   assert.equal(everything.flatMap((entry) => entry.entries).some((child) => child.entry.id === 'suites'), false);
   assert.equal(everything.every((entry) => entry.entries.every((child) => child.access === 'locked')), true);
   // Fully hidden default yields no navigation at all.

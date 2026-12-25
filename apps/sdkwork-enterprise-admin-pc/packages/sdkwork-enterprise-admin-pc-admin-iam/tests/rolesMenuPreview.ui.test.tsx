@@ -98,8 +98,8 @@ describe('role menu access preview', () => {
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Menu access' }));
     expect(await screen.findByText('Role menu policy')).toBeTruthy();
-    // Server policy hides seats: preview totals drop it (7 allowed, 42 locked).
-    expect(await screen.findByText('7 allowed · 42 locked')).toBeTruthy();
+    // Server policy hides seats: preview totals drop it (7 allowed, 43 locked).
+    expect(await screen.findByText('7 allowed · 43 locked')).toBeTruthy();
 
     const saveButton = screen.getByRole('button', { name: 'Save menu policy' });
     expect(saveButton.hasAttribute('disabled')).toBe(true);
@@ -113,8 +113,8 @@ describe('role menu access preview', () => {
     expect(entries).toContainEqual({ targetKind: 'page', targetId: 'seats', visibility: 'hidden' });
     expect(entries).toContainEqual({ targetKind: 'page', targetId: 'roles', visibility: 'hidden' });
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ key: 'menuPolicySaved' }));
-    // Roles page now hidden too (it was allowed): 6 allowed, 42 locked of 48 visible.
-    expect(await screen.findByText('6 allowed · 42 locked')).toBeTruthy();
+    // Roles page now hidden too (it was allowed): 6 allowed, 43 locked of 49 visible.
+    expect(await screen.findByText('6 allowed · 43 locked')).toBeTruthy();
   });
 
   it('keeps permission grants visible by default and opens menu access as a separate tab', async () => {

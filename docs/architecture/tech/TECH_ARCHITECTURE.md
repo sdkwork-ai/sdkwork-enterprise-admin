@@ -131,6 +131,7 @@ Other roots:
 pageRenderers={{
   models: ({ locale }) => <AdminModelsPage service={modelsService} locale={locale} />,
   'conversation-logs': ({ locale }) => <ConversationLogsPage service={agentsSessionService} locale={locale} />,
+  'session-management': ({ locale }) => <SessionManagementPage service={sessionManagementService} organizationPort={organizationPort} locale={locale} />,
 }}
 ```
 

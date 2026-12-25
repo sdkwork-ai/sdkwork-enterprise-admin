@@ -61,7 +61,7 @@ The PC console delivers the pages declared by `ConsolePageId` in `@sdkwork/enter
 | Blocked AI resources | `experts`, `playbooks`, `suites` | `experts` blocked on an owning-module backend read; `playbooks` and `suites` confirmed no owner |
 | Client configuration | `client-capabilities`, `client-customization`, `client-landing`, `client-assistant`, `client-sharing`, `client-packaging`, `client-features`, `client-downloads` | Settings-backed where applicable; downloads from appstore market releases; capabilities from configuration |
 | Usage and analytics | `member-usage`, `organization-usage`, `application-usage`, `usage-details`, `analytics`, `analytics-details` | Blocked until the approved `sdkwork-agents` backend usage extension is regenerated |
-| Logs and observability | `admin-logs`, `conversation-logs`, `observability` | Read-only IAM audit events, agents conversation logs, and `sdkwork-log` request logs |
+| Logs and observability | `admin-logs`, `conversation-logs`, `session-management`, `observability` | Read-only IAM audit events, agents conversation logs, member-centric session management with professional message timelines, and `sdkwork-log` request logs |
 | Security and enterprise settings | `security`, `client-security`, `company-info`, `appearance`, `proxy`, `network`, `metering` | Settings-backed, with `appearance` device-local by design |
 | Published applications (应用管理) | `apps` (route `/apps`; legacy `/buddy-apps` redirects) | `sdkwork-appstore` published listings (client preview, inventory, visibility/lifecycle, featured slots/collections, categories, metrics) |
 | Development management (开发管理) | `app-center`, `oauth-official-accounts`, `oauth-mini-program-accounts`, `payment-config` | Deployed applications （部署应用）: `sdkwork-deployments` organization-deployed applications (server-side filters/pagination) with per-environment payment account bindings through `app.resourceLinks.*`; bindable accounts from `sdkwork-payment`. OAuth accounts are two separate menu pages — 公众号账号 (`oauth-official-accounts`) and 小程序账号 (`oauth-mini-program-accounts`), formerly one tabbed `oauth-accounts` center (the legacy `/oauth-accounts` route canonicalizes to the official-account page): `sdkwork-iam` login authorization accounts (`iam.oauth.resourceAccounts.*`) with one-click WeChat login integration setup, each page fixed to one account kind. Payment configuration （支付配置）: `sdkwork-payment` enterprise provider accounts — CRUD, connectivity test, masked credential previews and rotation; organization resolved by the owning server |
@@ -72,7 +72,7 @@ The console integrates ten independent modules through their generated SDKs: `sd
 
 ### 4.3 Multi-Surface Shells
 
-All four architecture roots exist. The PC root is the reference 51-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
+All four architecture roots exist. The PC root is the reference 52-page console. The H5 root is a phone-first browser shell, the mini-program root is a WeChat mini program, and the Flutter root ships source packages; their login/session, overview, component status, and Drive file surfaces are recorded in section 5 of the review matrix. Flutter native runners are not delivered.
 
 ### 4.4 Honest Unavailable States
 
@@ -83,14 +83,14 @@ Two capabilities are reviewed as confirmed no-owner (`account-egress`, `suites`)
 1. An organization administrator opens `overview`, sees live organization, seat, agent, and audit-activity data, then manages departments and members on `accounts`.
 2. The same administrator creates a role and grants permissions on `roles`, assigns or releases enterprise seats on `seats`, and reviews orders on `orders`.
 3. An AI platform administrator registers a model on `models`, uploads and classifies a skill package on `skills`, publishes an agent on `agents`, configures an MCP server on `connectors`, and edits a custom instruction on `instructions`.
-4. A security reviewer filters request logs on `observability`, reads admin audit events on `admin-logs`, and reviews agent conversations on `conversation-logs`.
+4. A security reviewer filters request logs on `observability`, reads admin audit events on `admin-logs`, reviews agent conversations on `conversation-logs`, and switches organization members on `session-management` to inspect professionally rendered session message timelines.
 5. An administrator configures client branding, sharing, packaging, network, and security policy through the settings-backed pages and sees the saved preferences on reload.
 6. An administrator opens `account-egress` and sees an explicit "no owning module" state; `suites` no longer appears in the menu and a direct `/suites` URL renders access-denied; opening 应用管理 (`apps`, formerly `/buddy-apps`) shows the live published-application inventory from `sdkwork-appstore` in an App-Store-style client preview.
 7. A member signs in on H5, mini program, or Flutter, sees the organization overview from the canonical IAM session, and works with Drive files.
 
 ## 6. Success Metrics
 
-- 50 of 50 `ConsolePageId` values are present in, and match, the page SDK matrix; `tests/repository-contract.test.mjs` fails if coverage or a declared SDK package drifts.
+- 52 of 52 `ConsolePageId` values are present in, and match, the page SDK matrix; `tests/repository-contract.test.mjs` fails if coverage or a declared SDK package drifts.
 - 0 production modules contain mock services, seed business data, raw HTTP, manual auth headers, or browser-stored business records; the contract test enforces the scan.
 - 0 pages present non-SDK business data as live data; unavailable capabilities render the explicit no-owner, blocked, or integration-unavailable state.
 - 10 owning modules are wired through generated SDKs with the shared session TokenManager and typed service ports.

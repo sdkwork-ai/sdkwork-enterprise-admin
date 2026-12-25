@@ -343,9 +343,10 @@ function DriveRefs({ refs, messages }: { readonly refs: readonly EnterpriseAdmin
           <li key={`${ref.driveNodeId}-${ref.sortOrder}-${index}`} className={`ea-session-drive-ref is-${ref.status}`}>
             <span className="ea-session-drive-ref-glyph" aria-hidden="true">{MessagesGlyph(ref)}</span>
             <span className="ea-session-drive-ref-main">
-              <strong>{ref.altText ?? roleLabels[ref.resourceRole]}</strong>
+              <strong>{ref.altText ?? ref.driveNodeId}</strong>
               <small title={`${ref.driveSpaceId} / ${ref.driveNodeId}`}>{ref.driveNodeId}</small>
             </span>
+            <span className="ea-session-drive-ref-role">{roleLabels[ref.resourceRole]}</span>
             <span className="ea-session-drive-ref-status">{statusLabels[ref.status]}</span>
           </li>
         ))}

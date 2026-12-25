@@ -612,6 +612,7 @@
 .ea-session-drive-ref-main { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
 .ea-session-drive-ref-main strong { overflow: hidden; max-width: 220px; font-size: 11px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
 .ea-session-drive-ref-main small { overflow: hidden; max-width: 220px; color: var(--ea-muted); font-family: var(--ea-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.ea-session-drive-ref-role { padding: 2px 5px; border-radius: 5px; background: var(--ea-surface-soft); color: var(--ea-text-secondary); font-size: 11px; white-space: nowrap; }
 .ea-session-drive-ref-status { color: var(--ea-muted); font-size: 11px; white-space: nowrap; }
 .ea-session-msg-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--ea-line) 70%, transparent); color: var(--ea-muted); font-size: 11px; }
 .ea-session-msg-footer code { font-family: var(--ea-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: 11px; }

@@ -215,8 +215,9 @@ describe('session management page', () => {
     }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Organization members' }));
-    expect(await screen.findByText('Alice Chen')).toBeTruthy();
-    expect(screen.getByText('Operations')).toBeTruthy();
+    const firstPopover = screen.getByRole('dialog', { name: 'Organization members' });
+    expect(await within(firstPopover).findByText('Alice Chen')).toBeTruthy();
+    expect(within(firstPopover).getAllByText(/Operations/u).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('option', { name: /Alice Chen/u }));
 
     await waitFor(() => expect(listOrganizationSessions).toHaveBeenLastCalledWith(expect.objectContaining({ ownerUserId: 'user-1' })));
@@ -260,9 +261,11 @@ describe('session management page', () => {
     expect(within(timeline).getByText('The content has been redacted and is no longer displayed.')).toBeTruthy();
 
     const expandButtons = within(timeline).getAllByRole('button', { name: /Expand details/u });
-    fireEvent.click(expandButtons[0]);
+    const firstExpand = expandButtons[0];
+    if (firstExpand === undefined) throw new Error('reasoning expand button is missing');
+    fireEvent.click(firstExpand);
     expect(within(timeline).getByText('Let me compare the quarterly numbers.')).toBeTruthy();
-    fireEvent.click(within(timeline).getByRole('button', { name: 'Expand all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
     expect(within(timeline).getByText(/query/u)).toBeTruthy();
     expect(within(timeline).getByText(/hits/u)).toBeTruthy();
   });
@@ -329,7 +332,7 @@ describe('session management page', () => {
     const { service } = createService();
     render(<SessionManagementPage locale="en-US" service={service} organizationPort={organizationPort} />);
 
-    expect(await screen.findByText('Quarterly planning')).toBeTruthy();
+    expect((await screen.findAllByText('Quarterly planning')).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Organization members' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
     failMembers = false;
