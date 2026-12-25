@@ -182,6 +182,11 @@ export interface SkillsMessages {
   readonly publicSkillImported: string;
   readonly publicSkillAlreadyInOrganization: string;
   readonly publicImportRequiresOrganization: string;
+  readonly publicMarketSource: string;
+  readonly publicMarketSelectAll: string;
+  readonly publicMarketSelectSkill: string;
+  readonly publicMarketImportSelected: string;
+  readonly publicMarketImportedCount: string;
   readonly uploadNotStored: string;
   readonly invalidZipFileName: string;
   readonly archiveTooLarge: string;

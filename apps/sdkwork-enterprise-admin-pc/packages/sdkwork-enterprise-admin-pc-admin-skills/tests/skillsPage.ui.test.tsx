@@ -374,9 +374,23 @@ describe('skill packages page', () => {
     fireEvent.click(importButton);
     const dialog = await screen.findByRole('dialog', { name: 'Import a skill from the public market' });
     expect(listPublicMarketSkills).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
-    expect(await within(dialog).findByText(/Tenant public/u)).toBeTruthy();
+    expect(await within(dialog).findByText('Tenant public')).toBeTruthy();
+    // List-style table: header row + a checkbox column shared by every row.
+    expect(within(dialog).getByRole('table')).toBeTruthy();
+    expect(within(dialog).getByRole('columnheader', { name: 'Skill package' })).toBeTruthy();
+    expect(within(dialog).getByRole('columnheader', { name: 'Source' })).toBeTruthy();
+    expect(within(dialog).getByRole('checkbox', { name: 'Select all on this page' })).toBeTruthy();
+    const rowCheckbox = within(dialog).getByRole('checkbox', { name: 'Select Workflow assistant' });
+    const importSelected = within(dialog).getByRole('button', { name: 'Import selected' }) as HTMLButtonElement;
+    expect(importSelected.disabled).toBe(true);
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    fireEvent.click(rowCheckbox);
+    expect(importSelected.disabled).toBe(false);
+    // The checkbox is ticked and the row visually joins the selection.
+    expect((rowCheckbox as HTMLInputElement).checked).toBe(true);
+    expect(rowCheckbox.closest('tr')?.className).toContain('is-selected');
+
+    fireEvent.click(importSelected);
     await waitFor(() => expect(importPublicMarketSkill).toHaveBeenCalledWith('package-public-1'));
     expect(await screen.findByText('Skill "Workflow assistant" was imported from the public market.')).toBeTruthy();
     await waitFor(() => {

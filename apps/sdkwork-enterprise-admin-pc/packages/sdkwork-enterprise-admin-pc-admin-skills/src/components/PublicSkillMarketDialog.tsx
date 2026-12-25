@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { SkillsLocale, SkillsMessages } from '../i18n/manifest.ts';
 import { formatMessage } from '../i18n/format.ts';
 import {
@@ -9,6 +9,7 @@ import {
   type EnterpriseSkillPackage,
 } from '../services/enterpriseAdminSkillsService.ts';
 import { useDialogFocus } from './useDialogFocus.ts';
+import '../pages/skills.css';
 import './skillPickerDialog.css';
 
 export interface PublicSkillMarketDialogProps {
@@ -23,8 +24,8 @@ export interface PublicSkillMarketDialogProps {
   /** Maps a service failure to the page's localized copy. */
   readonly describeError: (reason: unknown) => string;
   readonly onClose: () => void;
-  /** Called with the created organization package once the import commits. */
-  readonly onImported: (created: EnterpriseSkillPackage) => void;
+  /** Called with the created organization packages once each import commits. */
+  readonly onImported: (created: readonly EnterpriseSkillPackage[]) => void;
 }
 
 const PUBLIC_MARKET_PAGE_SIZE = 10;
@@ -41,21 +42,21 @@ function tileTone(name: string): number {
   return hash % 6;
 }
 
-/** Compact install count formatted from the exact decimal string, never `Number`. */
-function formatInstallCount(value: string, locale: string): string {
-  try {
-    return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
-      .format(/^\d+$/u.test(value) ? BigInt(value) : 0n);
-  } catch {
-    return value;
-  }
+function formatDate(value: string, locale: string): string {
+  if (value.trim().length === 0) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 /**
  * Public-market import picker (`marketplace.public.list` /
  * `marketplace.public.import`): the shared tenant-global and platform-global
- * tiers a `TENANT` login manages, readable under either login scope.
- * Selecting a skill clones it into the caller's organization; the public
+ * tiers a `TENANT` login manages, readable under either login scope. Rendered
+ * as the same data table as the skill list (checkbox column + per-row import)
+ * so operators can tick several public skills and import them at once; each
+ * selected skill is cloned into the caller's organization while the public
  * original is never mutated. A `TENANT` login can browse but the import is
  * rejected server-side with the organization-scope message.
  */
@@ -77,12 +78,13 @@ export function PublicSkillMarketDialog({
   const [result, setResult] = useState<EnterprisePublicMarketSkillsPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [importingPackageId, setImportingPackageId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
+  const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const busy = importingPackageId !== null;
+  const busy = importing;
   useDialogFocus(true, () => { if (!busy) onClose(); }, dialogRef, closeRef);
-  // The parent passes a fresh `describeError` closure per render; the load
-  // effect reads it through a ref so a parent rerender never refetches.
+  // The parent passes fresh closures per render; the load effect reads them
+  // through refs so a parent rerender never restarts the fetch.
   const describeErrorRef = useRef(describeError);
   describeErrorRef.current = describeError;
 
@@ -111,9 +113,32 @@ export function PublicSkillMarketDialog({
     return () => controller.abort();
   }, [service, page, keyword, revision]);
 
+  const items = result?.items ?? [];
+  const pageIds = items.map((skill) => skill.packageId);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+  const somePageSelected = !allPageSelected && pageIds.some((id) => selectedIds.includes(id));
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (selectAllRef.current !== null) selectAllRef.current.indeterminate = somePageSelected;
+  }, [somePageSelected]);
+
   const totalPages = result === null
     ? 1
     : Math.max(1, Math.ceil(result.total / result.pageSize));
+
+  const toggleSkill = (packageId: string): void => {
+    if (busy) return;
+    setSelectedIds((current) => current.includes(packageId)
+      ? current.filter((id) => id !== packageId)
+      : [...current, packageId]);
+  };
+
+  const togglePage = (): void => {
+    if (busy || pageIds.length === 0) return;
+    setSelectedIds((current) => allPageSelected
+      ? current.filter((id) => !pageIds.includes(id))
+      : [...new Set([...current, ...pageIds])]);
+  };
 
   const importErrorMessage = (reason: unknown): string => {
     if (reason instanceof EnterpriseAdminSkillsServiceError) {
@@ -127,20 +152,41 @@ export function PublicSkillMarketDialog({
     return describeError(reason);
   };
 
-  const importSkill = async (skill: EnterprisePublicMarketSkill): Promise<void> => {
-    if (busy) return;
-    setImportingPackageId(skill.packageId);
+  const importSkills = async (sourceIds: readonly string[]): Promise<void> => {
+    if (busy || sourceIds.length === 0) return;
+    setImporting(true);
     setImportError(null);
+    const created: EnterpriseSkillPackage[] = [];
+    const importedSourceIds: string[] = [];
     try {
-      const created = await service.importPublicMarketSkill(skill.packageId);
+      for (const sourceId of sourceIds) {
+        const packageRecord = await service.importPublicMarketSkill(sourceId);
+        created.push(packageRecord);
+        importedSourceIds.push(sourceId);
+      }
       onImported(created);
+      onClose();
     } catch (reason) {
+      // A partially completed batch is still reported so the page refreshes
+      // its inventory; the failing remainder stays visible with the error.
+      if (created.length > 0) {
+        onImported(created);
+        setSelectedIds((current) => current.filter((id) => !importedSourceIds.includes(id)));
+        setRevision((value) => value + 1);
+      }
       setImportError(importErrorMessage(reason));
-      setImportingPackageId(null);
+    } finally {
+      setImporting(false);
     }
   };
 
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    void importSkills(selectedIds);
+  };
+
   const formatNumber = (value: number): string => new Intl.NumberFormat(locale).format(value);
+  const columnCount = 6;
 
   return (
     <div
@@ -150,7 +196,7 @@ export function PublicSkillMarketDialog({
     >
       <section
         ref={dialogRef}
-        className="ea-modal ea-skill-picker-dialog ea-public-market-dialog"
+        className="ea-modal ea-public-market-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -166,107 +212,188 @@ export function PublicSkillMarketDialog({
             onClick={onClose}
           >×</button>
         </header>
-        <div className="ea-modal-body ea-skill-picker-body">
-          <p className="ea-muted ea-public-market-hint">{messages.publicMarketHint}</p>
-          <label className="ea-search-field ea-skill-picker-search">
-            <input
-              value={keyword}
-              disabled={busy}
-              placeholder={messages.search}
-              aria-label={messages.search}
-              onChange={(event) => {
-                setKeyword(event.target.value);
-                setPage(1);
-              }}
-            />
-            {keyword ? (
-              <button
-                type="button"
-                aria-label={messages.resetFilters}
+        <form className="ea-modal-form" onSubmit={submit} aria-busy={busy}>
+          <div className="ea-modal-body ea-public-market-body">
+            <p className="ea-muted ea-public-market-hint">{messages.publicMarketHint}</p>
+            <label className="ea-search-field ea-public-market-search">
+              <input
+                value={keyword}
                 disabled={busy}
-                onClick={() => { setKeyword(''); setPage(1); }}
-              >×</button>
+                placeholder={messages.search}
+                aria-label={messages.search}
+                onChange={(event) => {
+                  setKeyword(event.target.value);
+                  setPage(1);
+                }}
+              />
+              {keyword ? (
+                <button
+                  type="button"
+                  aria-label={messages.resetFilters}
+                  disabled={busy}
+                  onClick={() => { setKeyword(''); setPage(1); }}
+                >×</button>
+              ) : null}
+            </label>
+            {importError !== null ? (
+              <div className="ea-message is-error" role="alert"><p>{importError}</p></div>
             ) : null}
-          </label>
-          {importError !== null ? (
-            <div className="ea-message is-error" role="alert"><p>{importError}</p></div>
-          ) : null}
-          {loading && result === null ? (
-            <div className="ea-skill-picker-status" role="status"><p>{messages.loading}</p></div>
-          ) : loadError !== null ? (
-            <div className="ea-skill-picker-status is-error" role="alert">
-              <p>{messages.publicMarketLoadFailed} {loadError}</p>
-              <button
-                className="ea-text-button"
-                type="button"
-                disabled={busy}
-                onClick={() => setRevision((value) => value + 1)}
-              >{messages.retry}</button>
+            <div className="ea-table-scroll ea-public-market-table-scroll">
+              <table className="ea-table ea-public-market-table">
+                <caption className="ea-sr-only">{messages.publicMarketTitle}</caption>
+                <thead>
+                  <tr>
+                    <th className="ea-public-market-check">
+                      <input
+                        ref={selectAllRef}
+                        type="checkbox"
+                        aria-label={messages.publicMarketSelectAll}
+                        checked={allPageSelected}
+                        disabled={busy || loading || items.length === 0}
+                        onChange={togglePage}
+                      />
+                    </th>
+                    <th>{messages.name}</th>
+                    <th>{messages.category}</th>
+                    <th>{messages.publicMarketSource}</th>
+                    <th>{messages.updatedAt}</th>
+                    <th className="ea-action-cell">{messages.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading && result === null ? (
+                    <tr>
+                      <td colSpan={columnCount}>
+                        <div className="ea-table-state" role="status">
+                          <span className="ea-loading-dot" />
+                          <strong>{messages.loading}</strong>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : loadError !== null ? (
+                    <tr>
+                      <td colSpan={columnCount}>
+                        <div className="ea-table-state" role="alert">
+                          <strong>{messages.publicMarketLoadFailed}</strong>
+                          <p>{loadError}</p>
+                          <button
+                            className="ea-button"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setRevision((value) => value + 1)}
+                          >{messages.retry}</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : items.length === 0 ? (
+                    <tr>
+                      <td colSpan={columnCount}>
+                        <div className="ea-table-state">
+                          <strong>{keyword.trim().length > 0 ? messages.noResults : messages.publicMarketEmpty}</strong>
+                          {keyword.trim().length === 0 ? <p>{messages.publicMarketEmptyHint}</p> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ) : items.map((skill: EnterprisePublicMarketSkill) => {
+                    const checked = selectedIds.includes(skill.packageId);
+                    return (
+                      <tr
+                        key={skill.packageId}
+                        className={`ea-public-market-row${checked ? ' is-selected' : ''}`}
+                        onClick={(event) => {
+                          const target = event.target as HTMLElement;
+                          if (target.closest('input,button,a,label') !== null) return;
+                          toggleSkill(skill.packageId);
+                        }}
+                      >
+                        <td className="ea-public-market-check">
+                          <input
+                            type="checkbox"
+                            aria-label={formatMessage(messages.publicMarketSelectSkill, { name: skill.name })}
+                            checked={checked}
+                            disabled={busy}
+                            onChange={() => toggleSkill(skill.packageId)}
+                            onClick={(event) => event.stopPropagation()}
+                          />
+                        </td>
+                        <td>
+                          <span className="ea-skills-identity">
+                            <span
+                              className="ea-skills-storefront-tile"
+                              data-tone={tileTone(skill.name)}
+                              aria-hidden="true"
+                            >{tileInitials(skill.name)}</span>
+                            <span className="ea-skills-name">
+                              <strong>{skill.name}</strong>
+                              <small title={skill.skillKey}>{messages.code} {skill.skillKey || skill.id}</small>
+                            </span>
+                          </span>
+                        </td>
+                        <td>
+                          <span className="ea-cell-truncate" title={skill.categories.map(categoryName).join(', ')}>
+                            {skill.categories.length > 0
+                              ? skill.categories.map(categoryName).join(', ')
+                              : messages.uncategorized}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="ea-status-badge is-active">
+                            <i />{skill.sourceScope === 'platform'
+                              ? messages.publicSkillSourcePlatform
+                              : messages.publicSkillSourceTenant}
+                          </span>
+                        </td>
+                        <td>
+                          <time dateTime={skill.updatedAt}>{formatDate(skill.updatedAt, locale)}</time>
+                        </td>
+                        <td className="ea-action-cell">
+                          <button
+                            className="ea-text-button"
+                            type="button"
+                            disabled={busy}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void importSkills([skill.packageId]);
+                            }}
+                          >{busy ? messages.publicSkillImporting : messages.publicSkillImport}</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ) : result !== null && result.items.length === 0 ? (
-            <div className="ea-skill-picker-status">
-              <p>{keyword.trim().length > 0 ? messages.noResults : messages.publicMarketEmpty}</p>
-              {keyword.trim().length === 0 ? <p className="ea-muted">{messages.publicMarketEmptyHint}</p> : null}
-            </div>
-          ) : result !== null ? (
-            <div className="ea-skill-picker-list" aria-label={messages.publicMarketTitle}>
-              {result.items.map((skill) => {
-                const importing = importingPackageId === skill.packageId;
-                const meta = [
-                  skill.sourceScope === 'platform'
-                    ? messages.publicSkillSourcePlatform
-                    : messages.publicSkillSourceTenant,
-                  ...skill.categories.map(categoryName),
-                  formatMessage(messages.previewUsageCount, {
-                    count: formatInstallCount(skill.installCount, locale),
-                  }),
-                  ...(skill.version.trim().length > 0 ? [`v${skill.version}`] : []),
-                ].join(' · ');
-                return (
-                  <div key={skill.packageId} className="ea-skill-picker-row ea-public-market-row">
-                    <span className="ea-skills-storefront-tile" data-tone={tileTone(skill.name)} aria-hidden="true">
-                      {tileInitials(skill.name)}
-                    </span>
-                    <span className="ea-skill-picker-copy">
-                      <strong>{skill.name}</strong>
-                      {skill.summary.trim().length > 0 ? <small>{skill.summary}</small> : null}
-                      <small>{meta}</small>
-                    </span>
-                    <button
-                      className="ea-button is-primary"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => { void importSkill(skill); }}
-                    >{importing ? messages.publicSkillImporting : messages.publicSkillImport}</button>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-        <footer className="ea-modal-footer ea-modal-footer-split">
-          <span className="ea-skill-picker-summary" aria-live="polite">
-            {result === null
-              ? ''
-              : `${formatMessage(messages.records, { total: formatNumber(result.total) })} · ${formatMessage(messages.pageOf, { page: formatNumber(page), totalPages: formatNumber(totalPages) })}`}
-          </span>
-          <div>
-            <button
-              className="ea-button"
-              type="button"
-              aria-label={messages.previousPage}
-              disabled={busy || loading || page <= 1}
-              onClick={() => setPage((value) => Math.max(1, value - 1))}
-            >‹</button>
-            <button
-              className="ea-button"
-              type="button"
-              aria-label={messages.nextPage}
-              disabled={busy || loading || page >= totalPages}
-              onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
-            >›</button>
           </div>
-        </footer>
+          <footer className="ea-modal-footer ea-modal-footer-split">
+            <span className="ea-skill-picker-summary" aria-live="polite">
+              {formatMessage(messages.pickerSelectedCount, { count: selectedIds.length })}
+              {result !== null
+                ? ` · ${formatMessage(messages.records, { total: formatNumber(result.total) })} · ${formatMessage(messages.pageOf, { page: formatNumber(page), totalPages: formatNumber(totalPages) })}`
+                : ''}
+            </span>
+            <div>
+              <button
+                className="ea-button"
+                type="button"
+                aria-label={messages.previousPage}
+                disabled={busy || loading || page <= 1}
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+              >‹</button>
+              <button
+                className="ea-button"
+                type="button"
+                aria-label={messages.nextPage}
+                disabled={busy || loading || page >= totalPages}
+                onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+              >›</button>
+              <button
+                className="ea-button is-primary"
+                type="submit"
+                disabled={busy || loading || selectedIds.length === 0}
+              >{busy ? messages.publicSkillImporting : messages.publicMarketImportSelected}</button>
+            </div>
+          </footer>
+        </form>
       </section>
     </div>
   );

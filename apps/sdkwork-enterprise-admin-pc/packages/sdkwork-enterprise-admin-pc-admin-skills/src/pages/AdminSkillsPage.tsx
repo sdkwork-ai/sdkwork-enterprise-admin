@@ -1373,9 +1373,12 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
           describeError={(reason) => issueMessage({ reason }, messages)}
           onClose={() => setPublicImportOpen(false)}
           onImported={(created) => {
-            setPublicImportOpen(false);
-            showSuccessToast(formatMessage(messages.publicSkillImported, { name: created.name }));
-            // The cloned package is pickable and resolvable right away.
+            const first = created[0];
+            if (first === undefined) return;
+            showSuccessToast(created.length === 1
+              ? formatMessage(messages.publicSkillImported, { name: first.name })
+              : formatMessage(messages.publicMarketImportedCount, { count: created.length }));
+            // The cloned packages are pickable and resolvable right away.
             invalidateSkillOptions();
             refresh();
           }}

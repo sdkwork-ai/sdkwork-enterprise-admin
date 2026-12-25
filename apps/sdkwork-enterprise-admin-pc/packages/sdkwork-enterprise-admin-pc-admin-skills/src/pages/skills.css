@@ -1015,8 +1015,30 @@
   .ea-skills-section-complete { margin-left: 0; }
 }
 
-/* Public-market import dialog: the copy column grows so the per-row import
-   action stays on the trailing edge at every width. */
-.ea-public-market-hint { margin: 0 0 10px; }
-.ea-public-market-row .ea-skill-picker-copy { flex: 1 1 auto; }
-.ea-public-market-row .ea-button { flex: 0 0 auto; }
+/* Public-market import dialog: a large list-style picker with a checkbox
+   column, mirroring the skills table so several public skills can be ticked
+   and imported together. */
+.ea-modal.ea-public-market-dialog {
+  align-self: center;
+  width: min(1120px, calc(100% - 48px));
+  height: min(720px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
+}
+.ea-public-market-body { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 12px; overflow: hidden; }
+.ea-public-market-hint { margin: 0; }
+.ea-public-market-search { flex: 0 0 auto; width: 100%; }
+.ea-public-market-table-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--ea-line); border-radius: 10px; }
+.ea-public-market-table { min-width: 860px; }
+.ea-public-market-table thead th { position: sticky; top: 0; z-index: 2; }
+.ea-public-market-check { width: 40px; text-align: center; }
+.ea-public-market-check input { accent-color: var(--ea-accent); cursor: pointer; }
+.ea-public-market-row { cursor: pointer; }
+.ea-public-market-row.is-selected { background: var(--ea-accent-soft); }
+
+@media (max-width: 720px) {
+  .ea-modal.ea-public-market-dialog {
+    width: calc(100% - 24px);
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+}
