@@ -2127,12 +2127,15 @@ export function AdminModelsPage({ service, groupsService, locale }: {
             modelsService={service}
             groups={groups}
             messages={messages}
+            locale={locale}
             onSaved={(outcome) => {
               showSuccessToast(outcome === 'relayCreated'
                 ? messages.defaultAccountsRelayCreateSuccess
                 : outcome === 'created'
                   ? messages.defaultAccountsCreateSuccess
-                  : messages.defaultAccountsSaveSuccess);
+                  : outcome === 'initialized'
+                    ? messages.defaultAccountsInitializeDone
+                    : messages.defaultAccountsSaveSuccess);
               refreshGroups();
             }}
             onError={showErrorToastForGroups}

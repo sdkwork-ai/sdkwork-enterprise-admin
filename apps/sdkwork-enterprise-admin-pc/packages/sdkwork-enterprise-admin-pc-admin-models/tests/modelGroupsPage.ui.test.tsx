@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EnterpriseAdminModelGroupsServiceError,
   type EnterpriseAdminAccountGroupMember,
+  type EnterpriseAdminDefaultAccountInitialization,
   type EnterpriseAdminGroupOfficialRate,
   type EnterpriseAdminModelGroupsService,
   type EnterpriseAdminOfficialGroupInitialization,
@@ -17,6 +18,10 @@ import type {
   EnterpriseAdminModelsService,
 } from '../src/services/enterpriseAdminModelsService.ts';
 import { AdminModelsPage } from '../src/pages/AdminModelsPage.tsx';
+import {
+  buildDefaultVendorAccountRows,
+  relayOnePointZeroGroups,
+} from '../src/pages/DefaultVendorAccountsView.tsx';
 
 const model: EnterpriseAdminModel = {
   id: '11',
@@ -172,6 +177,18 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
     deleteAccountGroup: vi.fn(async () => undefined),
     listAccounts: vi.fn(async () => ({ items: [account], total: 1, page: 1, pageSize: 100 })),
     createAccount: vi.fn(async (command) => ({ ...account, id: 'acc-2', accountName: command.accountName ?? account.accountName, version: '1' })),
+    initializeDefaultAccounts: vi.fn(async (locale) => ({
+      locale: locale ?? 'en-US',
+      suppliersTotal: 47,
+      suppliersCreated: 31,
+      suppliersUpdated: 2,
+      suppliersSkipped: 14,
+      groupsCreated: 5,
+      groupsSkipped: 0,
+      accountsCreated: 3,
+      accountsSkipped: 0,
+      items: [],
+    })),
     updateAccount: vi.fn(async () => account),
     deleteAccount: vi.fn(async () => undefined),
     listSupplierAuthMethods: vi.fn(async () => [{ id: 'auth-1', code: 'api_key', name: 'API Key', type: 'api_key' as const, status: 1 }]),
@@ -201,6 +218,276 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
 afterEach(cleanup);
 
 describe('admin models page with account groups', () => {
+  it('builds relay default rows and filters relay 1.0x groups by brand', () => {
+    const relaySupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-sdkwork',
+      supplierCode: 'sdkwork-global',
+      supplierName: 'SDKWork Relay (Global)',
+      displayName: 'SDKWork Relay (Global)',
+      supplierType: 'relay',
+      defaultVendorCode: null,
+    };
+    const relayAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-relay',
+      accountCode: 'sdkwork-global-default',
+      accountName: 'SDKWork Relay (Global) Default',
+      supplierId: 'sup-sdkwork',
+      supplierCode: 'sdkwork-global',
+    };
+    const nonDefaultRelayAccount: EnterpriseAdminUpstreamAccount = {
+      ...relayAccount,
+      id: 'acc-relay-main',
+      accountCode: 'sdkwork-global-main',
+    };
+    const rows = buildDefaultVendorAccountRows(
+      [relayAccount, nonDefaultRelayAccount],
+      [supplier, relaySupplier],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      key: 'relay:sdkwork-global',
+      kind: 'relay',
+      relayBrand: 'sdkwork',
+      vendorLabel: 'SDKWork Relay (Global)',
+    });
+
+    const relayLlm: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-relay-llm',
+      groupCode: 'relay.sdkwork.llm.1x',
+      saleMultiplier: '1.0',
+    };
+    const relayAudio: EnterpriseAdminUpstreamAccountGroup = {
+      ...relayLlm,
+      id: 'grp-relay-audio',
+      groupCode: 'relay.sdkwork.audio.1x',
+    };
+    const relayPremium: EnterpriseAdminUpstreamAccountGroup = {
+      ...relayLlm,
+      id: 'grp-relay-premium',
+      groupCode: 'relay.sdkwork.premium.1x',
+      saleMultiplier: '1.2',
+    };
+    const birdcoder: EnterpriseAdminUpstreamAccountGroup = {
+      ...relayLlm,
+      id: 'grp-birdcoder-llm',
+      groupCode: 'relay.birdcoder.llm.1x',
+    };
+    const matched = relayOnePointZeroGroups(
+      [birdcoder, relayPremium, relayLlm, relayAudio],
+      'sdkwork',
+    );
+    expect(matched.map((entry) => entry.groupCode)).toEqual([
+      'relay.sdkwork.audio.1x',
+      'relay.sdkwork.llm.1x',
+    ]);
+    expect(relayOnePointZeroGroups([relayLlm], '')).toEqual([]);
+  });
+
+  it('runs the backend-owned one-click default configuration initialization from the default accounts tab', async () => {
+    const groupsService = createGroupsService();
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    await screen.findByText('No default vendor accounts');
+    fireEvent.click(screen.getByRole('button', { name: 'One-click initialize' }));
+
+    await waitFor(() => expect(groupsService.initializeDefaultAccounts).toHaveBeenCalledWith('en-US'));
+    expect(await screen.findByText('Default configuration initialized: 3 accounts and 5 groups created.')).toBeTruthy();
+    expect(await screen.findByText('Default vendor configuration initialized.')).toBeTruthy();
+  });
+
+  it('disables one-click initialization while the backend request is in flight', async () => {
+    let resolveInit: (value: EnterpriseAdminDefaultAccountInitialization) => void = () => undefined;
+    const groupsService = createGroupsService({
+      initializeDefaultAccounts: vi.fn(() => new Promise<EnterpriseAdminDefaultAccountInitialization>((resolve) => {
+        resolveInit = resolve;
+      })),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    await screen.findByText('No default vendor accounts');
+    fireEvent.click(screen.getByRole('button', { name: 'One-click initialize' }));
+    const busyButton = await screen.findByRole('button', { name: 'Initializing…' });
+    expect((busyButton as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => {
+      resolveInit({
+        locale: 'en-US',
+        suppliersTotal: 47,
+        suppliersCreated: 31,
+        suppliersUpdated: 2,
+        suppliersSkipped: 14,
+        groupsCreated: 5,
+        groupsSkipped: 0,
+        accountsCreated: 3,
+        accountsSkipped: 0,
+        items: [],
+      });
+    });
+    expect(await screen.findByRole('button', { name: 'One-click initialize' })).toBeTruthy();
+  });
+
+  it('shows an error toast when one-click initialization fails', async () => {
+    const groupsService = createGroupsService({
+      initializeDefaultAccounts: vi.fn(async () => {
+        throw new EnterpriseAdminModelGroupsServiceError('SERVER_FAILED', 'server failed', undefined);
+      }),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    await screen.findByText('No default vendor accounts');
+    fireEvent.click(screen.getByRole('button', { name: 'One-click initialize' }));
+
+    await waitFor(() => expect(groupsService.initializeDefaultAccounts).toHaveBeenCalledWith('en-US'));
+    expect(await screen.findByText('The model service is temporarily unavailable. Please try again.')).toBeTruthy();
+    expect(screen.queryByText(/Default configuration initialized/u)).toBeNull();
+  });
+
+  it('edits a relay default account group membership with inherited models', async () => {
+    const relaySupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-sdkwork',
+      supplierCode: 'sdkwork-global',
+      supplierName: 'SDKWork Relay (Global)',
+      displayName: 'SDKWork Relay (Global)',
+      supplierType: 'relay',
+      defaultVendorCode: null,
+      supportedVendorCodes: ['openai', 'deepseek'],
+    };
+    const relayAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-relay',
+      accountCode: 'sdkwork-global-default',
+      accountName: 'SDKWork Relay (Global) Default',
+      supplierId: 'sup-sdkwork',
+      supplierCode: 'sdkwork-global',
+      defaultBaseUrl: 'https://api.sdkwork.com/v1',
+      groupIds: ['grp-relay-llm'],
+    };
+    const relayLlmGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-relay-llm',
+      groupCode: 'relay.sdkwork.llm.1x',
+      groupName: 'SDKWork Relay LLM 1.0x Group',
+      groupType: 'llm',
+      saleMultiplier: '1.0',
+      supportedVendors: ['openai', 'deepseek'],
+    };
+    const relayAudioGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...relayLlmGroup,
+      id: 'grp-relay-audio',
+      groupCode: 'relay.sdkwork.audio.1x',
+      groupName: 'SDKWork Relay Voice & Sound Effects 1.0x Group',
+      groupType: 'audio',
+    };
+    const birdcoderGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...relayLlmGroup,
+      id: 'grp-birdcoder-llm',
+      groupCode: 'relay.birdcoder.llm.1x',
+      groupName: 'BirdCoder Relay LLM 1.0x Group',
+    };
+    const relayMember: EnterpriseAdminAccountGroupMember = {
+      ...member,
+      id: 'mem-relay',
+      accountId: 'acc-relay',
+      accountCode: 'sdkwork-global-default',
+      accountName: 'SDKWork Relay (Global) Default',
+      supportedModels: [],
+    };
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [relaySupplier], total: 1, page: 1, pageSize: 100 })),
+      listAccounts: vi.fn(async () => ({ items: [relayAccount], total: 1, page: 1, pageSize: 100 })),
+      listAccountGroups: vi.fn(async () => ({
+        items: [relayLlmGroup, relayAudioGroup, birdcoderGroup],
+        total: 3,
+        page: 1,
+        pageSize: 100,
+      })),
+      listMembers: vi.fn(async () => [relayMember]),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    await screen.findByText('sdkwork-global-default');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    await waitFor(() => expect(dialog.textContent).toContain('SDKWork Relay LLM 1.0x Group'));
+    expect(form.queryByRole('button', { name: 'Fetch available models' })).toBeNull();
+    expect(dialog.textContent).not.toContain('BirdCoder Relay LLM 1.0x Group');
+
+    fireEvent.click(form.getByRole('button', { name: /1\.0x rate groups/u }));
+    expect(screen.queryByRole('checkbox', { name: /BirdCoder Relay LLM 1\.0x Group/u })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /SDKWork Relay Voice & Sound Effects 1\.0x Group/u }));
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(groupsService.updateAccount).toHaveBeenCalledWith(
+      'acc-relay',
+      '3',
+      {
+        defaultBaseUrl: 'https://api.sdkwork.com/v1',
+        memberships: [
+          expect.objectContaining({
+            groupId: 'grp-relay-llm',
+            enabled: true,
+            priority: 2,
+            routingWeight: 80,
+            supportedModels: [],
+          }),
+          expect.objectContaining({
+            groupId: 'grp-relay-audio',
+            enabled: true,
+            priority: 100,
+            routingWeight: 100,
+            supportedModels: [],
+          }),
+        ],
+      },
+    ));
+  });
+
+  it('lists default relay accounts with their relay 1.0x groups', async () => {
+    const relaySupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-sdkwork',
+      supplierCode: 'sdkwork-global',
+      supplierName: 'SDKWork Relay (Global)',
+      displayName: 'SDKWork Relay (Global)',
+      supplierType: 'relay',
+      defaultVendorCode: null,
+      supportedVendorCodes: ['openai', 'deepseek'],
+    };
+    const relayAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-relay',
+      accountCode: 'sdkwork-global-default',
+      accountName: 'SDKWork Relay (Global) Default',
+      supplierId: 'sup-sdkwork',
+      supplierCode: 'sdkwork-global',
+      groupIds: ['grp-relay'],
+    };
+    const relayGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-relay',
+      groupCode: 'relay.sdkwork.llm.1x',
+      groupName: 'SDKWork Relay LLM 1.0x Group',
+      groupType: 'llm',
+      saleMultiplier: '1.0',
+      supportedVendors: ['openai', 'deepseek'],
+    };
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [relaySupplier], total: 1, page: 1, pageSize: 100 })),
+      listAccounts: vi.fn(async () => ({ items: [relayAccount], total: 1, page: 1, pageSize: 100 })),
+      listAccountGroups: vi.fn(async () => ({ items: [relayGroup], total: 1, page: 1, pageSize: 100 })),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    expect(await screen.findByText('sdkwork-global-default')).toBeTruthy();
+    expect(screen.getByText('SDKWork Relay (Global)')).toBeTruthy();
+    expect(screen.getByText(/SDKWork Relay LLM 1\.0x Group/)).toBeTruthy();
+  });
+
   it('renders the Groups & accounts tab with group counts and the account table', async () => {
     const { container } = render(<AdminModelsPage service={createModelsService()} groupsService={createGroupsService()} locale="en-US" />);
 

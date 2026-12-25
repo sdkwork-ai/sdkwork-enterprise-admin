@@ -1,6 +1,8 @@
 import type {
   IndustryCategoryTemplateApplyResult,
   IndustryCategoryTemplateCatalog,
+  IndustryDataTemplateApplyResult,
+  IndustryDataTemplateCatalog,
 } from '@sdkwork/enterprise-admin-pc-ui';
 import type {
   CreateSkillArtifactCommand,
@@ -455,6 +457,10 @@ export interface EnterpriseAdminSkillsApis {
     readonly artifacts: Pick<SdkworkBackendClient['skills']['skillPackages']['artifacts'], 'list' | 'create'>;
     readonly bulkStatus: SdkworkBackendClient['skills']['skillPackages']['bulkStatus'];
     readonly summary: Pick<SdkworkBackendClient['skills']['skillPackages']['summary'], 'retrieve'>;
+    readonly templates: Pick<
+      SdkworkBackendClient['skills']['skillPackages']['templates'],
+      'retrieve' | 'apply'
+    >;
   };
   readonly categories: Pick<
     SdkworkBackendClient['skills']['skillCategories'],
@@ -541,6 +547,10 @@ export interface EnterpriseAdminSkillsService {
   listCategoryTemplates(signal?: AbortSignal): Promise<IndustryCategoryTemplateCatalog>;
   /** Initializes one industry category template into the resolved login scope (idempotent). */
   applyCategoryTemplate(templateCode: string, locale: string): Promise<IndustryCategoryTemplateApplyResult>;
+  /** Backend-maintained industry skill-data template catalog for the skills tab. */
+  listDataTemplates(signal?: AbortSignal): Promise<IndustryDataTemplateCatalog>;
+  /** Imports one industry skill-data template into the resolved login scope (idempotent). */
+  applyDataTemplate(templateCode: string, locale: string): Promise<IndustryDataTemplateApplyResult>;
   listCategories(signal?: AbortSignal): Promise<readonly EnterpriseSkillCategory[]>;
   retrieveCategory(categoryId: string, signal?: AbortSignal): Promise<EnterpriseSkillCategory>;
   createCategory(command: EnterpriseSkillCategoryCreateCommand): Promise<EnterpriseSkillCategory>;
@@ -1716,6 +1726,31 @@ export function createEnterpriseAdminSkillsService(
           throw new EnterpriseAdminSkillsValidationError('The category template locale is not supported.');
         }
         const result = await apis.categories.templates.apply(code, { locale });
+        return {
+          templateCode: result.templateCode,
+          templateVersion: result.templateVersion,
+          industryCode: result.industryCode,
+          createdCount: result.createdCount,
+          reusedCount: result.reusedCount,
+          totalCount: result.totalCount,
+        };
+      });
+    },
+
+    async listDataTemplates(signal) {
+      return requestSkills(async () => apis.packages.templates.retrieve(requestOptions(signal)));
+    },
+
+    async applyDataTemplate(templateCode, locale) {
+      return requestSkills(async () => {
+        const code = requiredCommandText(templateCode, 'templateCode');
+        if (!SHELF_CODE_PATTERN.test(code)) {
+          throw new EnterpriseAdminSkillsValidationError('The data template code format is invalid.');
+        }
+        if (locale !== 'zh-CN' && locale !== 'en-US') {
+          throw new EnterpriseAdminSkillsValidationError('The data template locale is not supported.');
+        }
+        const result = await apis.packages.templates.apply(code, { locale });
         return {
           templateCode: result.templateCode,
           templateVersion: result.templateVersion,

@@ -212,6 +212,30 @@ export interface EnterpriseAdminUpstreamListQuery {
   readonly signal?: AbortSignal;
 }
 
+export interface EnterpriseAdminDefaultAccountInitializationItem {
+  readonly vendorCode: string;
+  readonly vendorName: string;
+  readonly supplierCode: string;
+  readonly supplierType: EnterpriseAdminSupplierType;
+  readonly accountCode: string;
+  readonly accountName: string;
+  readonly groupCodes: readonly string[];
+  readonly status: 'created' | 'skipped';
+}
+
+export interface EnterpriseAdminDefaultAccountInitialization {
+  readonly locale: string;
+  readonly suppliersTotal: number;
+  readonly suppliersCreated: number;
+  readonly suppliersUpdated: number;
+  readonly suppliersSkipped: number;
+  readonly groupsCreated: number;
+  readonly groupsSkipped: number;
+  readonly accountsCreated: number;
+  readonly accountsSkipped: number;
+  readonly items: readonly EnterpriseAdminDefaultAccountInitializationItem[];
+}
+
 export interface EnterpriseAdminSupplierInitialization {
   readonly total: number;
   readonly created: number;
@@ -341,7 +365,7 @@ export interface EnterpriseAdminModelDiscoveryCommand {
 export interface EnterpriseAdminModelGroupsApis {
   readonly suppliers: Pick<SdkworkBackendClient['ai']['upstreamSuppliers'], 'list' | 'create' | 'initialize' | 'update' | 'delete'>;
   readonly accountGroups: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups'], 'list' | 'create' | 'update' | 'delete' | 'initializationPreview' | 'initializeOfficial'>;
-  readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list' | 'create' | 'update' | 'delete' | 'discoverModels'>;
+  readonly accounts: Pick<SdkworkBackendClient['ai']['upstreamAccounts'], 'list' | 'create' | 'initializeDefaults' | 'update' | 'delete' | 'discoverModels'>;
   readonly members: Pick<SdkworkBackendClient['ai']['upstreamAccountGroups']['members'], 'list' | 'update'>;
   readonly accountCredentials: Pick<SdkworkBackendClient['ai']['upstreamAccounts']['credentials'], 'create'>;
   readonly supplierAuthMethods: Pick<SdkworkBackendClient['ai']['upstreamSuppliers']['authMethods'], 'list'>;
@@ -372,6 +396,13 @@ export interface EnterpriseAdminModelGroupsService {
   deleteAccountGroup(id: string, version: string): Promise<void>;
   listAccounts(query: EnterpriseAdminUpstreamListQuery): Promise<EnterpriseAdminUpstreamAccountsPage>;
   createAccount(command: EnterpriseAdminUpstreamAccountCommand): Promise<EnterpriseAdminUpstreamAccount>;
+  /**
+   * Dispatch the backend-owned one-click default configuration bootstrap: it
+   * seeds the bundled official and BirdCoder/SDKWork relay suppliers, creates
+   * the official and relay 1.0x modality groups, and creates the missing
+   * default accounts bound to those groups.
+   */
+  initializeDefaultAccounts(locale: string): Promise<EnterpriseAdminDefaultAccountInitialization>;
   updateAccount(id: string, version: string, command: EnterpriseAdminUpstreamAccountCommand): Promise<EnterpriseAdminUpstreamAccount>;
   deleteAccount(id: string, version: string): Promise<void>;
   listSupplierAuthMethods(supplierId: string): Promise<readonly EnterpriseAdminSupplierAuthMethod[]>;
@@ -671,6 +702,50 @@ function parseOfficialGroupPlanList(value: unknown, field: string): readonly Ent
     throw new EnterpriseAdminModelGroupsValidationError(`The official group initialization response is missing ${field}.`);
   }
   return value.map(parseOfficialGroupPlanItem);
+}
+
+export function parseEnterpriseAdminDefaultAccountInitialization(
+  value: unknown,
+): EnterpriseAdminDefaultAccountInitialization {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The default account initialization response is invalid.');
+  }
+  if (!Array.isArray(value.items)) {
+    throw new EnterpriseAdminModelGroupsValidationError('The default account initialization response is missing items.');
+  }
+  const items = value.items.map((entry): EnterpriseAdminDefaultAccountInitializationItem => {
+    if (!isObject(entry)) {
+      throw new EnterpriseAdminModelGroupsValidationError('The default account initialization response contains an invalid item.');
+    }
+    if (entry.supplierType !== 'official' && entry.supplierType !== 'relay') {
+      throw new EnterpriseAdminModelGroupsValidationError('The default account initialization response contains an unsupported supplier type.');
+    }
+    if (entry.status !== 'created' && entry.status !== 'skipped') {
+      throw new EnterpriseAdminModelGroupsValidationError('The default account initialization response contains an unsupported status.');
+    }
+    return {
+      vendorCode: requiredText(entry.vendorCode, 'defaultAccountInitialization.item.vendorCode'),
+      vendorName: requiredText(entry.vendorName, 'defaultAccountInitialization.item.vendorName'),
+      supplierCode: requiredText(entry.supplierCode, 'defaultAccountInitialization.item.supplierCode'),
+      supplierType: entry.supplierType,
+      accountCode: requiredText(entry.accountCode, 'defaultAccountInitialization.item.accountCode'),
+      accountName: requiredText(entry.accountName, 'defaultAccountInitialization.item.accountName'),
+      groupCodes: textList(entry.groupCodes),
+      status: entry.status,
+    };
+  });
+  return {
+    locale: requiredText(value.locale, 'defaultAccountInitialization.locale'),
+    suppliersTotal: nonNegativeInteger(value.suppliersTotal, 'defaultAccountInitialization.suppliersTotal'),
+    suppliersCreated: nonNegativeInteger(value.suppliersCreated, 'defaultAccountInitialization.suppliersCreated'),
+    suppliersUpdated: nonNegativeInteger(value.suppliersUpdated, 'defaultAccountInitialization.suppliersUpdated'),
+    suppliersSkipped: nonNegativeInteger(value.suppliersSkipped, 'defaultAccountInitialization.suppliersSkipped'),
+    groupsCreated: nonNegativeInteger(value.groupsCreated, 'defaultAccountInitialization.groupsCreated'),
+    groupsSkipped: nonNegativeInteger(value.groupsSkipped, 'defaultAccountInitialization.groupsSkipped'),
+    accountsCreated: nonNegativeInteger(value.accountsCreated, 'defaultAccountInitialization.accountsCreated'),
+    accountsSkipped: nonNegativeInteger(value.accountsSkipped, 'defaultAccountInitialization.accountsSkipped'),
+    items,
+  };
 }
 
 export function parseEnterpriseAdminOfficialGroupInitialization(value: unknown): EnterpriseAdminOfficialGroupInitialization {
@@ -1238,6 +1313,15 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
       return requestGroups(async () => {
         const body = accountBody(command, false) as CreateUpstreamAccountRequest;
         return parseEnterpriseAdminUpstreamAccount(await apis.accounts.create(body, { idempotencyKey: createIdempotencyKey('create-upstream-account') }));
+      });
+    },
+
+    async initializeDefaultAccounts(locale) {
+      return requestGroups(async () => {
+        const response: unknown = await apis.accounts.initializeDefaults({
+          locale: locale.trim().length > 0 ? locale.trim() : 'en-US',
+        });
+        return parseEnterpriseAdminDefaultAccountInitialization(response);
       });
     },
 

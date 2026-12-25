@@ -301,6 +301,10 @@ export interface ExpertsMessages {
   readonly categoryTemplateSubtitle: string;
   readonly importCategoryTemplate: string;
   readonly categoryTemplateApplied: string;
+  readonly dataTemplateTitle: string;
+  readonly dataTemplateSubtitle: string;
+  readonly importDataTemplate: string;
+  readonly dataTemplateApplied: string;
   readonly categoryEnglishName: string;
   readonly categorySource: string;
   readonly categorySourcePlatform: string;

@@ -51,10 +51,12 @@ import {
   CatalogItemPickerDialog,
   createCatalogItemPickerLabels,
   createIndustryCategoryTemplateLabels,
+  createIndustryDataTemplateLabels,
   createRoleVisibilityLabels,
   createStoredZipArchive,
   DropdownMenu,
   IndustryCategoryTemplateDialog,
+  IndustryDataTemplateDialog,
   listZipEntryNames,
   pickDirectoryFilesWithBrowser,
   RoleVisibilityField,
@@ -375,6 +377,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
   const [importOpen, setImportOpen] = useState(false);
   const [publicMarketKind, setPublicMarketKind] = useState<PluginPublicMarketKind | null>(null);
   const [categoryTemplateOpen, setCategoryTemplateOpen] = useState(false);
+  const [dataTemplateOpen, setDataTemplateOpen] = useState(false);
   const [importPrefill, setImportPrefill] = useState<EnterpriseUploadedPluginArchive | null>(null);
   const [publishTarget, setPublishTarget] = useState<EnterprisePlugin | null>(null);
   const [classificationTarget, setClassificationTarget] = useState<EnterprisePlugin | null>(null);
@@ -850,6 +853,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
         <div className="ea-tabs-actions">
           {activeTopTab === 'plugins' ? (
             <>
+              <button className="ea-button" type="button" onClick={() => setDataTemplateOpen(true)}>{messages.importDataTemplate}</button>
               <button className="ea-button" type="button" onClick={() => setPublicMarketKind('plugin')}>{messages.importFromPublicMarket}</button>
               <button className="ea-button is-primary" type="button" onClick={() => setImportOpen(true)}>+ {messages.createPlugin}</button>
             </>
@@ -1084,6 +1088,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             onRetry={() => setCategoryRevision((value) => value + 1)}
             onImportPublic={() => setPublicMarketKind('category')}
             onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
+            onOpenDataTemplate={() => setDataTemplateOpen(true)}
             onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
             onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
             onDelete={(category) => { setPendingCategoryDelete(category); }}
@@ -1208,6 +1213,36 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             showSuccessToast(formatMessage(messages.categoryTemplateApplied, {
               created: result.createdCount,
               reused: result.reusedCount,
+            }));
+            setCategoryRevision((value) => value + 1);
+            refresh();
+          }}
+        />
+      ) : null}
+      {dataTemplateOpen ? (
+        <IndustryDataTemplateDialog
+          labels={createIndustryDataTemplateLabels(locale, {
+            title: messages.dataTemplateTitle,
+            subtitle: messages.dataTemplateSubtitle,
+          })}
+          loadCatalog={(signal) => service.listDataTemplates(signal)}
+          loadConfiguredCategories={async (signal) => (await service.listCategories(signal)).map((category) => category.categoryCode)}
+          applyTemplate={(templateCode, targetLocale) => service.applyDataTemplate(templateCode, targetLocale)}
+          initializeCategories={(templateCode, targetLocale) => service.applyCategoryTemplate(templateCode, targetLocale)}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setDataTemplateOpen(false)}
+          onCategoriesInitialized={(result) => {
+            showSuccessToast(formatMessage(messages.categoryTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+            }));
+            setCategoryRevision((value) => value + 1);
+          }}
+          onApplied={(result) => {
+            showSuccessToast(formatMessage(messages.dataTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+              total: result.totalCount,
             }));
             setCategoryRevision((value) => value + 1);
             refresh();
@@ -2068,7 +2103,7 @@ const CATEGORY_LIFECYCLE_STATUSES: readonly EnterprisePluginLifecycleStatus[] = 
  * create and edit categories, reorder siblings, jump to the category-filtered
  * plugin list, delete categories, and flip every category in the login scope.
  */
-function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
+function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onOpenDataTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterprisePluginCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -2078,6 +2113,7 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
   readonly onRetry: () => void;
   readonly onImportPublic: () => void;
   readonly onOpenCategoryTemplate: () => void;
+  readonly onOpenDataTemplate: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (category: EnterprisePluginCategory) => void;
   readonly onDelete: (category: EnterprisePluginCategory) => void;
@@ -2143,6 +2179,7 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
           </select>
         </label>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onOpenDataTemplate}>{messages.importDataTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>

@@ -339,6 +339,50 @@ function createApis(overrides = {}) {
         items: [],
       };
     },
+    async retrieveDataTemplates(options) {
+      calls.push(['retrieveDataTemplates', options]);
+      return {
+        catalogVersion: '2026.12.1',
+        updatedAt: '2026-12-25T00:00:00Z',
+        industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+        templates: [{
+          templateCode: 'mcp-general',
+          industryCode: 'general',
+          industryName: '通用企业',
+          industryNameEn: 'General Enterprise',
+          name: '通用企业 MCP 数据模板',
+          nameEn: 'General Enterprise MCP Data',
+          description: 'MCP data.',
+          descriptionEn: 'MCP data.',
+          version: '1.0.0',
+          sortOrder: 10,
+          quickStart: false,
+          requiredCategoryCodes: ['mcp-general-office'],
+          itemCount: 1,
+          items: [{
+            itemCode: 'mcp-general-office-starter',
+            categoryCode: 'mcp-general-office',
+            name: '办公 MCP',
+            nameEn: 'Office MCP',
+            description: 'Office MCP server.',
+            descriptionEn: 'Office MCP server.',
+            tags: [],
+            sortOrder: 10,
+          }],
+        }],
+      };
+    },
+    async applyDataTemplate(templateCode, body) {
+      calls.push(['applyDataTemplate', templateCode, body]);
+      return {
+        templateCode,
+        templateVersion: '1.0.0',
+        industryCode: 'general',
+        createdCount: 1,
+        reusedCount: 0,
+        totalCount: 1,
+      };
+    },
     async listPublicFeaturedShelves(params) {
       calls.push(['listPublicFeaturedShelves', params]);
       return { items: [{ ...shelfRecord, shelfCode: 'public-featured', title: 'Public featured' }], pageInfo };
@@ -396,6 +440,10 @@ function createApis(overrides = {}) {
         publications: { list: flat.listPublicServerPublications },
       },
       summary: { retrieve: flat.summarizeServers },
+      templates: {
+        retrieve: flat.retrieveDataTemplates,
+        apply: flat.applyDataTemplate,
+      },
       connectors: {
         list: flat.listConnectors,
         create: flat.upsertConnector,
@@ -443,6 +491,8 @@ function createApis(overrides = {}) {
     updateServer: [mcpAdmin.servers, 'update'],
     deleteServer: [mcpAdmin.servers, 'delete'],
     setServersStatus: [mcpAdmin.servers, 'bulkStatus'],
+    retrieveDataTemplates: [mcpAdmin.servers.templates, 'retrieve'],
+    applyDataTemplate: [mcpAdmin.servers.templates, 'apply'],
     listConnectors: [mcpAdmin.servers.connectors, 'list'],
     upsertConnector: [mcpAdmin.servers.connectors, 'create'],
     getConnector: [mcpAdmin.servers.connectors, 'retrieve'],
@@ -1134,6 +1184,38 @@ test('category template catalog and apply dispatch through mcpAdmin categories.t
   );
   await assert.rejects(
     () => service.applyCategoryTemplate('mcp-general', 'fr-FR'),
+    EnterpriseAdminConnectorsValidationError,
+  );
+});
+
+test('data template catalog and apply dispatch through mcpAdmin servers.templates', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+  const controller = new AbortController();
+
+  const catalog = await service.listDataTemplates(controller.signal);
+  assert.equal(catalog.catalogVersion, '2026.12.1');
+  assert.equal(catalog.templates[0].templateCode, 'mcp-general');
+  assert.equal(catalog.templates[0].requiredCategoryCodes[0], 'mcp-general-office');
+  assert.deepEqual(calls[0], ['retrieveDataTemplates', { signal: controller.signal }]);
+
+  const applied = await service.applyDataTemplate('mcp-general', 'en-US');
+  assert.deepEqual(applied, {
+    templateCode: 'mcp-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 1,
+    reusedCount: 0,
+    totalCount: 1,
+  });
+  assert.deepEqual(calls[1], ['applyDataTemplate', 'mcp-general', { locale: 'en-US' }]);
+
+  await assert.rejects(
+    () => service.applyDataTemplate('invalid code', 'en-US'),
+    EnterpriseAdminConnectorsValidationError,
+  );
+  await assert.rejects(
+    () => service.applyDataTemplate('mcp-general', 'fr-FR'),
     EnterpriseAdminConnectorsValidationError,
   );
 });

@@ -438,6 +438,7 @@ export function createEnterpriseAdminConsoleComposition({
         expertCollections: agentsBackendClient.ai.agents.expertCollections,
         featuredShelves: agentsBackendClient.ai.agents.featuredShelves,
         managedAgents: agentsBackendClient.ai.agents,
+        expertDataTemplates: agentsBackendClient.ai.expertDataTemplates,
         visibilityPolicy: agentsBackendClient.ai.agents.visibilityPolicy,
         usage: agentsBackendClient.ai.agents.usage,
       }, uploadPort ?? undefined);

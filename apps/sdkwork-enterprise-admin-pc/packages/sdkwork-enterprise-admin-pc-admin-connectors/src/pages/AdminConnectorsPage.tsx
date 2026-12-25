@@ -28,7 +28,9 @@ import { ConnectorTable } from '../components/ConnectorTable.tsx';
 import { roleVisibilityCodesForMode, showErrorToast, showSuccessToast, type RoleOptionsPort } from '@sdkwork/enterprise-admin-pc-core';
 import {
   createIndustryCategoryTemplateLabels,
+  createIndustryDataTemplateLabels,
   IndustryCategoryTemplateDialog,
+  IndustryDataTemplateDialog,
 } from '@sdkwork/enterprise-admin-pc-ui';
 import { ServerFormDialog, type ServerFormValues } from '../components/ServerFormDialog.tsx';
 import { ServerPublishSettingsDialog } from '../components/ServerPublishSettingsDialog.tsx';
@@ -205,6 +207,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<unknown | null>(null);
   const [categoryTemplateOpen, setCategoryTemplateOpen] = useState(false);
+  const [dataTemplateOpen, setDataTemplateOpen] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -506,9 +509,15 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
         ))}
         <div className="ea-tabs-actions">
           {view === 'servers' ? (
-            <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'importServers' })}>{messages.importFromPublicMarket}</button>
+            <>
+              <button className="ea-button" type="button" onClick={() => setDataTemplateOpen(true)}>{messages.importDataTemplate}</button>
+              <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'importServers' })}>{messages.importFromPublicMarket}</button>
+            </>
           ) : view === 'categories' ? (
-            <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'importCategories' })}>{messages.importFromPublicMarket}</button>
+            <>
+              <button className="ea-button" type="button" onClick={() => setDataTemplateOpen(true)}>{messages.importDataTemplate}</button>
+              <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'importCategories' })}>{messages.importFromPublicMarket}</button>
+            </>
           ) : null}
           <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'manageShelves' })}>{messages.manageFeaturedShelves}</button>
           <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'visibility' })}>{messages.visibilityPolicy}</button>
@@ -684,6 +693,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             busy={dialogBusy}
             onRetry={reloadCategories}
             onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
+            onOpenDataTemplate={() => setDataTemplateOpen(true)}
             onCreate={() => openDialog({ kind: 'createCategory' })}
           onEdit={(category) => { openDialog({ kind: 'editCategory', category }); }}
           onDelete={(category) => { openDialog({ kind: 'deleteCategory', category }); }}
@@ -929,6 +939,36 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             showSuccessToast(formatConnectorsMessage(messages.categoryTemplateApplied, {
               created: result.createdCount,
               reused: result.reusedCount,
+            }));
+            reloadCategories();
+            refreshLists();
+          }}
+        />
+      ) : null}
+      {dataTemplateOpen ? (
+        <IndustryDataTemplateDialog
+          labels={createIndustryDataTemplateLabels(locale, {
+            title: messages.dataTemplateTitle,
+            subtitle: messages.dataTemplateSubtitle,
+          })}
+          loadCatalog={(signal) => service.listDataTemplates(signal)}
+          loadConfiguredCategories={async () => (await service.listCategories()).map((category) => category.categoryCode)}
+          applyTemplate={(templateCode, targetLocale) => service.applyDataTemplate(templateCode, targetLocale)}
+          initializeCategories={(templateCode, targetLocale) => service.applyCategoryTemplate(templateCode, targetLocale)}
+          describeError={(reason) => connectorsErrorMessage(reason, messages)}
+          onClose={() => setDataTemplateOpen(false)}
+          onCategoriesInitialized={(result) => {
+            showSuccessToast(formatConnectorsMessage(messages.categoryTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+            }));
+            reloadCategories();
+          }}
+          onApplied={(result) => {
+            showSuccessToast(formatConnectorsMessage(messages.dataTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+              total: result.totalCount,
             }));
             reloadCategories();
             refreshLists();

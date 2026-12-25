@@ -228,6 +228,56 @@ function createPluginsApis(handlers = {}) {
             };
       },
     },
+    dataTemplates: {
+      async retrieve(options) {
+        call('pluginsAdmin.dataTemplates.retrieve', options);
+        return handlers.retrieveDataTemplates
+          ? handlers.retrieveDataTemplates(options)
+          : {
+              catalogVersion: '2026.12.1',
+              updatedAt: '2026-12-25T00:00:00Z',
+              industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+              templates: [{
+                templateCode: 'plugins-general',
+                industryCode: 'general',
+                industryName: '通用企业',
+                industryNameEn: 'General Enterprise',
+                name: '通用企业插件数据模板',
+                nameEn: 'General Enterprise Plugin Data',
+                description: 'Plugins data.',
+                descriptionEn: 'Plugins data.',
+                version: '1.0.0',
+                sortOrder: 10,
+                quickStart: false,
+                requiredCategoryCodes: ['plugin-general-office'],
+                itemCount: 1,
+                items: [{
+                  itemCode: 'plugin-general-office-starter',
+                  categoryCode: 'plugin-general-office',
+                  name: '办公插件',
+                  nameEn: 'Office plugin',
+                  description: 'Office plugin.',
+                  descriptionEn: 'Office plugin.',
+                  tags: [],
+                  sortOrder: 10,
+                }],
+              }],
+            };
+      },
+      async apply(templateCode, body, options) {
+        call('pluginsAdmin.dataTemplates.apply', templateCode, body, options);
+        return handlers.applyDataTemplate
+          ? handlers.applyDataTemplate(templateCode, body, options)
+          : {
+              templateCode,
+              templateVersion: '1.0.0',
+              industryCode: 'general',
+              createdCount: 1,
+              reusedCount: 0,
+              totalCount: 1,
+            };
+      },
+    },
     async createCategory(body, options) {
       call('pluginsAdmin.createCategory', body, options);
       return handlers.createCategory
@@ -614,6 +664,38 @@ test('category template catalog and apply dispatch through the generated templat
   );
   await assert.rejects(
     () => service.applyCategoryTemplate('plugins-general', 'fr-FR'),
+    EnterpriseAdminPluginsValidationError,
+  );
+});
+
+test('data template catalog and apply dispatch through pluginsAdmin.dataTemplates', async () => {
+  const { apis, calls } = createPluginsApis({});
+  const service = createEnterpriseAdminPluginsService(apis);
+  const controller = new AbortController();
+
+  const catalog = await service.listDataTemplates(controller.signal);
+  assert.equal(catalog.catalogVersion, '2026.12.1');
+  assert.equal(catalog.templates[0].templateCode, 'plugins-general');
+  assert.equal(catalog.templates[0].requiredCategoryCodes[0], 'plugin-general-office');
+  assert.deepEqual(calls[0], ['pluginsAdmin.dataTemplates.retrieve', { signal: controller.signal }]);
+
+  const applied = await service.applyDataTemplate('plugins-general', 'en-US');
+  assert.deepEqual(applied, {
+    templateCode: 'plugins-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 1,
+    reusedCount: 0,
+    totalCount: 1,
+  });
+  assert.deepEqual(calls[1], ['pluginsAdmin.dataTemplates.apply', 'plugins-general', { locale: 'en-US' }, undefined]);
+
+  await assert.rejects(
+    () => service.applyDataTemplate('invalid code', 'en-US'),
+    EnterpriseAdminPluginsValidationError,
+  );
+  await assert.rejects(
+    () => service.applyDataTemplate('plugins-general', 'fr-FR'),
     EnterpriseAdminPluginsValidationError,
   );
 });

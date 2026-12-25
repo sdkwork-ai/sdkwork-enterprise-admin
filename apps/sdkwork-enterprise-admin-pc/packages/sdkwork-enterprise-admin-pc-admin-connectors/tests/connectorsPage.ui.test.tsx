@@ -193,6 +193,44 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
       reusedCount: 0,
       totalCount: 1,
     })),
+    listDataTemplates: vi.fn<EnterpriseAdminConnectorsService['listDataTemplates']>(async () => ({
+      catalogVersion: '2026.12.1',
+      updatedAt: '2026-12-25T00:00:00Z',
+      industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+      templates: [{
+        templateCode: 'mcp-general',
+        industryCode: 'general',
+        industryName: '通用企业',
+        industryNameEn: 'General Enterprise',
+        name: '通用企业 MCP 数据模板',
+        nameEn: 'General Enterprise MCP Data',
+        description: 'MCP starter data.',
+        descriptionEn: 'MCP starter data.',
+        version: '1.0.0',
+        sortOrder: 10,
+        quickStart: false,
+        requiredCategoryCodes: ['mcp-general-missing'],
+        itemCount: 1,
+        items: [{
+          itemCode: 'mcp-general-office-starter',
+          categoryCode: 'mcp-general-missing',
+          name: '办公 MCP',
+          nameEn: 'Office MCP',
+          description: 'Office MCP server.',
+          descriptionEn: 'Office MCP server.',
+          tags: ['office'],
+          sortOrder: 10,
+        }],
+      }],
+    })),
+    applyDataTemplate: vi.fn<EnterpriseAdminConnectorsService['applyDataTemplate']>(async (templateCode) => ({
+      templateCode,
+      templateVersion: '1.0.0',
+      industryCode: 'general',
+      createdCount: 1,
+      reusedCount: 0,
+      totalCount: 1,
+    })),
     createServer: vi.fn<EnterpriseAdminConnectorsService['createServer']>(async (command) => ({
       ...server,
       id: '99',
@@ -761,6 +799,23 @@ describe('AdminConnectorsPage', () => {
 
     await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('mcp-general', 'en-US'));
     expect(await screen.findByText('Template applied: 1 categories created, 0 existing categories reused.')).toBeTruthy();
+  });
+
+  it('initializes missing categories before importing an industry data template', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(screen.getByRole('button', { name: messages.importDataTemplate }));
+    const dialog = await screen.findByRole('dialog', { name: messages.dataTemplateTitle });
+    expect(await within(dialog).findByRole('option', { name: /General Enterprise MCP Data/ })).toBeTruthy();
+    expect(service.listDataTemplates).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByText('1 of 1 prerequisite categories are missing: mcp-general-missing')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Initialize categories & import data' }));
+
+    await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('mcp-general', 'en-US'));
+    await waitFor(() => expect(service.applyDataTemplate).toHaveBeenCalledWith('mcp-general', 'en-US'));
+    expect(await screen.findByText('Data template applied: 1 created, 0 reused, 1 total.')).toBeTruthy();
   });
 
   it('keeps every login-scope category row editable', async () => {

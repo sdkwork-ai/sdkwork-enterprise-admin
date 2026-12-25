@@ -319,6 +319,56 @@ function createExpertsApis(handlers = {}) {
         },
       },
     },
+    expertDataTemplates: {
+      async retrieve(options) {
+        call('expertDataTemplates.retrieve', options);
+        return handlers.retrieveDataTemplates
+          ? handlers.retrieveDataTemplates(options)
+          : {
+              catalogVersion: '2026.12.1',
+              updatedAt: '2026-12-25T00:00:00Z',
+              industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+              templates: [{
+                templateCode: 'experts-general',
+                industryCode: 'general',
+                industryName: '通用企业',
+                industryNameEn: 'General Enterprise',
+                name: '通用企业专家数据模板',
+                nameEn: 'General Enterprise Expert Data',
+                description: 'Experts data.',
+                descriptionEn: 'Experts data.',
+                version: '1.0.0',
+                sortOrder: 10,
+                quickStart: false,
+                requiredCategoryCodes: ['expert-general-management'],
+                itemCount: 1,
+                items: [{
+                  itemCode: 'expert-general-management-advisor',
+                  categoryCode: 'expert-general-management',
+                  name: '管理顾问',
+                  nameEn: 'Management advisor',
+                  description: 'Management advisor.',
+                  descriptionEn: 'Management advisor.',
+                  tags: [],
+                  sortOrder: 10,
+                }],
+              }],
+            };
+      },
+      async apply(templateCode, body, options) {
+        call('expertDataTemplates.apply', templateCode, body, options);
+        return handlers.applyDataTemplate
+          ? handlers.applyDataTemplate(templateCode, body, options)
+          : {
+              templateCode,
+              templateVersion: '1.0.0',
+              industryCode: 'general',
+              createdCount: 1,
+              reusedCount: 0,
+              totalCount: 1,
+            };
+      },
+    },
     expertTeams: {
       async list(params, options) {
         call('expertTeams.list', params, options);
@@ -637,6 +687,38 @@ test('expert category template catalog and apply dispatch through agentCategorie
   );
   await assert.rejects(
     () => service.applyCategoryTemplate('experts-general', 'fr-FR'),
+    EnterpriseAdminExpertsValidationError,
+  );
+});
+
+test('expert data template catalog and apply dispatch through expertDataTemplates', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+  const controller = new AbortController();
+
+  const catalog = await service.listDataTemplates(controller.signal);
+  assert.equal(catalog.catalogVersion, '2026.12.1');
+  assert.equal(catalog.templates[0].templateCode, 'experts-general');
+  assert.equal(catalog.templates[0].requiredCategoryCodes[0], 'expert-general-management');
+  assert.deepEqual(calls[0], ['expertDataTemplates.retrieve', { signal: controller.signal }]);
+
+  const applied = await service.applyDataTemplate('experts-general', 'zh-CN');
+  assert.deepEqual(applied, {
+    templateCode: 'experts-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 1,
+    reusedCount: 0,
+    totalCount: 1,
+  });
+  assert.deepEqual(calls[1], ['expertDataTemplates.apply', 'experts-general', { locale: 'zh-CN' }, undefined]);
+
+  await assert.rejects(
+    () => service.applyDataTemplate('invalid code', 'zh-CN'),
+    EnterpriseAdminExpertsValidationError,
+  );
+  await assert.rejects(
+    () => service.applyDataTemplate('experts-general', 'fr-FR'),
     EnterpriseAdminExpertsValidationError,
   );
 });

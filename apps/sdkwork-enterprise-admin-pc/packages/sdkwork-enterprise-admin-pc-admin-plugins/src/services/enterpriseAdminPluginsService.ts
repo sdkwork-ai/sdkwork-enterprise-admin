@@ -1,6 +1,8 @@
 import type {
   IndustryCategoryTemplateApplyResult,
   IndustryCategoryTemplateCatalog,
+  IndustryDataTemplateApplyResult,
+  IndustryDataTemplateCatalog,
 } from '@sdkwork/enterprise-admin-pc-ui';
 import type {
   CreatePluginCategoryCommand,
@@ -352,6 +354,7 @@ export interface EnterpriseAdminPluginsApis {
     | 'listPublicCategories'
     | 'importPublicCategory'
     | 'categoryTemplates'
+    | 'dataTemplates'
   >;
   readonly featuredShelves: Pick<
     SdkworkBackendClient['pluginsAdmin']['featuredShelves'],
@@ -378,6 +381,10 @@ export interface EnterpriseAdminPluginsService {
   listCategoryTemplates(signal?: AbortSignal): Promise<IndustryCategoryTemplateCatalog>;
   /** Initializes one industry category template into the resolved login scope (idempotent). */
   applyCategoryTemplate(templateCode: string, locale: string): Promise<IndustryCategoryTemplateApplyResult>;
+  /** Backend-maintained industry plugin-data template catalog for the plugins tab. */
+  listDataTemplates(signal?: AbortSignal): Promise<IndustryDataTemplateCatalog>;
+  /** Imports one industry plugin-data template into the resolved login scope (idempotent). */
+  applyDataTemplate(templateCode: string, locale: string): Promise<IndustryDataTemplateApplyResult>;
   createCategory(command: EnterprisePluginCategoryCreateCommand): Promise<EnterprisePluginCategory>;
   updateCategory(categoryCode: string, command: EnterprisePluginCategoryUpdateCommand): Promise<EnterprisePluginCategory>;
   deleteCategory(categoryCode: string): Promise<void>;
@@ -1346,6 +1353,28 @@ export function createEnterpriseAdminPluginsService(
           throw new EnterpriseAdminPluginsValidationError('The category template locale is not supported.');
         }
         const result = await apis.pluginsAdmin.categoryTemplates.apply(code, { locale });
+        return {
+          templateCode: result.templateCode,
+          templateVersion: result.templateVersion,
+          industryCode: result.industryCode,
+          createdCount: result.createdCount,
+          reusedCount: result.reusedCount,
+          totalCount: result.totalCount,
+        };
+      });
+    },
+
+    async listDataTemplates(signal) {
+      return requestPlugins(async () => apis.pluginsAdmin.dataTemplates.retrieve(requestOptions(signal)));
+    },
+
+    async applyDataTemplate(templateCode, locale) {
+      return requestPlugins(async () => {
+        const code = validatedCategoryCode(templateCode);
+        if (locale !== 'zh-CN' && locale !== 'en-US') {
+          throw new EnterpriseAdminPluginsValidationError('The data template locale is not supported.');
+        }
+        const result = await apis.pluginsAdmin.dataTemplates.apply(code, { locale });
         return {
           templateCode: result.templateCode,
           templateVersion: result.templateVersion,

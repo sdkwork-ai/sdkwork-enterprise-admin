@@ -273,6 +273,56 @@ function createSkillsApis(handlers = {}) {
             : createArtifactRecord({ versionLabel: body.versionLabel, invocationKind: body.invocationKind, entrypoint: body.entrypoint, capabilityKeys: body.capabilityKeys ?? [] });
         },
       },
+      templates: {
+        async retrieve(options) {
+          call('packages.templates.retrieve', options);
+          return handlers.retrieveDataTemplates
+            ? handlers.retrieveDataTemplates(options)
+            : {
+                catalogVersion: '2026.12.1',
+                updatedAt: '2026-12-25T00:00:00Z',
+                industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+                templates: [{
+                  templateCode: 'skills-general',
+                  industryCode: 'general',
+                  industryName: '通用企业',
+                  industryNameEn: 'General Enterprise',
+                  name: '通用企业技能数据模板',
+                  nameEn: 'General Enterprise Skill Data',
+                  description: 'Skills data.',
+                  descriptionEn: 'Skills data.',
+                  version: '1.0.0',
+                  sortOrder: 10,
+                  quickStart: false,
+                  requiredCategoryCodes: ['skill-general-office'],
+                  itemCount: 1,
+                  items: [{
+                    itemCode: 'skill-general-office-starter',
+                    categoryCode: 'skill-general-office',
+                    name: '办公助手',
+                    nameEn: 'Office starter',
+                    description: 'Office skill.',
+                    descriptionEn: 'Office skill.',
+                    tags: [],
+                    sortOrder: 10,
+                  }],
+                }],
+              };
+        },
+        async apply(templateCode, body, options) {
+          call('packages.templates.apply', templateCode, body, options);
+          return handlers.applyDataTemplate
+            ? handlers.applyDataTemplate(templateCode, body, options)
+            : {
+                templateCode,
+                templateVersion: '1.0.0',
+                industryCode: 'general',
+                createdCount: 2,
+                reusedCount: 1,
+                totalCount: 3,
+              };
+        },
+      },
     },
     categories: {
       async list(params, options) {
@@ -1286,6 +1336,38 @@ test('category template catalog and apply dispatch through the generated templat
   );
   await assert.rejects(
     () => service.applyCategoryTemplate('skills-general', 'fr-FR'),
+    EnterpriseAdminSkillsValidationError,
+  );
+});
+
+test('data template catalog and apply dispatch through skillPackages.templates', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+  const controller = new AbortController();
+
+  const catalog = await service.listDataTemplates(controller.signal);
+  assert.equal(catalog.catalogVersion, '2026.12.1');
+  assert.equal(catalog.templates[0].templateCode, 'skills-general');
+  assert.equal(catalog.templates[0].requiredCategoryCodes[0], 'skill-general-office');
+  assert.deepEqual(calls[0], ['packages.templates.retrieve', { signal: controller.signal }]);
+
+  const applied = await service.applyDataTemplate('skills-general', 'zh-CN');
+  assert.deepEqual(applied, {
+    templateCode: 'skills-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 2,
+    reusedCount: 1,
+    totalCount: 3,
+  });
+  assert.deepEqual(calls[1], ['packages.templates.apply', 'skills-general', { locale: 'zh-CN' }, undefined]);
+
+  await assert.rejects(
+    () => service.applyDataTemplate('invalid code', 'zh-CN'),
+    EnterpriseAdminSkillsValidationError,
+  );
+  await assert.rejects(
+    () => service.applyDataTemplate('skills-general', 'fr-FR'),
     EnterpriseAdminSkillsValidationError,
   );
 });

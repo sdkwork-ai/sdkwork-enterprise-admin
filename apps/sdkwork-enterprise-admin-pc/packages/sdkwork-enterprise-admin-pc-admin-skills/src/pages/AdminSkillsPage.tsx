@@ -57,9 +57,11 @@ import {
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
   createIndustryCategoryTemplateLabels,
+  createIndustryDataTemplateLabels,
   createRoleVisibilityLabels,
   DropdownMenu,
   IndustryCategoryTemplateDialog,
+  IndustryDataTemplateDialog,
   RoleVisibilityField,
   TagsInput,
   type RoleVisibilityLabels,
@@ -406,6 +408,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const [publicImportOpen, setPublicImportOpen] = useState(false);
   const [publicCategoryOpen, setPublicCategoryOpen] = useState(false);
   const [categoryTemplateOpen, setCategoryTemplateOpen] = useState(false);
+  const [dataTemplateOpen, setDataTemplateOpen] = useState(false);
   const [publicFeaturedOpen, setPublicFeaturedOpen] = useState(false);
   const [importPrefill, setImportPrefill] = useState<EnterpriseUploadedSkillArchive | null>(null);
   const [rolesTarget, setRolesTarget] = useState<EnterpriseSkillPackage | null>(null);
@@ -1129,6 +1132,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
         <div className="ea-tabs-actions">
           {activeTopTab === 'list' ? (
             <>
+              <button className="ea-button" type="button" onClick={() => setDataTemplateOpen(true)}>{messages.importDataTemplate}</button>
               <button className="ea-button" type="button" onClick={() => setPublicImportOpen(true)}>{messages.importFromPublicMarket}</button>
               <button className="ea-button is-primary" type="button" onClick={() => setImportOpen(true)}>+ {messages.createPackage}</button>
             </>
@@ -1378,6 +1382,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             onRetry={() => setCategoryRevision((value) => value + 1)}
             onImportPublic={() => setPublicCategoryOpen(true)}
             onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
+            onOpenDataTemplate={() => setDataTemplateOpen(true)}
             onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
             onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
             onDelete={(category) => { setPendingCategoryDelete(category); }}
@@ -1498,6 +1503,37 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             showSuccessToast(formatMessage(messages.categoryTemplateApplied, {
               created: result.createdCount,
               reused: result.reusedCount,
+            }));
+            invalidateSkillOptions();
+            setCategoryRevision((value) => value + 1);
+            refresh();
+          }}
+        />
+      ) : null}
+      {dataTemplateOpen ? (
+        <IndustryDataTemplateDialog
+          labels={createIndustryDataTemplateLabels(locale, {
+            title: messages.dataTemplateTitle,
+            subtitle: messages.dataTemplateSubtitle,
+          })}
+          loadCatalog={(signal) => service.listDataTemplates(signal)}
+          loadConfiguredCategories={async (signal) => (await service.listCategories(signal)).map((category) => category.code)}
+          applyTemplate={(templateCode, targetLocale) => service.applyDataTemplate(templateCode, targetLocale)}
+          initializeCategories={(templateCode, targetLocale) => service.applyCategoryTemplate(templateCode, targetLocale)}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setDataTemplateOpen(false)}
+          onCategoriesInitialized={(result) => {
+            showSuccessToast(formatMessage(messages.categoryTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+            }));
+            setCategoryRevision((value) => value + 1);
+          }}
+          onApplied={(result) => {
+            showSuccessToast(formatMessage(messages.dataTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+              total: result.totalCount,
             }));
             invalidateSkillOptions();
             setCategoryRevision((value) => value + 1);
@@ -2554,7 +2590,7 @@ function RemoveFeaturedSkillDialog({ label, messages, busy, error, onClose, onCo
  * categories, reorder siblings, jump to the category-filtered skill list,
  * delete categories, and flip every category in the current login scope.
  */
-function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
+function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onOpenDataTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterpriseSkillCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -2564,6 +2600,7 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
   readonly onRetry: () => void;
   readonly onImportPublic: () => void;
   readonly onOpenCategoryTemplate: () => void;
+  readonly onOpenDataTemplate: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (category: EnterpriseSkillCategory) => void;
   readonly onDelete: (category: EnterpriseSkillCategory) => void;
@@ -2629,6 +2666,7 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
           </select>
         </label>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onOpenDataTemplate}>{messages.importDataTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>

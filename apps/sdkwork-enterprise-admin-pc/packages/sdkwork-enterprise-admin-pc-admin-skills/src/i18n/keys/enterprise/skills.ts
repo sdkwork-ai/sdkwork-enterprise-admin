@@ -379,6 +379,10 @@ export interface SkillsMessages {
   readonly categoryTemplateSubtitle: string;
   readonly importCategoryTemplate: string;
   readonly categoryTemplateApplied: string;
+  readonly dataTemplateTitle: string;
+  readonly dataTemplateSubtitle: string;
+  readonly importDataTemplate: string;
+  readonly dataTemplateApplied: string;
   readonly categoryTypeLabel: string;
   readonly categoryTypeMarket: string;
   readonly categoryTypeCollection: string;

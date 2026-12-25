@@ -22,9 +22,11 @@ import {
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
   createIndustryCategoryTemplateLabels,
+  createIndustryDataTemplateLabels,
   createRoleVisibilityLabels,
   DropdownMenu,
   IndustryCategoryTemplateDialog,
+  IndustryDataTemplateDialog,
   RoleVisibilityField,
   TagsInput,
   type RoleVisibilityLabels,
@@ -453,6 +455,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
   const [createExpertOpen, setCreateExpertOpen] = useState(false);
   const [publicMarketKind, setPublicMarketKind] = useState<ExpertsPublicMarketKind | null>(null);
   const [categoryTemplateOpen, setCategoryTemplateOpen] = useState(false);
+  const [dataTemplateOpen, setDataTemplateOpen] = useState(false);
   const [publishedExpertSlugs, setPublishedExpertSlugs] = useState<ReadonlySet<string>>(new Set());
   const [publicationBusy, setPublicationBusy] = useState(false);
   const [divisionRefresh, setDivisionRefresh] = useState(0);
@@ -836,6 +839,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
         <div className="ea-tabs-actions">
           {activeTopTab === 'experts' && activeTab === 'experts' ? (
             <>
+              <button className="ea-button" type="button" onClick={() => setDataTemplateOpen(true)}>{messages.importDataTemplate}</button>
               <button className="ea-button" type="button" onClick={() => setPublicMarketKind('expert')}>{messages.importFromPublicMarket}</button>
               <button className="ea-button is-primary" type="button" onClick={() => setCreateExpertOpen(true)}>+ {messages.createExpert}</button>
             </>
@@ -1131,6 +1135,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
             refreshKey={divisionRefresh}
             onImportedPublic={() => setPublicMarketKind('category')}
             onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
+            onOpenDataTemplate={() => setDataTemplateOpen(true)}
             onChanged={retryCatalog}
             onViewExperts={(code) => { setDivisionCode(code); setPage(1); setActiveTopTab('experts'); }}
           />
@@ -1288,6 +1293,39 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
             }));
             setDivisionRefresh((value) => value + 1);
             retryCatalog();
+          }}
+        />
+      ) : null}
+      {dataTemplateOpen ? (
+        <IndustryDataTemplateDialog
+          labels={createIndustryDataTemplateLabels(locale, {
+            title: messages.dataTemplateTitle,
+            subtitle: messages.dataTemplateSubtitle,
+          })}
+          loadCatalog={(signal) => service.listDataTemplates(signal)}
+          loadConfiguredCategories={async (signal) => (await service.listDivisionCategories(signal)).map((row) => row.categoryCode)}
+          applyTemplate={(templateCode, targetLocale) => service.applyDataTemplate(templateCode, targetLocale)}
+          initializeCategories={(templateCode, targetLocale) => service.applyCategoryTemplate(templateCode, targetLocale)}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setDataTemplateOpen(false)}
+          onCategoriesInitialized={(result) => {
+            showSuccessToast(formatMessage(messages.categoryTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+            }));
+            setDivisionRefresh((value) => value + 1);
+            retryCatalog();
+          }}
+          onApplied={(result) => {
+            showSuccessToast(formatMessage(messages.dataTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+              total: result.totalCount,
+            }));
+            invalidateExpertOptions();
+            setDivisionRefresh((value) => value + 1);
+            retryCatalog();
+            refresh();
           }}
         />
       ) : null}
@@ -3403,13 +3441,14 @@ const BARE_DIVISION_CODE_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
  * sibling move, delete (platform divisions delete as a tenant-scoped
  * archived override), and jump-to-category-filtered expert list.
  */
-function CategoriesPanel({ service, messages, locale, refreshKey, onImportedPublic, onOpenCategoryTemplate, onChanged, onViewExperts }: {
+function CategoriesPanel({ service, messages, locale, refreshKey, onImportedPublic, onOpenCategoryTemplate, onOpenDataTemplate, onChanged, onViewExperts }: {
   readonly service: EnterpriseAdminExpertsService;
   readonly messages: ExpertsMessages;
   readonly locale: ExpertsLocale;
   readonly refreshKey: number;
   readonly onImportedPublic: () => void;
   readonly onOpenCategoryTemplate: () => void;
+  readonly onOpenDataTemplate: () => void;
   readonly onChanged: () => void;
   readonly onViewExperts: (code: string) => void;
 }) {
@@ -3523,6 +3562,7 @@ function CategoriesPanel({ service, messages, locale, refreshKey, onImportedPubl
           <p>{messages.categoriesHint}</p>
         </div>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onOpenDataTemplate}>{messages.importDataTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportedPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={() => { setFormError(null); setDialog({ kind: 'create' }); }}>+ {messages.createCategory}</button>

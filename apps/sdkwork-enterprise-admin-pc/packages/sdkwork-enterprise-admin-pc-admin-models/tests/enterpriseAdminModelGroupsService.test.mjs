@@ -185,6 +185,42 @@ function createApis() {
           discoveredAt: '2026-12-24T00:00:00Z',
         };
       },
+      async initializeDefaults(body) {
+        calls.push(['accounts.initializeDefaults', body]);
+        return {
+          locale: body?.locale ?? 'en-US',
+          suppliersTotal: 47,
+          suppliersCreated: 31,
+          suppliersUpdated: 2,
+          suppliersSkipped: 14,
+          groupsCreated: 8,
+          groupsSkipped: 1,
+          accountsCreated: 6,
+          accountsSkipped: 2,
+          items: [
+            {
+              vendorCode: 'openai',
+              vendorName: 'OpenAI',
+              supplierCode: 'openai',
+              supplierType: 'official',
+              accountCode: 'openai-default',
+              accountName: 'OpenAI Default',
+              groupCodes: ['official.openai.llm.1x'],
+              status: 'created',
+            },
+            {
+              vendorCode: 'sdkwork-global',
+              vendorName: 'SDKWork Relay (Global)',
+              supplierCode: 'sdkwork-global',
+              supplierType: 'relay',
+              accountCode: 'sdkwork-global-default',
+              accountName: 'SDKWork Relay (Global) Default',
+              groupCodes: ['relay.sdkwork.llm.1x', 'relay.sdkwork.audio.1x'],
+              status: 'skipped',
+            },
+          ],
+        };
+      },
     },
     accountCredentials: {
       async create(accountId, body, params) {
@@ -635,6 +671,119 @@ test('maps upstream failures into typed service error codes', async () => {
       return true;
     });
   }
+});
+
+test('initializeDefaultAccounts forwards the locale and parses the backend-owned plan result', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const result = await service.initializeDefaultAccounts(' zh-CN ');
+
+  assert.deepEqual(calls, [['accounts.initializeDefaults', { locale: 'zh-CN' }]]);
+  assert.equal(result.suppliersCreated, 31);
+  assert.equal(result.groupsCreated, 8);
+  assert.equal(result.accountsCreated, 6);
+  assert.equal(result.accountsSkipped, 2);
+  assert.equal(result.items.length, 2);
+  assert.equal(result.items[0].accountCode, 'openai-default');
+  assert.deepEqual(result.items[1].groupCodes, ['relay.sdkwork.llm.1x', 'relay.sdkwork.audio.1x']);
+
+  apis.accounts.initializeDefaults = async () => ({ locale: 'zh-CN', items: 'invalid' });
+  await assert.rejects(
+    service.initializeDefaultAccounts('zh-CN'),
+    EnterpriseAdminModelGroupsValidationError,
+  );
+  apis.accounts.initializeDefaults = async () => ({
+    locale: 'en-US',
+    suppliersTotal: 1,
+    suppliersCreated: 1,
+    suppliersUpdated: 0,
+    suppliersSkipped: 0,
+    groupsCreated: 0,
+    groupsSkipped: 0,
+    accountsCreated: 0,
+    accountsSkipped: 0,
+    items: [{
+      vendorCode: 'openai',
+      vendorName: 'OpenAI',
+      supplierCode: 'openai',
+      supplierType: 'relay',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      groupCodes: [],
+      status: 'created',
+    }],
+  });
+  const fallbackLocale = await service.initializeDefaultAccounts('   ');
+  assert.equal(fallbackLocale.locale, 'en-US');
+  apis.accounts.initializeDefaults = async () => ({
+    locale: 'en-US',
+    suppliersTotal: 1,
+    suppliersCreated: 1,
+    suppliersUpdated: 0,
+    suppliersSkipped: 0,
+    groupsCreated: 0,
+    groupsSkipped: 0,
+    accountsCreated: 0,
+    accountsSkipped: 0,
+    items: [{
+      vendorCode: 'openai',
+      vendorName: 'OpenAI',
+      supplierCode: 'openai',
+      supplierType: 'reseller',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      groupCodes: [],
+      status: 'created',
+    }],
+  });
+  await assert.rejects(
+    service.initializeDefaultAccounts('en-US'),
+    EnterpriseAdminModelGroupsValidationError,
+  );
+
+  apis.accounts.initializeDefaults = async () => ({
+    locale: 'en-US',
+    suppliersTotal: 1,
+    suppliersCreated: 1,
+    suppliersUpdated: 0,
+    suppliersSkipped: 0,
+    groupsCreated: 0,
+    groupsSkipped: 0,
+    accountsCreated: 0,
+    accountsSkipped: 0,
+    items: [{
+      vendorCode: 'openai',
+      vendorName: 'OpenAI',
+      supplierCode: 'openai',
+      supplierType: 'official',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      groupCodes: [],
+      status: 'failed',
+    }],
+  });
+  await assert.rejects(
+    service.initializeDefaultAccounts('en-US'),
+    EnterpriseAdminModelGroupsValidationError,
+  );
+
+  apis.accounts.initializeDefaults = async () => ({
+    locale: 'en-US',
+    suppliersTotal: -1,
+    suppliersCreated: 1,
+    suppliersUpdated: 0,
+    suppliersSkipped: 0,
+    groupsCreated: 0,
+    groupsSkipped: 0,
+    accountsCreated: 0,
+    accountsSkipped: 0,
+    items: [],
+  });
+  await assert.rejects(
+    service.initializeDefaultAccounts('en-US'),
+    EnterpriseAdminModelGroupsValidationError,
+  );
 });
 
 test('discoverModels forwards a draft credential and normalizes discovered model ids', async () => {

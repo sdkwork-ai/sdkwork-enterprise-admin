@@ -11,6 +11,8 @@ import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   IndustryCategoryTemplateApplyResult,
   IndustryCategoryTemplateCatalog,
+  IndustryDataTemplateApplyResult,
+  IndustryDataTemplateCatalog,
 } from '@sdkwork/enterprise-admin-pc-ui';
 
 /**
@@ -548,6 +550,11 @@ export interface EnterpriseAdminExpertsApis {
       'retrieve' | 'apply'
     >;
   };
+  /** Backend-maintained industry expert-data template catalog and idempotent import. */
+  readonly expertDataTemplates: Pick<
+    SdkworkBackendClient['ai']['expertDataTemplates'],
+    'retrieve' | 'apply'
+  >;
   readonly expertTeams: Pick<
     SdkworkBackendClient['ai']['agents']['expertTeams'],
     'list' | 'create' | 'retrieve' | 'update' | 'delete'
@@ -628,6 +635,10 @@ export interface EnterpriseAdminExpertsService {
   listCategoryTemplates(signal?: AbortSignal): Promise<IndustryCategoryTemplateCatalog>;
   /** Initializes one industry expert-category template into the resolved login scope (idempotent). */
   applyCategoryTemplate(templateCode: string, locale: string): Promise<IndustryCategoryTemplateApplyResult>;
+  /** Backend-maintained industry expert-data template catalog for the experts tab. */
+  listDataTemplates(signal?: AbortSignal): Promise<IndustryDataTemplateCatalog>;
+  /** Imports one industry expert-data template into the resolved login scope (idempotent). */
+  applyDataTemplate(templateCode: string, locale: string): Promise<IndustryDataTemplateApplyResult>;
   /** Creates one tenant division through the `agentCategories.update` upsert (`expert-<code>`). */
   createDivisionCategory(command: EnterpriseExpertDivisionCreateCommand): Promise<EnterpriseExpertDivisionCategory>;
   /** Replaces one division through the category upsert (full round-trip; `name` is required). */
@@ -1951,6 +1962,31 @@ export function createEnterpriseAdminExpertsService(
           throw new EnterpriseAdminExpertsValidationError('The expert category template locale is not supported.');
         }
         const result = await apis.agentCategories.templates.apply(code, { locale });
+        return {
+          templateCode: result.templateCode,
+          templateVersion: result.templateVersion,
+          industryCode: result.industryCode,
+          createdCount: result.createdCount,
+          reusedCount: result.reusedCount,
+          totalCount: result.totalCount,
+        };
+      });
+    },
+
+    async listDataTemplates(signal) {
+      return requestCatalog(async () => apis.expertDataTemplates.retrieve(requestOptions(signal)));
+    },
+
+    async applyDataTemplate(templateCode, locale) {
+      return requestExperts(async () => {
+        const code = commandText(templateCode, 'templateCode');
+        if (!SHELF_CODE_PATTERN.test(code)) {
+          throw new EnterpriseAdminExpertsValidationError('The expert data template code format is invalid.');
+        }
+        if (locale !== 'zh-CN' && locale !== 'en-US') {
+          throw new EnterpriseAdminExpertsValidationError('The expert data template locale is not supported.');
+        }
+        const result = await apis.expertDataTemplates.apply(code, { locale });
         return {
           templateCode: result.templateCode,
           templateVersion: result.templateVersion,

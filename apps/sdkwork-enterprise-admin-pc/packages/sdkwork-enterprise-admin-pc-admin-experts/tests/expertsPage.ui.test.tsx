@@ -184,6 +184,44 @@ function createService(data: ServiceData = {}) {
     reusedCount: 0,
     totalCount: 1,
   }));
+  const listDataTemplates = vi.fn(async () => ({
+    catalogVersion: '2026.12.1',
+    updatedAt: '2026-12-25T00:00:00Z',
+    industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise' as const, sortOrder: 10 }],
+    templates: [{
+      templateCode: 'experts-general',
+      industryCode: 'general',
+      industryName: '通用企业',
+      industryNameEn: 'General Enterprise',
+      name: '通用企业专家数据模板',
+      nameEn: 'General Enterprise Expert Data',
+      description: 'Expert starter data.',
+      descriptionEn: 'Expert starter data.',
+      version: '1.0.0',
+      sortOrder: 10,
+      quickStart: false,
+      requiredCategoryCodes: ['expert-general-missing'],
+      itemCount: 1,
+      items: [{
+        itemCode: 'expert-general-office-advisor',
+        categoryCode: 'expert-general-missing',
+        name: '办公顾问',
+        nameEn: 'Office advisor',
+        description: 'Office advisor.',
+        descriptionEn: 'Office advisor.',
+        tags: ['office'],
+        sortOrder: 10,
+      }],
+    }],
+  }));
+  const applyDataTemplate = vi.fn(async (templateCode: string, _locale: string) => ({
+    templateCode,
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 1,
+    reusedCount: 0,
+    totalCount: 1,
+  }));
   const createDivisionCategory = vi.fn(async (command: Parameters<EnterpriseAdminExpertsService['createDivisionCategory']>[0]): Promise<EnterpriseExpertDivisionCategory> => ({ ...divisionCategory, code: command.code, categoryCode: `expert-${command.code}`, name: command.name, source: 'tenant' }));
   const updateDivisionCategory = vi.fn(async (_code: string, command: Parameters<EnterpriseAdminExpertsService['updateDivisionCategory']>[1]): Promise<EnterpriseExpertDivisionCategory> => ({ ...divisionCategory, name: command.name, status: command.status ?? 'active', source: 'tenant' }));
   const deleteDivisionCategory = vi.fn(async (_code: string): Promise<void> => undefined);
@@ -306,6 +344,8 @@ function createService(data: ServiceData = {}) {
     listDivisionCategories,
     listCategoryTemplates,
     applyCategoryTemplate,
+    listDataTemplates,
+    applyDataTemplate,
     createDivisionCategory,
     updateDivisionCategory,
     deleteDivisionCategory,
@@ -863,6 +903,23 @@ describe('expert catalog page', () => {
 
     await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('experts-general', 'en-US'));
     expect(await screen.findByText('Template applied: 1 categories created, 0 existing categories reused.')).toBeTruthy();
+  });
+
+  it('initializes missing categories before importing an industry data template', async () => {
+    const { service } = createService();
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Initialize data from template' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Expert data template library' });
+    expect(await within(dialog).findByRole('option', { name: /General Enterprise Expert Data/ })).toBeTruthy();
+    expect(service.listDataTemplates).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByText('1 of 1 prerequisite categories are missing: expert-general-missing')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Initialize categories & import data' }));
+
+    await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('experts-general', 'en-US'));
+    await waitFor(() => expect(service.applyDataTemplate).toHaveBeenCalledWith('experts-general', 'en-US'));
+    expect(await screen.findByText('Data template applied: 1 created, 0 reused, 1 total.')).toBeTruthy();
   });
 
   it('renders the honest unavailable distribution-policy surface without data', async () => {

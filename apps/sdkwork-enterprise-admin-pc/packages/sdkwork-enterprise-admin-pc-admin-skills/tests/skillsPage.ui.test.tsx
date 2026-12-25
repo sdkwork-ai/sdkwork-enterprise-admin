@@ -5,6 +5,8 @@ import { sha256HexOfBytes, type DriveUploadPort } from '@sdkwork/enterprise-admi
 import type {
   IndustryCategoryTemplateApplyResult,
   IndustryCategoryTemplateCatalog,
+  IndustryDataTemplateApplyResult,
+  IndustryDataTemplateCatalog,
 } from '@sdkwork/enterprise-admin-pc-ui';
 import type {
   EnterpriseAdminSkillsPage,
@@ -332,11 +334,51 @@ function createService(
     reusedCount: 0,
     totalCount: 1,
   }));
+  const listDataTemplates = vi.fn(async (): Promise<IndustryDataTemplateCatalog> => ({
+    catalogVersion: '2026.12.1',
+    updatedAt: '2026-12-25T00:00:00Z',
+    industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+    templates: [{
+      templateCode: 'skills-general',
+      industryCode: 'general',
+      industryName: '通用企业',
+      industryNameEn: 'General Enterprise',
+      name: '通用企业技能数据模板',
+      nameEn: 'General Enterprise Skill Data',
+      description: 'Skill starter data.',
+      descriptionEn: 'Skill starter data.',
+      version: '1.0.0',
+      sortOrder: 10,
+      quickStart: false,
+      requiredCategoryCodes: ['skill-general-missing'],
+      itemCount: 1,
+      items: [{
+        itemCode: 'skill-general-office-starter',
+        categoryCode: 'skill-general-missing',
+        name: '办公助手',
+        nameEn: 'Office starter',
+        description: 'Office skill.',
+        descriptionEn: 'Office skill.',
+        tags: ['office'],
+        sortOrder: 10,
+      }],
+    }],
+  }));
+  const applyDataTemplate = vi.fn(async (_templateCode: string, _locale: string): Promise<IndustryDataTemplateApplyResult> => ({
+    templateCode: 'skills-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 2,
+    reusedCount: 1,
+    totalCount: 3,
+  }));
   const service: EnterpriseAdminSkillsService = {
     listPackages,
     retrievePackageSummary,
     listCategoryTemplates,
     applyCategoryTemplate,
+    listDataTemplates,
+    applyDataTemplate,
     listMarketplaceSkills,
     listPublicMarketSkills,
     importPublicMarketSkill,
@@ -1562,6 +1604,23 @@ describe('skill packages page', () => {
 
     await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('skills-general', 'en-US'));
     expect(await screen.findByText('Template applied: 1 categories created, 0 existing categories reused.')).toBeTruthy();
+  });
+
+  it('initializes missing categories before importing an industry data template', async () => {
+    const { service } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Initialize data from template' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Skill data template library' });
+    expect(await within(dialog).findByRole('option', { name: /General Enterprise Skill Data/ })).toBeTruthy();
+    expect(service.listDataTemplates).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByText('1 of 1 prerequisite categories are missing: skill-general-missing')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Initialize categories & import data' }));
+
+    await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('skills-general', 'en-US'));
+    await waitFor(() => expect(service.applyDataTemplate).toHaveBeenCalledWith('skills-general', 'en-US'));
+    expect(await screen.findByText('Data template applied: 2 created, 1 reused, 3 total.')).toBeTruthy();
   });
 
   it('shows category form validation instead of dispatching an invalid create', async () => {

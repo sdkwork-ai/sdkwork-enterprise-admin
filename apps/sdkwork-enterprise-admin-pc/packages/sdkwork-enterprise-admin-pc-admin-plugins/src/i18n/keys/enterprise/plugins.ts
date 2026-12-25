@@ -291,6 +291,10 @@ export interface PluginsMessages {
   readonly categoryTemplateSubtitle: string;
   readonly importCategoryTemplate: string;
   readonly categoryTemplateApplied: string;
+  readonly dataTemplateTitle: string;
+  readonly dataTemplateSubtitle: string;
+  readonly importDataTemplate: string;
+  readonly dataTemplateApplied: string;
   readonly categoriesEmpty: string;
   readonly categoryCodeField: string;
   readonly categoryEnglishName: string;

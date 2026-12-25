@@ -29,7 +29,14 @@ import { SupplierDialog } from './SupplierDialog.tsx';
  * preserves each retained membership's configuration.
  */
 export interface DefaultVendorAccountRow {
+  /** Stable row identity: `official:<vendor>` or `relay:<supplierCode>`. */
+  readonly key: string;
+  /** Official vendor code, or the relay supplier code for relay rows. */
   readonly vendor: string;
+  readonly vendorLabel: string;
+  readonly vendorCode: string | null;
+  readonly relayBrand: string | null;
+  readonly kind: 'official' | 'relay';
   readonly account: EnterpriseAdminUpstreamAccount;
   readonly supplier: EnterpriseAdminUpstreamSupplier | undefined;
 }
@@ -58,26 +65,76 @@ export function vendorOnePointZeroGroups(
   });
 }
 
-/** One row per vendor for its `{vendor}-default` upstream account. */
+/** Relay 1.0x groups of one relay brand (`relay.<brand>.*`). */
+export function relayOnePointZeroGroups(
+  groups: readonly EnterpriseAdminUpstreamAccountGroup[],
+  brand: string,
+): readonly EnterpriseAdminUpstreamAccountGroup[] {
+  const prefix = `relay.${brand.trim().toLowerCase()}.`;
+  if (prefix === 'relay..') return [];
+  return groups.filter((group) => (
+    saleMultiplierIsOne(group.saleMultiplier)
+    && group.groupCode.trim().toLowerCase().startsWith(prefix)
+  )).slice().sort((left, right) => left.groupCode.localeCompare(right.groupCode));
+}
+
+function relayBrandForSupplierCode(supplierCode: string): string {
+  const normalized = supplierCode.trim().toLowerCase();
+  if (normalized.startsWith('birdcoder')) return 'birdcoder';
+  if (normalized.startsWith('sdkwork')) return 'sdkwork';
+  return normalized.split('-')[0] ?? normalized;
+}
+
+/** One row per vendor / relay supplier for its `*-default` upstream account. */
 export function buildDefaultVendorAccountRows(
   accounts: readonly EnterpriseAdminUpstreamAccount[],
   suppliers: readonly EnterpriseAdminUpstreamSupplier[],
 ): readonly DefaultVendorAccountRow[] {
   const byId = new Map(suppliers.map((supplier) => [supplier.id, supplier]));
   const byCode = new Map(suppliers.map((supplier) => [supplier.supplierCode, supplier]));
-  const byVendor = new Map<string, DefaultVendorAccountRow>();
+  const byKey = new Map<string, DefaultVendorAccountRow>();
   for (const account of accounts) {
     const code = account.accountCode.trim();
     if (!code.toLowerCase().endsWith('-default')) continue;
     const supplier = byId.get(account.supplierId) ?? byCode.get(account.supplierCode);
-    // Only official supplier vendors have a default vendor account; relay
-    // default accounts (no defaultVendorCode) stay out of this list.
-    const vendor = (supplier?.defaultVendorCode ?? '').trim();
-    if (vendor.length === 0 || byVendor.has(vendor)) continue;
-    byVendor.set(vendor, { vendor, account, supplier });
+    if (supplier === undefined) continue;
+    if (supplier.supplierType === 'relay') {
+      const key = `relay:${supplier.supplierCode}`;
+      if (byKey.has(key)) continue;
+      const vendorLabel = supplier.displayName.trim().length > 0 ? supplier.displayName.trim() : supplier.supplierName;
+      byKey.set(key, {
+        key,
+        vendor: supplier.supplierCode,
+        vendorLabel,
+        vendorCode: null,
+        relayBrand: relayBrandForSupplierCode(supplier.supplierCode),
+        kind: 'relay',
+        account,
+        supplier,
+      });
+      continue;
+    }
+    // Only official supplier vendors have a vendor default account.
+    const vendor = (supplier.defaultVendorCode ?? '').trim();
+    const key = `official:${vendor.toLowerCase()}`;
+    if (vendor.length === 0 || byKey.has(key)) continue;
+    byKey.set(key, {
+      key,
+      vendor,
+      vendorLabel: vendor,
+      vendorCode: vendor,
+      relayBrand: null,
+      kind: 'official',
+      account,
+      supplier,
+    });
   }
-  return [...byVendor.values()].sort((left, right) => (
-    left.vendor.localeCompare(right.vendor) || left.account.accountCode.localeCompare(right.account.accountCode)
+  return [...byKey.values()].sort((left, right) => (
+    left.kind !== right.kind
+      ? (left.kind === 'official' ? -1 : 1)
+      : left.kind === 'official'
+        ? left.vendor.localeCompare(right.vendor)
+        : left.vendor.localeCompare(right.vendor)
   ));
 }
 
@@ -612,6 +669,7 @@ export function DefaultVendorAccountsView({
   modelsService,
   groups,
   messages,
+  locale,
   onSaved,
   onError,
 }: {
@@ -619,7 +677,8 @@ export function DefaultVendorAccountsView({
   readonly modelsService: EnterpriseAdminModelsService;
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
   readonly messages: ModelsPageMessages;
-  readonly onSaved: (outcome: 'updated' | 'created' | 'relayCreated') => void;
+  readonly locale: 'zh-CN' | 'en-US';
+  readonly onSaved: (outcome: 'updated' | 'created' | 'relayCreated' | 'initialized') => void;
   readonly onError: (reason: unknown) => void;
 }) {
   const [rows, setRows] = useState<readonly DefaultVendorAccountRow[]>([]);
@@ -627,12 +686,32 @@ export function DefaultVendorAccountsView({
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [revision, setRevision] = useState(0);
   const [membersByGroup, setMembersByGroup] = useState<Readonly<Record<string, readonly EnterpriseAdminAccountGroupMember[]>>>({});
-  const [editorVendor, setEditorVendor] = useState<string | null>(null);
+  const [editorKey, setEditorKey] = useState<string | null>(null);
   const [creating, setCreating] = useState<'official' | 'relay' | null>(null);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [initializing, setInitializing] = useState(false);
+  const [initializeSummary, setInitializeSummary] = useState<string | null>(null);
   const createMenuRef = useRef<HTMLDivElement>(null);
   const createTriggerRef = useRef<HTMLButtonElement>(null);
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
+  const runInitialization = async (): Promise<void> => {
+    if (initializing) return;
+    setInitializing(true);
+    setInitializeSummary(null);
+    try {
+      const result = await service.initializeDefaultAccounts(locale);
+      setInitializeSummary(interpolateSupportedModels(messages.defaultAccountsInitializeSuccess, {
+        accounts: result.accountsCreated,
+        groups: result.groupsCreated,
+      }));
+      refresh();
+      onSaved('initialized');
+    } catch (reason) {
+      onError(reason);
+    } finally {
+      setInitializing(false);
+    }
+  };
   const registerCreatedSupplier = useCallback((created: EnterpriseAdminUpstreamSupplier): void => {
     setSuppliers((current) => {
       const exists = current.some((item) => item.id === created.id);
@@ -733,6 +812,14 @@ export function DefaultVendorAccountsView({
         <span>{messages.defaultAccountsDescription}</span>
         <span className="ea-toolbar-spacer" />
         <button className="ea-button" type="button" disabled={state === 'loading'} onClick={refresh}>{messages.refresh}</button>
+        <button
+          className="ea-button"
+          type="button"
+          disabled={state !== 'ready' || initializing}
+          onClick={() => void runInitialization()}
+        >
+          {initializing ? messages.defaultAccountsInitializing : messages.defaultAccountsInitialize}
+        </button>
         <div
           className="ea-split-create"
           ref={createMenuRef}
@@ -783,6 +870,9 @@ export function DefaultVendorAccountsView({
           ) : null}
         </div>
       </div>
+      {initializeSummary === null ? null : (
+        <div className="ea-message is-success" role="status">{initializeSummary}</div>
+      )}
       <div className="ea-table-scroll">
         <table className="ea-table ea-models-default-vendor-table">
           <thead>
@@ -807,8 +897,16 @@ export function DefaultVendorAccountsView({
               const rowMemberships = membershipsForRow(row);
               const baseUrl = row.account.defaultBaseUrl ?? row.supplier?.defaultBaseUrl ?? '';
               return (
-                <tr key={row.vendor}>
-                  <td><strong>{row.vendor}</strong></td>
+                <tr key={row.key}>
+                  <td>
+                    <strong>{row.vendorLabel}</strong>
+                    {row.kind === 'relay' ? (
+                      <>
+                        <br />
+                        <small>{row.vendor}</small>
+                      </>
+                    ) : null}
+                  </td>
                   <td>
                     <strong>{row.account.accountName}</strong>
                     <br />
@@ -837,7 +935,7 @@ export function DefaultVendorAccountsView({
                     ))}
                   </td>
                   <td>
-                    <button className="ea-button" type="button" onClick={() => setEditorVendor(row.vendor)}>{messages.edit}</button>
+                    <button className="ea-button" type="button" onClick={() => setEditorKey(row.key)}>{messages.edit}</button>
                   </td>
                 </tr>
               );
@@ -845,17 +943,17 @@ export function DefaultVendorAccountsView({
           </tbody>
         </table>
       </div>
-      {editorVendor !== null ? (
+      {editorKey !== null ? (
         <DefaultVendorAccountDialog
-          key={editorVendor}
+          key={editorKey}
           service={service}
           rows={rows}
           groups={groups}
-          initialVendor={editorVendor}
+          initialKey={editorKey}
           messages={messages}
-          onClose={() => setEditorVendor(null)}
+          onClose={() => setEditorKey(null)}
           onSaved={() => {
-            setEditorVendor(null);
+            setEditorKey(null);
             refresh();
             onSaved('updated');
           }}
@@ -902,7 +1000,7 @@ function DefaultVendorAccountDialog({
   service,
   rows,
   groups,
-  initialVendor,
+  initialKey,
   messages,
   onClose,
   onSaved,
@@ -910,23 +1008,22 @@ function DefaultVendorAccountDialog({
   readonly service: EnterpriseAdminModelGroupsService;
   readonly rows: readonly DefaultVendorAccountRow[];
   readonly groups: readonly EnterpriseAdminUpstreamAccountGroup[];
-  readonly initialVendor: string;
+  readonly initialKey: string;
   readonly messages: ModelsPageMessages;
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }) {
   const titleId = useId();
   const supplierPickerTitleId = useId();
-  const [vendor, setVendor] = useState(initialVendor);
   const [supplierPickerOpen, setSupplierPickerOpen] = useState(false);
   const [row, setRow] = useState<DefaultVendorAccountRow | null>(
-    () => rows.find((entry) => entry.vendor === initialVendor) ?? null,
+    () => rows.find((entry) => entry.key === initialKey) ?? null,
   );
   const [selectedGroupIds, setSelectedGroupIds] = useState<readonly string[]>(() => {
-    const initialRow = rows.find((entry) => entry.vendor === initialVendor);
-    return initialRow !== undefined && initialRow.account.groupIds.length > 0
-      ? [...initialRow.account.groupIds]
-      : initialSelectedGroupIds(initialVendor, groups);
+    const initialRow = rows.find((entry) => entry.key === initialKey);
+    return initialRow === undefined
+      ? []
+      : initialSelectedGroupIdsForRow(initialRow, groups);
   });
   const [baseUrl, setBaseUrl] = useState(() => row?.account.defaultBaseUrl ?? '');
   const [supportedByGroup, setSupportedByGroup] = useState<Readonly<Record<string, readonly EnterpriseAdminSupplierModelEntry[]>>>({});
@@ -934,11 +1031,18 @@ function DefaultVendorAccountDialog({
   const [membershipsLoading, setMembershipsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const candidateGroups = useMemo(() => vendorOnePointZeroGroups(groups, vendor), [groups, vendor]);
+  const candidateGroups = useMemo(
+    () => (row === null
+      ? []
+      : row.kind === 'relay'
+        ? relayOnePointZeroGroups(groups, row.relayBrand ?? '')
+        : vendorOnePointZeroGroups(groups, row.vendor)),
+    [groups, row],
+  );
   const supplierItems = useMemo<readonly SupplierPickerItem[]>(
     () => rows.flatMap((entry) => (entry.supplier === undefined
       ? []
-      : [{ supplier: entry.supplier, vendor: entry.vendor }])),
+      : [{ supplier: entry.supplier, vendor: entry.vendorLabel }])),
     [rows],
   );
   const selectedGroups = useMemo(
@@ -993,14 +1097,10 @@ function DefaultVendorAccountDialog({
     return () => { cancelled = true; };
   }, [messages.operationFailed, row, service]);
 
-  const changeVendor = (nextVendor: string): void => {
-    const nextRow = rows.find((entry) => entry.vendor === nextVendor) ?? null;
-    const nextGroupIds = nextRow !== null && nextRow.account.groupIds.length > 0
-      ? [...nextRow.account.groupIds]
-      : initialSelectedGroupIds(nextVendor, groups);
-    setVendor(nextVendor);
+  const changeRow = (nextKey: string): void => {
+    const nextRow = rows.find((entry) => entry.key === nextKey) ?? null;
     setRow(nextRow);
-    setSelectedGroupIds(nextGroupIds);
+    setSelectedGroupIds(nextRow === null ? [] : initialSelectedGroupIdsForRow(nextRow, groups));
     setBaseUrl(nextRow?.account.defaultBaseUrl ?? '');
     setMembershipByGroup({});
     setSupportedByGroup({});
@@ -1031,7 +1131,7 @@ function DefaultVendorAccountDialog({
       const trimmedBaseUrl = baseUrl.trim();
       const sameGroupSet = selectedGroupIds.length === row.account.groupIds.length
         && selectedGroupIds.every((groupId) => row.account.groupIds.includes(groupId));
-      const modelsChanged = selectedGroupIds.some((groupId) => (
+      const modelsChanged = row.kind === 'official' && selectedGroupIds.some((groupId) => (
         JSON.stringify(normalizeSupportedEntries(supportedByGroup[groupId] ?? membershipByGroup[groupId]?.supportedModels ?? []))
         !== JSON.stringify(normalizeSupportedEntries(membershipByGroup[groupId]?.supportedModels ?? []))
       ));
@@ -1045,9 +1145,11 @@ function DefaultVendorAccountDialog({
               enabled: existing?.enabled ?? true,
               priority: existing?.priority ?? 100,
               routingWeight: existing?.routingWeight ?? 100,
-              supportedModels: normalizeSupportedEntries(
-                supportedByGroup[groupId] ?? existing?.supportedModels ?? [],
-              ),
+              supportedModels: row.kind === 'official'
+                ? normalizeSupportedEntries(
+                  supportedByGroup[groupId] ?? existing?.supportedModels ?? [],
+                )
+                : [],
             };
           }),
         } : {}),
@@ -1085,7 +1187,7 @@ function DefaultVendorAccountDialog({
             label={messages.defaultAccountsVendorLabel}
             placeholder={messages.supplierPickerPlaceholder}
             supplier={row?.supplier}
-            vendor={row?.vendor}
+            vendor={row?.vendorLabel}
             disabled={busy || rows.length === 0}
             onOpen={() => setSupplierPickerOpen(true)}
           />
@@ -1123,20 +1225,24 @@ function DefaultVendorAccountDialog({
                   : selectedGroups.map((group) => (
                     <div className="ea-default-vendor-group-models" key={group.id}>
                       <strong>{group.groupName} · {defaultVendorGroupTypeLabel(group.groupType, messages)}</strong>
-                      <SupportedModelsEditor
-                        service={service}
-                        messages={messages}
-                        entries={supportedByGroup[group.id] ?? membershipByGroup[group.id]?.supportedModels ?? []}
-                        vendor={vendor}
-                        busy={busy}
-                        discoverContext={{
-                          supplierId: row.account.supplierId,
-                          accountId: row.account.id,
-                          authMethodCode: row.account.authMethodCode,
-                          baseUrl: baseUrl.trim().length > 0 ? baseUrl : (row.supplier?.defaultBaseUrl ?? ''),
-                        }}
-                        onChange={(next) => setSupportedByGroup((previous) => ({ ...previous, [group.id]: next }))}
-                      />
+                      {row.kind === 'relay' ? (
+                        <small>{messages.memberSupportedModelsInherited}</small>
+                      ) : (
+                        <SupportedModelsEditor
+                          service={service}
+                          messages={messages}
+                          entries={supportedByGroup[group.id] ?? membershipByGroup[group.id]?.supportedModels ?? []}
+                          vendor={row.vendorCode ?? row.vendor}
+                          busy={busy}
+                          discoverContext={{
+                            supplierId: row.account.supplierId,
+                            accountId: row.account.id,
+                            authMethodCode: row.account.authMethodCode,
+                            baseUrl: baseUrl.trim().length > 0 ? baseUrl : (row.supplier?.defaultBaseUrl ?? ''),
+                          }}
+                          onChange={(next) => setSupportedByGroup((previous) => ({ ...previous, [group.id]: next }))}
+                        />
+                      )}
                     </div>
                   ))}
                 <small>{messages.defaultAccountsModelsHint}</small>
@@ -1158,7 +1264,7 @@ function DefaultVendorAccountDialog({
           messages={messages}
           onSelect={(supplierId) => {
             const next = rows.find((entry) => entry.supplier?.id === supplierId);
-            if (next !== undefined) changeVendor(next.vendor);
+            if (next !== undefined) changeRow(next.key);
             setSupplierPickerOpen(false);
           }}
           onClose={() => setSupplierPickerOpen(false)}
@@ -1201,6 +1307,17 @@ function initialSelectedGroupIds(
 ): readonly string[] {
   const first = vendorOnePointZeroGroups(groups, vendor)[0];
   return first === undefined ? [] : [first.id];
+}
+
+function initialSelectedGroupIdsForRow(
+  row: DefaultVendorAccountRow,
+  groups: readonly EnterpriseAdminUpstreamAccountGroup[],
+): readonly string[] {
+  if (row.account.groupIds.length > 0) return [...row.account.groupIds];
+  if (row.kind === 'relay') {
+    return relayOnePointZeroGroups(groups, row.relayBrand ?? '').map((group) => group.id);
+  }
+  return initialSelectedGroupIds(row.vendor, groups);
 }
 
 function defaultVendorGroupTypeLabel(

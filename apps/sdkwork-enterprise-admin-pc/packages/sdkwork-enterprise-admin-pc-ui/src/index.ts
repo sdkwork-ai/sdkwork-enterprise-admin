@@ -38,6 +38,30 @@ export type {
   IndustryCategoryTemplateTreeNode,
 } from './industryCategoryTemplateView.ts';
 export {
+  createIndustryDataTemplateLabels,
+  formatIndustryDataTemplateMessage,
+  industryDataTemplateChromeLabels,
+} from './i18n/industryDataTemplateLabels.ts';
+export type {
+  IndustryDataTemplateChromeLabels,
+  IndustryDataTemplateHostLabels,
+  IndustryDataTemplateLabels,
+} from './i18n/industryDataTemplateLabels.ts';
+export { IndustryDataTemplateDialog } from './IndustryDataTemplateDialog.tsx';
+export type { IndustryDataTemplateDialogProps } from './IndustryDataTemplateDialog.tsx';
+export {
+  dataTemplateApplyResultSummary,
+  dataTemplateItems,
+  missingDataTemplateCategories,
+} from './industryDataTemplateView.ts';
+export type {
+  IndustryDataTemplate,
+  IndustryDataTemplateApplyResult,
+  IndustryDataTemplateCatalog,
+  IndustryDataTemplateIndustry,
+  IndustryDataTemplateItem,
+} from './industryDataTemplateView.ts';
+export {
   createIndustryCategoryTemplateLabels,
   formatIndustryCategoryTemplateMessage,
   industryCategoryTemplateChromeLabels,
