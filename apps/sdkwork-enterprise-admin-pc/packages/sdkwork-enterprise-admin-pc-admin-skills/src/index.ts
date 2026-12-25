@@ -15,6 +15,7 @@ export {
   parseEnterpriseBulkSetStatusResult,
   parseEnterpriseFeaturedShelf,
   parseEnterpriseMarketplaceSkill,
+  parseEnterprisePublicMarketSkill,
   parseEnterpriseSkillPackage,
   parseEnterpriseVisibilityPolicy,
 } from './services/enterpriseAdminSkillsService.ts';
@@ -26,6 +27,9 @@ export type {
   EnterpriseMarketplaceSkill,
   EnterpriseMarketplaceSkillsPage,
   EnterpriseMarketplaceSkillsQuery,
+  EnterprisePublicMarketSkill,
+  EnterprisePublicMarketSkillsPage,
+  EnterprisePublicSkillSourceScope,
   EnterpriseAdminSkillsServiceErrorCode,
   EnterpriseSkillArtifact,
   EnterpriseSkillArtifactStatus,

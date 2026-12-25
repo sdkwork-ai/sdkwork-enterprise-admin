@@ -8,6 +8,8 @@ import type {
   EnterpriseMarketplaceSkill,
   EnterpriseMarketplaceSkillsPage,
   EnterpriseMarketplaceSkillsQuery,
+  EnterprisePublicMarketSkill,
+  EnterprisePublicMarketSkillsPage,
   EnterpriseFeaturedShelf,
   EnterpriseSkillArtifact,
   EnterpriseSkillCapability,
@@ -147,6 +149,15 @@ const marketplaceSkill: EnterpriseMarketplaceSkill = {
   updatedAt: '2026-11-20T10:00:00.000Z',
 };
 
+const publicMarketSkill: EnterprisePublicMarketSkill = {
+  ...marketplaceSkill,
+  id: 'skill-public-1',
+  packageId: 'package-public-1',
+  tenantId: '1001',
+  organizationId: '0',
+  sourceScope: 'tenant',
+};
+
 const featuredShelfFixture: EnterpriseFeaturedShelf = {
   shelfCode: 'featured-main',
   scope: 'skill',
@@ -180,6 +191,16 @@ function createService(
     total: initialMarketplace.length,
     page: 1,
     pageSize: 48,
+  }));
+  const listPublicMarketSkills = vi.fn(async (_query: EnterpriseMarketplaceSkillsQuery): Promise<EnterprisePublicMarketSkillsPage> => ({
+    items: [publicMarketSkill],
+    total: 1,
+    page: 1,
+    pageSize: 10,
+  }));
+  const importPublicMarketSkill = vi.fn(async (_packageId: string): Promise<EnterpriseSkillPackage> => ({
+    ...skillPackage,
+    id: 'package-cloned',
   }));
   const listCategories = vi.fn(async (): Promise<readonly EnterpriseSkillCategory[]> => initialCategories);
   const createCategory = vi.fn(async (_command: Parameters<EnterpriseAdminSkillsService['createCategory']>[0]): Promise<EnterpriseSkillCategory> => ({ ...category, id: 'category-9' }));
@@ -245,6 +266,8 @@ function createService(
     listPackages,
     retrievePackageSummary,
     listMarketplaceSkills,
+    listPublicMarketSkills,
+    importPublicMarketSkill,
     retrievePackage,
     createPackage,
     updatePackage,
@@ -275,6 +298,8 @@ function createService(
     listPackages,
     retrievePackageSummary,
     listMarketplaceSkills,
+    listPublicMarketSkills,
+    importPublicMarketSkill,
     listCategories,
     createCategory,
     updateCategory,
@@ -333,6 +358,32 @@ describe('skill packages page', () => {
     expect(screen.getAllByText('Enabled').length).toBeGreaterThan(0);
     expect(screen.getByText('Organization')).toBeTruthy();
     expect(listCategories).toHaveBeenCalled();
+  });
+
+  it('imports a public-market skill into the current organization from the list tab', async () => {
+    const { service, listPackages, listPublicMarketSkills, importPublicMarketSkill } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Workflow assistant')).toBeTruthy();
+    const packageCallsBeforeImport = listPackages.mock.calls.length;
+
+    // The public-market entry sits immediately left of the create action.
+    const importButton = screen.getByRole('button', { name: 'Import from public market' });
+    const createButton = screen.getByRole('button', { name: /New skill package/u });
+    expect(importButton.compareDocumentPosition(createButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(importButton);
+    const dialog = await screen.findByRole('dialog', { name: 'Import a skill from the public market' });
+    expect(listPublicMarketSkills).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
+    expect(await within(dialog).findByText(/Tenant public/u)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(importPublicMarketSkill).toHaveBeenCalledWith('package-public-1'));
+    expect(await screen.findByText('Skill "Workflow assistant" was imported from the public market.')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Import a skill from the public market' })).toBeNull();
+    });
+    // The cloned package joins the organization inventory immediately.
+    await waitFor(() => expect(listPackages.mock.calls.length).toBeGreaterThan(packageCallsBeforeImport));
   });
 
   it('shows an honest unavailable summary instead of page-derived counts', async () => {

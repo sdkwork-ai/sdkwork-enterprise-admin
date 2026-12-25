@@ -67,6 +67,7 @@ import { formatMessage } from '../i18n/format.ts';
 import { SkillPickerDialog, type SkillPickerItem } from '../components/SkillPickerDialog.tsx';
 import { SkillArtifactFields } from '../components/SkillArtifactFields.tsx';
 import { SkillImportDialog } from '../components/SkillImportDialog.tsx';
+import { PublicSkillMarketDialog } from '../components/PublicSkillMarketDialog.tsx';
 import { SkillArtifactSourceTabs } from '../components/SkillArtifactSourceTabs.tsx';
 import { useDialogFocus } from '../components/useDialogFocus.ts';
 import { inspectSkillArchive } from '../skillZipArchive.ts';
@@ -395,6 +396,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const [actionBusy, setActionBusy] = useState(false);
   const [packageDialog, setPackageDialog] = useState<PackageDialogState>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [publicImportOpen, setPublicImportOpen] = useState(false);
   const [importPrefill, setImportPrefill] = useState<EnterpriseUploadedSkillArchive | null>(null);
   const [rolesTarget, setRolesTarget] = useState<EnterpriseSkillPackage | null>(null);
   const [publishTarget, setPublishTarget] = useState<EnterpriseSkillPackage | null>(null);
@@ -1058,7 +1060,10 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
         ))}
         <div className="ea-tabs-actions">
           {activeTopTab === 'list' ? (
-            <button className="ea-button is-primary" type="button" onClick={() => setImportOpen(true)}>+ {messages.createPackage}</button>
+            <>
+              <button className="ea-button" type="button" onClick={() => setPublicImportOpen(true)}>{messages.importFromPublicMarket}</button>
+              <button className="ea-button is-primary" type="button" onClick={() => setImportOpen(true)}>+ {messages.createPackage}</button>
+            </>
           ) : null}
         </div>
       </div>
@@ -1356,6 +1361,23 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             setImportPrefill(uploaded);
             setImportOpen(false);
             openPackageDialog({ kind: 'create' });
+          }}
+        />
+      ) : null}
+      {publicImportOpen ? (
+        <PublicSkillMarketDialog
+          service={service}
+          locale={locale}
+          messages={messages}
+          categoryName={categoryName}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setPublicImportOpen(false)}
+          onImported={(created) => {
+            setPublicImportOpen(false);
+            showSuccessToast(formatMessage(messages.publicSkillImported, { name: created.name }));
+            // The cloned package is pickable and resolvable right away.
+            invalidateSkillOptions();
+            refresh();
           }}
         />
       ) : null}

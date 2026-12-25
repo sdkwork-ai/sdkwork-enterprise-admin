@@ -365,6 +365,30 @@ export interface EnterpriseMarketplaceSkillsPage {
 }
 
 /**
+ * Which shared tier one public-market row comes from: `tenant` is the
+ * verified tenant's tenant-global bucket (`organization_id = 0`, the data a
+ * `TENANT` login manages), `platform` is the platform-global catalog tier
+ * (`tenant_id = 0`). Both tiers stay distinguishable through the served
+ * `tenantId`/`organizationId` pair; an `ORGANIZATION` login reads the same
+ * public tiers under the owning module's declared base-data fallback.
+ */
+export type EnterprisePublicSkillSourceScope = 'tenant' | 'platform';
+
+/** Console projection of one public-market skill (`marketplace.public.list`). */
+export interface EnterprisePublicMarketSkill extends EnterpriseMarketplaceSkill {
+  readonly tenantId: string;
+  readonly organizationId: string;
+  readonly sourceScope: EnterprisePublicSkillSourceScope;
+}
+
+export interface EnterprisePublicMarketSkillsPage {
+  readonly items: readonly EnterprisePublicMarketSkill[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+/**
  * Structural slice of the generated skills backend client consumed by this package.
  * The composition root supplies the `SdkworkBackendClient.skills` surface.
  */
@@ -372,7 +396,12 @@ export interface EnterpriseAdminSkillsApis {
   readonly marketplace: Pick<
     SdkworkBackendClient['skills']['marketplace'],
     'list'
-  >;
+  > & {
+    readonly public: Pick<
+      SdkworkBackendClient['skills']['marketplace']['public'],
+      'list' | 'import'
+    >;
+  };
   readonly packages: Pick<
     SdkworkBackendClient['skills']['skillPackages'],
     'list' | 'retrieve' | 'create' | 'update' | 'delete'
@@ -407,6 +436,19 @@ export interface EnterpriseAdminSkillsService {
   retrievePackageSummary(query: EnterpriseAdminSkillsSummaryQuery): Promise<EnterpriseSkillPackageSummary>;
   /** Client-facing catalog rows (`marketplace.list`) backing the client preview grid. */
   listMarketplaceSkills(query: EnterpriseMarketplaceSkillsQuery): Promise<EnterpriseMarketplaceSkillsPage>;
+  /**
+   * Public-market catalog rows (`marketplace.public.list`): only the shared
+   * tenant-global and platform-global tiers, readable under either login
+   * scope. The request never carries a tenant or organization selector.
+   */
+  listPublicMarketSkills(query: EnterpriseMarketplaceSkillsQuery): Promise<EnterprisePublicMarketSkillsPage>;
+  /**
+   * Clones one public-market package into the caller's organization
+   * (`marketplace.public.import`) and returns the created organization
+   * package. A `TENANT` login is rejected server-side with
+   * `ORGANIZATION_SCOPE_REQUIRED`.
+   */
+  importPublicMarketSkill(packageId: string): Promise<EnterpriseSkillPackage>;
   retrievePackage(packageId: string, signal?: AbortSignal): Promise<EnterpriseSkillPackage>;
   createPackage(command: EnterpriseSkillPackageCreateCommand): Promise<EnterpriseSkillPackage>;
   updatePackage(packageId: string, command: EnterpriseSkillPackageUpdateCommand): Promise<EnterpriseSkillPackage>;
@@ -679,6 +721,32 @@ export function parseEnterpriseMarketplaceSkill(value: unknown): EnterpriseMarke
     version: optionalText(value.version),
     createdAt: optionalText(value.createdAt),
     updatedAt: optionalText(value.updatedAt),
+  };
+}
+
+/**
+ * Parses one `marketplace.public.list` row. The row must come from a shared
+ * tier (`organizationId` is the tenant-global sentinel `0`); the platform
+ * tier additionally carries `tenantId = 0`. Both ids stay decimal strings.
+ */
+export function parseEnterprisePublicMarketSkill(value: unknown): EnterprisePublicMarketSkill {
+  const skill = parseEnterpriseMarketplaceSkill(value);
+  if (!isObject(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The public marketplace skill response is not an object.');
+  }
+  const tenantId = requiredText(value.tenantId, 'tenantId');
+  const organizationId = requiredText(value.organizationId, 'organizationId');
+  if (!DECIMAL_DIGITS_PATTERN.test(tenantId) || !DECIMAL_DIGITS_PATTERN.test(organizationId)) {
+    throw new EnterpriseAdminSkillsValidationError('The public marketplace skill scope ids must be decimal strings.');
+  }
+  if (organizationId !== '0') {
+    throw new EnterpriseAdminSkillsValidationError('The public marketplace skill is not in a shared tier.');
+  }
+  return {
+    ...skill,
+    tenantId,
+    organizationId,
+    sourceScope: tenantId === '0' ? 'platform' : 'tenant',
   };
 }
 
@@ -1349,6 +1417,35 @@ export function createEnterpriseAdminSkillsService(
           page: numbers.page,
           pageSize: numbers.pageSize,
         };
+      });
+    },
+
+    async listPublicMarketSkills(query) {
+      return requestSkills(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.marketplace.public.list({
+          page: query.page,
+          pageSize: query.pageSize,
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+          ...(query.categoryCode ? { categoryCode: query.categoryCode } : {}),
+        }, requestOptions(query.signal));
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterprisePublicMarketSkill),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async importPublicMarketSkill(packageId) {
+      return requestSkills(async () => {
+        const id = requiredText(packageId, 'packageId').trim();
+        if (!DECIMAL_DIGITS_PATTERN.test(id)) {
+          throw new EnterpriseAdminSkillsValidationError('The public skill packageId must be a decimal string.');
+        }
+        return parseEnterpriseSkillPackage(await apis.marketplace.public.import(id));
       });
     },
 

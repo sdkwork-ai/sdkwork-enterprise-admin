@@ -179,6 +179,23 @@ function createSkillsApis(handlers = {}) {
           ? handlers.listMarketplace(params, options)
           : createPage([createMarketplaceSkillRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
       },
+      public: {
+        async list(params, options) {
+          call('marketplace.public.list', params, options);
+          return handlers.listPublicMarketplace
+            ? handlers.listPublicMarketplace(params, options)
+            : createPage(
+              [createMarketplaceSkillRecord({ tenantId: '1001', organizationId: '0' })],
+              { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+            );
+        },
+        async import(packageId, options) {
+          call('marketplace.public.import', packageId, options);
+          return handlers.importPublicMarketplace
+            ? handlers.importPublicMarketplace(packageId, options)
+            : createPackageRecord({ id: 'package-cloned', packageKey: 'workflow-assistant' });
+        },
+      },
     },
     packages: {
       async list(params, options) {
@@ -460,6 +477,86 @@ test('listMarketplaceSkills maps keyword, category, abort signal, and keeps inst
 
   await service.listMarketplaceSkills({ page: 1, pageSize: 48 });
   assert.deepEqual(calls[1], ['marketplace.list', { page: 1, pageSize: 48 }, undefined]);
+});
+
+test('listPublicMarketSkills maps the shared tiers and keeps scope ids as decimal strings', async () => {
+  const { apis, calls } = createSkillsApis({
+    listPublicMarketplace: async (params) => createPage(
+      [
+        createMarketplaceSkillRecord({ id: 'skill-tenant', tenantId: '1001', organizationId: '0' }),
+        createMarketplaceSkillRecord({ id: 'skill-platform', tenantId: '0', organizationId: '0' }),
+      ],
+      { page: params.page, pageSize: params.pageSize, totalItems: '2' },
+    ),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+  const controller = new AbortController();
+
+  const result = await service.listPublicMarketSkills({
+    page: 1,
+    pageSize: 10,
+    keyword: '  workflow  ',
+    signal: controller.signal,
+  });
+
+  assert.deepEqual(calls[0], [
+    'marketplace.public.list',
+    { page: 1, pageSize: 10, q: 'workflow' },
+    { signal: controller.signal },
+  ]);
+  assert.equal(result.total, 2);
+  assert.equal(result.items[0].sourceScope, 'tenant');
+  assert.equal(result.items[0].tenantId, '1001');
+  assert.equal(result.items[0].organizationId, '0');
+  assert.equal(result.items[1].sourceScope, 'platform');
+  assert.equal(result.items[1].tenantId, '0');
+  assert.equal(typeof result.items[1].installCount, 'string');
+});
+
+test('listPublicMarketSkills rejects a row outside the shared tiers', async () => {
+  const { apis } = createSkillsApis({
+    listPublicMarketplace: async (params) => createPage(
+      [createMarketplaceSkillRecord({ tenantId: '1001', organizationId: '42' })],
+      { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+    ),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await assert.rejects(
+    () => service.listPublicMarketSkills({ page: 1, pageSize: 10 }),
+    EnterpriseAdminSkillsValidationError,
+  );
+});
+
+test('importPublicMarketSkill clones through marketplace.public.import and returns the organization package', async () => {
+  const { apis, calls } = createSkillsApis();
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const created = await service.importPublicMarketSkill('9001');
+
+  assert.deepEqual(calls[0], ['marketplace.public.import', '9001', undefined]);
+  assert.equal(created.id, 'package-cloned');
+  assert.equal(created.packageKey, 'workflow-assistant');
+
+  await assert.rejects(
+    () => service.importPublicMarketSkill('not-a-decimal-id'),
+    EnterpriseAdminSkillsValidationError,
+  );
+});
+
+test('importPublicMarketSkill maps a TENANT-login 40304 to ORGANIZATION_SCOPE_REQUIRED', async () => {
+  const { apis } = createSkillsApis({
+    importPublicMarketplace: async () => {
+      throw { problem: { code: 40304 } };
+    },
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await assert.rejects(
+    () => service.importPublicMarketSkill('9001'),
+    (reason) => reason instanceof EnterpriseAdminSkillsServiceError
+      && reason.code === 'ORGANIZATION_SCOPE_REQUIRED',
+  );
 });
 
 test('listCategories walks every server page and projects console category views', async () => {

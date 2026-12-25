@@ -1014,3 +1014,9 @@
   .ea-skills-upload-zone { flex-direction: column; align-items: stretch; }
   .ea-skills-section-complete { margin-left: 0; }
 }
+
+/* Public-market import dialog: the copy column grows so the per-row import
+   action stays on the trailing edge at every width. */
+.ea-public-market-hint { margin: 0 0 10px; }
+.ea-public-market-row .ea-skill-picker-copy { flex: 1 1 auto; }
+.ea-public-market-row .ea-button { flex: 0 0 auto; }
