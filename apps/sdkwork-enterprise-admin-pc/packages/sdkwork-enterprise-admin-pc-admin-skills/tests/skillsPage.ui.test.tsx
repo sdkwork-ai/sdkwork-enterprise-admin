@@ -3,6 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256HexOfBytes, type DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
 import type {
+  IndustryCategoryTemplateApplyResult,
+  IndustryCategoryTemplateCatalog,
+} from '@sdkwork/enterprise-admin-pc-ui';
+import type {
   EnterpriseAdminSkillsPage,
   EnterpriseAdminSkillsService,
   EnterpriseMarketplaceSkill,
@@ -24,6 +28,7 @@ import type {
   EnterpriseVisibilityPolicy,
 } from '../src/services/enterpriseAdminSkillsService.ts';
 import { AdminSkillsPage } from '../src/pages/AdminSkillsPage.tsx';
+import { EnterpriseAdminSkillsServiceError } from '../src/services/enterpriseAdminSkillsService.ts';
 import { createStoredZipArchive } from '../src/skillZipArchive.ts';
 
 const category: EnterpriseSkillCategory = {
@@ -182,6 +187,7 @@ function createService(
   initialCategories: readonly EnterpriseSkillCategory[] = [category],
   initialMarketplace: readonly EnterpriseMarketplaceSkill[] = [marketplaceSkill],
   initialCapabilities: readonly EnterpriseSkillCapability[] = [capability],
+  initialPublishedPackageIds: readonly string[] = [],
 ) {
   const listPackages = vi.fn(async (): Promise<EnterpriseAdminSkillsPage> => toPage(initialItems));
   const retrievePackageSummary = vi.fn(async (): Promise<EnterpriseSkillPackageSummary> => ({
@@ -289,12 +295,54 @@ function createService(
     updatedAt: '2026-12-02T09:00:00.000Z',
     updatedBy: 'admin-1',
   }));
+  let publishedPackageIds: string[] = [...initialPublishedPackageIds];
+  const listPublicMarketSkillPublications = vi.fn(async (): Promise<readonly string[]> => [...publishedPackageIds]);
+  const publishSkillPackageToPublicMarket = vi.fn(async (packageId: string): Promise<void> => {
+    if (!publishedPackageIds.includes(packageId)) publishedPackageIds = [...publishedPackageIds, packageId];
+  });
+  const unpublishSkillPackageFromPublicMarket = vi.fn(async (packageId: string): Promise<void> => {
+    publishedPackageIds = publishedPackageIds.filter((id) => id !== packageId);
+  });
+  const listCategoryTemplates = vi.fn(async (): Promise<IndustryCategoryTemplateCatalog> => ({
+    catalogVersion: '2026.12.1',
+    updatedAt: '2026-12-25T00:00:00Z',
+    industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+    templates: [{
+      templateCode: 'skills-general',
+      industryCode: 'general',
+      industryName: '通用企业',
+      industryNameEn: 'General Enterprise',
+      name: '通用企业技能分类模板',
+      nameEn: 'General Enterprise Skill Taxonomy',
+      description: 'Skill taxonomy.',
+      descriptionEn: 'Skill taxonomy.',
+      version: '1.0.0',
+      sortOrder: 10,
+      quickStart: false,
+      nodeCount: 1,
+      maxDepth: 1,
+      nodes: [{ code: 'skill-general-office', parentCode: null, name: '办公', nameEn: 'Office', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] }],
+    }],
+  }));
+  const applyCategoryTemplate = vi.fn(async (_templateCode: string, _locale: string): Promise<IndustryCategoryTemplateApplyResult> => ({
+    templateCode: 'skills-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 1,
+    reusedCount: 0,
+    totalCount: 1,
+  }));
   const service: EnterpriseAdminSkillsService = {
     listPackages,
     retrievePackageSummary,
+    listCategoryTemplates,
+    applyCategoryTemplate,
     listMarketplaceSkills,
     listPublicMarketSkills,
     importPublicMarketSkill,
+    publishSkillPackageToPublicMarket,
+    unpublishSkillPackageFromPublicMarket,
+    listPublicMarketSkillPublications,
     listPublicMarketCategories,
     importPublicMarketCategory,
     listPublicMarketFeaturedShelves,
@@ -331,6 +379,9 @@ function createService(
     listMarketplaceSkills,
     listPublicMarketSkills,
     importPublicMarketSkill,
+    publishSkillPackageToPublicMarket,
+    unpublishSkillPackageFromPublicMarket,
+    listPublicMarketSkillPublications,
     listPublicMarketCategories,
     importPublicMarketCategory,
     listPublicMarketFeaturedShelves,
@@ -611,6 +662,75 @@ describe('skill packages page', () => {
       visibility: 'public',
       status: 'archived',
     })));
+  });
+
+  it('publishes a skill package to the public market and unpublishes it from the row actions menu', async () => {
+    const {
+      service,
+      publishSkillPackageToPublicMarket,
+      unpublishSkillPackageFromPublicMarket,
+      listPublicMarketSkillPublications,
+    } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+    await waitFor(() => expect(listPublicMarketSkillPublications).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Publish to public market' }));
+    await waitFor(() => expect(publishSkillPackageToPublicMarket).toHaveBeenCalledWith('package-1'));
+    expect(await screen.findByText('Published to the public market.')).toBeTruthy();
+
+    await waitFor(() => expect(listPublicMarketSkillPublications.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => expect((screen.getByRole('button', { name: /More actions/u }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Unpublish from public market' }));
+    await waitFor(() => expect(unpublishSkillPackageFromPublicMarket).toHaveBeenCalledWith('package-1'));
+    expect(await screen.findByText('Unpublished from the public market.')).toBeTruthy();
+
+    await waitFor(() => expect(listPublicMarketSkillPublications.mock.calls.length).toBeGreaterThan(2));
+    await waitFor(() => expect((screen.getByRole('button', { name: /More actions/u }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    expect(await screen.findByRole('menuitem', { name: 'Publish to public market' })).toBeTruthy();
+  });
+
+  it('renders localized conflict errors for public market publication actions', async () => {
+    const { service, publishSkillPackageToPublicMarket } = createService();
+    publishSkillPackageToPublicMarket.mockRejectedValueOnce(new EnterpriseAdminSkillsServiceError(
+      'CONFLICT',
+      'conflict',
+      new Error('409'),
+    ));
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Publish to public market' }));
+    expect(await screen.findByText('The skill package was updated by another operation. Refresh and retry.')).toBeTruthy();
+  });
+
+  it('renders localized organization-login errors for public market publication actions', async () => {
+    const { service, publishSkillPackageToPublicMarket } = createService();
+    publishSkillPackageToPublicMarket.mockRejectedValueOnce(new EnterpriseAdminSkillsServiceError(
+      'ORGANIZATION_LOGIN_REQUIRED',
+      'organization required',
+      new Error('40304'),
+    ));
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Publish to public market' }));
+    expect(await screen.findByText(
+      'This skill operation requires an organization login and an organization-owned target. Sign in to an organization and retry.',
+    )).toBeTruthy();
+  });
+
+  it('renders a publication status load failure banner and refreshes on retry', async () => {
+    const { service, listPublicMarketSkillPublications } = createService();
+    listPublicMarketSkillPublications.mockRejectedValueOnce(new Error('unavailable'));
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    expect(await screen.findByText(/Public market publication status failed to load\./u)).toBeTruthy();
+    await waitFor(() => expect(listPublicMarketSkillPublications).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(listPublicMarketSkillPublications.mock.calls.length).toBeGreaterThan(1));
   });
 
   it('shows the failure state and recovers after retry', async () => {
@@ -1423,6 +1543,22 @@ describe('skill packages page', () => {
       status: 1,
     });
     expect(await screen.findByText('Category created.')).toBeTruthy();
+  });
+
+  it('initializes categories from an industry template and refreshes the catalog', async () => {
+    const { service } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Initialize from industry template' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Skill category template library' });
+    expect(await within(dialog).findByRole('option', { name: /General Enterprise Skill Taxonomy/ })).toBeTruthy();
+    expect(service.listCategoryTemplates).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply template' }));
+
+    await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('skills-general', 'en-US'));
+    expect(await screen.findByText('Template applied: 1 categories created, 0 existing categories reused.')).toBeTruthy();
   });
 
   it('shows category form validation instead of dispatching an invalid create', async () => {

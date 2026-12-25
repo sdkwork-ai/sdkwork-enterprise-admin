@@ -1,4 +1,8 @@
 import type {
+  IndustryCategoryTemplateApplyResult,
+  IndustryCategoryTemplateCatalog,
+} from '@sdkwork/enterprise-admin-pc-ui';
+import type {
   CreateMcpServerCommand,
   MoveMcpServerCategoryCommand,
   PageInfo,
@@ -413,6 +417,10 @@ export interface EnterpriseAdminConnectorsService {
   moveCategory(categoryCode: string, direction: McpServerCategoryMoveDirection): Promise<void>;
   /** Tenant-wide flip: `active` enables every disabled category; `disabled` disables every active one. */
   setCategoriesStatus(status: 'active' | 'disabled'): Promise<McpBulkSetStatusResult>;
+  /** Backend-maintained industry category template catalog for the categories tab. */
+  listCategoryTemplates(signal?: AbortSignal): Promise<IndustryCategoryTemplateCatalog>;
+  /** Initializes one industry category template into the resolved login scope (idempotent). */
+  applyCategoryTemplate(templateCode: string, locale: string): Promise<IndustryCategoryTemplateApplyResult>;
   createServer(command: McpServerCreateCommand): Promise<McpServer>;
   updateServer(serverKey: string, command: McpServerUpdateCommand): Promise<McpServer>;
   deleteServer(serverKey: string): Promise<void>;
@@ -472,6 +480,7 @@ export interface EnterpriseAdminConnectorsApis {
       'list' | 'create' | 'retrieve' | 'update' | 'delete' | 'move' | 'bulkStatus'
     > & {
       readonly public: Pick<SdkworkBackendClient['mcp']['categories']['public'], 'list' | 'import'>;
+      readonly templates: Pick<SdkworkBackendClient['mcp']['categories']['templates'], 'retrieve' | 'apply'>;
     };
     readonly servers: Pick<
       SdkworkBackendClient['mcp']['servers'],
@@ -1384,6 +1393,28 @@ export function createEnterpriseAdminConnectorsService(
         }
         const body: SetMcpCategoriesStatusCommand = { lifecycle_status: status };
         return parseMcpBulkSetStatusResult(await apis.mcpAdmin.categories.bulkStatus(body));
+      });
+    },
+    async listCategoryTemplates(signal) {
+      return requestConnectors(async () => apis.mcpAdmin.categories.templates.retrieve(
+        signal === undefined ? undefined : { signal },
+      ));
+    },
+    async applyCategoryTemplate(templateCode, locale) {
+      return requestConnectors(async () => {
+        const code = requiredMatchedText(templateCode, ENTITY_KEY_PATTERN, 'template_code');
+        if (locale !== 'zh-CN' && locale !== 'en-US') {
+          throw new EnterpriseAdminConnectorsValidationError('The category template locale is not supported.');
+        }
+        const result = await apis.mcpAdmin.categories.templates.apply(code, { locale });
+        return {
+          templateCode: result.templateCode,
+          templateVersion: result.templateVersion,
+          industryCode: result.industryCode,
+          createdCount: result.createdCount,
+          reusedCount: result.reusedCount,
+          totalCount: result.totalCount,
+        };
       });
     },
     async createServer(command) {

@@ -16,6 +16,10 @@ export {
   parseEnterpriseExpertPersona,
   parseEnterpriseExpertShelf,
   parseEnterpriseExpertTeam,
+  parseEnterprisePublicMarketCategory,
+  parseEnterprisePublicMarketExpert,
+  parseEnterprisePublicMarketExpertPublication,
+  parseEnterprisePublicMarketShelf,
 } from './services/enterpriseAdminExpertsService.ts';
 export type {
   EnterpriseAdminExpertsApis,
@@ -53,4 +57,12 @@ export type {
   EnterpriseExpertShelfMember,
   EnterpriseExpertShelfMemberCommand,
   EnterpriseExpertShelfUpsertCommand,
+  EnterprisePublicMarketCategoriesPage,
+  EnterprisePublicMarketCategory,
+  EnterprisePublicMarketExpert,
+  EnterprisePublicMarketExpertsPage,
+  EnterprisePublicMarketQuery,
+  EnterprisePublicMarketExpertPublication,
+  EnterprisePublicMarketShelf,
+  EnterprisePublicMarketShelvesPage,
 } from './services/enterpriseAdminExpertsService.ts';

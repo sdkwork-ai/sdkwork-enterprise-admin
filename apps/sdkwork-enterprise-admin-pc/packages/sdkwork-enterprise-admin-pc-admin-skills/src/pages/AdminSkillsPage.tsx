@@ -56,8 +56,10 @@ import {
   showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  createIndustryCategoryTemplateLabels,
   createRoleVisibilityLabels,
   DropdownMenu,
+  IndustryCategoryTemplateDialog,
   RoleVisibilityField,
   TagsInput,
   type RoleVisibilityLabels,
@@ -113,6 +115,7 @@ export function skillsFailure(reason: unknown, messages: SkillsMessages): string
     const errors: Readonly<Record<EnterpriseAdminSkillsServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
       ORGANIZATION_SCOPE_REQUIRED: messages.organizationScopeRequired,
+      ORGANIZATION_LOGIN_REQUIRED: messages.organizationScopeRequired,
       PERMISSION_DENIED: messages.permissionDenied,
       NOT_FOUND: messages.notFound,
       VALIDATION_FAILED: messages.validationFailed,
@@ -387,6 +390,8 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const [summary, setSummary] = useState<EnterpriseSkillPackageSummary | null>(null);
   const [summaryError, setSummaryError] = useState<SkillsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
+  const [publishedPackageIds, setPublishedPackageIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [publicationsError, setPublicationsError] = useState<SkillsMessageIssue | null>(null);
   const [categories, setCategories] = useState<readonly EnterpriseSkillCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState<SkillsMessageIssue | null>(null);
@@ -400,6 +405,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const [importOpen, setImportOpen] = useState(false);
   const [publicImportOpen, setPublicImportOpen] = useState(false);
   const [publicCategoryOpen, setPublicCategoryOpen] = useState(false);
+  const [categoryTemplateOpen, setCategoryTemplateOpen] = useState(false);
   const [publicFeaturedOpen, setPublicFeaturedOpen] = useState(false);
   const [importPrefill, setImportPrefill] = useState<EnterpriseUploadedSkillArchive | null>(null);
   const [rolesTarget, setRolesTarget] = useState<EnterpriseSkillPackage | null>(null);
@@ -430,6 +436,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const requestRevision = useRef(0);
   const errorMessage = issueMessage(error, messages);
   const categoriesErrorMessage = issueMessage(categoriesError, messages);
+  const publicationsErrorMessage = issueMessage(publicationsError, messages);
   const packages = result?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
   const activeCategories = useMemo(
@@ -577,6 +584,30 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
     };
   }, [categoryCode, debouncedKeyword, page, pageSize, revision, service]);
 
+  // Publication membership drives each row's publish/unpublish menu item and
+  // reloads with the package list revision after every mutation.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setPublicationsError(null);
+    void service.listPublicMarketSkillPublications(controller.signal).then((ids) => {
+      if (current && !controller.signal.aborted) {
+        setPublishedPackageIds((existing) => (
+          existing.size === 0 && ids.length === 0 ? existing : new Set(ids)
+        ));
+      }
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) {
+        setPublishedPackageIds((existing) => (existing.size === 0 ? existing : new Set()));
+        setPublicationsError({ reason });
+      }
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [revision, service]);
+
   // Header counters describe every package matching the current filters, not
   // just the rows on screen; the server aggregate is the single authority.
   useEffect(() => {
@@ -609,6 +640,33 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
       // The featured picker and member table resolve served packages from this
       // catalogue, so a status flip must not leave a stale projection behind.
       invalidateSkillOptions();
+      refresh();
+    } catch (reason) {
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const runPublicMarketPublication = async (skillPackage: EnterpriseSkillPackage): Promise<void> => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    setError(null);
+    const published = publishedPackageIds.has(skillPackage.id);
+    try {
+      if (published) {
+        await service.unpublishSkillPackageFromPublicMarket(skillPackage.id);
+        showSuccessToast(messages.unpublishedFromPublicMarketSuccess);
+      } else {
+        await service.publishSkillPackageToPublicMarket(skillPackage.id);
+        showSuccessToast(messages.publishedToPublicMarketSuccess);
+      }
+      setPublishedPackageIds((current) => {
+        const next = new Set(current);
+        if (published) next.delete(skillPackage.id);
+        else next.add(skillPackage.id);
+        return next;
+      });
       refresh();
     } catch (reason) {
       showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
@@ -1088,6 +1146,12 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
           <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
         </p>
       ) : null}
+      {publicationsError !== null ? (
+        <p className="ea-muted" role="status">
+          {messages.publicationsLoadFailed} {publicationsErrorMessage}{' '}
+          <button className="ea-text-button" type="button" onClick={refresh}>{messages.retry}</button>
+        </p>
+      ) : null}
       <section id="ea-skills-toppanel-list" className="ea-panel ea-table-panel" role="tabpanel" aria-labelledby="ea-skills-toptab-list">
         <p className="ea-skills-manage-intro">{messages.skillsManageIntro}</p>
         <div className="ea-table-toolbar">
@@ -1212,6 +1276,9 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
                             },
                             { id: 'classification', label: messages.classificationAndTags, disabled: actionBusy, onSelect: () => setClassificationTarget(skillPackage) },
                             { id: 'publish', label: messages.publishingSettings, disabled: actionBusy, onSelect: () => setPublishTarget(skillPackage) },
+                            publishedPackageIds.has(skillPackage.id)
+                              ? { id: 'unpublish-public-market', label: messages.unpublishFromPublicMarket, disabled: actionBusy, onSelect: () => { void runPublicMarketPublication(skillPackage); } }
+                              : { id: 'publish-public-market', label: messages.publishToPublicMarket, disabled: actionBusy, onSelect: () => { void runPublicMarketPublication(skillPackage); } },
                             { id: 'delete', label: messages.delete, danger: true, disabled: actionBusy, onSelect: () => setPendingDelete(skillPackage) },
                           ]}
                         />
@@ -1304,6 +1371,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             busy={formBusy}
             onRetry={() => setCategoryRevision((value) => value + 1)}
             onImportPublic={() => setPublicCategoryOpen(true)}
+            onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
             onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
             onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
             onDelete={(category) => { setPendingCategoryDelete(category); }}
@@ -1404,6 +1472,27 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
               ? formatMessage(messages.publicCategoryImported, { name: first.name })
               : formatMessage(messages.publicCategoryImportedCount, { count: created.length }));
             // The cloned categories are pickable right away.
+            invalidateSkillOptions();
+            setCategoryRevision((value) => value + 1);
+            refresh();
+          }}
+        />
+      ) : null}
+      {categoryTemplateOpen ? (
+        <IndustryCategoryTemplateDialog
+          labels={createIndustryCategoryTemplateLabels(locale, {
+            title: messages.categoryTemplateTitle,
+            subtitle: messages.categoryTemplateSubtitle,
+          })}
+          loadCatalog={(signal) => service.listCategoryTemplates(signal)}
+          applyTemplate={(templateCode, targetLocale) => service.applyCategoryTemplate(templateCode, targetLocale)}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setCategoryTemplateOpen(false)}
+          onApplied={(result) => {
+            showSuccessToast(formatMessage(messages.categoryTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+            }));
             invalidateSkillOptions();
             setCategoryRevision((value) => value + 1);
             refresh();
@@ -2459,7 +2548,7 @@ function RemoveFeaturedSkillDialog({ label, messages, busy, error, onClose, onCo
  * categories, reorder siblings, jump to the category-filtered skill list,
  * delete categories, and flip every category in the current login scope.
  */
-function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
+function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterpriseSkillCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -2468,6 +2557,7 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
   readonly busy: boolean;
   readonly onRetry: () => void;
   readonly onImportPublic: () => void;
+  readonly onOpenCategoryTemplate: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (category: EnterpriseSkillCategory) => void;
   readonly onDelete: (category: EnterpriseSkillCategory) => void;
@@ -2533,6 +2623,7 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
           </select>
         </label>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>

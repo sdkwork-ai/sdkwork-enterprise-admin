@@ -287,6 +287,10 @@ export interface PluginsMessages {
   readonly featuredHint: string;
   readonly shelfMemberCount: string;
   readonly categoriesHint: string;
+  readonly categoryTemplateTitle: string;
+  readonly categoryTemplateSubtitle: string;
+  readonly importCategoryTemplate: string;
+  readonly categoryTemplateApplied: string;
   readonly categoriesEmpty: string;
   readonly categoryCodeField: string;
   readonly categoryEnglishName: string;

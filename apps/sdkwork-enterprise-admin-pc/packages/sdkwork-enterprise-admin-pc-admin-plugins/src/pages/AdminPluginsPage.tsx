@@ -50,9 +50,11 @@ import {
   CatalogItemField,
   CatalogItemPickerDialog,
   createCatalogItemPickerLabels,
+  createIndustryCategoryTemplateLabels,
   createRoleVisibilityLabels,
   createStoredZipArchive,
   DropdownMenu,
+  IndustryCategoryTemplateDialog,
   listZipEntryNames,
   pickDirectoryFilesWithBrowser,
   RoleVisibilityField,
@@ -372,6 +374,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
   const [rolesTarget, setRolesTarget] = useState<EnterprisePlugin | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [publicMarketKind, setPublicMarketKind] = useState<PluginPublicMarketKind | null>(null);
+  const [categoryTemplateOpen, setCategoryTemplateOpen] = useState(false);
   const [importPrefill, setImportPrefill] = useState<EnterpriseUploadedPluginArchive | null>(null);
   const [publishTarget, setPublishTarget] = useState<EnterprisePlugin | null>(null);
   const [classificationTarget, setClassificationTarget] = useState<EnterprisePlugin | null>(null);
@@ -1080,6 +1083,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             busy={formBusy}
             onRetry={() => setCategoryRevision((value) => value + 1)}
             onImportPublic={() => setPublicMarketKind('category')}
+            onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
             onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
             onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
             onDelete={(category) => { setPendingCategoryDelete(category); }}
@@ -1187,6 +1191,26 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             setImportPrefill(uploaded);
             setImportOpen(false);
             openPluginDialog({ kind: 'create' });
+          }}
+        />
+      ) : null}
+      {categoryTemplateOpen ? (
+        <IndustryCategoryTemplateDialog
+          labels={createIndustryCategoryTemplateLabels(locale, {
+            title: messages.categoryTemplateTitle,
+            subtitle: messages.categoryTemplateSubtitle,
+          })}
+          loadCatalog={(signal) => service.listCategoryTemplates(signal)}
+          applyTemplate={(templateCode, targetLocale) => service.applyCategoryTemplate(templateCode, targetLocale)}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setCategoryTemplateOpen(false)}
+          onApplied={(result) => {
+            showSuccessToast(formatMessage(messages.categoryTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+            }));
+            setCategoryRevision((value) => value + 1);
+            refresh();
           }}
         />
       ) : null}
@@ -2044,7 +2068,7 @@ const CATEGORY_LIFECYCLE_STATUSES: readonly EnterprisePluginLifecycleStatus[] = 
  * create and edit categories, reorder siblings, jump to the category-filtered
  * plugin list, delete categories, and flip every category in the login scope.
  */
-function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
+function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterprisePluginCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -2053,6 +2077,7 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
   readonly busy: boolean;
   readonly onRetry: () => void;
   readonly onImportPublic: () => void;
+  readonly onOpenCategoryTemplate: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (category: EnterprisePluginCategory) => void;
   readonly onDelete: (category: EnterprisePluginCategory) => void;
@@ -2118,6 +2143,7 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
           </select>
         </label>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>

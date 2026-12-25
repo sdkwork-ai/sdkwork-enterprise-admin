@@ -13,6 +13,9 @@ import {
   type EnterpriseExpertPersona,
   type EnterpriseExpertShelf,
   type EnterpriseExpertTeam,
+  type EnterprisePublicMarketCategory,
+  type EnterprisePublicMarketExpert,
+  type EnterprisePublicMarketShelf,
 } from '../src/services/enterpriseAdminExpertsService.ts';
 import { AdminExpertsPage, divisionDisplayName, expertPreviewChips, formatExpertUsage } from '../src/pages/AdminExpertsPage.tsx';
 import { messagesFor } from '../src/i18n/manifest.ts';
@@ -152,6 +155,35 @@ function createService(data: ServiceData = {}) {
   const retrieveExpertSummary = vi.fn(async () => ({ total: 57, featured: 9 }));
   const listDivisions = vi.fn(async (): Promise<readonly EnterpriseExpertDivision[]> => [division]);
   const listDivisionCategories = vi.fn(async (): Promise<readonly EnterpriseExpertDivisionCategory[]> => [divisionCategory]);
+  const listCategoryTemplates = vi.fn(async () => ({
+    catalogVersion: '2026.12.1',
+    updatedAt: '2026-12-25T00:00:00Z',
+    industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise' as const, sortOrder: 10 }],
+    templates: [{
+      templateCode: 'experts-general',
+      industryCode: 'general',
+      industryName: '通用企业',
+      industryNameEn: 'General Enterprise',
+      name: '通用企业专家分类模板',
+      nameEn: 'General Enterprise Expert Taxonomy',
+      description: 'Expert taxonomy.',
+      descriptionEn: 'Expert taxonomy.',
+      version: '1.0.0',
+      sortOrder: 10,
+      quickStart: false,
+      nodeCount: 1,
+      maxDepth: 1,
+      nodes: [{ code: 'expert-general-office', parentCode: null, name: '办公', nameEn: 'Office', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] as string[] }],
+    }],
+  }));
+  const applyCategoryTemplate = vi.fn(async (templateCode: string, _locale: string) => ({
+    templateCode,
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 1,
+    reusedCount: 0,
+    totalCount: 1,
+  }));
   const createDivisionCategory = vi.fn(async (command: Parameters<EnterpriseAdminExpertsService['createDivisionCategory']>[0]): Promise<EnterpriseExpertDivisionCategory> => ({ ...divisionCategory, code: command.code, categoryCode: `expert-${command.code}`, name: command.name, source: 'tenant' }));
   const updateDivisionCategory = vi.fn(async (_code: string, command: Parameters<EnterpriseAdminExpertsService['updateDivisionCategory']>[1]): Promise<EnterpriseExpertDivisionCategory> => ({ ...divisionCategory, name: command.name, status: command.status ?? 'active', source: 'tenant' }));
   const deleteDivisionCategory = vi.fn(async (_code: string): Promise<void> => undefined);
@@ -193,6 +225,31 @@ function createService(data: ServiceData = {}) {
     items: [],
   }));
   const deleteFeaturedShelf = vi.fn(async (_shelfCode: string): Promise<void> => undefined);
+  const publicExpert: EnterprisePublicMarketExpert = { ...expert, sourceScope: 'tenant' };
+  const publicCategory: EnterprisePublicMarketCategory = {
+    id: '9001', categoryCode: 'expert-design', name: 'Design', description: '', parentId: null,
+    sortOrder: 10, status: 'active', version: '3', sourceScope: 'tenant',
+  };
+  const publicShelf: EnterprisePublicMarketShelf = { ...shelfRows[0]!, sourceScope: 'tenant' };
+  const listPublicMarketExperts = vi.fn(async (query: Parameters<EnterpriseAdminExpertsService['listPublicMarketExperts']>[0]) => ({ items: [publicExpert], total: 1, page: query.page, pageSize: query.pageSize }));
+  const importPublicMarketExpert = vi.fn(async (_slug: string): Promise<EnterpriseExpert> => expert);
+  const listPublicMarketCategories = vi.fn(async (query: Parameters<EnterpriseAdminExpertsService['listPublicMarketCategories']>[0]) => ({ items: [publicCategory], total: 1, page: query.page, pageSize: query.pageSize }));
+  const importPublicMarketCategory = vi.fn(async (_categoryCode: string) => publicCategory);
+  const listPublicMarketFeaturedShelves = vi.fn(async (query: Parameters<EnterpriseAdminExpertsService['listPublicMarketFeaturedShelves']>[0]) => ({ items: [publicShelf], total: 1, page: query.page, pageSize: query.pageSize }));
+  const importPublicMarketFeaturedShelf = vi.fn(async (_shelfCode: string): Promise<EnterpriseExpertShelf> => shelfRows[0]!);
+  let publishedExpertSlugs: string[] = [];
+  const listPublicMarketExpertPublications = vi.fn(async () => publishedExpertSlugs.map((slug) => ({
+    sourceSlug: slug,
+    sourceAgentId: `agent.expert.${slug}`,
+    publicSlug: `${slug}-public-77`,
+    publicAgentId: `agent.expert.${slug}-public-77`,
+  })));
+  const publishPublicMarketExpert = vi.fn(async (slug: string): Promise<void> => {
+    if (!publishedExpertSlugs.includes(slug)) publishedExpertSlugs = [...publishedExpertSlugs, slug];
+  });
+  const unpublishPublicMarketExpert = vi.fn(async (slug: string): Promise<void> => {
+    publishedExpertSlugs = publishedExpertSlugs.filter((entry) => entry !== slug);
+  });
   const createExpert = vi.fn(async (command: Parameters<EnterpriseAdminExpertsService['createExpert']>[0]) => ({
     agentId: 'agent.expert.growth-expert-1',
     slug: 'growth-expert-1',
@@ -247,6 +304,8 @@ function createService(data: ServiceData = {}) {
     retrieveExpert,
     listDivisions,
     listDivisionCategories,
+    listCategoryTemplates,
+    applyCategoryTemplate,
     createDivisionCategory,
     updateDivisionCategory,
     deleteDivisionCategory,
@@ -262,6 +321,15 @@ function createService(data: ServiceData = {}) {
     listFeaturedShelves,
     upsertFeaturedShelf,
     deleteFeaturedShelf,
+    listPublicMarketExperts,
+    importPublicMarketExpert,
+    listPublicMarketCategories,
+    importPublicMarketCategory,
+    listPublicMarketFeaturedShelves,
+    importPublicMarketFeaturedShelf,
+    listPublicMarketExpertPublications,
+    publishPublicMarketExpert,
+    unpublishPublicMarketExpert,
     createExpert,
     updateExpertAvatar,
     retrieveExpertRoleVisibility,
@@ -274,7 +342,7 @@ function createService(data: ServiceData = {}) {
     retrieveExpertDepartmentUsage,
     exportExpertUsage,
   };
-  return { service, listExperts, retrieveExpertSummary, listDivisions, listDivisionCategories, createDivisionCategory, updateDivisionCategory, deleteDivisionCategory, moveDivisionCategory, listTeams, listCollections, retrieveExpert, createTeam, updateTeam, deleteTeam, updateTeamRoles, upsertFeaturedShelf, createExpert, updateExpertRoleVisibility, uploadExpertPackage, attachExpertPackage, retrieveExpertUsage, retrieveExpertDepartmentUsage, exportExpertUsage };
+  return { service, listExperts, retrieveExpertSummary, listDivisions, listDivisionCategories, createDivisionCategory, updateDivisionCategory, deleteDivisionCategory, moveDivisionCategory, listTeams, listCollections, retrieveExpert, createTeam, updateTeam, deleteTeam, updateTeamRoles, upsertFeaturedShelf, createExpert, updateExpertRoleVisibility, uploadExpertPackage, attachExpertPackage, retrieveExpertUsage, retrieveExpertDepartmentUsage, exportExpertUsage, listPublicMarketExperts, importPublicMarketExpert, listPublicMarketCategories, importPublicMarketCategory, listPublicMarketFeaturedShelves, importPublicMarketFeaturedShelf, listPublicMarketExpertPublications, publishPublicMarketExpert, unpublishPublicMarketExpert };
 }
 
 function deferred<T>() {
@@ -779,6 +847,22 @@ describe('expert catalog page', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleteDivisionCategory).toHaveBeenCalledWith('design'));
     expect(await screen.findByText('Category deleted.')).toBeTruthy();
+  });
+
+  it('initializes categories from an industry template and refreshes the catalog', async () => {
+    const { service } = createService();
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Initialize from industry template' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Expert category template library' });
+    expect(await within(dialog).findByRole('option', { name: /General Enterprise Expert Taxonomy/ })).toBeTruthy();
+    expect(service.listCategoryTemplates).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply template' }));
+
+    await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('experts-general', 'en-US'));
+    expect(await screen.findByText('Template applied: 1 categories created, 0 existing categories reused.')).toBeTruthy();
   });
 
   it('renders the honest unavailable distribution-policy surface without data', async () => {
@@ -1324,5 +1408,122 @@ describe('expert catalog page', () => {
 
     await waitFor(() => expect(deleteTeam).toHaveBeenCalledWith('team-product'));
     expect(await screen.findByText('Expert team deleted.')).toBeTruthy();
+  });
+
+  it('imports a public-market expert from the expert-list dialog', async () => {
+    const { service, listPublicMarketExperts, importPublicMarketExpert } = createService();
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import from public market' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import experts from the public market' });
+    expect(await within(dialog).findByText('Interface designer')).toBeTruthy();
+    expect(within(dialog).getByText('Tenant public')).toBeTruthy();
+    expect(listPublicMarketExperts).toHaveBeenCalledWith(expect.objectContaining({
+      page: 1, pageSize: 10, signal: expect.anything(),
+    }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(importPublicMarketExpert).toHaveBeenCalledWith('design-ui'));
+    expect(await screen.findByText('Expert "Interface designer" was imported from the public market.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import experts from the public market' })).toBeNull());
+  });
+
+  it('imports a public-market category from the categories tab dialog', async () => {
+    const { service, listPublicMarketCategories, importPublicMarketCategory } = createService();
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import from public market' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import categories from the public market' });
+    expect(await within(dialog).findByText('Design')).toBeTruthy();
+    expect(listPublicMarketCategories).toHaveBeenCalledWith(expect.objectContaining({
+      page: 1, pageSize: 10, signal: expect.anything(),
+    }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(importPublicMarketCategory).toHaveBeenCalledWith('expert-design'));
+    expect(await screen.findByText('Category "Design" was imported from the public market.')).toBeTruthy();
+  });
+
+  it('imports a public-market featured shelf from the featured tab dialog', async () => {
+    const { service, listPublicMarketFeaturedShelves, importPublicMarketFeaturedShelf } = createService();
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+
+    fireEvent.click(document.getElementById('ea-experts-toptab-featured') as HTMLButtonElement);
+    await screen.findByText('Featured main');
+    fireEvent.click(screen.getByRole('button', { name: 'Import from public market' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import featured shelves from the public market' });
+    expect(await within(dialog).findByText('Featured main')).toBeTruthy();
+    expect(listPublicMarketFeaturedShelves).toHaveBeenCalledWith(expect.objectContaining({
+      page: 1, pageSize: 10, signal: expect.anything(),
+    }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(importPublicMarketFeaturedShelf).toHaveBeenCalledWith('featured-main'));
+    expect(await screen.findByText('Featured shelf "Featured main" was imported from the public market.')).toBeTruthy();
+  });
+
+  it('publishes and unpublishes an expert from its row actions menu', async () => {
+    const { service, listPublicMarketExpertPublications, publishPublicMarketExpert, unpublishPublicMarketExpert } = createService();
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+    await waitFor(() => expect(listPublicMarketExpertPublications).toHaveBeenCalled());
+
+    const row = screen.getByText('Interface designer').closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Publish to public market' }));
+    await waitFor(() => expect(publishPublicMarketExpert).toHaveBeenCalledWith('design-ui'));
+    expect(await screen.findByText('Published to the public market.')).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole('button', { name: 'More actions' }) as HTMLButtonElement).disabled).toBe(false));
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Unpublish from public market' }));
+    await waitFor(() => expect(unpublishPublicMarketExpert).toHaveBeenCalledWith('design-ui'));
+    expect(await screen.findByText('Unpublished from the public market.')).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole('button', { name: 'More actions' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Publish to public market' })).toBeTruthy();
+  });
+
+  it('reports public-market publication errors with localized copy', async () => {
+    const { service, publishPublicMarketExpert } = createService();
+    publishPublicMarketExpert.mockRejectedValueOnce(new EnterpriseAdminExpertsServiceError(
+      'ORGANIZATION_LOGIN_REQUIRED',
+      'organization login required',
+      new Error('40304'),
+    ));
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+    const row = screen.getByText('Interface designer').closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Publish to public market' }));
+    await waitFor(() => expect(publishPublicMarketExpert).toHaveBeenCalledWith('design-ui'));
+    expect(await screen.findByText('You are signed in with a tenant-level view, so nothing can be imported. Switch to an organization login and retry.')).toBeTruthy();
+  });
+
+  it('shows the public-market load failure, retries, and renders organization-login rejection honestly', async () => {
+    const { service, listPublicMarketExperts, importPublicMarketExpert } = createService();
+    listPublicMarketExperts.mockRejectedValueOnce(new Error('unavailable'));
+    render(<AdminExpertsPage service={service} locale="en-US" />);
+    await screen.findByText('Interface designer');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import from public market' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import experts from the public market' });
+    expect(await within(dialog).findByText('Public experts failed to load')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+    expect(await within(dialog).findByText('Interface designer')).toBeTruthy();
+
+    importPublicMarketExpert.mockRejectedValueOnce(new EnterpriseAdminExpertsServiceError(
+      'ORGANIZATION_LOGIN_REQUIRED',
+      'organization required',
+      new Error('40304'),
+    ));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(
+      'You are signed in with a tenant-level view, so nothing can be imported. Switch to an organization login and retry.',
+    );
   });
 });

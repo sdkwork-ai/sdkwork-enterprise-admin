@@ -26,6 +26,10 @@ import type {
 import { ServerTable } from '../components/ServerTable.tsx';
 import { ConnectorTable } from '../components/ConnectorTable.tsx';
 import { roleVisibilityCodesForMode, showErrorToast, showSuccessToast, type RoleOptionsPort } from '@sdkwork/enterprise-admin-pc-core';
+import {
+  createIndustryCategoryTemplateLabels,
+  IndustryCategoryTemplateDialog,
+} from '@sdkwork/enterprise-admin-pc-ui';
 import { ServerFormDialog, type ServerFormValues } from '../components/ServerFormDialog.tsx';
 import { ServerPublishSettingsDialog } from '../components/ServerPublishSettingsDialog.tsx';
 import { ServerRolesDialog } from '../components/ServerRolesDialog.tsx';
@@ -200,6 +204,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
   const [dialog, setDialog] = useState<ConnectorsDialog>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<unknown | null>(null);
+  const [categoryTemplateOpen, setCategoryTemplateOpen] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -678,6 +683,7 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             messages={messages}
             busy={dialogBusy}
             onRetry={reloadCategories}
+            onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
             onCreate={() => openDialog({ kind: 'createCategory' })}
           onEdit={(category) => { openDialog({ kind: 'editCategory', category }); }}
           onDelete={(category) => { openDialog({ kind: 'deleteCategory', category }); }}
@@ -907,6 +913,26 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
           messages={messages}
           onClose={closeDialog}
           onConfirm={runBulkCategoriesConfirm}
+        />
+      ) : null}
+      {categoryTemplateOpen ? (
+        <IndustryCategoryTemplateDialog
+          labels={createIndustryCategoryTemplateLabels(locale, {
+            title: messages.categoryTemplateTitle,
+            subtitle: messages.categoryTemplateSubtitle,
+          })}
+          loadCatalog={(signal) => service.listCategoryTemplates(signal)}
+          applyTemplate={(templateCode, targetLocale) => service.applyCategoryTemplate(templateCode, targetLocale)}
+          describeError={(reason) => connectorsErrorMessage(reason, messages)}
+          onClose={() => setCategoryTemplateOpen(false)}
+          onApplied={(result) => {
+            showSuccessToast(formatConnectorsMessage(messages.categoryTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+            }));
+            reloadCategories();
+            refreshLists();
+          }}
         />
       ) : null}
       {dialog?.kind === 'importServers' || dialog?.kind === 'importCategories' || dialog?.kind === 'importShelves' ? (

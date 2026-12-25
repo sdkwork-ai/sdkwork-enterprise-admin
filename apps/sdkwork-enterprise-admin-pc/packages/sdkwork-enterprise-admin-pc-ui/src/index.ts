@@ -20,6 +20,33 @@ export type { ZipEntryInput } from './zipArchive.ts';
 export { getBrowserDirectoryPicker, pickDirectoryFilesWithBrowser } from './directorySelection.ts';
 export type { PickedDirectoryFile } from './directorySelection.ts';
 export type { DropdownMenuItem, DropdownMenuProps } from './DropdownMenu.tsx';
+export { IndustryCategoryTemplateDialog } from './IndustryCategoryTemplateDialog.tsx';
+export type { IndustryCategoryTemplateDialogProps } from './IndustryCategoryTemplateDialog.tsx';
+export {
+  categoryTemplateDisplayDescription,
+  categoryTemplateDisplayName,
+  categoryTemplateNodeDisplayName,
+  categoryTemplateTree,
+  templateApplyResultSummary,
+} from './industryCategoryTemplateView.ts';
+export type {
+  IndustryCategoryTemplate,
+  IndustryCategoryTemplateApplyResult,
+  IndustryCategoryTemplateCatalog,
+  IndustryCategoryTemplateIndustry,
+  IndustryCategoryTemplateNode,
+  IndustryCategoryTemplateTreeNode,
+} from './industryCategoryTemplateView.ts';
+export {
+  createIndustryCategoryTemplateLabels,
+  formatIndustryCategoryTemplateMessage,
+  industryCategoryTemplateChromeLabels,
+} from './i18n/industryCategoryTemplateLabels.ts';
+export type {
+  IndustryCategoryTemplateChromeLabels,
+  IndustryCategoryTemplateHostLabels,
+  IndustryCategoryTemplateLabels,
+} from './i18n/industryCategoryTemplateLabels.ts';
 export { RoleVisibilityField, RoleVisibilityPickerDialog } from './RoleVisibilityField.tsx';
 export { TagsInput } from './TagsInput.tsx';
 export type { TagsInputProps } from './TagsInput.tsx';

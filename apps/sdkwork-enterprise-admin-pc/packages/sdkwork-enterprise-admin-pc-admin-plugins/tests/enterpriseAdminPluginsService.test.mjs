@@ -186,6 +186,48 @@ function createPluginsApis(handlers = {}) {
         ? handlers.importPublicCategory(categoryCode, options)
         : createCategoryRecord({ categoryCode, name: 'Imported category' });
     },
+    categoryTemplates: {
+      async retrieve(options) {
+        call('pluginsAdmin.categoryTemplates.retrieve', options);
+        return handlers.retrieveCategoryTemplates
+          ? handlers.retrieveCategoryTemplates(options)
+          : {
+              catalogVersion: '2026.12.1',
+              updatedAt: '2026-12-25T00:00:00Z',
+              industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+              templates: [{
+                templateCode: 'plugins-general',
+                industryCode: 'general',
+                industryName: '通用企业',
+                industryNameEn: 'General Enterprise',
+                name: '通用企业插件分类模板',
+                nameEn: 'General Enterprise Plugin Taxonomy',
+                description: 'Plugins taxonomy.',
+                descriptionEn: 'Plugins taxonomy.',
+                version: '1.0.0',
+                sortOrder: 10,
+                quickStart: false,
+                nodeCount: 1,
+                maxDepth: 1,
+                nodes: [{ code: 'plugin-general-office', parentCode: null, name: '办公', nameEn: 'Office', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] }],
+              }],
+            };
+      },
+      async apply(templateCode, body, options) {
+        call('pluginsAdmin.categoryTemplates.apply', templateCode, body, options);
+        return handlers.applyCategoryTemplate
+          ? handlers.applyCategoryTemplate(templateCode, body, options)
+          : {
+              templateCode,
+              templateVersion: '1.0.0',
+              industryCode: 'general',
+              createdCount: 1,
+              reusedCount: 0,
+              totalCount: 1,
+              items: [],
+            };
+      },
+    },
     async createCategory(body, options) {
       call('pluginsAdmin.createCategory', body, options);
       return handlers.createCategory
@@ -543,6 +585,37 @@ test('category list dispatches through pluginsAdmin and projects localized names
   assert.deepEqual(categories[0].nameLocales, { 'en-US': 'Productivity EN' });
   assert.deepEqual(categories[0].descriptionLocales, { 'en-US': 'Productivity plugins.' });
   assert.deepEqual(calls[0], ['pluginsAdmin.listCategories', { page: 1, pageSize: 200 }, undefined]);
+});
+
+test('category template catalog and apply dispatch through the generated templates namespace', async () => {
+  const { apis, calls } = createPluginsApis({});
+  const service = createEnterpriseAdminPluginsService(apis);
+  const controller = new AbortController();
+
+  const catalog = await service.listCategoryTemplates(controller.signal);
+  assert.equal(catalog.catalogVersion, '2026.12.1');
+  assert.equal(catalog.templates[0].templateCode, 'plugins-general');
+  assert.deepEqual(calls[0], ['pluginsAdmin.categoryTemplates.retrieve', { signal: controller.signal }]);
+
+  const applied = await service.applyCategoryTemplate('plugins-general', 'en-US');
+  assert.deepEqual(applied, {
+    templateCode: 'plugins-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 1,
+    reusedCount: 0,
+    totalCount: 1,
+  });
+  assert.deepEqual(calls[1], ['pluginsAdmin.categoryTemplates.apply', 'plugins-general', { locale: 'en-US' }, undefined]);
+
+  await assert.rejects(
+    () => service.applyCategoryTemplate('invalid code', 'en-US'),
+    EnterpriseAdminPluginsValidationError,
+  );
+  await assert.rejects(
+    () => service.applyCategoryTemplate('plugins-general', 'fr-FR'),
+    EnterpriseAdminPluginsValidationError,
+  );
 });
 
 test('category create, update, and delete dispatch through pluginsAdmin with validation', async () => {

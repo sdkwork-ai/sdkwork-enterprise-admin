@@ -303,6 +303,42 @@ function createApis(overrides = {}) {
       calls.push(['importPublicCategory', categoryCode]);
       return { ...categoryRecord, category_code: categoryCode, name: 'Imported public category' };
     },
+    async retrieveCategoryTemplates(options) {
+      calls.push(['retrieveCategoryTemplates', options]);
+      return {
+        catalogVersion: '2026.12.1',
+        updatedAt: '2026-12-25T00:00:00Z',
+        industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+        templates: [{
+          templateCode: 'mcp-general',
+          industryCode: 'general',
+          industryName: '通用企业',
+          industryNameEn: 'General Enterprise',
+          name: '通用企业 MCP 分类模板',
+          nameEn: 'General Enterprise MCP Taxonomy',
+          description: 'MCP taxonomy.',
+          descriptionEn: 'MCP taxonomy.',
+          version: '1.0.0',
+          sortOrder: 10,
+          quickStart: false,
+          nodeCount: 1,
+          maxDepth: 1,
+          nodes: [{ code: 'mcp-general-office', parentCode: null, name: '办公', nameEn: 'Office', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] }],
+        }],
+      };
+    },
+    async applyCategoryTemplate(templateCode, body) {
+      calls.push(['applyCategoryTemplate', templateCode, body]);
+      return {
+        templateCode,
+        templateVersion: '1.0.0',
+        industryCode: 'general',
+        createdCount: 1,
+        reusedCount: 0,
+        totalCount: 1,
+        items: [],
+      };
+    },
     async listPublicFeaturedShelves(params) {
       calls.push(['listPublicFeaturedShelves', params]);
       return { items: [{ ...shelfRecord, shelfCode: 'public-featured', title: 'Public featured' }], pageInfo };
@@ -340,6 +376,10 @@ function createApis(overrides = {}) {
       public: {
         list: flat.listPublicCategories,
         import: flat.importPublicCategory,
+      },
+      templates: {
+        retrieve: flat.retrieveCategoryTemplates,
+        apply: flat.applyCategoryTemplate,
       },
     },
     servers: {
@@ -1065,6 +1105,37 @@ test('production source has no raw transport, manual credentials, generated impo
       assert.doesNotMatch(source, /[\p{Script=Han}]/u, `${relative}: Han copy must live only in the zh-CN catalog`);
     }
   }
+});
+
+test('category template catalog and apply dispatch through mcpAdmin categories.templates', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminConnectorsService(apis);
+  const controller = new AbortController();
+
+  const catalog = await service.listCategoryTemplates(controller.signal);
+  assert.equal(catalog.catalogVersion, '2026.12.1');
+  assert.equal(catalog.templates[0].templateCode, 'mcp-general');
+  assert.deepEqual(calls[0], ['retrieveCategoryTemplates', { signal: controller.signal }]);
+
+  const applied = await service.applyCategoryTemplate('mcp-general', 'en-US');
+  assert.deepEqual(applied, {
+    templateCode: 'mcp-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 1,
+    reusedCount: 0,
+    totalCount: 1,
+  });
+  assert.deepEqual(calls[1], ['applyCategoryTemplate', 'mcp-general', { locale: 'en-US' }]);
+
+  await assert.rejects(
+    () => service.applyCategoryTemplate('invalid code', 'en-US'),
+    EnterpriseAdminConnectorsValidationError,
+  );
+  await assert.rejects(
+    () => service.applyCategoryTemplate('mcp-general', 'fr-FR'),
+    EnterpriseAdminConnectorsValidationError,
+  );
 });
 
 test('category CRUD, move, and bulk flips dispatch through mcpAdmin', async () => {

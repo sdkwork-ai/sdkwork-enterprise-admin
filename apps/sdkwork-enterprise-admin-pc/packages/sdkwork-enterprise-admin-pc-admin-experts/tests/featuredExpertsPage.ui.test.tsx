@@ -33,6 +33,7 @@ function fakeService(options: { experts?: readonly EnterpriseExpert[]; shelves?:
     createExpert: unavailable, updateExpertRoleVisibility: unavailable, retrieveExpertRoleVisibility: unavailable, updateExpertVisibilityPolicy: unavailable,
     retrieveExpertVisibilityPolicy: unavailable, uploadExpertAvatar: unavailable, uploadExpertPackage: unavailable, attachExpertPackage: unavailable,
     retrieveExpertUsage: unavailable, retrieveExpertDepartmentUsage: unavailable, exportExpertUsage: unavailable,
+    listPublicMarketExpertPublications: vi.fn(async () => []),
   } as unknown as AdminExpertsPageProps['service'];
   return { service, listExperts, upsertFeaturedShelf };
 }

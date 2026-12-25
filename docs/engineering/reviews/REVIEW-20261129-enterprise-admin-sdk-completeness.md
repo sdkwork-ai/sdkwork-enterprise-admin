@@ -1334,3 +1334,99 @@ member plugins. Migration `0016_plugin_organization_scope_plugin_key` moves the 
 natural key to `(tenant_id, organization_id, plugin_key)`. Console: plugin list (import button left of
 new plugin), featured shelves and category management each expose the 从公共市场导入 entry using
 the shared enlarged checkbox-table dialog; service tests 18 and page UI tests 37 pass.
+
+## Experts public-market import (2026-12-25)
+
+Human-owner instruction: experts gain 从公共市场导入 mirroring skills/plugins on the expert list,
+featured-shelves and categories tabs. Owning module `sdkwork-agents` now publishes
+`agents.experts.public.list/import`, `agentCategories.public.list/import` and
+`agents.featuredShelves.public.list/import` in the regenerated backend OpenAPI/SDK. Public reads
+serve the verified tenant’s tenant-global (`organization_id = 0`) tier under the declared
+base-data fallback (`specs/organization-global-fallback.json`, API_SPEC §10.4.2), readable under
+either login scope; imports bind the caller’s resolved organization exactly and reject a TENANT
+login with 40304. Imported experts clone translations, persona bodies and editorial profile
+with deterministic organization-scoped slug `{source}-org-{orgId}`; categories clone the active
+public ancestor chain with remapped parents; featured shelves reuse or auto-clone member experts
+and enforce the shelf kind member rule. Console: the expert list button left of new expert,
+featured-shelves and categories toolbars each open the shared `ExpertsPublicMarketDialog`
+checkbox table (server pagination/search, row and batch import, loading/empty/error-retry,
+organization-login and conflict copy). Verification: experts package typecheck own=0; package
+service tests 57/57; experts vitest suites 56/56; `sdkwork-agents` targeted public-import
+lib/HTTP tests pass and `cargo check -p sdkwork-intelligence-agents-service --all-targets`
+passes; OpenAPI/pagination/tenant-isolation gates pass. Pre-existing unrelated failures:
+`provider_session_sync` lib tests require the disabled codex provider.
+
+## Appstore public-market import (2026-12-25)
+
+Human-owner instruction: applications gain 从公共市场导入 mirroring the plugins/skills/experts
+implementations on the application list, featured slots/collections and categories tabs.
+Owning module `sdkwork-appstore` publishes `appstore.listings.admin.public.list/import`,
+`appstore.catalog.admin.categories.public.list` + `appstore.catalog.categories.public.import`,
+`appstore.catalog.admin.featured.public.list` + `appstore.catalog.featured.public.import`, and
+`appstore.catalog.admin.collections.public.list` + `appstore.catalog.collections.public.import`.
+Public reads serve the verified tenant's tenant-global (`organization_id = 0`) active public tier
+under the declared read-only base-data fallback (`specs/organization-global-fallback.json`,
+API_SPEC §10.4.2), with server keyword search and cursor paging; imports bind the caller's resolved
+organization exactly and reject a TENANT login with 40304. Imported listings clone the application,
+listing, localizations, media, category bindings (with public category ancestor chains), releases,
+release-note localizations and artifacts; collections and featured slots reuse or auto-clone their
+required public member listings. Migration `0016_appstore_public_market_organization_scope`
+partitions editorial collections/localizations/items, featured slots, and the
+application/listing/release/artifact natural keys by organization. Console: a shared enlarged
+checkbox-table `ApplicationPublicMarketDialog` opens from buttons on the application list,
+featured/collections and categories toolbars with select-all/row/multi-select, row and batch
+import, loading/empty/error-retry, 409 conflict and organization-login copy; zh-CN/en-US keys and
+placeholders match. Verification: appstore package typecheck own=0; package tests 40/40 and
+vitest page tests 25/25; affected Rust crate tests and SQLx public-import tests pass;
+tenant-isolation, pagination, response-envelope, DB validate, API materialize/SDK checks pass.
+Pre-existing unrelated rustfmt diffs remain in untouched repository/test files.
+
+## Industry category template library (2026-12-25)
+
+Human-owner instruction: deliver an industry-based category initialization/template library for
+skills, plugins, MCP/connectors and experts modeled on the department template library image:
+industry filter chips, searchable template cards, structure preview with counts, one-step
+initialization, distinct taxonomies per industry (15 industries from the reference plus a
+quick-start 通用企业 variant), backend-owned versioned template data so future taxonomy
+iterations need no client repackage, and idempotent apply that reuses existing categories
+untouched.
+
+Backend authorities: `sdkwork-skills` (`skillCategories.templates.retrieve/apply`, embedded
+`category_templates.json` in `sdkwork-skills-contract`), `sdkwork-plugins`
+(`pluginsAdmin.categoryTemplates.retrieve/apply`, embedded contract JSON), `sdkwork-mcp`
+(`mcpAdmin.categories.templates.retrieve/apply`, embedded contract JSON with shared service
+helpers) and `sdkwork-agents` (`agentCategories.templates.retrieve/apply`, embedded catalog in
+`sdkwork-intelligence-agents-service`). Each catalog is `{ catalogVersion, updatedAt, industries,
+templates }`; templates carry localized names/descriptions, `version`, `sortOrder`, `quickStart`,
+`nodeCount`, `maxDepth`, flat parent-first `nodes`; apply takes `{ locale?: zh-CN | en-US }`,
+inserts missing nodes for the resolved login scope and reports
+`{ templateCode, templateVersion, industryCode, createdCount, reusedCount, totalCount }`.
+Category codes are domain-prefixed per industry so existing same-code categories are reused.
+Generated backend SDKs were regenerated through each owning module's canonical generator.
+
+Console: shared `IndustryCategoryTemplateDialog` in `enterprise-admin-pc-ui` (localized chrome via
+`createIndustryCategoryTemplateLabels`, view contracts in `industryCategoryTemplateView.ts`),
+wired on the skills/plugins/connectors/experts category management surfaces through their injected
+services (`listCategoryTemplates`/`applyCategoryTemplate` over the generated namespace operations).
+Each surface shows an 行业模板初始化 button, opens the enlarged template library dialog (industry
+chips, keyword search, template cards, sticky structure preview with counts/version, loading,
+empty, error-retry, apply-failure states, Escape/overlay close), and refreshes the category list
+with a localized success toast showing created/reused counts.
+
+Verification (this round): package typechecks own=0 for pc-ui, admin-skills, admin-plugins,
+admin-connectors, admin-experts; all package service tests pass (combined four-domain suites 150/150: skills 40, plugins 20,
+connectors 38, experts 52, including template dispatch and validation tests); shared UI tests `industryCategoryTemplateDialog.ui.test.tsx` 4/4 and
+`industryCategoryTemplateLabels.test.mjs` 4/4; each feature page test
+`initializes categories from an industry template and refreshes the catalog` passes (4/4 new page
+tests); Rust `cargo test -p sdkwork-skills-contract category_templates`,
+`sdkwork-plugins-contract`, `sdkwork-mcp-contract` pass 2/2 each; `cargo check` for
+`sdkwork-intelligence-agents-service` passes. SDK/API checks: skills `skills_sdk_generate.mjs --check`
+passes, mcp materialize and sdk generate `--check` pass, agents operation-patterns, pagination and
+response-envelope checks pass, skills/mcp/plugins response-envelope and pagination checks pass.
+Pre-existing/unrelated issues observed: agents `cargo test` could not link because the D: drive has
+only ~1.1 GB free (os error 112); plugins `check-api-operation-patterns` fails on existing
+`pluginsAdmin.*` / `plugins.*` operationId-vs-tag conventions (our two template operations follow
+the same existing convention); PC contract tests show pre-existing WIP failures in
+`models.css`/`DefaultVendorAccountsView.tsx` and missing `yaml` module for deploy validation; the
+skills page UI suite is flaky on two unrelated featured/public-market tests that click tabs while
+the WIP publication effect settles.

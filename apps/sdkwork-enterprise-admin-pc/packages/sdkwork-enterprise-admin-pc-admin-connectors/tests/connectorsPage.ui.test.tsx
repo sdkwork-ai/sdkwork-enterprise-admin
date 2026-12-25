@@ -164,6 +164,35 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
       disabled: 4,
     })),
     listCategories: vi.fn<EnterpriseAdminConnectorsService['listCategories']>(async () => [category]),
+    listCategoryTemplates: vi.fn<EnterpriseAdminConnectorsService['listCategoryTemplates']>(async () => ({
+      catalogVersion: '2026.12.1',
+      updatedAt: '2026-12-25T00:00:00Z',
+      industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+      templates: [{
+        templateCode: 'mcp-general',
+        industryCode: 'general',
+        industryName: '通用企业',
+        industryNameEn: 'General Enterprise',
+        name: '通用企业 MCP 分类模板',
+        nameEn: 'General Enterprise MCP Taxonomy',
+        description: 'MCP taxonomy.',
+        descriptionEn: 'MCP taxonomy.',
+        version: '1.0.0',
+        sortOrder: 10,
+        quickStart: false,
+        nodeCount: 1,
+        maxDepth: 1,
+        nodes: [{ code: 'mcp-general-office', parentCode: null, name: '办公', nameEn: 'Office', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] }],
+      }],
+    })),
+    applyCategoryTemplate: vi.fn<EnterpriseAdminConnectorsService['applyCategoryTemplate']>(async (templateCode) => ({
+      templateCode,
+      templateVersion: '1.0.0',
+      industryCode: 'general',
+      createdCount: 1,
+      reusedCount: 0,
+      totalCount: 1,
+    })),
     createServer: vi.fn<EnterpriseAdminConnectorsService['createServer']>(async (command) => ({
       ...server,
       id: '99',
@@ -716,6 +745,22 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: messages.confirmDelete }));
     await waitFor(() => expect(service.deleteCategory).toHaveBeenCalledWith('productivity'));
     expect(await screen.findByText('Category deleted.')).toBeTruthy();
+  });
+
+  it('initializes categories from an industry template and refreshes the catalog', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(screen.getByRole('tab', { name: messages.categoriesTab }));
+    fireEvent.click(await screen.findByRole('button', { name: messages.importCategoryTemplate }));
+    const dialog = await screen.findByRole('dialog', { name: messages.categoryTemplateTitle });
+    expect(await within(dialog).findByRole('option', { name: /General Enterprise MCP Taxonomy/ })).toBeTruthy();
+    expect(service.listCategoryTemplates).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply template' }));
+
+    await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('mcp-general', 'en-US'));
+    expect(await screen.findByText('Template applied: 1 categories created, 0 existing categories reused.')).toBeTruthy();
   });
 
   it('keeps every login-scope category row editable', async () => {

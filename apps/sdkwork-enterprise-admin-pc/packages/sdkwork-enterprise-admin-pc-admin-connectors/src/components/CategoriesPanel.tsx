@@ -18,6 +18,7 @@ interface CategoriesPanelProps {
   readonly messages: ConnectorsMessages;
   readonly busy: boolean;
   readonly onRetry: () => void;
+  readonly onOpenCategoryTemplate: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (category: McpServerCategory) => void;
   readonly onDelete: (category: McpServerCategory) => void;
@@ -44,6 +45,7 @@ export function CategoriesPanel({
   messages,
   busy,
   onRetry,
+  onOpenCategoryTemplate,
   onCreate,
   onEdit,
   onDelete,
@@ -104,6 +106,7 @@ export function CategoriesPanel({
           </select>
         </label>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>

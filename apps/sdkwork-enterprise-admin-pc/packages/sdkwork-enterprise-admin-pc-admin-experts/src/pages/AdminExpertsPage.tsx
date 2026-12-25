@@ -21,8 +21,10 @@ import {
   showSuccessToast,
 } from '@sdkwork/enterprise-admin-pc-core';
 import {
+  createIndustryCategoryTemplateLabels,
   createRoleVisibilityLabels,
   DropdownMenu,
+  IndustryCategoryTemplateDialog,
   RoleVisibilityField,
   TagsInput,
   type RoleVisibilityLabels,
@@ -63,6 +65,10 @@ import {
 import { messagesFor, type ExpertsLocale, type ExpertsMessages } from '../i18n/manifest.ts';
 import { formatMessage } from '../i18n/format.ts';
 import { useDialogFocus } from '../components/useDialogFocus.ts';
+import {
+  ExpertsPublicMarketDialog,
+  type ExpertsPublicMarketKind,
+} from '../components/ExpertsPublicMarketDialog.tsx';
 import {
   AgentSelectionDialog,
   type AgentSelectionDialogLabels,
@@ -132,6 +138,7 @@ export function expertsFailure(reason: unknown, messages: ExpertsMessages): stri
   if (reason instanceof EnterpriseAdminExpertsServiceError) {
     const errors: Readonly<Record<EnterpriseAdminExpertsServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
+      ORGANIZATION_LOGIN_REQUIRED: messages.publicImportRequiresOrganization,
       PERMISSION_DENIED: messages.permissionDenied,
       NOT_FOUND: messages.notFound,
       CATALOG_UNAVAILABLE: messages.catalogUnavailable,
@@ -444,6 +451,11 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
   const [activeTab, setActiveTab] = useState<ExpertsTab>('experts');
   const [activeTopTab, setActiveTopTab] = useState<ExpertsTopTab>('experts');
   const [createExpertOpen, setCreateExpertOpen] = useState(false);
+  const [publicMarketKind, setPublicMarketKind] = useState<ExpertsPublicMarketKind | null>(null);
+  const [categoryTemplateOpen, setCategoryTemplateOpen] = useState(false);
+  const [publishedExpertSlugs, setPublishedExpertSlugs] = useState<ReadonlySet<string>>(new Set());
+  const [publicationBusy, setPublicationBusy] = useState(false);
+  const [divisionRefresh, setDivisionRefresh] = useState(0);
   const [catalogError, setCatalogError] = useState<ExpertsMessageIssue | null>(null);
   const [detailTarget, setDetailTarget] = useState<ExpertDetailTarget | null>(null);
   const [teamDialog, setTeamDialog] = useState<{ readonly team: EnterpriseExpertTeam | null } | null>(null);
@@ -503,6 +515,34 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
     // The new expert must be pickable for teams right away.
     invalidateExpertOptions();
     refresh();
+  };
+
+  const runPublicMarketPublication = (expert: EnterpriseExpert): void => {
+    if (publicationBusy) return;
+    const published = publishedExpertSlugs.has(expert.slug);
+    setPublicationBusy(true);
+    void (async () => {
+      try {
+        if (published) {
+          await service.unpublishPublicMarketExpert(expert.slug);
+          showSuccessToast(messages.unpublishedFromPublicMarketSuccess);
+        } else {
+          await service.publishPublicMarketExpert(expert.slug);
+          showSuccessToast(messages.publishedToPublicMarketSuccess);
+        }
+        setPublishedExpertSlugs((current) => {
+          const next = new Set(current);
+          if (published) next.delete(expert.slug);
+          else next.add(expert.slug);
+          return next;
+        });
+        refresh();
+      } catch (reason) {
+        showErrorToast(messages.operationFailed, expertsFailure(reason, messages));
+      } finally {
+        setPublicationBusy(false);
+      }
+    })();
   };
 
   useEffect(() => {
@@ -599,6 +639,22 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
 
   // Header counters describe every expert matching the current filters, not
   // just the rows on screen; the server aggregate is the single authority.
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    void service.listPublicMarketExpertPublications(controller.signal).then((publications) => {
+      if (current && !controller.signal.aborted) {
+        setPublishedExpertSlugs(new Set(publications.map((publication) => publication.sourceSlug)));
+      }
+    }).catch(() => {
+      if (current && !controller.signal.aborted) setPublishedExpertSlugs(new Set());
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [revision, service]);
+
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
@@ -779,7 +835,10 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
         ))}
         <div className="ea-tabs-actions">
           {activeTopTab === 'experts' && activeTab === 'experts' ? (
-            <button className="ea-button is-primary" type="button" onClick={() => setCreateExpertOpen(true)}>+ {messages.createExpert}</button>
+            <>
+              <button className="ea-button" type="button" onClick={() => setPublicMarketKind('expert')}>{messages.importFromPublicMarket}</button>
+              <button className="ea-button is-primary" type="button" onClick={() => setCreateExpertOpen(true)}>+ {messages.createExpert}</button>
+            </>
           ) : activeTopTab === 'experts' ? (
             <button className="ea-button is-primary" type="button" onClick={() => openTeamDialog(null)}>+ {messages.createTeam}</button>
           ) : null}
@@ -931,8 +990,22 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
                       : <time dateTime={expert.publishedAt}>{formatDate(expert.publishedAt, locale)}</time>}
                   </td>
                   <td className="ea-action-cell">
-                    <button type="button" onClick={() => openExpertDetail(expert)}>{messages.open}</button>
-                    <button type="button" onClick={() => setRolesExpert(expert)}>{messages.setVisibleRoles}</button>
+                    <div className="ea-experts-row-actions">
+                      <button type="button" onClick={() => openExpertDetail(expert)}>{messages.open}</button>
+                      <button type="button" onClick={() => setRolesExpert(expert)}>{messages.setVisibleRoles}</button>
+                      <DropdownMenu
+                        label={messages.moreActions}
+                        disabled={publicationBusy}
+                        items={[{
+                          id: 'public-market',
+                          label: publishedExpertSlugs.has(expert.slug)
+                            ? messages.unpublishFromPublicMarket
+                            : messages.publishToPublicMarket,
+                          disabled: publicationBusy,
+                          onSelect: () => runPublicMarketPublication(expert),
+                        }]}
+                      />
+                    </div>
                   </td>
                 </tr>
               )) : (
@@ -1042,6 +1115,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
             error={featuredShelvesError !== null ? issueMessage(featuredShelvesError, messages) : ''}
             messages={messages}
             onRetry={reloadFeaturedShelves}
+            onImportPublic={() => setPublicMarketKind('shelf')}
             onAdd={() => openShelfDialog({ kind: 'create' })}
             onEdit={(shelf) => openShelfDialog({ kind: 'edit', shelf })}
             onDelete={(shelf) => openShelfDialog({ kind: 'delete', shelf })}
@@ -1054,6 +1128,9 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
             service={service}
             messages={messages}
             locale={locale}
+            refreshKey={divisionRefresh}
+            onImportedPublic={() => setPublicMarketKind('category')}
+            onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
             onChanged={retryCatalog}
             onViewExperts={(code) => { setDivisionCode(code); setPage(1); setActiveTopTab('experts'); }}
           />
@@ -1191,6 +1268,67 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
           onConfirm={() => {
             const target = shelfDialog.shelf;
             void runShelfMutation(() => service.deleteFeaturedShelf(target.shelfCode), messages.deletedShelfSuccess);
+          }}
+        />
+      ) : null}
+      {categoryTemplateOpen ? (
+        <IndustryCategoryTemplateDialog
+          labels={createIndustryCategoryTemplateLabels(locale, {
+            title: messages.categoryTemplateTitle,
+            subtitle: messages.categoryTemplateSubtitle,
+          })}
+          loadCatalog={(signal) => service.listCategoryTemplates(signal)}
+          applyTemplate={(templateCode, targetLocale) => service.applyCategoryTemplate(templateCode, targetLocale)}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setCategoryTemplateOpen(false)}
+          onApplied={(result) => {
+            showSuccessToast(formatMessage(messages.categoryTemplateApplied, {
+              created: result.createdCount,
+              reused: result.reusedCount,
+            }));
+            setDivisionRefresh((value) => value + 1);
+            retryCatalog();
+          }}
+        />
+      ) : null}
+      {publicMarketKind !== null ? (
+        <ExpertsPublicMarketDialog
+          kind={publicMarketKind}
+          service={service}
+          locale={locale}
+          messages={messages}
+          divisionName={(code) => expertDivisionLabel(code, divisions, messages, locale)}
+          categoryStatusLabel={(status) => divisionStatusLabel(status, messages)}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setPublicMarketKind(null)}
+          onImported={(names) => {
+            if (names.length === 0) return;
+            const first = names[0] ?? '';
+            if (publicMarketKind === 'expert') {
+              showSuccessToast(names.length === 1
+                ? formatMessage(messages.publicExpertImported, { name: first })
+                : formatMessage(messages.publicExpertImportedCount, { count: names.length }));
+              invalidateExpertOptions();
+              setDivisionRefresh((value) => value + 1);
+              retryCatalog();
+              refresh();
+            } else if (publicMarketKind === 'category') {
+              showSuccessToast(names.length === 1
+                ? formatMessage(messages.publicCategoryImported, { name: first })
+                : formatMessage(messages.publicCategoryImportedCount, { count: names.length }));
+              setDivisionRefresh((value) => value + 1);
+              retryCatalog();
+              refresh();
+            } else {
+              showSuccessToast(names.length === 1
+                ? formatMessage(messages.publicFeaturedImported, { title: first })
+                : formatMessage(messages.publicFeaturedImportedCount, { count: names.length }));
+              invalidateExpertOptions();
+              setDivisionRefresh((value) => value + 1);
+              retryCatalog();
+              refresh();
+              reloadFeaturedShelves();
+            }
           }}
         />
       ) : null}
@@ -3183,12 +3321,13 @@ function ClientPreviewPanel({ service, divisions, teams, messages, locale, uploa
 }
 
 /** Featured shelves are managed in one table; creation and editing share a drawer. */
-function FeaturedExpertsPanel({ shelves, loading, error, messages, onRetry, onAdd, onEdit, onDelete }: {
+function FeaturedExpertsPanel({ shelves, loading, error, messages, onRetry, onImportPublic, onAdd, onEdit, onDelete }: {
   readonly shelves: readonly EnterpriseExpertShelf[];
   readonly loading: boolean;
   readonly error: string;
   readonly messages: ExpertsMessages;
   readonly onRetry: () => void;
+  readonly onImportPublic: () => void;
   readonly onAdd: () => void;
   readonly onEdit: (shelf: EnterpriseExpertShelf) => void;
   readonly onDelete: (shelf: EnterpriseExpertShelf) => void;
@@ -3201,6 +3340,7 @@ function FeaturedExpertsPanel({ shelves, loading, error, messages, onRetry, onAd
           <p>{messages.featuredHint}</p>
         </div>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button is-primary" type="button" aria-label={messages.addFeaturedExpert} onClick={onAdd}>+ {messages.addFeaturedExpert}</button>
       </div>
       {loading ? (
@@ -3263,10 +3403,13 @@ const BARE_DIVISION_CODE_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
  * sibling move, delete (platform divisions delete as a tenant-scoped
  * archived override), and jump-to-category-filtered expert list.
  */
-function CategoriesPanel({ service, messages, locale, onChanged, onViewExperts }: {
+function CategoriesPanel({ service, messages, locale, refreshKey, onImportedPublic, onOpenCategoryTemplate, onChanged, onViewExperts }: {
   readonly service: EnterpriseAdminExpertsService;
   readonly messages: ExpertsMessages;
   readonly locale: ExpertsLocale;
+  readonly refreshKey: number;
+  readonly onImportedPublic: () => void;
+  readonly onOpenCategoryTemplate: () => void;
   readonly onChanged: () => void;
   readonly onViewExperts: (code: string) => void;
 }) {
@@ -3296,7 +3439,7 @@ function CategoriesPanel({ service, messages, locale, onChanged, onViewExperts }
       if (current && !controller.signal.aborted) setLoading(false);
     });
     return () => { current = false; controller.abort(); };
-  }, [revision, service]);
+  }, [refreshKey, revision, service]);
 
   const errorText = issueMessage(error, messages);
   const runMutation = async (action: () => Promise<void>, success: string): Promise<void> => {
@@ -3380,6 +3523,8 @@ function CategoriesPanel({ service, messages, locale, onChanged, onViewExperts }
           <p>{messages.categoriesHint}</p>
         </div>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
+        <button className="ea-button" type="button" disabled={busy} onClick={onImportedPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={() => { setFormError(null); setDialog({ kind: 'create' }); }}>+ {messages.createCategory}</button>
       </div>
       <div className="ea-table-toolbar">

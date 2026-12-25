@@ -207,6 +207,35 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin], ini
   const service: EnterpriseAdminPluginsService = {
     listPlugins,
     retrievePluginSummary,
+    listCategoryTemplates: vi.fn(async () => ({
+      catalogVersion: '2026.12.1',
+      updatedAt: '2026-12-25T00:00:00Z',
+      industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+      templates: [{
+        templateCode: 'plugins-general',
+        industryCode: 'general',
+        industryName: '通用企业',
+        industryNameEn: 'General Enterprise',
+        name: '通用企业插件分类模板',
+        nameEn: 'General Enterprise Plugin Taxonomy',
+        description: 'Plugin taxonomy.',
+        descriptionEn: 'Plugin taxonomy.',
+        version: '1.0.0',
+        sortOrder: 10,
+        quickStart: false,
+        nodeCount: 1,
+        maxDepth: 1,
+        nodes: [{ code: 'plugin-general-office', parentCode: null, name: '办公', nameEn: 'Office', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] }],
+      }],
+    })),
+    applyCategoryTemplate: vi.fn(async (templateCode: string, _locale: string) => ({
+      templateCode,
+      templateVersion: '1.0.0',
+      industryCode: 'general',
+      createdCount: 1,
+      reusedCount: 0,
+      totalCount: 1,
+    })),
     createPlugin,
     updatePlugin,
     deletePlugin,
@@ -1035,6 +1064,22 @@ describe('plugins page', () => {
     await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1));
     expect(createCategory.mock.calls[0]?.[0]).toMatchObject({ categoryCode: 'automation', name: 'Automation' });
     expect(await screen.findByText('Category created.')).toBeTruthy();
+  });
+
+  it('initializes categories from an industry template and refreshes the catalog', async () => {
+    const { service } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Category management/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Initialize from industry template' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plugin category template library' });
+    expect(await within(dialog).findByRole('option', { name: /General Enterprise Plugin Taxonomy/ })).toBeTruthy();
+    expect(service.listCategoryTemplates).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply template' }));
+
+    await waitFor(() => expect(service.applyCategoryTemplate).toHaveBeenCalledWith('plugins-general', 'en-US'));
+    expect(await screen.findByText('Template applied: 1 categories created, 0 existing categories reused.')).toBeTruthy();
   });
 
   it('reorders, deletes, and bulk-disables categories from the category tab', async () => {

@@ -1,4 +1,8 @@
 import type {
+  IndustryCategoryTemplateApplyResult,
+  IndustryCategoryTemplateCatalog,
+} from '@sdkwork/enterprise-admin-pc-ui';
+import type {
   CreateSkillArtifactCommand,
   CreateSkillCapabilityCommand,
   CreateSkillCategoryCommand,
@@ -441,7 +445,7 @@ export interface EnterpriseAdminSkillsApis {
   > & {
     readonly public: Pick<
       SdkworkBackendClient['skills']['marketplace']['public'],
-      'list' | 'import'
+      'list' | 'import' | 'publish' | 'unpublish' | 'publications'
     >;
   };
   readonly packages: Pick<
@@ -460,6 +464,10 @@ export interface EnterpriseAdminSkillsApis {
     readonly public: Pick<
       SdkworkBackendClient['skills']['skillCategories']['public'],
       'list' | 'import'
+    >;
+    readonly templates: Pick<
+      SdkworkBackendClient['skills']['skillCategories']['templates'],
+      'retrieve' | 'apply'
     >;
   };
   readonly capabilities: Pick<
@@ -500,6 +508,12 @@ export interface EnterpriseAdminSkillsService {
    * `ORGANIZATION_SCOPE_REQUIRED`.
    */
   importPublicMarketSkill(packageId: string): Promise<EnterpriseSkillPackage>;
+  /** Publishes one organization-owned skill package to the tenant-global public market (`marketplace.public.publish`). */
+  publishSkillPackageToPublicMarket(packageId: string): Promise<void>;
+  /** Unpublishes one organization-owned skill package from the public market (`marketplace.public.unpublish`). */
+  unpublishSkillPackageFromPublicMarket(packageId: string): Promise<void>;
+  /** Active public-market publication source package ids of the caller's organization (`marketplace.public.publications`). */
+  listPublicMarketSkillPublications(signal?: AbortSignal): Promise<readonly string[]>;
   /** Public-market category rows (`skillCategories.public.list`) for the category import picker. */
   listPublicMarketCategories(query: EnterprisePublicMarketCategoriesQuery): Promise<EnterprisePublicMarketCategoriesPage>;
   /**
@@ -523,6 +537,10 @@ export interface EnterpriseAdminSkillsService {
    * plugins page): the owning module scopes categories to the caller's
    * tenant and publishes create/update/delete/move/bulk-status.
    */
+  /** Backend-maintained industry category template catalog for the categories tab. */
+  listCategoryTemplates(signal?: AbortSignal): Promise<IndustryCategoryTemplateCatalog>;
+  /** Initializes one industry category template into the resolved login scope (idempotent). */
+  applyCategoryTemplate(templateCode: string, locale: string): Promise<IndustryCategoryTemplateApplyResult>;
   listCategories(signal?: AbortSignal): Promise<readonly EnterpriseSkillCategory[]>;
   retrieveCategory(categoryId: string, signal?: AbortSignal): Promise<EnterpriseSkillCategory>;
   createCategory(command: EnterpriseSkillCategoryCreateCommand): Promise<EnterpriseSkillCategory>;
@@ -551,6 +569,7 @@ export interface EnterpriseAdminSkillsService {
 export type EnterpriseAdminSkillsServiceErrorCode =
   | 'AUTH_REQUIRED'
   | 'ORGANIZATION_SCOPE_REQUIRED'
+  | 'ORGANIZATION_LOGIN_REQUIRED'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
   | 'VALIDATION_FAILED'
@@ -613,7 +632,10 @@ function errorProperty(reason: unknown, key: string): unknown {
     : undefined;
 }
 
-function toServiceError(reason: unknown): EnterpriseAdminSkillsValidationError | EnterpriseAdminSkillsServiceError {
+function toServiceError(
+  reason: unknown,
+  organizationErrorCode: 'ORGANIZATION_SCOPE_REQUIRED' | 'ORGANIZATION_LOGIN_REQUIRED' = 'ORGANIZATION_SCOPE_REQUIRED',
+): EnterpriseAdminSkillsValidationError | EnterpriseAdminSkillsServiceError {
   if (reason instanceof EnterpriseAdminSkillsValidationError || reason instanceof EnterpriseAdminSkillsServiceError) {
     return reason;
   }
@@ -624,7 +646,7 @@ function toServiceError(reason: unknown): EnterpriseAdminSkillsValidationError |
   const message = reason instanceof Error ? reason.message : '';
   if (platformCode === 40304) {
     return new EnterpriseAdminSkillsServiceError(
-      'ORGANIZATION_SCOPE_REQUIRED',
+      organizationErrorCode,
       'This skill operation requires an organization login and an organization-owned target. Sign in to an organization and retry.',
       reason,
     );
@@ -691,11 +713,14 @@ function toServiceError(reason: unknown): EnterpriseAdminSkillsValidationError |
   );
 }
 
-async function requestSkills<T>(operation: () => Promise<T>): Promise<T> {
+async function requestSkills<T>(
+  operation: () => Promise<T>,
+  organizationErrorCode?: 'ORGANIZATION_SCOPE_REQUIRED' | 'ORGANIZATION_LOGIN_REQUIRED',
+): Promise<T> {
   try {
     return await operation();
   } catch (reason) {
-    throw toServiceError(reason);
+    throw toServiceError(reason, organizationErrorCode);
   }
 }
 
@@ -844,6 +869,45 @@ export function parseEnterprisePublicMarketFeaturedShelf(value: unknown): Enterp
     ...parseEnterpriseFeaturedShelf(value),
     sourceScope: 'tenant',
   };
+}
+
+function publicPackageId(value: string): string {
+  const id = requiredText(value, 'packageId').trim();
+  if (!/^[1-9]\d*$/u.test(id)) {
+    throw new EnterpriseAdminSkillsValidationError('The skill package id must be a positive decimal string.');
+  }
+  return id;
+}
+
+/**
+ * Parses one `marketplace.public.publications` page into the unique source
+ * package ids the console marks as published; the source, key and clone ids
+ * stay decimal strings without numeric conversion.
+ */
+function parsePublicMarketPublicationSourceIds(value: unknown): readonly string[] {
+  if (!isObject(value) || !Array.isArray(value.items)) {
+    throw new EnterpriseAdminSkillsValidationError(
+      'The public market publication response is missing the publication list.',
+    );
+  }
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value.items) {
+    if (!isObject(item)) {
+      throw new EnterpriseAdminSkillsValidationError('The public market publication entry is invalid.');
+    }
+    const sourceId = requiredText(item.sourceId, 'sourceId').trim();
+    const sourceKey = requiredText(item.sourceKey, 'sourceKey').trim();
+    const publicId = requiredText(item.publicId, 'publicId').trim();
+    if (!/^[1-9]\d*$/u.test(sourceId) || !/^[1-9]\d*$/u.test(publicId) || sourceKey.length === 0) {
+      throw new EnterpriseAdminSkillsValidationError('The public market publication ids are invalid.');
+    }
+    if (!seen.has(sourceId)) {
+      seen.add(sourceId);
+      ids.push(sourceId);
+    }
+  }
+  return ids;
 }
 
 function categoryAttributes(value: unknown): Readonly<Record<string, string>> {
@@ -1545,6 +1609,49 @@ export function createEnterpriseAdminSkillsService(
       });
     },
 
+    async publishSkillPackageToPublicMarket(packageId) {
+      await requestSkills(async () => {
+        await apis.marketplace.public.publish(publicPackageId(packageId));
+      }, 'ORGANIZATION_LOGIN_REQUIRED');
+    },
+
+    async unpublishSkillPackageFromPublicMarket(packageId) {
+      await requestSkills(async () => {
+        await apis.marketplace.public.unpublish(publicPackageId(packageId));
+      }, 'ORGANIZATION_LOGIN_REQUIRED');
+    },
+
+    async listPublicMarketSkillPublications(signal) {
+      return requestSkills(async () => {
+        const ids: string[] = [];
+        const seen = new Set<string>();
+        for (let page = 1; page <= 100; page += 1) {
+          const result = await apis.marketplace.public.publications.list(
+            { page, pageSize: 200 },
+            requestOptions(signal),
+          );
+          const pageIds = parsePublicMarketPublicationSourceIds(result);
+          for (const id of pageIds) {
+            if (!seen.has(id)) {
+              seen.add(id);
+              ids.push(id);
+            }
+          }
+          const totalText = isObject(result) && isObject(result.pageInfo)
+            ? result.pageInfo.totalItems
+            : undefined;
+          const total = Number(typeof totalText === 'string' ? totalText : pageIds.length);
+          if (!Number.isSafeInteger(total) || total < 0) {
+            throw new EnterpriseAdminSkillsValidationError('The public market publication pagination total is invalid.');
+          }
+          if (page >= Math.max(1, Math.ceil(total / 200))) {
+            return ids;
+          }
+        }
+        throw new EnterpriseAdminSkillsValidationError('The public market publication response exceeds the supported page limit.');
+      }, 'ORGANIZATION_LOGIN_REQUIRED');
+    },
+
     async listPublicMarketCategories(query) {
       return requestSkills(async () => {
         const keyword = query.keyword?.trim() ?? '';
@@ -1592,6 +1699,31 @@ export function createEnterpriseAdminSkillsService(
         const current = parseEnterpriseSkillPackage(await apis.packages.retrieve(id));
         const updated = await apis.packages.update(id, packageUpdateCommand(current.version, command));
         return parseEnterpriseSkillPackage(updated);
+      });
+    },
+
+    async listCategoryTemplates(signal) {
+      return requestSkills(async () => apis.categories.templates.retrieve(requestOptions(signal)));
+    },
+
+    async applyCategoryTemplate(templateCode, locale) {
+      return requestSkills(async () => {
+        const code = requiredCommandText(templateCode, 'templateCode');
+        if (!SHELF_CODE_PATTERN.test(code)) {
+          throw new EnterpriseAdminSkillsValidationError('The category template code format is invalid.');
+        }
+        if (locale !== 'zh-CN' && locale !== 'en-US') {
+          throw new EnterpriseAdminSkillsValidationError('The category template locale is not supported.');
+        }
+        const result = await apis.categories.templates.apply(code, { locale });
+        return {
+          templateCode: result.templateCode,
+          templateVersion: result.templateVersion,
+          industryCode: result.industryCode,
+          createdCount: result.createdCount,
+          reusedCount: result.reusedCount,
+          totalCount: result.totalCount,
+        };
       });
     },
 

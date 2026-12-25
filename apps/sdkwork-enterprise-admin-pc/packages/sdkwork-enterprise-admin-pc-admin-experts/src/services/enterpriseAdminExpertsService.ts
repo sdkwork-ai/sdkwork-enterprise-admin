@@ -8,6 +8,10 @@ import type {
   UpsertFeaturedShelfCommand,
 } from '@sdkwork/agents-backend-sdk';
 import type { DriveUploadPort } from '@sdkwork/enterprise-admin-pc-core';
+import type {
+  IndustryCategoryTemplateApplyResult,
+  IndustryCategoryTemplateCatalog,
+} from '@sdkwork/enterprise-admin-pc-ui';
 
 /**
  * Console projection of one expert catalog record.
@@ -400,6 +404,66 @@ export interface EnterpriseAdminExpertsPage {
   readonly pageSize: number;
 }
 
+/** Console projection of one public-market expert (`agents.experts.public.list`). */
+export interface EnterprisePublicMarketExpert extends EnterpriseExpert {
+  readonly sourceScope: 'tenant';
+}
+
+/** Console projection of one public-market expert category (`agentCategories.public.list`). */
+export interface EnterprisePublicMarketCategory {
+  readonly id: string;
+  readonly categoryCode: string;
+  readonly name: string;
+  readonly description: string;
+  readonly parentId: string | null;
+  readonly sortOrder: number;
+  readonly status: EnterpriseExpertDivisionStatus;
+  readonly version: string;
+  readonly sourceScope: 'tenant';
+}
+
+/** Console projection of one public-market expert shelf (`agents.featuredShelves.public.list`). */
+export interface EnterprisePublicMarketShelf extends EnterpriseExpertShelf {
+  readonly sourceScope: 'tenant';
+}
+
+/** Console projection of one organization expert publication link. */
+export interface EnterprisePublicMarketExpertPublication {
+  readonly sourceSlug: string;
+  readonly sourceAgentId: string;
+  readonly publicSlug: string;
+  readonly publicAgentId: string;
+}
+
+/** Server-side paging/search query for the public-market import pickers. */
+export interface EnterprisePublicMarketQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface EnterprisePublicMarketExpertsPage {
+  readonly items: readonly EnterprisePublicMarketExpert[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+export interface EnterprisePublicMarketCategoriesPage {
+  readonly items: readonly EnterprisePublicMarketCategory[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+export interface EnterprisePublicMarketShelvesPage {
+  readonly items: readonly EnterprisePublicMarketShelf[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
 /** Inclusive turn-usage window (`from`/`to` ISO timestamps) for expert call statistics. */
 export interface EnterpriseExpertUsageWindow {
   readonly from: string;
@@ -455,6 +519,15 @@ export interface EnterpriseAdminExpertsApis {
       'list'
     >;
     readonly summary: Pick<SdkworkBackendClient['ai']['agents']['experts']['summary'], 'retrieve'>;
+    readonly public: Pick<
+      SdkworkBackendClient['ai']['agents']['experts']['public'],
+      'list' | 'import' | 'publish' | 'unpublish'
+    > & {
+      readonly publications: Pick<
+        SdkworkBackendClient['ai']['agents']['experts']['public']['publications'],
+        'list'
+      >;
+    };
   };
   /**
    * Managed agent categories behind division administration. Expert
@@ -465,7 +538,16 @@ export interface EnterpriseAdminExpertsApis {
   readonly agentCategories: Pick<
     SdkworkBackendClient['ai']['agentCategories'],
     'list' | 'update' | 'delete'
-  >;
+  > & {
+    readonly public: Pick<
+      SdkworkBackendClient['ai']['agentCategories']['public'],
+      'list' | 'import'
+    >;
+    readonly templates: Pick<
+      SdkworkBackendClient['ai']['agentCategories']['templates'],
+      'retrieve' | 'apply'
+    >;
+  };
   readonly expertTeams: Pick<
     SdkworkBackendClient['ai']['agents']['expertTeams'],
     'list' | 'create' | 'retrieve' | 'update' | 'delete'
@@ -476,7 +558,12 @@ export interface EnterpriseAdminExpertsApis {
   readonly featuredShelves: Pick<
     SdkworkBackendClient['ai']['agents']['featuredShelves'],
     'list' | 'update' | 'delete'
-  >;
+  > & {
+    readonly public: Pick<
+      SdkworkBackendClient['ai']['agents']['featuredShelves']['public'],
+      'list' | 'import'
+    >;
+  };
   /**
    * Managed-agent create/update/status surface behind the shared creation
    * flow. One tenant expert is one managed agent; creation binds the same
@@ -537,6 +624,10 @@ export interface EnterpriseAdminExpertsService {
    * row governing status/sort when both scopes carry the same code.
    */
   listDivisionCategories(signal?: AbortSignal): Promise<readonly EnterpriseExpertDivisionCategory[]>;
+  /** Backend-maintained industry expert-category template catalog for the categories tab. */
+  listCategoryTemplates(signal?: AbortSignal): Promise<IndustryCategoryTemplateCatalog>;
+  /** Initializes one industry expert-category template into the resolved login scope (idempotent). */
+  applyCategoryTemplate(templateCode: string, locale: string): Promise<IndustryCategoryTemplateApplyResult>;
   /** Creates one tenant division through the `agentCategories.update` upsert (`expert-<code>`). */
   createDivisionCategory(command: EnterpriseExpertDivisionCreateCommand): Promise<EnterpriseExpertDivisionCategory>;
   /** Replaces one division through the category upsert (full round-trip; `name` is required). */
@@ -586,6 +677,24 @@ export interface EnterpriseAdminExpertsService {
   listFeaturedShelves(signal?: AbortSignal): Promise<readonly EnterpriseExpertShelf[]>;
   upsertFeaturedShelf(command: EnterpriseExpertShelfUpsertCommand): Promise<EnterpriseExpertShelf>;
   deleteFeaturedShelf(shelfCode: string): Promise<void>;
+  /** Public-market expert rows (`agents.experts.public.list`) for the import picker. */
+  listPublicMarketExperts(query: EnterprisePublicMarketQuery): Promise<EnterprisePublicMarketExpertsPage>;
+  /** Clones one public-market expert (with persona and configuration) into the caller's organization. */
+  importPublicMarketExpert(slug: string): Promise<EnterpriseExpert>;
+  /** Public-market expert category rows (`agentCategories.public.list`). */
+  listPublicMarketCategories(query: EnterprisePublicMarketQuery): Promise<EnterprisePublicMarketCategoriesPage>;
+  /** Clones one public-market expert category (with its public ancestor chain) into the caller's organization. */
+  importPublicMarketCategory(categoryCode: string): Promise<EnterprisePublicMarketCategory>;
+  /** Public-market featured shelves (`agents.featuredShelves.public.list`). */
+  listPublicMarketFeaturedShelves(query: EnterprisePublicMarketQuery): Promise<EnterprisePublicMarketShelvesPage>;
+  /** Clones one public-market featured shelf into the caller's organization. */
+  importPublicMarketFeaturedShelf(shelfCode: string): Promise<EnterpriseExpertShelf>;
+  /** Organization-owned experts currently linked to active public-market clones. */
+  listPublicMarketExpertPublications(signal?: AbortSignal): Promise<readonly EnterprisePublicMarketExpertPublication[]>;
+  /** Publishes one organization-owned active expert into the tenant-global public market. */
+  publishPublicMarketExpert(slug: string): Promise<void>;
+  /** Unpublishes the tenant-global public clone of one organization-owned expert. */
+  unpublishPublicMarketExpert(slug: string): Promise<void>;
   /**
    * Creates one tenant expert through the managed-agent create operation,
    * stamps the expert-catalog identity and division on its manifest, and
@@ -638,6 +747,7 @@ export interface EnterpriseAdminExpertsService {
 
 export type EnterpriseAdminExpertsServiceErrorCode =
   | 'AUTH_REQUIRED'
+  | 'ORGANIZATION_LOGIN_REQUIRED'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
   | 'CATALOG_UNAVAILABLE'
@@ -746,6 +856,7 @@ function toServiceError(reason: unknown): EnterpriseAdminExpertsValidationError 
   }
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
+  const problemCode = errorProperty(errorProperty(reason, 'problem'), 'code');
   const message = reason instanceof Error ? reason.message : '';
   if (
     message.includes('requires Access-Token before request dispatch')
@@ -757,6 +868,18 @@ function toServiceError(reason: unknown): EnterpriseAdminExpertsValidationError 
     return new EnterpriseAdminExpertsServiceError(
       'AUTH_REQUIRED',
       'The current session has no valid access token. Sign in again and retry.',
+      reason,
+    );
+  }
+  if (
+    sdkCode === 40304
+    || sdkCode === 'ORGANIZATION_ACCESS_DENIED'
+    || sdkCode === 'organization_context_required'
+    || problemCode === 40304
+  ) {
+    return new EnterpriseAdminExpertsServiceError(
+      'ORGANIZATION_LOGIN_REQUIRED',
+      'This expert operation requires an organization login.',
       reason,
     );
   }
@@ -1214,6 +1337,54 @@ function parseEnterpriseExpertShelfMember(value: unknown): EnterpriseExpertShelf
   };
 }
 
+/** Parses one public-market expert and tags its tenant-global tier. */
+export function parseEnterprisePublicMarketExpertPublication(
+  value: unknown,
+): EnterprisePublicMarketExpertPublication {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert publication record is not an object.');
+  }
+  return {
+    sourceSlug: requiredText(value.sourceSlug, 'sourceSlug'),
+    sourceAgentId: requiredText(value.sourceAgentId, 'sourceAgentId'),
+    publicSlug: requiredText(value.publicSlug, 'publicSlug'),
+    publicAgentId: requiredText(value.publicAgentId, 'publicAgentId'),
+  };
+}
+
+export function parseEnterprisePublicMarketExpert(value: unknown): EnterprisePublicMarketExpert {
+  return {
+    ...parseEnterpriseExpert(value),
+    sourceScope: 'tenant',
+  };
+}
+
+/** Parses one public-market expert category and tags its tenant-global tier. */
+export function parseEnterprisePublicMarketCategory(value: unknown): EnterprisePublicMarketCategory {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The public expert category record is not an object.');
+  }
+  return {
+    id: requiredText(value.id, 'id'),
+    categoryCode: requiredText(value.categoryCode, 'categoryCode'),
+    name: requiredText(value.name, 'name'),
+    description: textValue(value.description),
+    parentId: typeof value.parentId === 'string' && value.parentId.trim().length > 0 ? value.parentId : null,
+    sortOrder: optionalNumber(value.sortOrder, 0),
+    status: divisionStatusValue(value.lifecycleStatus),
+    version: requiredText(value.version, 'version'),
+    sourceScope: 'tenant',
+  };
+}
+
+/** Parses one public-market expert shelf and tags its tenant-global tier. */
+export function parseEnterprisePublicMarketShelf(value: unknown): EnterprisePublicMarketShelf {
+  return {
+    ...parseEnterpriseExpertShelf(value),
+    sourceScope: 'tenant',
+  };
+}
+
 /**
  * Reads one backend int64 counter (decimal string or number) as a safe
  * non-negative integer. A value outside the safe range is a contract drift,
@@ -1471,6 +1642,25 @@ function validatedShelfCode(value: string): string {
     throw new EnterpriseAdminExpertsValidationError('The shelfCode format is invalid.');
   }
   return shelfCode;
+}
+
+const PUBLIC_EXPERT_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,127}$/u;
+const PUBLIC_CATEGORY_CODE_PATTERN = /^expert-[a-z0-9][a-z0-9_-]{0,120}$/u;
+
+function validatedPublicExpertSlug(value: string): string {
+  const slug = commandText(value, 'slug');
+  if (!PUBLIC_EXPERT_SLUG_PATTERN.test(slug)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert slug format is invalid.');
+  }
+  return slug;
+}
+
+function validatedPublicCategoryCode(value: string): string {
+  const categoryCode = commandText(value, 'categoryCode');
+  if (!PUBLIC_CATEGORY_CODE_PATTERN.test(categoryCode)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert category code format is invalid.');
+  }
+  return categoryCode;
 }
 
 function expertShelfUpsertCommand(
@@ -1747,6 +1937,31 @@ export function createEnterpriseAdminExpertsService(
       return requestCatalog(async () => listMergedDivisionCategories(signal));
     },
 
+    async listCategoryTemplates(signal) {
+      return requestCatalog(async () => apis.agentCategories.templates.retrieve(requestOptions(signal)));
+    },
+
+    async applyCategoryTemplate(templateCode, locale) {
+      return requestExperts(async () => {
+        const code = commandText(templateCode, 'templateCode');
+        if (!SHELF_CODE_PATTERN.test(code)) {
+          throw new EnterpriseAdminExpertsValidationError('The expert category template code format is invalid.');
+        }
+        if (locale !== 'zh-CN' && locale !== 'en-US') {
+          throw new EnterpriseAdminExpertsValidationError('The expert category template locale is not supported.');
+        }
+        const result = await apis.agentCategories.templates.apply(code, { locale });
+        return {
+          templateCode: result.templateCode,
+          templateVersion: result.templateVersion,
+          industryCode: result.industryCode,
+          createdCount: result.createdCount,
+          reusedCount: result.reusedCount,
+          totalCount: result.totalCount,
+        };
+      });
+    },
+
     async createDivisionCategory(command) {
       return requestExperts(async () => {
         const bare = bareDivisionCode(command.code);
@@ -1924,6 +2139,132 @@ export function createEnterpriseAdminExpertsService(
     async deleteFeaturedShelf(shelfCode) {
       await requestExperts(async () => {
         await apis.featuredShelves.delete('expert', validatedShelfCode(shelfCode));
+      });
+    },
+
+    async listPublicMarketExperts(query) {
+      return requestCatalog(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.experts.public.list(
+          {
+            page: query.page,
+            pageSize: query.pageSize,
+            ...(keyword.length > 0 ? { q: keyword } : {}),
+          },
+          requestOptions(query.signal),
+        );
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterprisePublicMarketExpert),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async importPublicMarketExpert(slug) {
+      return requestExperts(async () => {
+        const sourceSlug = validatedPublicExpertSlug(slug);
+        return parseEnterpriseExpert(await apis.experts.public.import(sourceSlug));
+      });
+    },
+
+    async listPublicMarketExpertPublications(signal) {
+      return requestCatalog(async () => {
+        const collected: EnterprisePublicMarketExpertPublication[] = [];
+        const pageSize = 200;
+        for (let page = 1; page <= 100; page += 1) {
+          const result = await apis.experts.public.publications.list(
+            { page, pageSize },
+            requestOptions(signal),
+          );
+          for (const item of result.items) {
+            collected.push(parseEnterprisePublicMarketExpertPublication(item));
+          }
+          const total = Number(result.pageInfo.totalItems ?? result.items.length);
+          if (
+            !Number.isSafeInteger(total)
+            || total < 0
+          ) {
+            throw new EnterpriseAdminExpertsValidationError('The expert publication pagination total is invalid.');
+          }
+          if (result.items.length === 0 || page >= Math.max(1, Math.ceil(total / pageSize))) {
+            return collected;
+          }
+        }
+        return collected;
+      });
+    },
+
+    async publishPublicMarketExpert(slug) {
+      await requestExperts(async () => {
+        const sourceSlug = validatedPublicExpertSlug(slug);
+        await apis.experts.public.publish(sourceSlug);
+      });
+    },
+
+    async unpublishPublicMarketExpert(slug) {
+      await requestExperts(async () => {
+        const sourceSlug = validatedPublicExpertSlug(slug);
+        await apis.experts.public.unpublish(sourceSlug);
+      });
+    },
+
+    async listPublicMarketCategories(query) {
+      return requestCatalog(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.agentCategories.public.list(
+          {
+            page: query.page,
+            pageSize: query.pageSize,
+            ...(keyword.length > 0 ? { q: keyword } : {}),
+          },
+          requestOptions(query.signal),
+        );
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterprisePublicMarketCategory),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async importPublicMarketCategory(categoryCode) {
+      return requestExperts(async () => {
+        const code = validatedPublicCategoryCode(categoryCode);
+        return parseEnterprisePublicMarketCategory(await apis.agentCategories.public.import(code));
+      });
+    },
+
+    async listPublicMarketFeaturedShelves(query) {
+      return requestCatalog(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.featuredShelves.public.list(
+          {
+            scope: 'expert',
+            page: query.page,
+            pageSize: query.pageSize,
+            ...(keyword.length > 0 ? { q: keyword } : {}),
+          },
+          requestOptions(query.signal),
+        );
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterprisePublicMarketShelf),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async importPublicMarketFeaturedShelf(shelfCode) {
+      return requestExperts(async () => {
+        const code = validatedShelfCode(shelfCode);
+        return parseEnterpriseExpertShelf(await apis.featuredShelves.public.import(code));
       });
     },
 

@@ -1,4 +1,8 @@
 import type {
+  IndustryCategoryTemplateApplyResult,
+  IndustryCategoryTemplateCatalog,
+} from '@sdkwork/enterprise-admin-pc-ui';
+import type {
   CreatePluginCategoryCommand,
   CreatePluginCommand,
   MovePluginCategoryCommand,
@@ -347,6 +351,7 @@ export interface EnterpriseAdminPluginsApis {
     | 'listPublicPluginPublications'
     | 'listPublicCategories'
     | 'importPublicCategory'
+    | 'categoryTemplates'
   >;
   readonly featuredShelves: Pick<
     SdkworkBackendClient['pluginsAdmin']['featuredShelves'],
@@ -369,6 +374,10 @@ export interface EnterpriseAdminPluginsService {
    * the experts page category surface on top of those operations.
    */
   listCategories(signal?: AbortSignal): Promise<readonly EnterprisePluginCategory[]>;
+  /** Backend-maintained industry category template catalog for the categories tab. */
+  listCategoryTemplates(signal?: AbortSignal): Promise<IndustryCategoryTemplateCatalog>;
+  /** Initializes one industry category template into the resolved login scope (idempotent). */
+  applyCategoryTemplate(templateCode: string, locale: string): Promise<IndustryCategoryTemplateApplyResult>;
   createCategory(command: EnterprisePluginCategoryCreateCommand): Promise<EnterprisePluginCategory>;
   updateCategory(categoryCode: string, command: EnterprisePluginCategoryUpdateCommand): Promise<EnterprisePluginCategory>;
   deleteCategory(categoryCode: string): Promise<void>;
@@ -1323,6 +1332,28 @@ export function createEnterpriseAdminPluginsService(
           }
         }
         throw new EnterpriseAdminPluginsValidationError('The plugin category response exceeds the supported page limit.');
+      });
+    },
+
+    async listCategoryTemplates(signal) {
+      return requestPlugins(async () => apis.pluginsAdmin.categoryTemplates.retrieve(requestOptions(signal)));
+    },
+
+    async applyCategoryTemplate(templateCode, locale) {
+      return requestPlugins(async () => {
+        const code = validatedCategoryCode(templateCode);
+        if (locale !== 'zh-CN' && locale !== 'en-US') {
+          throw new EnterpriseAdminPluginsValidationError('The category template locale is not supported.');
+        }
+        const result = await apis.pluginsAdmin.categoryTemplates.apply(code, { locale });
+        return {
+          templateCode: result.templateCode,
+          templateVersion: result.templateVersion,
+          industryCode: result.industryCode,
+          createdCount: result.createdCount,
+          reusedCount: result.reusedCount,
+          totalCount: result.totalCount,
+        };
       });
     },
 

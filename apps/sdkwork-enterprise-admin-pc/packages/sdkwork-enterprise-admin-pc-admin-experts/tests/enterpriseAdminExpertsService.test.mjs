@@ -200,6 +200,50 @@ function createExpertsApis(handlers = {}) {
             : createPage([createDivisionRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
         },
       },
+      public: {
+        async list(params, options) {
+          call('experts.public.list', params, options);
+          return handlers.listPublicExperts
+            ? handlers.listPublicExperts(params, options)
+            : createPage([createExpertRecord({ slug: 'public-expert' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+        },
+        async import(slug, options) {
+          call('experts.public.import', slug, options);
+          return handlers.importPublicExpert
+            ? handlers.importPublicExpert(slug, options)
+            : createExpertRecord({ slug: `${slug}-org-77`, agentId: `agent.expert.${slug}-org-77` });
+        },
+        async publish(slug, options) {
+          call('experts.public.publish', slug, options);
+          return handlers.publishPublicExpert
+            ? handlers.publishPublicExpert(slug, options)
+            : {
+              sourceSlug: slug,
+              sourceAgentId: `agent.expert.${slug}`,
+              publicSlug: `${slug}-public-77`,
+              publicAgentId: `agent.expert.${slug}-public-77`,
+            };
+        },
+        async unpublish(slug, options) {
+          call('experts.public.unpublish', slug, options);
+          return handlers.unpublishPublicExpert
+            ? handlers.unpublishPublicExpert(slug, options)
+            : { accepted: true };
+        },
+        publications: {
+          async list(params, options) {
+            call('experts.public.publications.list', params, options);
+            return handlers.listPublicExpertPublications
+              ? handlers.listPublicExpertPublications(params, options)
+              : createPage([{
+                sourceSlug: 'org-expert',
+                sourceAgentId: 'agent.expert.org-expert',
+                publicSlug: 'org-expert-public-77',
+                publicAgentId: 'agent.expert.org-expert-public-77',
+              }], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+          },
+        },
+      },
     },
     agentCategories: {
       async list(params, options) {
@@ -217,6 +261,62 @@ function createExpertsApis(handlers = {}) {
       async delete(categoryCode, options) {
         call('agentCategories.delete', categoryCode, options);
         return handlers.deleteAgentCategory ? handlers.deleteAgentCategory(categoryCode, options) : undefined;
+      },
+      public: {
+        async list(params, options) {
+          call('agentCategories.public.list', params, options);
+          return handlers.listPublicCategories
+            ? handlers.listPublicCategories(params, options)
+            : createPage([createDivisionCategoryRecord({ categoryCode: 'expert-public' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+        },
+        async import(categoryCode, options) {
+          call('agentCategories.public.import', categoryCode, options);
+          return handlers.importPublicCategory
+            ? handlers.importPublicCategory(categoryCode, options)
+            : createDivisionCategoryRecord({ categoryCode, name: 'Imported public category' });
+        },
+      },
+      templates: {
+        async retrieve(options) {
+          call('agentCategories.templates.retrieve', options);
+          return handlers.retrieveCategoryTemplates
+            ? handlers.retrieveCategoryTemplates(options)
+            : {
+                catalogVersion: '2026.12.1',
+                updatedAt: '2026-12-25T00:00:00Z',
+                industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+                templates: [{
+                  templateCode: 'experts-general',
+                  industryCode: 'general',
+                  industryName: '通用企业',
+                  industryNameEn: 'General Enterprise',
+                  name: '通用企业专家分类模板',
+                  nameEn: 'General Enterprise Expert Taxonomy',
+                  description: 'Expert taxonomy.',
+                  descriptionEn: 'Expert taxonomy.',
+                  version: '1.0.0',
+                  sortOrder: 10,
+                  quickStart: false,
+                  nodeCount: 1,
+                  maxDepth: 1,
+                  nodes: [{ code: 'expert-general-management', parentCode: null, name: '管理', nameEn: 'Management', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] }],
+                }],
+              };
+        },
+        async apply(templateCode, body, options) {
+          call('agentCategories.templates.apply', templateCode, body, options);
+          return handlers.applyCategoryTemplate
+            ? handlers.applyCategoryTemplate(templateCode, body, options)
+            : {
+                templateCode,
+                templateVersion: '1.0.0',
+                industryCode: 'general',
+                createdCount: 1,
+                reusedCount: 0,
+                totalCount: 1,
+                items: [],
+              };
+        },
       },
     },
     expertTeams: {
@@ -271,6 +371,20 @@ function createExpertsApis(handlers = {}) {
       async delete(scope, shelfCode, options) {
         call('featuredShelves.delete', scope, shelfCode, options);
         return handlers.deleteFeaturedShelf ? handlers.deleteFeaturedShelf(scope, shelfCode, options) : undefined;
+      },
+      public: {
+        async list(params, options) {
+          call('featuredShelves.public.list', params, options);
+          return handlers.listPublicFeaturedShelves
+            ? handlers.listPublicFeaturedShelves(params, options)
+            : createPage([createShelfRecord({ shelfCode: 'featured-public', title: 'Public shelf' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+        },
+        async import(shelfCode, options) {
+          call('featuredShelves.public.import', shelfCode, options);
+          return handlers.importPublicFeaturedShelf
+            ? handlers.importPublicFeaturedShelf(shelfCode, options)
+            : createShelfRecord({ shelfCode, title: 'Imported public shelf' });
+        },
       },
     },
     expertPersonas: {
@@ -494,6 +608,37 @@ test('listDivisions walks every server page and projects the console division vi
     ['experts.divisions.list', { page: 1, pageSize: 200 }, { signal: controller.signal }],
     ['experts.divisions.list', { page: 2, pageSize: 200 }, { signal: controller.signal }],
   ]);
+});
+
+test('expert category template catalog and apply dispatch through agentCategories.templates', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+  const controller = new AbortController();
+
+  const catalog = await service.listCategoryTemplates(controller.signal);
+  assert.equal(catalog.catalogVersion, '2026.12.1');
+  assert.equal(catalog.templates[0].templateCode, 'experts-general');
+  assert.deepEqual(calls[0], ['agentCategories.templates.retrieve', { signal: controller.signal }]);
+
+  const applied = await service.applyCategoryTemplate('experts-general', 'zh-CN');
+  assert.deepEqual(applied, {
+    templateCode: 'experts-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 1,
+    reusedCount: 0,
+    totalCount: 1,
+  });
+  assert.deepEqual(calls[1], ['agentCategories.templates.apply', 'experts-general', { locale: 'zh-CN' }, undefined]);
+
+  await assert.rejects(
+    () => service.applyCategoryTemplate('invalid code', 'zh-CN'),
+    EnterpriseAdminExpertsValidationError,
+  );
+  await assert.rejects(
+    () => service.applyCategoryTemplate('experts-general', 'fr-FR'),
+    EnterpriseAdminExpertsValidationError,
+  );
 });
 
 test('listDivisionCategories merges catalog divisions with tenant expert-* categories', async () => {
@@ -1429,6 +1574,126 @@ test('malformed expert usage counters fail with a typed validation error', async
   await assert.rejects(
     () => service.retrieveExpertUsage({ from: window.to, to: window.from }, ['agent.expert.design-ui']),
     EnterpriseAdminExpertsValidationError,
+  );
+});
+
+test('public-market experts, categories, and featured shelves list and import through generated public namespaces', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+  const controller = new AbortController();
+
+  const experts = await service.listPublicMarketExperts({
+    page: 2,
+    pageSize: 10,
+    keyword: '  product  ',
+    signal: controller.signal,
+  });
+  assert.deepEqual(calls[0], [
+    'experts.public.list',
+    { page: 2, pageSize: 10, q: 'product' },
+    { signal: controller.signal },
+  ]);
+  assert.equal(experts.items[0].slug, 'public-expert');
+  assert.equal(experts.items[0].sourceScope, 'tenant');
+  assert.equal(experts.total, 1);
+  assert.equal(experts.page, 2);
+  assert.equal(experts.pageSize, 10);
+
+  const importedExpert = await service.importPublicMarketExpert(' public-expert ');
+  assert.deepEqual(calls[1], ['experts.public.import', 'public-expert', undefined]);
+  assert.equal(importedExpert.slug, 'public-expert-org-77');
+  assert.equal(importedExpert.agentId, 'agent.expert.public-expert-org-77');
+
+  const categories = await service.listPublicMarketCategories({ page: 1, pageSize: 10, keyword: '  expert  ' });
+  assert.deepEqual(calls[2], [
+    'agentCategories.public.list',
+    { page: 1, pageSize: 10, q: 'expert' },
+    undefined,
+  ]);
+  assert.equal(categories.items[0].categoryCode, 'expert-public');
+  assert.equal(categories.items[0].sourceScope, 'tenant');
+  assert.equal(categories.items[0].status, 'active');
+
+  const importedCategory = await service.importPublicMarketCategory(' expert-public ');
+  assert.deepEqual(calls[3], ['agentCategories.public.import', 'expert-public', undefined]);
+  assert.equal(importedCategory.categoryCode, 'expert-public');
+  assert.equal(importedCategory.name, 'Imported public category');
+
+  const shelves = await service.listPublicMarketFeaturedShelves({ page: 1, pageSize: 10, keyword: ' shelf ' });
+  assert.deepEqual(calls[4], [
+    'featuredShelves.public.list',
+    { scope: 'expert', page: 1, pageSize: 10, q: 'shelf' },
+    undefined,
+  ]);
+  assert.equal(shelves.items[0].shelfCode, 'featured-public');
+  assert.equal(shelves.items[0].sourceScope, 'tenant');
+
+  const importedShelf = await service.importPublicMarketFeaturedShelf(' featured-public ');
+  assert.deepEqual(calls[5], ['featuredShelves.public.import', 'featured-public', undefined]);
+  assert.equal(importedShelf.shelfCode, 'featured-public');
+  assert.equal(importedShelf.title, 'Imported public shelf');
+
+  const publications = await service.listPublicMarketExpertPublications();
+  assert.deepEqual(calls[6], [
+    'experts.public.publications.list',
+    { page: 1, pageSize: 200 },
+    undefined,
+  ]);
+  assert.equal(publications[0].sourceSlug, 'org-expert');
+  assert.equal(publications[0].publicSlug, 'org-expert-public-77');
+
+  await service.publishPublicMarketExpert(' org-expert ');
+  assert.deepEqual(calls[7], ['experts.public.publish', 'org-expert', undefined]);
+
+  await service.unpublishPublicMarketExpert(' org-expert ');
+  assert.deepEqual(calls[8], ['experts.public.unpublish', 'org-expert', undefined]);
+});
+
+test('public-market import validation rejects malformed identifiers before dispatch', async () => {
+  const { apis, calls } = createExpertsApis({});
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  for (const operation of [
+    () => service.importPublicMarketExpert(''),
+    () => service.importPublicMarketExpert('Bad Slug'),
+    () => service.importPublicMarketCategory(''),
+    () => service.importPublicMarketCategory('design'),
+    () => service.importPublicMarketFeaturedShelf(''),
+    () => service.importPublicMarketFeaturedShelf('Bad Shelf'),
+    () => service.publishPublicMarketExpert('Bad Slug'),
+    () => service.unpublishPublicMarketExpert(''),
+  ]) {
+    await assert.rejects(operation, EnterpriseAdminExpertsValidationError);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('public-market imports map duplicate conflicts and organization-login rejections', async () => {
+  const conflict = createExpertsApis({
+    importPublicExpert: async () => {
+      throw Object.assign(new Error('already imported'), { code: 'CONFLICT', httpStatus: 409 });
+    },
+  });
+  const conflictService = createEnterpriseAdminExpertsService(conflict.apis);
+  await assert.rejects(
+    () => conflictService.importPublicMarketExpert('public-expert'),
+    (error) => error instanceof EnterpriseAdminExpertsServiceError && error.code === 'CONFLICT',
+  );
+
+  const organization = createExpertsApis({
+    importPublicCategory: async () => {
+      throw Object.assign(new Error('organization required'), {
+        code: 'FORBIDDEN',
+        httpStatus: 403,
+        problem: { status: 403, code: 40304 },
+      });
+    },
+  });
+  const organizationService = createEnterpriseAdminExpertsService(organization.apis);
+  await assert.rejects(
+    () => organizationService.importPublicMarketCategory('expert-public'),
+    (error) => error instanceof EnterpriseAdminExpertsServiceError
+      && error.code === 'ORGANIZATION_LOGIN_REQUIRED',
   );
 });
 

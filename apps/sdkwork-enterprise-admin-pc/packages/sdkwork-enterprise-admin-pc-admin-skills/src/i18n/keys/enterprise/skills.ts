@@ -375,6 +375,10 @@ export interface SkillsMessages {
   readonly featuredAlreadyAdded: string;
   readonly featuredNoCandidates: string;
   readonly categoriesHint: string;
+  readonly categoryTemplateTitle: string;
+  readonly categoryTemplateSubtitle: string;
+  readonly importCategoryTemplate: string;
+  readonly categoryTemplateApplied: string;
   readonly categoryTypeLabel: string;
   readonly categoryTypeMarket: string;
   readonly categoryTypeCollection: string;
@@ -419,4 +423,9 @@ export interface SkillsMessages {
   readonly bulkEnableCategories: string;
   readonly bulkDisableCategories: string;
   readonly bulkConfirmCategoriesHint: string;
+  readonly publishToPublicMarket: string;
+  readonly unpublishFromPublicMarket: string;
+  readonly publishedToPublicMarketSuccess: string;
+  readonly unpublishedFromPublicMarketSuccess: string;
+  readonly publicationsLoadFailed: string;
 }

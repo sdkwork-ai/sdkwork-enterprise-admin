@@ -778,3 +778,33 @@
   .ea-experts-overlay { padding: 12px; }
   .ea-experts-create-dialog { max-height: calc(100dvh - 24px); }
 }
+
+/* Public-market import dialog: large checkbox table over the tenant-global
+   public tier, mirroring the plugins/skills public-market pickers. */
+.ea-overlay.ea-experts-public-overlay { align-items: center; justify-content: center; padding: 24px; }
+.ea-modal.ea-experts-public-dialog {
+  align-self: center;
+  width: min(1120px, calc(100% - 48px));
+  height: min(720px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
+}
+.ea-experts-public-body { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 12px; overflow: hidden; }
+.ea-experts-public-hint { margin: 0; }
+.ea-experts-public-search { flex: 0 0 auto; width: 100%; }
+.ea-experts-public-table-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--ea-line); border-radius: 10px; }
+.ea-experts-public-table { min-width: 780px; }
+.ea-experts-public-table thead th { position: sticky; top: 0; z-index: 2; }
+.ea-experts-public-check { width: 40px; text-align: center; }
+.ea-experts-public-check input { accent-color: var(--ea-accent); cursor: pointer; }
+.ea-experts-public-row { cursor: pointer; }
+.ea-experts-public-row.is-selected { background: var(--ea-accent-soft); }
+.ea-experts-public-summary { color: var(--ea-muted); font-size: 12px; }
+
+@media (max-width: 720px) {
+  .ea-overlay.ea-experts-public-overlay { padding: 12px; }
+  .ea-modal.ea-experts-public-dialog {
+    width: calc(100% - 24px);
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+}

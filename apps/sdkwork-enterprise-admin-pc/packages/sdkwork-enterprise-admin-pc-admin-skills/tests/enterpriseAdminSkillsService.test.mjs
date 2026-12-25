@@ -195,6 +195,29 @@ function createSkillsApis(handlers = {}) {
             ? handlers.importPublicMarketplace(packageId, options)
             : createPackageRecord({ id: 'package-cloned', packageKey: 'workflow-assistant' });
         },
+        async publish(packageId, options) {
+          call('marketplace.public.publish', packageId, options);
+          return handlers.publishPublicMarketplace
+            ? handlers.publishPublicMarketplace(packageId, options)
+            : { sourceId: packageId, sourceKey: 'workflow-assistant', publicId: '9002' };
+        },
+        async unpublish(packageId, options) {
+          call('marketplace.public.unpublish', packageId, options);
+          return handlers.unpublishPublicMarketplace
+            ? handlers.unpublishPublicMarketplace(packageId, options)
+            : undefined;
+        },
+        publications: {
+          async list(params, options) {
+            call('marketplace.public.publications.list', params, options);
+            return handlers.listPublicMarketPublications
+              ? handlers.listPublicMarketPublications(params, options)
+              : createPage(
+                [{ sourceId: '9001', sourceKey: record.packageKey, publicId: '9002' }],
+                { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+              );
+          },
+        },
       },
     },
     packages: {
@@ -301,6 +324,51 @@ function createSkillsApis(handlers = {}) {
           return handlers.importPublicCategory
             ? handlers.importPublicCategory(categoryId, options)
             : createCategoryRecord({ id: 'category-cloned', code: 'automation-cloned' });
+        },
+      },
+      templates: {
+        async retrieve(options) {
+          call('categories.templates.retrieve', options);
+          return handlers.retrieveCategoryTemplates
+            ? handlers.retrieveCategoryTemplates(options)
+            : {
+                catalogVersion: '2026.12.1',
+                updatedAt: '2026-12-25T00:00:00Z',
+                industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+                templates: [{
+                  templateCode: 'skills-general',
+                  industryCode: 'general',
+                  industryName: '通用企业',
+                  industryNameEn: 'General Enterprise',
+                  name: '通用企业技能分类模板',
+                  nameEn: 'General Enterprise Skill Taxonomy',
+                  description: 'Skills taxonomy.',
+                  descriptionEn: 'Skills taxonomy.',
+                  version: '1.0.0',
+                  sortOrder: 10,
+                  quickStart: false,
+                  nodeCount: 2,
+                  maxDepth: 1,
+                  nodes: [
+                    { code: 'skill-general-office', parentCode: null, name: '办公', nameEn: 'Office', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] },
+                    { code: 'skill-general-engineering', parentCode: null, name: '研发', nameEn: 'Engineering', description: null, descriptionEn: null, sortOrder: 20, iconRef: null, tags: [] },
+                  ],
+                }],
+              };
+        },
+        async apply(templateCode, body, options) {
+          call('categories.templates.apply', templateCode, body, options);
+          return handlers.applyCategoryTemplate
+            ? handlers.applyCategoryTemplate(templateCode, body, options)
+            : {
+                templateCode,
+                templateVersion: '1.0.0',
+                industryCode: 'general',
+                createdCount: 2,
+                reusedCount: 0,
+                totalCount: 2,
+                items: [],
+              };
         },
       },
     },
@@ -591,6 +659,111 @@ test('importPublicMarketSkill maps a TENANT-login 40304 to ORGANIZATION_SCOPE_RE
     (reason) => reason instanceof EnterpriseAdminSkillsServiceError
       && reason.code === 'ORGANIZATION_SCOPE_REQUIRED',
   );
+});
+
+test('public-market publication dispatch, validation, and conflict/tenant error mapping', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await service.publishSkillPackageToPublicMarket('  9001  ');
+  assert.deepEqual(calls[0], ['marketplace.public.publish', '9001', undefined]);
+  await service.unpublishSkillPackageFromPublicMarket('9001');
+  assert.deepEqual(calls[1], ['marketplace.public.unpublish', '9001', undefined]);
+
+  const controller = new AbortController();
+  const sourceIds = await service.listPublicMarketSkillPublications(controller.signal);
+  assert.deepEqual(sourceIds, ['9001']);
+  assert.deepEqual(calls[2], [
+    'marketplace.public.publications.list',
+    { page: 1, pageSize: 200 },
+    { signal: controller.signal },
+  ]);
+
+  await assert.rejects(
+    () => service.publishSkillPackageToPublicMarket('not-a-decimal-id'),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  await assert.rejects(
+    () => service.unpublishSkillPackageFromPublicMarket(''),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  const dispatchCount = calls.length;
+
+  const conflictApi = createSkillsApis({
+    publishPublicMarketplace: async () => {
+      throw Object.assign(new Error('Conflict'), { code: 'CONFLICT', httpStatus: 409 });
+    },
+  });
+  const conflictService = createEnterpriseAdminSkillsService(conflictApi.apis);
+  await assert.rejects(
+    () => conflictService.publishSkillPackageToPublicMarket('9001'),
+    (error) => error instanceof EnterpriseAdminSkillsServiceError && error.code === 'CONFLICT',
+  );
+
+  const tenantApi = createSkillsApis({
+    unpublishPublicMarketplace: async () => {
+      throw Object.assign(new Error('Organization required'), {
+        code: 'FORBIDDEN',
+        httpStatus: 403,
+        problem: { status: 403, code: 40304 },
+      });
+    },
+    listPublicMarketPublications: async () => {
+      throw Object.assign(new Error('Organization required'), {
+        code: 'FORBIDDEN',
+        httpStatus: 403,
+        problem: { status: 403, code: 40304 },
+      });
+    },
+  });
+  const tenantService = createEnterpriseAdminSkillsService(tenantApi.apis);
+  await assert.rejects(
+    () => tenantService.unpublishSkillPackageFromPublicMarket('9001'),
+    (error) => error instanceof EnterpriseAdminSkillsServiceError && error.code === 'ORGANIZATION_LOGIN_REQUIRED',
+  );
+  await assert.rejects(
+    () => tenantService.listPublicMarketSkillPublications(),
+    (error) => error instanceof EnterpriseAdminSkillsServiceError && error.code === 'ORGANIZATION_LOGIN_REQUIRED',
+  );
+
+  const malformedApi = createSkillsApis({
+    listPublicMarketPublications: async () => ({
+      items: [{ sourceId: 'Not a package id', sourceKey: 'workflow-assistant', publicId: '9002' }],
+      pageInfo: { totalItems: '1' },
+    }),
+  });
+  const malformedService = createEnterpriseAdminSkillsService(malformedApi.apis);
+  await assert.rejects(
+    () => malformedService.listPublicMarketSkillPublications(),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
+  assert.equal(calls.length, dispatchCount);
+});
+
+test('listPublicMarketSkillPublications walks every server page and deduplicates source ids', async () => {
+  const { apis, calls } = createSkillsApis({
+    listPublicMarketPublications: async (params) => createPage(
+      params.page === 1
+        ? [{ sourceId: '9001', sourceKey: 'one', publicId: '9101' }]
+        : [{ sourceId: '9002', sourceKey: 'two', publicId: '9102' }],
+      {
+        page: params.page,
+        pageSize: params.pageSize,
+        totalItems: params.page === 1 ? '201' : '201',
+      },
+    ),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const ids = await service.listPublicMarketSkillPublications();
+
+  assert.deepEqual(ids, ['9001', '9002']);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1], [
+    'marketplace.public.publications.list',
+    { page: 2, pageSize: 200 },
+    undefined,
+  ]);
 });
 
 test('listPublicMarketCategories maps the shared tiers and import clones with decimal ids', async () => {
@@ -1084,6 +1257,37 @@ test('updatePackage reads the current version before sending the update command'
   assert.deepEqual(calls.map((call) => call[0]), ['packages.retrieve', 'packages.update']);
   assert.deepEqual(calls[1][2], { version: '7', displayName: 'Renamed', featured: true });
   assert.equal(result.version, '8');
+});
+
+test('category template catalog and apply dispatch through the generated templates namespace', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+  const controller = new AbortController();
+
+  const catalog = await service.listCategoryTemplates(controller.signal);
+  assert.equal(catalog.catalogVersion, '2026.12.1');
+  assert.equal(catalog.templates[0].templateCode, 'skills-general');
+  assert.deepEqual(calls[0], ['categories.templates.retrieve', { signal: controller.signal }]);
+
+  const applied = await service.applyCategoryTemplate('skills-general', 'zh-CN');
+  assert.deepEqual(applied, {
+    templateCode: 'skills-general',
+    templateVersion: '1.0.0',
+    industryCode: 'general',
+    createdCount: 2,
+    reusedCount: 0,
+    totalCount: 2,
+  });
+  assert.deepEqual(calls[1], ['categories.templates.apply', 'skills-general', { locale: 'zh-CN' }, undefined]);
+
+  await assert.rejects(
+    () => service.applyCategoryTemplate('invalid code', 'zh-CN'),
+    EnterpriseAdminSkillsValidationError,
+  );
+  await assert.rejects(
+    () => service.applyCategoryTemplate('skills-general', 'fr-FR'),
+    EnterpriseAdminSkillsValidationError,
+  );
 });
 
 test('createArtifact maps the drive directory source and capability keys', async () => {
