@@ -460,7 +460,7 @@ describe('skill packages page', () => {
     fireEvent.click(importButton);
     const dialog = await screen.findByRole('dialog', { name: 'Import a skill from the public market' });
     expect(listPublicMarketSkills).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
-    expect(await within(dialog).findByText('Tenant public')).toBeTruthy();
+    expect(await within(dialog).findByText('Public view')).toBeTruthy();
     // List-style table: header row + a checkbox column shared by every row.
     expect(within(dialog).getByRole('table')).toBeTruthy();
     expect(within(dialog).getByRole('columnheader', { name: 'Skill package' })).toBeTruthy();
@@ -492,7 +492,8 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Workflow assistant')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Featured skills' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Import from public market' }));
+    const featuredPanel = await screen.findByRole('tabpanel', { name: 'Featured skills' });
+    fireEvent.click(within(featuredPanel).getByRole('button', { name: 'Import from public market' }));
     const featuredDialog = await screen.findByRole('dialog', { name: 'Import featured skills from the public market' });
     expect(await within(featuredDialog).findByText('No public featured shelves yet')).toBeTruthy();
     expect(listPublicMarketFeaturedShelves).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
@@ -500,7 +501,8 @@ describe('skill packages page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import featured skills from the public market' })).toBeNull());
 
     fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Import from public market' }));
+    const categoriesPanel = await screen.findByRole('tabpanel', { name: 'Categories' });
+    fireEvent.click(within(categoriesPanel).getByRole('button', { name: 'Import from public market' }));
     const categoryDialog = await screen.findByRole('dialog', { name: 'Import categories from the public market' });
     expect(await within(categoryDialog).findByText('No public categories yet')).toBeTruthy();
     expect(listPublicMarketCategories).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
@@ -1285,7 +1287,8 @@ describe('skill packages page', () => {
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Featured skills' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Featured shelves' }));
+    const featuredPanel = await screen.findByRole('tabpanel', { name: 'Featured skills' });
+    fireEvent.click(within(featuredPanel).getByRole('button', { name: 'Featured shelves' }));
     const manager = await screen.findByRole('dialog', { name: /Featured shelves/u });
     expect(await within(manager).findByText('Featured main')).toBeTruthy();
 
@@ -1693,7 +1696,8 @@ describe('skill packages page', () => {
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Featured skills' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    const featuredPanel = await screen.findByRole('tabpanel', { name: 'Featured skills' });
+    fireEvent.click(await within(featuredPanel).findByRole('button', { name: 'Remove' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByRole('heading', { name: 'Remove featured skill' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
@@ -1716,7 +1720,8 @@ describe('skill packages page', () => {
     await screen.findByText('Workflow assistant');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Featured skills' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Add featured skill/u }));
+    const featuredPanel = await screen.findByRole('tabpanel', { name: 'Featured skills' });
+    fireEvent.click(await within(featuredPanel).findByRole('button', { name: /Add featured skill/u }));
     const dialog = await screen.findByRole('dialog', { name: /Add featured skill/u });
     const header = dialog.querySelector('.ea-modal-header');
     expect(dialog.classList.contains('ea-modal')).toBe(true);

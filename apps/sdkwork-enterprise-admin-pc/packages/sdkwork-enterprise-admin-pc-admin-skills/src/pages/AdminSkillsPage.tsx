@@ -430,6 +430,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
     readonly label: string;
   } | null>(null);
   const [skillOptions, setSkillOptions] = useState<readonly EnterpriseSkillPackage[] | null>(null);
+  const skillOptionsRef = useRef<readonly EnterpriseSkillPackage[] | null>(null);
   const [skillOptionsLoading, setSkillOptionsLoading] = useState(false);
   const [skillOptionsError, setSkillOptionsError] = useState<SkillsMessageIssue | null>(null);
   const skillOptionsRequest = useRef(0);
@@ -452,6 +453,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   /** Drops the pickable-package catalogue and cancels any read already in flight. */
   const invalidateSkillOptions = useCallback((): void => {
     skillOptionsRequest.current += 1;
+    skillOptionsRef.current = null;
     setSkillOptions(null);
   }, []);
   // The featured strip is the first collection shelf by presentation order;
@@ -486,7 +488,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
    * created, renamed, enabled, or deleted since the last read are reflected.
    */
   const loadSkillOptions = useCallback(async (force = false): Promise<void> => {
-    if (!force && skillOptions !== null) return;
+    if (!force && skillOptionsRef.current !== null) return;
     const request = ++skillOptionsRequest.current;
     setSkillOptionsLoading(true);
     setSkillOptionsError(null);
@@ -497,16 +499,20 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
         collected.push(...next.items);
         if (collected.length >= next.total || next.items.length === 0) break;
       }
-      if (request === skillOptionsRequest.current) setSkillOptions(collected);
+      if (request === skillOptionsRequest.current) {
+        skillOptionsRef.current = collected;
+        setSkillOptions(collected);
+      }
     } catch (reason) {
       if (request === skillOptionsRequest.current) {
         setSkillOptionsError({ reason });
+        skillOptionsRef.current = null;
         setSkillOptions(null);
       }
     } finally {
       if (request === skillOptionsRequest.current) setSkillOptionsLoading(false);
     }
-  }, [service, skillOptions]);
+  }, [service]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

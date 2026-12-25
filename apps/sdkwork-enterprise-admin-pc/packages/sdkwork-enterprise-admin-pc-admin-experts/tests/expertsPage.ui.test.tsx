@@ -1418,7 +1418,7 @@ describe('expert catalog page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import from public market' }));
     const dialog = await screen.findByRole('dialog', { name: 'Import experts from the public market' });
     expect(await within(dialog).findByText('Interface designer')).toBeTruthy();
-    expect(within(dialog).getByText('Tenant public')).toBeTruthy();
+    expect(within(dialog).getByText('Public view')).toBeTruthy();
     expect(listPublicMarketExperts).toHaveBeenCalledWith(expect.objectContaining({
       page: 1, pageSize: 10, signal: expect.anything(),
     }));
@@ -1501,7 +1501,7 @@ describe('expert catalog page', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'More actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Publish to public market' }));
     await waitFor(() => expect(publishPublicMarketExpert).toHaveBeenCalledWith('design-ui'));
-    expect(await screen.findByText('You are signed in with a tenant-level view, so nothing can be imported. Switch to an organization login and retry.')).toBeTruthy();
+    expect(await screen.findByText('You are signed in with the public view, so nothing can be imported. Switch to an organization login and retry.')).toBeTruthy();
   });
 
   it('shows the public-market load failure, retries, and renders organization-login rejection honestly', async () => {
@@ -1523,7 +1523,7 @@ describe('expert catalog page', () => {
     ));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
     expect((await within(dialog).findByRole('alert')).textContent).toContain(
-      'You are signed in with a tenant-level view, so nothing can be imported. Switch to an organization login and retry.',
+      'You are signed in with the public view, so nothing can be imported. Switch to an organization login and retry.',
     );
   });
 });
