@@ -1267,10 +1267,10 @@ test('public market list and import operations dispatch through generated nested
   assert.equal(importedServer.name, 'Imported public server');
   assert.deepEqual(calls[1], ['importPublicServer', 'mcp.public']);
 
-  const categories = await service.listPublicMarketCategories();
-  assert.equal(categories[0].categoryCode, 'public-cat');
-  assert.equal(categories[0].sourceScope, 'tenant');
-  assert.deepEqual(calls[2], ['listPublicCategories', { page: 1, pageSize: 100 }]);
+  const categories = await service.listPublicMarketCategories({ page: 1, pageSize: 10, keyword: ' public ' });
+  assert.equal(categories.items[0].categoryCode, 'public-cat');
+  assert.equal(categories.items[0].sourceScope, 'tenant');
+  assert.deepEqual(calls[2], ['listPublicCategories', { page: 1, pageSize: 10, q: 'public' }]);
 
   const importedCategory = await service.importPublicMarketCategory('public-cat');
   assert.equal(importedCategory.name, 'Imported public category');

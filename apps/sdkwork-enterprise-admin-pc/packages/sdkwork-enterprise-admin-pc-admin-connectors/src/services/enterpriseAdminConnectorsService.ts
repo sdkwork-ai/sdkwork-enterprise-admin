@@ -161,6 +161,13 @@ export interface McpPublicFeaturedShelf extends McpFeaturedShelf {
   readonly sourceScope: 'tenant';
 }
 
+export interface McpPublicCategoriesQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+  readonly signal?: AbortSignal;
+}
+
 export interface McpPublicFeaturedShelvesQuery {
   readonly page: number;
   readonly pageSize: number;
@@ -435,8 +442,8 @@ export interface EnterpriseAdminConnectorsService {
   listPublicMarketServers(query: ConnectorsListQuery): Promise<ConnectorsPageResult<McpPublicServer>>;
   /** Clones one public-market MCP server (with children) into the caller's organization. */
   importPublicMarketServer(serverKey: string): Promise<McpServer>;
-  /** Public-market MCP categories (`categories.public.list`). */
-  listPublicMarketCategories(): Promise<readonly McpPublicCategory[]>;
+  /** Public-market MCP categories (`categories.public.list`, active tenant-global tier). */
+  listPublicMarketCategories(query: McpPublicCategoriesQuery): Promise<ConnectorsPageResult<McpPublicCategory>>;
   /** Clones one public-market MCP category (with its public ancestor chain) into the caller's organization. */
   importPublicMarketCategory(categoryCode: string): Promise<McpServerCategory>;
   /** Public-market publication source server ids owned by the current organization. */
@@ -1578,24 +1585,22 @@ export function createEnterpriseAdminConnectorsService(
         return parseMcpServer(await apis.mcpAdmin.servers.public.import(key));
       });
     },
-    async listPublicMarketCategories() {
+    async listPublicMarketCategories(query) {
       return requestConnectors(async () => {
-        const collected: McpPublicCategory[] = [];
-        let page = 1;
-        for (;;) {
-          const result = await apis.mcpAdmin.categories.public.list({ page, pageSize: CATEGORY_PAGE_SIZE });
-          for (const item of result.items) {
-            collected.push({ ...parseMcpServerCategory(item), sourceScope: 'tenant' });
-          }
-          const totalPages = typeof result.pageInfo.totalPages === 'number' && result.pageInfo.totalPages > 0
-            ? result.pageInfo.totalPages
-            : result.pageInfo.hasMore === true
-              ? page + 1
-              : page;
-          if (result.items.length === 0 || page >= totalPages || page >= MAX_CATEGORY_PAGES) break;
-          page += 1;
-        }
-        return collected;
+        const keyword = query.keyword?.trim() ?? '';
+        const page = pageNumber(query.page, 1);
+        const pageSize = pageSizeValue(query.pageSize, 20);
+        const result = await apis.mcpAdmin.categories.public.list({
+          page,
+          pageSize,
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+        }, query.signal === undefined ? undefined : { signal: query.signal });
+        return {
+          items: result.items.map((item) => ({ ...parseMcpServerCategory(item), sourceScope: 'tenant' as const })),
+          total: totalItems(result.pageInfo.totalItems),
+          page,
+          pageSize,
+        };
       });
     },
     async importPublicMarketCategory(categoryCode) {

@@ -51,6 +51,7 @@ export type {
   McpVisibility,
   McpBulkSetStatusResult,
   McpFeaturedShelf,
+  McpPublicCategoriesQuery,
   McpPublicCategory,
   McpPublicFeaturedShelf,
   McpPublicFeaturedShelvesQuery,

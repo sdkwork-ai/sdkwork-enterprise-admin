@@ -247,9 +247,9 @@ function createFakeService(overrides: Partial<EnterpriseAdminConnectorsService> 
     listPublicMarketServerPublications: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketServerPublications']>(async () => ['11']),
     publishPublicMarketServer: vi.fn<EnterpriseAdminConnectorsService['publishPublicMarketServer']>(async () => undefined),
     unpublishPublicMarketServer: vi.fn<EnterpriseAdminConnectorsService['unpublishPublicMarketServer']>(async () => undefined),
-    listPublicMarketCategories: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketCategories']>(async () => [
+    listPublicMarketCategories: vi.fn<EnterpriseAdminConnectorsService['listPublicMarketCategories']>(async () => pageOf([
       { ...category, categoryCode: 'public-cat', name: 'Public category', sourceScope: 'tenant' as const },
-    ]),
+    ])),
     importPublicMarketCategory: vi.fn<EnterpriseAdminConnectorsService['importPublicMarketCategory']>(async (categoryCode) => ({
       ...category,
       id: '92',

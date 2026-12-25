@@ -4,7 +4,6 @@ import { formatConnectorsMessage } from '../i18n.ts';
 import {
   EnterpriseAdminConnectorsServiceError,
   type EnterpriseAdminConnectorsService,
-  type McpServerCategory,
 } from '../services/enterpriseAdminConnectorsService.ts';
 import { useDialogFocus } from '../hooks/useDialogFocus.ts';
 import '../pages/connectors.css';
@@ -132,24 +131,22 @@ export function McpPublicMarketDialog({
         })),
       }))
       : kind === 'category'
-        ? service.listPublicMarketCategories().then((categories) => {
-          const needle = trimKeyword.toLowerCase();
-          const filtered = categories.filter((category: McpServerCategory) => needle.length === 0
-            || category.name.toLowerCase().includes(needle)
-            || category.categoryCode.toLowerCase().includes(needle)
-            || (category.description ?? '').toLowerCase().includes(needle));
-          return {
-            total: filtered.length,
-            page: 1,
-            pageSize: Math.max(1, filtered.length),
-            rows: filtered.map((category): PublicRow => ({
-              key: category.categoryCode,
-              name: category.name,
-              code: category.categoryCode,
-              aux: lifecycleLabelRef.current(category.lifecycleStatus),
-            })),
-          };
-        })
+        ? service.listPublicMarketCategories({
+          page,
+          pageSize: PAGE_SIZE,
+          ...(trimKeyword.length > 0 ? { keyword: trimKeyword } : {}),
+          signal: controller.signal,
+        }).then((result) => ({
+          total: result.total,
+          page: result.page,
+          pageSize: result.pageSize,
+          rows: result.items.map((category): PublicRow => ({
+            key: category.categoryCode,
+            name: category.name,
+            code: category.categoryCode,
+            aux: lifecycleLabelRef.current(category.lifecycleStatus),
+          })),
+        }))
         : service.listPublicMarketFeaturedShelves({
           page,
           pageSize: PAGE_SIZE,
