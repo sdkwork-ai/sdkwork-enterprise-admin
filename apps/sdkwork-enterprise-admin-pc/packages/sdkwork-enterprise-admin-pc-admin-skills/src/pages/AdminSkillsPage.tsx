@@ -68,6 +68,8 @@ import { SkillPickerDialog, type SkillPickerItem } from '../components/SkillPick
 import { SkillArtifactFields } from '../components/SkillArtifactFields.tsx';
 import { SkillImportDialog } from '../components/SkillImportDialog.tsx';
 import { PublicSkillMarketDialog } from '../components/PublicSkillMarketDialog.tsx';
+import { PublicCategoryMarketDialog } from '../components/PublicCategoryMarketDialog.tsx';
+import { PublicFeaturedShelfMarketDialog } from '../components/PublicFeaturedShelfMarketDialog.tsx';
 import { SkillArtifactSourceTabs } from '../components/SkillArtifactSourceTabs.tsx';
 import { useDialogFocus } from '../components/useDialogFocus.ts';
 import { inspectSkillArchive } from '../skillZipArchive.ts';
@@ -397,6 +399,8 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const [packageDialog, setPackageDialog] = useState<PackageDialogState>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [publicImportOpen, setPublicImportOpen] = useState(false);
+  const [publicCategoryOpen, setPublicCategoryOpen] = useState(false);
+  const [publicFeaturedOpen, setPublicFeaturedOpen] = useState(false);
   const [importPrefill, setImportPrefill] = useState<EnterpriseUploadedSkillArchive | null>(null);
   const [rolesTarget, setRolesTarget] = useState<EnterpriseSkillPackage | null>(null);
   const [publishTarget, setPublishTarget] = useState<EnterpriseSkillPackage | null>(null);
@@ -1281,6 +1285,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             messages={messages}
             busy={formBusy}
             onRetry={reloadFeaturedShelves}
+            onImportPublic={() => setPublicFeaturedOpen(true)}
             onAdd={() => { setFeaturedPickerOpen(true); void loadSkillOptions(true); }}
             onManageShelves={() => openShelfDialog({ kind: 'manage' })}
             onRemove={(shelf, member, label) => { setPendingFeaturedRemove({ shelf, member, label }); }}
@@ -1298,6 +1303,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             locale={locale}
             busy={formBusy}
             onRetry={() => setCategoryRevision((value) => value + 1)}
+            onImportPublic={() => setPublicCategoryOpen(true)}
             onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
             onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
             onDelete={(category) => { setPendingCategoryDelete(category); }}
@@ -1380,6 +1386,47 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
               : formatMessage(messages.publicMarketImportedCount, { count: created.length }));
             // The cloned packages are pickable and resolvable right away.
             invalidateSkillOptions();
+            refresh();
+          }}
+        />
+      ) : null}
+      {publicCategoryOpen ? (
+        <PublicCategoryMarketDialog
+          service={service}
+          locale={locale}
+          messages={messages}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setPublicCategoryOpen(false)}
+          onImported={(created) => {
+            const first = created[0];
+            if (first === undefined) return;
+            showSuccessToast(created.length === 1
+              ? formatMessage(messages.publicCategoryImported, { name: first.name })
+              : formatMessage(messages.publicCategoryImportedCount, { count: created.length }));
+            // The cloned categories are pickable right away.
+            invalidateSkillOptions();
+            setCategoryRevision((value) => value + 1);
+            refresh();
+          }}
+        />
+      ) : null}
+      {publicFeaturedOpen ? (
+        <PublicFeaturedShelfMarketDialog
+          service={service}
+          locale={locale}
+          messages={messages}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setPublicFeaturedOpen(false)}
+          onImported={(created) => {
+            const first = created[0];
+            if (first === undefined) return;
+            showSuccessToast(created.length === 1
+              ? formatMessage(messages.publicFeaturedImported, { title: first.title })
+              : formatMessage(messages.publicFeaturedImportedCount, { count: created.length }));
+            // The imported shelf and any auto-imported member packages are
+            // resolvable right away.
+            invalidateSkillOptions();
+            reloadFeaturedShelves();
             refresh();
           }}
         />
@@ -2131,7 +2178,7 @@ type FeaturedStatusFilter = 'all' | 'active' | 'disabled';
  * through the bounded enabled-only picker; removing and reordering write
  * the shelf back through `featuredShelves.update`.
  */
-function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, locale, loading, error, messages, busy, onRetry, onAdd, onManageShelves, onRemove, onMove }: {
+function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, locale, loading, error, messages, busy, onRetry, onImportPublic, onAdd, onManageShelves, onRemove, onMove }: {
   readonly shelf: EnterpriseFeaturedShelf | null;
   readonly skillByPackageKey: ReadonlyMap<string, EnterpriseSkillPackage>;
   readonly categoryName: (code: string) => string;
@@ -2141,6 +2188,7 @@ function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, locale, l
   readonly messages: SkillsMessages;
   readonly busy: boolean;
   readonly onRetry: () => void;
+  readonly onImportPublic: () => void;
   readonly onAdd: () => void;
   readonly onManageShelves: () => void;
   readonly onRemove: (shelf: EnterpriseFeaturedShelf, member: EnterpriseFeaturedShelfMember, label: string) => void;
@@ -2228,6 +2276,7 @@ function FeaturedSkillsPanel({ shelf, skillByPackageKey, categoryName, locale, l
               ))}
             </div>
             <span className="ea-toolbar-spacer" />
+            <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
             <button className="ea-button" type="button" disabled={busy} onClick={onManageShelves}>{messages.manageFeaturedShelves}</button>
             <button className="ea-button is-primary" type="button" disabled={busy || atCap} onClick={onAdd}>+ {messages.addFeaturedSkill}</button>
           </div>
@@ -2410,7 +2459,7 @@ function RemoveFeaturedSkillDialog({ label, messages, busy, error, onClose, onCo
  * categories, reorder siblings, jump to the category-filtered skill list,
  * delete categories, and flip every category in the current login scope.
  */
-function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
+function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterpriseSkillCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -2418,6 +2467,7 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
   readonly locale: SkillsLocale;
   readonly busy: boolean;
   readonly onRetry: () => void;
+  readonly onImportPublic: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (category: EnterpriseSkillCategory) => void;
   readonly onDelete: (category: EnterpriseSkillCategory) => void;
@@ -2483,6 +2533,7 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
           </select>
         </label>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>

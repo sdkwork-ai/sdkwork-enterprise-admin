@@ -8,6 +8,10 @@ import type {
   EnterpriseMarketplaceSkill,
   EnterpriseMarketplaceSkillsPage,
   EnterpriseMarketplaceSkillsQuery,
+  EnterprisePublicMarketCategoriesPage,
+  EnterprisePublicMarketCategory,
+  EnterprisePublicMarketFeaturedShelvesPage,
+  EnterprisePublicMarketFeaturedShelf,
   EnterprisePublicMarketSkill,
   EnterprisePublicMarketSkillsPage,
   EnterpriseFeaturedShelf,
@@ -202,6 +206,29 @@ function createService(
     ...skillPackage,
     id: 'package-cloned',
   }));
+  const listPublicMarketCategories = vi.fn(async (): Promise<EnterprisePublicMarketCategoriesPage> => ({
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 10,
+  }));
+  const importPublicMarketCategory = vi.fn(async (): Promise<EnterprisePublicMarketCategory> => ({
+    ...category,
+    id: 'category-cloned',
+    tenantId: '1001',
+    organizationId: '42',
+    sourceScope: 'tenant',
+  }));
+  const listPublicMarketFeaturedShelves = vi.fn(async (): Promise<EnterprisePublicMarketFeaturedShelvesPage> => ({
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 10,
+  }));
+  const importPublicMarketFeaturedShelf = vi.fn(async (): Promise<EnterprisePublicMarketFeaturedShelf> => ({
+    ...featuredShelfFixture,
+    sourceScope: 'tenant',
+  }));
   const listCategories = vi.fn(async (): Promise<readonly EnterpriseSkillCategory[]> => initialCategories);
   const createCategory = vi.fn(async (_command: Parameters<EnterpriseAdminSkillsService['createCategory']>[0]): Promise<EnterpriseSkillCategory> => ({ ...category, id: 'category-9' }));
   const updateCategory = vi.fn(async (_categoryId: string, _command: Parameters<EnterpriseAdminSkillsService['updateCategory']>[1]): Promise<EnterpriseSkillCategory> => category);
@@ -268,6 +295,10 @@ function createService(
     listMarketplaceSkills,
     listPublicMarketSkills,
     importPublicMarketSkill,
+    listPublicMarketCategories,
+    importPublicMarketCategory,
+    listPublicMarketFeaturedShelves,
+    importPublicMarketFeaturedShelf,
     retrievePackage,
     createPackage,
     updatePackage,
@@ -300,6 +331,10 @@ function createService(
     listMarketplaceSkills,
     listPublicMarketSkills,
     importPublicMarketSkill,
+    listPublicMarketCategories,
+    importPublicMarketCategory,
+    listPublicMarketFeaturedShelves,
+    importPublicMarketFeaturedShelf,
     listCategories,
     createCategory,
     updateCategory,
@@ -398,6 +433,26 @@ describe('skill packages page', () => {
     });
     // The cloned package joins the organization inventory immediately.
     await waitFor(() => expect(listPackages.mock.calls.length).toBeGreaterThan(packageCallsBeforeImport));
+  });
+
+  it('opens public-market import dialogs from the featured skills and categories tabs', async () => {
+    const { service, listPublicMarketFeaturedShelves, listPublicMarketCategories } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Workflow assistant')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Featured skills' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import from public market' }));
+    const featuredDialog = await screen.findByRole('dialog', { name: 'Import featured skills from the public market' });
+    expect(await within(featuredDialog).findByText('No public featured shelves yet')).toBeTruthy();
+    expect(listPublicMarketFeaturedShelves).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
+    fireEvent.click(within(featuredDialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import featured skills from the public market' })).toBeNull());
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import from public market' }));
+    const categoryDialog = await screen.findByRole('dialog', { name: 'Import categories from the public market' });
+    expect(await within(categoryDialog).findByText('No public categories yet')).toBeTruthy();
+    expect(listPublicMarketCategories).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
   });
 
   it('shows an honest unavailable summary instead of page-derived counts', async () => {

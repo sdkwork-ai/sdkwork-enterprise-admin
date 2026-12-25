@@ -286,6 +286,23 @@ function createSkillsApis(handlers = {}) {
           ? handlers.setCategoriesStatus(body, options)
           : { updatedCount: 2, sourceStatus: body.status === 1 ? 'disabled' : 'active', targetStatus: body.status === 1 ? 'active' : 'disabled' };
       },
+      public: {
+        async list(params, options) {
+          call('categories.public.list', params, options);
+          return handlers.listPublicCategories
+            ? handlers.listPublicCategories(params, options)
+            : createPage(
+              [createCategoryRecord({ tenantId: '1001', organizationId: '0' })],
+              { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+            );
+        },
+        async import(categoryId, options) {
+          call('categories.public.import', categoryId, options);
+          return handlers.importPublicCategory
+            ? handlers.importPublicCategory(categoryId, options)
+            : createCategoryRecord({ id: 'category-cloned', code: 'automation-cloned' });
+        },
+      },
     },
     featuredShelves: {
       async list(params, options) {
@@ -303,6 +320,23 @@ function createSkillsApis(handlers = {}) {
       async delete(scope, shelfCode, options) {
         call('featuredShelves.delete', scope, shelfCode, options);
         return handlers.deleteFeaturedShelf ? handlers.deleteFeaturedShelf(scope, shelfCode, options) : undefined;
+      },
+      public: {
+        async list(params, options) {
+          call('featuredShelves.public.list', params, options);
+          return handlers.listPublicFeaturedShelves
+            ? handlers.listPublicFeaturedShelves(params, options)
+            : createPage(
+              [createShelfRecord({ organizationId: '0' })],
+              { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+            );
+        },
+        async import(shelfCode, options) {
+          call('featuredShelves.public.import', shelfCode, options);
+          return handlers.importPublicFeaturedShelf
+            ? handlers.importPublicFeaturedShelf(shelfCode, options)
+            : createShelfRecord({ shelfCode, title: 'Imported shelf' });
+        },
       },
     },
     visibilityPolicy: {
@@ -557,6 +591,56 @@ test('importPublicMarketSkill maps a TENANT-login 40304 to ORGANIZATION_SCOPE_RE
     (reason) => reason instanceof EnterpriseAdminSkillsServiceError
       && reason.code === 'ORGANIZATION_SCOPE_REQUIRED',
   );
+});
+
+test('listPublicMarketCategories maps the shared tiers and import clones with decimal ids', async () => {
+  const { apis, calls } = createSkillsApis({
+    listPublicCategories: async (params) => createPage(
+      [
+        createCategoryRecord({ id: 'cat-tenant', tenantId: '1001', organizationId: '0' }),
+        createCategoryRecord({ id: 'cat-platform', tenantId: '0', organizationId: '0' }),
+      ],
+      { page: params.page, pageSize: params.pageSize, totalItems: '2' },
+    ),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const page = await service.listPublicMarketCategories({
+    page: 1,
+    pageSize: 10,
+    keyword: '  automation  ',
+  });
+  assert.deepEqual(calls[0], [
+    'categories.public.list',
+    { page: 1, pageSize: 10, q: 'automation' },
+    undefined,
+  ]);
+  assert.equal(page.total, 2);
+  assert.equal(page.items[0].sourceScope, 'tenant');
+  assert.equal(page.items[1].sourceScope, 'platform');
+
+  const created = await service.importPublicMarketCategory('7001');
+  assert.deepEqual(calls[1], ['categories.public.import', '7001', undefined]);
+  assert.equal(created.id, 'category-cloned');
+  await assert.rejects(() => service.importPublicMarketCategory('not-decimal'), EnterpriseAdminSkillsValidationError);
+});
+
+test('listPublicMarketFeaturedShelves and import clone the tenant-global shelf', async () => {
+  const { apis, calls } = createSkillsApis();
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const page = await service.listPublicMarketFeaturedShelves({ page: 1, pageSize: 10, keyword: ' featured ' });
+  assert.deepEqual(calls[0], [
+    'featuredShelves.public.list',
+    { scope: 'skill', page: 1, pageSize: 10, q: 'featured' },
+    undefined,
+  ]);
+  assert.equal(page.items[0].sourceScope, 'tenant');
+  assert.equal(page.items[0].shelfCode, 'featured-main');
+
+  const created = await service.importPublicMarketFeaturedShelf('featured-main');
+  assert.deepEqual(calls[1], ['featuredShelves.public.import', 'featured-main', undefined]);
+  assert.equal(created.shelfCode, 'featured-main');
 });
 
 test('listCategories walks every server page and projects console category views', async () => {

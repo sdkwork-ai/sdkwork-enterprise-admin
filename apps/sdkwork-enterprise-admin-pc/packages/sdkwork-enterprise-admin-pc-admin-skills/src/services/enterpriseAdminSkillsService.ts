@@ -388,6 +388,48 @@ export interface EnterprisePublicMarketSkillsPage {
   readonly pageSize: number;
 }
 
+/** Console projection of one public-market skill category (`skillCategories.public.list`). */
+export interface EnterprisePublicMarketCategory extends EnterpriseSkillCategory {
+  readonly tenantId: string;
+  readonly organizationId: string;
+  readonly sourceScope: EnterprisePublicSkillSourceScope;
+}
+
+export interface EnterprisePublicMarketCategoriesQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+  readonly categoryType?: EnterpriseSkillCategoryType;
+  readonly status?: 0 | 1;
+  readonly signal?: AbortSignal;
+}
+
+export interface EnterprisePublicMarketCategoriesPage {
+  readonly items: readonly EnterprisePublicMarketCategory[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+/** Console projection of one public-market featured shelf (`featuredShelves.public.list`). */
+export interface EnterprisePublicMarketFeaturedShelf extends EnterpriseFeaturedShelf {
+  readonly sourceScope: EnterprisePublicSkillSourceScope;
+}
+
+export interface EnterprisePublicMarketFeaturedShelvesQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface EnterprisePublicMarketFeaturedShelvesPage {
+  readonly items: readonly EnterprisePublicMarketFeaturedShelf[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
 /**
  * Structural slice of the generated skills backend client consumed by this package.
  * The composition root supplies the `SdkworkBackendClient.skills` surface.
@@ -415,6 +457,10 @@ export interface EnterpriseAdminSkillsApis {
     'list' | 'retrieve' | 'create' | 'update' | 'delete' | 'move'
   > & {
     readonly bulkStatus: SdkworkBackendClient['skills']['skillCategories']['bulkStatus'];
+    readonly public: Pick<
+      SdkworkBackendClient['skills']['skillCategories']['public'],
+      'list' | 'import'
+    >;
   };
   readonly capabilities: Pick<
     SdkworkBackendClient['skills']['skillCapabilities'],
@@ -423,7 +469,12 @@ export interface EnterpriseAdminSkillsApis {
   readonly featuredShelves: Pick<
     SdkworkBackendClient['skills']['featuredShelves'],
     'list' | 'update' | 'delete'
-  >;
+  > & {
+    readonly public: Pick<
+      SdkworkBackendClient['skills']['featuredShelves']['public'],
+      'list' | 'import'
+    >;
+  };
   readonly visibilityPolicy: Pick<
     SdkworkBackendClient['skills']['visibilityPolicy'],
     'retrieve' | 'update'
@@ -449,6 +500,21 @@ export interface EnterpriseAdminSkillsService {
    * `ORGANIZATION_SCOPE_REQUIRED`.
    */
   importPublicMarketSkill(packageId: string): Promise<EnterpriseSkillPackage>;
+  /** Public-market category rows (`skillCategories.public.list`) for the category import picker. */
+  listPublicMarketCategories(query: EnterprisePublicMarketCategoriesQuery): Promise<EnterprisePublicMarketCategoriesPage>;
+  /**
+   * Clones one public-market category (and its public ancestor chain) into
+   * the caller's organization (`skillCategories.public.import`).
+   */
+  importPublicMarketCategory(categoryId: string): Promise<EnterpriseSkillCategory>;
+  /** Public-market featured shelves (`featuredShelves.public.list`, tenant-global tier). */
+  listPublicMarketFeaturedShelves(query: EnterprisePublicMarketFeaturedShelvesQuery): Promise<EnterprisePublicMarketFeaturedShelvesPage>;
+  /**
+   * Clones one public-market featured shelf into the caller's organization
+   * (`featuredShelves.public.import`), resolving its members against the
+   * organization's own packages.
+   */
+  importPublicMarketFeaturedShelf(shelfCode: string): Promise<EnterpriseFeaturedShelf>;
   retrievePackage(packageId: string, signal?: AbortSignal): Promise<EnterpriseSkillPackage>;
   createPackage(command: EnterpriseSkillPackageCreateCommand): Promise<EnterpriseSkillPackage>;
   updatePackage(packageId: string, command: EnterpriseSkillPackageUpdateCommand): Promise<EnterpriseSkillPackage>;
@@ -747,6 +813,36 @@ export function parseEnterprisePublicMarketSkill(value: unknown): EnterprisePubl
     tenantId,
     organizationId,
     sourceScope: tenantId === '0' ? 'platform' : 'tenant',
+  };
+}
+
+/** Parses one `skillCategories.public.list` row and resolves its shared tier. */
+export function parseEnterprisePublicMarketCategory(value: unknown): EnterprisePublicMarketCategory {
+  const category = parseEnterpriseSkillCategory(value);
+  if (!isObject(value)) {
+    throw new EnterpriseAdminSkillsValidationError('The public marketplace category response is not an object.');
+  }
+  const tenantId = requiredText(value.tenantId, 'tenantId');
+  const organizationId = requiredText(value.organizationId, 'organizationId');
+  if (!DECIMAL_DIGITS_PATTERN.test(tenantId) || !DECIMAL_DIGITS_PATTERN.test(organizationId)) {
+    throw new EnterpriseAdminSkillsValidationError('The public marketplace category scope ids must be decimal strings.');
+  }
+  if (organizationId !== '0') {
+    throw new EnterpriseAdminSkillsValidationError('The public marketplace category is not in a shared tier.');
+  }
+  return {
+    ...category,
+    tenantId,
+    organizationId,
+    sourceScope: tenantId === '0' ? 'platform' : 'tenant',
+  };
+}
+
+/** Parses one public-market featured shelf row (tenant-global tier). */
+export function parseEnterprisePublicMarketFeaturedShelf(value: unknown): EnterprisePublicMarketFeaturedShelf {
+  return {
+    ...parseEnterpriseFeaturedShelf(value),
+    sourceScope: 'tenant',
   };
 }
 
@@ -1449,6 +1545,36 @@ export function createEnterpriseAdminSkillsService(
       });
     },
 
+    async listPublicMarketCategories(query) {
+      return requestSkills(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.categories.public.list({
+          page: query.page,
+          pageSize: query.pageSize,
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+          ...(query.categoryType !== undefined ? { categoryType: categoryTypeValue(query.categoryType) } : {}),
+          ...(query.status !== undefined ? { status: query.status } : {}),
+        }, requestOptions(query.signal));
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterprisePublicMarketCategory),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async importPublicMarketCategory(categoryId) {
+      return requestSkills(async () => {
+        const id = requiredText(categoryId, 'categoryId').trim();
+        if (!DECIMAL_DIGITS_PATTERN.test(id)) {
+          throw new EnterpriseAdminSkillsValidationError('The public skill categoryId must be a decimal string.');
+        }
+        return parseEnterpriseSkillCategory(await apis.categories.public.import(id));
+      });
+    },
+
     async retrievePackage(packageId, signal) {
       return requestSkills(async () => {
         const id = requiredText(packageId, 'packageId').trim();
@@ -1643,6 +1769,35 @@ export function createEnterpriseAdminSkillsService(
           }
         }
         throw new EnterpriseAdminSkillsValidationError('The featured shelf response exceeds the supported page limit.');
+      });
+    },
+
+    async listPublicMarketFeaturedShelves(query) {
+      return requestSkills(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.featuredShelves.public.list({
+          scope: 'skill',
+          page: query.page,
+          pageSize: query.pageSize,
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+        }, requestOptions(query.signal));
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterprisePublicMarketFeaturedShelf),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async importPublicMarketFeaturedShelf(shelfCode) {
+      return requestSkills(async () => {
+        const code = requiredCommandText(shelfCode, 'shelfCode');
+        if (!SHELF_CODE_PATTERN.test(code)) {
+          throw new EnterpriseAdminSkillsValidationError('The shelfCode format is invalid.');
+        }
+        return parseEnterpriseFeaturedShelf(await apis.featuredShelves.public.import(code));
       });
     },
 
