@@ -305,7 +305,7 @@ export function McpPublicMarketDialog({
                       />
                     </th>
                     <th>{kind === 'featured' ? messages.shelfTitle : messages.name}</th>
-                    <th>{kind === 'category' ? messages.category : kind === 'featured' ? messages.shelfKind : messages.category}</th>
+                    <th>{kind === 'category' ? messages.lifecycleStatus : kind === 'featured' ? messages.shelfKind : messages.category}</th>
                     <th>{messages.publicMarketSource}</th>
                     <th className="ea-action-cell">{messages.actions}</th>
                   </tr>
