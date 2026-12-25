@@ -64,6 +64,10 @@ import {
 import { messagesFor, type PluginsLocale, type PluginsMessages } from '../i18n/manifest.ts';
 import { PluginArtifactSourceFields } from '../components/PluginArtifactSourceFields.tsx';
 import {
+  PluginPublicMarketDialog,
+  type PluginPublicMarketKind,
+} from '../components/PluginPublicMarketDialog.tsx';
+import {
   archiveFileStem,
   findPluginManifestEntry,
   inspectPluginArchive,
@@ -365,6 +369,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
   const [detailPlugin, setDetailPlugin] = useState<EnterprisePlugin | null>(null);
   const [rolesTarget, setRolesTarget] = useState<EnterprisePlugin | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [publicMarketKind, setPublicMarketKind] = useState<PluginPublicMarketKind | null>(null);
   const [importPrefill, setImportPrefill] = useState<EnterpriseUploadedPluginArchive | null>(null);
   const [publishTarget, setPublishTarget] = useState<EnterprisePlugin | null>(null);
   const [classificationTarget, setClassificationTarget] = useState<EnterprisePlugin | null>(null);
@@ -791,7 +796,10 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
         ))}
         <div className="ea-tabs-actions">
           {activeTopTab === 'plugins' ? (
-            <button className="ea-button is-primary" type="button" onClick={() => setImportOpen(true)}>+ {messages.createPlugin}</button>
+            <>
+              <button className="ea-button" type="button" onClick={() => setPublicMarketKind('plugin')}>{messages.importFromPublicMarket}</button>
+              <button className="ea-button is-primary" type="button" onClick={() => setImportOpen(true)}>+ {messages.createPlugin}</button>
+            </>
           ) : null}
         </div>
       </div>
@@ -995,6 +1003,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             pluginByKey={new Map(plugins.map((plugin) => [plugin.pluginKey, plugin]))}
             onOpenPlugin={setDetailPlugin}
             onRetry={reloadFeaturedShelves}
+            onImportPublic={() => setPublicMarketKind('featured')}
             onCreate={() => openShelfDialog({ kind: 'create' })}
             onEdit={(shelf) => openShelfDialog({ kind: 'edit', shelf })}
             onDelete={(shelf) => openShelfDialog({ kind: 'delete', shelf })}
@@ -1011,6 +1020,7 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             locale={locale}
             busy={formBusy}
             onRetry={() => setCategoryRevision((value) => value + 1)}
+            onImportPublic={() => setPublicMarketKind('category')}
             onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
             onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
             onDelete={(category) => { setPendingCategoryDelete(category); }}
@@ -1118,6 +1128,41 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             setImportPrefill(uploaded);
             setImportOpen(false);
             openPluginDialog({ kind: 'create' });
+          }}
+        />
+      ) : null}
+      {publicMarketKind !== null ? (
+        <PluginPublicMarketDialog
+          kind={publicMarketKind}
+          service={service}
+          locale={locale}
+          messages={messages}
+          categoryName={categoryName}
+          categoryDisplayName={(category) => pluginCategoryDisplayName(category, locale)}
+          pluginStatusLabel={(status) => pluginStatusLabel(status, messages)}
+          describeError={(reason) => issueMessage({ reason }, messages)}
+          onClose={() => setPublicMarketKind(null)}
+          onImported={(names) => {
+            if (names.length === 0) return;
+            const first = names[0] ?? '';
+            if (publicMarketKind === 'plugin') {
+              showSuccessToast(names.length === 1
+                ? formatMessage(messages.publicPluginImported, { name: first })
+                : formatMessage(messages.publicPluginImportedCount, { count: names.length }));
+              refresh();
+            } else if (publicMarketKind === 'category') {
+              showSuccessToast(names.length === 1
+                ? formatMessage(messages.publicCategoryImported, { name: first })
+                : formatMessage(messages.publicCategoryImportedCount, { count: names.length }));
+              setCategoryRevision((value) => value + 1);
+              refresh();
+            } else {
+              showSuccessToast(names.length === 1
+                ? formatMessage(messages.publicFeaturedImported, { title: first })
+                : formatMessage(messages.publicFeaturedImportedCount, { count: names.length }));
+              reloadFeaturedShelves();
+              refresh();
+            }
           }}
         />
       ) : null}
@@ -1829,7 +1874,7 @@ function PluginsPreviewPanel({ service, categories, shelves, shelvesLoading, she
  * shelves plus the shelf list. Creating, editing, and deleting shelves
  * reuse the shelf dialogs against `pluginsAdmin.featuredShelves.*`.
  */
-function FeaturedPluginsPanel({ shelves, loading, error, messages, locale, categories, pluginByKey, onOpenPlugin, onRetry, onCreate, onEdit, onDelete }: {
+function FeaturedPluginsPanel({ shelves, loading, error, messages, locale, categories, pluginByKey, onOpenPlugin, onRetry, onImportPublic, onCreate, onEdit, onDelete }: {
   readonly shelves: readonly EnterpriseFeaturedShelf[];
   readonly loading: boolean;
   readonly error: string;
@@ -1840,6 +1885,7 @@ function FeaturedPluginsPanel({ shelves, loading, error, messages, locale, categ
   readonly pluginByKey: ReadonlyMap<string, EnterprisePlugin>;
   readonly onOpenPlugin: (plugin: EnterprisePlugin) => void;
   readonly onRetry: () => void;
+  readonly onImportPublic: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (shelf: EnterpriseFeaturedShelf) => void;
   readonly onDelete: (shelf: EnterpriseFeaturedShelf) => void;
@@ -1854,6 +1900,7 @@ function FeaturedPluginsPanel({ shelves, loading, error, messages, locale, categ
           <p>{messages.featuredHint}</p>
         </div>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button is-primary" type="button" onClick={onCreate}>+ {messages.createFeaturedShelf}</button>
       </div>
       {loading ? (
@@ -1938,7 +1985,7 @@ const CATEGORY_LIFECYCLE_STATUSES: readonly EnterprisePluginLifecycleStatus[] = 
  * create and edit categories, reorder siblings, jump to the category-filtered
  * plugin list, delete categories, and flip every category in the login scope.
  */
-function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
+function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterprisePluginCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -1946,6 +1993,7 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
   readonly locale: PluginsLocale;
   readonly busy: boolean;
   readonly onRetry: () => void;
+  readonly onImportPublic: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (category: EnterprisePluginCategory) => void;
   readonly onDelete: (category: EnterprisePluginCategory) => void;
@@ -2011,6 +2059,7 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
           </select>
         </label>
         <span className="ea-toolbar-spacer" />
+        <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkDisable}>{messages.bulkDisableCategories}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={onCreate}>+ {messages.createCategory}</button>

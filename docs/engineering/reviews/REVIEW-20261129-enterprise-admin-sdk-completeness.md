@@ -1318,3 +1318,19 @@ shows a visible reason. See the audit section in
 Evidence: `REVIEW-20261222-enterprise-admin-categories-organization-scope.md`. The page/SDK
 operations themselves are unchanged; only the owning-module scope predicates, the Appstore schema
 partition, the console projection/copy and their tests changed.
+
+## Plugins public-market import (2026-12-25)
+
+Human-owner instruction: plugins must also gain 从公共市场导入 mirroring skills, including the
+featured-shelves and category surfaces. Owning module `sdkwork-plugins` now publishes
+`pluginsAdmin.listPublicPlugins` / `importPublicPlugin`, `listPublicCategories` /
+`importPublicCategory`, and `featuredShelves.listPublic` / `importPublic`. Public reads serve the
+verified tenant's tenant-global (`organization_id = 0`, non-private, active for plugins) tier under
+the declared base-data fallback (`specs/organization-global-fallback.json`); imports bind the
+caller's resolved organization exactly and reject a TENANT login with 40304. Imported plugins clone
+role grants, install targets, media and capability disclosures; categories clone their public
+ancestor chain; featured shelves reuse organization plugins and auto-clone required active public
+member plugins. Migration `0016_plugin_organization_scope_plugin_key` moves the managed-plugin
+natural key to `(tenant_id, organization_id, plugin_key)`. Console: plugin list (import button left of
+new plugin), featured shelves and category management each expose the 从公共市场导入 entry using
+the shared enlarged checkbox-table dialog; service tests 18 and page UI tests 37 pass.

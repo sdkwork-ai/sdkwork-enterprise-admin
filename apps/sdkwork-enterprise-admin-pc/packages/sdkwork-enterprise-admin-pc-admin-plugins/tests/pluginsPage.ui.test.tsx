@@ -8,6 +8,9 @@ import type {
   EnterprisePlugin,
   EnterprisePluginCategory,
   EnterprisePluginSummary,
+  EnterprisePublicMarketCategoriesPage,
+  EnterprisePublicMarketFeaturedShelvesPage,
+  EnterprisePublicPluginsPage,
   EnterpriseVisibilityPolicy,
 } from '../src/services/enterpriseAdminPluginsService.ts';
 import { EnterpriseAdminPluginsServiceError } from '../src/services/enterpriseAdminPluginsService.ts';
@@ -132,6 +135,54 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     sortOrder: 1,
     items: [],
   }));
+  const publicPlugin = { ...plugin, pluginKey: 'public-plugin', name: 'Public plugin', sourceScope: 'tenant' as const };
+  const publicCategory = { ...category, categoryCode: 'public-category', name: 'Public category', sourceScope: 'tenant' as const };
+  const publicShelf = {
+    shelfCode: 'public-shelf',
+    scope: 'plugin',
+    kind: 'collection' as const,
+    title: 'Public shelf',
+    description: '',
+    artworkUrl: null,
+    sortOrder: 1,
+    items: [],
+    sourceScope: 'tenant' as const,
+  };
+  const listPublicMarketPlugins = vi.fn(async (): Promise<EnterprisePublicPluginsPage> => ({
+    items: [publicPlugin],
+    total: 1,
+    page: 1,
+    pageSize: 10,
+  }));
+  const importPublicMarketPlugin = vi.fn(async (_pluginKey: string): Promise<EnterprisePlugin> => ({
+    ...plugin,
+    id: 'plugin-public-imported',
+    pluginKey: 'public-plugin',
+    name: 'Public plugin',
+  }));
+  const listPublicMarketCategories = vi.fn(async (): Promise<EnterprisePublicMarketCategoriesPage> => ({
+    items: [publicCategory],
+    total: 1,
+    page: 1,
+    pageSize: 10,
+  }));
+  const importPublicMarketCategory = vi.fn(async (_categoryCode: string): Promise<EnterprisePluginCategory> => ({ ...category, id: 'category-public-imported' }));
+  const listPublicMarketFeaturedShelves = vi.fn(async (): Promise<EnterprisePublicMarketFeaturedShelvesPage> => ({
+    items: [publicShelf],
+    total: 1,
+    page: 1,
+    pageSize: 10,
+  }));
+  const importPublicMarketFeaturedShelf = vi.fn(async (_shelfCode: string): Promise<EnterpriseFeaturedShelf> => ({
+    shelfCode: 'public-shelf',
+    scope: 'plugin',
+    kind: 'collection',
+    title: 'Public shelf',
+    description: '',
+    artworkUrl: null,
+    sortOrder: 1,
+    items: [],
+  }));
   const deleteFeaturedShelf = vi.fn(async (_shelfCode: string): Promise<void> => undefined);
   const retrieveVisibilityPolicy = vi.fn(async (): Promise<EnterpriseVisibilityPolicy> => ({
     roleRestrictionEnabled: false,
@@ -161,6 +212,12 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     listFeaturedShelves,
     upsertFeaturedShelf,
     deleteFeaturedShelf,
+    listPublicMarketPlugins,
+    importPublicMarketPlugin,
+    listPublicMarketCategories,
+    importPublicMarketCategory,
+    listPublicMarketFeaturedShelves,
+    importPublicMarketFeaturedShelf,
     retrieveVisibilityPolicy,
     updateVisibilityPolicy,
   };
@@ -180,6 +237,12 @@ function createService(initialItems: readonly EnterprisePlugin[] = [plugin]) {
     setPluginsStatus,
     upsertFeaturedShelf,
     updateVisibilityPolicy,
+    listPublicMarketPlugins,
+    importPublicMarketPlugin,
+    listPublicMarketCategories,
+    importPublicMarketCategory,
+    listPublicMarketFeaturedShelves,
+    importPublicMarketFeaturedShelf,
   };
 }
 
@@ -204,6 +267,40 @@ describe('plugins page', () => {
     expect(document.querySelector('[data-plugin-key="workflow-assistant"]')).toBeTruthy();
     expect(screen.getAllByText('Enabled').length).toBeGreaterThan(0);
     expect(listCategories).toHaveBeenCalled();
+  });
+
+  it('imports plugins, categories and featured shelves from the public market', async () => {
+    const {
+      service,
+      listPublicMarketPlugins,
+      importPublicMarketPlugin,
+      listPublicMarketFeaturedShelves,
+      listPublicMarketCategories,
+    } = createService();
+    render(<AdminPluginsPage service={service} locale="en-US" />);
+    expect(await screen.findByText('Workflow assistant')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import from public market' }));
+    const pluginDialog = await screen.findByRole('dialog', { name: 'Import plugins from the public market' });
+    expect(await within(pluginDialog).findByText('Public plugin')).toBeTruthy();
+    expect(listPublicMarketPlugins).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
+    fireEvent.click(within(pluginDialog).getByRole('checkbox', { name: 'Select Public plugin' }));
+    fireEvent.click(within(pluginDialog).getByRole('button', { name: 'Import selected' }));
+    await waitFor(() => expect(importPublicMarketPlugin).toHaveBeenCalledWith('public-plugin'));
+    expect(await screen.findByText('Plugin "Public plugin" was imported from the public market.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Featured plugins' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import from public market' }));
+    const featuredDialog = await screen.findByRole('dialog', { name: 'Import featured shelves from the public market' });
+    expect(await within(featuredDialog).findByText('Public shelf')).toBeTruthy();
+    expect(listPublicMarketFeaturedShelves).toHaveBeenCalled();
+    fireEvent.click(within(featuredDialog).getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Category management/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import from public market' }));
+    const categoryDialog = await screen.findByRole('dialog', { name: 'Import categories from the public market' });
+    expect(await within(categoryDialog).findByText('Public category')).toBeTruthy();
+    expect(listPublicMarketCategories).toHaveBeenCalled();
   });
 
   it('renders catalog plugins with an empty version label without a failure banner', async () => {

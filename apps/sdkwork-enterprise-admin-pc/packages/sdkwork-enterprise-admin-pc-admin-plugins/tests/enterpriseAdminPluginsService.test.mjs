@@ -115,6 +115,18 @@ function createPluginsApis(handlers = {}) {
         ? handlers.listPlugins(params, options)
         : createPage([createPluginRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
     },
+    async listPublicPlugins(params, options) {
+      call('pluginsAdmin.listPublicPlugins', params, options);
+      return handlers.listPublicPlugins
+        ? handlers.listPublicPlugins(params, options)
+        : createPage([createPluginRecord({ pluginKey: 'public-plugin' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+    },
+    async importPublicPlugin(pluginKey, options) {
+      call('pluginsAdmin.importPublicPlugin', pluginKey, options);
+      return handlers.importPublicPlugin
+        ? handlers.importPublicPlugin(pluginKey, options)
+        : createPluginRecord({ id: 'plugin-imported', pluginKey, name: 'Imported plugin' });
+    },
     async summarizePlugins(params, options) {
       call('pluginsAdmin.summarizePlugins', params, options);
       return handlers.summarizePlugins
@@ -142,6 +154,18 @@ function createPluginsApis(handlers = {}) {
       return handlers.listCategories
         ? handlers.listCategories(params, options)
         : createPage([createCategoryRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+    },
+    async listPublicCategories(params, options) {
+      call('pluginsAdmin.listPublicCategories', params, options);
+      return handlers.listPublicCategories
+        ? handlers.listPublicCategories(params, options)
+        : createPage([createCategoryRecord({ categoryCode: 'public-category' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+    },
+    async importPublicCategory(categoryCode, options) {
+      call('pluginsAdmin.importPublicCategory', categoryCode, options);
+      return handlers.importPublicCategory
+        ? handlers.importPublicCategory(categoryCode, options)
+        : createCategoryRecord({ categoryCode, name: 'Imported category' });
     },
     async createCategory(body, options) {
       call('pluginsAdmin.createCategory', body, options);
@@ -195,6 +219,18 @@ function createPluginsApis(handlers = {}) {
         ? handlers.listFeaturedShelves(params, options)
         : { items: [createShelfRecord()], pageInfo: { page: 1, pageSize: 200, totalItems: '1' } };
     },
+    async listPublic(params, options) {
+      call('featuredShelves.listPublic', params, options);
+      return handlers.listPublicFeaturedShelves
+        ? handlers.listPublicFeaturedShelves(params, options)
+        : { items: [createShelfRecord({ shelfCode: 'public-shelf' })], pageInfo: { page: params.page, pageSize: params.pageSize, totalItems: '1' } };
+    },
+    async importPublic(shelfCode, options) {
+      call('featuredShelves.importPublic', shelfCode, options);
+      return handlers.importPublicFeaturedShelf
+        ? handlers.importPublicFeaturedShelf(shelfCode, options)
+        : { item: createShelfRecord({ shelfCode, title: 'Imported shelf' }) };
+    },
     async upsert(scope, shelfCode, body, options) {
       call('featuredShelves.upsert', scope, shelfCode, body, options);
       return handlers.upsertFeaturedShelf
@@ -226,6 +262,52 @@ test('listPlugins maps keyword, category, abort signal, and server pagination', 
   assert.equal(result.items[0].status, 'active');
   assert.equal(result.items[0].featured, true);
   assert.equal(result.total, 1);
+});
+
+test('public-market plugin list and import dispatch through the generated namespace', async () => {
+  const { apis, calls } = createPluginsApis({});
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  const page = await service.listPublicMarketPlugins({ page: 1, pageSize: 10, keyword: '  workflow  ', categoryCode: 'productivity' });
+  assert.deepEqual(calls[0], [
+    'pluginsAdmin.listPublicPlugins',
+    { page: 1, pageSize: 10, q: 'workflow', categoryCode: 'productivity' },
+    undefined,
+  ]);
+  assert.equal(page.total, 1);
+  assert.equal(page.items[0].sourceScope, 'tenant');
+
+  const imported = await service.importPublicMarketPlugin('public-plugin');
+  assert.deepEqual(calls[1], ['pluginsAdmin.importPublicPlugin', 'public-plugin', undefined]);
+  assert.equal(imported.pluginKey, 'public-plugin');
+  await assert.rejects(() => service.importPublicMarketPlugin('Bad Key'), EnterpriseAdminPluginsValidationError);
+});
+
+test('public-market plugin category and featured shelf import dispatch through the generated namespace', async () => {
+  const { apis, calls } = createPluginsApis({});
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  const categories = await service.listPublicMarketCategories({ page: 1, pageSize: 10, keyword: ' productivity ' });
+  assert.deepEqual(calls[0], [
+    'pluginsAdmin.listPublicCategories',
+    { page: 1, pageSize: 10, q: 'productivity' },
+    undefined,
+  ]);
+  assert.equal(categories.items[0].sourceScope, 'tenant');
+  const category = await service.importPublicMarketCategory('public-category');
+  assert.deepEqual(calls[1], ['pluginsAdmin.importPublicCategory', 'public-category', undefined]);
+  assert.equal(category.categoryCode, 'public-category');
+
+  const shelves = await service.listPublicMarketFeaturedShelves({ page: 1, pageSize: 10, keyword: ' shelf ' });
+  assert.deepEqual(calls[2], [
+    'featuredShelves.listPublic',
+    { scope: 'plugin', page: 1, pageSize: 10, q: 'shelf' },
+    undefined,
+  ]);
+  assert.equal(shelves.items[0].sourceScope, 'tenant');
+  const shelf = await service.importPublicMarketFeaturedShelf('public-shelf');
+  assert.deepEqual(calls[3], ['featuredShelves.importPublic', 'public-shelf', undefined]);
+  assert.equal(shelf.shelfCode, 'public-shelf');
 });
 
 test('retrievePluginSummary maps every aggregate count and forwards the list filters', async () => {

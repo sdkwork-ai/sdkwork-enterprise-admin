@@ -268,6 +268,57 @@ export interface EnterpriseAdminPluginsPage {
   readonly pageSize: number;
 }
 
+/** Console projection of one public-market plugin (`pluginsAdmin.listPublicPlugins`). */
+export interface EnterprisePublicMarketPlugin extends EnterprisePlugin {
+  readonly sourceScope: 'tenant';
+}
+
+export interface EnterprisePublicPluginsPage {
+  readonly items: readonly EnterprisePublicMarketPlugin[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+/** Console projection of one public-market plugin category (`pluginsAdmin.listPublicCategories`). */
+export interface EnterprisePublicMarketCategory extends EnterprisePluginCategory {
+  readonly sourceScope: 'tenant';
+}
+
+export interface EnterprisePublicMarketCategoriesQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+  readonly lifecycleStatus?: EnterprisePluginCategoryLifecycleStatus;
+  readonly signal?: AbortSignal;
+}
+
+export interface EnterprisePublicMarketCategoriesPage {
+  readonly items: readonly EnterprisePublicMarketCategory[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+/** Console projection of one public-market featured shelf (`featuredShelves.listPublic`). */
+export interface EnterprisePublicMarketFeaturedShelf extends EnterpriseFeaturedShelf {
+  readonly sourceScope: 'tenant';
+}
+
+export interface EnterprisePublicMarketFeaturedShelvesQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly keyword?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface EnterprisePublicMarketFeaturedShelvesPage {
+  readonly items: readonly EnterprisePublicMarketFeaturedShelf[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
 /**
  * Structural slice of the generated plugins backend client consumed by this package.
  * The composition root supplies the `SdkworkBackendClient.pluginsAdmin` surface.
@@ -289,10 +340,14 @@ export interface EnterpriseAdminPluginsApis {
     | 'setPluginsStatus'
     | 'getVisibilityPolicy'
     | 'updateVisibilityPolicy'
+    | 'listPublicPlugins'
+    | 'importPublicPlugin'
+    | 'listPublicCategories'
+    | 'importPublicCategory'
   >;
   readonly featuredShelves: Pick<
     SdkworkBackendClient['pluginsAdmin']['featuredShelves'],
-    'list' | 'upsert' | 'delete'
+    'list' | 'upsert' | 'delete' | 'listPublic' | 'importPublic'
   >;
 }
 
@@ -323,6 +378,18 @@ export interface EnterpriseAdminPluginsService {
   listFeaturedShelves(signal?: AbortSignal): Promise<readonly EnterpriseFeaturedShelf[]>;
   upsertFeaturedShelf(command: EnterpriseFeaturedShelfUpsertCommand): Promise<EnterpriseFeaturedShelf>;
   deleteFeaturedShelf(shelfCode: string): Promise<void>;
+  /** Public-market plugin rows (`pluginsAdmin.listPublicPlugins`) for the import picker. */
+  listPublicMarketPlugins(query: EnterpriseAdminPluginsListQuery): Promise<EnterprisePublicPluginsPage>;
+  /** Clones one public-market plugin (with child targets/media/capabilities) into the caller's organization. */
+  importPublicMarketPlugin(pluginKey: string): Promise<EnterprisePlugin>;
+  /** Public-market plugin category rows (`pluginsAdmin.listPublicCategories`). */
+  listPublicMarketCategories(query: EnterprisePublicMarketCategoriesQuery): Promise<EnterprisePublicMarketCategoriesPage>;
+  /** Clones one public-market plugin category (with its public ancestor chain) into the caller's organization. */
+  importPublicMarketCategory(categoryCode: string): Promise<EnterprisePluginCategory>;
+  /** Public-market featured shelves (`featuredShelves.listPublic`). */
+  listPublicMarketFeaturedShelves(query: EnterprisePublicMarketFeaturedShelvesQuery): Promise<EnterprisePublicMarketFeaturedShelvesPage>;
+  /** Clones one public-market featured shelf into the caller's organization. */
+  importPublicMarketFeaturedShelf(shelfCode: string): Promise<EnterpriseFeaturedShelf>;
   retrieveVisibilityPolicy(signal?: AbortSignal): Promise<EnterpriseVisibilityPolicy>;
   updateVisibilityPolicy(roleRestrictionEnabled: boolean): Promise<EnterpriseVisibilityPolicy>;
 }
@@ -590,6 +657,14 @@ export function parseEnterprisePlugin(value: unknown): EnterprisePlugin {
   };
 }
 
+/** Parses one public-market plugin row and tags its tenant-global source tier. */
+export function parseEnterprisePublicMarketPlugin(value: unknown): EnterprisePublicMarketPlugin {
+  return {
+    ...parseEnterprisePlugin(value),
+    sourceScope: 'tenant',
+  };
+}
+
 export function parseEnterprisePluginCategory(value: unknown): EnterprisePluginCategory {
   if (!isObject(value)) {
     throw new EnterpriseAdminPluginsValidationError('The plugin category response is not an object.');
@@ -613,6 +688,14 @@ export function parseEnterprisePluginCategory(value: unknown): EnterprisePluginC
   };
 }
 
+/** Parses one public-market plugin category and tags its tenant-global tier. */
+export function parseEnterprisePublicMarketCategory(value: unknown): EnterprisePublicMarketCategory {
+  return {
+    ...parseEnterprisePluginCategory(value),
+    sourceScope: 'tenant',
+  };
+}
+
 export function parseEnterpriseFeaturedShelf(value: unknown): EnterpriseFeaturedShelf {
   if (!isObject(value)) {
     throw new EnterpriseAdminPluginsValidationError('The featured shelf response is not an object.');
@@ -630,6 +713,14 @@ export function parseEnterpriseFeaturedShelf(value: unknown): EnterpriseFeatured
     artworkUrl: nullableText(value.artworkUrl),
     sortOrder: optionalNumber(value.sortOrder, 0),
     items: Array.isArray(value.items) ? value.items.map(parseFeaturedShelfMember) : [],
+  };
+}
+
+/** Parses one public-market featured shelf and tags its tenant-global tier. */
+export function parseEnterprisePublicMarketFeaturedShelf(value: unknown): EnterprisePublicMarketFeaturedShelf {
+  return {
+    ...parseEnterpriseFeaturedShelf(value),
+    sourceScope: 'tenant',
   };
 }
 
@@ -1081,6 +1172,58 @@ export function createEnterpriseAdminPluginsService(
       });
     },
 
+    async listPublicMarketPlugins(query) {
+      return requestPlugins(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.pluginsAdmin.listPublicPlugins({
+          page: query.page,
+          pageSize: query.pageSize,
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+          ...(query.categoryCode ? { categoryCode: query.categoryCode } : {}),
+        }, requestOptions(query.signal));
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterprisePublicMarketPlugin),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async importPublicMarketPlugin(pluginKey) {
+      return requestPlugins(async () => {
+        const key = validatedPluginKey(pluginKey);
+        return parseEnterprisePlugin(await apis.pluginsAdmin.importPublicPlugin(key));
+      });
+    },
+
+    async listPublicMarketCategories(query) {
+      return requestPlugins(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.pluginsAdmin.listPublicCategories({
+          page: query.page,
+          pageSize: query.pageSize,
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+          ...(query.lifecycleStatus !== undefined ? { lifecycleStatus: query.lifecycleStatus } : {}),
+        }, requestOptions(query.signal));
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterprisePublicMarketCategory),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async importPublicMarketCategory(categoryCode) {
+      return requestPlugins(async () => {
+        const code = validatedCategoryCode(categoryCode);
+        return parseEnterprisePluginCategory(await apis.pluginsAdmin.importPublicCategory(code));
+      });
+    },
+
     async retrievePluginSummary(query) {
       return requestPlugins(async () => {
         const keyword = query.keyword?.trim() ?? '';
@@ -1181,6 +1324,36 @@ export function createEnterpriseAdminPluginsService(
         // The owning list operation publishes no pagination parameters; it serves the shelf set for the scope.
         const result = await apis.featuredShelves.list({ scope: 'plugin' }, requestOptions(signal));
         return result.items.map(parseEnterpriseFeaturedShelf);
+      });
+    },
+
+    async listPublicMarketFeaturedShelves(query) {
+      return requestPlugins(async () => {
+        const keyword = query.keyword?.trim() ?? '';
+        const result = await apis.featuredShelves.listPublic({
+          scope: 'plugin',
+          page: query.page,
+          pageSize: query.pageSize,
+          ...(keyword.length > 0 ? { q: keyword } : {}),
+        }, requestOptions(query.signal));
+        const numbers = pageNumbers(result, query);
+        return {
+          items: result.items.map(parseEnterprisePublicMarketFeaturedShelf),
+          total: numbers.total,
+          page: numbers.page,
+          pageSize: numbers.pageSize,
+        };
+      });
+    },
+
+    async importPublicMarketFeaturedShelf(shelfCode) {
+      return requestPlugins(async () => {
+        const code = validatedShelfCode(shelfCode);
+        const result = await apis.featuredShelves.importPublic(code);
+        if (result.item === undefined) {
+          throw new EnterpriseAdminPluginsValidationError('The imported featured shelf response is missing the item.');
+        }
+        return parseEnterpriseFeaturedShelf(result.item);
       });
     },
 
