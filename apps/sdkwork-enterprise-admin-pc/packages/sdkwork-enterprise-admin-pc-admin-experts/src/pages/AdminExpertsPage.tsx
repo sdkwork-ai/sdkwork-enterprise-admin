@@ -1135,7 +1135,6 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
             refreshKey={divisionRefresh}
             onImportedPublic={() => setPublicMarketKind('category')}
             onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
-            onOpenDataTemplate={() => setDataTemplateOpen(true)}
             onChanged={retryCatalog}
             onViewExperts={(code) => { setDivisionCode(code); setPage(1); setActiveTopTab('experts'); }}
           />
@@ -3441,14 +3440,13 @@ const BARE_DIVISION_CODE_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
  * sibling move, delete (platform divisions delete as a tenant-scoped
  * archived override), and jump-to-category-filtered expert list.
  */
-function CategoriesPanel({ service, messages, locale, refreshKey, onImportedPublic, onOpenCategoryTemplate, onOpenDataTemplate, onChanged, onViewExperts }: {
+function CategoriesPanel({ service, messages, locale, refreshKey, onImportedPublic, onOpenCategoryTemplate, onChanged, onViewExperts }: {
   readonly service: EnterpriseAdminExpertsService;
   readonly messages: ExpertsMessages;
   readonly locale: ExpertsLocale;
   readonly refreshKey: number;
   readonly onImportedPublic: () => void;
   readonly onOpenCategoryTemplate: () => void;
-  readonly onOpenDataTemplate: () => void;
   readonly onChanged: () => void;
   readonly onViewExperts: (code: string) => void;
 }) {
@@ -3562,7 +3560,6 @@ function CategoriesPanel({ service, messages, locale, refreshKey, onImportedPubl
           <p>{messages.categoriesHint}</p>
         </div>
         <span className="ea-toolbar-spacer" />
-        <button className="ea-button" type="button" disabled={busy} onClick={onOpenDataTemplate}>{messages.importDataTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportedPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button is-primary" type="button" disabled={busy} onClick={() => { setFormError(null); setDialog({ kind: 'create' }); }}>+ {messages.createCategory}</button>

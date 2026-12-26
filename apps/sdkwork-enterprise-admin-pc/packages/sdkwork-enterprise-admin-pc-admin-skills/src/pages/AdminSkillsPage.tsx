@@ -1382,7 +1382,6 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             onRetry={() => setCategoryRevision((value) => value + 1)}
             onImportPublic={() => setPublicCategoryOpen(true)}
             onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
-            onOpenDataTemplate={() => setDataTemplateOpen(true)}
             onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
             onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
             onDelete={(category) => { setPendingCategoryDelete(category); }}
@@ -2590,7 +2589,7 @@ function RemoveFeaturedSkillDialog({ label, messages, busy, error, onClose, onCo
  * categories, reorder siblings, jump to the category-filtered skill list,
  * delete categories, and flip every category in the current login scope.
  */
-function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onOpenDataTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
+function SkillsCategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewSkills, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterpriseSkillCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -2600,7 +2599,6 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
   readonly onRetry: () => void;
   readonly onImportPublic: () => void;
   readonly onOpenCategoryTemplate: () => void;
-  readonly onOpenDataTemplate: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (category: EnterpriseSkillCategory) => void;
   readonly onDelete: (category: EnterpriseSkillCategory) => void;
@@ -2666,7 +2664,6 @@ function SkillsCategoriesPanel({ categories, loading, error, messages, locale, b
           </select>
         </label>
         <span className="ea-toolbar-spacer" />
-        <button className="ea-button" type="button" disabled={busy} onClick={onOpenDataTemplate}>{messages.importDataTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>

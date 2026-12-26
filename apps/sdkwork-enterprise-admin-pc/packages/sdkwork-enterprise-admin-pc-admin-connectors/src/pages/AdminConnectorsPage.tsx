@@ -514,20 +514,15 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
               <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'importServers' })}>{messages.importFromPublicMarket}</button>
             </>
           ) : view === 'categories' ? (
-            <>
-              <button className="ea-button" type="button" onClick={() => setDataTemplateOpen(true)}>{messages.importDataTemplate}</button>
-              <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'importCategories' })}>{messages.importFromPublicMarket}</button>
-            </>
+            <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'importCategories' })}>{messages.importFromPublicMarket}</button>
           ) : null}
           <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'manageShelves' })}>{messages.manageFeaturedShelves}</button>
           <button className="ea-button" type="button" onClick={() => openDialog({ kind: 'visibility' })}>{messages.visibilityPolicy}</button>
           {view === 'servers' || view === 'preview' ? (
             <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createServer' })}>+ {messages.createServer}</button>
-          ) : view === 'categories' ? (
-            <button className="ea-button is-primary" type="button" onClick={() => openDialog({ kind: 'createCategory' })}>+ {messages.createCategory}</button>
-          ) : (
+          ) : view === 'connectors' ? (
             <button className="ea-button is-primary" type="button" disabled={selectedServer === null} onClick={() => { if (selectedServer !== null) openDialog({ kind: 'createConnector', server: selectedServer }); }}>+ {messages.createConnector}</button>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -693,7 +688,6 @@ export function AdminConnectorsPage({ service, locale, roleOptionsPort }: AdminC
             busy={dialogBusy}
             onRetry={reloadCategories}
             onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
-            onOpenDataTemplate={() => setDataTemplateOpen(true)}
             onCreate={() => openDialog({ kind: 'createCategory' })}
           onEdit={(category) => { openDialog({ kind: 'editCategory', category }); }}
           onDelete={(category) => { openDialog({ kind: 'deleteCategory', category }); }}

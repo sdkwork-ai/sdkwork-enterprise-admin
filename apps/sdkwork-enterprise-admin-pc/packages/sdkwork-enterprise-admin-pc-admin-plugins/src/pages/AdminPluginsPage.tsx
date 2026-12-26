@@ -1088,7 +1088,6 @@ export function AdminPluginsPage({ service, locale, roleOptionsPort, drivePicker
             onRetry={() => setCategoryRevision((value) => value + 1)}
             onImportPublic={() => setPublicMarketKind('category')}
             onOpenCategoryTemplate={() => setCategoryTemplateOpen(true)}
-            onOpenDataTemplate={() => setDataTemplateOpen(true)}
             onCreate={() => { setCategoryDialog({ kind: 'create' }); }}
             onEdit={(category) => { setCategoryDialog({ kind: 'edit', category }); }}
             onDelete={(category) => { setPendingCategoryDelete(category); }}
@@ -2103,7 +2102,7 @@ const CATEGORY_LIFECYCLE_STATUSES: readonly EnterprisePluginLifecycleStatus[] = 
  * create and edit categories, reorder siblings, jump to the category-filtered
  * plugin list, delete categories, and flip every category in the login scope.
  */
-function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onOpenDataTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
+function CategoriesPanel({ categories, loading, error, messages, locale, busy, onRetry, onImportPublic, onOpenCategoryTemplate, onCreate, onEdit, onDelete, onMove, onToggleStatus, onViewPlugins, onBulkEnable, onBulkDisable }: {
   readonly categories: readonly EnterprisePluginCategory[];
   readonly loading: boolean;
   readonly error: string;
@@ -2113,7 +2112,6 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
   readonly onRetry: () => void;
   readonly onImportPublic: () => void;
   readonly onOpenCategoryTemplate: () => void;
-  readonly onOpenDataTemplate: () => void;
   readonly onCreate: () => void;
   readonly onEdit: (category: EnterprisePluginCategory) => void;
   readonly onDelete: (category: EnterprisePluginCategory) => void;
@@ -2179,7 +2177,6 @@ function CategoriesPanel({ categories, loading, error, messages, locale, busy, o
           </select>
         </label>
         <span className="ea-toolbar-spacer" />
-        <button className="ea-button" type="button" disabled={busy} onClick={onOpenDataTemplate}>{messages.importDataTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onOpenCategoryTemplate}>{messages.importCategoryTemplate}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onImportPublic}>{messages.importFromPublicMarket}</button>
         <button className="ea-button" type="button" disabled={busy} onClick={onBulkEnable}>{messages.bulkEnableCategories}</button>
