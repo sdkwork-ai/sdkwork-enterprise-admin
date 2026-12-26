@@ -21,8 +21,9 @@ import {
  * The composition root injects capability admin pages through
  * `EnterpriseAdminApp.pageRenderers`. This suite proves the injected renderer
  * wins over the generic registry page, receives the documented render context
- * (`{ locale, route, onNavigate, onOpenAgent }`), and that the agent editor
- * route id is forwarded as `route.agentId` to the `agents` renderer.
+ * (`{ locale, route, onNavigate, onOpenAgent }`), and that the product-hidden
+ * `agents` routes are withheld from renderer injection until the menu entry
+ * is unhidden.
  */
 
 const RUNTIME: EnterpriseAdminRuntimeStatus = {
@@ -196,37 +197,24 @@ describe('console page renderer injection contract', () => {
     expect(screen.queryByText('SENTINEL:ACCOUNTS')).toBeNull();
   });
 
-  it('forwards the agent editor route id to the agents renderer as route.agentId', async () => {
-    pushRoute('/agents/agent-42');
-    const contexts: ConsolePageRenderContext[] = [];
-    renderApp({
-      agents: (context) => {
-        contexts.push(context);
-        return <p>{`AGENTS:${context.route.agentId ?? 'list'}`}</p>;
-      },
-    });
+  it.each(['/agents', '/agents/agent-42'])(
+    'withholds the product-hidden %s route from renderer injection',
+    async (path) => {
+      pushRoute(path);
+      let rendererCalled = false;
+      renderApp({
+        agents: () => {
+          rendererCalled = true;
+          return <p>AGENTS:RENDERED</p>;
+        },
+      });
 
-    expect(await findText('AGENTS:agent-42')).toBeTruthy();
-    expect(window.location.pathname).toBe('/agents/agent-42');
-    const context = contexts.at(-1);
-    expect(context?.route).toEqual({ pageId: 'agents', agentId: 'agent-42' });
-    expect(context?.route.pageId).toBe('agents');
-  });
-
-  it('keeps route.agentId undefined on the agents list route', async () => {
-    pushRoute('/agents');
-    const contexts: ConsolePageRenderContext[] = [];
-    renderApp({
-      agents: (context) => {
-        contexts.push(context);
-        return <p>{`AGENTS:${context.route.agentId ?? 'list'}`}</p>;
-      },
-    });
-
-    expect(await findText('AGENTS:list')).toBeTruthy();
-    expect(contexts.at(-1)?.route).toEqual({ pageId: 'agents' });
-    expect(contexts.at(-1)?.route.agentId).toBeUndefined();
-  });
+      expect((await screen.findByRole('alert')).textContent ?? '').toContain('Access denied');
+      expect(rendererCalled).toBe(false);
+      expect(screen.queryByText('AGENTS:RENDERED')).toBeNull();
+      expect(window.location.pathname).toBe(path);
+    },
+  );
 
   it('routes onNavigate() calls from a renderer to the matching injected page', async () => {
     pushRoute('/overview');
@@ -245,7 +233,7 @@ describe('console page renderer injection contract', () => {
     expect(window.location.pathname).toBe('/models');
   });
 
-  it('routes onOpenAgent() calls from a renderer to the agents editor renderer', async () => {
+  it('onOpenAgent() does not navigate into the hidden agents route', async () => {
     pushRoute('/overview');
     renderApp({
       overview: (context) => (
@@ -258,8 +246,8 @@ describe('console page renderer injection contract', () => {
 
     fireEvent.click(await findText('OPEN:AGENT-7'));
 
-    expect(await findText('AGENTS:agent-7')).toBeTruthy();
-    expect(window.location.pathname).toBe('/agents/agent-7');
+    expect(window.location.pathname).toBe('/overview');
+    expect(screen.queryByText('AGENTS:agent-7')).toBeNull();
   });
 
   it('forwards the memory detail route ids to the memories renderer', async () => {

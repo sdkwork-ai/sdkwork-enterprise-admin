@@ -21,8 +21,9 @@ import { consolePageRegistry } from '../src/pageRegistry';
  * page registry (lazy `consolePageRegistry` entries) is the only rendering
  * path. It proves each routable route resolves its lazy page under `Suspense`,
  * renders a heading or an honest status region, and never leaves an empty page
- * or an unhandled rejection behind. Product-hidden menu pages (`suites`) keep
- * their registry entry but render the access-denied state, asserted separately.
+ * or an unhandled rejection behind. Product-hidden menu pages (`suites`,
+ * `agents`) keep their registry entries but render the access-denied state,
+ * asserted separately.
  *
  * The canonical page list is derived from the core navigation authority
  * (`packages/sdkwork-enterprise-admin-pc-core/src/navigation.ts`) instead of a
@@ -34,11 +35,11 @@ import { consolePageRegistry } from '../src/pageRegistry';
 const CONSOLE_PAGE_IDS = consoleNavigation.flatMap((group) => group.children.map((entry) => entry.id));
 
 /**
- * Product-hidden menu pages (`suites`): still declared routes with registry
- * entries, but the shell never renders their page — the sidebar entry is
- * absent and a direct URL lands on the access-denied state. The generic
- * render loop below therefore covers only routable pages; the dedicated
- * hidden-route test asserts the suites behavior.
+ * Product-hidden menu pages (`suites`, `agents`): still declared routes with
+ * registry entries, but the shell never renders their page — the sidebar
+ * entry is absent and a direct URL lands on the access-denied state. The
+ * generic render loop below therefore covers only routable pages; the
+ * dedicated hidden-route tests assert the hidden behavior.
  */
 const MENU_HIDDEN_PAGE_IDS: readonly string[] = [...CONSOLE_MENU_HIDDEN_PAGE_IDS];
 const ROUTABLE_PAGE_IDS = CONSOLE_PAGE_IDS.filter((pageId) => !MENU_HIDDEN_PAGE_IDS.includes(pageId));
@@ -233,6 +234,23 @@ describe('console page registry route coverage', () => {
     expect(screen.queryByText('Suite management')).toBeNull();
   });
 
+  it('/agents is hidden from the menu and renders access-denied on direct URL', async () => {
+    pushRoute('/agents');
+    renderConsole();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent ?? '').toContain('Access denied');
+    // The sidebar must not offer the enterprise agents entry at all.
+    expect(screen.queryByRole('button', { name: /Enterprise agents/ })).toBeNull();
+    expect(screen.queryByText('Enterprise agents')).toBeNull();
+  });
+
+  it('/agents/<agentId> editor route is hidden and renders access-denied on direct URL', async () => {
+    pushRoute('/agents/agent-42');
+    renderConsole();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent ?? '').toContain('Access denied');
+  });
+
   it.each([
     ['overview'],
     ['playbooks'],
@@ -256,10 +274,11 @@ describe('console page registry route coverage', () => {
     expect(text).not.toContain(NO_OWNER_COPY);
   });
 
-  it('every confirmed no-owner capability is a registered route; suites is menu-hidden', () => {
+  it('every confirmed no-owner capability is a registered route; suites and agents are menu-hidden', () => {
     for (const pageId of CONFIRMED_NO_OWNER_PAGE_IDS) {
       expect(CONSOLE_PAGE_IDS, `${pageId} must stay a registered navigation route`).toContain(pageId);
     }
-    expect(MENU_HIDDEN_PAGE_IDS).toEqual(['suites']);
+    expect(MENU_HIDDEN_PAGE_IDS).toEqual(['suites', 'agents']);
+    expect(CONSOLE_PAGE_IDS).toContain('agents');
   });
 });

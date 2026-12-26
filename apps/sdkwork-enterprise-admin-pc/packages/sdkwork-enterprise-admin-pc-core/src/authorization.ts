@@ -191,9 +191,10 @@ export const DEFAULT_CONSOLE_MENU_VISIBILITY_POLICY: ConsoleMenuVisibilityPolicy
  * hard-hidden: no role or personal menu-visibility policy can unhide them,
  * and a direct URL lands on the access-denied state. `suites` has no owning
  * module (confirmed no-owner in the page/SDK matrix); its menu entry is
- * hidden until an owning module publishes a contract.
+ * hidden until an owning module publishes a contract. `agents` is hidden by
+ * product decision (2026-12-26) while its route and SDK wiring stay declared.
  */
-export const CONSOLE_MENU_HIDDEN_PAGE_IDS: ReadonlySet<ConsolePageId> = new Set<ConsolePageId>(['suites']);
+export const CONSOLE_MENU_HIDDEN_PAGE_IDS: ReadonlySet<ConsolePageId> = new Set<ConsolePageId>(['suites', 'agents']);
 
 const consolePageGroupIds: ReadonlyMap<ConsolePageId, string> = new Map(
   consoleNavigation.flatMap((group) => group.children.map((entry) => [entry.id, group.id] as const)),

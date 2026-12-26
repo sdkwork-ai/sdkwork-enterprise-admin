@@ -163,12 +163,14 @@ test('three-state access resolves allowed, locked, and hidden with policy preced
     resolveConsolePageAccess(projection(), 'roles', { defaultVisibility: 'hidden', pages: { roles: 'locked' } }),
     'locked',
   );
-  // Product-hidden pages (`suites`) stay hidden for every caller and policy:
-  // a wildcard grant or an explicit locked override cannot unhide the menu.
-  assert.deepEqual([...CONSOLE_MENU_HIDDEN_PAGE_IDS], ['suites']);
-  assert.equal(resolveConsolePageAccess(projection('*'), 'suites'), 'hidden');
-  assert.equal(resolveConsolePageAccess(projection('*'), 'suites', { defaultVisibility: 'locked', pages: { suites: 'locked' } }), 'hidden');
-  assert.equal(resolveConsolePageAccess(null, 'suites'), 'hidden');
+  // Product-hidden pages (`suites`, `agents`) stay hidden for every caller and
+  // policy: a wildcard grant or an explicit locked override cannot unhide them.
+  assert.deepEqual([...CONSOLE_MENU_HIDDEN_PAGE_IDS], ['suites', 'agents']);
+  for (const pageId of ['suites', 'agents']) {
+    assert.equal(resolveConsolePageAccess(projection('*'), pageId), 'hidden');
+    assert.equal(resolveConsolePageAccess(projection('*'), pageId, { defaultVisibility: 'locked', pages: { [pageId]: 'locked' } }), 'hidden');
+    assert.equal(resolveConsolePageAccess(null, pageId), 'hidden');
+  }
 });
 
 test('navigation visibility drops hidden entries and empty groups only', () => {
@@ -185,10 +187,12 @@ test('navigation visibility drops hidden entries and empty groups only', () => {
   assert.deepEqual(flat.find(([id]) => id === 'workspace'), ['workspace', 'allowed']);
   assert.deepEqual(flat.find(([id]) => id === 'accounts'), ['accounts', 'locked']);
   // Default policy keeps the discoverable menu (locked) for empty scopes,
-  // except product-hidden pages, which never appear (52 declared - `suites`).
+  // except product-hidden pages, which never appear (52 declared - `suites` - `agents`).
   const everything = resolveConsoleNavigationVisibility(consoleNavigation, projection());
-  assert.equal(everything.flatMap((entry) => entry.entries).length, 51);
-  assert.equal(everything.flatMap((entry) => entry.entries).some((child) => child.entry.id === 'suites'), false);
+  assert.equal(everything.flatMap((entry) => entry.entries).length, 50);
+  for (const pageId of ['suites', 'agents']) {
+    assert.equal(everything.flatMap((entry) => entry.entries).some((child) => child.entry.id === pageId), false);
+  }
   assert.equal(everything.every((entry) => entry.entries.every((child) => child.access === 'locked')), true);
   // Fully hidden default yields no navigation at all.
   assert.deepEqual(
@@ -256,8 +260,9 @@ test('navigation and command surfaces share the same authorized page projection'
   const pages = groups.flatMap((group) => group.children.map((entry) => entry.id));
   assert.equal(pages.includes('workspace'), true);
   assert.equal(pages.includes('roles'), true);
-  // `suites` requires only `iam:self`, but its menu entry is product-hidden.
+  // Product-hidden pages never appear in the authorized navigation projection.
   assert.equal(pages.includes('suites'), false);
+  assert.equal(pages.includes('agents'), false);
   assert.equal(pages.includes('models'), false);
   assert.equal(pages.includes('analytics'), false);
 });
