@@ -221,17 +221,24 @@ describe('session management page', () => {
     fireEvent.click(screen.getByRole('option', { name: /Alice Chen/u }));
 
     await waitFor(() => expect(listOrganizationSessions).toHaveBeenLastCalledWith(expect.objectContaining({ ownerUserId: 'user-1' })));
-    expect(screen.getByText('Showing sessions for this member only')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Organization members' }).textContent).toContain('Alice Chen');
 
-    fireEvent.change(screen.getByLabelText('Search sessions'), { target: { value: ' quarter ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }));
+    expect(screen.queryByRole('button', { name: 'Organization members' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Filters' })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search sessions' }), { target: { value: ' quarter ' } });
     await waitFor(() => expect(listOrganizationSessions).toHaveBeenLastCalledWith(expect.objectContaining({
       ownerUserId: 'user-1',
       keyword: 'quarter',
     })));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('textbox', { name: 'Search sessions' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Organization members' }).textContent).toContain('Alice Chen');
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
     fireEvent.change(screen.getByLabelText('Session status'), { target: { value: 'closed' } });
     await waitFor(() => expect(listOrganizationSessions).toHaveBeenLastCalledWith(expect.objectContaining({
+      ownerUserId: 'user-1',
       status: 'closed',
-      keyword: 'quarter',
     })));
     fireEvent.click(screen.getByLabelText('Include archived'));
     await waitFor(() => expect(listOrganizationSessions).toHaveBeenLastCalledWith(expect.objectContaining({

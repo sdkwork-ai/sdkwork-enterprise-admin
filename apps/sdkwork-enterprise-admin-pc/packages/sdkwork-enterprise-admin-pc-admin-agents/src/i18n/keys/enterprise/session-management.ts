@@ -22,6 +22,7 @@ export interface SessionManagementMessages {
   readonly organizationRequiredHint: string;
   readonly membersLabel: string;
   readonly allMembers: string;
+  readonly allMembersHint: string;
   readonly memberSearchPlaceholder: string;
   readonly membersLoading: string;
   readonly membersFailed: string;
@@ -33,6 +34,8 @@ export interface SessionManagementMessages {
   readonly sessionListTitle: string;
   readonly sessionSearchPlaceholder: string;
   readonly sessionSearchLabel: string;
+  readonly cancelSearch: string;
+  readonly filtersLabel: string;
   readonly statusFilter: string;
   readonly allStatuses: string;
   readonly includeArchived: string;

@@ -104,6 +104,9 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
   const [memberPickerOpen, setMemberPickerOpen] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
   const memberPickerRef = useRef<HTMLDivElement>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -226,6 +229,10 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
   // --- Sessions list --------------------------------------------------------
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreSearchFocusRef = useRef(false);
   const [statusFilter, setStatusFilter] = useState<EnterpriseAdminSessionStatus | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [sessions, setSessions] = useState<readonly EnterpriseAdminSessionSummary[]>([]);
@@ -239,11 +246,42 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
   const [selectedSession, setSelectedSession] = useState<EnterpriseAdminSessionSummary | null>(null);
 
   useEffect(() => {
+    if (!filterOpen) return;
+    const onPointerDown = (event: MouseEvent): void => {
+      if (event.target instanceof Node && filterRef.current !== null && !filterRef.current.contains(event.target)) {
+        setFilterOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setFilterOpen(false);
+        filterButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [filterOpen]);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedKeyword(keyword.trim());
     }, KEYWORD_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [keyword]);
+
+  useEffect(() => {
+    if (searchOpen) {
+      searchInputRef.current?.focus();
+    } else if (restoreSearchFocusRef.current) {
+      restoreSearchFocusRef.current = false;
+      searchButtonRef.current?.focus();
+    }
+  }, [searchOpen]);
 
   useEffect(() => {
     setSelectedSession(null);
@@ -315,6 +353,19 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
     }).finally(() => {
       setSessionsLoadingMore(false);
     });
+  };
+
+  const openSearch = (): void => {
+    setMemberPickerOpen(false);
+    setFilterOpen(false);
+    setSearchOpen(true);
+  };
+
+  const closeSearch = (): void => {
+    restoreSearchFocusRef.current = true;
+    setKeyword('');
+    setDebouncedKeyword('');
+    setSearchOpen(false);
   };
 
   const resetSessionFilters = (): void => {
@@ -471,169 +522,194 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
       <div className="ea-session-layout">
         <aside className="ea-session-list-pane" aria-label={messages.sessionListTitle}>
           <header className="ea-session-list-header">
-            <div className="ea-session-list-heading">
-              <div>
-                <span className="ea-session-eyebrow">{messages.eyebrow}</span>
-                <strong>{messages.sessionListTitle}</strong>
+            {searchOpen ? (
+              <div className="ea-session-list-search-row">
+                <label className="ea-session-search-field">
+                  <SearchGlyph />
+                  <input
+                    ref={searchInputRef}
+                    value={keyword}
+                    placeholder={messages.sessionSearchPlaceholder}
+                    aria-label={messages.sessionSearchLabel}
+                    onChange={(event) => setKeyword(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        closeSearch();
+                      }
+                    }}
+                  />
+                </label>
+                <button type="button" className="ea-session-search-cancel" onClick={closeSearch}>
+                  {messages.cancelSearch}
+                </button>
               </div>
-              <span className="ea-session-count-badge">
-                {formatTokens(messages.sessionCount, { count: formatSessionNumber(sessions.length, locale) })}
-              </span>
-              <button
-                type="button"
-                className="ea-session-ghost-button"
-                disabled={sessionsLoading}
-                onClick={() => setSessionsRevision((value) => value + 1)}
-              >
-                {messages.refresh}
-              </button>
-            </div>
-
-            <div className="ea-session-member-switcher" ref={memberPickerRef}>
-              <button
-                type="button"
-                className="ea-session-member-trigger"
-                aria-haspopup="listbox"
-                aria-expanded={memberPickerOpen}
-                aria-label={messages.membersLabel}
-                onClick={() => setMemberPickerOpen((open) => !open)}
-              >
-                <span className={`ea-session-avatar ${selectedMember === null ? 'tone-all' : avatarTone(selectedMember.id)}`} aria-hidden="true">
-                  {selectedMember === null ? 'ALL' : initialGlyph(selectedMember.name, '?')}
-                </span>
-                <span className="ea-session-member-trigger-text">
-                  <strong>{selectedMember?.name ?? messages.allMembers}</strong>
-                  <small>
-                    {membersLoading && selectedMember === null
-                      ? messages.membersLoading
-                      : selectedMember === null
-                        ? messages.description
-                        : memberSubtitle(selectedMember)}
-                  </small>
-                </span>
-                <Chevron open={memberPickerOpen} />
-              </button>
-              {memberPickerOpen ? (
-                <div className="ea-session-member-popover" role="dialog" aria-label={messages.membersLabel}>
-                  <div className="ea-session-member-search">
-                    <input
-                      value={memberSearch}
-                      placeholder={messages.memberSearchPlaceholder}
-                      aria-label={messages.memberSearchPlaceholder}
-                      autoFocus
-                      onChange={(event) => setMemberSearch(event.target.value)}
-                    />
-                    {memberSearch.length > 0 ? (
-                      <button type="button" aria-label={messages.resetFilters} onClick={() => setMemberSearch('')}>×</button>
-                    ) : null}
-                  </div>
-                  <ul className="ea-session-member-options" role="listbox" aria-label={messages.membersLabel}>
-                    <li>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={selectedMemberId === null}
-                        className={`ea-session-member-option${selectedMemberId === null ? ' is-selected' : ''}`}
-                        onClick={() => chooseMember(null)}
-                      >
-                        <span className="ea-session-avatar tone-all" aria-hidden="true">ALL</span>
-                        <span>
-                          <strong>{messages.allMembers}</strong>
-                          <small>{messages.memberFilteredHint}</small>
-                        </span>
-                      </button>
-                    </li>
-                    {membersLoading && members.length === 0 ? (
-                      <li className="ea-session-member-state">{messages.membersLoading}</li>
-                    ) : null}
-                    {!membersLoading && membersError !== null ? (
-                      <li className="ea-session-member-state is-error" role="alert">
-                        <span>{failureMessage(membersError.reason, messages)}</span>
-                        <button type="button" className="ea-session-text-button" onClick={() => setMembersRevision((value) => value + 1)}>
-                          {messages.membersRetry}
-                        </button>
-                      </li>
-                    ) : null}
-                    {!membersLoading && membersError === null && members.length === 0 ? (
-                      <li className="ea-session-member-state">{messages.membersEmpty}</li>
-                    ) : null}
-                    {!membersLoading && membersError === null && members.length > 0 && filteredMembers.length === 0 ? (
-                      <li className="ea-session-member-state">{messages.membersEmpty}</li>
-                    ) : null}
-                    {filteredMembers.map((member) => (
-                      <li key={member.id}>
+            ) : (
+            <div className="ea-session-list-toolbar">
+              <div className="ea-session-member-switcher" ref={memberPickerRef}>
+                <button
+                  type="button"
+                  className="ea-session-member-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded={memberPickerOpen}
+                  aria-label={messages.membersLabel}
+                  title={selectedMember?.name ?? messages.allMembers}
+                  onClick={() => setMemberPickerOpen((open) => !open)}
+                >
+                  <span className={`ea-session-avatar ${selectedMember === null ? 'tone-all' : avatarTone(selectedMember.id)}`} aria-hidden="true">
+                    {selectedMember === null ? 'ALL' : initialGlyph(selectedMember.name, '?')}
+                  </span>
+                  <span className="ea-session-member-trigger-name">{selectedMember?.name ?? messages.allMembers}</span>
+                  <Chevron open={memberPickerOpen} />
+                </button>
+                {memberPickerOpen ? (
+                  <div className="ea-session-member-popover" role="dialog" aria-label={messages.membersLabel}>
+                    <div className="ea-session-member-search">
+                      <input
+                        value={memberSearch}
+                        placeholder={messages.memberSearchPlaceholder}
+                        aria-label={messages.memberSearchPlaceholder}
+                        autoFocus
+                        onChange={(event) => setMemberSearch(event.target.value)}
+                      />
+                      {memberSearch.length > 0 ? (
+                        <button type="button" aria-label={messages.resetFilters} onClick={() => setMemberSearch('')}>×</button>
+                      ) : null}
+                    </div>
+                    <ul className="ea-session-member-options" role="listbox" aria-label={messages.membersLabel}>
+                      <li>
                         <button
                           type="button"
                           role="option"
-                          aria-selected={selectedMemberId === member.id}
-                          className={`ea-session-member-option${selectedMemberId === member.id ? ' is-selected' : ''}`}
-                          onClick={() => chooseMember(member.id)}
+                          aria-selected={selectedMemberId === null}
+                          className={`ea-session-member-option${selectedMemberId === null ? ' is-selected' : ''}`}
+                          onClick={() => chooseMember(null)}
                         >
-                          <span className={`ea-session-avatar ${avatarTone(member.id)}`} aria-hidden="true">{initialGlyph(member.name, '?')}</span>
+                          <span className="ea-session-avatar tone-all" aria-hidden="true">ALL</span>
                           <span>
-                            <strong>{member.name}</strong>
-                            <small>{memberSubtitle(member)}</small>
+                            <strong>{messages.allMembers}</strong>
+                            <small>{messages.allMembersHint}</small>
                           </span>
                         </button>
                       </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
-
-            {selectedMember !== null ? (
-              <div className="ea-session-member-filter-note">
-                <span>{messages.memberFilteredHint}</span>
-                <button type="button" className="ea-session-text-button" onClick={() => chooseMember(null)}>{messages.clearMember}</button>
+                      {membersLoading && members.length === 0 ? (
+                        <li className="ea-session-member-state">{messages.membersLoading}</li>
+                      ) : null}
+                      {!membersLoading && membersError !== null ? (
+                        <li className="ea-session-member-state is-error" role="alert">
+                          <span>{failureMessage(membersError.reason, messages)}</span>
+                          <button type="button" className="ea-session-text-button" onClick={() => setMembersRevision((value) => value + 1)}>
+                            {messages.membersRetry}
+                          </button>
+                        </li>
+                      ) : null}
+                      {!membersLoading && membersError === null && members.length === 0 ? (
+                        <li className="ea-session-member-state">{messages.membersEmpty}</li>
+                      ) : null}
+                      {!membersLoading && membersError === null && members.length > 0 && filteredMembers.length === 0 ? (
+                        <li className="ea-session-member-state">{messages.membersEmpty}</li>
+                      ) : null}
+                      {filteredMembers.map((member) => (
+                        <li key={member.id}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={selectedMemberId === member.id}
+                            className={`ea-session-member-option${selectedMemberId === member.id ? ' is-selected' : ''}`}
+                            onClick={() => chooseMember(member.id)}
+                          >
+                            <span className={`ea-session-avatar ${avatarTone(member.id)}`} aria-hidden="true">{initialGlyph(member.name, '?')}</span>
+                            <span>
+                              <strong>{member.name}</strong>
+                              <small>{memberSubtitle(member)}</small>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
 
-            <label className="ea-session-search-field">
-              <SearchGlyph />
-              <input
-                value={keyword}
-                placeholder={messages.sessionSearchPlaceholder}
-                aria-label={messages.sessionSearchLabel}
-                onChange={(event) => setKeyword(event.target.value)}
-              />
-              {keyword.length > 0 ? <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button> : null}
-            </label>
-
-            <div className="ea-session-filter-row">
-              <label className="ea-session-select-field">
-                <span>{messages.statusFilter}</span>
-                <select
-                  aria-label={messages.statusFilter}
-                  value={statusFilter ?? ''}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setStatusFilter(value === '' ? null : SESSION_STATUSES.find((entry) => entry === value) ?? null);
-                  }}
+              <div className="ea-session-list-actions">
+                <button
+                  ref={searchButtonRef}
+                  type="button"
+                  className="ea-session-icon-button"
+                  aria-label={messages.sessionSearchLabel}
+                  title={messages.sessionSearchLabel}
+                  onClick={openSearch}
                 >
-                  <option value="">{messages.allStatuses}</option>
-                  {SESSION_STATUSES.map((entry) => (
-                    <option key={entry} value={entry}>{sessionStatusLabel(entry, messages)}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="ea-session-checkbox-field">
-                <input
-                  type="checkbox"
-                  checked={includeArchived}
-                  onChange={(event) => setIncludeArchived(event.target.checked)}
-                />
-                <span>{messages.includeArchived}</span>
-              </label>
-              <button
-                type="button"
-                className="ea-session-text-button"
-                disabled={!hasFilters && !includeArchived}
-                onClick={resetSessionFilters}
-              >
-                {messages.resetFilters}
-              </button>
+                  <SearchGlyph />
+                </button>
+
+                <div className="ea-session-filter-switcher" ref={filterRef}>
+                  <button
+                    ref={filterButtonRef}
+                    type="button"
+                    className={`ea-session-icon-button ea-session-filter-trigger${hasFilters || includeArchived ? ' has-active' : ''}`}
+                    aria-label={messages.filtersLabel}
+                    title={messages.filtersLabel}
+                    aria-haspopup="dialog"
+                    aria-expanded={filterOpen}
+                    onClick={() => setFilterOpen((open) => !open)}
+                  >
+                    <FilterGlyph />
+                  </button>
+                  {filterOpen ? (
+                    <div className="ea-session-filter-popover" role="dialog" aria-label={messages.filtersLabel}>
+                      <label className="ea-session-filter-field">
+                        <span>{messages.statusFilter}</span>
+                        <select
+                          aria-label={messages.statusFilter}
+                          value={statusFilter ?? ''}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            setStatusFilter(value === '' ? null : SESSION_STATUSES.find((entry) => entry === value) ?? null);
+                          }}
+                        >
+                          <option value="">{messages.allStatuses}</option>
+                          {SESSION_STATUSES.map((entry) => (
+                            <option key={entry} value={entry}>{sessionStatusLabel(entry, messages)}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="ea-session-filter-checkbox">
+                        <input
+                          type="checkbox"
+                          aria-label={messages.includeArchived}
+                          checked={includeArchived}
+                          onChange={(event) => setIncludeArchived(event.target.checked)}
+                        />
+                        <span>{messages.includeArchived}</span>
+                      </label>
+                      <div className="ea-session-filter-actions">
+                        <button
+                          type="button"
+                          className="ea-session-text-button"
+                          disabled={!hasFilters && !includeArchived}
+                          onClick={resetSessionFilters}
+                        >
+                          {messages.resetFilters}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <button
+                  type="button"
+                  className="ea-session-icon-button"
+                  aria-label={messages.refresh}
+                  title={messages.refresh}
+                  disabled={sessionsLoading}
+                  onClick={() => setSessionsRevision((value) => value + 1)}
+                >
+                  <RefreshGlyph />
+                </button>
+              </div>
             </div>
+            )}
 
             {agentDirectoryError !== null ? (
               <div className="ea-session-inline-warning" role="alert">
@@ -906,6 +982,22 @@ function SearchGlyph() {
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
       <path d="m10.5 10.5 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function FilterGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.3V8.5Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function RefreshGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M12.8 8a4.8 4.8 0 1 1-1.5-3.5L13 6.2M13 3.5v2.7h-2.7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
