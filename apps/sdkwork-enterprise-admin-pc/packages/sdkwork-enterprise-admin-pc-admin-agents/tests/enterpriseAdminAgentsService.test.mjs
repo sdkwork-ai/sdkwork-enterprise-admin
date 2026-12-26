@@ -488,8 +488,6 @@ test('agents create sends managed identity, category metadata, and conversation 
   });
   assert.deepEqual(body.managementProfile, {
     categoryId: 'customer-service',
-    model: '',
-    systemPrompt: '',
     suggestedPrompts: [],
   });
   assert.equal(body.implementationType, 'rig-rust');
@@ -541,7 +539,7 @@ test('agents create omits empty category metadata and normalizes an absent descr
   assert.equal(body.visibility, 'private');
   assert.deepEqual(body.tags, []);
   assert.equal('category_code' in body.manifest, false);
-  assert.deepEqual(body.managementProfile, { model: '', systemPrompt: '', suggestedPrompts: [] });
+  assert.deepEqual(body.managementProfile, { suggestedPrompts: [] });
 });
 
 test('agents retrieve projects the SDK DTO and forwards the abort signal', async () => {

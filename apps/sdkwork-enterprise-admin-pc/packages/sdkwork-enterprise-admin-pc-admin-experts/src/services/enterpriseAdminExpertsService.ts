@@ -2364,8 +2364,6 @@ export function createEnterpriseAdminExpertsService(
             },
             managementProfile: {
               categoryId: categoryCode,
-              model: '',
-              systemPrompt: '',
               suggestedPrompts: [],
               ...(kind === 'local-execution' ? { executionRoute: 'host' as const } : {}),
             },

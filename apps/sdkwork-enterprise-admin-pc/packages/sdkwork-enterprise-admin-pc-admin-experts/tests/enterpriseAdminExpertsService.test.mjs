@@ -1349,6 +1349,9 @@ test('createExpert stamps the expert-catalog identity, joins the division, and a
   assert.match(body.manifest.expert.slug, /^growth-expert-[a-z0-9]{16}$/u);
   assert.equal(body.manifest.agent_kind, 'conversation');
   assert.equal(body.managementProfile.categoryId, 'expert-design');
+  assert.equal('model' in body.managementProfile, false);
+  assert.equal('systemPrompt' in body.managementProfile, false);
+  assert.deepEqual(body.managementProfile.suggestedPrompts, []);
   assert.equal(created.slug, body.manifest.expert.slug);
   assert.equal(created.divisionCode, 'design');
   assert.equal(created.version, '2');

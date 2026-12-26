@@ -1263,8 +1263,6 @@ export function createEnterpriseAdminAgentsService(
           },
           managementProfile: {
             ...(categoryCode ? { categoryId: categoryCode } : {}),
-            model: '',
-            systemPrompt: '',
             suggestedPrompts: [],
             ...(kind === 'local-execution' ? { executionRoute: 'host' } : {}),
           },
@@ -1286,9 +1284,19 @@ export function createEnterpriseAdminAgentsService(
         const current = parseEnterpriseAgent(await apis.agents.retrieve(id));
         const config = command.config;
         const categoryCode = config.categoryCode.trim();
+        const model = config.model.trim();
+        const systemPrompt = config.systemPrompt;
+        const welcomeMessage = config.welcomeMessage;
         const manifest = Object.fromEntries(Object.entries(current.manifest).filter(([key]) => key !== 'category_code'));
         const managementProfile = Object.fromEntries(Object.entries(current.managementProfile).filter(
-          ([key]) => key !== 'categoryId' && key !== 'avatar' && key !== 'coverImage' && key !== 'screenshots' && key !== 'voiceIds',
+          ([key]) => key !== 'categoryId'
+            && key !== 'avatar'
+            && key !== 'coverImage'
+            && key !== 'screenshots'
+            && key !== 'voiceIds'
+            && key !== 'model'
+            && key !== 'systemPrompt'
+            && key !== 'welcomeMessage',
         ));
         const runtimeEngine = config.runtimeEngine.trim() || 'openclaw';
         const runtime = current.kind === 'local-execution' ? localRuntime(runtimeEngine) : conversationRuntime();
@@ -1325,13 +1333,13 @@ export function createEnterpriseAdminAgentsService(
             ...(config.screenshots.length > 0 ? { screenshots: [...config.screenshots] } : {}),
             ...(config.voiceIds.length > 0 ? { voiceIds: [...config.voiceIds] } : {}),
             ...(categoryCode ? { categoryId: categoryCode } : {}),
-            model: config.model.trim(),
-            systemPrompt: config.systemPrompt,
+            ...(model ? { model } : {}),
+            ...(systemPrompt.length > 0 ? { systemPrompt } : {}),
             temperature: config.temperature,
             knowledgeBaseIds: [...config.knowledgeBaseIds],
             toolIds: [...config.toolIds],
             skillIds: [...config.skillIds],
-            welcomeMessage: config.welcomeMessage,
+            ...(welcomeMessage.length > 0 ? { welcomeMessage } : {}),
             suggestedPrompts: [...config.suggestedPrompts],
             executionRoute: config.executionRoute,
             memoryEnabled: config.memoryEnabled,
