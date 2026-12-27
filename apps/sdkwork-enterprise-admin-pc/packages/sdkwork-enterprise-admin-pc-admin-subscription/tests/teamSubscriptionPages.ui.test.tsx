@@ -57,6 +57,7 @@ const emptyOverview = {
 
 const seats = [
   {
+    assignmentId: 'assignment-1',
     userId: 'user-1',
     membershipId: 'm-1',
     seatNo: 1,
@@ -785,6 +786,55 @@ describe('TeamSeatsPage', () => {
     expect(await screen.findByText('Release this seat?')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Confirm' }).at(-1)!);
     await waitFor(() => expect(service.revokeSeat).toHaveBeenCalledWith('user-1'));
+  });
+
+  it('shows each seat usage points and renders the seat consumption detail', async () => {
+    const service = createService();
+    const fetchSeatSummary = vi.fn(async () => ({ points: '42.5', requestCount: '3' }));
+    const renderSeatConsumption = vi.fn((seat, displayName) => (
+      <div data-testid="seat-consumption-slot">{displayName} · {seat.assignmentId}</div>
+    ));
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+        seatUsageReader={{ fetchSeatSummary }}
+        renderSeatConsumption={renderSeatConsumption}
+      />,
+    );
+
+    expect(await screen.findByText('42.5')).toBeTruthy();
+    expect(screen.getByText('Points used')).toBeTruthy();
+    expect(screen.getByText('3 request(s)')).toBeTruthy();
+    expect(fetchSeatSummary).toHaveBeenCalledWith({ membershipSeatAssignmentId: 'assignment-1' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(await screen.findByTestId('seat-consumption-slot')).toBeTruthy();
+    expect(screen.getByTestId('seat-consumption-slot').textContent).toContain('Alice');
+    expect(renderSeatConsumption).toHaveBeenCalledWith(
+      expect.objectContaining({ assignmentId: 'assignment-1', userId: 'user-1' }),
+      'Alice',
+    );
+  });
+
+  it('keeps a failed per-seat usage lookup local to that row', async () => {
+    const service = createService();
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+        seatUsageReader={{ fetchSeatSummary: vi.fn(async () => { throw new Error('network'); }) }}
+      />,
+    );
+
+    expect(await screen.findByText('Usage unavailable')).toBeTruthy();
+    expect(screen.getByText('Alice')).toBeTruthy();
   });
 
   it('warns about a legacy flex read value and normalizes the save to strict', async () => {

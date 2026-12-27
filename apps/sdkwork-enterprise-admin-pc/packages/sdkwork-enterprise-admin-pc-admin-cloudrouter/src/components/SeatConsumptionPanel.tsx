@@ -8,9 +8,11 @@ import {
 import { seatConsumptionMessages } from '../i18n.ts';
 
 export interface SeatConsumptionTarget {
-  readonly seatId: string;
-  readonly enterpriseOrderId: string;
+  readonly seatId?: string;
+  readonly membershipSeatAssignmentId?: string;
+  readonly enterpriseOrderId?: string;
   readonly userId?: string;
+  readonly seatLabel?: string;
   readonly displayName: string;
 }
 
@@ -36,8 +38,9 @@ export function SeatConsumptionPanel({ service, target, locale, onClose }: SeatC
     let active = true;
     setState({ status: 'loading' });
     void service.fetchSeatSummary({
-      seatId: target.seatId,
-      enterpriseOrderId: target.enterpriseOrderId,
+      ...(target.seatId === undefined ? {} : { seatId: target.seatId }),
+      ...(target.membershipSeatAssignmentId === undefined ? {} : { membershipSeatAssignmentId: target.membershipSeatAssignmentId }),
+      ...(target.enterpriseOrderId === undefined ? {} : { enterpriseOrderId: target.enterpriseOrderId }),
       ...(target.userId === undefined ? {} : { user: target.userId }),
     }).then((summary) => {
       if (active) setState({ status: 'ready', summary });
@@ -45,7 +48,7 @@ export function SeatConsumptionPanel({ service, target, locale, onClose }: SeatC
       if (active) setState({ status: 'error', reason });
     });
     return () => { active = false; };
-  }, [attempt, service, target.enterpriseOrderId, target.seatId, target.userId]);
+  }, [attempt, service, target.enterpriseOrderId, target.membershipSeatAssignmentId, target.seatId, target.userId]);
 
   const retry = (): void => setAttempt((value) => value + 1);
   const failure = state.status === 'error' && state.reason instanceof EnterpriseAdminSeatConsumptionError
@@ -55,7 +58,7 @@ export function SeatConsumptionPanel({ service, target, locale, onClose }: SeatC
   return (
     <section className="ea-panel ea-seat-consumption" aria-labelledby={titleId}>
       <div className="ea-seat-consumption-heading">
-        <div><h3 id={titleId}>{messages.title}</h3><p>{target.displayName} · {target.seatId}</p><small>{messages.description}</small></div>
+        <div><h3 id={titleId}>{messages.title}</h3><p>{[target.displayName, target.seatLabel ?? target.seatId ?? target.membershipSeatAssignmentId].filter((part): part is string => part !== undefined && part.length > 0).join(' · ')}</p><small>{messages.description}</small></div>
         {onClose === undefined ? null : <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>}
       </div>
       {state.status === 'loading' ? <p className="ea-seat-table-state" role="status"><span className="ea-loading-dot" />{messages.loading}</p> : null}

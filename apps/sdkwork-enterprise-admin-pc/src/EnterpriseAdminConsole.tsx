@@ -1,4 +1,4 @@
-import { lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_CONSOLE_BRAND, EnterpriseAdminApp, type EnterpriseAdminAccount } from '@sdkwork/enterprise-admin-pc-shell';
 import { ConsoleLocaleProvider, useConsoleLocale } from '@sdkwork/enterprise-admin-pc-shell/providers';
 import { useConsoleMenuVisibilityPolicy, useWorkspacePreferences } from '@sdkwork/enterprise-admin-pc-console-personalization';
@@ -68,6 +68,7 @@ const OpenPlatformPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-i
 const OrdersPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/orders').then((module) => ({ default: module.OrdersPage })));
 const TeamSubscriptionPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-subscription/subscription').then((module) => ({ default: module.TeamSubscriptionPage })));
 const TeamSeatsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-subscription/seats').then((module) => ({ default: module.TeamSeatsPage })));
+const SeatConsumptionPanel = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-cloudrouter').then((module) => ({ default: module.SeatConsumptionPanel })));
 const AuditLogsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/audit-logs').then((module) => ({ default: module.AuditLogsPage })));
 const RolesPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/roles').then((module) => ({ default: module.RolesPage })));
 const AdminModelsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-models/page').then((module) => ({ default: module.AdminModelsPage })));
@@ -255,6 +256,22 @@ function EnterpriseAdminConsoleContent({
               capabilities={composition.teamSeatCapabilities}
               locale={pageLocale}
               onOpenSubscription={() => onNavigate('subscription')}
+              seatUsageReader={composition.seatConsumptionService}
+              {...(composition.seatConsumptionService === null ? {} : {
+                renderSeatConsumption: (seat, displayName) => (
+                  <Suspense fallback={<p className="ea-muted">{teamSubscriptionMessagesFor(pageLocale).loading}</p>}>
+                    <SeatConsumptionPanel
+                      service={composition.seatConsumptionService!}
+                      target={{
+                        membershipSeatAssignmentId: seat.assignmentId,
+                        displayName,
+                        seatLabel: `#${seat.seatNo}`,
+                      }}
+                      locale={pageLocale}
+                    />
+                  </Suspense>
+                ),
+              })}
             />
           </TeamSubscriptionServiceBoundary>
         ),

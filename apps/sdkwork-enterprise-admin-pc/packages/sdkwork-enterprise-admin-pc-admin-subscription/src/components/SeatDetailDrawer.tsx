@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { TeamSeatAssignment, TeamSeatDetail } from '@sdkwork/membership-app-sdk';
 import type { TeamSubscriptionMessages } from '../i18n/index.ts';
 import {
@@ -23,6 +23,7 @@ export interface SeatDetailDrawerProps {
   readonly service: EnterpriseAdminTeamSubscriptionService;
   readonly messages: TeamSubscriptionMessages;
   readonly locale: string;
+  readonly renderSeatConsumption?: (seat: TeamSeatAssignment, displayName: string) => ReactNode;
   readonly onClose: () => void;
 }
 
@@ -37,6 +38,7 @@ export function SeatDetailDrawer({
   service,
   messages,
   locale,
+  renderSeatConsumption,
   onClose,
 }: SeatDetailDrawerProps) {
   const [detail, setDetail] = useState<TeamSeatDetail | null>(null);
@@ -90,6 +92,12 @@ export function SeatDetailDrawer({
           ) : null}
           <p className="ea-muted">{messages.seatIdentityHint}</p>
         </section>
+
+        {renderSeatConsumption === undefined || seat.assignmentId.trim().length === 0 ? null : (
+          <section className="ea-seat-detail-consumption" aria-label={messages.seatUsageDetails}>
+            {renderSeatConsumption(seat, identityName)}
+          </section>
+        )}
 
         {loading && detail === null ? (
           <div className="ea-table-state" role="status"><span className="ea-spinner" /><p>{messages.detailLoading}</p></div>

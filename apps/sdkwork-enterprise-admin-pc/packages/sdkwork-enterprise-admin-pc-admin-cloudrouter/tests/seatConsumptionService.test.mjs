@@ -32,11 +32,23 @@ test('seat summary calls the owning SDK with exact filters and preserves decimal
   assert.deepEqual(calls, [{ seatId: 'seat-1', enterpriseOrderId: 'order-1', user: 'ada@example.com' }]);
 });
 
+test('seat summary accepts the membership team seat assignment selector', async () => {
+  const calls = [];
+  const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: { retrieve: async (params) => {
+    calls.push(params);
+    return { ...summary, seatId: 'assignment-9' };
+  } } } });
+  assert.deepEqual(await service.fetchSeatSummary({ membershipSeatAssignmentId: 'assignment-9' }), { ...summary, seatId: 'assignment-9' });
+  assert.deepEqual(calls, [{ membershipSeatAssignmentId: 'assignment-9' }]);
+});
+
 test('seat summary rejects invalid identifiers before accessing the SDK', async () => {
   let called = false;
   const service = createEnterpriseAdminSeatConsumptionService({ records: { summary: { retrieve: async () => { called = true; return summary; } } } });
   await assert.rejects(service.fetchSeatSummary({ seatId: 'bad seat' }), (reason) => reason instanceof EnterpriseAdminSeatConsumptionError && reason.code === 'VALIDATION_FAILED');
   await assert.rejects(service.fetchSeatSummary({ seatId: '' }), EnterpriseAdminSeatConsumptionError);
+  await assert.rejects(service.fetchSeatSummary({ membershipSeatAssignmentId: 'bad seat' }), EnterpriseAdminSeatConsumptionError);
+  await assert.rejects(service.fetchSeatSummary({}), EnterpriseAdminSeatConsumptionError);
   assert.equal(called, false);
 });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type {
   TeamSeatAssignment,
   TeamSeatAuditEntry,
@@ -74,6 +74,21 @@ interface SeatFilterState {
 
 const EMPTY_SEAT_FILTERS: SeatFilterState = { q: '', source: 'all', state: 'all' };
 
+export interface TeamSeatUsageSummary {
+  readonly points: string;
+  readonly requestCount: string;
+}
+
+/** Narrow usage reader injected from the owning CloudRouter summary service. */
+export interface TeamSeatUsageReader {
+  fetchSeatSummary(query: { readonly membershipSeatAssignmentId: string }): Promise<TeamSeatUsageSummary>;
+}
+
+type SeatUsageState =
+  | { readonly status: 'loading' }
+  | { readonly status: 'ready'; readonly summary: TeamSeatUsageSummary }
+  | { readonly status: 'error' };
+
 export interface TeamSeatsPageProps {
   readonly service: EnterpriseAdminTeamSubscriptionService;
   readonly organizationPort: OrganizationPort;
@@ -81,6 +96,10 @@ export interface TeamSeatsPageProps {
   readonly locale: TeamSubscriptionLocale;
   /** Opens the subscription page where the shared team package catalogue is. */
   readonly onOpenSubscription: () => void;
+  /** CloudRouter per-seat usage summary reader; absent keeps the column honest. */
+  readonly seatUsageReader?: TeamSeatUsageReader | null;
+  /** Renders the owning CloudRouter consumption panel inside the detail drawer. */
+  readonly renderSeatConsumption?: (seat: TeamSeatAssignment, displayName: string) => ReactNode;
 }
 
 /**
@@ -95,6 +114,8 @@ export function TeamSeatsPage({
   capabilities,
   locale,
   onOpenSubscription,
+  seatUsageReader = null,
+  renderSeatConsumption,
 }: TeamSeatsPageProps) {
   const messages = teamSubscriptionMessagesFor(locale);
   const [overview, setOverview] = useState<TeamSeatOverviewView | null>(null);
@@ -126,6 +147,7 @@ export function TeamSeatsPage({
   const [seatListLoading, setSeatListLoading] = useState(false);
   const [seatListError, setSeatListError] = useState<'load' | 'forbidden' | null>(null);
   const [seatListRevision, setSeatListRevision] = useState(0);
+  const [seatUsage, setSeatUsage] = useState<ReadonlyMap<string, SeatUsageState>>(() => new Map());
   const seatRequest = useRef(0);
 
   // Seat audit (full-organization read scope only).
@@ -443,6 +465,28 @@ export function TeamSeatsPage({
     seatQuery,
     service,
   ]);
+
+  // Per-seat usage points come from the owning CloudRouter summary endpoint.
+  // Only the visible page is queried; failures stay local to the row.
+  useEffect(() => {
+    if (seatUsageReader === null || seats.length === 0) {
+      setSeatUsage(new Map());
+      return;
+    }
+    let active = true;
+    setSeatUsage(new Map(seats.map((seat) => [seat.assignmentId, { status: 'loading' as const }])));
+    void Promise.all(seats.map(async (seat): Promise<readonly [string, SeatUsageState]> => {
+      try {
+        const summary = await seatUsageReader.fetchSeatSummary({ membershipSeatAssignmentId: seat.assignmentId });
+        return [seat.assignmentId, { status: 'ready', summary: { points: summary.points, requestCount: summary.requestCount } }];
+      } catch {
+        return [seat.assignmentId, { status: 'error' }];
+      }
+    })).then((entries) => {
+      if (active) setSeatUsage(new Map(entries));
+    });
+    return () => { active = false; };
+  }, [seatUsageReader, seats]);
 
   // The audit is a full-organization seat-read operation.
   useEffect(() => {
@@ -1617,6 +1661,7 @@ export function TeamSeatsPage({
                       <th scope="col">{messages.member}</th>
                       <th scope="col">{messages.seatStateColumn}</th>
                       <th scope="col">{messages.sourceLabel}</th>
+                      {seatUsageReader === null ? null : <th scope="col">{messages.seatUsageColumn}</th>}
                       <th scope="col">{messages.assignedAt}</th>
                       <th scope="col">{messages.actions}</th>
                     </tr>
@@ -1664,6 +1709,27 @@ export function TeamSeatsPage({
                               <div className="ea-muted">{formatCopy(messages.sourceCount, { count: sourceCount })}</div>
                             ) : null}
                           </td>
+                          {seatUsageReader === null ? null : (
+                            <td>
+                              {(() => {
+                                const usage = seatUsage.get(seat.assignmentId);
+                                if (usage === undefined || usage.status === 'loading') {
+                                  return <span className="ea-muted">{messages.seatUsageLoading}</span>;
+                                }
+                                if (usage.status === 'error') {
+                                  return <span className="ea-muted">{messages.seatUsageUnavailable}</span>;
+                                }
+                                return (
+                                  <>
+                                    <strong className="ea-seat-usage-points">{usage.summary.points}</strong>
+                                    <div className="ea-muted">
+                                      {formatCopy(messages.seatUsageRequests, { count: usage.summary.requestCount })}
+                                    </div>
+                                  </>
+                                );
+                              })()}
+                            </td>
+                          )}
                           <td>{formatDate(seat.assignedAt, locale)}</td>
                           <td>
                             <button
@@ -2133,6 +2199,7 @@ export function TeamSeatsPage({
           service={service}
           messages={messages}
           locale={locale}
+          {...(renderSeatConsumption === undefined ? {} : { renderSeatConsumption })}
           onClose={() => { setDetailTarget(null) }}
         />
       ) : null}

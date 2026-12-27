@@ -23,6 +23,20 @@ describe('SeatConsumptionPanel', () => {
     expect(service.fetchSeatSummary).toHaveBeenCalledWith({ seatId: 'seat-1', enterpriseOrderId: 'order-1', user: 'ada@example.com' });
   });
 
+  it('queries by membership seat assignment when no legacy enterprise seat id exists', async () => {
+    const service = { fetchSeatSummary: vi.fn(async () => ({ ...summary, seatId: 'assignment-9' })) };
+    render(
+      <SeatConsumptionPanel
+        service={service}
+        target={{ membershipSeatAssignmentId: 'assignment-9', displayName: 'Ada', seatLabel: '#1' }}
+        locale="en-US"
+      />,
+    );
+    await screen.findByText('12.34');
+    expect(screen.getByText('Ada · #1')).toBeTruthy();
+    expect(service.fetchSeatSummary).toHaveBeenCalledWith({ membershipSeatAssignmentId: 'assignment-9' });
+  });
+
   it('renders the honest empty state when the seat has no requests', async () => {
     render(<SeatConsumptionPanel service={{ fetchSeatSummary: async () => ({ ...summary, requestCount: '0', resolvedSeatRequestCount: '0', unresolvedSeatRequestCount: '0' }) }} target={target} locale="en-US" />);
     expect(await screen.findByText('No requests for this seat')).toBeTruthy();

@@ -1,7 +1,10 @@
 import type { SdkworkBackendClient } from '@sdkwork/cloudrouter-backend-sdk';
 
 export interface SeatConsumptionQuery {
-  readonly seatId: string;
+  /** Legacy IAM enterprise seat id. Supply seatId or membershipSeatAssignmentId. */
+  readonly seatId?: string;
+  /** Membership team seat-assignment id; the team-seat usage attribution key. */
+  readonly membershipSeatAssignmentId?: string;
   readonly enterpriseOrderId?: string;
   readonly user?: string;
   readonly signal?: AbortSignal;
@@ -147,12 +150,21 @@ export function createEnterpriseAdminSeatConsumptionService(
 ): EnterpriseAdminSeatConsumptionService {
   return {
     async fetchSeatSummary(query) {
-      const seatId = filter(query.seatId, 'seatId', MAX_ID_LENGTH, true) as string;
+      const seatId = filter(query.seatId, 'seatId', MAX_ID_LENGTH);
+      const membershipSeatAssignmentId = filter(query.membershipSeatAssignmentId, 'membershipSeatAssignmentId', MAX_ID_LENGTH);
+      if (seatId === undefined && membershipSeatAssignmentId === undefined) {
+        throw new EnterpriseAdminSeatConsumptionError('VALIDATION_FAILED', 'seatId or membershipSeatAssignmentId is required');
+      }
       const enterpriseOrderId = filter(query.enterpriseOrderId, 'enterpriseOrderId', MAX_ID_LENGTH);
       const user = filter(query.user, 'user', MAX_USER_LENGTH);
       try {
         const result = await apis.records.summary.retrieve(
-          { seatId, ...(enterpriseOrderId === undefined ? {} : { enterpriseOrderId }), ...(user === undefined ? {} : { user }) },
+          {
+            ...(seatId === undefined ? {} : { seatId }),
+            ...(membershipSeatAssignmentId === undefined ? {} : { membershipSeatAssignmentId }),
+            ...(enterpriseOrderId === undefined ? {} : { enterpriseOrderId }),
+            ...(user === undefined ? {} : { user }),
+          },
           query.signal === undefined ? undefined : { signal: query.signal },
         );
         return parseSeatConsumptionSummary(result);
