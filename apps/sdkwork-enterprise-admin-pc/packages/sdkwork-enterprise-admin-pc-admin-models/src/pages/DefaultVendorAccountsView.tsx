@@ -19,6 +19,11 @@ import { enterpriseAdminVendorDefaultBaseUrl } from '../services/enterpriseAdmin
 import { formatModelEntryLines } from '../services/modelEntryLines.ts';
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
 import { AccountGroupMultiSelect } from './AccountGroupMultiSelect.tsx';
+import {
+  RelayCouponRedeemDialog,
+  RelayRechargeDialog,
+  RelaySubscriptionDialog,
+} from './RelayAccountCommerceDialogs.tsx';
 import { SupplierDialog } from './SupplierDialog.tsx';
 
 /**
@@ -687,6 +692,7 @@ export function DefaultVendorAccountsView({
   const [revision, setRevision] = useState(0);
   const [membersByGroup, setMembersByGroup] = useState<Readonly<Record<string, readonly EnterpriseAdminAccountGroupMember[]>>>({});
   const [editorKey, setEditorKey] = useState<string | null>(null);
+  const [commerceTarget, setCommerceTarget] = useState<{ kind: 'recharge' | 'coupon' | 'subscription'; rowKey: string } | null>(null);
   const [creating, setCreating] = useState<'official' | 'relay' | null>(null);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [initializing, setInitializing] = useState(false);
@@ -935,7 +941,16 @@ export function DefaultVendorAccountsView({
                     ))}
                   </td>
                   <td>
-                    <button className="ea-button" type="button" onClick={() => setEditorKey(row.key)}>{messages.edit}</button>
+                    <div className="ea-default-vendor-actions">
+                      {row.kind === 'relay' && row.supplier !== undefined ? (
+                        <>
+                          <button className="ea-button" type="button" onClick={() => setCommerceTarget({ kind: 'recharge', rowKey: row.key })}>{messages.relayRechargeAction}</button>
+                          <button className="ea-button" type="button" onClick={() => setCommerceTarget({ kind: 'coupon', rowKey: row.key })}>{messages.relayCouponAction}</button>
+                          <button className="ea-button" type="button" onClick={() => setCommerceTarget({ kind: 'subscription', rowKey: row.key })}>{messages.relaySubscriptionAction}</button>
+                        </>
+                      ) : null}
+                      <button className="ea-button" type="button" onClick={() => setEditorKey(row.key)}>{messages.edit}</button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -959,6 +974,50 @@ export function DefaultVendorAccountsView({
           }}
         />
       ) : null}
+      {commerceTarget !== null ? (() => {
+        const targetRow = rows.find((row) => row.key === commerceTarget.rowKey);
+        const targetSupplier = targetRow?.supplier;
+        if (targetRow === undefined || targetSupplier === undefined) return null;
+        const accountLabel = `${targetRow.account.accountName} (${targetRow.account.accountCode})`;
+        const close = () => setCommerceTarget(null);
+        if (commerceTarget.kind === 'recharge') {
+          return (
+            <RelayRechargeDialog
+              key={`${commerceTarget.kind}:${commerceTarget.rowKey}`}
+              service={service}
+              supplier={targetSupplier}
+              accountLabel={accountLabel}
+              messages={messages}
+              onClose={close}
+              onCompleted={refresh}
+            />
+          );
+        }
+        if (commerceTarget.kind === 'coupon') {
+          return (
+            <RelayCouponRedeemDialog
+              key={`${commerceTarget.kind}:${commerceTarget.rowKey}`}
+              service={service}
+              supplier={targetSupplier}
+              accountLabel={accountLabel}
+              messages={messages}
+              onClose={close}
+              onCompleted={refresh}
+            />
+          );
+        }
+        return (
+          <RelaySubscriptionDialog
+            key={`${commerceTarget.kind}:${commerceTarget.rowKey}`}
+            service={service}
+            supplier={targetSupplier}
+            accountLabel={accountLabel}
+            messages={messages}
+            onClose={close}
+            onCompleted={refresh}
+          />
+        );
+      })() : null}
       {creating === 'official' ? (
         <CreateDefaultVendorAccountDialog
           service={service}

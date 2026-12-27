@@ -282,6 +282,46 @@ function createApis() {
         return { resources: [{ resourceType: 'vendor', vendorCode: 'openai', displayName: 'OpenAI' }, { resourceType: 'model', vendorCode: 'anthropic' }], resourceGroups: [] };
       },
     },
+    supplierRecharge: {
+      async retrieve(supplierId) {
+        calls.push(['supplierRecharge.retrieve', supplierId]);
+        return { id: supplierId, supplierId, supplierType: 'relay', pointsUnit: 'TOKEN_BANK' };
+      },
+      orders: {
+        async create(supplierId, body, params) {
+          calls.push(['supplierRecharge.orders.create', supplierId, body, params]);
+          return { orderId: 'RC0001', orderNo: 'RC0001', status: 'pending' };
+        },
+        async retrieve(supplierId, orderId) {
+          calls.push(['supplierRecharge.orders.retrieve', supplierId, orderId]);
+          return { orderId, orderNo: orderId, status: 'paid' };
+        },
+      },
+      coupons: {
+        async redeem(supplierId, body, params) {
+          calls.push(['supplierRecharge.coupons.redeem', supplierId, body, params]);
+          return { orderId: 'order-coupon', orderNo: 'CP0001', status: 'fulfilled', replayed: false, benefit: { kind: 'points_credit', grantPoints: '500' } };
+        },
+      },
+      subscriptions: {
+        plans: {
+          async retrieve(supplierId) {
+            calls.push(['supplierRecharge.subscriptions.plans.retrieve', supplierId]);
+            return { items: [{ packageId: '101', name: 'Relay Pro Monthly' }] };
+          },
+        },
+        orders: {
+          async create(supplierId, body, params) {
+            calls.push(['supplierRecharge.subscriptions.orders.create', supplierId, body, params]);
+            return { orderId: 'MB0001', orderNo: 'MB0001', status: 'pending' };
+          },
+          async retrieve(supplierId, orderId) {
+            calls.push(['supplierRecharge.subscriptions.orders.retrieve', supplierId, orderId]);
+            return { orderId, orderNo: orderId, status: 'paid' };
+          },
+        },
+      },
+    },
   };
   return { apis, calls };
 }
@@ -866,3 +906,56 @@ test('discoverModels validates its command before dispatch and maps upstream fai
     (error) => error instanceof EnterpriseAdminModelGroupsServiceError && error.code === 'UPSTREAM_FAILED',
   );
 });
+
+test('relay recharge, coupon and subscription methods dispatch through the generated SDK contract', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await service.getRelayRechargeOverview('sup-1');
+  await service.createRelayRechargeOrder('sup-1', { packageId: 'pkg-100' });
+  await service.getRelayRechargeOrder('sup-1', 'RC0001');
+  const coupon = await service.redeemRelayCoupon('sup-1', { couponCode: ' WELCOME ', cityCode: ' 310000 ' });
+  await service.listRelaySubscriptionPlans('sup-1');
+  await service.createRelaySubscriptionOrder('sup-1', {
+    packageId: '101',
+    action: 'purchase',
+    paymentMethod: 'wechat_pay',
+  });
+  await service.getRelaySubscriptionOrder('sup-1', 'MB0001');
+
+  assert.equal(costs(calls, 'supplierRecharge.coupons.redeem').body.couponCode, 'WELCOME');
+  assert.equal(costs(calls, 'supplierRecharge.coupons.redeem').body.cityCode, '310000');
+  assert.match(costs(calls, 'supplierRecharge.coupons.redeem').params.idempotencyKey, /^relay-recharge-coupon-/u);
+  assert.match(costs(calls, 'supplierRecharge.orders.create').params.idempotencyKey, /^relay-recharge-order-/u);
+  assert.equal(costs(calls, 'supplierRecharge.subscriptions.orders.create').body.packageId, '101');
+  assert.equal(costs(calls, 'supplierRecharge.subscriptions.orders.create').body.action, 'purchase');
+  assert.match(costs(calls, 'supplierRecharge.subscriptions.orders.create').params.idempotencyKey, /^relay-recharge-subscription-/u);
+  assert.equal(coupon.benefit.kind, 'points_credit');
+  assert.deepEqual(calls.map((entry) => entry[0]), [
+    'supplierRecharge.retrieve',
+    'supplierRecharge.orders.create',
+    'supplierRecharge.orders.retrieve',
+    'supplierRecharge.coupons.redeem',
+    'supplierRecharge.subscriptions.plans.retrieve',
+    'supplierRecharge.subscriptions.orders.create',
+    'supplierRecharge.subscriptions.orders.retrieve',
+  ]);
+});
+
+test('relay coupon and subscription commands validate before dispatch', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  await assert.rejects(service.redeemRelayCoupon('sup-1', { couponCode: '   ' }), EnterpriseAdminModelGroupsValidationError);
+  await assert.rejects(service.createRelaySubscriptionOrder('sup-1', { packageId: '  ' }), EnterpriseAdminModelGroupsValidationError);
+  await assert.rejects(service.getRelaySubscriptionOrder('sup-1', ' '), EnterpriseAdminModelGroupsValidationError);
+  assert.deepEqual(calls, []);
+});
+
+function costs(calls, name) {
+  const entry = calls.find((item) => item[0] === name);
+  if (entry === undefined) throw new Error(`missing call ${name}`);
+  if (name === 'supplierRecharge.coupons.redeem') return { body: entry[2], params: entry[3] };
+  if (name === 'supplierRecharge.subscriptions.orders.create') return { body: entry[2], params: entry[3] };
+  return { body: entry[2], params: entry[3] };
+}

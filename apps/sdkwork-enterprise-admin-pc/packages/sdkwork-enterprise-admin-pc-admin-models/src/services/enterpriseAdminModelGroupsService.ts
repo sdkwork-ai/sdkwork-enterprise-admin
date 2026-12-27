@@ -2,9 +2,12 @@ import type {
   CreateUpstreamAccountCredentialRequest,
   CreateUpstreamAccountRequest,
   CreateUpstreamAccountGroupRequest,
+  CreateUpstreamSupplierRechargeOrderRequest,
+  CreateUpstreamSupplierRechargeSubscriptionOrderRequest,
   CreateUpstreamSupplierRequest,
   LlmProtocolConfig,
   OfficialPricingRate,
+  RedeemUpstreamSupplierRechargeCouponRequest,
   SdkworkBackendClient,
   UpdateUpstreamAccountRequest,
   UpdateUpstreamAccountGroupRequest,
@@ -12,6 +15,11 @@ import type {
   UpstreamAccountGroupModelListEntry,
   UpstreamAccountGroupResourcePrice,
   UpstreamAccountGroupResourcePriceInput,
+  UpstreamRechargeCouponRedemption,
+  UpstreamRechargeOrder,
+  UpstreamRechargeSubscriptionOrder,
+  UpstreamRechargeSubscriptionPlans,
+  UpstreamSupplierRechargeOverview,
 } from '@sdkwork/cloudrouter-backend-sdk';
 import type { ConsoleListResult } from '@sdkwork/enterprise-admin-pc-core';
 
@@ -373,6 +381,7 @@ export interface EnterpriseAdminModelGroupsApis {
   readonly groupTags: Pick<SdkworkBackendClient['ai']['upstreamAccountGroupTags'], 'list'>;
   readonly officialRates: Pick<SdkworkBackendClient['pricing']['officialRates'], 'list'>;
   readonly resourceCatalog: Pick<SdkworkBackendClient['ai']['upstreamResourceCatalog'], 'retrieve'>;
+  readonly supplierRecharge: SdkworkBackendClient['ai']['upstreamSuppliers']['recharge'];
 }
 
 export interface EnterpriseAdminModelGroupsService {
@@ -416,11 +425,38 @@ export interface EnterpriseAdminModelGroupsService {
   listGroupTags(signal?: AbortSignal): Promise<readonly EnterpriseAdminAccountGroupTagOption[]>;
   listOfficialRates(signal?: AbortSignal): Promise<readonly EnterpriseAdminGroupOfficialRate[]>;
   listResourceVendors(signal?: AbortSignal): Promise<readonly EnterpriseAdminResourceVendor[]>;
+  /** Reads a relay account's live Token Bank balance and recharge catalog through the backend API key relay. */
+  getRelayRechargeOverview(supplierId: string, signal?: AbortSignal): Promise<EnterpriseAdminRelayRechargeOverview>;
+  createRelayRechargeOrder(supplierId: string, input: CreateUpstreamSupplierRechargeOrderRequest): Promise<EnterpriseAdminRelayRechargeOrder>;
+  getRelayRechargeOrder(supplierId: string, orderId: string): Promise<EnterpriseAdminRelayRechargeOrder>;
+  redeemRelayCoupon(supplierId: string, command: EnterpriseAdminRelayCouponRedeemCommand): Promise<EnterpriseAdminRelayCouponRedemption>;
+  listRelaySubscriptionPlans(supplierId: string, signal?: AbortSignal): Promise<EnterpriseAdminRelaySubscriptionPlans>;
+  createRelaySubscriptionOrder(supplierId: string, command: EnterpriseAdminRelaySubscriptionOrderCommand): Promise<EnterpriseAdminRelaySubscriptionOrder>;
+  getRelaySubscriptionOrder(supplierId: string, orderId: string): Promise<EnterpriseAdminRelaySubscriptionOrder>;
 }
 
 export type EnterpriseAdminGroupPrice = UpstreamAccountGroupResourcePrice;
 export type EnterpriseAdminGroupPriceInput = UpstreamAccountGroupResourcePriceInput;
 export type EnterpriseAdminGroupOfficialRate = OfficialPricingRate;
+export type EnterpriseAdminRelayRechargeOverview = UpstreamSupplierRechargeOverview;
+export type EnterpriseAdminRelayRechargeOrder = UpstreamRechargeOrder;
+export type EnterpriseAdminRelayCouponRedemption = UpstreamRechargeCouponRedemption;
+export type EnterpriseAdminRelaySubscriptionPlans = UpstreamRechargeSubscriptionPlans;
+export type EnterpriseAdminRelaySubscriptionOrder = UpstreamRechargeSubscriptionOrder;
+export type EnterpriseAdminRelaySubscriptionPlan = UpstreamRechargeSubscriptionPlans['items'][number];
+
+export interface EnterpriseAdminRelayCouponRedeemCommand {
+  readonly couponCode: string;
+  readonly cityCode?: string;
+}
+
+export interface EnterpriseAdminRelaySubscriptionOrderCommand {
+  readonly packageId: string;
+  readonly action?: 'purchase' | 'renew' | 'upgrade';
+  readonly quantity?: string;
+  readonly paymentMethod?: string;
+  readonly paymentProduct?: string;
+}
 
 export interface EnterpriseAdminAccountGroupTagOption {
   readonly code: string;
@@ -1509,6 +1545,83 @@ export function createEnterpriseAdminModelGroupsService(apis: EnterpriseAdminMod
           vendors.set(code.toLowerCase(), { code, label });
         }
         return [...vendors.values()].sort((left, right) => left.label.localeCompare(right.label));
+      });
+    },
+
+    async getRelayRechargeOverview(supplierId, signal) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(supplierId, 'supplier id');
+        return apis.supplierRecharge.retrieve(id, signal === undefined ? undefined : { signal });
+      });
+    },
+
+    async createRelayRechargeOrder(supplierId, input) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(supplierId, 'supplier id');
+        return apis.supplierRecharge.orders.create(id, input, {
+          idempotencyKey: createIdempotencyKey('relay-recharge-order'),
+        });
+      });
+    },
+
+    async getRelayRechargeOrder(supplierId, orderId) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(supplierId, 'supplier id');
+        const order = requiredCommandText(orderId, 'recharge order id');
+        return apis.supplierRecharge.orders.retrieve(id, order);
+      });
+    },
+
+    async redeemRelayCoupon(supplierId, command) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(supplierId, 'supplier id');
+        const couponCode = requiredCommandText(command.couponCode, 'coupon code');
+        const cityCode = command.cityCode?.trim();
+        const body: RedeemUpstreamSupplierRechargeCouponRequest = {
+          couponCode,
+          ...(cityCode !== undefined && cityCode.length > 0 ? { cityCode } : {}),
+        };
+        return apis.supplierRecharge.coupons.redeem(id, body, {
+          idempotencyKey: createIdempotencyKey('relay-recharge-coupon'),
+        });
+      });
+    },
+
+    async listRelaySubscriptionPlans(supplierId, signal) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(supplierId, 'supplier id');
+        return apis.supplierRecharge.subscriptions.plans.retrieve(
+          id,
+          signal === undefined ? undefined : { signal },
+        );
+      });
+    },
+
+    async createRelaySubscriptionOrder(supplierId, command) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(supplierId, 'supplier id');
+        const packageId = requiredCommandText(command.packageId, 'subscription package id');
+        const quantity = command.quantity?.trim();
+        const paymentMethod = command.paymentMethod?.trim();
+        const paymentProduct = command.paymentProduct?.trim();
+        const body: CreateUpstreamSupplierRechargeSubscriptionOrderRequest = {
+          packageId,
+          ...(command.action === undefined ? {} : { action: command.action }),
+          ...(quantity !== undefined && quantity.length > 0 ? { quantity } : {}),
+          ...(paymentMethod !== undefined && paymentMethod.length > 0 ? { paymentMethod } : {}),
+          ...(paymentProduct !== undefined && paymentProduct.length > 0 ? { paymentProduct } : {}),
+        };
+        return apis.supplierRecharge.subscriptions.orders.create(id, body, {
+          idempotencyKey: createIdempotencyKey('relay-recharge-subscription'),
+        });
+      });
+    },
+
+    async getRelaySubscriptionOrder(supplierId, orderId) {
+      return requestGroups(async () => {
+        const id = requiredCommandText(supplierId, 'supplier id');
+        const order = requiredCommandText(orderId, 'subscription order id');
+        return apis.supplierRecharge.subscriptions.orders.retrieve(id, order);
       });
     },
   };

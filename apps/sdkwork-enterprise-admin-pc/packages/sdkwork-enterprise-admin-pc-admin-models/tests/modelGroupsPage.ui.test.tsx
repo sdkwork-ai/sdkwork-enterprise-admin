@@ -211,6 +211,133 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
     listGroupTags: vi.fn(async () => []),
     listOfficialRates: vi.fn(async () => []),
     listResourceVendors: vi.fn(async () => []),
+    getRelayRechargeOverview: vi.fn(async () => ({
+      id: 'sup-1',
+      supplierId: 'sup-1',
+      supplierName: 'Relay',
+      supplierType: 'relay' as const,
+      accountId: 'acc-1',
+      accountCode: 'relay-default',
+      balance: { amount: '250000000', frozen: '0', unit: 'TOKEN_BANK', currencyCode: 'CNY', checkedAt: '2026-12-27T00:00:00Z' },
+      options: [
+        {
+          packageId: 'pkg-100',
+          label: '100',
+          points: 100000000,
+          bonusPoints: 0,
+          grantAmount: 100000000,
+          priceAmount: '10.00',
+          currencyCode: 'CNY',
+          recommended: true,
+        },
+      ],
+      currencyCode: 'CNY',
+      pointsUnit: 'TOKEN_BANK',
+      customAmountSupported: true,
+      minAmount: '1.00',
+      maxAmount: '10000.00',
+      agreement: '',
+      refreshedAt: '2026-12-27T00:00:00Z',
+    })),
+    createRelayRechargeOrder: vi.fn(async () => ({
+      id: 'RC0001',
+      orderId: 'RC0001',
+      orderNo: 'RC0001',
+      outTradeNo: 'RECHARGE0001',
+      amount: '10.00',
+      currencyCode: 'CNY',
+      points: 100000000,
+      status: 'pending',
+      nextAction: 'scan_qr' as const,
+      cashierUrl: 'https://cashier.example/RC0001',
+      qrCodePayload: 'https://cashier.example/RC0001',
+      expiresAt: '2026-12-27T00:30:00Z',
+      paidAt: null,
+      createdAt: '2026-12-27T00:00:00Z',
+    })),
+    getRelayRechargeOrder: vi.fn(async () => ({
+      id: 'RC0001',
+      orderId: 'RC0001',
+      orderNo: 'RC0001',
+      outTradeNo: 'RECHARGE0001',
+      amount: '10.00',
+      currencyCode: 'CNY',
+      points: 100000000,
+      status: 'paid',
+      nextAction: 'none' as const,
+      cashierUrl: 'https://cashier.example/RC0001',
+      qrCodePayload: 'https://cashier.example/RC0001',
+      expiresAt: '2026-12-27T00:30:00Z',
+      paidAt: '2026-12-27T00:05:00Z',
+      createdAt: '2026-12-27T00:00:00Z',
+    })),
+    redeemRelayCoupon: vi.fn(async () => ({
+      orderId: 'order-coupon',
+      orderNo: 'CP0001',
+      status: 'fulfilled',
+      replayed: false,
+      benefit: { kind: 'points_credit' as const, grantPoints: '500' },
+    })),
+    listRelaySubscriptionPlans: vi.fn(async () => ({
+      items: [
+        {
+          packageId: '101',
+          packageGroupId: '10',
+          planId: 'plan-1',
+          name: 'Relay Pro Monthly',
+          description: 'Monthly subscription',
+          planName: 'Pro',
+          planRank: '1',
+          priceAmount: '29.00',
+          originalPriceAmount: null,
+          currencyCode: 'CNY',
+          durationDays: '30',
+          points: '1000',
+          giftQuotaPoints: '0',
+          recurrenceCycle: 'month',
+          recommended: true,
+          tags: ['pro'],
+        },
+      ],
+    })),
+    createRelaySubscriptionOrder: vi.fn(async () => ({
+      orderId: 'MB0001',
+      orderNo: 'MB0001',
+      outTradeNo: 'MEMBERSHIP0001',
+      action: 'purchase',
+      packageId: '101',
+      packageName: 'Relay Pro Monthly',
+      amount: '29.00',
+      currencyCode: 'CNY',
+      durationDays: '30',
+      quantity: '1',
+      status: 'pending',
+      nextAction: 'cashier' as const,
+      cashierUrl: 'https://cashier.example/MB0001',
+      qrCodePayload: 'https://cashier.example/MB0001',
+      expiresAt: '2026-12-27T00:30:00Z',
+      paidAt: null,
+      createdAt: '2026-12-27T00:00:00Z',
+    })),
+    getRelaySubscriptionOrder: vi.fn(async () => ({
+      orderId: 'MB0001',
+      orderNo: 'MB0001',
+      outTradeNo: 'MEMBERSHIP0001',
+      action: 'purchase',
+      packageId: '101',
+      packageName: 'Relay Pro Monthly',
+      amount: '29.00',
+      currencyCode: 'CNY',
+      durationDays: '30',
+      quantity: '1',
+      status: 'paid',
+      nextAction: 'none' as const,
+      cashierUrl: 'https://cashier.example/MB0001',
+      qrCodePayload: 'https://cashier.example/MB0001',
+      expiresAt: '2026-12-27T00:30:00Z',
+      paidAt: '2026-12-27T00:05:00Z',
+      createdAt: '2026-12-27T00:00:00Z',
+    })),
   };
   return { ...service, ...overrides };
 }
@@ -486,6 +613,90 @@ describe('admin models page with account groups', () => {
     expect(await screen.findByText('sdkwork-global-default')).toBeTruthy();
     expect(screen.getByText('SDKWork Relay (Global)')).toBeTruthy();
     expect(screen.getByText(/SDKWork Relay LLM 1\.0x Group/)).toBeTruthy();
+  });
+
+  it('adds points recharge, coupon redemption and subscription purchase actions to relay default accounts', async () => {
+    const relaySupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-sdkwork',
+      supplierCode: 'sdkwork-global',
+      supplierName: 'SDKWork Relay (Global)',
+      displayName: 'SDKWork Relay (Global)',
+      supplierType: 'relay',
+      defaultVendorCode: null,
+      supportedVendorCodes: ['openai', 'deepseek'],
+    };
+    const relayAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-relay',
+      accountCode: 'sdkwork-global-default',
+      accountName: 'SDKWork Relay (Global) Default',
+      supplierId: 'sup-sdkwork',
+      supplierCode: 'sdkwork-global',
+      groupIds: ['grp-relay'],
+    };
+    const relayGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-relay',
+      groupCode: 'relay.sdkwork.llm.1x',
+      groupName: 'SDKWork Relay LLM 1.0x Group',
+      groupType: 'llm',
+      saleMultiplier: '1.0',
+      supportedVendors: ['openai', 'deepseek'],
+    };
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: [relaySupplier], total: 1, page: 1, pageSize: 100 })),
+      listAccounts: vi.fn(async () => ({ items: [relayAccount], total: 1, page: 1, pageSize: 100 })),
+      listAccountGroups: vi.fn(async () => ({ items: [relayGroup], total: 1, page: 1, pageSize: 100 })),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByText('sdkwork-global-default');
+
+    expect(screen.getByRole('button', { name: 'Points recharge' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Redeem coupon' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Buy subscription' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Points recharge' }));
+    const rechargeDialog = await screen.findByRole('dialog', { name: 'Relay points recharge' });
+    const recharge = within(rechargeDialog);
+    expect(await recharge.findByText(/250 Compute Credits/u)).toBeTruthy();
+    expect(recharge.getByRole('button', { name: /100 Compute Credits/u })).toBeTruthy();
+    fireEvent.click(recharge.getByRole('checkbox'));
+    fireEvent.click(recharge.getByRole('button', { name: 'Agree and pay' }));
+    await waitFor(() => expect(groupsService.createRelayRechargeOrder).toHaveBeenCalledWith(
+      'sup-sdkwork',
+      { packageId: 'pkg-100' },
+    ));
+    expect(await recharge.findByRole('link', { name: 'Open cashier' })).toBeTruthy();
+    fireEvent.click(recharge.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Relay points recharge' })).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Redeem coupon' }));
+    const couponDialog = await screen.findByRole('dialog', { name: 'Redeem relay coupon' });
+    const coupon = within(couponDialog);
+    fireEvent.click(coupon.getByRole('button', { name: 'Redeem now' }));
+    expect(await coupon.findByText('Enter the redemption code')).toBeTruthy();
+    expect(groupsService.redeemRelayCoupon).not.toHaveBeenCalled();
+    fireEvent.change(coupon.getByLabelText('Coupon code'), { target: { value: ' WELCOME ' } });
+    fireEvent.click(coupon.getByRole('button', { name: 'Redeem now' }));
+    await waitFor(() => expect(groupsService.redeemRelayCoupon).toHaveBeenCalledWith(
+      'sup-sdkwork',
+      { couponCode: 'WELCOME' },
+    ));
+    expect(await coupon.findByText('Membership points delivered: 500')).toBeTruthy();
+    fireEvent.click(coupon.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Redeem relay coupon' })).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buy subscription' }));
+    const subscriptionDialog = await screen.findByRole('dialog', { name: 'Buy relay subscription' });
+    const subscription = within(subscriptionDialog);
+    expect(await subscription.findByRole('button', { name: /Relay Pro Monthly/u })).toBeTruthy();
+    fireEvent.click(subscription.getByRole('button', { name: 'Buy subscription' }));
+    await waitFor(() => expect(groupsService.createRelaySubscriptionOrder).toHaveBeenCalledWith(
+      'sup-sdkwork',
+      { packageId: '101', action: 'purchase' },
+    ));
+    expect(await subscription.findByRole('link', { name: 'Open cashier' })).toBeTruthy();
   });
 
   it('renders the Groups & accounts tab with group counts and the account table', async () => {
