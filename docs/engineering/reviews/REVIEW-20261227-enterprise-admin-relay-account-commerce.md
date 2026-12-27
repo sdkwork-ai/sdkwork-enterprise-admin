@@ -61,12 +61,16 @@
 
 在 `D:\sdkwork-space\sdkwork-cloudrouter`（使用本地 Rust 1.100.1 工具链与 MSVC Build Tools；`AR` 指向 GNU `ar` 以规避 Windows 下 msbuild `lib.exe` 追加归档的 LNK1104 环境问题）：
 
-- `cargo check -p sdkwork-cloudrouter-upstream-recharge -p sdkwork-cloudrouter-open-recharge-repository-sqlx` → 通过（本仓库改动零警告）
+- `cargo check -p sdkwork-cloudrouter-upstream-recharge -p sdkwork-cloudrouter-open-recharge-repository-sqlx -p sdkwork-routes-cloudrouter-backend-api` → 通过（本仓库改动零警告）
 - `cargo test -p sdkwork-cloudrouter-upstream-recharge -p sdkwork-cloudrouter-open-recharge-repository-sqlx` → 6 + 7 + 4 passed（含新增契约与 HTTP 客户端测试）
 - `cargo test -p sdkwork-cloudrouter-router-service --test open_recharge_api` → 13 passed（含新增优惠券/订阅路由、归属与校验测试）
+- `cargo test -p sdkwork-cloudrouter-router-service --test openapi_billing_matrix` → 15 passed（新增 4 条 Free 操作，总操作 230 / Free 143 / 商业化就绪 224）
+- `node scripts/materialize-apis-contracts.mjs --check`、`node tools/generate-cloudrouter-http-route-manifest-rs.mjs --check`、`node tools/sync-cloudrouter-api-standard-extensions.mjs --check`、`python -B -m tools.cloudrouter_gateway_openapi_generator --check`、`node tools/check-cloudrouter-ai-routing-consistency.mjs --root .` → 全部通过
+- `python -B -m unittest tests.test_cloudrouter_gateway_openapi_generator` → 98 tests OK
+- `pnpm --dir apps/sdkwork-cloudrouter-pc/packages/sdkwork-cloudrouter-pc-admin-upstream exec tsc --noEmit`（跳过 pnpm 依赖重装校验）→ exit 0
 
 在 `D:\sdkwork-space\sdkwork-order`：
 
 - `cargo check -p sdkwork-order-repository-sqlx -p sdkwork-order-integration-promotion -p sdkwork-order-integration-membership` → 通过
 
-说明：Cloud Router PC 后台服务类型检查与相关包测试在本地执行受 pnpm 依赖安装 `ERR_PNPM_IGNORED_BUILDS` 提示影响，已通过 `tsc --noEmit` 验证新增服务方法类型通过。
+备注：本地 `pnpm` 在部分包上会先尝试重装依赖并提示 `ERR_PNPM_IGNORED_BUILDS`，上述检查使用 `npm_config_verify_deps_before_run=false` / 单包 `tsc --noEmit` 与仓库脚本直接验证；根级 `tests/repository-contract.test.mjs` 41 项中 40 项通过，唯一失败为既有环境缺少 `yaml` 模块（部署清单校验），与本次改动无关。

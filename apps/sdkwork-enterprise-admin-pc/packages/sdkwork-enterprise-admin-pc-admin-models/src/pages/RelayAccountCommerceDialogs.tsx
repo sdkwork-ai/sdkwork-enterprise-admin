@@ -200,13 +200,13 @@ export function RelayRechargeDialog({
         if (next.status.trim().toLowerCase() === 'paid') {
           setPaidNotice(messages.relayRechargePaidSuccess);
           onCompleted();
-          void load();
+          void service.getRelayRechargeOverview(supplier.id).then(setOverview).catch(() => undefined);
         }
       }
     } catch (reason) {
       setOrderError(reasonMessage(reason, messages.relayRechargeErrorOrder));
     }
-  }, [load, messages.relayRechargeErrorOrder, messages.relayRechargePaidSuccess, onCompleted, order, service, supplier.id]);
+  }, [messages.relayRechargeErrorOrder, messages.relayRechargePaidSuccess, onCompleted, order, service, supplier.id]);
 
   useEffect(() => {
     if (order === null || !orderIsOpen(order.status)) return undefined;
