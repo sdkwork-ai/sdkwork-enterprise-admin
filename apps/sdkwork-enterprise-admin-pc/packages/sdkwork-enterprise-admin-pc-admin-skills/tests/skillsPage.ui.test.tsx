@@ -1098,6 +1098,97 @@ describe('skill packages page', () => {
     expect(await screen.findByText('Artifact updated.')).toBeTruthy();
   });
 
+  it('opens the artifact edit dialog for the artifact selected in the detail drawer and keeps per-artifact drafts', async () => {
+    const artifacts: readonly EnterpriseSkillArtifact[] = [
+      {
+        id: 'artifact-1',
+        versionLabel: '1.0.0',
+        source: { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' },
+        invocationKind: 'local-workflow',
+        entrypoint: 'main.skill.md',
+        status: 'published',
+        capabilityKeys: [],
+        publishedAt: '2026-12-01T09:00:00.000Z',
+        createdAt: '2026-12-01T09:00:00.000Z',
+      },
+      {
+        id: 'artifact-2',
+        versionLabel: '2.0.0',
+        source: { kind: 'git', repositoryUrl: 'https://git.example.com/team/skills.git', repositoryPath: '.', gitRef: 'main' },
+        invocationKind: 'local-workflow',
+        entrypoint: 'SKILL.md',
+        status: 'draft',
+        capabilityKeys: [],
+        publishedAt: null,
+        createdAt: '2026-12-02T09:00:00.000Z',
+      },
+    ];
+    const { service, updateArtifact } = createService([skillPackage], artifacts);
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /Workflow assistant/u }));
+    const drawer = await screen.findByRole('dialog', { name: /Workflow assistant/u });
+    await within(drawer).findByText('main.skill.md');
+    fireEvent.click(within(drawer).getByRole('tab', { name: /2\.0\.0/u }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Edit artifact' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Edit artifact' });
+    const versionInput = await within(dialog).findByLabelText(/Version label/u) as HTMLInputElement;
+    expect(versionInput.value).toBe('2.0.0');
+    expect((within(dialog).getByRole('radio', { name: /Git repository/u }) as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.change(versionInput, { target: { value: '2.0.1' } });
+    fireEvent.click(within(dialog).getByRole('tab', { name: /1\.0\.0/u }));
+    fireEvent.click(within(dialog).getByRole('tab', { name: /2\.0\.0/u }));
+    expect((within(dialog).getByLabelText(/Version label/u) as HTMLInputElement).value).toBe('2.0.1');
+
+    fireEvent.change(within(dialog).getByLabelText(/Publication status/u), { target: { value: 'published' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateArtifact).toHaveBeenCalledTimes(1));
+    expect(updateArtifact.mock.calls[0]?.[1]).toBe('artifact-2');
+    expect(updateArtifact.mock.calls[0]?.[2]).toMatchObject({
+      versionLabel: '2.0.1',
+      status: 'published',
+      source: {
+        kind: 'git',
+        repositoryUrl: 'https://git.example.com/team/skills.git',
+        repositoryPath: '.',
+        gitRef: 'main',
+      },
+    });
+  });
+
+  it('refuses to yank the last published artifact of an active package from the edit dialog', async () => {
+    const artifact: EnterpriseSkillArtifact = {
+      id: 'artifact-1',
+      versionLabel: '1.0.0',
+      source: { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' },
+      invocationKind: 'local-workflow',
+      entrypoint: 'SKILL.md',
+      status: 'published',
+      capabilityKeys: [],
+      publishedAt: '2026-12-01T09:00:00.000Z',
+      createdAt: '2026-12-01T09:00:00.000Z',
+    };
+    const { service, updateArtifact } = createService([skillPackage], [artifact]);
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit artifact' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit artifact' });
+    const statusSelect = await within(dialog).findByLabelText(/Publication status/u);
+    fireEvent.change(statusSelect, { target: { value: 'yanked' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(within(dialog).getByRole('alert').textContent).toContain(
+      'An enabled skill package requires at least one published artifact version.',
+    );
+    expect(updateArtifact).not.toHaveBeenCalled();
+  });
+
   it('keeps the opened detail drawer in sync after editing the package', async () => {
     const { service, updatePackage } = createService();
     updatePackage.mockResolvedValueOnce({ ...skillPackage, name: 'Workflow assistant v2' });

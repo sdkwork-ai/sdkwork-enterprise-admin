@@ -1653,6 +1653,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
           messages={messages}
           busy={formBusy}
           error=""
+          {...(artifactEditTarget.artifactId === undefined ? {} : { initialArtifactId: artifactEditTarget.artifactId })}
           onUploadFile={uploadSkillArchiveFile}
           {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
           onClose={() => { if (!formBusy) setArtifactEditTarget(null); }}
@@ -4192,9 +4193,10 @@ function SkillArtifactFormDialog({ messages, busy, error, onUploadFile, drivePic
   );
 }
 
-function SkillArtifactEditDialog({ service, skillPackage, messages, busy, error, onUploadFile, drivePickerPort, onClose, onSubmit }: {
+function SkillArtifactEditDialog({ service, skillPackage, initialArtifactId, messages, busy, error, onUploadFile, drivePickerPort, onClose, onSubmit }: {
   readonly service: EnterpriseAdminSkillsService;
   readonly skillPackage: EnterpriseSkillPackage;
+  readonly initialArtifactId?: string;
   readonly messages: SkillsMessages;
   readonly busy: boolean;
   readonly error: string;
@@ -4212,20 +4214,25 @@ function SkillArtifactEditDialog({ service, skillPackage, messages, busy, error,
   const [loadError, setLoadError] = useState<SkillsMessageIssue | null>(null);
   const [revision, setRevision] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [values, setValues] = useState<ArtifactFormValues | null>(null);
+  const [drafts, setDrafts] = useState<Readonly<Record<string, ArtifactFormValues>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
     setArtifacts(null);
     setLoadError(null);
-    setValues(null);
+    setDrafts({});
     void service.listArtifacts(skillPackage.id, controller.signal).then((next) => {
       if (!current) return;
       setArtifacts(next);
-      setSelectedId((previous) => (previous !== null && next.some((artifact) => artifact.id === previous)
-        ? previous
-        : next[0]?.id ?? null));
+      const nextDrafts: Record<string, ArtifactFormValues> = {};
+      for (const artifact of next) nextDrafts[artifact.id] = artifactFormValuesFromArtifact(artifact);
+      setDrafts(nextDrafts);
+      setSelectedId((previous) => {
+        if (previous !== null && next.some((artifact) => artifact.id === previous)) return previous;
+        if (initialArtifactId !== undefined && next.some((artifact) => artifact.id === initialArtifactId)) return initialArtifactId;
+        return next[0]?.id ?? null;
+      });
     }).catch((reason: unknown) => {
       if (current && !controller.signal.aborted) setLoadError({ reason });
     });
@@ -4233,19 +4240,21 @@ function SkillArtifactEditDialog({ service, skillPackage, messages, busy, error,
       current = false;
       controller.abort();
     };
-  }, [revision, service, skillPackage.id]);
+  }, [initialArtifactId, revision, service, skillPackage.id]);
   const selectedArtifact = artifacts?.find((artifact) => artifact.id === selectedId) ?? artifacts?.[0] ?? null;
-  useEffect(() => {
-    setFormError(null);
-    setValues(selectedArtifact === null ? null : artifactFormValuesFromArtifact(selectedArtifact));
-  }, [selectedArtifact]);
+  const values = selectedArtifact === null ? undefined : drafts[selectedArtifact.id];
   const update = (patch: Partial<ArtifactFormValues>): void => {
+    if (selectedArtifact === null) return;
+    const artifactId = selectedArtifact.id;
     setFormError(null);
-    setValues((current) => (current === null ? current : { ...current, ...patch }));
+    setDrafts((current) => {
+      const existing = current[artifactId];
+      return existing === undefined ? current : { ...current, [artifactId]: { ...existing, ...patch } };
+    });
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (selectedArtifact === null || values === null) return;
+    if (selectedArtifact === null || values === undefined) return;
     const validation = artifactValidationError(values, messages);
     if (validation !== null) {
       setFormError(validation);
@@ -4271,7 +4280,7 @@ function SkillArtifactEditDialog({ service, skillPackage, messages, busy, error,
           </div>
           <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
         </header>
-        {selectedArtifact === null || values === null ? (
+        {selectedArtifact === null || values === undefined ? (
           <>
             <div className="ea-drawer-body">
               {loadError !== null ? (
