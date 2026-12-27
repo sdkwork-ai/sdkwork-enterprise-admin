@@ -1580,6 +1580,42 @@ export function createEnterpriseAdminSkillsService(
     }
     throw new EnterpriseAdminSkillsValidationError('The featured shelf response exceeds the supported page limit.');
   };
+  const listArtifactsViaSdk = async (id: string, signal?: AbortSignal): Promise<readonly EnterpriseSkillArtifact[]> => {
+    const artifacts: EnterpriseSkillArtifact[] = [];
+    for (let page = 1; page <= 50; page += 1) {
+      const result = await apis.packages.artifacts.list(id, { page, pageSize: 100 }, requestOptions(signal));
+      artifacts.push(...result.items.map(parseEnterpriseSkillArtifact));
+      const total = Number(result.pageInfo.totalItems ?? result.items.length);
+      if (!Number.isSafeInteger(total) || total < 0) {
+        throw new EnterpriseAdminSkillsValidationError('The skill artifact pagination total is invalid.');
+      }
+      if (page >= Math.max(1, Math.ceil(total / 100))) return artifacts;
+    }
+    throw new EnterpriseAdminSkillsValidationError('The skill artifact response exceeds the supported page limit.');
+  };
+  /**
+   * An active skill package requires at least one published artifact. When an
+   * operator publishes a package whose served artifacts are all draft or
+   * yanked, promote the newest draft (or newest yanked) through the owning
+   * `skillPackages.artifacts.update` contract before the package update so the
+   * publish action succeeds instead of surfacing the backend invariant as a 400.
+   */
+  const ensurePublishedArtifactBeforeActivation = async (id: string): Promise<void> => {
+    const artifacts = await listArtifactsViaSdk(id);
+    if (artifacts.some((artifact) => artifact.status === 'published')) return;
+    const candidate = artifacts.find((artifact) => artifact.status === 'draft') ?? artifacts[0];
+    if (candidate === undefined) {
+      throw new EnterpriseAdminSkillsValidationError('The skill package has no artifact version to publish.');
+    }
+    await apis.packages.artifacts.update(id, candidate.id, artifactUpdateCommand({
+      versionLabel: candidate.versionLabel,
+      entrypoint: candidate.entrypoint,
+      invocationKind: candidate.invocationKind,
+      status: 'published',
+      capabilityKeys: candidate.capabilityKeys,
+      source: candidate.source,
+    }));
+  };
   return {
     async listPackages(query) {
       return requestSkills(async () => {
@@ -1747,7 +1783,11 @@ export function createEnterpriseAdminSkillsService(
       return requestSkills(async () => {
         const id = requiredText(packageId, 'packageId').trim();
         const current = parseEnterpriseSkillPackage(await apis.packages.retrieve(id));
-        const updated = await apis.packages.update(id, packageUpdateCommand(current.version, command));
+        const body = packageUpdateCommand(current.version, command);
+        if (command.status === 'active' && current.status !== 'active') {
+          await ensurePublishedArtifactBeforeActivation(id);
+        }
+        const updated = await apis.packages.update(id, body);
         return parseEnterpriseSkillPackage(updated);
       });
     },
@@ -1908,22 +1948,7 @@ export function createEnterpriseAdminSkillsService(
     },
 
     async listArtifacts(packageId, signal) {
-      return requestSkills(async () => {
-        const id = requiredText(packageId, 'packageId').trim();
-        const artifacts: EnterpriseSkillArtifact[] = [];
-        for (let page = 1; page <= 50; page += 1) {
-          const result = await apis.packages.artifacts.list(id, { page, pageSize: 100 }, requestOptions(signal));
-          artifacts.push(...result.items.map(parseEnterpriseSkillArtifact));
-          const total = Number(result.pageInfo.totalItems ?? result.items.length);
-          if (!Number.isSafeInteger(total) || total < 0) {
-            throw new EnterpriseAdminSkillsValidationError('The skill artifact pagination total is invalid.');
-          }
-          if (page >= Math.max(1, Math.ceil(total / 100))) {
-            return artifacts;
-          }
-        }
-        throw new EnterpriseAdminSkillsValidationError('The skill artifact response exceeds the supported page limit.');
-      });
+      return requestSkills(() => listArtifactsViaSdk(requiredText(packageId, 'packageId').trim(), signal));
     },
 
     async createArtifact(packageId, command) {
@@ -1945,9 +1970,13 @@ export function createEnterpriseAdminSkillsService(
       return requestSkills(async () => {
         const id = requiredText(packageId, 'packageId').trim();
         const current = parseEnterpriseSkillPackage(await apis.packages.retrieve(id));
+        const nextStatus = packageStatusValue(status);
+        if (nextStatus === 'active' && current.status !== 'active') {
+          await ensurePublishedArtifactBeforeActivation(id);
+        }
         const updated = await apis.packages.update(id, {
           version: current.version,
-          status: packageStatusValue(status),
+          status: nextStatus,
         });
         return parseEnterpriseSkillPackage(updated);
       });

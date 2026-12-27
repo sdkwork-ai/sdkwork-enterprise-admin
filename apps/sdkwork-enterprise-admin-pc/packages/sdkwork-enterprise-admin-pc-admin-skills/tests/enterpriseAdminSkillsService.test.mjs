@@ -1049,6 +1049,104 @@ test('updatePackageStatus reads the current version before sending the update co
   assert.equal(result.version, '8');
 });
 
+test('updatePackageStatus active publishes the newest draft artifact before enabling the package', async () => {
+  const draftArtifact = createArtifactRecord({
+    id: 'artifact-new',
+    versionLabel: '1.0.0',
+    source: { kind: 'drive_file', driveUri: 'drive://spaces/space-1/nodes/file-1', checksumSha256: 'a'.repeat(64), sizeBytes: '2048' },
+    status: 'draft',
+    publishedAt: null,
+    capabilityKeys: ['search.web'],
+  });
+  const yankedArtifact = createArtifactRecord({ id: 'artifact-old', status: 'yanked' });
+  const { apis, calls } = createSkillsApis({
+    retrieve: () => createPackageRecord({ status: 'draft' }),
+    listArtifacts: () => createPage([draftArtifact, yankedArtifact], { page: 1, pageSize: 100, totalItems: '2' }),
+    updateArtifact: (_packageId, artifactId, body) => createArtifactRecord({
+      ...draftArtifact,
+      ...body,
+      id: artifactId,
+      status: body.status ?? 'published',
+    }),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const result = await service.updatePackageStatus('package-1', 'active');
+
+  assert.deepEqual(calls.map((call) => call[0]), [
+    'packages.retrieve',
+    'packages.artifacts.list',
+    'packages.artifacts.update',
+    'packages.update',
+  ]);
+  const artifactUpdate = calls[2];
+  assert.equal(artifactUpdate[1], 'package-1');
+  assert.equal(artifactUpdate[2], 'artifact-new');
+  assert.equal(artifactUpdate[3].status, 'published');
+  assert.deepEqual(artifactUpdate[3].source, draftArtifact.source);
+  assert.equal(artifactUpdate[3].versionLabel, '1.0.0');
+  assert.deepEqual(artifactUpdate[3].capabilityKeys, ['search.web']);
+  assert.deepEqual(calls[3], ['packages.update', 'package-1', { version: '7', status: 'active' }, undefined]);
+  assert.equal(result.status, 'active');
+});
+
+test('updatePackageStatus active reuses an existing published artifact without an artifact update', async () => {
+  const published = createArtifactRecord({ id: 'artifact-published', status: 'published' });
+  const draft = createArtifactRecord({ id: 'artifact-draft', status: 'draft' });
+  const { apis, calls } = createSkillsApis({
+    retrieve: () => createPackageRecord({ status: 'draft' }),
+    listArtifacts: () => createPage([draft, published], { page: 1, pageSize: 100, totalItems: '2' }),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await service.updatePackageStatus('package-1', 'active');
+
+  assert.deepEqual(calls.map((call) => call[0]), [
+    'packages.retrieve',
+    'packages.artifacts.list',
+    'packages.update',
+  ]);
+});
+
+test('updatePackage active publishes a draft artifact for publishing-settings activation', async () => {
+  const draftArtifact = createArtifactRecord({
+    id: 'artifact-draft',
+    versionLabel: '1.0.0',
+    source: { kind: 'git', repositoryUrl: 'https://example.test/skills.git', repositoryPath: '.', gitRef: 'main' },
+    status: 'draft',
+    publishedAt: null,
+    capabilityKeys: [],
+  });
+  const { apis, calls } = createSkillsApis({
+    retrieve: () => createPackageRecord({ status: 'draft' }),
+    listArtifacts: () => createPage([draftArtifact], { page: 1, pageSize: 100, totalItems: '1' }),
+    updateArtifact: (_packageId, artifactId, body) => createArtifactRecord({
+      ...draftArtifact,
+      ...body,
+      id: artifactId,
+      status: body.status ?? 'published',
+    }),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const result = await service.updatePackage('package-1', {
+    status: 'active',
+    visibility: 'public',
+    featured: true,
+  });
+
+  assert.deepEqual(calls.map((call) => call[0]), [
+    'packages.retrieve',
+    'packages.artifacts.list',
+    'packages.artifacts.update',
+    'packages.update',
+  ]);
+  assert.equal(calls[2][3].status, 'published');
+  assert.equal(calls[2][3].source.repositoryPath, '.');
+  assert.deepEqual(calls[3][2], { version: '7', status: 'active', visibility: 'public', featured: true });
+  assert.equal(result.status, 'active');
+});
+
 test('deletePackage sends the delete command for the exact package id', async () => {
   const { apis, calls } = createSkillsApis({});
   const service = createEnterpriseAdminSkillsService(apis);

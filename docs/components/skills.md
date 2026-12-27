@@ -25,7 +25,7 @@ The `/skills` list surface renders no visible page heading; the skill list tab c
 | `client.skills.skillPackages.delete` | Delete a skill package |
 | `client.skills.skillPackages.artifacts.list` | Read artifact versions for a package |
 | `client.skills.skillPackages.artifacts.create` | Create an artifact version from the detail drawer |
-| `client.skills.skillPackages.artifacts.update` | Edit an artifact version from the package edit drawer, detail drawer, or more-actions menu dialog |
+| `client.skills.skillPackages.artifacts.update` | Edit an artifact version from the package edit drawer, detail drawer, or more-actions menu dialog; also promotes the newest draft (or newest available) artifact before a package publish action when none is published |
 | `client.skills.skillPackages.bulkStatus` | Login-scope-wide enable/disable flip with affected-count reporting |
 | `client.skills.skillCategories.list` | Login-scope category taxonomy (filters, assignment, and the categories manager) |
 | `client.skills.skillCategories.retrieve` | Read the current category version before a versioned update |

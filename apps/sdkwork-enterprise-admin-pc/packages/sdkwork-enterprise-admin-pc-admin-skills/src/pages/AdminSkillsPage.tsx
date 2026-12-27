@@ -781,7 +781,11 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
         await service.updateArtifact(target.id, update.artifactId, update.command);
       }
       const updated = await service.updatePackage(target.id, command);
-      if (artifactUpdates.length > 0) setDetailRevision((value) => value + 1);
+      // Activating a package may auto-publish a draft artifact, so the open
+      // detail drawer must reload its artifact tab projection as well.
+      if (artifactUpdates.length > 0 || (command.status === 'active' && target.status !== 'active')) {
+        setDetailRevision((value) => value + 1);
+      }
       setDetailPackage((current) => (current?.id === target.id ? updated : current));
     }, 'updatedSuccess');
   };
@@ -1613,6 +1617,9 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
             const target = publishTarget;
             void runFormMutation(async () => {
               const updated = await service.updatePackage(target.id, command);
+              if (command.status === 'active' && target.status !== 'active') {
+                setDetailRevision((value) => value + 1);
+              }
               setDetailPackage((current) => (current?.id === target.id ? updated : current));
             }, 'updatedSuccess');
           }}
