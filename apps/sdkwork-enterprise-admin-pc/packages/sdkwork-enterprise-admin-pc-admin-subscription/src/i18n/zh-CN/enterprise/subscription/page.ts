@@ -127,6 +127,7 @@ export const teamSubscriptionZhCn = {
   legacyFlexWarning: '当前订阅仍存有旧版超额分配策略。该值只读，新增分配一律受已购席位限制；保存席位策略后会统一为严格模式。',
   readPermissionRequired: '当前账号没有查看企业席位的权限。请联系管理员授予席查看权限。',
   scopeSummaryLabel: '席位概览',
+  seatBalanceLabel: '席位用量与余额',
   scopedSeatsUsed: '本范围已分配',
   organizationSeatsAvailable: '全企业剩余可分配',
   scopeSeatsUsedCount: '本范围已分配 {count} 席',

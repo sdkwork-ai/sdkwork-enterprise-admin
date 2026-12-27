@@ -10,6 +10,8 @@ export interface TeamSeatSummaryProps {
   readonly title: string;
   readonly status: ReactNode;
   readonly capacitySentence: string;
+  readonly balancesLabel: string;
+  readonly balances: readonly TeamSeatSummaryFact[];
   readonly used: number;
   readonly total: number;
   readonly percent: number;
@@ -19,15 +21,19 @@ export interface TeamSeatSummaryProps {
 }
 
 /**
- * Compact seat-pool summary: plan title, one capacity sentence, the usage bar
- * and a single meta row. Replaces the old wall of metric cards so the roster
- * stays the primary content of the page (WorkBuddy seat-management layout).
+ * Compact seat-pool summary: plan title, explicit used/remaining seat balance
+ * metrics, one capacity sentence, the usage bar and a single meta row. Replaces
+ * the old wall of metric cards so the roster stays the primary content of the
+ * page (WorkBuddy seat-management layout) while keeping the seat balance
+ * clearly visible.
  */
 export function TeamSeatSummary({
   ariaLabel,
   title,
   status,
   capacitySentence,
+  balancesLabel,
+  balances,
   used,
   total,
   percent,
@@ -47,6 +53,16 @@ export function TeamSeatSummary({
         </div>
         {actions === undefined ? null : <div className="ea-seat-overview-actions">{actions}</div>}
       </div>
+      {balances.length > 0 ? (
+        <dl className="ea-seat-balances" aria-label={balancesLabel}>
+          {balances.map((balance) => (
+            <div key={balance.label}>
+              <dt>{balance.label}</dt>
+              <dd>{balance.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       <p className="ea-seat-capacity-sentence">{capacitySentence}</p>
       {hasPositiveTotal ? (
         <div

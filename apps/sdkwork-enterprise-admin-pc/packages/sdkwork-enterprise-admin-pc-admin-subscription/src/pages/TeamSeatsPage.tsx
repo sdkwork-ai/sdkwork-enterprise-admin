@@ -1094,6 +1094,17 @@ export function TeamSeatsPage({
     },
   ];
 
+  const summaryBalances = overview === null ? [] : fullScope === true
+    ? [
+      { label: messages.seatsPurchased, value: summaryTotal },
+      { label: messages.seatsUsed, value: summaryUsed },
+      { label: messages.organizationSeatsAvailable, value: overview.organizationSeatsAvailable ?? 0 },
+    ]
+    : [
+      { label: messages.scopedSeatsUsed, value: overview.inScopeSeatsUsed ?? 0 },
+      { label: messages.organizationSeatsAvailable, value: overview.organizationSeatsAvailable ?? 0 },
+    ];
+
   const blacklistTransferLabels: TransferLabels = {
     sourceTitle: messages.blacklistAddSourceTitle,
     targetTitle: messages.blacklistAddTargetTitle,
@@ -1133,6 +1144,8 @@ export function TeamSeatsPage({
           used: overview.inScopeSeatsUsed,
           remaining: overview.organizationSeatsAvailable,
         })}
+      balancesLabel={messages.seatBalanceLabel}
+      balances={summaryBalances}
       used={summaryUsed}
       total={summaryTotal}
       percent={summaryPercent}

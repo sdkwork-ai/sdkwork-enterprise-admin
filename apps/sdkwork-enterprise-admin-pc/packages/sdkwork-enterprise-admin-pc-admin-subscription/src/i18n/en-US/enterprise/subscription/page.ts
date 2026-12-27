@@ -129,6 +129,7 @@ export const teamSubscriptionEnUs: TeamSubscriptionMessages = {
   legacyFlexWarning: 'This subscription still stores the legacy flexible over-assignment policy. The value is read-only; new assignments are capped at purchased seats, and saving the seat policy normalizes it to strict.',
   readPermissionRequired: 'This account cannot view enterprise seats. Ask an administrator for seat read permission.',
   scopeSummaryLabel: 'Seat summary',
+  seatBalanceLabel: 'Seat usage and remaining balance',
   scopedSeatsUsed: 'Assigned in your scope',
   organizationSeatsAvailable: 'Organization-wide seats available',
   scopeSeatsUsedCount: '{count} assigned in your scope',

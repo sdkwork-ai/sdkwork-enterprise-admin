@@ -832,6 +832,10 @@ describe('TeamSeatsPage', () => {
 
     expect(await screen.findByText('Seat #1')).toBeTruthy();
     expect(screen.getByText('In your scope: 1 assigned, 2 available organization-wide')).toBeTruthy();
+    const balances = screen.getByLabelText('Seat usage and remaining balance');
+    expect(within(balances).getByText('Assigned in your scope').nextElementSibling?.textContent).toBe('1');
+    expect(within(balances).getByText('Organization-wide seats available').nextElementSibling?.textContent).toBe('2');
+    expect(within(balances).queryByText('Seats purchased')).toBeNull();
     const progress = screen.getByRole('progressbar', { name: 'Utilization' });
     expect(progress.getAttribute('aria-valuenow')).toBe('2');
     expect(progress.getAttribute('aria-valuemax')).toBe('5');
@@ -1851,6 +1855,11 @@ describe('TeamSeatsPage', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByText('Data updated')).toBeTruthy();
     expect(screen.getByText('All organization: 0 assigned / 0 total, 0 available')).toBeTruthy();
+    const zeroBalances = screen.getByLabelText('Seat usage and remaining balance');
+    expect(within(zeroBalances).getByText('Seats purchased').nextElementSibling?.textContent).toBe('0');
+    expect(within(zeroBalances).getByText('Seats assigned').nextElementSibling?.textContent).toBe('0');
+    expect(within(zeroBalances).getByText('Organization-wide seats available').nextElementSibling?.textContent).toBe('0');
+    expect(within(zeroBalances).queryByText('NaN')).toBeNull();
     expect(screen.getByRole('button', { name: 'Assign seat' }).hasAttribute('disabled')).toBe(true);
     expect(moreAction('Allocate free seats').hasAttribute('disabled')).toBe(true);
   });
@@ -2349,6 +2358,10 @@ describe('TeamSeatsPage', () => {
     expect(container.querySelector('.ea-seats-page')?.classList.contains('ea-fill-page')).toBe(false);
     expect(container.querySelectorAll('.ea-metric-card')).toHaveLength(0);
     expect(screen.getByText('All organization: 2 assigned / 5 total, 3 available')).toBeTruthy();
+    const balances = screen.getByLabelText('Seat usage and remaining balance');
+    expect(within(balances).getByText('Seats purchased').nextElementSibling?.textContent).toBe('5');
+    expect(within(balances).getByText('Seats assigned').nextElementSibling?.textContent).toBe('2');
+    expect(within(balances).getByText('Organization-wide seats available').nextElementSibling?.textContent).toBe('3');
 
     const tablist = screen.getByRole('tablist', { name: 'Seat management views' });
     expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
