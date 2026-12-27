@@ -474,13 +474,27 @@ export function TeamSeatsPage({
       return;
     }
     let active = true;
-    setSeatUsage(new Map(seats.map((seat) => [seat.assignmentId, { status: 'loading' as const }])));
+    const assignmentIdOf = (seat: TeamSeatAssignment): string => (
+      typeof seat.assignmentId === 'string' ? seat.assignmentId.trim() : ''
+    );
+    setSeatUsage(new Map(seats.map((seat) => [
+      assignmentIdOf(seat),
+      assignmentIdOf(seat).length === 0
+        ? { status: 'error' as const }
+        : { status: 'loading' as const },
+    ])));
     void Promise.all(seats.map(async (seat): Promise<readonly [string, SeatUsageState]> => {
+      const assignmentId = assignmentIdOf(seat);
+      if (assignmentId.length === 0) {
+        // Legacy or partial membership rows cannot be attributed; never send an
+        // empty selector to the CloudRouter summary endpoint.
+        return [assignmentId, { status: 'error' }];
+      }
       try {
-        const summary = await seatUsageReader.fetchSeatSummary({ membershipSeatAssignmentId: seat.assignmentId });
-        return [seat.assignmentId, { status: 'ready', summary: { points: summary.points, requestCount: summary.requestCount } }];
+        const summary = await seatUsageReader.fetchSeatSummary({ membershipSeatAssignmentId: assignmentId });
+        return [assignmentId, { status: 'ready', summary: { points: summary.points, requestCount: summary.requestCount } }];
       } catch {
-        return [seat.assignmentId, { status: 'error' }];
+        return [assignmentId, { status: 'error' }];
       }
     })).then((entries) => {
       if (active) setSeatUsage(new Map(entries));
@@ -1712,7 +1726,8 @@ export function TeamSeatsPage({
                           {seatUsageReader === null ? null : (
                             <td>
                               {(() => {
-                                const usage = seatUsage.get(seat.assignmentId);
+                                const usageKey = typeof seat.assignmentId === 'string' ? seat.assignmentId.trim() : '';
+                                const usage = seatUsage.get(usageKey);
                                 if (usage === undefined || usage.status === 'loading') {
                                   return <span className="ea-muted">{messages.seatUsageLoading}</span>;
                                 }

@@ -837,6 +837,32 @@ describe('TeamSeatsPage', () => {
     expect(screen.getByText('Alice')).toBeTruthy();
   });
 
+  it('never sends an empty seat selector when a membership row lacks its assignment id', async () => {
+    const fetchSeatSummary = vi.fn(async () => ({ points: '9', requestCount: '1' }));
+    const service = createService({
+      listSeats: vi.fn(async () => ({
+        items: [{ ...seats[0]!, assignmentId: '' }],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+        hasMore: false,
+      })),
+    });
+    render(
+      <TeamSeatsPage
+        service={service}
+        organizationPort={createOrganizationPort([member('user-1', 'Alice')])}
+        capabilities={FULL_CAPABILITIES}
+        locale="en-US"
+        onOpenSubscription={vi.fn()}
+        seatUsageReader={{ fetchSeatSummary }}
+      />,
+    );
+
+    expect(await screen.findByText('Usage unavailable')).toBeTruthy();
+    expect(fetchSeatSummary).not.toHaveBeenCalled();
+  });
+
   it('warns about a legacy flex read value and normalizes the save to strict', async () => {
     const service = createService({
       getSubscription: vi.fn(async () => ({ ...overview, seatPolicy: 'flex_overflow' as const })),

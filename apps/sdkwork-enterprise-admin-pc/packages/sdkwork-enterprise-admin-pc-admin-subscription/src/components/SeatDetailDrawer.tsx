@@ -93,7 +93,7 @@ export function SeatDetailDrawer({
           <p className="ea-muted">{messages.seatIdentityHint}</p>
         </section>
 
-        {renderSeatConsumption === undefined || seat.assignmentId.trim().length === 0 ? null : (
+        {renderSeatConsumption === undefined || typeof seat.assignmentId !== 'string' || seat.assignmentId.trim().length === 0 ? null : (
           <section className="ea-seat-detail-consumption" aria-label={messages.seatUsageDetails}>
             {renderSeatConsumption(seat, identityName)}
           </section>
