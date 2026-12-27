@@ -269,7 +269,7 @@ describe('open platform workspace', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox', { name: new RegExp(openEn.integrationId) }), { target: { value: 'integration-9' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: new RegExp(openEn.providerCode) }), { target: { value: 'dingtalk' } });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: new RegExp(openEn.clientCode) }), { target: { value: 'console_dingtalk' } });
+    expect(within(dialog).queryByRole('textbox', { name: new RegExp(openEn.clientCode) })).toBeNull();
     fireEvent.change(within(dialog).getByRole('textbox', { name: new RegExp(openEn.displayName) }), { target: { value: 'Console DingTalk client' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: new RegExp(openEn.providerClientId) }), { target: { value: 'ding-app-1' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: new RegExp(openEn.providerTenantId) }), { target: { value: 'ding-tenant-1' } });
@@ -277,7 +277,7 @@ describe('open platform workspace', () => {
     await waitFor(() => expect(service.createOauthClient).toHaveBeenCalledWith({
       integrationId: 'integration-9',
       providerCode: 'dingtalk',
-      clientCode: 'console_dingtalk',
+      clientCode: expect.stringMatching(/^client-console-dingtalk-client-[a-z0-9]{16}$/u),
       displayName: 'Console DingTalk client',
       providerClientId: 'ding-app-1',
       providerTenantId: 'ding-tenant-1',

@@ -1812,12 +1812,6 @@ function GroupFormFields({
         <span>{messages.groupNameLabel} <em>*</em></span>
         <input value={state.groupName} maxLength={128} disabled={busy} placeholder={messages.groupNamePlaceholder} onChange={(event) => onChange({ groupName: event.target.value })} />
       </label>
-      {!editing ? (
-        <label className="ea-form-field">
-          <span>{messages.groupCodeLabel}</span>
-          <input value={state.groupCode} maxLength={64} disabled={busy} placeholder={messages.groupCodePlaceholder} onChange={(event) => onChange({ groupCode: event.target.value })} />
-        </label>
-      ) : null}
       <label className="ea-form-field">
         <span>{messages.groupTypeLabel}</span>
         <select value={state.groupType} disabled={busy} onChange={(event) => onChange({ groupType: event.target.value as GroupFormState['groupType'] })}>

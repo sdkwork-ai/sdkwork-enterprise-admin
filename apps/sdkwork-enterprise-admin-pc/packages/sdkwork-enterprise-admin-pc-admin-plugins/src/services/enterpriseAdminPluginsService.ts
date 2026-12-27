@@ -1,3 +1,4 @@
+import { generateUniqueEntityCode } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   IndustryCategoryTemplateApplyResult,
   IndustryCategoryTemplateCatalog,
@@ -220,7 +221,13 @@ export interface EnterpriseFeaturedShelfMemberCommand {
 
 /** Console command for `pluginsAdmin.featuredShelves.upsert`. */
 export interface EnterpriseFeaturedShelfUpsertCommand {
-  readonly shelfCode: string;
+  /** Omit on create so the service mints a unique shelf code. */
+  readonly shelfCode?: string;
+  /**
+   * Existing shelf code when editing; a different `shelfCode` renames the
+   * shelf by writing the new code first and removing the old one.
+   */
+  readonly previousShelfCode?: string;
   readonly kind: EnterpriseFeaturedShelfKind;
   readonly title: string;
   readonly description?: string;
@@ -1075,7 +1082,10 @@ function validatedShelfCode(value: string): string {
   return shelfCode;
 }
 
-function featuredShelfUpsertCommand(command: EnterpriseFeaturedShelfUpsertCommand): UpsertFeaturedShelfCommand {
+function featuredShelfUpsertCommand(
+  command: EnterpriseFeaturedShelfUpsertCommand,
+  shelfCode: string,
+): UpsertFeaturedShelfCommand {
   if (command.kind !== 'item' && command.kind !== 'collection') {
     throw new EnterpriseAdminPluginsValidationError('The featured shelf kind is not supported.');
   }
@@ -1099,7 +1109,7 @@ function featuredShelfUpsertCommand(command: EnterpriseFeaturedShelfUpsertComman
   }
   const body: UpsertFeaturedShelfCommand = {
     scope: 'plugin',
-    shelfCode: validatedShelfCode(command.shelfCode),
+    shelfCode,
     kind: command.kind,
     title: requiredCommandText(command.title, 'title'),
     members,
@@ -1201,6 +1211,10 @@ function categoryUpdateCommand(command: EnterprisePluginCategoryUpdateCommand): 
 export function createEnterpriseAdminPluginsService(
   apis: EnterpriseAdminPluginsApis,
 ): EnterpriseAdminPluginsService {
+  const readFeaturedShelfCodes = async (): Promise<ReadonlySet<string>> => {
+    const result = await apis.featuredShelves.list({ scope: 'plugin' });
+    return new Set(result.items.map((item) => parseEnterpriseFeaturedShelf(item).shelfCode));
+  };
   return {
     async listPlugins(query) {
       return requestPlugins(async () => {
@@ -1475,28 +1489,45 @@ export function createEnterpriseAdminPluginsService(
 
     async upsertFeaturedShelf(command) {
       return requestPlugins(async () => {
-        const shelfCode = validatedShelfCode(command.shelfCode);
-        const body = featuredShelfUpsertCommand(command);
-        const result = await apis.featuredShelves.upsert('plugin', shelfCode, body);
-        if (result.item !== undefined) {
-          return parseEnterpriseFeaturedShelf(result.item);
+        const provided = command.shelfCode === undefined ? '' : validatedShelfCode(command.shelfCode);
+        const previous = command.previousShelfCode === undefined ? '' : validatedShelfCode(command.previousShelfCode);
+        if (provided.length > 0 && previous.length > 0 && previous !== provided) {
+          const existingCodes = await readFeaturedShelfCodes();
+          if (existingCodes.has(provided)) {
+            throw new EnterpriseAdminPluginsValidationError('The shelfCode already exists.');
+          }
         }
-        return {
-          shelfCode,
-          scope: 'plugin',
-          kind: command.kind,
-          title: command.title.trim(),
-          description: command.description?.trim() ?? '',
-          artworkUrl: command.artworkUrl?.trim() ?? null,
-          sortOrder: command.sortOrder ?? 0,
-          items: command.members.map((member, index) => ({
-            itemKey: member.itemKey.trim(),
-            sortOrder: member.sortOrder ?? index,
-            installWithCollection: member.installWithCollection ?? false,
-            displayName: member.displayName?.trim() ?? null,
-            displayDescription: member.displayDescription?.trim() ?? null,
-          })),
-        };
+        const shelfCode = provided.length > 0
+          ? provided
+          : generateUniqueEntityCode(command.title, await readFeaturedShelfCodes(), {
+              prefix: 'shelf-',
+              fallback: 'shelf',
+              maxBaseLength: 40,
+            });
+        const body = featuredShelfUpsertCommand(command, shelfCode);
+        const result = await apis.featuredShelves.upsert('plugin', shelfCode, body);
+        const shelf = result.item !== undefined
+          ? parseEnterpriseFeaturedShelf(result.item)
+          : {
+              shelfCode,
+              scope: 'plugin',
+              kind: command.kind,
+              title: command.title.trim(),
+              description: command.description?.trim() ?? '',
+              artworkUrl: command.artworkUrl?.trim() ?? null,
+              sortOrder: command.sortOrder ?? 0,
+              items: command.members.map((member, index) => ({
+                itemKey: member.itemKey.trim(),
+                sortOrder: member.sortOrder ?? index,
+                installWithCollection: member.installWithCollection ?? false,
+                displayName: member.displayName?.trim() ?? null,
+                displayDescription: member.displayDescription?.trim() ?? null,
+              })),
+            };
+        if (provided.length > 0 && previous.length > 0 && previous !== provided) {
+          await apis.featuredShelves.delete('plugin', previous);
+        }
+        return shelf;
       });
     },
 

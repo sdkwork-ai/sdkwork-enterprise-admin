@@ -64,6 +64,7 @@ const AdminPaymentConfigPage = lazy(() => import('@sdkwork/enterprise-admin-pc-a
 const AdminOAuthAccountsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-oauth-accounts/page').then((module) => ({ default: module.AdminOAuthAccountsPage })));
 const AdminConnectorsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-connectors/page').then((module) => ({ default: module.AdminConnectorsPage })));
 const AdminExpertsPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-experts/page').then((module) => ({ default: module.AdminExpertsPage })));
+const ExpertEditorPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-experts/editor').then((module) => ({ default: module.ExpertEditorPage })));
 const OpenPlatformPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/open-platform').then((module) => ({ default: module.OpenPlatformPage })));
 const OrdersPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-iam/orders').then((module) => ({ default: module.OrdersPage })));
 const TeamSubscriptionPage = lazy(() => import('@sdkwork/enterprise-admin-pc-admin-subscription/subscription').then((module) => ({ default: module.TeamSubscriptionPage })));
@@ -406,13 +407,27 @@ function EnterpriseAdminConsoleContent({
           <AuditLogsPage service={composition.iamService} locale={pageLocale} />
         ),
         ...(expertsService === null ? {} : {
-          experts: ({ locale: pageLocale }) => (
-            <AdminExpertsPage
-              service={expertsService}
-              locale={pageLocale}
-              roleOptionsPort={composition.roleOptionsPort}
-              {...(uploadPort === null ? {} : { uploadPort })}
-            />
+          experts: ({ locale: pageLocale, route, onNavigate, onOpenExpert }) => (
+            <>
+              <AdminExpertsPage
+                service={expertsService}
+                locale={pageLocale}
+                roleOptionsPort={composition.roleOptionsPort}
+                onOpenExpertEditor={onOpenExpert}
+                {...(uploadPort === null ? {} : { uploadPort })}
+              />
+              {route.agentId === undefined ? null : (
+                <ExpertEditorPage
+                  service={expertsService}
+                  agentId={route.agentId}
+                  locale={pageLocale}
+                  roleOptionsPort={composition.roleOptionsPort}
+                  catalogs={composition.agentEditorCatalogs}
+                  {...(uploadPort === null ? {} : { uploadPort })}
+                  onBack={() => onNavigate('experts')}
+                />
+              )}
+            </>
           ),
         }),
         ...(usageService === null ? {} : {

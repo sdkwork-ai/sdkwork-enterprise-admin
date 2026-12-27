@@ -247,6 +247,12 @@ export interface SkillsMessages {
   readonly artifactFormHint: string;
   readonly addArtifact: string;
   readonly createArtifactSuccess: string;
+  readonly editArtifact: string;
+  readonly editArtifactFormHint: string;
+  readonly editArtifactSuccess: string;
+  readonly selectArtifactVersion: string;
+  readonly artifactEditSectionHint: string;
+  readonly activePackageRequiresPublishedArtifact: string;
   readonly sourceKind: string;
   readonly sourceDriveDirectory: string;
   readonly sourceDriveFile: string;

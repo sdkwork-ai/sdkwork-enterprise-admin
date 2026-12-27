@@ -449,7 +449,7 @@ describe('plugins page', () => {
     fireEvent.click(screen.getByRole('button', { name: /New plugin/u }));
     fireEvent.click(await screen.findByRole('button', { name: 'Fill in manually' }));
     const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
-    fireEvent.change(within(dialog).getByLabelText(/Plugin key/u), { target: { value: 'new-plugin' } });
+    expect(within(dialog).queryByLabelText(/Plugin key/u)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'New plugin' } });
     // The picker defaults to the ZIP upload tab; manifest-only creation
     // explicitly selects the last tab instead.
@@ -457,7 +457,10 @@ describe('plugins page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(createPlugin).toHaveBeenCalledTimes(1));
-    expect(createPlugin.mock.calls[0]?.[0]).toMatchObject({ pluginKey: 'new-plugin', name: 'New plugin' });
+    expect(createPlugin.mock.calls[0]?.[0]).toMatchObject({
+      pluginKey: expect.stringMatching(/^new-plugin-[a-z0-9]{16}$/u),
+      name: 'New plugin',
+    });
     expect(await screen.findByText('Plugin created.')).toBeTruthy();
   });
 
@@ -483,13 +486,13 @@ describe('plugins page', () => {
 
     // Manifest name/description/version fill still-empty fields.
     expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded plugin');
-    expect((within(dialog).getByLabelText(/Plugin key/u) as HTMLInputElement).value).toBe('uploaded-plugin');
+    expect(within(dialog).queryByLabelText(/Plugin key/u)).toBeNull();
     expect((within(dialog).getByLabelText(/Version label/u) as HTMLInputElement).value).toBe('2.3.0');
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(createPlugin).toHaveBeenCalledTimes(1));
     expect(createPlugin.mock.calls[0]?.[0]).toMatchObject({
-      pluginKey: 'uploaded-plugin',
+      pluginKey: expect.stringMatching(/^uploaded-plugin-[a-z0-9]{16}$/u),
       name: 'Uploaded plugin',
       source: {
         kind: 'drive_file',
@@ -570,7 +573,7 @@ describe('plugins page', () => {
     expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
     expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('my-plugin.zip');
     expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('Uploaded plugin');
-    expect((within(dialog).getByLabelText(/Plugin key/u) as HTMLInputElement).value).toBe('uploaded-plugin');
+    expect(within(dialog).queryByLabelText(/Plugin key/u)).toBeNull();
     expect((within(dialog).getByLabelText(/Version label/u) as HTMLInputElement).value).toBe('2.3.0');
   });
 
@@ -654,8 +657,8 @@ describe('plugins page', () => {
     const dialog = await screen.findByRole('dialog', { name: /New plugin/u });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    // The summary alert and the inline field error both carry the message.
-    expect((await within(dialog).findAllByText('Enter a plugin key.')).length).toBeGreaterThan(0);
+    // The summary alert carries the required display-name message.
+    expect((await within(dialog).findAllByText('Enter a name.')).length).toBeGreaterThan(0);
     expect(createPlugin).not.toHaveBeenCalled();
   });
 
@@ -979,7 +982,7 @@ describe('plugins page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /New shelf/u }));
     const form = await screen.findByRole('dialog', { name: /New shelf/u });
-    fireEvent.change(within(form).getByLabelText(/Shelf code/u), { target: { value: 'featured-main' } });
+    expect(within(form).queryByLabelText(/Shelf code/u)).toBeNull();
     fireEvent.change(within(form).getByLabelText(/Shelf title/u), { target: { value: 'Featured main' } });
     // Members are chosen one by one in a popup, never from a dropdown.
     expect(within(form).getByText('No plugin selected')).toBeTruthy();
@@ -992,10 +995,10 @@ describe('plugins page', () => {
 
     await waitFor(() => expect(upsertFeaturedShelf).toHaveBeenCalledTimes(1));
     expect(upsertFeaturedShelf.mock.calls[0]?.[0]).toMatchObject({
-      shelfCode: 'featured-main',
       title: 'Featured main',
       members: [{ itemKey: 'workflow-assistant', sortOrder: 0, installWithCollection: true }],
     });
+    expect(upsertFeaturedShelf.mock.calls[0]?.[0]).not.toHaveProperty('shelfCode');
     expect(await screen.findByText('Featured shelf created.')).toBeTruthy();
   });
 
@@ -1016,6 +1019,9 @@ describe('plugins page', () => {
     fireEvent.click((await screen.findAllByRole('button', { name: 'Edit shelf' }))[0] as HTMLElement);
     const form = await screen.findByRole('dialog', { name: 'Edit shelf' });
     expect(await within(form).findByText('Workflow assistant')).toBeTruthy();
+    const codeInput = within(form).getByLabelText(/^Shelf code/u) as HTMLInputElement;
+    expect(codeInput.value).toBe('featured-main');
+    fireEvent.change(codeInput, { target: { value: 'featured-team-picks' } });
 
     // Change the existing member through its own popup.
     fireEvent.click(within(form).getByRole('button', { name: 'Change plugin' }));
@@ -1035,6 +1041,8 @@ describe('plugins page', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(upsertFeaturedShelf).toHaveBeenCalledTimes(1));
     expect(upsertFeaturedShelf.mock.calls[0]?.[0]).toMatchObject({
+      shelfCode: 'featured-team-picks',
+      previousShelfCode: 'featured-main',
       members: [
         { itemKey: 'second-plugin', sortOrder: 0, installWithCollection: true },
         { itemKey: 'workflow-assistant', sortOrder: 1, installWithCollection: true },
@@ -1095,12 +1103,15 @@ describe('plugins page', () => {
     fireEvent.click(screen.getByRole('tab', { name: /^Category management/u }));
     fireEvent.click(await screen.findByRole('button', { name: /New category/u }));
     const dialog = await screen.findByRole('dialog', { name: /New category/u });
-    fireEvent.change(within(dialog).getByLabelText(/Category code/u), { target: { value: 'automation' } });
+    expect(within(dialog).queryByLabelText(/Category code/u)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'Automation' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1));
-    expect(createCategory.mock.calls[0]?.[0]).toMatchObject({ categoryCode: 'automation', name: 'Automation' });
+    expect(createCategory.mock.calls[0]?.[0]).toMatchObject({
+      categoryCode: expect.stringMatching(/^automation-[a-z0-9]{16}$/u),
+      name: 'Automation',
+    });
     expect(await screen.findByText('Category created.')).toBeTruthy();
   });
 

@@ -15,7 +15,10 @@ It implements matrix row 1 (`overview`) of
 - Compose the professional operations sections through optional structural
   console-service ports (wired by the composition root from the owning packages,
   never imported here):
-  - AI token usage/cost — usage service over `ai.agents.usage.summary.retrieve`.
+  - AI token usage/cost — usage service over `ai.agents.usage.summary.retrieve`
+    (reused from the analytics snapshot summary when available); time-bucket
+    usage trends aggregate one bounded `ai.agents.usage.records.list` window
+    instead of requesting one summary per bucket.
   - API request totals, status classes, error rate and latency — observability
     service over `log.requestLogs.statusSummary.retrieve`.
   - Catalog counters (total + active) — skills `skillPackages.list`, plugins

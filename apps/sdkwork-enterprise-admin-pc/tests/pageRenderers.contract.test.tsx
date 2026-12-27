@@ -166,6 +166,7 @@ describe('console page renderer injection contract', () => {
     expect(context.route.agentId).toBeUndefined();
     expect(typeof context.onNavigate).toBe('function');
     expect(typeof context.onOpenAgent).toBe('function');
+    expect(typeof context.onOpenExpert).toBe('function');
     expect(typeof context.onOpenMemory).toBe('function');
   });
 
@@ -215,6 +216,41 @@ describe('console page renderer injection contract', () => {
       expect(window.location.pathname).toBe(path);
     },
   );
+
+  it('forwards the expert editor route id to the experts renderer', async () => {
+    pushRoute('/experts/editor/agent.expert.growth');
+    const contexts: ConsolePageRenderContext[] = [];
+    renderApp({
+      experts: (context) => {
+        contexts.push(context);
+        return <p>{`EXPERT:${context.route.agentId ?? 'list'}`}</p>;
+      },
+    });
+
+    expect(await findText('EXPERT:agent.expert.growth')).toBeTruthy();
+    expect(window.location.pathname).toBe('/experts/editor/agent.expert.growth');
+    expect(contexts.at(-1)?.route).toEqual({ pageId: 'experts', agentId: 'agent.expert.growth' });
+  });
+
+  it('routes onOpenExpert() calls from the experts renderer to the expert editor route', async () => {
+    pushRoute('/experts');
+    renderApp({
+      experts: (context) => (
+        context.route.agentId === undefined
+          ? (
+            <button type="button" onClick={() => context.onOpenExpert('agent.expert.7')}>
+              OPEN:EXPERT
+            </button>
+          )
+          : <p>{`EXPERT:${context.route.agentId}`}</p>
+      ),
+    });
+
+    fireEvent.click(await findText('OPEN:EXPERT'));
+
+    expect(await findText('EXPERT:agent.expert.7')).toBeTruthy();
+    expect(window.location.pathname).toBe('/experts/editor/agent.expert.7');
+  });
 
   it('routes onNavigate() calls from a renderer to the matching injected page', async () => {
     pushRoute('/overview');

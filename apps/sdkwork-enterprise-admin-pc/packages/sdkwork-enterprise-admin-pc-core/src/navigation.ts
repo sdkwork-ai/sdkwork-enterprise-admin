@@ -357,6 +357,7 @@ export function resolveConsolePageId(value: string): ConsolePageId | null {
 
 export interface ConsoleRoute {
   readonly pageId: ConsolePageId;
+  /** Agent detail segment (`/agents/{agentId}`) or expert editor segment (`/experts/editor/{agentId}`). */
   readonly agentId?: string;
   /** Memory-space segment of a memory detail route (`/memories/{spaceId}/{memoryId}`). */
   readonly memorySpaceId?: string;
@@ -380,6 +381,16 @@ export function parseConsoleRoute(path: string): ConsoleRoute {
     if (normalizedAgentId.length === 0) return { pageId };
     try {
       return { pageId, agentId: decodeURIComponent(normalizedAgentId) };
+    } catch {
+      return { pageId: defaultConsolePage };
+    }
+  }
+  if (pageId === 'experts') {
+    if (segments[1] !== 'editor') return { pageId };
+    const normalizedExpertAgentId = segments[2]?.trim() ?? '';
+    if (normalizedExpertAgentId.length === 0) return { pageId };
+    try {
+      return { pageId, agentId: decodeURIComponent(normalizedExpertAgentId) };
     } catch {
       return { pageId: defaultConsolePage };
     }
@@ -424,6 +435,10 @@ export function canonicalizeConsolePath(path: string): string {
 
 export function createAgentEditorPath(agentId: string): string {
   return `/agents/${encodeURIComponent(agentId)}`;
+}
+
+export function createExpertEditorPath(agentId: string): string {
+  return `/experts/editor/${encodeURIComponent(agentId)}`;
 }
 
 export function createMemoryDetailPath(spaceId: string, memoryId: string): string {

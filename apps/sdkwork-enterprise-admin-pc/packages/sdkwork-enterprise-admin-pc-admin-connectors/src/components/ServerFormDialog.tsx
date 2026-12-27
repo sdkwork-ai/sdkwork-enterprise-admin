@@ -5,6 +5,7 @@ import {
   type McpServerCategory,
 } from '../services/enterpriseAdminConnectorsService.ts';
 import {
+  generateEntityCode,
   roleVisibilityModeForCodes,
   validateRoleVisibilitySelection,
   type RoleVisibilityMode,
@@ -89,12 +90,15 @@ export function ServerFormDialog({
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    const validation = serverFormValidationError(values, messages, editing);
+    const nextValues = editing
+      ? values
+      : { ...values, serverKey: generateEntityCode(values.name, { prefix: 'mcp.', fallback: 'server', maxBaseLength: 40 }) };
+    const validation = serverFormValidationError(nextValues, messages, editing);
     if (validation !== null) {
       setFormError(validation);
       return;
     }
-    onSubmit(values);
+    onSubmit(nextValues);
   };
   const combinedError = formError ?? error;
   return (
@@ -115,13 +119,6 @@ export function ServerFormDialog({
         <div className="ea-drawer-body">
           <p className="ea-drawer-hint">{messages.serverFormHint}</p>
           {combinedError.length > 0 ? <div className="ea-message is-error" role="alert" id={errorId}><p>{combinedError}</p></div> : null}
-          {!editing ? (
-            <label className="ea-form-field">
-              <span>{messages.serverKey}</span>
-              <input value={values.serverKey} maxLength={191} required disabled={busy} onChange={(event) => update({ serverKey: event.target.value })} />
-              <small>{messages.serverKeyHint}</small>
-            </label>
-          ) : null}
           <label className="ea-form-field">
             <span>{messages.name}</span>
             <input value={values.name} maxLength={200} required disabled={busy} onChange={(event) => update({ name: event.target.value })} />

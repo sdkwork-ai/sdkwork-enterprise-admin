@@ -220,7 +220,7 @@ export const pluginsEnUs: PluginsMessages = {
   deleteFeaturedShelfTitle: 'Delete featured shelf',
   deleteFeaturedShelfHint: 'The shelf will no longer be presented after deletion. This cannot be undone.',
   shelfCode: 'Shelf code',
-  shelfCodeHint: 'Immutable after creation; lowercase letters, digits, underscores, or hyphens.',
+  shelfCodeHint: 'Created automatically; editable for customization when editing. Use lowercase letters, digits, underscores, or hyphens.',
   shelfKind: 'Shelf kind',
   shelfKindItem: 'Single item shelf',
   shelfKindCollection: 'Collection shelf',

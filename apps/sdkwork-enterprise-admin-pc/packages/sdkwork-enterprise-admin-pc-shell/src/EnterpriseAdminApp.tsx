@@ -3,6 +3,7 @@ import {
   canonicalizeConsolePath,
   createAgentEditorPath,
   createConsolePath,
+  createExpertEditorPath,
   createMemoryDetailPath,
   parseConsoleRoute,
   type ConsolePageId,
@@ -40,6 +41,7 @@ export interface ConsolePageRenderContext {
   readonly route: ConsoleRoute;
   readonly onNavigate: (pageId: ConsolePageId) => void;
   readonly onOpenAgent: (agentId: string) => void;
+  readonly onOpenExpert: (agentId: string) => void;
   readonly onOpenMemory: (spaceId: string, memoryId: string) => void;
   /** Pages the current account may open (`allowed` access only). */
   readonly availablePages: readonly { readonly id: ConsolePageId; readonly label: string }[];
@@ -154,6 +156,14 @@ function EnterpriseAdminAppContent({ runtime, account, preferences, brand, conso
     );
     if (agentsAccess === 'allowed') navigate(createAgentEditorPath(agentId));
   };
+  const openExpert = (agentId: string): void => {
+    const expertsAccess = resolveConsolePageAccess(
+      authorization,
+      'experts',
+      ...(menuVisibilityPolicy === undefined ? [] : [menuVisibilityPolicy] as const),
+    );
+    if (expertsAccess === 'allowed') navigate(createExpertEditorPath(agentId));
+  };
   const openMemory = (spaceId: string, memoryId: string): void => {
     const memoriesAccess = resolveConsolePageAccess(
       authorization,
@@ -199,6 +209,7 @@ function EnterpriseAdminAppContent({ runtime, account, preferences, brand, conso
           route,
           onNavigate: navigateToPage,
           onOpenAgent: openAgent,
+          onOpenExpert: openExpert,
           onOpenMemory: openMemory,
           availablePages,
           navigationPages,

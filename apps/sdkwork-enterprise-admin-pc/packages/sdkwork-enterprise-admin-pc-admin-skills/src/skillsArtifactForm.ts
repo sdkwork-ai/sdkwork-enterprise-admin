@@ -1,5 +1,6 @@
 import {
   ENTERPRISE_SKILL_ARCHIVE_MAX_BYTES,
+  type EnterpriseSkillArtifact,
   type EnterpriseSkillArtifactCreateCommand,
   type EnterpriseSkillArtifactSourceInput,
   type EnterpriseSkillArtifactStatus,
@@ -35,13 +36,17 @@ export interface ArtifactFormValues {
   readonly uploadDetectedName: string;
   /** SKILL.md frontmatter description returned by the upload, when declared. */
   readonly uploadDetectedDescription: string;
+  /** Stored archive file name for a legacy `upload` source; empty for other sources. */
+  readonly legacyUploadStorageKey: string;
 }
 
 export const EMPTY_ARTIFACT_VALUES: ArtifactFormValues = {
   versionLabel: '',
   entrypoint: '',
   invocationKind: 'local-workflow',
-  status: 'draft',
+  // Admin-created artifacts publish by default so enabling the package does
+  // not fail the active-package-requires-published-artifact rule.
+  status: 'published',
   capabilityKeys: '',
   sourceKind: 'upload',
   driveUri: '',
@@ -55,6 +60,7 @@ export const EMPTY_ARTIFACT_VALUES: ArtifactFormValues = {
   uploadSkillFilePath: '',
   uploadDetectedName: '',
   uploadDetectedDescription: '',
+  legacyUploadStorageKey: '',
 };
 
 export const DRIVE_URI_PATTERN = /^drive:\/\/spaces\/[^/]+\/nodes\/[^/]+$/u;
@@ -315,10 +321,21 @@ export function artifactValidationError(values: ArtifactFormValues, messages: Sk
       break;
     }
     case 'upload': {
+      if (values.legacyUploadStorageKey.trim().length > 0
+        && values.uploadDriveUri.trim().length === 0) {
+        if (!/^[0-9a-f]{64}\.zip$/u.test(values.legacyUploadStorageKey.trim())) return messages.invalidStorageKey;
+        if (!SHA256_PATTERN.test(values.checksumSha256.trim())) return messages.invalidChecksum;
+        const size = values.sizeBytes.trim();
+        if (!NON_NEGATIVE_INTEGER_PATTERN.test(size)
+          || BigInt(size) < 1n
+          || BigInt(size) > BigInt(ENTERPRISE_SKILL_ARCHIVE_MAX_BYTES)) {
+          return messages.requiredSizeBytes;
+        }
+        break;
+      }
       if (values.uploadDriveUri.trim().length === 0) return messages.uploadNotStored;
       if (!DRIVE_URI_PATTERN.test(values.uploadDriveUri.trim())) return messages.invalidDriveUri;
       if (!SHA256_PATTERN.test(values.checksumSha256.trim())) return messages.invalidChecksum;
-      if (values.sizeBytes.trim().length === 0) return messages.requiredSizeBytes;
       break;
     }
   }
@@ -343,6 +360,15 @@ export function artifactSourceFromValues(values: ArtifactFormValues): Enterprise
       };
     case 'upload': {
       const checksumSha256 = values.checksumSha256.trim();
+      const legacyStorageKey = values.legacyUploadStorageKey.trim();
+      if (values.uploadDriveUri.trim().length === 0 && legacyStorageKey.length > 0) {
+        return {
+          kind: 'upload',
+          storageKey: legacyStorageKey,
+          checksumSha256,
+          sizeBytes: values.sizeBytes.trim(),
+        };
+      }
       return {
         kind: 'drive_file',
         driveUri: values.uploadDriveUri.trim(),
@@ -368,6 +394,53 @@ export function artifactCommandFromValues(values: ArtifactFormValues): Enterpris
     capabilityKeys,
     source: artifactSourceFromValues(values),
   };
+}
+
+/** Build the editable form values from one served artifact version. */
+export function artifactFormValuesFromArtifact(artifact: EnterpriseSkillArtifact): ArtifactFormValues {
+  const source = artifact.source;
+  const base: ArtifactFormValues = {
+    ...EMPTY_ARTIFACT_VALUES,
+    versionLabel: artifact.versionLabel,
+    entrypoint: artifact.entrypoint,
+    invocationKind: artifact.invocationKind,
+    status: artifact.status,
+    capabilityKeys: artifact.capabilityKeys.join(', '),
+  };
+  switch (source.kind) {
+    case 'drive_file':
+      return {
+        ...base,
+        sourceKind: 'drive_file',
+        driveUri: source.driveUri,
+        checksumSha256: source.checksumSha256,
+        sizeBytes: source.sizeBytes ?? '',
+      };
+    case 'drive_directory':
+      return {
+        ...base,
+        sourceKind: 'drive_directory',
+        driveUri: source.driveUri,
+      };
+    case 'git':
+      return {
+        ...base,
+        sourceKind: 'git',
+        repositoryUrl: source.repositoryUrl,
+        repositoryPath: source.repositoryPath,
+        gitRef: source.gitRef ?? '',
+      };
+    case 'upload':
+      return {
+        ...base,
+        sourceKind: 'upload',
+        checksumSha256: source.checksumSha256,
+        sizeBytes: source.sizeBytes,
+        uploadFileName: source.storageKey,
+        uploadSkillFilePath: artifact.entrypoint,
+        legacyUploadStorageKey: source.storageKey,
+      };
+  }
 }
 
 export function artifactSourceKindLabel(kind: ArtifactSourceKind, messages: SkillsMessages): string {

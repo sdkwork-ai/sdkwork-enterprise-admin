@@ -1589,20 +1589,20 @@ describe('roles page integration', () => {
     expect(form.noValidate).toBe(true);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     const validation = within(dialog).getByRole('alert');
-    expect(validation.textContent).toBe('English name, Chinese name, and role code are required.');
+    expect(validation.textContent).toBe('English name and Chinese name are required.');
     expect(within(dialog).getByRole('textbox', { name: 'English name' }).getAttribute('aria-invalid')).toBe('true');
-    expect(within(dialog).getByRole('textbox', { name: 'Role code' }).getAttribute('aria-describedby')).toBe(validation.id);
+    expect(within(dialog).queryByRole('textbox', { name: 'Role code' })).toBeNull();
     view.rerender(<RolesPage service={service} locale="zh-CN" permissionScopes={['*']} />);
-    expect(await within(dialog).findByText('请填写英文名称、中文名称和角色编码。')).toBeTruthy();
-    expect(screen.queryByText('English name, Chinese name, and role code are required.')).toBeNull();
+    expect(await within(dialog).findByText('请填写英文名称和中文名称。')).toBeTruthy();
+    expect(screen.queryByText('English name and Chinese name are required.')).toBeNull();
     view.rerender(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'English name' }), { target: { value: 'Audit role' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Chinese name' }), { target: { value: '审计角色' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Generate code' }));
-    const generatedCode = (within(dialog).getByRole('textbox', { name: 'Role code' }) as HTMLInputElement).value;
-    expect(generatedCode).toMatch(/^audit_role_[a-z0-9]{8}$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(mocks.createRole).toHaveBeenCalledWith({ code: generatedCode, nameEn: 'Audit role', nameZh: '审计角色' }));
+    await waitFor(() => expect(mocks.createRole).toHaveBeenCalledTimes(1));
+    const generatedCode = mocks.createRole.mock.calls[0]?.[0].code as string;
+    expect(generatedCode).toMatch(/^audit_role_[a-z0-9]{8}$/);
+    expect(mocks.createRole).toHaveBeenCalledWith({ code: generatedCode, nameEn: 'Audit role', nameZh: '审计角色' });
     await waitFor(() => expect(toasts).toContainEqual(expect.objectContaining({ description: 'Role created.' })));
     expect(screen.queryByRole('dialog', { name: 'Create role' })).toBeNull();
     expect(view.container.inert).toBe(false);
@@ -1656,8 +1656,6 @@ describe('roles page integration', () => {
 
     await chooseRoleListAction('Create role');
     const dialog = await screen.findByRole('dialog', { name: 'Create role' });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Role code' }), { target: { value: 'custom_role' } });
-    expect(await within(dialog).findByText('This role code already exists. Choose another code.')).toBeTruthy();
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'English name' }), { target: { value: 'Custom role' } });
     expect(await within(dialog).findByText('This English name already exists. Choose another name.')).toBeTruthy();
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Chinese name' }), { target: { value: '自定义角色' } });
@@ -1666,47 +1664,55 @@ describe('roles page integration', () => {
     expect(mocks.createRole).not.toHaveBeenCalled();
   });
 
-  it('rejects a role code that does not follow the code pattern', async () => {
+  it('generates a compliant role code automatically without asking the operator to type one', async () => {
     const { service, mocks } = rolesPageService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
     await screen.findByRole('region', { name: 'Role permissions' });
 
     await chooseRoleListAction('Create role');
     const dialog = await screen.findByRole('dialog', { name: 'Create role' });
+    expect(within(dialog).queryByRole('textbox', { name: 'Role code' })).toBeNull();
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'English name' }), { target: { value: 'Audit role' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Chinese name' }), { target: { value: '审计角色' } });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Role code' }), { target: { value: 'Audit Role!' } });
-    expect((within(dialog).getByRole('textbox', { name: 'Role code' }) as HTMLInputElement).value).toBe('audit role!');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    const validation = within(dialog).getByRole('alert');
-    expect(validation.textContent).toBe('Role code must be 2-64 characters: a lowercase letter followed by lowercase letters, digits, or underscores.');
-    expect(within(dialog).getByRole('textbox', { name: 'Role code' }).getAttribute('aria-invalid')).toBe('true');
-    expect(mocks.createRole).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.createRole).toHaveBeenCalledTimes(1));
+    expect(mocks.createRole.mock.calls[0]?.[0].code).toMatch(/^audit_role_[a-z0-9]{8}$/);
   });
 
-  it('confirms availability for a unique code and name before submit', async () => {
+  it('confirms availability for a unique name before submit', async () => {
     const { service } = rolesPageService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
     await screen.findByRole('region', { name: 'Role permissions' });
 
     await chooseRoleListAction('Create role');
     const dialog = await screen.findByRole('dialog', { name: 'Create role' });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Role code' }), { target: { value: 'brand_new_role' } });
-    expect(await within(dialog).findByText('This code is available.')).toBeTruthy();
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'English name' }), { target: { value: 'Brand New Role' } });
     expect(await within(dialog).findByText('This name is available.')).toBeTruthy();
   });
 
-  it('warns when the role code of an existing role is changed in edit', async () => {
-    const { service } = rolesPageService();
+  it('allows personalizing the role code in edit with validation', async () => {
+    const { service, mocks } = rolesPageService();
     render(<RolesPage service={service} locale="en-US" permissionScopes={['*']} />);
     await screen.findByRole('region', { name: 'Role permissions' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Custom role' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit role' });
-    expect(within(dialog).queryByText(/role code may affect policies/)).toBeNull();
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Role code' }), { target: { value: 'custom_role_v2' } });
-    expect(await within(dialog).findByText(/role code may affect policies/)).toBeTruthy();
+    const codeInput = within(dialog).getByRole('textbox', { name: 'Role code' }) as HTMLInputElement;
+    expect(codeInput.value).toBe('custom_role');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Chinese name' }), { target: { value: '自定义角色' } });
+    fireEvent.change(codeInput, { target: { value: 'Invalid Code' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('Role code must be 2-64 characters: a lowercase letter followed by lowercase letters, digits, or underscores.');
+    expect(mocks.updateRole).not.toHaveBeenCalled();
+
+    fireEvent.change(codeInput, { target: { value: 'custom_operator' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.updateRole).toHaveBeenCalledWith('role-custom', {
+      code: 'custom_operator',
+      nameEn: 'Custom role',
+      nameZh: '自定义角色',
+      status: 'active',
+    }));
   });
 
   it('copies the role code from the details drawer', async () => {

@@ -272,6 +272,19 @@ function createSkillsApis(handlers = {}) {
             ? handlers.createArtifact(packageId, body, options)
             : createArtifactRecord({ versionLabel: body.versionLabel, invocationKind: body.invocationKind, entrypoint: body.entrypoint, capabilityKeys: body.capabilityKeys ?? [] });
         },
+        async update(packageId, artifactId, body, options) {
+          call('packages.artifacts.update', packageId, artifactId, body, options);
+          return handlers.updateArtifact
+            ? handlers.updateArtifact(packageId, artifactId, body, options)
+            : createArtifactRecord({
+                id: artifactId,
+                versionLabel: body.versionLabel ?? '1.2.0',
+                invocationKind: body.invocationKind ?? 'local-workflow',
+                entrypoint: body.entrypoint ?? 'main.js',
+                status: body.status ?? 'published',
+                capabilityKeys: body.capabilityKeys ?? [],
+              });
+        },
       },
       templates: {
         async retrieve(options) {
@@ -1167,6 +1180,54 @@ test('featured shelves list, upsert, and delete dispatch through the skill scope
   );
 });
 
+test('skill shelf edit can personalize its code and remove the old code', async () => {
+  const { apis, calls } = createSkillsApis({
+    listFeaturedShelves: (params) => createPage(
+      [createShelfRecord({ shelfCode: 'featured-main' })],
+      { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+    ),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const updated = await service.upsertFeaturedShelf({
+    shelfCode: 'featured-team-picks',
+    previousShelfCode: 'featured-main',
+    kind: 'collection',
+    title: 'Team picks',
+    members: [{ itemKey: 'workflow-assistant' }],
+  });
+
+  assert.equal(updated.shelfCode, 'featured-team-picks');
+  assert.deepEqual(calls.map((entry) => entry[0]), ['featuredShelves.list', 'featuredShelves.update', 'featuredShelves.delete']);
+  assert.equal(calls[1][2], 'featured-team-picks');
+  assert.deepEqual(calls[2], ['featuredShelves.delete', 'skill', 'featured-main', undefined]);
+});
+
+test('skill shelf edit refuses a personalized code already used by another shelf', async () => {
+  const { apis, calls } = createSkillsApis({
+    listFeaturedShelves: (params) => createPage(
+      [
+        createShelfRecord({ shelfCode: 'featured-main' }),
+        createShelfRecord({ shelfCode: 'featured-team-picks' }),
+      ],
+      { page: params.page, pageSize: params.pageSize, totalItems: '2' },
+    ),
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  await assert.rejects(
+    () => service.upsertFeaturedShelf({
+      shelfCode: 'featured-team-picks',
+      previousShelfCode: 'featured-main',
+      kind: 'collection',
+      title: 'Team picks',
+      members: [{ itemKey: 'workflow-assistant' }],
+    }),
+    EnterpriseAdminSkillsValidationError,
+  );
+  assert.deepEqual(calls.map((entry) => entry[0]), ['featuredShelves.list']);
+});
+
 test('featured shelf upsert rejects more than the documented 20-member cap before dispatch', async () => {
   const { apis, calls } = createSkillsApis({});
   const service = createEnterpriseAdminSkillsService(apis);
@@ -1390,6 +1451,43 @@ test('createArtifact maps the drive directory source and capability keys', async
   assert.deepEqual(calls[0][2].source, { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' });
   assert.deepEqual(calls[0][2].capabilityKeys, ['search.web']);
   assert.equal(result.versionLabel, '1.3.0');
+});
+
+test('updateArtifact maps the edit command and publishes the current status', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+
+  const result = await service.updateArtifact(' package-1 ', ' artifact-1 ', {
+    versionLabel: '1.4.0',
+    entrypoint: 'SKILL.md',
+    invocationKind: 'local-workflow',
+    status: 'published',
+    capabilityKeys: [' search.web ', 'search.web'],
+    source: {
+      kind: 'drive_file',
+      driveUri: 'drive://spaces/space-1/nodes/archive-1',
+      checksumSha256: 'a'.repeat(64),
+      sizeBytes: '4096',
+    },
+  });
+
+  assert.equal(calls[0][0], 'packages.artifacts.update');
+  assert.equal(calls[0][1], 'package-1');
+  assert.equal(calls[0][2], 'artifact-1');
+  assert.deepEqual(calls[0][3], {
+    versionLabel: '1.4.0',
+    entrypoint: 'SKILL.md',
+    invocationKind: 'local-workflow',
+    status: 'published',
+    capabilityKeys: ['search.web'],
+    source: {
+      kind: 'drive_file',
+      driveUri: 'drive://spaces/space-1/nodes/archive-1',
+      checksumSha256: 'a'.repeat(64),
+      sizeBytes: '4096',
+    },
+  });
+  assert.equal(result.versionLabel, '1.4.0');
 });
 
 test('category create, versioned update, delete, move, and bulk status dispatch through the generated namespaces', async () => {

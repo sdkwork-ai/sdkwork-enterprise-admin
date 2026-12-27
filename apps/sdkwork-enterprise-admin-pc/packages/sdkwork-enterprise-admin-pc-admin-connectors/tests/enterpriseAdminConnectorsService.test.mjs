@@ -1407,6 +1407,51 @@ test('server bulk flips, shelves, and visibility policy dispatch through mcpAdmi
   assert.deepEqual(calls[5][1], { role_restriction_enabled: true, expected_version: '9' });
 });
 
+test('MCP shelf edit can personalize its code and remove the old code', async () => {
+  const { apis, calls } = createApis({
+    listFeaturedShelves: async () => ({ items: [{ ...shelfRecord, shelfCode: 'featured-main' }], pageInfo }),
+  });
+  const service = createEnterpriseAdminConnectorsService(apis);
+
+  const updated = await service.upsertFeaturedShelf({
+    shelfCode: 'featured-team-picks',
+    previousShelfCode: 'featured-main',
+    kind: 'collection',
+    title: 'Team picks',
+    members: [{ itemKey: 'mcp.alpha' }],
+  });
+
+  assert.equal(updated.shelfCode, 'featured-team-picks');
+  assert.deepEqual(calls.map((entry) => entry[0]), ['upsertFeaturedShelf', 'deleteFeaturedShelf']);
+  assert.equal(calls[0][2], 'featured-team-picks');
+  assert.deepEqual(calls[1], ['deleteFeaturedShelf', 'mcp', 'featured-main']);
+});
+
+test('MCP shelf edit refuses a personalized code already used by another shelf', async () => {
+  const { apis, calls } = createApis({
+    listFeaturedShelves: async () => ({
+      items: [
+        { ...shelfRecord, shelfCode: 'featured-main' },
+        { ...shelfRecord, shelfCode: 'featured-team-picks' },
+      ],
+      pageInfo,
+    }),
+  });
+  const service = createEnterpriseAdminConnectorsService(apis);
+
+  await assert.rejects(
+    () => service.upsertFeaturedShelf({
+      shelfCode: 'featured-team-picks',
+      previousShelfCode: 'featured-main',
+      kind: 'collection',
+      title: 'Team picks',
+      members: [{ itemKey: 'mcp.alpha' }],
+    }),
+    EnterpriseAdminConnectorsValidationError,
+  );
+  assert.deepEqual(calls, []);
+});
+
 test('public market list and import operations dispatch through generated nested APIs', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminConnectorsService(apis);

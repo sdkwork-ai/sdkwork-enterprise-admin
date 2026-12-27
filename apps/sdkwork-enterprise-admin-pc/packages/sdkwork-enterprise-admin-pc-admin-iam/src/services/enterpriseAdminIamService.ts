@@ -781,12 +781,12 @@ export function localizedRoleName(role: Pick<IamRole, 'name' | 'labels'>, locale
 }
 
 /**
- * Mints a role code from the English name for the create form's
- * click-to-generate action: the name slugified to snake_case plus an
- * 8-character random suffix, so regenerating (or two same-named roles)
- * practically never collides with the tenant+organization uniqueness
- * the backend enforces. The result always matches
- * `IAM_ROLE_CODE_PATTERN`; the operator may still edit it before saving.
+ * Mints a role code from the English name when creating a role: the
+ * name slugified to snake_case plus an 8-character random suffix, so
+ * regenerating (or two same-named roles) practically never collides
+ * with the tenant+organization uniqueness the backend enforces. The
+ * result always matches `IAM_ROLE_CODE_PATTERN`; the operator may
+ * personalize it in the edit drawer.
  */
 export function generateRoleCode(englishName: string): string {
   const slug = englishName

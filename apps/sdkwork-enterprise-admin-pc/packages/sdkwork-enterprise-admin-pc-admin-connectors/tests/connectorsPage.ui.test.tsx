@@ -447,7 +447,7 @@ describe('AdminConnectorsPage', () => {
     await screen.findByText('Alpha server');
     fireEvent.click(screen.getByRole('button', { name: /New server/u }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText(/Server key/u), { target: { value: 'mcp.gamma' } });
+    expect(within(dialog).queryByLabelText(/Server key/u)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/^Name$/u), { target: { value: 'Gamma server' } });
     const firstTagField = within(dialog).getByLabelText('Tags 1');
     fireEvent.change(firstTagField, { target: { value: 'alpha' } });
@@ -459,7 +459,7 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: messages.save }));
     await waitFor(() => expect(service.createServer).toHaveBeenCalledTimes(1));
     expect(service.createServer).toHaveBeenCalledWith(expect.objectContaining({
-      serverKey: 'mcp.gamma',
+      serverKey: expect.stringMatching(/^mcp\.gamma-server-[a-z0-9]{16}$/u),
       name: 'Gamma server',
       transport: 'streamable-http',
       visibility: 'organization',
@@ -519,12 +519,12 @@ describe('AdminConnectorsPage', () => {
     await screen.findByText('north');
     fireEvent.click(screen.getByRole('button', { name: /New connector/u }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText(/Connector key/u), { target: { value: 'east' } });
+    expect(within(dialog).queryByLabelText(/Connector key/u)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/Endpoint URL/u), { target: { value: 'https://mcp.example.com/east' } });
     fireEvent.click(within(dialog).getByRole('button', { name: messages.save }));
     await waitFor(() => expect(service.upsertConnector).toHaveBeenCalledTimes(1));
     expect(service.upsertConnector).toHaveBeenCalledWith('11', expect.objectContaining({
-      connectorKey: 'east',
+      connectorKey: expect.stringMatching(/^connector-.+-[a-z0-9]{16}$/u),
       transport: 'streamable-http',
       endpointUrl: 'https://mcp.example.com/east',
     }));
@@ -771,10 +771,13 @@ describe('AdminConnectorsPage', () => {
 
     fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: new RegExp(messages.createCategory, 'u') }));
     const form = await screen.findByRole('dialog', { name: new RegExp(messages.createCategory, 'u') });
-    fireEvent.change(within(form).getByLabelText(/Category code/u), { target: { value: 'automation' } });
+    expect(within(form).queryByLabelText(/Category code/u)).toBeNull();
     fireEvent.change(within(form).getByLabelText(messages.name), { target: { value: 'Automation' } });
     fireEvent.click(within(form).getByRole('button', { name: messages.save }));
-    await waitFor(() => expect(service.createCategory).toHaveBeenCalledWith(expect.objectContaining({ categoryCode: 'automation', name: 'Automation' })));
+    await waitFor(() => expect(service.createCategory).toHaveBeenCalledWith(expect.objectContaining({
+      categoryCode: expect.stringMatching(/^automation-[a-z0-9]{16}$/u),
+      name: 'Automation',
+    })));
     expect(await screen.findByText('Category created.')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: `${messages.deleteCategoryTitle} Productivity` }));
@@ -865,14 +868,17 @@ describe('AdminConnectorsPage', () => {
 
     fireEvent.click(within(toolsSection).getByRole('button', { name: new RegExp(messages.createTool, 'u') }));
     const form = await screen.findByRole('dialog', { name: new RegExp(messages.createTool, 'u') });
-    fireEvent.change(within(form).getByLabelText(messages.toolKey), { target: { value: 'north.lookup' } });
+    expect(within(form).queryByLabelText(messages.toolKey)).toBeNull();
     fireEvent.change(within(form).getByLabelText(messages.name), { target: { value: 'North lookup' } });
     fireEvent.click(within(form).getByRole('button', { name: messages.save }));
 
     await waitFor(() => expect(service.upsertTool).toHaveBeenCalledTimes(1));
     const upsertCall = (service.upsertTool as ReturnType<typeof vi.fn>).mock.calls[0] as unknown[];
     expect(upsertCall[0]).toBe('11');
-    expect(upsertCall[1]).toMatchObject({ toolKey: 'north.lookup', name: 'North lookup' });
+    expect(upsertCall[1]).toMatchObject({
+      toolKey: expect.stringMatching(/^tool\.north-lookup-[a-z0-9]{16}$/u),
+      name: 'North lookup',
+    });
 
     const drawerAgain = await screen.findByRole('dialog', { name: new RegExp('Alpha server', 'u') });
     const toolsAgain = within(drawerAgain).getByRole('region', { name: messages.detailToolsTitle });
@@ -895,7 +901,7 @@ describe('AdminConnectorsPage', () => {
 
     fireEvent.click(within(manager).getByRole('button', { name: new RegExp(messages.createFeaturedShelf, 'u') }));
     const form = await screen.findByRole('dialog', { name: new RegExp(messages.createFeaturedShelf, 'u') });
-    fireEvent.change(within(form).getByLabelText(/Shelf code/u), { target: { value: 'featured-main' } });
+    expect(within(form).queryByLabelText(/Shelf code/u)).toBeNull();
     fireEvent.change(within(form).getByLabelText(/Shelf title/u), { target: { value: 'Featured main' } });
     fireEvent.change(within(form).getByLabelText(/Member server/u), { target: { value: 'mcp.alpha' } });
     fireEvent.click(within(form).getByRole('button', { name: messages.save }));
@@ -915,6 +921,30 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: messages.save }));
     await waitFor(() => expect(service.setServersStatus).toHaveBeenCalledWith('active', undefined));
     expect(await screen.findByText('Updated 5 records (disabled → active)')).toBeTruthy();
+  });
+
+  it('allows personalizing a featured shelf code from the edit drawer', async () => {
+    const service = createFakeService();
+    render(<AdminConnectorsPage service={service} locale="en-US" />);
+    await screen.findByText('Alpha server');
+
+    fireEvent.click(screen.getByRole('button', { name: messages.manageFeaturedShelves }));
+    const manager = await screen.findByRole('dialog', { name: new RegExp(messages.manageFeaturedShelves, 'u') });
+    await within(manager).findByText('Featured main');
+    fireEvent.click(within(manager).getByRole('button', { name: new RegExp(messages.edit, 'u') }));
+    const form = await screen.findByRole('dialog', { name: new RegExp(messages.editFeaturedShelf, 'u') });
+    const codeInput = within(form).getByLabelText(/Shelf code/u) as HTMLInputElement;
+    expect(codeInput.value).toBe('featured-main');
+    fireEvent.change(codeInput, { target: { value: 'featured-team-picks' } });
+    fireEvent.click(within(form).getByRole('button', { name: messages.save }));
+
+    await waitFor(() => expect(service.upsertFeaturedShelf).toHaveBeenCalledTimes(1));
+    expect(service.upsertFeaturedShelf).toHaveBeenCalledWith(expect.objectContaining({
+      shelfCode: 'featured-team-picks',
+      previousShelfCode: 'featured-main',
+      title: 'Featured main',
+    }));
+    expect(await screen.findByText(messages.updatedShelfSuccess)).toBeTruthy();
   });
 
   it('changes visible roles from the row operation and sends only the grants', async () => {

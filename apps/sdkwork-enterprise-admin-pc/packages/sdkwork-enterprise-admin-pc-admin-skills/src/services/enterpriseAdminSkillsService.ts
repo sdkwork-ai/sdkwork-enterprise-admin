@@ -1,3 +1,4 @@
+import { generateUniqueEntityCode } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   IndustryCategoryTemplateApplyResult,
   IndustryCategoryTemplateCatalog,
@@ -14,6 +15,7 @@ import type {
   SetSkillCategoriesStatusCommand,
   SetSkillPackagesStatusCommand,
   SkillArtifactSource,
+  UpdateSkillArtifactCommand,
   UpdateSkillCapabilityCommand,
   UpdateSkillCategoryCommand,
   UpdateSkillPackageCommand,
@@ -154,6 +156,9 @@ export interface EnterpriseSkillArtifactCreateCommand {
   readonly capabilityKeys?: readonly string[];
 }
 
+/** Console command for `skillPackages.artifacts.update`; the service validates the same fields as create. */
+export type EnterpriseSkillArtifactUpdateCommand = EnterpriseSkillArtifactCreateCommand;
+
 /**
  * Upper bound of one uploaded skill ZIP archive in decoded bytes, mirroring
  * the owning module contract (`MAX_UPLOADED_ARCHIVE_BYTES`). The base64 wire
@@ -264,7 +269,13 @@ export interface EnterpriseFeaturedShelfMemberCommand {
 
 /** Console command for `featuredShelves.update` (upsert by scope + shelf code). */
 export interface EnterpriseFeaturedShelfUpsertCommand {
-  readonly shelfCode: string;
+  /** Omit on create so the service mints a unique shelf code. */
+  readonly shelfCode?: string;
+  /**
+   * Existing shelf code when editing; a different `shelfCode` renames the
+   * shelf by writing the new code first and removing the old one.
+   */
+  readonly previousShelfCode?: string;
   readonly kind: EnterpriseFeaturedShelfKind;
   readonly title: string;
   readonly description?: string;
@@ -454,7 +465,7 @@ export interface EnterpriseAdminSkillsApis {
     SdkworkBackendClient['skills']['skillPackages'],
     'list' | 'retrieve' | 'create' | 'update' | 'delete'
   > & {
-    readonly artifacts: Pick<SdkworkBackendClient['skills']['skillPackages']['artifacts'], 'list' | 'create'>;
+    readonly artifacts: Pick<SdkworkBackendClient['skills']['skillPackages']['artifacts'], 'list' | 'create' | 'update'>;
     readonly bulkStatus: SdkworkBackendClient['skills']['skillPackages']['bulkStatus'];
     readonly summary: Pick<SdkworkBackendClient['skills']['skillPackages']['summary'], 'retrieve'>;
     readonly templates: Pick<
@@ -565,6 +576,7 @@ export interface EnterpriseAdminSkillsService {
   updateCapability(capabilityId: string, command: EnterpriseSkillCapabilityUpdateCommand): Promise<EnterpriseSkillCapability>;
   listArtifacts(packageId: string, signal?: AbortSignal): Promise<readonly EnterpriseSkillArtifact[]>;
   createArtifact(packageId: string, command: EnterpriseSkillArtifactCreateCommand): Promise<EnterpriseSkillArtifact>;
+  updateArtifact(packageId: string, artifactId: string, command: EnterpriseSkillArtifactUpdateCommand): Promise<EnterpriseSkillArtifact>;
   updatePackageStatus(packageId: string, status: EnterpriseSkillPackageStatus): Promise<EnterpriseSkillPackage>;
   deletePackage(packageId: string): Promise<void>;
   /** Tenant-wide flip: `active` enables every disabled package; `disabled` disables every active one. */
@@ -1294,6 +1306,19 @@ function artifactCreateCommand(command: EnterpriseSkillArtifactCreateCommand): C
   return body;
 }
 
+function artifactUpdateCommand(command: EnterpriseSkillArtifactUpdateCommand): UpdateSkillArtifactCommand {
+  const body: UpdateSkillArtifactCommand = {
+    versionLabel: requiredCommandText(command.versionLabel, 'versionLabel'),
+    source: artifactSourceCommand(command.source),
+    invocationKind: invocationKindValue(command.invocationKind),
+    entrypoint: requiredCommandText(command.entrypoint, 'entrypoint'),
+  };
+  if (command.status !== undefined) body.status = artifactStatusValue(command.status);
+  const capabilityKeys = stringListCommand(command.capabilityKeys);
+  if (capabilityKeys !== undefined) body.capabilityKeys = [...capabilityKeys];
+  return body;
+}
+
 function packageCreateCommand(command: EnterpriseSkillPackageCreateCommand): CreateSkillPackageCommand {
   const skillKey = requiredCommandText(command.skillKey, 'skillKey');
   if (!SKILL_KEY_PATTERN.test(skillKey)) {
@@ -1491,8 +1516,10 @@ export const ENTERPRISE_SKILL_FEATURED_MAX_MEMBERS = 20;
 
 const SHELF_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
 
-function featuredShelfUpsertCommand(command: EnterpriseFeaturedShelfUpsertCommand): UpsertFeaturedShelfCommand {
-  const shelfCode = requiredCommandText(command.shelfCode, 'shelfCode');
+function featuredShelfUpsertCommand(
+  command: EnterpriseFeaturedShelfUpsertCommand,
+  shelfCode: string,
+): UpsertFeaturedShelfCommand {
   if (!SHELF_CODE_PATTERN.test(shelfCode)) {
     throw new EnterpriseAdminSkillsValidationError('The shelfCode format is invalid.');
   }
@@ -1540,6 +1567,19 @@ export function createEnterpriseAdminSkillsService(
   apis: EnterpriseAdminSkillsApis,
   viewerScope?: EnterpriseAdminSkillsViewerScope,
 ): EnterpriseAdminSkillsService {
+  const readFeaturedShelfCodes = async (): Promise<ReadonlySet<string>> => {
+    const shelves: string[] = [];
+    for (let page = 1; page <= 100; page += 1) {
+      const result = await apis.featuredShelves.list({ scope: 'skill', page, pageSize: 200 });
+      shelves.push(...result.items.map((item) => parseEnterpriseFeaturedShelf(item).shelfCode));
+      const total = Number(result.pageInfo.totalItems ?? result.items.length);
+      if (!Number.isSafeInteger(total) || total < 0) {
+        throw new EnterpriseAdminSkillsValidationError('The featured shelf pagination total is invalid.');
+      }
+      if (page >= Math.max(1, Math.ceil(total / 200))) return new Set(shelves);
+    }
+    throw new EnterpriseAdminSkillsValidationError('The featured shelf response exceeds the supported page limit.');
+  };
   return {
     async listPackages(query) {
       return requestSkills(async () => {
@@ -1893,6 +1933,14 @@ export function createEnterpriseAdminSkillsService(
       });
     },
 
+    async updateArtifact(packageId, artifactId, command) {
+      return requestSkills(async () => {
+        const id = requiredText(packageId, 'packageId').trim();
+        const artifact = requiredText(artifactId, 'artifactId').trim();
+        return parseEnterpriseSkillArtifact(await apis.packages.artifacts.update(id, artifact, artifactUpdateCommand(command)));
+      });
+    },
+
     async updatePackageStatus(packageId, status) {
       return requestSkills(async () => {
         const id = requiredText(packageId, 'packageId').trim();
@@ -1970,11 +2018,34 @@ export function createEnterpriseAdminSkillsService(
 
     async upsertFeaturedShelf(command) {
       return requestSkills(async () => {
-        const shelfCode = requiredCommandText(command.shelfCode, 'shelfCode');
-        if (!SHELF_CODE_PATTERN.test(shelfCode)) {
-          throw new EnterpriseAdminSkillsValidationError('The shelfCode format is invalid.');
+        const provided = command.shelfCode === undefined ? '' : requiredCommandText(command.shelfCode, 'shelfCode');
+        if (provided.length > 0) {
+          if (!SHELF_CODE_PATTERN.test(provided)) {
+            throw new EnterpriseAdminSkillsValidationError('The shelfCode format is invalid.');
+          }
+          const previous = command.previousShelfCode === undefined ? '' : requiredCommandText(command.previousShelfCode, 'shelfCode');
+          if (previous.length > 0 && previous !== provided) {
+            if (!SHELF_CODE_PATTERN.test(previous)) {
+              throw new EnterpriseAdminSkillsValidationError('The shelfCode format is invalid.');
+            }
+            const existingCodes = await readFeaturedShelfCodes();
+            if (existingCodes.has(provided)) {
+              throw new EnterpriseAdminSkillsValidationError('The shelfCode already exists.');
+            }
+            const updated = parseEnterpriseFeaturedShelf(
+              await apis.featuredShelves.update('skill', provided, featuredShelfUpsertCommand(command, provided)),
+            );
+            await apis.featuredShelves.delete('skill', previous);
+            return updated;
+          }
+          return parseEnterpriseFeaturedShelf(await apis.featuredShelves.update('skill', provided, featuredShelfUpsertCommand(command, provided)));
         }
-        return parseEnterpriseFeaturedShelf(await apis.featuredShelves.update('skill', shelfCode, featuredShelfUpsertCommand(command)));
+        const shelfCode = generateUniqueEntityCode(command.title, await readFeaturedShelfCodes(), {
+          prefix: 'featured-',
+          fallback: 'shelf',
+          maxBaseLength: 40,
+        });
+        return parseEnterpriseFeaturedShelf(await apis.featuredShelves.update('skill', shelfCode, featuredShelfUpsertCommand(command, shelfCode)));
       });
     },
 

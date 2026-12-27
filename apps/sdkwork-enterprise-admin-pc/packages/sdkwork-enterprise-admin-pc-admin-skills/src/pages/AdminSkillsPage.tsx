@@ -44,6 +44,8 @@ import {
 } from '../services/enterpriseAdminSkillsService.ts';
 import {
   driveUriForNode,
+  generateEntityCode,
+  generateUniqueEntityCode,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
   sha256HexOfBytes,
@@ -81,14 +83,12 @@ import {
   EMPTY_ARTIFACT_SOURCE_DRAFTS,
   EMPTY_ARTIFACT_VALUES,
   DRIVE_URI_PATTERN,
-  archiveFileStem,
+  artifactFormValuesFromArtifact,
   artifactSourcesFromDrafts,
   artifactCommandFromValues,
   artifactSourceKindLabel,
   artifactValidationError,
   formatByteSize,
-  suggestSkillKey,
-  suggestSkillSlug,
   type ArtifactFormValues,
   type ArtifactSourceDrafts,
 } from '../skillsArtifactForm.ts';
@@ -302,6 +302,7 @@ type SkillsNotice =
   | 'createdSuccess'
   | 'updatedSuccess'
   | 'createArtifactSuccess'
+  | 'editArtifactSuccess'
   | 'createdCapabilitySuccess'
   | 'updatedCapabilitySuccess'
   | 'createdShelfSuccess'
@@ -358,8 +359,6 @@ function parseCategoryAttributes(value: string): Record<string, string> | undefi
   }
   return Object.keys(attributes).length > 0 ? attributes : undefined;
 }
-
-const CATEGORY_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
 
 interface CategoryFormValues {
   readonly code: string;
@@ -419,6 +418,10 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [pendingBulk, setPendingBulk] = useState<BulkConfirmState>(null);
   const [artifactFor, setArtifactFor] = useState<EnterpriseSkillPackage | null>(null);
+  const [artifactEditTarget, setArtifactEditTarget] = useState<{
+    readonly skillPackage: EnterpriseSkillPackage;
+    readonly artifactId?: string;
+  } | null>(null);
   const [formBusy, setFormBusy] = useState(false);
   const [detailRevision, setDetailRevision] = useState(0);
   const [activeTopTab, setActiveTopTab] = useState<SkillsTopTab>('list');
@@ -713,6 +716,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
       setVisibilityOpen(false);
       setPendingBulk(null);
       setArtifactFor(null);
+      setArtifactEditTarget(null);
       showSuccessToast(messages[success]);
       after?.();
       // A created/renamed skill must be pickable (and resolvable) right away.
@@ -726,7 +730,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
     }
   };
 
-  const submitPackageForm = (values: PackageFormValues): void => {
+  const submitPackageForm = (values: PackageFormValues, artifactUpdates: readonly PackageArtifactUpdate[] = []): void => {
     if (packageDialog === null) return;
     if (packageDialog.kind === 'create') {
       const baseArtifact = artifactCommandFromValues(values.artifact);
@@ -771,7 +775,13 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
     };
     const target = packageDialog.skillPackage;
     void runFormMutation(async () => {
+      // Refresh artifact versions first so an active package can observe a
+      // newly published artifact before the package update is validated.
+      for (const update of artifactUpdates) {
+        await service.updateArtifact(target.id, update.artifactId, update.command);
+      }
       const updated = await service.updatePackage(target.id, command);
+      if (artifactUpdates.length > 0) setDetailRevision((value) => value + 1);
       setDetailPackage((current) => (current?.id === target.id ? updated : current));
     }, 'updatedSuccess');
   };
@@ -816,6 +826,16 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
     void runFormMutation(
       () => service.createArtifact(target.id, artifactCommandFromValues(values)).then(() => undefined),
       'createArtifactSuccess',
+      () => setDetailRevision((value) => value + 1),
+    );
+  };
+
+  const submitArtifactEditForm = (artifactId: string, values: ArtifactFormValues): void => {
+    if (artifactEditTarget === null) return;
+    const target = artifactEditTarget.skillPackage;
+    void runFormMutation(
+      () => service.updateArtifact(target.id, artifactId, artifactCommandFromValues(values)).then(() => undefined),
+      'editArtifactSuccess',
       () => setDetailRevision((value) => value + 1),
     );
   };
@@ -1284,6 +1304,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
                               disabled: actionBusy,
                               onSelect: () => { void runStatus(skillPackage, skillPackage.status === 'active' ? 'disabled' : 'active'); },
                             },
+                            { id: 'edit-artifact', label: messages.editArtifact, disabled: actionBusy, onSelect: () => setArtifactEditTarget({ skillPackage }) },
                             { id: 'classification', label: messages.classificationAndTags, disabled: actionBusy, onSelect: () => setClassificationTarget(skillPackage) },
                             { id: 'publish', label: messages.publishingSettings, disabled: actionBusy, onSelect: () => setPublishTarget(skillPackage) },
                             publishedPackageIds.has(skillPackage.id)
@@ -1420,11 +1441,13 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
           onPublishSettings={(skillPackage) => { setPublishTarget(skillPackage); }}
           onClassification={(skillPackage) => { setClassificationTarget(skillPackage); }}
           onAddArtifact={(skillPackage) => { setArtifactFor(skillPackage); }}
+          onEditArtifact={(skillPackage, artifactId) => { setArtifactEditTarget({ skillPackage, ...(artifactId === undefined ? {} : { artifactId }) }); }}
         />
       ) : null}
       {packageDialog !== null ? (
         <SkillPackageFormDialog
           skillPackage={packageDialog.kind === 'edit' ? packageDialog.skillPackage : null}
+          service={service}
           messages={messages}
           busy={formBusy}
           error=""
@@ -1621,6 +1644,19 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
           {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
           onClose={() => { if (!formBusy) setArtifactFor(null); }}
           onSubmit={submitArtifactForm}
+        />
+      ) : null}
+      {artifactEditTarget !== null ? (
+        <SkillArtifactEditDialog
+          service={service}
+          skillPackage={artifactEditTarget.skillPackage}
+          messages={messages}
+          busy={formBusy}
+          error=""
+          onUploadFile={uploadSkillArchiveFile}
+          {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
+          onClose={() => { if (!formBusy) setArtifactEditTarget(null); }}
+          onSubmit={submitArtifactEditForm}
         />
       ) : null}
       {capabilityDialog?.kind === 'manage' ? (
@@ -2807,11 +2843,6 @@ function SkillCategoryFormDialog({ category, categories, messages, busy, error, 
   const parentOptions = categories.filter((entry) => !excludedIds.has(entry.id));
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (!editing) {
-      const code = values.code.trim();
-      if (code.length === 0) { setFormError(messages.requiredCategoryCode); return; }
-      if (!CATEGORY_CODE_PATTERN.test(code)) { setFormError(messages.invalidCategoryCode); return; }
-    }
     if (values.name.trim().length === 0) { setFormError(messages.requiredCategoryName); return; }
     if (values.sortWeight.trim().length > 0) {
       const sortWeight = Number(values.sortWeight.trim());
@@ -2824,7 +2855,15 @@ function SkillCategoryFormDialog({ category, categories, messages, busy, error, 
       setFormError(messages.invalidCategoryAttributes);
       return;
     }
-    onSubmit(values);
+    onSubmit(editing
+      ? values
+      : {
+          ...values,
+          code: generateUniqueEntityCode(values.name, categories.map((entry) => entry.code), {
+            fallback: 'category',
+            maxBaseLength: 40,
+          }),
+        });
   };
   const combinedError = formError ?? error;
   return (
@@ -2841,20 +2880,13 @@ function SkillCategoryFormDialog({ category, categories, messages, busy, error, 
             <p className="ea-drawer-hint">{messages.categoryFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             {!editing ? (
-              <>
-                <label className="ea-form-field">
-                  <span>{messages.categoryCodeField}</span>
-                  <input value={values.code} disabled={busy} onChange={(event) => update({ code: event.target.value })} />
-                  <small>{messages.shelfCodeHint}</small>
-                </label>
-                <label className="ea-form-field">
-                  <span>{messages.categoryTypeLabel}</span>
-                  <select value={values.categoryType} disabled={busy} onChange={(event) => update({ categoryType: event.target.value as EnterpriseSkillCategoryType })}>
-                    <option value="skill_market">{messages.categoryTypeMarket}</option>
-                    <option value="skills_collection">{messages.categoryTypeCollection}</option>
-                  </select>
-                </label>
-              </>
+              <label className="ea-form-field">
+                <span>{messages.categoryTypeLabel}</span>
+                <select value={values.categoryType} disabled={busy} onChange={(event) => update({ categoryType: event.target.value as EnterpriseSkillCategoryType })}>
+                  <option value="skill_market">{messages.categoryTypeMarket}</option>
+                  <option value="skills_collection">{messages.categoryTypeCollection}</option>
+                </select>
+              </label>
             ) : null}
             <label className="ea-form-field">
               <span>{messages.displayNameField}</span>
@@ -2895,17 +2927,11 @@ function SkillCategoryFormDialog({ category, categories, messages, busy, error, 
               disabled={busy}
               onChange={(tags) => update({ tags })}
             />
-            <div className="ea-form-grid">
-              <label className="ea-form-field">
-                <span>{messages.categoryPermissionCode}</span>
-                <input value={values.permissionCode} disabled={busy} onChange={(event) => update({ permissionCode: event.target.value })} />
-              </label>
-              <label className="ea-form-field">
-                <span>{messages.categoryAttributes}</span>
-                <input value={values.attributes} disabled={busy} onChange={(event) => update({ attributes: event.target.value })} />
-                <small>{messages.categoryAttributesHint}</small>
-              </label>
-            </div>
+            <label className="ea-form-field">
+              <span>{messages.categoryAttributes}</span>
+              <input value={values.attributes} disabled={busy} onChange={(event) => update({ attributes: event.target.value })} />
+              <small>{messages.categoryAttributesHint}</small>
+            </label>
             <div className="ea-form-grid">
               <label className="ea-form-field">
                 <span>{messages.status}</span>
@@ -3037,7 +3063,7 @@ function ArtifactSourceSummary({ source, messages, locale }: {
   );
 }
 
-function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact, onSetRoles, onPublishSettings, onClassification }: {
+function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact, onEditArtifact, onSetRoles, onPublishSettings, onClassification }: {
   readonly skillPackage: EnterpriseSkillPackage;
   readonly service: EnterpriseAdminSkillsService;
   readonly categoryName: (code: string) => string;
@@ -3046,6 +3072,7 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
   readonly onClose: () => void;
   readonly onEdit: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onAddArtifact: (skillPackage: EnterpriseSkillPackage) => void;
+  readonly onEditArtifact: (skillPackage: EnterpriseSkillPackage, artifactId?: string) => void;
   readonly onSetRoles: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onPublishSettings: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onClassification: (skillPackage: EnterpriseSkillPackage) => void;
@@ -3191,7 +3218,12 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
                   <p>{formatMessage(messages.artifactCount, { count: new Intl.NumberFormat(locale).format(artifacts.length) })}</p>
                 ) : null}
               </div>
-              <button className="ea-button" type="button" onClick={() => onAddArtifact(skillPackage)}>+ {messages.addArtifact}</button>
+              <div className="ea-page-actions">
+                {selectedArtifact !== null ? (
+                  <button className="ea-button" type="button" onClick={() => onEditArtifact(skillPackage, selectedArtifact.id)}>{messages.editArtifact}</button>
+                ) : null}
+                <button className="ea-button" type="button" onClick={() => onAddArtifact(skillPackage)}>+ {messages.addArtifact}</button>
+              </div>
             </div>
           {artifactsError !== null ? (
             <div className="ea-message is-error ea-skills-artifacts-error" role="alert">
@@ -3582,8 +3614,6 @@ function DeletePackageDialog({ skillPackage, busy, messages, onClose, onConfirm 
   );
 }
 
-const SKILL_KEY_PATTERN = /^skill\.[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/u;
-
 interface PackageFormValues {
   readonly skillKey: string;
   readonly code: string;
@@ -3601,6 +3631,11 @@ interface PackageFormValues {
   readonly artifact: ArtifactFormValues;
   /** Complete sources from the create form's tabs; the first becomes the initial artifact. */
   readonly sources: readonly EnterpriseSkillArtifactSourceInput[];
+}
+
+interface PackageArtifactUpdate {
+  readonly artifactId: string;
+  readonly command: ReturnType<typeof artifactCommandFromValues>;
 }
 
 interface CapabilityFormValues {
@@ -3700,8 +3735,9 @@ function SkillCategorySelect({ categories, selected, busy, messages, onChange }:
   );
 }
 
-function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadFile, drivePickerPort, initialImport, onClose, onSubmit }: {
+function SkillPackageFormDialog({ skillPackage, service, messages, busy, error, onUploadFile, drivePickerPort, initialImport, onClose, onSubmit }: {
   readonly skillPackage: EnterpriseSkillPackage | null;
+  readonly service: EnterpriseAdminSkillsService;
   readonly messages: SkillsMessages;
   readonly busy: boolean;
   readonly error: string;
@@ -3710,24 +3746,21 @@ function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadF
   /** Verified import-first upload descriptor prefilling identity and artifact fields on create. */
   readonly initialImport?: EnterpriseUploadedSkillArchive;
   readonly onClose: () => void;
-  readonly onSubmit: (values: PackageFormValues) => void;
+  readonly onSubmit: (values: PackageFormValues, artifactUpdates: readonly PackageArtifactUpdate[]) => void;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const skillKeyRef = useRef<HTMLInputElement>(null);
-  const codeRef = useRef<HTMLInputElement>(null);
   const displayNameRef = useRef<HTMLInputElement>(null);
   const sortWeightRef = useRef<HTMLInputElement>(null);
   const editing = skillPackage !== null;
   useDialogFocus(true, onClose, dialogRef, closeRef);
   const [values, setValues] = useState<PackageFormValues>(() => {
     const imported = skillPackage === null ? initialImport : undefined;
-    const slugSource = imported?.name ?? (imported !== undefined ? archiveFileStem(imported.fileName) : '');
     return {
-      skillKey: skillPackage?.skillKey ?? (imported !== undefined ? suggestSkillKey(slugSource) : ''),
-      code: skillPackage?.code ?? (imported !== undefined ? suggestSkillSlug(slugSource) : ''),
+      skillKey: skillPackage?.skillKey ?? '',
+      code: skillPackage?.code ?? '',
       displayName: skillPackage?.name ?? imported?.name ?? '',
       summary: skillPackage?.summary ?? imported?.description ?? '',
       description: skillPackage?.description ?? imported?.description ?? '',
@@ -3761,36 +3794,86 @@ function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadF
         }
       : EMPTY_ARTIFACT_SOURCE_DRAFTS));
   const [formError, setFormError] = useState<string | null>(null);
-  const [errorField, setErrorField] = useState<'skillKey' | 'code' | 'displayName' | 'roles' | 'artifact' | 'sortWeight' | null>(null);
+  const [errorField, setErrorField] = useState<'displayName' | 'roles' | 'artifact' | 'sortWeight' | null>(null);
   const [touched, setTouched] = useState<Readonly<Record<string, boolean>>>({});
+  const [artifacts, setArtifacts] = useState<readonly EnterpriseSkillArtifact[] | null>(null);
+  const [artifactsError, setArtifactsError] = useState<SkillsMessageIssue | null>(null);
+  const [artifactsRevision, setArtifactsRevision] = useState(0);
+  const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
+  const [artifactDrafts, setArtifactDrafts] = useState<Readonly<Record<string, ArtifactFormValues>>>({});
+  const [dirtyArtifactIds, setDirtyArtifactIds] = useState<ReadonlySet<string>>(() => new Set());
   const touch = (field: string): void => setTouched((current) => (current[field] ? current : { ...current, [field]: true }));
+  useEffect(() => {
+    if (!editing || skillPackage === null) {
+      setArtifacts(null);
+      setArtifactsError(null);
+      setSelectedArtifactId(null);
+      setArtifactDrafts({});
+      setDirtyArtifactIds(new Set());
+      return;
+    }
+    const controller = new AbortController();
+    let current = true;
+    setArtifacts(null);
+    setArtifactsError(null);
+    void service.listArtifacts(skillPackage.id, controller.signal).then((next) => {
+      if (!current) return;
+      setArtifacts(next);
+      const drafts: Record<string, ArtifactFormValues> = {};
+      for (const artifact of next) drafts[artifact.id] = artifactFormValuesFromArtifact(artifact);
+      setArtifactDrafts(drafts);
+      setSelectedArtifactId((previous) => (previous !== null && next.some((artifact) => artifact.id === previous)
+        ? previous
+        : next[0]?.id ?? null));
+      setDirtyArtifactIds(new Set());
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setArtifactsError({ reason });
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [artifactsRevision, editing, service, skillPackage]);
+  const selectedArtifact = artifacts?.find((artifact) => artifact.id === selectedArtifactId) ?? artifacts?.[0] ?? null;
+  const selectedArtifactValues = selectedArtifact === null ? undefined : artifactDrafts[selectedArtifact.id];
   const update = (patch: Partial<PackageFormValues>): void => {
     setFormError(null);
     setErrorField(null);
     setValues((current) => ({ ...current, ...patch }));
+  };
+  const updateSelectedArtifact = (patch: Partial<ArtifactFormValues>): void => {
+    if (selectedArtifact === null) return;
+    const artifactId = selectedArtifact.id;
+    setFormError(null);
+    setErrorField(null);
+    setArtifactDrafts((current) => {
+      const existing = current[artifactId];
+      return existing === undefined ? current : { ...current, [artifactId]: { ...existing, ...patch } };
+    });
+    setDirtyArtifactIds((current) => {
+      if (current.has(artifactId)) return current;
+      const next = new Set(current);
+      next.add(artifactId);
+      return next;
+    });
   };
   const updateArtifact = (patch: Partial<ArtifactFormValues>): void => {
     setFormError(null);
     setErrorField(null);
     setValues((current) => ({ ...current, artifact: { ...current.artifact, ...patch } }));
   };
-  const reject = (message: string, field: 'skillKey' | 'code' | 'displayName' | 'roles' | 'artifact' | 'sortWeight'): void => {
+  const reject = (message: string, field: 'displayName' | 'roles' | 'artifact' | 'sortWeight'): void => {
     setFormError(message);
     setErrorField(field);
     touch(field);
-    if (field === 'skillKey') skillKeyRef.current?.focus();
-    else if (field === 'code') codeRef.current?.focus();
-    else if (field === 'displayName') displayNameRef.current?.focus();
+    if (field === 'displayName') displayNameRef.current?.focus();
     else if (field === 'sortWeight') sortWeightRef.current?.focus();
     else if (field === 'roles') formRef.current?.querySelector<HTMLElement>('.ea-role-visibility-field input')?.focus();
     else formRef.current?.querySelector<HTMLElement>('.ea-skills-artifact-form input:not([type="radio"]), .ea-skills-artifact-form select')?.focus();
   };
   const handleArchiveUploaded = (uploaded: EnterpriseUploadedSkillArchive): void => {
-    const slugSource = uploaded.name ?? archiveFileStem(uploaded.fileName);
     setValues((current) => ({
       ...current,
-      skillKey: current.skillKey.trim().length > 0 ? current.skillKey : suggestSkillKey(slugSource),
-      code: current.code.trim().length > 0 ? current.code : suggestSkillSlug(slugSource),
       displayName: current.displayName.trim().length > 0 ? current.displayName : (uploaded.name ?? current.displayName),
       summary: current.summary.trim().length > 0 ? current.summary : (uploaded.description ?? current.summary),
       artifact: {
@@ -3802,11 +3885,8 @@ function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadF
   const hintId = (name: string): string => `${titleId}-${name}-hint`;
   const submit = (event: FormEvent): void => {
     event.preventDefault();
+    const artifactUpdates: PackageArtifactUpdate[] = [];
     if (!editing) {
-      const skillKey = values.skillKey.trim();
-      if (skillKey.length === 0) { reject(messages.requiredSkillKey, 'skillKey'); return; }
-      if (!SKILL_KEY_PATTERN.test(skillKey)) { reject(messages.invalidSkillKey, 'skillKey'); return; }
-      if (values.code.trim().length === 0) { reject(messages.requiredCode, 'code'); return; }
       if (values.artifact.versionLabel.trim().length === 0) {
         reject(messages.requiredVersionLabel, 'artifact'); return;
       }
@@ -3815,6 +3895,29 @@ function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadF
       }
       if (artifactSourcesFromDrafts(artifactSourceDrafts).length === 0) {
         reject(messages.sourceSummaryEmpty, 'artifact'); return;
+      }
+    } else {
+      for (const artifact of artifacts ?? []) {
+        if (!dirtyArtifactIds.has(artifact.id)) continue;
+        const draft = artifactDrafts[artifact.id];
+        if (draft === undefined) continue;
+        const artifactError = artifactValidationError(draft, messages);
+        if (artifactError !== null) {
+          reject(artifactError, 'artifact'); return;
+        }
+        if (skillPackage?.status === 'active' && draft.status !== 'published') {
+          const otherPublished = (artifacts ?? []).some((entry) => {
+            if (entry.id === artifact.id) return false;
+            const status = dirtyArtifactIds.has(entry.id)
+              ? artifactDrafts[entry.id]?.status ?? entry.status
+              : entry.status;
+            return status === 'published';
+          });
+          if (!otherPublished) {
+            reject(messages.activePackageRequiresPublishedArtifact, 'artifact'); return;
+          }
+        }
+        artifactUpdates.push({ artifactId: artifact.id, command: artifactCommandFromValues(draft) });
       }
     }
     if (values.displayName.trim().length === 0) { reject(messages.requiredDisplayName, 'displayName'); return; }
@@ -3828,27 +3931,21 @@ function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadF
     if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { reject(messages.validationFailed, 'roles'); return; }
     onSubmit({
       ...values,
+      skillKey: editing
+        ? values.skillKey
+        : generateEntityCode(values.displayName, { prefix: 'skill.', fallback: 'skill', maxBaseLength: 40 }),
+      code: editing
+        ? values.code
+        : generateEntityCode(values.displayName, { fallback: 'skill', maxBaseLength: 40 }),
       sources: editing ? [] : artifactSourcesFromDrafts(artifactSourceDrafts),
-    });
+    }, artifactUpdates);
   };
   const combinedError = formError ?? error;
   const fieldErrorId = (name: string): string => `${titleId}-${name}-error`;
-  const skillKeyTrimmed = values.skillKey.trim();
-  const skillKeyError = editing ? null
-    : skillKeyTrimmed.length === 0
-      ? (touched.skillKey || errorField === 'skillKey') ? messages.requiredSkillKey : null
-      : SKILL_KEY_PATTERN.test(skillKeyTrimmed) ? null : messages.invalidSkillKey;
-  const codeError = !editing && values.code.trim().length === 0 && (touched.code || errorField === 'code')
-    ? messages.requiredCode
-    : null;
   const displayNameError = values.displayName.trim().length === 0 && (touched.displayName || errorField === 'displayName')
     ? messages.requiredDisplayName
     : null;
-  const suggestedKey = !editing && skillKeyTrimmed.length === 0 ? suggestSkillKey(values.displayName) : '';
-  const suggestedCode = !editing && values.code.trim().length === 0 ? suggestSkillSlug(values.displayName) : '';
-  const basicComplete = editing
-    ? values.displayName.trim().length > 0
-    : SKILL_KEY_PATTERN.test(skillKeyTrimmed) && values.code.trim().length > 0 && values.displayName.trim().length > 0;
+  const basicComplete = values.displayName.trim().length > 0;
   const artifactComplete = editing
     || (values.artifact.versionLabel.trim().length > 0
       && values.artifact.entrypoint.trim().length > 0
@@ -3886,53 +3983,6 @@ function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadF
                     <span>{messages.code} {skillPackage.code}</span>
                   </div>
                   <small>{messages.editIdentityHint}</small>
-                </div>
-              ) : null}
-              {!editing ? (
-                <div className="ea-form-grid">
-                  <label className="ea-form-field">
-                    <span>{messages.skillKey} <em aria-hidden="true">*</em></span>
-                    <input
-                      ref={skillKeyRef}
-                      value={values.skillKey}
-                      disabled={busy}
-                      placeholder="skill.example.workflow"
-                      spellCheck={false}
-                      autoComplete="off"
-                      aria-invalid={skillKeyError !== null}
-                      aria-describedby={skillKeyError !== null ? `${hintId('skill-key')} ${fieldErrorId('skill-key')}` : hintId('skill-key')}
-                      onChange={(event) => update({ skillKey: event.target.value })}
-                      onBlur={() => touch('skillKey')}
-                    />
-                    <small id={hintId('skill-key')}>{messages.skillKeyHint}</small>
-                    {suggestedKey.length > 0 ? (
-                      <button type="button" className="ea-skills-suggestion" disabled={busy} onClick={() => update({ skillKey: suggestedKey })}>
-                        {formatMessage(messages.suggestedValue, { value: suggestedKey })}
-                      </button>
-                    ) : null}
-                    {skillKeyError !== null ? <small id={fieldErrorId('skill-key')} className="ea-skills-field-error">{skillKeyError}</small> : null}
-                  </label>
-                  <label className="ea-form-field">
-                    <span>{messages.code} <em aria-hidden="true">*</em></span>
-                    <input
-                      ref={codeRef}
-                      value={values.code}
-                      disabled={busy}
-                      maxLength={128}
-                      placeholder="workflow-assistant"
-                      autoComplete="off"
-                      aria-invalid={codeError !== null}
-                      aria-describedby={codeError !== null ? fieldErrorId('code') : undefined}
-                      onChange={(event) => update({ code: event.target.value })}
-                      onBlur={() => touch('code')}
-                    />
-                    {suggestedCode.length > 0 ? (
-                      <button type="button" className="ea-skills-suggestion" disabled={busy} onClick={() => update({ code: suggestedCode })}>
-                        {formatMessage(messages.suggestedValue, { value: suggestedCode })}
-                      </button>
-                    ) : null}
-                    {codeError !== null ? <small id={fieldErrorId('code')} className="ea-skills-field-error">{codeError}</small> : null}
-                  </label>
                 </div>
               ) : null}
               <label className="ea-form-field">
@@ -3999,7 +4049,67 @@ function SkillPackageFormDialog({ skillPackage, messages, busy, error, onUploadF
                   onArchiveUploaded={handleArchiveUploaded}
                 />
               </section>
-            ) : null}
+            ) : (
+              <section className="ea-form-section" aria-label={messages.artifacts}>
+                <div className="ea-skills-form-section-head">
+                  <span className="ea-skills-step-index" aria-hidden="true">2</span>
+                  <div>
+                    <h3 className="ea-form-section-title">{messages.artifacts}</h3>
+                    <p>{messages.artifactEditSectionHint}</p>
+                  </div>
+                  {sectionBadge(selectedArtifact !== null)}
+                </div>
+                {artifactsError !== null ? (
+                  <div className="ea-message is-error" role="alert">
+                    <p>{messages.artifactsFailed}</p>
+                    <button className="ea-text-button" type="button" onClick={() => setArtifactsRevision((value) => value + 1)}>
+                      {messages.retry}
+                    </button>
+                  </div>
+                ) : artifacts === null ? (
+                  <p className="ea-panel-muted" role="status">{messages.artifactsLoading}</p>
+                ) : artifacts.length === 0 ? (
+                  <p className="ea-panel-muted">{messages.artifactsEmpty}</p>
+                ) : selectedArtifact !== null && selectedArtifactValues !== undefined ? (
+                  <>
+                    {artifacts.length > 1 ? (
+                      <div className="ea-tabs ea-skill-artifact-tabs" role="tablist" aria-label={messages.selectArtifactVersion}>
+                        {artifacts.map((artifact) => {
+                          const selected = artifact.id === selectedArtifact.id;
+                          const draft = artifactDrafts[artifact.id];
+                          return (
+                            <button
+                              key={artifact.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={selected}
+                              className={`ea-tab${selected ? ' is-active' : ''}`}
+                              disabled={busy}
+                              onClick={() => setSelectedArtifactId(artifact.id)}
+                            >
+                              <span className="ea-skill-artifact-tab-version">{artifact.versionLabel}</span>
+                              <span className="ea-skill-artifact-tab-meta">
+                                {artifactStatusLabel(draft?.status ?? artifact.status, messages)}
+                                {dirtyArtifactIds.has(artifact.id) ? ' · *' : ''}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                    <SkillArtifactFields
+                      key={selectedArtifact.id}
+                      values={selectedArtifactValues}
+                      update={updateSelectedArtifact}
+                      messages={messages}
+                      busy={busy}
+                      {...(onUploadFile === undefined ? {} : { onUploadFile })}
+                      {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
+                    />
+                  </>
+                ) : null}
+              </section>
+            )}
           </div>
           <footer className="ea-drawer-footer ea-drawer-footer-split">
             <span className="ea-skills-required-note">{messages.requiredFieldsHint}</span>
@@ -4077,6 +4187,155 @@ function SkillArtifactFormDialog({ messages, busy, error, onUploadFile, drivePic
             </div>
           </footer>
         </form>
+      </section>
+    </div>
+  );
+}
+
+function SkillArtifactEditDialog({ service, skillPackage, messages, busy, error, onUploadFile, drivePickerPort, onClose, onSubmit }: {
+  readonly service: EnterpriseAdminSkillsService;
+  readonly skillPackage: EnterpriseSkillPackage;
+  readonly messages: SkillsMessages;
+  readonly busy: boolean;
+  readonly error: string;
+  readonly onUploadFile?: (file: File) => Promise<EnterpriseUploadedSkillArchive>;
+  readonly drivePickerPort?: DrivePickerPort;
+  readonly onClose: () => void;
+  readonly onSubmit: (artifactId: string, values: ArtifactFormValues) => void;
+}) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  useDialogFocus(true, onClose, dialogRef, closeRef);
+  const [artifacts, setArtifacts] = useState<readonly EnterpriseSkillArtifact[] | null>(null);
+  const [loadError, setLoadError] = useState<SkillsMessageIssue | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [values, setValues] = useState<ArtifactFormValues | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    let current = true;
+    setArtifacts(null);
+    setLoadError(null);
+    setValues(null);
+    void service.listArtifacts(skillPackage.id, controller.signal).then((next) => {
+      if (!current) return;
+      setArtifacts(next);
+      setSelectedId((previous) => (previous !== null && next.some((artifact) => artifact.id === previous)
+        ? previous
+        : next[0]?.id ?? null));
+    }).catch((reason: unknown) => {
+      if (current && !controller.signal.aborted) setLoadError({ reason });
+    });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [revision, service, skillPackage.id]);
+  const selectedArtifact = artifacts?.find((artifact) => artifact.id === selectedId) ?? artifacts?.[0] ?? null;
+  useEffect(() => {
+    setFormError(null);
+    setValues(selectedArtifact === null ? null : artifactFormValuesFromArtifact(selectedArtifact));
+  }, [selectedArtifact]);
+  const update = (patch: Partial<ArtifactFormValues>): void => {
+    setFormError(null);
+    setValues((current) => (current === null ? current : { ...current, ...patch }));
+  };
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (selectedArtifact === null || values === null) return;
+    const validation = artifactValidationError(values, messages);
+    if (validation !== null) {
+      setFormError(validation);
+      formRef.current?.querySelector<HTMLElement>('.ea-skills-artifact-form input:not([type="radio"]), .ea-skills-artifact-form select')?.focus();
+      return;
+    }
+    if (skillPackage.status === 'active' && values.status !== 'published') {
+      const otherPublished = (artifacts ?? []).some((artifact) => artifact.id !== selectedArtifact.id && artifact.status === 'published');
+      if (!otherPublished) {
+        setFormError(messages.activePackageRequiresPublishedArtifact);
+        return;
+      }
+    }
+    onSubmit(selectedArtifact.id, values);
+  };
+  const combinedError = formError ?? error;
+  return (
+    <div className="ea-overlay ea-drawer-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="ea-drawer ea-skills-form-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="ea-drawer-header ea-skills-form-header">
+          <div>
+            <h2 id={titleId}>{messages.editArtifact}</h2>
+          </div>
+          <button ref={closeRef} className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>×</button>
+        </header>
+        {selectedArtifact === null || values === null ? (
+          <>
+            <div className="ea-drawer-body">
+              {loadError !== null ? (
+                <div className="ea-message is-error" role="alert">
+                  <p>{messages.artifactsFailed} {issueMessage(loadError, messages)}</p>
+                  <button className="ea-text-button" type="button" onClick={() => setRevision((value) => value + 1)}>{messages.retry}</button>
+                </div>
+              ) : artifacts === null ? (
+                <p className="ea-panel-muted" role="status">{messages.artifactsLoading}</p>
+              ) : (
+                <p className="ea-panel-muted">{messages.artifactsEmpty}</p>
+              )}
+            </div>
+            <footer className="ea-drawer-footer">
+              <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.close}</button>
+            </footer>
+          </>
+        ) : (
+          <form ref={formRef} className="ea-drawer-form" onSubmit={submit} aria-busy={busy} noValidate>
+            <div className="ea-drawer-body">
+              {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
+              <p className="ea-drawer-hint">{messages.editArtifactFormHint} · {skillPackage.name}</p>
+              {(artifacts ?? []).length > 1 ? (
+                <div className="ea-tabs ea-skill-artifact-tabs" role="tablist" aria-label={messages.selectArtifactVersion}>
+                  {(artifacts ?? []).map((artifact) => {
+                    const selected = artifact.id === selectedArtifact.id;
+                    return (
+                      <button
+                        key={artifact.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        className={`ea-tab${selected ? ' is-active' : ''}`}
+                        disabled={busy}
+                        onClick={() => setSelectedId(artifact.id)}
+                      >
+                        <span className="ea-skill-artifact-tab-version">{artifact.versionLabel}</span>
+                        <span className="ea-skill-artifact-tab-meta">{artifactStatusLabel(artifact.status, messages)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <div className="ea-form-section">
+                <SkillArtifactFields
+                  key={selectedArtifact.id}
+                  values={values}
+                  update={update}
+                  messages={messages}
+                  busy={busy}
+                  {...(onUploadFile === undefined ? {} : { onUploadFile })}
+                  {...(drivePickerPort === undefined ? {} : { drivePickerPort })}
+                />
+              </div>
+            </div>
+            <footer className="ea-drawer-footer ea-drawer-footer-split">
+              <span className="ea-skills-required-note">{messages.requiredFieldsHint}</span>
+              <div>
+                <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button>
+                <button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button>
+              </div>
+            </footer>
+          </form>
+        )}
       </section>
     </div>
   );
@@ -4200,13 +4459,10 @@ function SkillCapabilityFormDialog({ capability, messages, busy, error, onClose,
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (!editing) {
-      const key = values.capabilityKey.trim();
-      if (key.length === 0) { setFormError(messages.requiredCode); return; }
-      if (!/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$/u.test(key)) { setFormError(messages.capabilityKeyHint); return; }
-    }
     if (values.name.trim().length === 0) { setFormError(messages.requiredDisplayName); return; }
-    onSubmit(values);
+    onSubmit(editing
+      ? values
+      : { ...values, capabilityKey: generateEntityCode(values.name, { prefix: 'capability.', fallback: 'capability', maxBaseLength: 40 }) });
   };
   const combinedError = formError ?? error;
   return (
@@ -4222,13 +4478,6 @@ function SkillCapabilityFormDialog({ capability, messages, busy, error, onClose,
           <div className="ea-drawer-body">
             <p className="ea-drawer-hint">{messages.capabilityFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.capabilityKey}</span>
-                <input value={values.capabilityKey} disabled={busy} onChange={(event) => update({ capabilityKey: event.target.value })} />
-                <small>{messages.capabilityKeyHint}</small>
-              </label>
-            ) : null}
             <label className="ea-form-field">
               <span>{messages.displayNameField}</span>
               <input value={values.name} disabled={busy} onChange={(event) => update({ name: event.target.value })} />
@@ -4432,7 +4681,7 @@ function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, r
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const code = shelfCode.trim();
-    if (!editing) {
+    if (editing) {
       if (code.length === 0) { setFormError(messages.requiredShelfCode); return; }
       if (!/^[a-z0-9][a-z0-9_-]{0,127}$/u.test(code)) { setFormError(messages.invalidShelfCode); return; }
     }
@@ -4442,7 +4691,7 @@ function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, r
     if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
     if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     onSubmit({
-      shelfCode: code,
+      ...(editing && shelf !== null ? { shelfCode: code, previousShelfCode: shelf.shelfCode } : {}),
       kind,
       title: title.trim(),
       ...(description.trim().length > 0 ? { description: description.trim() } : {}),
@@ -4471,17 +4720,17 @@ function SkillFeaturedShelfFormDialog({ shelf, service, messages, busy, error, r
           <div className="ea-drawer-body">
             <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.shelfCode}</span>
-                <input value={shelfCode} disabled={busy} onChange={(event) => { setFormError(null); setShelfCode(event.target.value); }} />
-                <small>{messages.shelfCodeHint}</small>
-              </label>
-            ) : null}
             <label className="ea-form-field">
               <span>{messages.shelfTitle}</span>
               <input value={title} disabled={busy} onChange={(event) => { setFormError(null); setTitle(event.target.value); }} />
             </label>
+            {editing ? (
+              <label className="ea-form-field">
+                <span>{messages.shelfCode}</span>
+                <input value={shelfCode} maxLength={128} disabled={busy} onChange={(event) => { setFormError(null); setShelfCode(event.target.value); }} />
+                <small>{messages.shelfCodeHint}</small>
+              </label>
+            ) : null}
             <label className="ea-form-field">
               <span>{messages.shelfDescription}</span>
               <textarea value={description} rows={3} disabled={busy} onChange={(event) => setDescription(event.target.value)} />

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   createEnterpriseAdminOverviewService,
   ENTERPRISE_ADMIN_OVERVIEW_AGENT_STATUSES,
+  ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_MAX_PAGES,
   EnterpriseAdminOverviewServiceError,
   EnterpriseAdminOverviewValidationError,
   overviewMessagesFor,
@@ -587,6 +588,155 @@ test('marks the model ranking partial when the analytics window is truncated and
   assert.ok(failingOverview.limitations.some((limitation) => limitation.code === 'modelRankingUnavailable'));
   // The summary section still renders from its own operation.
   assert.equal(failingOverview.aiUsage?.totalTokens, 150);
+});
+
+test('reuses the analytics snapshot summary for AI usage instead of issuing a second summary request', async () => {
+  let summaryCalls = 0;
+  const { apis } = createApis({
+    usage: {
+      async retrieveSummary() {
+        summaryCalls += 1;
+        throw new Error('the dedicated usage summary should not be called');
+      },
+      async buildAnalytics() {
+        return {
+          summary: {
+            turns: 10, sessionCount: 3,
+            tokens: { input: 100, output: 50, cached: 5, total: 150 },
+            cost: 1.5,
+          },
+          topModels: [
+            { key: 'model-a', label: 'model-a', turns: 10, tokens: { input: 100, output: 50, cached: 5, total: 150 } },
+          ],
+          truncated: false,
+        };
+      },
+    },
+  });
+  const overview = await createEnterpriseAdminOverviewService(apis, context).loadOverview();
+
+  assert.equal(summaryCalls, 0);
+  assert.equal(overview.aiUsage?.totalTokens, 150);
+  assert.equal(overview.modelRanking?.entries[0]?.totalTokens, 150);
+});
+
+test('loadTrends sums one bounded usage-record walk into UTC buckets without per-bucket summary calls', async () => {
+  const recordQueries = [];
+  let summaryCalls = 0;
+  const { apis } = createApis({
+    usage: {
+      async retrieveSummary() {
+        summaryCalls += 1;
+        throw new Error('the dedicated usage summary should not be called for trends');
+      },
+      async listRecords(query) {
+        recordQueries.push(query);
+        return {
+          items: [
+            { occurredAt: '2026-12-12T01:00:00.000Z', turns: 2, tokens: { total: 100 } },
+            { occurredAt: '2026-12-11T23:30:00.000Z', turns: 1, tokens: { total: 50 } },
+          ],
+          total: 2,
+          page: query.page ?? 1,
+          pageSize: query.pageSize ?? 100,
+          nextCursor: null,
+        };
+      },
+    },
+  });
+  const service = createEnterpriseAdminOverviewService(apis, {
+    organizationId: 'org-1',
+    now: () => new Date('2026-12-12T10:30:00.000Z'),
+  });
+
+  const trends = await service.loadTrends('day');
+
+  assert.equal(summaryCalls, 0);
+  assert.equal(recordQueries.length, 1);
+  assert.deepEqual(recordQueries[0], {
+    from: trends.buckets[0].start,
+    to: trends.windowEnd,
+    pageSize: 100,
+    page: 1,
+  });
+  assert.equal(trends.buckets.length, 30);
+  assert.equal(trends.usageComplete, true);
+  const pointAt = (bucketStart) => trends.usage.find((point) => point.bucketStart === bucketStart);
+  assert.deepEqual(pointAt('2026-12-12T00:00:00.000Z'), {
+    bucketStart: '2026-12-12T00:00:00.000Z', tokens: 100, calls: 2,
+  });
+  assert.deepEqual(pointAt('2026-12-11T00:00:00.000Z'), {
+    bucketStart: '2026-12-11T00:00:00.000Z', tokens: 50, calls: 1,
+  });
+  assert.deepEqual(pointAt('2026-12-10T00:00:00.000Z'), {
+    bucketStart: '2026-12-10T00:00:00.000Z', tokens: 0, calls: 0,
+  });
+  assert.deepEqual(
+    trends.limitations.filter((limitation) => limitation.code.startsWith('usageTrend')),
+    [],
+  );
+});
+
+test('loadTrends marks usage partial when the bounded usage-record walk hits its page cap', async () => {
+  let queries = 0;
+  const { apis } = createApis({
+    usage: {
+      async retrieveSummary() {
+        throw new Error('the dedicated usage summary should not be called for trends');
+      },
+      async listRecords(query) {
+        queries += 1;
+        return {
+          items: Array.from({ length: 100 }, () => ({
+            occurredAt: '2026-12-12T01:00:00.000Z',
+            turns: 1,
+            tokens: { total: 1 },
+          })),
+          total: 1000,
+          page: query.page ?? 1,
+          pageSize: query.pageSize ?? 100,
+          nextCursor: `cursor-${queries}`,
+        };
+      },
+    },
+  });
+  const service = createEnterpriseAdminOverviewService(apis, {
+    organizationId: 'org-1',
+    now: () => new Date('2026-12-12T10:30:00.000Z'),
+  });
+
+  const trends = await service.loadTrends('day');
+
+  assert.equal(queries, ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_MAX_PAGES);
+  assert.equal(trends.usageComplete, false);
+  assert.deepEqual(
+    trends.limitations.filter((limitation) => limitation.code.startsWith('usageTrend')),
+    [{ code: 'usageTrendPartial', source: 'ai.agents.usage.records.list' }],
+  );
+});
+
+test('loadTrends reports usage unavailable when the usage records port is absent', async () => {
+  const summary = {
+    turns: 10, sessionCount: 3,
+    tokens: { input: 100, output: 50, cached: 5, total: 150 },
+    cost: 1.5,
+  };
+  const { apis } = createApis({
+    usage: {
+      async retrieveSummary() { return summary; },
+      async buildAnalytics() { return { summary, topModels: [], truncated: false }; },
+    },
+  });
+  const service = createEnterpriseAdminOverviewService(apis, { organizationId: 'org-1' });
+
+  const trends = await service.loadTrends('day');
+
+  assert.equal(trends.usage, null);
+  assert.equal(trends.usageComplete, false);
+  assert.ok(trends.limitations.some((limitation) => (
+    limitation.code === 'usageTrendUnavailable'
+    && limitation.source === 'ai.agents.usage.records.list'
+  )));
 });
 
 test('production sources stay inside generated SDK entrypoints and away from raw HTTP or local persistence', async () => {

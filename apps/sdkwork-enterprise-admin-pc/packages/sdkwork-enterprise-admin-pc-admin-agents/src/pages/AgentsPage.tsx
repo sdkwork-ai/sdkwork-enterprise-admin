@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import {
+  generateUniqueEntityCode,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
   validateRoleVisibilitySelection,
@@ -1060,7 +1061,6 @@ interface CategoryFormValues {
   readonly status: EnterpriseAgentCategoryLifecycleStatus;
 }
 
-const CATEGORY_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,127}$/u;
 const CATEGORY_LIFECYCLES: readonly EnterpriseAgentCategoryLifecycleStatus[] = ['draft', 'active', 'disabled', 'archived'];
 
 function parseCategoryAttributes(value: string): Readonly<Record<string, string>> | undefined {
@@ -1220,11 +1220,6 @@ function CategoryFormDialog({ category, categories, busy, error, messages, onClo
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (!editing) {
-      const code = values.code.trim();
-      if (code.length === 0) { setLocalError(messages.requiredCategoryCode); return; }
-      if (!CATEGORY_CODE_PATTERN.test(code)) { setLocalError(messages.invalidCategoryCode); return; }
-    }
     if (values.name.trim().length === 0) { setLocalError(messages.nameRequired); return; }
     const sortOrder = values.sortOrder.trim();
     if (sortOrder.length > 0 && !/^[0-9]+$/u.test(sortOrder)) { setLocalError(messages.invalidCategorySortOrder); return; }
@@ -1232,7 +1227,15 @@ function CategoryFormDialog({ category, categories, busy, error, messages, onClo
       setLocalError(messages.invalidCategoryAttributes);
       return;
     }
-    onSubmit(values);
+    onSubmit(editing
+      ? values
+      : {
+          ...values,
+          code: generateUniqueEntityCode(values.name, categories.map((entry) => entry.code), {
+            fallback: 'category',
+            maxBaseLength: 40,
+          }),
+        });
   };
   const excluded = editing ? categoryDescendantIds(categories, category) : new Set<string>();
   const parentOptions = categories.filter((entry) => !excluded.has(entry.id));
@@ -1248,9 +1251,6 @@ function CategoryFormDialog({ category, categories, busy, error, messages, onClo
           <div className="ea-drawer-body">
             <p className="ea-drawer-hint">{messages.categoryFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            {!editing ? (
-              <label className="ea-form-field"><span>{messages.code}</span><input value={values.code} maxLength={128} required disabled={busy} onChange={(event) => update({ code: event.target.value })} /></label>
-            ) : null}
             <label className="ea-form-field"><span>{messages.name}</span><input value={values.name} maxLength={255} required disabled={busy} onChange={(event) => update({ name: event.target.value })} /></label>
             <label className="ea-form-field"><span>{messages.description}</span><textarea value={values.description} rows={3} maxLength={2000} disabled={busy} onChange={(event) => update({ description: event.target.value })} /></label>
             <label className="ea-form-field"><span>{messages.parentCategory}</span><select value={values.parentId} disabled={busy} onChange={(event) => update({ parentId: event.target.value })}><option value="">{messages.categoryTopLevel}</option>{parentOptions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.code})</option>)}</select></label>

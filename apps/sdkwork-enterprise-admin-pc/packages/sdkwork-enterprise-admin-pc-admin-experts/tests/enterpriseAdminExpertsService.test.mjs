@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -12,6 +12,58 @@ import {
 } from '../src/services/enterpriseAdminExpertsService.ts';
 
 const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
+
+function buildExpertZip(entries) {
+  const encoder = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(entries)) {
+    const nameBytes = encoder.encode(name);
+    const raw = encoder.encode(content);
+    const local = new Uint8Array(30 + nameBytes.length + raw.length);
+    const localView = new DataView(local.buffer);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint16(6, 0x0800, true);
+    localView.setUint16(8, 0, true);
+    localView.setUint32(18, raw.length, true);
+    localView.setUint32(22, raw.length, true);
+    localView.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
+    local.set(raw, 30 + nameBytes.length);
+    localParts.push(local);
+    const central = new Uint8Array(46 + nameBytes.length);
+    const centralView = new DataView(central.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    centralView.setUint16(6, 20, true);
+    centralView.setUint16(8, 0x0800, true);
+    centralView.setUint16(10, 0, true);
+    centralView.setUint32(20, raw.length, true);
+    centralView.setUint32(24, raw.length, true);
+    centralView.setUint16(28, nameBytes.length, true);
+    centralView.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+    centralParts.push(central);
+    offset += local.length;
+  }
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const eocd = new Uint8Array(22);
+  const eocdView = new DataView(eocd.buffer);
+  eocdView.setUint32(0, 0x06054b50, true);
+  eocdView.setUint16(8, centralParts.length, true);
+  eocdView.setUint16(10, centralParts.length, true);
+  eocdView.setUint32(12, centralSize, true);
+  eocdView.setUint32(16, offset, true);
+  const output = new Uint8Array(offset + centralSize + eocd.length);
+  let cursor = 0;
+  for (const part of [...localParts, ...centralParts, eocd]) {
+    output.set(part, cursor);
+    cursor += part.length;
+  }
+  return new Blob([output], { type: 'application/zip' });
+}
 
 function createExpertRecord(overrides = {}) {
   return {
@@ -98,7 +150,7 @@ function createShelfRecord(overrides = {}) {
   return {
     id: 'shelf-1',
     uuid: 'uuid-shelf-1',
-    shelfCode: 'featured-main',
+    shelfCode: 'collection-main',
     scope: 'expert',
     kind: 'collection',
     title: 'Featured main',
@@ -427,7 +479,7 @@ function createExpertsApis(handlers = {}) {
           call('featuredShelves.public.list', params, options);
           return handlers.listPublicFeaturedShelves
             ? handlers.listPublicFeaturedShelves(params, options)
-            : createPage([createShelfRecord({ shelfCode: 'featured-public', title: 'Public shelf' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+            : createPage([createShelfRecord({ shelfCode: 'collection-public', title: 'Public shelf' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
         },
         async import(shelfCode, options) {
           call('featuredShelves.public.import', shelfCode, options);
@@ -476,6 +528,67 @@ function createExpertsApis(handlers = {}) {
           return handlers.createAgentStatus
             ? handlers.createAgentStatus(agentId, body)
             : { agentId, version: '2', status: body.targetStatus };
+        },
+      },
+      tools: {
+        async list(options) {
+          call('agents.tools.list', options);
+          return handlers.listMediaTools
+            ? handlers.listMediaTools(options)
+            : [{ toolId: 'tool.web', displayName: 'Web search', description: 'Search the web' }];
+        },
+      },
+      sessions: {
+        async create(agentId, body, options) {
+          call('agents.sessions.create', agentId, body, options);
+          return handlers.createAgentSession
+            ? handlers.createAgentSession(agentId, body, options)
+            : { sessionId: 'session-1' };
+        },
+      },
+      turns: {
+        async stream(agentId, sessionId, body, params, options) {
+          call('agents.turns.stream', agentId, sessionId, body, params, options);
+          if (handlers.streamAgentTurn) {
+            return handlers.streamAgentTurn(agentId, sessionId, body, params, options);
+          }
+          return (async function* streamTurn() {
+            yield { eventType: 'text_delta', delta: 'Hello ' };
+            yield { eventType: 'text_delta', delta: 'there' };
+          })();
+        },
+      },
+      compositionSlots: {
+        async list(agentId) {
+          call('agents.compositionSlots.list', agentId);
+          return handlers.listCompositionSlots
+            ? handlers.listCompositionSlots(agentId)
+            : createPage([], { page: 1, pageSize: 50, totalItems: '0' });
+        },
+        async create(agentId, body) {
+          call('agents.compositionSlots.create', agentId, body);
+          return handlers.createCompositionSlot
+            ? handlers.createCompositionSlot(agentId, body)
+            : {
+                slotId: body.slotId,
+                agentId,
+                slotKind: body.slotKind,
+                targetModule: body.targetModule,
+                targetRef: body.targetRef,
+                priority: body.priority,
+                enabled: body.enabled,
+                policyJson: body.policyJson,
+              };
+        },
+        async update(agentId, slotId, body) {
+          call('agents.compositionSlots.update', agentId, slotId, body);
+          return handlers.updateCompositionSlot
+            ? handlers.updateCompositionSlot(agentId, slotId, body)
+            : { slotId, agentId, ...body };
+        },
+        async delete(agentId, slotId) {
+          call('agents.compositionSlots.delete', agentId, slotId);
+          return handlers.deleteCompositionSlot ? handlers.deleteCompositionSlot(agentId, slotId) : undefined;
         },
       },
     },
@@ -1272,12 +1385,12 @@ test('expert featured shelves list, upsert, and delete dispatch through the expe
   const service = createEnterpriseAdminExpertsService(apis);
 
   const listed = await service.listFeaturedShelves();
-  assert.equal(listed[0].shelfCode, 'featured-main');
+  assert.equal(listed[0].shelfCode, 'collection-main');
   assert.equal(listed[0].items[0].itemKey, 'agent.expert.design-ui');
   assert.deepEqual(calls[0], ['featuredShelves.list', { scope: 'expert', page: 1, pageSize: 200 }, undefined]);
 
   const upserted = await service.upsertFeaturedShelf({
-    shelfCode: 'featured-main',
+    shelfCode: 'collection-main',
     kind: 'collection',
     title: 'Featured main v2',
     members: [{ itemKey: 'agent.expert.design-ui', installWithCollection: true }],
@@ -1285,13 +1398,13 @@ test('expert featured shelves list, upsert, and delete dispatch through the expe
   assert.equal(upserted.title, 'Featured main v2');
   assert.equal(calls[1][0], 'featuredShelves.update');
   assert.equal(calls[1][1], 'expert');
-  assert.equal(calls[1][2], 'featured-main');
+  assert.equal(calls[1][2], 'collection-main');
   assert.equal(calls[1][3].scope, 'expert');
-  assert.equal(calls[1][3].shelfCode, 'featured-main');
+  assert.equal(calls[1][3].shelfCode, 'collection-main');
   assert.deepEqual(calls[1][3].members, [{ itemKey: 'agent.expert.design-ui', installWithCollection: true }]);
 
   await service.upsertFeaturedShelf({
-    shelfCode: 'featured-single',
+    shelfCode: 'collection-single',
     kind: 'item',
     title: 'Single expert',
     members: [{ itemKey: 'agent.expert.design-ui', sortOrder: 0, installWithCollection: false }],
@@ -1299,18 +1412,136 @@ test('expert featured shelves list, upsert, and delete dispatch through the expe
   assert.equal(calls[2][3].kind, 'item');
   assert.equal(calls[2][3].members[0].installWithCollection, false);
   await assert.rejects(() => service.upsertFeaturedShelf({
-    shelfCode: 'featured-single', kind: 'item', title: 'Invalid',
+    shelfCode: 'collection-single', kind: 'item', title: 'Invalid',
     members: [{ itemKey: 'agent.expert.design-ui' }, { itemKey: 'agent.expert.growth-coach' }],
   }), (error) => error instanceof EnterpriseAdminExpertsValidationError);
   assert.equal(calls.length, 3, 'rejected single-expert shelves must not dispatch');
 
-  await service.deleteFeaturedShelf('featured-main');
-  assert.deepEqual(calls[3], ['featuredShelves.delete', 'expert', 'featured-main', undefined]);
+  await service.deleteFeaturedShelf('collection-main');
+  assert.deepEqual(calls[3], ['featuredShelves.delete', 'expert', 'collection-main', undefined]);
 
   await assert.rejects(
-    () => service.upsertFeaturedShelf({ shelfCode: 'featured-main', kind: 'item', title: 'Bad', members: [] }),
+    () => service.upsertFeaturedShelf({ shelfCode: 'collection-main', kind: 'item', title: 'Bad', members: [] }),
     (error) => error instanceof EnterpriseAdminExpertsValidationError,
   );
+});
+
+test('expert shelf creation generates a unique collection- code and skips existing codes', async () => {
+  const existingCodes = [
+    'collection-developer-picks-0000000000004000',
+    'collection-main',
+  ];
+  const { apis, calls } = createExpertsApis({
+    listFeaturedShelves: (params) => createPage(
+      existingCodes.map((shelfCode) => createShelfRecord({ shelfCode })),
+      { page: params.page, pageSize: params.pageSize, totalItems: String(existingCodes.length) },
+    ),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+  let generated = 0;
+  mock.method(globalThis.crypto, 'randomUUID', () => {
+    generated += 1;
+    // The first suffix collides with an existing shelf code; the retry is unique.
+    return generated === 1
+      ? '00000000-0000-4000-8000-000000000001'
+      : '11111111-1111-4111-8111-111111111111';
+  });
+  try {
+    const created = await service.upsertFeaturedShelf({
+      kind: 'collection',
+      title: 'Developer picks',
+      members: [{ itemKey: 'agent.expert.design-ui' }],
+    });
+    assert.equal(created.shelfCode, 'collection-developer-picks-1111111111114111');
+    assert.ok(!existingCodes.includes(created.shelfCode));
+    assert.equal(generated, 2);
+    const updateCall = calls.find(([operation]) => operation === 'featuredShelves.update');
+    assert.ok(updateCall, 'creation must dispatch featuredShelves.update');
+    assert.equal(updateCall[1], 'expert');
+    assert.equal(updateCall[2], created.shelfCode);
+    assert.equal(updateCall[3].shelfCode, created.shelfCode);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test('expert shelf edit can personalize its code and remove the old code', async () => {
+  const { apis, calls } = createExpertsApis({
+    listFeaturedShelves: (params) => createPage(
+      [createShelfRecord({ shelfCode: 'collection-main' })],
+      { page: params.page, pageSize: params.pageSize, totalItems: '1' },
+    ),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const updated = await service.upsertFeaturedShelf({
+    shelfCode: 'collection-team-picks',
+    previousShelfCode: 'collection-main',
+    kind: 'collection',
+    title: 'Team picks',
+    members: [{ itemKey: 'agent.expert.design-ui' }],
+  });
+
+  assert.equal(updated.shelfCode, 'collection-team-picks');
+  assert.deepEqual(calls.map((entry) => entry[0]), ['featuredShelves.list', 'featuredShelves.update', 'featuredShelves.delete']);
+  assert.equal(calls[1][2], 'collection-team-picks');
+  assert.equal(calls[1][3].shelfCode, 'collection-team-picks');
+  assert.deepEqual(calls[2], ['featuredShelves.delete', 'expert', 'collection-main', undefined]);
+});
+
+test('expert shelf edit refuses a personalized code already used by another shelf', async () => {
+  const { apis, calls } = createExpertsApis({
+    listFeaturedShelves: (params) => createPage(
+      [
+        createShelfRecord({ shelfCode: 'collection-main' }),
+        createShelfRecord({ shelfCode: 'collection-team-picks' }),
+      ],
+      { page: params.page, pageSize: params.pageSize, totalItems: '2' },
+    ),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await assert.rejects(
+    () => service.upsertFeaturedShelf({
+      shelfCode: 'collection-team-picks',
+      previousShelfCode: 'collection-main',
+      kind: 'collection',
+      title: 'Team picks',
+      members: [{ itemKey: 'agent.expert.design-ui' }],
+    }),
+    EnterpriseAdminExpertsValidationError,
+  );
+  assert.deepEqual(calls.map((entry) => entry[0]), ['featuredShelves.list']);
+});
+
+test('expert shelf creation uses a letter-led fallback token for non-Latin titles', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const created = await service.upsertFeaturedShelf({
+    kind: 'collection',
+    title: '精选专区',
+    members: [{ itemKey: 'agent.expert.design-ui' }],
+  });
+
+  assert.match(created.shelfCode, /^collection-shelf-[a-z0-9]{16}$/u);
+  assert.equal(calls.find(([operation]) => operation === 'featuredShelves.update')?.[2], created.shelfCode);
+});
+
+test('upsertFeaturedShelf rejects shelf codes without the collection- prefix before dispatch', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  await assert.rejects(
+    () => service.upsertFeaturedShelf({
+      shelfCode: 'featured-main',
+      kind: 'collection',
+      title: 'Bad',
+      members: [{ itemKey: 'agent.expert.design-ui' }],
+    }),
+    EnterpriseAdminExpertsValidationError,
+  );
+  assert.equal(calls.length, 0);
 });
 
 function listSourceFiles(directory) {
@@ -1474,8 +1705,29 @@ test('expert visibility policy reads and updates through the agents namespace', 
   assert.deepEqual(calls[2][1], { roleRestrictionEnabled: true, expectedVersion: '7' });
 });
 
-test('uploadExpertPackage uploads through the Drive port; attachExpertPackage registers the distribution', async () => {
-  const { apis, calls } = createExpertsApis();
+test('uploadExpertPackage parses the package and attachExpertPackage persists the distribution and parsed configuration', async () => {
+  const { apis, calls } = createExpertsApis({
+    retrieveAgent: async (agentId) => ({
+      agentId,
+      displayName: 'Local expert',
+      description: 'Runs locally.',
+      manifest: {
+        domain: 'experts',
+        manifest_type: 'agent',
+        agent_kind: 'local-execution',
+        runtime: { family: 'harness', engine: 'openclaw', protocol: 'harness.agent.runtime.v1' },
+        distribution: { kind: 'archive', format: 'zip', archiveRef: 'archive.sdkwork.openclaw', version: '1.0.0', entrypoint: 'openclaw/manifest.json', installMode: 'extract', checksum: null },
+        expert: { slug: 'local-expert', division_code: 'design', emoji: '', persona_locales: [] },
+        category_code: 'expert-design',
+      },
+      managementProfile: { categoryId: 'expert-design', systemPrompt: '', executionRoute: 'host', temperature: 0.7 },
+      version: '4',
+      status: 'active',
+      visibility: 'tenant',
+      tags: ['expert', 'design'],
+      allowedRoleCodes: [],
+    }),
+  });
   const uploads = [];
   const service = createEnterpriseAdminExpertsService(apis, {
     async uploadAttachment(input) {
@@ -1484,19 +1736,70 @@ test('uploadExpertPackage uploads through the Drive port; attachExpertPackage re
     },
   });
 
-  const file = new File(['zip-bytes'], 'expert.zip', { type: 'application/zip' });
-  const uploaded = await service.uploadExpertPackage('agent.expert.growth-expert', file);
+  const file = new File([buildExpertZip({
+    'openclaw/manifest.json': JSON.stringify({
+      version: '2.1.0',
+      model: 'deepseek-v4',
+      temperature: 0.2,
+      memory: { enabled: true, spaceId: 'space-contract' },
+      knowledgeBaseIds: ['kb.contract'],
+      voiceIds: ['voice.pro'],
+      instructionsFile: 'INSTRUCTIONS.md',
+    }),
+    'openclaw/INSTRUCTIONS.md': '你是本地合同审查专家。',
+  })], 'expert.zip', { type: 'application/zip' });
+  const uploaded = await service.uploadExpertPackage('agent.expert.local-expert', file);
   assert.equal(uploaded.driveUri, 'drive://spaces/space-1/nodes/node-1');
   assert.equal(uploaded.fileName, 'expert.zip');
+  assert.equal(uploaded.version, '2.1.0');
+  assert.equal(uploaded.entrypoint, 'openclaw/manifest.json');
   assert.match(uploaded.checksum, /^[a-f0-9]{64}$/u);
-  assert.equal(uploads[0].appResourceId, 'agent.expert.growth-expert');
+  assert.equal(uploaded.parsed?.attributes.systemPrompt, '你是本地合同审查专家。');
+  assert.equal(uploads[0].appResourceId, 'agent.expert.local-expert');
   assert.equal(uploads[0].scene, 'agent-package');
 
-  await service.attachExpertPackage('agent.expert.growth-expert', uploaded);
+  await service.attachExpertPackage('agent.expert.local-expert', uploaded);
   const updateCall = calls.find(([operation]) => operation === 'agents.update');
   assert.ok(updateCall, 'attachExpertPackage must dispatch agents.update');
   assert.equal(updateCall[2].manifest.distribution.driveUri, 'drive://spaces/space-1/nodes/node-1');
+  assert.equal(updateCall[2].manifest.distribution.version, '2.1.0');
   assert.equal(updateCall[2].manifest.domain, 'experts');
+  assert.equal(updateCall[2].manifest.agent_kind, 'local-execution');
+  assert.deepEqual(updateCall[2].manifest.expert_package, {
+    schemaVersion: 'sdkwork.expert-package.v1',
+    version: '2.1.0',
+    entrypoint: 'openclaw/manifest.json',
+    instructionsFile: 'openclaw/INSTRUCTIONS.md',
+  });
+  assert.equal('avatar' in updateCall[2].managementProfile, false);
+  assert.equal(updateCall[2].managementProfile.systemPrompt, '你是本地合同审查专家。');
+  assert.equal(updateCall[2].managementProfile.model, 'deepseek-v4');
+  assert.equal(updateCall[2].managementProfile.temperature, 0.2);
+  assert.deepEqual(updateCall[2].managementProfile.knowledgeBaseIds, ['kb.contract']);
+  assert.deepEqual(updateCall[2].managementProfile.voiceIds, ['voice.pro']);
+  assert.equal(updateCall[2].managementProfile.memoryEnabled, true);
+  const memorySlot = calls.find(([operation, , body]) => operation === 'agents.compositionSlots.create' && body.slotKind === 'memory');
+  assert.ok(memorySlot, 'memory space parsed from the package must sync a composition slot');
+  assert.equal(memorySlot[2].targetRef, 'space-contract');
+  const knowledgeSlot = calls.find(([operation, , body]) => operation === 'agents.compositionSlots.create' && body.slotKind === 'knowledge');
+  assert.equal(knowledgeSlot?.[2].targetRef, 'kb.contract');
+});
+
+test('uploadExpertPackage rejects a malformed ZIP before uploading to Drive', async () => {
+  const { apis } = createExpertsApis();
+  let uploads = 0;
+  const service = createEnterpriseAdminExpertsService(apis, {
+    async uploadAttachment() {
+      uploads += 1;
+      return { uploadItemId: 'item-1', uploadSessionId: 'session-1', nodeId: 'node-1', spaceId: 'space-1' };
+    },
+  });
+  const file = new File(['zip-bytes'], 'expert.zip', { type: 'application/zip' });
+  await assert.rejects(
+    () => service.uploadExpertPackage('agent.expert.growth-expert', file),
+    (error) => error instanceof EnterpriseAdminExpertsValidationError,
+  );
+  assert.equal(uploads, 0);
 });
 
 test('createExpert generates the slug, stamps no quick prompts, and stamps visible roles', async () => {
@@ -1567,7 +1870,7 @@ test('upsertFeaturedShelf rejects more than twenty members before dispatch', asy
   const members = Array.from({ length: 21 }, (_, index) => ({ itemKey: `agent.expert.expert-${index}` }));
 
   await assert.rejects(
-    () => service.upsertFeaturedShelf({ shelfCode: 'featured-main', kind: 'collection', title: 'Featured', members }),
+    () => service.upsertFeaturedShelf({ shelfCode: 'collection-main', kind: 'collection', title: 'Featured', members }),
     EnterpriseAdminExpertsValidationError,
   );
   assert.equal(calls.some(([operation]) => operation === 'featuredShelves.update'), false);
@@ -1710,12 +2013,12 @@ test('public-market experts, categories, and featured shelves list and import th
     { scope: 'expert', page: 1, pageSize: 10, q: 'shelf' },
     undefined,
   ]);
-  assert.equal(shelves.items[0].shelfCode, 'featured-public');
+  assert.equal(shelves.items[0].shelfCode, 'collection-public');
   assert.equal(shelves.items[0].sourceScope, 'tenant');
 
-  const importedShelf = await service.importPublicMarketFeaturedShelf(' featured-public ');
-  assert.deepEqual(calls[5], ['featuredShelves.public.import', 'featured-public', undefined]);
-  assert.equal(importedShelf.shelfCode, 'featured-public');
+  const importedShelf = await service.importPublicMarketFeaturedShelf(' collection-public ');
+  assert.deepEqual(calls[5], ['featuredShelves.public.import', 'collection-public', undefined]);
+  assert.equal(importedShelf.shelfCode, 'collection-public');
   assert.equal(importedShelf.title, 'Imported public shelf');
 
   const publications = await service.listPublicMarketExpertPublications();
@@ -1780,6 +2083,409 @@ test('public-market imports map duplicate conflicts and organization-login rejec
     (error) => error instanceof EnterpriseAdminExpertsServiceError
       && error.code === 'ORGANIZATION_LOGIN_REQUIRED',
   );
+});
+
+test('retrieveExpertEditor projects the managed agent configuration and composition slots', async () => {
+  const { apis, calls } = createExpertsApis({
+    retrieveAgent: async (agentId) => ({
+      agentId,
+      displayName: 'Growth expert',
+      description: 'Grows accounts.',
+      manifest: {
+        domain: 'experts',
+        manifest_type: 'agent',
+        agent_kind: 'conversation',
+        category_code: 'expert-design',
+        expert: { slug: 'growth-expert', division_code: 'design', emoji: '📈', persona_locales: ['zh-CN'] },
+        enterprise_admin: { webSearch: true, vectorMemory: false, longTermMemory: true, showSuggestedPrompts: false, maxTokens: 8192 },
+      },
+      managementProfile: {
+        categoryId: 'expert-design',
+        avatar: 'drive://spaces/s/nodes/avatar',
+        model: 'gpt-4o',
+        systemPrompt: 'You are a growth expert.',
+        temperature: 0.4,
+        memoryEnabled: true,
+        knowledgeBaseIds: ['kb.old'],
+        toolIds: ['tool.old'],
+        skillIds: ['skill.old'],
+        voiceIds: ['voice-1'],
+        welcomeMessage: 'Hello growth',
+        suggestedPrompts: ['Audit my funnel'],
+        debugMode: true,
+        jsonMode: true,
+        executionRoute: 'cloud',
+      },
+      version: '7',
+      status: 'active',
+      visibility: 'tenant',
+      tags: ['expert', 'conversation', 'design'],
+      allowedRoleCodes: ['org_admin'],
+    }),
+    listCompositionSlots: async () => createPage([
+      { slotId: 'slot.agent.memory', agentId: 'agent.expert.growth', slotKind: 'memory', targetModule: 'memory', targetRef: 'space-1', enabled: true, policyJson: '{}', priority: 1 },
+      { slotId: 'slot.kb.one', agentId: 'agent.expert.growth', slotKind: 'knowledge', targetModule: 'knowledgebase', targetRef: 'kb.one', enabled: true, policyJson: '{"topK":6,"minScore":0.3}', priority: 2 },
+      { slotId: 'slot.mcp.one', agentId: 'agent.expert.growth', slotKind: 'mcp', targetModule: 'mcp', targetRef: 'server-1', enabled: true, policyJson: '{}', priority: 3 },
+    ], { page: 1, pageSize: 50, totalItems: '3' }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const editor = await service.retrieveExpertEditor('agent.expert.growth');
+
+  assert.equal(editor.agentId, 'agent.expert.growth');
+  assert.equal(editor.slug, 'growth-expert');
+  assert.equal(editor.kind, 'conversation');
+  assert.equal(editor.status, 'active');
+  assert.equal(editor.version, '7');
+  assert.equal(editor.divisionCode, 'design');
+  assert.equal(editor.categoryCode, 'expert-design');
+  assert.equal(editor.config.model, 'gpt-4o');
+  assert.equal(editor.config.systemPrompt, 'You are a growth expert.');
+  assert.equal(editor.config.temperature, 0.4);
+  assert.equal(editor.config.memorySpaceId, 'space-1');
+  assert.deepEqual(editor.config.knowledgeBaseIds, ['kb.old']);
+  assert.equal(editor.config.knowledgeTopK, 6);
+  assert.equal(editor.config.knowledgeMinScore, 0.3);
+  assert.deepEqual(editor.config.mcpServerKeys, ['server-1']);
+  assert.deepEqual(editor.config.toolIds, ['tool.old']);
+  assert.deepEqual(editor.config.skillIds, ['skill.old']);
+  assert.deepEqual(editor.config.voiceIds, ['voice-1']);
+  assert.equal(editor.config.welcomeMessage, 'Hello growth');
+  assert.deepEqual(editor.config.suggestedPrompts, ['Audit my funnel']);
+  assert.equal(editor.config.debugMode, true);
+  assert.equal(editor.config.jsonMode, true);
+  assert.equal(editor.config.executionRoute, 'cloud');
+  assert.deepEqual(editor.config.allowedRoleCodes, ['org_admin']);
+  assert.deepEqual(editor.config.advanced, {
+    webSearch: true,
+    vectorMemory: false,
+    longTermMemory: true,
+    showSuggestedPrompts: false,
+    maxTokens: 8192,
+  });
+  assert.ok(calls.some(([operation]) => operation === 'agents.retrieve'));
+  assert.ok(calls.some(([operation]) => operation === 'agents.compositionSlots.list'));
+});
+
+test('updateExpertEditor preserves the expert identity, syncs slots, and returns the saved record', async () => {
+  const { apis, calls } = createExpertsApis({
+    retrieveAgent: async (agentId) => ({
+      agentId,
+      displayName: 'Growth expert',
+      description: 'Old description',
+      manifest: {
+        schema_version: '1.0.0',
+        manifest_type: 'agent',
+        domain: 'experts',
+        agent_kind: 'conversation',
+        category_code: 'expert-design',
+        required_capabilities: [{ capability_id: 'model.chat' }],
+        expert: { slug: 'growth-expert', division_code: 'design', emoji: '📈', persona_locales: ['zh-CN'] },
+        enterprise_admin: {},
+      },
+      managementProfile: {
+        categoryId: 'expert-design',
+        avatar: 'drive://spaces/s/nodes/old-avatar',
+        coverImage: 'drive://spaces/s/nodes/cover',
+        model: 'old-model',
+        systemPrompt: 'old prompt',
+        temperature: 0.7,
+        suggestedPrompts: [],
+      },
+      version: '4',
+      status: 'active',
+      visibility: 'tenant',
+      tags: ['expert', 'conversation', 'design'],
+      allowedRoleCodes: ['org_admin'],
+    }),
+    updateAgent: async (agentId, body) => ({
+      agentId,
+      displayName: body.displayName,
+      description: body.description,
+      manifest: body.manifest,
+      managementProfile: body.managementProfile,
+      version: '5',
+      status: 'active',
+      visibility: 'tenant',
+      tags: body.tags,
+      allowedRoleCodes: body.allowedRoleCodes,
+    }),
+    listCompositionSlots: async () => createPage([
+      { slotId: 'slot.tool.old', agentId: 'agent.expert.growth', slotKind: 'tool', targetModule: 'tools', targetRef: 'tool.old', enabled: true, policyJson: '{}', priority: 1 },
+    ], { page: 1, pageSize: 50, totalItems: '1' }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const saved = await service.updateExpertEditor('agent.expert.growth', {
+    expectedVersion: '4',
+    config: {
+      name: 'Growth expert v2',
+      description: 'Updated description',
+      avatar: 'drive://spaces/s/nodes/new-avatar',
+      divisionCode: 'marketing',
+      model: 'gpt-4.1',
+      systemPrompt: 'You are an updated growth expert.',
+      temperature: 0.5,
+      memoryEnabled: true,
+      memorySpaceId: 'space-2',
+      knowledgeBaseIds: ['kb-2'],
+      knowledgeTopK: 8,
+      knowledgeMinScore: 0.35,
+      toolIds: ['tool-2'],
+      skillIds: ['skill-2'],
+      mcpServerKeys: ['mcp-2'],
+      voiceIds: ['voice-2'],
+      welcomeMessage: 'Welcome back',
+      suggestedPrompts: ['  First prompt  ', ''],
+      debugMode: true,
+      jsonMode: true,
+      executionRoute: 'cloud',
+      allowedRoleCodes: ['org_admin', 'team_lead'],
+      advanced: {
+        webSearch: true,
+        vectorMemory: false,
+        longTermMemory: true,
+        showSuggestedPrompts: true,
+        maxTokens: 8192,
+      },
+    },
+  });
+
+  const updateCall = calls.find(([operation]) => operation === 'agents.update');
+  assert.ok(updateCall, 'updateExpertEditor must dispatch agents.update');
+  const [id, body] = updateCall.slice(1);
+  assert.equal(id, 'agent.expert.growth');
+  assert.equal(body.displayName, 'Growth expert v2');
+  assert.equal(body.description, 'Updated description');
+  assert.equal(body.expectedVersion, '4');
+  assert.equal(body.manifest.domain, 'experts');
+  assert.equal(body.manifest.expert.slug, 'growth-expert');
+  assert.equal(body.manifest.expert.emoji, '📈');
+  assert.deepEqual(body.manifest.expert.persona_locales, ['zh-CN']);
+  assert.equal(body.manifest.expert.division_code, 'marketing');
+  assert.equal(body.manifest.category_code, 'expert-marketing');
+  assert.deepEqual(body.manifest.required_capabilities, [{ capability_id: 'model.chat' }]);
+  assert.deepEqual(body.manifest.enterprise_admin, {
+    webSearch: true,
+    vectorMemory: false,
+    longTermMemory: true,
+    showSuggestedPrompts: true,
+    maxTokens: 8192,
+  });
+  assert.equal(body.managementProfile.model, 'gpt-4.1');
+  assert.equal(body.managementProfile.systemPrompt, 'You are an updated growth expert.');
+  assert.equal(body.managementProfile.temperature, 0.5);
+  assert.equal(body.managementProfile.coverImage, 'drive://spaces/s/nodes/cover');
+  assert.equal(body.managementProfile.categoryId, 'expert-marketing');
+  assert.deepEqual(body.managementProfile.suggestedPrompts, ['First prompt']);
+  assert.deepEqual(body.tags, ['expert', 'conversation', 'marketing']);
+  assert.deepEqual(body.allowedRoleCodes, ['org_admin', 'team_lead']);
+
+  const slotCreates = calls.filter(([operation]) => operation === 'agents.compositionSlots.create');
+  assert.deepEqual(slotCreates.map((call) => call[2].slotKind), ['memory', 'knowledge', 'skill', 'tool', 'mcp']);
+  assert.equal(slotCreates[0][2].targetRef, 'space-2');
+  assert.equal(slotCreates[1][2].policyJson, '{"topK":8,"minScore":0.35}');
+  assert.ok(calls.some(([operation, , slotId]) => operation === 'agents.compositionSlots.delete' && slotId === 'slot.tool.old'));
+
+  assert.equal(saved.version, '5');
+  assert.equal(saved.divisionCode, 'marketing');
+  assert.equal(saved.config.name, 'Growth expert v2');
+  assert.equal(saved.config.model, 'gpt-4.1');
+  assert.equal(saved.config.memorySpaceId, 'space-2');
+  assert.equal(saved.config.knowledgeTopK, 8);
+  assert.equal(saved.config.knowledgeMinScore, 0.35);
+  assert.deepEqual(saved.config.suggestedPrompts, ['First prompt']);
+});
+
+test('updateExpertEditor keeps the avatar optional and clears it omitting the managementProfile.avatar field', async () => {
+  const { apis, calls } = createExpertsApis({
+    retrieveAgent: async (agentId) => ({
+      agentId,
+      displayName: 'Growth expert',
+      description: 'Grows accounts.',
+      manifest: {
+        domain: 'experts',
+        manifest_type: 'agent',
+        agent_kind: 'conversation',
+        category_code: 'expert-design',
+        expert: { slug: 'growth-expert', division_code: 'design', emoji: '📈', persona_locales: [] },
+        enterprise_admin: {},
+      },
+      managementProfile: {
+        categoryId: 'expert-design',
+        avatar: 'drive://spaces/s/nodes/old-avatar',
+        model: 'gpt-4o',
+        systemPrompt: 'old prompt',
+        temperature: 0.7,
+      },
+      version: '4',
+      status: 'active',
+      visibility: 'tenant',
+      tags: ['expert', 'conversation', 'design'],
+      allowedRoleCodes: [],
+    }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+  await service.updateExpertEditor('agent.expert.growth', {
+    expectedVersion: '4',
+    config: {
+      name: 'Growth expert',
+      description: 'No avatar expert',
+      avatar: '   ',
+      divisionCode: 'design',
+      model: 'gpt-4o',
+      systemPrompt: 'old prompt',
+      temperature: 0.7,
+      memoryEnabled: true,
+      memorySpaceId: '',
+      knowledgeBaseIds: [],
+      knowledgeTopK: null,
+      knowledgeMinScore: null,
+      toolIds: [],
+      skillIds: [],
+      mcpServerKeys: [],
+      voiceIds: [],
+      welcomeMessage: '',
+      suggestedPrompts: [],
+      debugMode: false,
+      jsonMode: false,
+      executionRoute: 'in_process',
+      allowedRoleCodes: [],
+      advanced: {
+        webSearch: false,
+        vectorMemory: true,
+        longTermMemory: false,
+        showSuggestedPrompts: true,
+        maxTokens: 4096,
+      },
+    },
+  });
+  const updateCall = calls.find(([operation]) => operation === 'agents.update');
+  assert.ok(updateCall, 'updateExpertEditor must dispatch agents.update');
+  assert.equal('avatar' in updateCall[2].managementProfile, false);
+});
+
+test('updateExpertEditor rejects invalid configuration before dispatching a write', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+  const baseConfig = {
+    name: 'Growth expert',
+    description: '',
+    avatar: '',
+    divisionCode: 'design',
+    model: 'gpt-4o',
+    systemPrompt: '',
+    temperature: 0.7,
+    memoryEnabled: false,
+    memorySpaceId: '',
+    knowledgeBaseIds: [],
+    knowledgeTopK: null,
+    knowledgeMinScore: null,
+    toolIds: [],
+    skillIds: [],
+    mcpServerKeys: [],
+    voiceIds: [],
+    welcomeMessage: '',
+    suggestedPrompts: [],
+    debugMode: false,
+    jsonMode: false,
+    executionRoute: 'in_process',
+    allowedRoleCodes: [],
+    advanced: { webSearch: false, vectorMemory: true, longTermMemory: false, showSuggestedPrompts: true, maxTokens: 4096 },
+  };
+  await assert.rejects(
+    () => service.updateExpertEditor('agent.expert.growth', { expectedVersion: '4', config: { ...baseConfig, temperature: 3 } }),
+    EnterpriseAdminExpertsValidationError,
+  );
+  await assert.rejects(
+    () => service.updateExpertEditor('agent.expert.growth', { expectedVersion: '4', config: { ...baseConfig, knowledgeTopK: 40 } }),
+    EnterpriseAdminExpertsValidationError,
+  );
+  assert.equal(calls.length, 0);
+});
+
+test('publishExpertEditor activates the saved agent and projects the updated record', async () => {
+  const { apis, calls } = createExpertsApis({
+    createAgentStatus: async (agentId, body) => ({
+      agentId,
+      displayName: 'Growth expert',
+      description: 'Grows things.',
+      manifest: {
+        domain: 'experts',
+        agent_kind: 'conversation',
+        expert: { slug: 'growth-expert', division_code: 'design' },
+        category_code: 'expert-design',
+      },
+      managementProfile: {
+        categoryId: 'expert-design',
+        model: 'gpt-4o',
+        systemPrompt: 'Prompt',
+      },
+      version: '9',
+      status: body.targetStatus,
+      visibility: 'tenant',
+      tags: ['expert'],
+      allowedRoleCodes: [],
+    }),
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const published = await service.publishExpertEditor('agent.expert.growth', '8');
+
+  const statusCall = calls.find(([operation]) => operation === 'agents.status.create');
+  assert.ok(statusCall, 'publishExpertEditor must dispatch agents.status.create');
+  assert.equal(statusCall[1], 'agent.expert.growth');
+  assert.equal(statusCall[2].targetStatus, 'active');
+  assert.equal(statusCall[2].expectedVersion, '8');
+  assert.equal(published.status, 'active');
+  assert.equal(published.version, '9');
+  assert.equal(published.config.model, 'gpt-4o');
+});
+
+test('previewExpert creates a session once and aggregates streamed turn text', async () => {
+  const { apis, calls } = createExpertsApis();
+  const service = createEnterpriseAdminExpertsService(apis);
+
+  const first = await service.previewExpert('agent.expert.growth', 'Hello expert');
+  assert.deepEqual(first, { sessionId: 'session-1', text: 'Hello there' });
+  let sessionCreate = calls.filter(([operation]) => operation === 'agents.sessions.create');
+  assert.equal(sessionCreate.length, 1);
+  assert.equal(sessionCreate[0][1], 'agent.expert.growth');
+  assert.equal(sessionCreate[0][2].sessionKind, 'assistant');
+  const turnCall = calls.find(([operation]) => operation === 'agents.turns.stream');
+  assert.ok(turnCall);
+  assert.equal(turnCall[2], 'session-1');
+  assert.equal(turnCall[3].content, 'Hello expert');
+
+  const second = await service.previewExpert('agent.expert.growth', 'Again', 'session-1');
+  assert.equal(second.sessionId, 'session-1');
+  sessionCreate = calls.filter(([operation]) => operation === 'agents.sessions.create');
+  assert.equal(sessionCreate.length, 1);
+  assert.equal(calls.filter(([operation]) => operation === 'agents.turns.stream').length, 2);
+});
+
+test('previewExpert fails closed when the deployment omits the preview capability', async () => {
+  const { apis } = createExpertsApis();
+  delete apis.managedAgents.sessions;
+  const service = createEnterpriseAdminExpertsService(apis);
+  await assert.rejects(
+    () => service.previewExpert('agent.expert.growth', 'Hello'),
+    (error) => error instanceof EnterpriseAdminExpertsServiceError && error.code === 'SERVER_FAILED',
+  );
+});
+
+test('listMediaTools projects the media-tool directory into editor options', async () => {
+  const { apis } = createExpertsApis({
+    listMediaTools: async () => [
+      { toolId: 'tool.web', displayName: 'Web search', description: 'Search the web' },
+      { toolId: 'tool.image', displayName: 'Image', description: '' },
+    ],
+  });
+  const service = createEnterpriseAdminExpertsService(apis);
+  assert.deepEqual(await service.listMediaTools(), [
+    { id: 'tool.web', label: 'Web search', description: 'Search the web' },
+    { id: 'tool.image', label: 'Image' },
+  ]);
 });
 
 test('production source consumes only the generated agents backend SDK entrypoint', () => {

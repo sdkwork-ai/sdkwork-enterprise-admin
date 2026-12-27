@@ -35,6 +35,8 @@ import {
 } from '../services/enterpriseAdminPluginsService.ts';
 import {
   driveUriForNode,
+  generateEntityCode,
+  generateUniqueEntityCode,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
   sha256HexOfBytes,
@@ -72,7 +74,6 @@ import {
   type PluginPublicMarketKind,
 } from '../components/PluginPublicMarketDialog.tsx';
 import {
-  archiveFileStem,
   findPluginManifestEntry,
   inspectPluginArchive,
   parsePluginManifest,
@@ -80,7 +81,6 @@ import {
   pluginArtifactSourceLabel,
   pluginArtifactValidationError,
   pluginArtifactValuesFromSource,
-  suggestPluginKey,
   uploadedPluginArchiveDraft,
   zipFileValidationError,
   type PluginArtifactFormValues,
@@ -3190,7 +3190,6 @@ function PluginClassificationDialog({ plugin, categories, messages, locale, busy
   );
 }
 
-const PLUGIN_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{1,127}$/u;
 const IMPLEMENTATION_TYPES: readonly EnterprisePluginImplementationType[] = [
   'sdkwork-native',
   'rig-rust',
@@ -3238,13 +3237,12 @@ function PluginFormDialog({ plugin, messages, busy, error, onUploadFile, drivePi
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const pluginKeyRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const featuredOrderRef = useRef<HTMLInputElement>(null);
   const editing = plugin !== null;
   useDialogFocus(true, onClose, dialogRef, closeRef);
   const [values, setValues] = useState<PluginFormValues>(() => ({
-    pluginKey: plugin?.pluginKey ?? (initialImport !== undefined ? suggestPluginKey(initialImport.name ?? archiveFileStem(initialImport.fileName)) : ''),
+    pluginKey: plugin?.pluginKey ?? '',
     name: plugin?.name ?? initialImport?.name ?? '',
     description: plugin?.description ?? initialImport?.description ?? '',
     categoryCode: plugin?.categoryCode ?? '',
@@ -3266,7 +3264,7 @@ function PluginFormDialog({ plugin, messages, busy, error, onUploadFile, drivePi
       : pluginArtifactValuesFromSource(plugin?.source ?? null),
   }));
   const [formError, setFormError] = useState<string | null>(null);
-  const [errorField, setErrorField] = useState<'pluginKey' | 'name' | 'featuredOrder' | 'artifact' | null>(null);
+  const [errorField, setErrorField] = useState<'name' | 'featuredOrder' | 'artifact' | null>(null);
   const [touched, setTouched] = useState<Readonly<Record<string, boolean>>>({});
   const touch = (field: string): void => setTouched((current) => (current[field] ? current : { ...current, [field]: true }));
   const update = (patch: Partial<PluginFormValues>): void => {
@@ -3279,20 +3277,17 @@ function PluginFormDialog({ plugin, messages, busy, error, onUploadFile, drivePi
     setErrorField(null);
     setValues((current) => ({ ...current, artifact: { ...current.artifact, ...patch } }));
   };
-  const reject = (message: string, field: 'pluginKey' | 'name' | 'featuredOrder' | 'artifact'): void => {
+  const reject = (message: string, field: 'name' | 'featuredOrder' | 'artifact'): void => {
     setFormError(message);
     setErrorField(field);
     touch(field);
-    if (field === 'pluginKey') pluginKeyRef.current?.focus();
-    else if (field === 'name') nameRef.current?.focus();
+    if (field === 'name') nameRef.current?.focus();
     else if (field === 'featuredOrder') featuredOrderRef.current?.focus();
     else formRef.current?.querySelector<HTMLElement>('.ea-plugins-artifact-form input:not([type="radio"]), .ea-plugins-artifact-form select')?.focus();
   };
   const handleArchiveUploaded = (uploaded: EnterpriseUploadedPluginArchive): void => {
-    const slugSource = uploaded.name ?? archiveFileStem(uploaded.fileName);
     setValues((current) => ({
       ...current,
-      pluginKey: current.pluginKey.trim().length > 0 ? current.pluginKey : suggestPluginKey(slugSource),
       name: current.name.trim().length > 0 ? current.name : (uploaded.name ?? current.name),
       description: current.description.trim().length > 0 ? current.description : (uploaded.description ?? current.description),
       versionLabel: current.versionLabel.trim() === '0.1.0' && uploaded.version ? uploaded.version : current.versionLabel,
@@ -3300,11 +3295,6 @@ function PluginFormDialog({ plugin, messages, busy, error, onUploadFile, drivePi
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (!editing) {
-      const pluginKey = values.pluginKey.trim();
-      if (pluginKey.length === 0) { reject(messages.requiredPluginKey, 'pluginKey'); return; }
-      if (!PLUGIN_KEY_PATTERN.test(pluginKey)) { reject(messages.invalidPluginKey, 'pluginKey'); return; }
-    }
     if (values.name.trim().length === 0) { reject(messages.requiredName, 'name'); return; }
     if (values.featuredOrder.trim().length > 0) {
       const parsed = Number(values.featuredOrder.trim());
@@ -3316,20 +3306,19 @@ function PluginFormDialog({ plugin, messages, busy, error, onUploadFile, drivePi
     if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     const artifactError = pluginArtifactValidationError(values.artifact, messages);
     if (artifactError !== null) { reject(artifactError, 'artifact'); return; }
-    onSubmit(values);
+    onSubmit({
+      ...values,
+      pluginKey: editing
+        ? values.pluginKey
+        : generateEntityCode(values.name, { fallback: 'plugin', maxBaseLength: 40 }),
+    });
   };
   const combinedError = formError ?? error;
   const fieldErrorId = (name: string): string => `${titleId}-${name}-error`;
-  const pluginKeyTrimmed = values.pluginKey.trim();
-  const pluginKeyError = editing ? null
-    : pluginKeyTrimmed.length === 0
-      ? (touched.pluginKey || errorField === 'pluginKey') ? messages.requiredPluginKey : null
-      : PLUGIN_KEY_PATTERN.test(pluginKeyTrimmed) ? null : messages.invalidPluginKey;
   const nameError = values.name.trim().length === 0 && (touched.name || errorField === 'name')
     ? messages.requiredName
     : null;
-  const suggestedPluginKey = !editing && pluginKeyTrimmed.length === 0 ? suggestPluginKey(values.name) : '';
-  const basicComplete = (editing || PLUGIN_KEY_PATTERN.test(pluginKeyTrimmed)) && values.name.trim().length > 0;
+  const basicComplete = values.name.trim().length > 0;
   const artifactComplete = pluginArtifactValidationError(values.artifact, messages) === null;
   const sectionBadge = (complete: boolean): ReactNode => (complete ? (
     <span className="ea-plugins-section-complete">✓ {messages.sectionComplete}</span>
@@ -3356,29 +3345,6 @@ function PluginFormDialog({ plugin, messages, busy, error, onUploadFile, drivePi
                 </div>
                 {sectionBadge(basicComplete)}
               </div>
-            {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.pluginKey} <em aria-hidden="true">*</em></span>
-                <input
-                  ref={pluginKeyRef}
-                  value={values.pluginKey}
-                  disabled={busy}
-                  spellCheck={false}
-                  autoComplete="off"
-                  aria-invalid={pluginKeyError !== null}
-                  aria-describedby={pluginKeyError !== null ? `${titleId}-plugin-key-hint ${fieldErrorId('plugin-key')}` : `${titleId}-plugin-key-hint`}
-                  onChange={(event) => update({ pluginKey: event.target.value })}
-                  onBlur={() => touch('pluginKey')}
-                />
-                <small id={`${titleId}-plugin-key-hint`}>{messages.pluginKeyHint}</small>
-                {suggestedPluginKey.length > 0 ? (
-                  <button type="button" className="ea-plugins-suggestion" disabled={busy} onClick={() => update({ pluginKey: suggestedPluginKey })}>
-                    {formatMessage(messages.suggestedValue, { value: suggestedPluginKey })}
-                  </button>
-                ) : null}
-                {pluginKeyError !== null ? <small id={fieldErrorId('plugin-key')} className="ea-plugins-field-error">{pluginKeyError}</small> : null}
-              </label>
-            ) : null}
             <label className="ea-form-field">
               <span>{messages.displayNameField} <em aria-hidden="true">*</em></span>
               <input
@@ -3434,7 +3400,6 @@ function PluginFormDialog({ plugin, messages, busy, error, onUploadFile, drivePi
   );
 }
 
-const CATEGORY_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
 
 interface PluginCategoryFormValues {
   readonly categoryCode: string;
@@ -3503,17 +3468,20 @@ function PluginCategoryFormDialog({ category, categories, messages, locale, busy
   const parentOptions = categories.filter((entry) => !excludedIds.has(entry.id));
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (!editing) {
-      const code = values.categoryCode.trim();
-      if (code.length === 0) { setFormError(messages.requiredCategoryCode); return; }
-      if (!CATEGORY_CODE_PATTERN.test(code)) { setFormError(messages.invalidCategoryCode); return; }
-    }
     if (values.name.trim().length === 0) { setFormError(messages.requiredCategoryName); return; }
     if (values.sortOrder.trim().length > 0) {
       const sortOrder = Number(values.sortOrder.trim());
       if (!Number.isSafeInteger(sortOrder) || sortOrder < 0) { setFormError(messages.invalidSortOrder); return; }
     }
-    onSubmit(values);
+    onSubmit(editing
+      ? values
+      : {
+          ...values,
+          categoryCode: generateUniqueEntityCode(values.name, categories.map((entry) => entry.categoryCode), {
+            fallback: 'category',
+            maxBaseLength: 40,
+          }),
+        });
   };
   const combinedError = formError ?? error;
   return (
@@ -3529,13 +3497,6 @@ function PluginCategoryFormDialog({ category, categories, messages, locale, busy
           <div className="ea-drawer-body">
             <p className="ea-drawer-hint">{messages.categoryFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.categoryCodeField}</span>
-                <input value={values.categoryCode} disabled={busy} onChange={(event) => update({ categoryCode: event.target.value })} />
-                <small>{messages.shelfCodeHint}</small>
-              </label>
-            ) : null}
             <label className="ea-form-field">
               <span>{messages.displayNameField}</span>
               <input value={values.name} disabled={busy} onChange={(event) => update({ name: event.target.value })} />
@@ -3739,7 +3700,7 @@ function PluginFeaturedShelfFormDialog({ shelf, service, messages, busy, error, 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const code = shelfCode.trim();
-    if (!editing) {
+    if (editing) {
       if (code.length === 0) { setFormError(messages.requiredShelfCode); return; }
       if (!/^[a-z0-9][a-z0-9_-]{0,127}$/u.test(code)) { setFormError(messages.invalidShelfCode); return; }
     }
@@ -3747,7 +3708,7 @@ function PluginFeaturedShelfFormDialog({ shelf, service, messages, busy, error, 
     if (members.length === 0 || members.some((member) => member.itemKey.length === 0)) { setFormError(messages.requiredShelfMember); return; }
     if (kind === 'item' && members.length !== 1) { setFormError(messages.itemShelfSingleMember); return; }
     onSubmit({
-      shelfCode: code,
+      ...(editing && shelf !== null ? { shelfCode: code, previousShelfCode: shelf.shelfCode } : {}),
       kind,
       title: title.trim(),
       ...(description.trim().length > 0 ? { description: description.trim() } : {}),
@@ -3774,17 +3735,17 @@ function PluginFeaturedShelfFormDialog({ shelf, service, messages, busy, error, 
           <div className="ea-drawer-body">
             <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.shelfCode}</span>
-                <input value={shelfCode} disabled={busy} onChange={(event) => { setFormError(null); setShelfCode(event.target.value); }} />
-                <small>{messages.shelfCodeHint}</small>
-              </label>
-            ) : null}
             <label className="ea-form-field">
               <span>{messages.shelfTitle}</span>
               <input value={title} disabled={busy} onChange={(event) => { setFormError(null); setTitle(event.target.value); }} />
             </label>
+            {editing ? (
+              <label className="ea-form-field">
+                <span>{messages.shelfCode}</span>
+                <input value={shelfCode} maxLength={128} disabled={busy} onChange={(event) => { setFormError(null); setShelfCode(event.target.value); }} />
+                <small>{messages.shelfCodeHint}</small>
+              </label>
+            ) : null}
             <label className="ea-form-field">
               <span>{messages.shelfDescription}</span>
               <textarea value={description} rows={3} disabled={busy} onChange={(event) => setDescription(event.target.value)} />

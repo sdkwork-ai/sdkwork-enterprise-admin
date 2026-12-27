@@ -8,6 +8,7 @@ import type {
   McpTool,
   McpToolUpsertCommand,
 } from '../services/enterpriseAdminConnectorsService.ts';
+import { generateEntityCode } from '@sdkwork/enterprise-admin-pc-core';
 import type { ConnectorsMessages } from '../i18n.ts';
 import { AccessibleDialog } from './AccessibleDialog.tsx';
 
@@ -152,12 +153,22 @@ export function CapabilityFormDialog({
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    const validation = capabilityFormValidationError(values, kind, messages);
+    const nextValues = editing
+      ? values
+      : {
+          ...values,
+          key: generateEntityCode(values.name, {
+            prefix: `${kind}.`,
+            fallback: kind,
+            maxBaseLength: 40,
+          }),
+        };
+    const validation = capabilityFormValidationError(nextValues, kind, messages);
     if (validation !== null) {
       setFormError(validation);
       return;
     }
-    onSubmit(values);
+    onSubmit(nextValues);
   };
   const combinedError = formError ?? error;
   const title = kind === 'tool'
@@ -165,7 +176,6 @@ export function CapabilityFormDialog({
     : kind === 'resource'
       ? (editing ? messages.editResource : messages.createResource)
       : (editing ? messages.editPrompt : messages.createPrompt);
-  const keyLabel = kind === 'tool' ? messages.toolKey : kind === 'resource' ? messages.resourceKey : messages.promptKey;
   return (
     <AccessibleDialog
       className="ea-drawer ea-connectors-form-dialog"
@@ -191,10 +201,6 @@ export function CapabilityFormDialog({
                 <option key={connector.id} value={connector.id}>{connector.connectorKey}</option>
               ))}
             </select>
-          </label>
-          <label className="ea-form-field">
-            <span>{keyLabel}</span>
-            <input value={values.key} maxLength={256} required disabled={busy} onChange={(event) => update({ key: event.target.value })} />
           </label>
           <label className="ea-form-field">
             <span>{messages.name}</span>

@@ -14,6 +14,11 @@
       "types": "./src/pages/AdminExpertsPage.tsx",
       "import": "./src/pages/AdminExpertsPage.tsx",
       "default": "./src/pages/AdminExpertsPage.tsx"
+    },
+    "./editor": {
+      "types": "./src/pages/ExpertEditorPage.tsx",
+      "import": "./src/pages/ExpertEditorPage.tsx",
+      "default": "./src/pages/ExpertEditorPage.tsx"
     }
   },
   "files": [

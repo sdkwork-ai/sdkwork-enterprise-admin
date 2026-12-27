@@ -797,6 +797,52 @@ test('featured shelves list, upsert, and delete dispatch through the plugin scop
   assert.deepEqual(calls[2], ['featuredShelves.delete', 'plugin', 'featured-main', undefined]);
 });
 
+test('plugin shelf edit can personalize its code and remove the old code', async () => {
+  const { apis, calls } = createPluginsApis({
+    listFeaturedShelves: () => ({ items: [createShelfRecord({ shelfCode: 'featured-main' })], pageInfo: { page: 1, pageSize: 200, totalItems: '1' } }),
+  });
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  const updated = await service.upsertFeaturedShelf({
+    shelfCode: 'featured-team-picks',
+    previousShelfCode: 'featured-main',
+    kind: 'collection',
+    title: 'Team picks',
+    members: [{ itemKey: 'workflow-assistant' }],
+  });
+
+  assert.equal(updated.shelfCode, 'featured-team-picks');
+  assert.deepEqual(calls.map((entry) => entry[0]), ['featuredShelves.list', 'featuredShelves.upsert', 'featuredShelves.delete']);
+  assert.equal(calls[1][2], 'featured-team-picks');
+  assert.equal(calls[1][3].shelfCode, 'featured-team-picks');
+  assert.deepEqual(calls[2], ['featuredShelves.delete', 'plugin', 'featured-main', undefined]);
+});
+
+test('plugin shelf edit refuses a personalized code already used by another shelf', async () => {
+  const { apis, calls } = createPluginsApis({
+    listFeaturedShelves: () => ({
+      items: [
+        createShelfRecord({ shelfCode: 'featured-main' }),
+        createShelfRecord({ shelfCode: 'featured-team-picks' }),
+      ],
+      pageInfo: { page: 1, pageSize: 200, totalItems: '2' },
+    }),
+  });
+  const service = createEnterpriseAdminPluginsService(apis);
+
+  await assert.rejects(
+    () => service.upsertFeaturedShelf({
+      shelfCode: 'featured-team-picks',
+      previousShelfCode: 'featured-main',
+      kind: 'collection',
+      title: 'Team picks',
+      members: [{ itemKey: 'workflow-assistant' }],
+    }),
+    EnterpriseAdminPluginsValidationError,
+  );
+  assert.deepEqual(calls.map((entry) => entry[0]), ['featuredShelves.list']);
+});
+
 test('visibility policy update reads the current version before dispatch', async () => {
   const { apis, calls } = createPluginsApis({});
   const service = createEnterpriseAdminPluginsService(apis);

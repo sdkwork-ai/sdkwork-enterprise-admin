@@ -207,7 +207,7 @@ describe('agents management page', () => {
     await waitFor(() => expect(createButton).toHaveProperty('disabled', false));
     fireEvent.click(createButton);
     const form = await screen.findByRole('dialog', { name: /New category/u });
-    fireEvent.change(within(form).getByLabelText(/^Code$/u), { target: { value: 'education-k12' } });
+    expect(within(form).queryByLabelText(/^Code$/u)).toBeNull();
     fireEvent.change(within(form).getByLabelText(/^Agent$/u), { target: { value: 'K12 education' } });
     const firstTagField = within(form).getByLabelText('Tags 1');
     fireEvent.change(firstTagField, { target: { value: 'alpha' } });
@@ -217,7 +217,7 @@ describe('agents management page', () => {
     fireEvent.keyDown(secondTagField, { key: 'Enter' });
     fireEvent.click(within(form).getByRole('button', { name: 'Remove beta' }));
     fireEvent.click(within(form).getByRole('button', { name: /New category/u }));
-    await waitFor(() => expect(service.createCategory).toHaveBeenCalledWith('education-k12', expect.objectContaining({ name: 'K12 education', tags: ['alpha'] })));
+    await waitFor(() => expect(service.createCategory).toHaveBeenCalledWith(expect.stringMatching(/^k12-education-[a-z0-9]{16}$/u), expect.objectContaining({ name: 'K12 education', tags: ['alpha'] })));
     expect(await screen.findByText('Category created.')).toBeTruthy();
 
     // Delete through the confirmation dialog (wait for the busy flag to clear first).

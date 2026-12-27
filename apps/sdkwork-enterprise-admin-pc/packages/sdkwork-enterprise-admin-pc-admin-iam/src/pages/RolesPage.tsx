@@ -204,7 +204,7 @@ function RoleFormDrawer({ role, service, messages, loginScope, error, onClose, o
   const [nameEn, setNameEn] = useState(role?.labels['en-US'] ?? role?.name ?? '');
   const [nameZh, setNameZh] = useState(role?.labels['zh-CN'] ?? '');
   const [status, setStatus] = useState<'active' | 'disabled'>(role?.status === 'disabled' ? 'disabled' : 'active');
-  const [validation, setValidation] = useState<'required' | 'invalidCode' | 'duplicate' | null>(null);
+  const [validation, setValidation] = useState<'required' | 'codeRequired' | 'invalidCode' | 'duplicate' | null>(null);
   const [duplicates, setDuplicates] = useState<RoleFormDuplicates>({ code: false, nameEn: false, nameZh: false });
   const [checking, setChecking] = useState<RoleFormDuplicates>({ code: false, nameEn: false, nameZh: false });
   const [checkedValues, setCheckedValues] = useState<{ readonly code: string; readonly nameEn: string; readonly nameZh: string }>({ code: '', nameEn: '', nameZh: '' });
@@ -212,9 +212,9 @@ function RoleFormDrawer({ role, service, messages, loginScope, error, onClose, o
   const [busy, setBusy] = useState(false);
   const titleId = useId();
   const validationId = useId();
-  const codeInputId = useId();
   const nameEnInputId = useId();
   const nameZhInputId = useId();
+  const codeInputId = useId();
   const nameEnHintId = useId();
   const nameZhHintId = useId();
   const codeHintId = useId();
@@ -226,11 +226,10 @@ function RoleFormDrawer({ role, service, messages, loginScope, error, onClose, o
   const duplicateCheckRef = useRef(0);
 
   // Advisory uniqueness pre-check: the backend unique constraints remain
-  // the authority (its 409 covers races), but catching a typed code or
-  // name that already exists in this tenant/organization scope before
-  // submit keeps the operator from a failed round trip. The role list
-  // search matches code/name/labels, so each field is checked by exact
-  // comparison against its own candidates.
+  // the authority (its 409 covers races), but catching a typed name or
+  // edited role code that already exists in this tenant/organization scope
+  // before submit keeps the operator from a failed round trip. The role
+  // code is generated automatically on create and editable only in edit.
   useEffect(() => {
     const check = ++duplicateCheckRef.current;
     const timer = window.setTimeout(() => {
@@ -272,11 +271,6 @@ function RoleFormDrawer({ role, service, messages, loginScope, error, onClose, o
     return () => window.clearTimeout(timer);
   }, [code, loginScope, nameEn, nameZh, role?.id, service]);
 
-  const generateCode = (): void => {
-    setCode(generateRoleCode(nameEn));
-    codeInputRef.current?.focus();
-  };
-
   const trimmedCode = code.trim();
   const trimmedNameEn = nameEn.trim();
   const trimmedNameZh = nameZh.trim();
@@ -294,8 +288,10 @@ function RoleFormDrawer({ role, service, messages, loginScope, error, onClose, o
     event.preventDefault();
     if (nameEn.trim().length === 0) { setValidation('required'); nameEnInputRef.current?.focus(); return; }
     if (nameZh.trim().length === 0) { setValidation('required'); nameZhInputRef.current?.focus(); return; }
-    if (code.trim().length === 0) { setValidation('required'); codeInputRef.current?.focus(); return; }
-    if (!IAM_ROLE_CODE_PATTERN.test(code.trim())) { setValidation('invalidCode'); codeInputRef.current?.focus(); return; }
+    if (role !== null) {
+      if (trimmedCode.length === 0) { setValidation('codeRequired'); codeInputRef.current?.focus(); return; }
+      if (!IAM_ROLE_CODE_PATTERN.test(trimmedCode)) { setValidation('invalidCode'); codeInputRef.current?.focus(); return; }
+    }
     if (duplicates.code || duplicates.nameEn || duplicates.nameZh) {
       setValidation('duplicate');
       if (duplicates.nameEn) nameEnInputRef.current?.focus();
@@ -305,13 +301,16 @@ function RoleFormDrawer({ role, service, messages, loginScope, error, onClose, o
     }
     setValidation(null);
     setBusy(true);
-    try { await onSave({ code: code.trim(), nameEn: nameEn.trim(), nameZh: nameZh.trim(), ...(role !== null ? { status } : {}) }); }
+    const resolvedCode = role === null ? generateRoleCode(nameEn.trim()) : trimmedCode;
+    try { await onSave({ code: resolvedCode, nameEn: nameEn.trim(), nameZh: nameZh.trim(), ...(role !== null ? { status } : {}) }); }
     finally { setBusy(false); }
   };
 
-  const validationText = validation === 'invalidCode' ? messages.roleCodeInvalid
-    : validation === 'duplicate' ? (duplicates.nameEn ? messages.roleNameEnDuplicate : duplicates.nameZh ? messages.roleNameZhDuplicate : messages.roleCodeDuplicate)
-      : messages.required;
+  const validationText = validation === 'codeRequired' ? messages.roleCodeRequired
+    : validation === 'invalidCode' ? messages.roleCodeInvalid
+      : validation === 'duplicate'
+        ? (duplicates.nameEn ? messages.roleNameEnDuplicate : duplicates.nameZh ? messages.roleNameZhDuplicate : messages.roleCodeDuplicate)
+        : messages.required;
 
   return (
     <AccessibleDialog className="ea-drawer" overlayClassName="ea-drawer-overlay" labelledBy={titleId} busy={busy} initialFocusRef={nameEnInputRef} onClose={onClose}>
@@ -322,19 +321,33 @@ function RoleFormDrawer({ role, service, messages, loginScope, error, onClose, o
           {validation !== null || error !== null ? <div id={validationId} className="ea-message is-error" role="alert">{validation !== null ? validationText : toErrorMessage(error, messages, 'role')}</div> : null}
           <label className="ea-form-field" htmlFor={nameEnInputId}><span className="ea-form-label">{messages.roleNameEn}<em aria-hidden="true">*</em></span><input id={nameEnInputId} ref={nameEnInputRef} value={nameEn} placeholder={messages.roleNameEnPlaceholder} maxLength={128} autoComplete="off" aria-required="true" aria-invalid={(validation === 'required' && trimmedNameEn.length === 0) || duplicates.nameEn} aria-describedby={validation !== null && trimmedNameEn.length === 0 ? validationId : duplicates.nameEn || checking.nameEn || nameEnAvailable ? nameEnHintId : undefined} onChange={(event) => setNameEn(event.target.value)} />{duplicates.nameEn ? <small id={nameEnHintId} className="is-error">{messages.roleNameEnDuplicate}</small> : checking.nameEn ? <small id={nameEnHintId}>{messages.checkingUniqueness}</small> : nameEnAvailable ? <small id={nameEnHintId} className="is-success">{messages.roleNameAvailable}</small> : null}</label>
           <label className="ea-form-field" htmlFor={nameZhInputId}><span className="ea-form-label">{messages.roleNameZh}<em aria-hidden="true">*</em></span><input id={nameZhInputId} ref={nameZhInputRef} value={nameZh} placeholder={messages.roleNameZhPlaceholder} maxLength={128} autoComplete="off" aria-required="true" aria-invalid={(validation === 'required' && trimmedNameZh.length === 0) || duplicates.nameZh} aria-describedby={validation !== null && trimmedNameZh.length === 0 ? validationId : duplicates.nameZh || checking.nameZh || nameZhAvailable ? nameZhHintId : undefined} onChange={(event) => setNameZh(event.target.value)} />{duplicates.nameZh ? <small id={nameZhHintId} className="is-error">{messages.roleNameZhDuplicate}</small> : checking.nameZh ? <small id={nameZhHintId}>{messages.checkingUniqueness}</small> : nameZhAvailable ? <small id={nameZhHintId} className="is-success">{messages.roleNameAvailable}</small> : null}</label>
-          <div className="ea-form-field">
-            <label className="ea-form-label" htmlFor={codeInputId}>{messages.roleCode}<em aria-hidden="true">*</em></label>
-            <div className="ea-role-code-row">
-              <input id={codeInputId} className="ea-role-code-input" ref={codeInputRef} value={code} placeholder={messages.roleCodePlaceholder} maxLength={64} autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-required="true" aria-invalid={(validation === 'required' && trimmedCode.length === 0) || validation === 'invalidCode' || codeFormatHintVisible || duplicates.code} aria-describedby={validation !== null && (trimmedCode.length === 0 || validation === 'invalidCode') ? validationId : codeChanged ? `${codeHintId} ${codeWarningId}` : codeHintId} onChange={(event) => setCode(event.target.value.toLowerCase())} onBlur={() => setCodeTouched(true)} />
-              {role === null ? <button className="ea-button ea-generate-code-button" type="button" disabled={busy} onClick={generateCode}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>{messages.generateCode}</button> : null}
+          {role !== null ? (
+            <div className="ea-form-field">
+              <label className="ea-form-label" htmlFor={codeInputId}>{messages.roleCode}<em aria-hidden="true">*</em></label>
+              <input
+                id={codeInputId}
+                className="ea-role-code-input"
+                ref={codeInputRef}
+                value={code}
+                placeholder={messages.roleCodePlaceholder}
+                maxLength={64}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-required="true"
+                aria-invalid={(validation === 'codeRequired' && trimmedCode.length === 0) || validation === 'invalidCode' || codeFormatHintVisible || duplicates.code}
+                aria-describedby={validation !== null && (validation === 'codeRequired' || validation === 'invalidCode') ? validationId : codeChanged ? `${codeHintId} ${codeWarningId}` : codeHintId}
+                onChange={(event) => setCode(event.target.value.toLowerCase())}
+                onBlur={() => setCodeTouched(true)}
+              />
+              {duplicates.code ? <small id={codeHintId} className="is-error">{messages.roleCodeDuplicate}</small>
+                : codeFormatHintVisible ? <small id={codeHintId} className="is-error">{messages.roleCodeInvalid}</small>
+                  : checking.code ? <small id={codeHintId}>{messages.checkingUniqueness}</small>
+                    : codeAvailable ? <small id={codeHintId} className="is-success">{messages.roleCodeAvailable}</small>
+                      : <small id={codeHintId}>{messages.roleCodeHint}</small>}
+              {codeChanged ? <small id={codeWarningId} className="is-warning">{messages.roleCodeChangeWarning}</small> : null}
             </div>
-            {duplicates.code ? <small id={codeHintId} className="is-error">{messages.roleCodeDuplicate}</small>
-              : codeFormatHintVisible ? <small id={codeHintId} className="is-error">{messages.roleCodeInvalid}</small>
-                : checking.code ? <small id={codeHintId}>{messages.checkingUniqueness}</small>
-                  : codeAvailable ? <small id={codeHintId} className="is-success">{messages.roleCodeAvailable}</small>
-                    : <small id={codeHintId}>{messages.roleCodeHint}</small>}
-            {codeChanged ? <small id={codeWarningId} className="is-warning">{messages.roleCodeChangeWarning}</small> : null}
-          </div>
+          ) : null}
           {role !== null ? <label className="ea-form-field"><span className="ea-form-label">{messages.status}</span><select value={status} aria-describedby={status === 'disabled' ? statusHintId : undefined} onChange={(event) => setStatus(event.target.value === 'disabled' ? 'disabled' : 'active')}><option value="active">{messages.active}</option><option value="disabled">{messages.disabled}</option></select>{status === 'disabled' ? <small id={statusHintId} className="is-warning">{messages.roleDisableHint}</small> : null}</label> : null}
         </div>
         <footer className="ea-drawer-footer"><button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.cancel}</button><button className="ea-button is-primary" type="submit" disabled={busy}>{busy ? messages.saving : messages.save}</button></footer>

@@ -6,6 +6,7 @@ import {
   MCP_TRANSPORTS,
   type McpConnector,
 } from '../services/enterpriseAdminConnectorsService.ts';
+import { generateEntityCode } from '@sdkwork/enterprise-admin-pc-core';
 import type { ConnectorsMessages } from '../i18n.ts';
 import { formatConnectorsMessage } from '../i18n.ts';
 import { authTypeLabel, lifecycleLabel, publishLabel, transportLabel } from '../connectorsView.ts';
@@ -116,12 +117,22 @@ export function ConnectorFormDialog({
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    const validation = connectorFormValidationError(values, messages);
+    const nextValues = editing
+      ? values
+      : {
+          ...values,
+          connectorKey: generateEntityCode(values.endpointUrl.trim() || values.commandRef.trim() || 'connector', {
+            prefix: 'connector-',
+            fallback: 'connector',
+            maxBaseLength: 32,
+          }),
+        };
+    const validation = connectorFormValidationError(nextValues, messages);
     if (validation !== null) {
       setFormError(validation);
       return;
     }
-    onSubmit(values);
+    onSubmit(nextValues);
   };
   const combinedError = formError ?? error;
   return (
@@ -148,10 +159,6 @@ export function ConnectorFormDialog({
               <p>{messages.connectorDefaultsHint}</p>
             </div>
           ) : null}
-          <label className="ea-form-field">
-            <span>{messages.connectorKey}</span>
-            <input value={values.connectorKey} maxLength={128} required disabled={busy || editing} onChange={(event) => update({ connectorKey: event.target.value })} />
-          </label>
           <label className="ea-form-field">
             <span>{messages.transport}</span>
             <select value={values.transport} required disabled={busy} onChange={(event) => update({ transport: event.target.value })}>

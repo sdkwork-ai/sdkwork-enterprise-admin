@@ -1,3 +1,4 @@
+import { generateUniqueEntityCode } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   IndustryCategoryTemplateApplyResult,
   IndustryCategoryTemplateCatalog,
@@ -371,7 +372,13 @@ export interface McpFeaturedShelfMemberCommand {
 
 /** Console command for `mcpAdmin.featuredShelves.update`. */
 export interface McpFeaturedShelfUpsertCommand {
-  readonly shelfCode: string;
+  /** Omit on create so the service mints a unique shelf code. */
+  readonly shelfCode?: string;
+  /**
+   * Existing shelf code when editing; a different `shelfCode` renames the
+   * shelf by writing the new code first and removing the old one.
+   */
+  readonly previousShelfCode?: string;
   readonly kind: McpFeaturedShelfKind;
   readonly title: string;
   readonly description?: string;
@@ -1328,6 +1335,19 @@ function featuredShelfUpsertCommand(command: McpFeaturedShelfUpsertCommand): Ups
 export function createEnterpriseAdminConnectorsService(
   apis: EnterpriseAdminConnectorsApis,
 ): EnterpriseAdminConnectorsService {
+  const readFeaturedShelfCodes = async (): Promise<ReadonlySet<string>> => {
+    const codes = new Set<string>();
+    for (let page = 1; page <= 100; page += 1) {
+      const result = await apis.mcpAdmin.featuredShelves.list({ scope: 'mcp', page, pageSize: 200 });
+      for (const item of result.items) codes.add(parseMcpFeaturedShelf(item).shelfCode);
+      const total = Number(result.pageInfo.totalItems ?? result.items.length);
+      if (!Number.isSafeInteger(total) || total < 0) {
+        throw new EnterpriseAdminConnectorsValidationError('The MCP featured shelf pagination total is invalid.');
+      }
+      if (page >= Math.max(1, Math.ceil(total / 200))) return codes;
+    }
+    throw new EnterpriseAdminConnectorsValidationError('The MCP featured shelf response exceeds the supported page limit.');
+  };
   return {
     async listServers(query) {
       return requestConnectors(async () => {
@@ -1623,7 +1643,26 @@ export function createEnterpriseAdminConnectorsService(
     },
     async upsertFeaturedShelf(command) {
       return requestConnectors(async () => {
-        const shelfCode = validatedShelfCode(command.shelfCode);
+        const provided = command.shelfCode === undefined ? '' : validatedShelfCode(command.shelfCode);
+        const previous = command.previousShelfCode === undefined ? '' : validatedShelfCode(command.previousShelfCode);
+        if (provided.length > 0 && previous.length > 0 && previous !== provided) {
+          const existingCodes = await readFeaturedShelfCodes();
+          if (existingCodes.has(provided)) {
+            throw new EnterpriseAdminConnectorsValidationError('The shelfCode already exists.');
+          }
+          const updated = parseMcpFeaturedShelf(
+            await apis.mcpAdmin.featuredShelves.update('mcp', provided, featuredShelfUpsertCommand(command)),
+          );
+          await apis.mcpAdmin.featuredShelves.delete('mcp', previous);
+          return updated;
+        }
+        const shelfCode = provided.length > 0
+          ? provided
+          : generateUniqueEntityCode(command.title, await readFeaturedShelfCodes(), {
+              prefix: 'shelf-',
+              fallback: 'shelf',
+              maxBaseLength: 40,
+            });
         return parseMcpFeaturedShelf(await apis.mcpAdmin.featuredShelves.update('mcp', shelfCode, featuredShelfUpsertCommand(command)));
       });
     },

@@ -1,8 +1,14 @@
 import type {
   AgentCategoryUpsertRequest,
+  AgentCompositionSlotKind,
+  AgentCompositionSlotRecord,
+  AgentCompositionTargetModule,
+  AgentManagementProfile,
+  CreateAgentCompositionSlotRequest,
   CreateAgentRequest,
   ExpertTeamUpsertRequest,
   SdkworkBackendClient,
+  UpdateAgentCompositionSlotRequest,
   UpdateAgentRequest,
   UpdateAgentVisibilityPolicyRequest,
   UpsertFeaturedShelfCommand,
@@ -14,6 +20,18 @@ import type {
   IndustryDataTemplateApplyResult,
   IndustryDataTemplateCatalog,
 } from '@sdkwork/enterprise-admin-pc-ui';
+import {
+  EnterpriseExpertPackageValidationError,
+  isValidEnterpriseExpertPackageVersion,
+  mergeEnterpriseExpertPackageIntoConfig,
+  parseEnterpriseExpertPackage,
+  type EnterpriseExpertPackageParseResult,
+} from './enterpriseExpertPackage.ts';
+
+export type {
+  EnterpriseExpertPackageAttributes,
+  EnterpriseExpertPackageParseResult,
+} from './enterpriseExpertPackage.ts';
 
 /**
  * Console projection of one expert catalog record.
@@ -264,7 +282,17 @@ export interface EnterpriseExpertShelfMemberCommand {
 
 /** Console command for `agents.featuredShelves.update` (upsert by scope + shelf code). */
 export interface EnterpriseExpertShelfUpsertCommand {
-  readonly shelfCode: string;
+  /**
+   * Explicit `collection-` shelf code for replacing an existing shelf. Omit it
+   * when creating a shelf: the service mints a unique `collection-` code and
+   * checks it against the organization's existing shelves.
+   */
+  readonly shelfCode?: string;
+  /**
+   * Existing shelf code when editing; a different `shelfCode` renames the
+   * shelf by creating the new code first and removing the old one.
+   */
+  readonly previousShelfCode?: string;
   readonly kind: EnterpriseExpertShelfKind;
   readonly title: string;
   readonly description?: string;
@@ -316,6 +344,94 @@ export interface EnterpriseCreatedExpert {
   readonly version: string;
 }
 
+export type EnterpriseExpertEditorStatus = 'draft' | 'active' | 'disabled' | 'archived' | 'deleted';
+export type EnterpriseExpertExecutionRoute = 'in_process' | 'cloud' | 'host';
+
+/** Console projection of the advanced policy stored on the managed agent manifest. */
+export interface EnterpriseExpertAdvancedConfig {
+  readonly webSearch: boolean;
+  readonly vectorMemory: boolean;
+  readonly longTermMemory: boolean;
+  readonly showSuggestedPrompts: boolean;
+  readonly maxTokens: number;
+}
+
+/**
+ * Editable configuration of one conversation expert, projected from the
+ * managed-agent record and its composition slots. The expert editor reads and
+ * writes exactly this shape; untouched profile/manifest fields stay with the
+ * owning module.
+ */
+export interface EnterpriseExpertEditorConfig {
+  readonly name: string;
+  readonly description: string;
+  readonly avatar: string;
+  readonly divisionCode: string;
+  readonly model: string;
+  readonly systemPrompt: string;
+  readonly temperature: number;
+  readonly memoryEnabled: boolean;
+  readonly memorySpaceId: string;
+  readonly knowledgeBaseIds: readonly string[];
+  readonly knowledgeTopK: number | null;
+  readonly knowledgeMinScore: number | null;
+  readonly toolIds: readonly string[];
+  readonly skillIds: readonly string[];
+  readonly mcpServerKeys: readonly string[];
+  readonly voiceIds: readonly string[];
+  readonly welcomeMessage: string;
+  readonly suggestedPrompts: readonly string[];
+  readonly debugMode: boolean;
+  readonly jsonMode: boolean;
+  readonly executionRoute: EnterpriseExpertExecutionRoute;
+  readonly allowedRoleCodes: readonly string[];
+  readonly advanced: EnterpriseExpertAdvancedConfig;
+}
+
+/** Complete read projection of one editable conversation expert. */
+export interface EnterpriseExpertEditorRecord {
+  readonly agentId: string;
+  readonly slug: string;
+  readonly kind: EnterpriseExpertKind;
+  readonly status: EnterpriseExpertEditorStatus;
+  readonly version: string;
+  readonly categoryCode: string;
+  readonly divisionCode: string;
+  readonly config: EnterpriseExpertEditorConfig;
+  /** Archive distribution of a local-execution expert, absent for hosted experts. */
+  readonly localPackage?: EnterpriseExpertLocalPackage | null;
+}
+
+export interface EnterpriseExpertEditorUpdateCommand {
+  readonly config: EnterpriseExpertEditorConfig;
+  readonly expectedVersion: string;
+}
+
+export interface EnterpriseExpertPreviewResult {
+  readonly sessionId: string;
+  readonly text: string;
+}
+
+/** Structural catalog option the expert editor pickers consume. */
+export interface EnterpriseExpertEditorCatalogOption {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+}
+
+/**
+ * Optional catalog ports injected by the composition root. A host that cannot
+ * serve a catalog omits it and the editor hides that picker instead of
+ * rendering a dead control.
+ */
+export interface EnterpriseExpertEditorCatalogs {
+  readonly listModels?: (signal?: AbortSignal) => Promise<readonly EnterpriseExpertEditorCatalogOption[]>;
+  readonly listKnowledgeBases?: (signal?: AbortSignal) => Promise<readonly EnterpriseExpertEditorCatalogOption[]>;
+  readonly listSkills?: (signal?: AbortSignal) => Promise<readonly EnterpriseExpertEditorCatalogOption[]>;
+  readonly listMcpServers?: (signal?: AbortSignal) => Promise<readonly EnterpriseExpertEditorCatalogOption[]>;
+  readonly listMemorySpaces?: (signal?: AbortSignal) => Promise<readonly EnterpriseExpertEditorCatalogOption[]>;
+}
+
 /** Drive registration of one local-execution expert package (zip archive). */
 export interface EnterpriseExpertLocalPackage {
   readonly kind: 'archive';
@@ -328,6 +444,8 @@ export interface EnterpriseExpertLocalPackage {
   readonly version?: string;
   readonly entrypoint?: string;
   readonly installMode?: 'extract';
+  /** Parsed package manifest and instructions; present on a fresh upload. */
+  readonly parsed?: EnterpriseExpertPackageParseResult;
 }
 
 /** One local Harness engine a local-execution expert archive can install under. */
@@ -573,11 +691,19 @@ export interface EnterpriseAdminExpertsApis {
   };
   /**
    * Managed-agent create/update/status surface behind the shared creation
-   * flow. One tenant expert is one managed agent; creation binds the same
-   * generated namespace the Agents page uses, never a second transport.
+   * flow and the conversation-expert settings page. One tenant expert is one
+   * managed agent; editor reads, writes, slot sync and preview all bind the
+   * same generated namespace the Agents page uses, never a second transport.
    */
   readonly managedAgents: Pick<SdkworkBackendClient['ai']['agents'], 'create' | 'retrieve' | 'update'> & {
     readonly status: Pick<SdkworkBackendClient['ai']['agents']['status'], 'create'>;
+    readonly sessions?: Pick<SdkworkBackendClient['ai']['agents']['sessions'], 'create'>;
+    readonly turns?: Pick<SdkworkBackendClient['ai']['agents']['turns'], 'stream'>;
+    readonly tools?: Pick<SdkworkBackendClient['ai']['agents']['tools'], 'list'>;
+    readonly compositionSlots?: Pick<
+      SdkworkBackendClient['ai']['agents']['compositionSlots'],
+      'list' | 'create' | 'update' | 'delete'
+    >;
   };
   /**
    * Agent catalog role-visibility policy (`agents.visibilityPolicy`): the
@@ -686,6 +812,11 @@ export interface EnterpriseAdminExpertsService {
     signal?: AbortSignal,
   ): Promise<readonly EnterpriseExpertCollection[]>;
   listFeaturedShelves(signal?: AbortSignal): Promise<readonly EnterpriseExpertShelf[]>;
+  /**
+   * Replaces the shelf named by `command.shelfCode`, or creates a new shelf
+   * with a service-generated unique `collection-` code when `shelfCode` is
+   * omitted.
+   */
   upsertFeaturedShelf(command: EnterpriseExpertShelfUpsertCommand): Promise<EnterpriseExpertShelf>;
   deleteFeaturedShelf(shelfCode: string): Promise<void>;
   /** Public-market expert rows (`agents.experts.public.list`) for the import picker. */
@@ -714,6 +845,24 @@ export interface EnterpriseAdminExpertsService {
   createExpert(command: EnterpriseExpertCreateCommand): Promise<EnterpriseCreatedExpert>;
   /** Persists a Drive avatar locator on the created expert (read-modify-write). */
   updateExpertAvatar(agentId: string, avatarUri: string): Promise<void>;
+  /** Reads one conversation expert's editable managed-agent configuration. */
+  retrieveExpertEditor(agentId: string, signal?: AbortSignal): Promise<EnterpriseExpertEditorRecord>;
+  /** Persists one conversation expert's edited configuration and composition slots. */
+  updateExpertEditor(
+    agentId: string,
+    command: EnterpriseExpertEditorUpdateCommand,
+  ): Promise<EnterpriseExpertEditorRecord>;
+  /** Activates one conversation expert after its configuration was saved. */
+  publishExpertEditor(agentId: string, expectedVersion: string): Promise<EnterpriseExpertEditorRecord>;
+  /** Runs one real preview turn through the owning agents runtime. */
+  previewExpert(
+    agentId: string,
+    content: string,
+    sessionId?: string,
+    signal?: AbortSignal,
+  ): Promise<EnterpriseExpertPreviewResult>;
+  /** Media-tool directory entries the expert editor's tool picker can attach. */
+  listMediaTools(signal?: AbortSignal): Promise<readonly EnterpriseExpertEditorCatalogOption[]>;
   /**
    * Reads the visible-role grants of one tenant-created expert through the
    * managed-agent record. Seeded catalog experts have no managed record, so
@@ -1645,14 +1794,36 @@ function teamUpsertCommand(
 export const ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS = 20;
 
 const SHELF_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,127}$/u;
+/**
+ * The expert catalog stores curated shelves as `collection-<slug>` rows
+ * (suffix starts with a lowercase letter, then lowercase letters/digits/
+ * hyphens, at most 64 suffix characters).
+ */
+const EXPERT_SHELF_CODE_PATTERN = /^collection-[a-z][a-z0-9-]{0,63}$/u;
+const EXPERT_SHELF_CODE_ATTEMPTS = 5;
 const SHELF_VISIBILITIES = ['private', 'organization', 'tenant', 'public'] as const;
 
 function validatedShelfCode(value: string): string {
   const shelfCode = commandText(value, 'shelfCode');
-  if (!SHELF_CODE_PATTERN.test(shelfCode)) {
+  if (!EXPERT_SHELF_CODE_PATTERN.test(shelfCode)) {
     throw new EnterpriseAdminExpertsValidationError('The shelfCode format is invalid.');
   }
   return shelfCode;
+}
+
+/**
+ * Generates the catalog code of a created expert shelf; operators never
+ * choose one. The backend requires the `collection-` prefix followed by a
+ * letter-led slug; a name-derived token plus 16 hex characters of
+ * `crypto.randomUUID()` entropy keeps same-titled shelves distinct, and
+ * `upsertFeaturedShelf` additionally checks the live shelf codes before
+ * writing so a collision never overwrites an existing shelf.
+ */
+function generateExpertShelfCode(title: string): string {
+  const token = title.trim().toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 40).replace(/-+$/gu, '');
+  const base = /^[a-z]/u.test(token) ? token : 'shelf';
+  const suffix = crypto.randomUUID().replace(/-/gu, '').slice(0, 16);
+  return `collection-${base}-${suffix}`;
 }
 
 const PUBLIC_EXPERT_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,127}$/u;
@@ -1789,13 +1960,12 @@ const BARE_DIVISION_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 const EXPERT_SLUG_CREATE_ATTEMPTS = 5;
 
 /**
- * True when a managed-agent create was rejected because the business id
- * derived from the generated slug already exists (the owning backend answers
- * `409` / `CONFLICT` for a duplicate create). Only a create can collide this
- * way: it carries no expected version, so a conflict here is never a lost
- * update — regenerating the slug and retrying is safe.
+ * True when a create was rejected because the generated identifier already
+ * exists (the owning backend answers `409` / `CONFLICT`). Only a create can
+ * collide this way: it carries no expected version, so a conflict here is
+ * never a lost update — regenerating the identifier and retrying is safe.
  */
-function isExpertSlugConflict(reason: unknown): boolean {
+function isBackendConflict(reason: unknown): boolean {
   const sdkCode = errorProperty(reason, 'code');
   const httpStatus = errorProperty(reason, 'httpStatus') ?? errorProperty(errorProperty(reason, 'problem'), 'status');
   return sdkCode === 'CONFLICT' || httpStatus === 409;
@@ -1832,11 +2002,365 @@ function generateExpertSlug(name: string): string {
 
 type ManagedAgentRecord = Awaited<ReturnType<SdkworkBackendClient['ai']['agents']['retrieve']>>;
 
-function managedAgentVersion(record: ManagedAgentRecord): string {
-  const version: unknown = record.version;
+function managedAgentVersion(record: unknown): string {
+  const version: unknown = isObject(record) ? record.version : undefined;
   if (typeof version === 'string' && version.trim().length > 0) return version.trim();
   if (typeof version === 'number' && Number.isFinite(version)) return String(version);
   throw new EnterpriseAdminExpertsValidationError('The managed agent response is missing its version.');
+}
+
+function editorStatusValue(value: unknown): EnterpriseExpertEditorStatus {
+  if (value === 'draft' || value === 'active' || value === 'disabled' || value === 'archived' || value === 'deleted') {
+    return value;
+  }
+  throw new EnterpriseAdminExpertsValidationError('The managed agent status is not supported.');
+}
+
+function nullableNumberValue(value: unknown): number | null {
+  const parsed = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim().length > 0 ? Number(value.trim()) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+async function sha256Text(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((entry) => entry.toString(16).padStart(2, '0')).join('');
+}
+
+const EXPERT_MEMORY_SLOT_ID = 'slot.agent.memory';
+const EXPERT_MANAGED_SLOT_KINDS: readonly AgentCompositionSlotKind[] = ['memory', 'knowledge', 'skill', 'tool', 'mcp'];
+
+type ExpertSlotMemoryDirective =
+  | { readonly kind: 'clear' }
+  | { readonly kind: 'set'; readonly spaceId: string }
+  | { readonly kind: 'preserve' };
+
+interface ExpertDesiredCompositionSlot {
+  readonly slotId: string;
+  readonly slotKind: AgentCompositionSlotKind;
+  readonly targetModule: AgentCompositionTargetModule;
+  readonly targetRef: string;
+  readonly policyJson: string;
+}
+
+interface ExpertCompositionSlotProjection {
+  readonly memorySpaceId: string;
+  readonly mcpServerKeys: readonly string[];
+  readonly knowledgeTopK: number | null;
+  readonly knowledgeMinScore: number | null;
+}
+
+const EMPTY_EXPERT_SLOT_PROJECTION: ExpertCompositionSlotProjection = {
+  memorySpaceId: '',
+  mcpServerKeys: [],
+  knowledgeTopK: null,
+  knowledgeMinScore: null,
+};
+
+function expertSlotIdForRef(targetRef: string): string {
+  const normalized = targetRef.replace(/[^a-zA-Z0-9._-]+/gu, '-').replace(/^-+|-+$/gu, '');
+  return `slot.${normalized || 'resource'}`;
+}
+
+function expertSlotMemoryDirective(config: EnterpriseExpertEditorConfig): ExpertSlotMemoryDirective {
+  if (!config.memoryEnabled) return { kind: 'clear' };
+  const spaceId = config.memorySpaceId.trim();
+  return spaceId.length > 0 ? { kind: 'set', spaceId } : { kind: 'preserve' };
+}
+
+function expertKnowledgePolicyJson(config: EnterpriseExpertEditorConfig): string {
+  const policy: Record<string, number> = {};
+  if (config.knowledgeTopK !== null && Number.isFinite(config.knowledgeTopK)) {
+    policy.topK = Math.min(32, Math.max(1, Math.round(config.knowledgeTopK)));
+  }
+  if (config.knowledgeMinScore !== null && Number.isFinite(config.knowledgeMinScore)) {
+    policy.minScore = Math.min(1, Math.max(0, config.knowledgeMinScore));
+  }
+  return Object.keys(policy).length > 0 ? JSON.stringify(policy) : '{}';
+}
+
+function buildExpertDesiredSlots(
+  config: EnterpriseExpertEditorConfig,
+  memory: ExpertSlotMemoryDirective,
+): ExpertDesiredCompositionSlot[] {
+  const slots: ExpertDesiredCompositionSlot[] = [];
+  if (memory.kind === 'set') {
+    slots.push({
+      slotId: EXPERT_MEMORY_SLOT_ID,
+      slotKind: 'memory',
+      targetModule: 'memory',
+      targetRef: memory.spaceId,
+      policyJson: '{}',
+    });
+  }
+  const knowledgePolicy = expertKnowledgePolicyJson(config);
+  for (const knowledgeId of config.knowledgeBaseIds) {
+    const targetRef = knowledgeId.startsWith('kb.') ? knowledgeId : `kb.space.${knowledgeId}`;
+    slots.push({
+      slotId: expertSlotIdForRef(targetRef),
+      slotKind: 'knowledge',
+      targetModule: 'knowledgebase',
+      targetRef,
+      policyJson: knowledgePolicy,
+    });
+  }
+  for (const skillId of config.skillIds) {
+    const targetRef = skillId.startsWith('skill.') ? skillId : `skill.${skillId}`;
+    slots.push({
+      slotId: expertSlotIdForRef(targetRef),
+      slotKind: 'skill',
+      targetModule: 'skills',
+      targetRef,
+      policyJson: '{}',
+    });
+  }
+  for (const toolId of config.toolIds) {
+    const targetRef = toolId.includes('.') ? toolId : `tool.${toolId}`;
+    slots.push({
+      slotId: expertSlotIdForRef(targetRef),
+      slotKind: 'tool',
+      targetModule: 'tools',
+      targetRef,
+      policyJson: '{}',
+    });
+  }
+  for (const serverKey of config.mcpServerKeys) {
+    slots.push({
+      slotId: expertSlotIdForRef(`mcp.${serverKey}`),
+      slotKind: 'mcp',
+      targetModule: 'mcp',
+      targetRef: serverKey,
+      policyJson: '{}',
+    });
+  }
+  return slots;
+}
+
+function parseExpertKnowledgePolicy(policyJson: string): { readonly topK: number | null; readonly minScore: number | null } {
+  try {
+    const parsed: unknown = JSON.parse(policyJson);
+    if (!isObject(parsed)) return { topK: null, minScore: null };
+    const topK = nullableNumberValue(parsed.topK);
+    const minScore = nullableNumberValue(parsed.minScore);
+    return {
+      topK: topK === null ? null : Math.min(32, Math.max(1, Math.round(topK))),
+      minScore: minScore === null ? null : Math.min(1, Math.max(0, minScore)),
+    };
+  } catch {
+    return { topK: null, minScore: null };
+  }
+}
+
+function projectExpertSlots(slots: readonly AgentCompositionSlotRecord[]): ExpertCompositionSlotProjection {
+  const memory = slots.find((slot) => slot.enabled && slot.slotId === EXPERT_MEMORY_SLOT_ID)
+    ?? slots.find((slot) => slot.enabled && slot.slotKind === 'memory');
+  const knowledge = slots.find((slot) => slot.enabled && slot.slotKind === 'knowledge');
+  const policy = knowledge === undefined
+    ? { topK: null, minScore: null }
+    : parseExpertKnowledgePolicy(knowledge.policyJson);
+  return {
+    memorySpaceId: memory?.targetRef ?? '',
+    mcpServerKeys: slots.filter((slot) => slot.enabled && slot.slotKind === 'mcp').map((slot) => slot.targetRef),
+    knowledgeTopK: policy.topK,
+    knowledgeMinScore: policy.minScore,
+  };
+}
+
+type ExpertCompositionSlotApis = NonNullable<EnterpriseAdminExpertsApis['managedAgents']['compositionSlots']>;
+
+async function syncExpertCompositionSlots(
+  slotApis: ExpertCompositionSlotApis,
+  agentId: string,
+  config: EnterpriseExpertEditorConfig,
+): Promise<string> {
+  const memory = expertSlotMemoryDirective(config);
+  const desired = buildExpertDesiredSlots(config, memory);
+  let existing: readonly AgentCompositionSlotRecord[];
+  let truncated = false;
+  try {
+    const page = await slotApis.list(agentId);
+    existing = page.items;
+    const total = Number(page.pageInfo.totalItems ?? existing.length);
+    truncated = Number.isSafeInteger(total) && total > existing.length;
+  } catch (reason) {
+    if (desired.length > 0) throw reason;
+    return '';
+  }
+  const desiredIds = new Set(desired.map((slot) => slot.slotId));
+  if (!truncated) {
+    for (const item of existing) {
+      if (desiredIds.has(item.slotId) || !EXPERT_MANAGED_SLOT_KINDS.includes(item.slotKind)) continue;
+      if (item.slotId === EXPERT_MEMORY_SLOT_ID && memory.kind === 'preserve') continue;
+      await slotApis.delete(agentId, item.slotId);
+    }
+  }
+  const existingById = new Map(existing.map((item) => [item.slotId, item]));
+  for (const [index, slot] of desired.entries()) {
+    const current = existingById.get(slot.slotId);
+    if (current !== undefined) {
+      const policyChanged = slot.slotKind === 'knowledge' && current.policyJson !== slot.policyJson;
+      if (current.targetRef !== slot.targetRef || !current.enabled || policyChanged) {
+        const body: UpdateAgentCompositionSlotRequest = {
+          slotKind: slot.slotKind,
+          targetModule: slot.targetModule,
+          targetRef: slot.targetRef,
+          priority: index + 1,
+          enabled: true,
+          ...(slot.slotKind === 'knowledge' ? { policyJson: slot.policyJson } : {}),
+          requestedAt: nowIso(),
+        };
+        await slotApis.update(agentId, slot.slotId, body);
+      }
+      continue;
+    }
+    const body: CreateAgentCompositionSlotRequest = {
+      slotId: slot.slotId,
+      slotKind: slot.slotKind,
+      targetModule: slot.targetModule,
+      targetRef: slot.targetRef,
+      priority: index + 1,
+      enabled: true,
+      policyJson: slot.policyJson,
+      requestedAt: nowIso(),
+    };
+    await slotApis.create(agentId, body);
+  }
+  if (memory.kind === 'set') return memory.spaceId;
+  if (memory.kind === 'clear') return '';
+  return existing.find((slot) => slot.enabled && slot.slotId === EXPERT_MEMORY_SLOT_ID)?.targetRef ?? '';
+}
+
+async function projectExpertSlotsForAgent(
+  slotApis: ExpertCompositionSlotApis | undefined,
+  agentId: string,
+): Promise<ExpertCompositionSlotProjection> {
+  if (slotApis === undefined) return EMPTY_EXPERT_SLOT_PROJECTION;
+  try {
+    const page = await slotApis.list(agentId);
+    return projectExpertSlots(page.items);
+  } catch {
+    return EMPTY_EXPERT_SLOT_PROJECTION;
+  }
+}
+
+function parseExpertLocalPackage(manifest: Readonly<Record<string, unknown>>): EnterpriseExpertLocalPackage | null {
+  const distribution = isObject(manifest.distribution) ? manifest.distribution : null;
+  if (distribution === null || distribution.kind !== 'archive' || distribution.format !== 'zip') return null;
+  const driveUri = textValue(distribution.driveUri);
+  const fileName = textValue(distribution.fileName);
+  if (driveUri.length === 0 && textValue(distribution.archiveRef).length === 0) return null;
+  const installMode = distribution.installMode === 'extract' ? 'extract' as const : undefined;
+  const archiveRef = textValue(distribution.archiveRef);
+  const version = textValue(distribution.version);
+  const entrypoint = textValue(distribution.entrypoint);
+  const checksum = textValue(distribution.checksum);
+  return {
+    kind: 'archive',
+    format: 'zip',
+    ...(archiveRef.length > 0 ? { archiveRef } : {}),
+    driveUri,
+    fileName,
+    sizeBytes: textValue(distribution.sizeBytes),
+    checksum: checksum.length > 0 ? checksum : null,
+    ...(version.length > 0 ? { version } : {}),
+    ...(entrypoint.length > 0 ? { entrypoint } : {}),
+    ...(installMode !== undefined ? { installMode } : {}),
+  };
+}
+
+function parseExpertEditorRecord(
+  value: unknown,
+  slots: ExpertCompositionSlotProjection,
+): EnterpriseExpertEditorRecord {
+  if (!isObject(value)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert editor record is not an object.');
+  }
+  const manifest = isObject(value.manifest) ? value.manifest : {};
+  const profile = isObject(value.managementProfile) ? value.managementProfile : {};
+  const expertMeta = isObject(manifest.expert) ? manifest.expert : {};
+  const advanced = isObject(manifest.enterprise_admin) ? manifest.enterprise_admin : {};
+  const agentId = requiredText(value.agentId, 'agentId');
+  const expertDivision = textValue(expertMeta.division_code);
+  const categoryCode = textValue(profile.categoryId)
+    || textValue(manifest.category_code)
+    || (expertDivision.length > 0 ? `expert-${bareCodeOf(expertDivision)}` : '');
+  const divisionCode = expertDivision.length > 0 ? bareCodeOf(expertDivision) : bareCodeOf(categoryCode);
+  const slug = textValue(expertMeta.slug)
+    || (agentId.startsWith('agent.expert.') ? agentId.slice('agent.expert.'.length) : agentId);
+  const executionRoute: EnterpriseExpertExecutionRoute = profile.executionRoute === 'cloud' || profile.executionRoute === 'host'
+    ? profile.executionRoute
+    : 'in_process';
+  const kind = manifest.agent_kind === 'local-execution' ? 'local-execution' : 'conversation';
+  const localPackage = kind === 'local-execution' ? parseExpertLocalPackage(manifest) : null;
+  return {
+    agentId,
+    slug,
+    kind,
+    status: editorStatusValue(value.status),
+    version: managedAgentVersion(value),
+    categoryCode,
+    divisionCode,
+    ...(localPackage === null ? {} : { localPackage }),
+    config: {
+      name: requiredText(value.displayName, 'displayName'),
+      description: textValue(value.description),
+      avatar: textValue(profile.avatar),
+      divisionCode,
+      model: textValue(profile.model),
+      systemPrompt: textValue(profile.systemPrompt),
+      temperature: optionalNumber(profile.temperature, 0.7),
+      memoryEnabled: typeof profile.memoryEnabled === 'boolean' ? profile.memoryEnabled : true,
+      memorySpaceId: slots.memorySpaceId || textValue(profile.memorySpaceId),
+      knowledgeBaseIds: stringList(profile.knowledgeBaseIds),
+      knowledgeTopK: slots.knowledgeTopK ?? nullableNumberValue(profile.knowledgeTopK),
+      knowledgeMinScore: slots.knowledgeMinScore ?? nullableNumberValue(profile.knowledgeMinScore),
+      toolIds: stringList(profile.toolIds),
+      skillIds: stringList(profile.skillIds),
+      mcpServerKeys: slots.mcpServerKeys.length > 0 ? slots.mcpServerKeys : stringList(profile.mcpServerKeys),
+      voiceIds: stringList(profile.voiceIds),
+      welcomeMessage: textValue(profile.welcomeMessage),
+      suggestedPrompts: stringList(profile.suggestedPrompts),
+      debugMode: typeof profile.debugMode === 'boolean' ? profile.debugMode : false,
+      jsonMode: typeof profile.jsonMode === 'boolean' ? profile.jsonMode : false,
+      executionRoute,
+      allowedRoleCodes: stringList(value.allowedRoleCodes),
+      advanced: {
+        webSearch: typeof advanced.webSearch === 'boolean' ? advanced.webSearch : false,
+        vectorMemory: typeof advanced.vectorMemory === 'boolean' ? advanced.vectorMemory : true,
+        longTermMemory: typeof advanced.longTermMemory === 'boolean' ? advanced.longTermMemory : false,
+        showSuggestedPrompts: typeof advanced.showSuggestedPrompts === 'boolean' ? advanced.showSuggestedPrompts : true,
+        maxTokens: Math.max(256, Math.min(32768, optionalNumber(advanced.maxTokens, 4096))),
+      },
+    },
+  };
+}
+
+function validateExpertEditorConfig(config: EnterpriseExpertEditorConfig): {
+  readonly name: string;
+  readonly divisionCode: string;
+  readonly suggestedPrompts: readonly string[];
+} {
+  const name = commandText(config.name, 'name');
+  const divisionCode = bareDivisionCode(commandText(config.divisionCode, 'divisionCode'));
+  if (!Number.isFinite(config.temperature) || config.temperature < 0 || config.temperature > 2) {
+    throw new EnterpriseAdminExpertsValidationError('The expert temperature must be between 0 and 2.');
+  }
+  const maxTokens = config.advanced.maxTokens;
+  if (!Number.isSafeInteger(maxTokens) || maxTokens < 256 || maxTokens > 32768) {
+    throw new EnterpriseAdminExpertsValidationError('The expert maximum token count must be between 256 and 32768.');
+  }
+  if (config.knowledgeTopK !== null && (!Number.isSafeInteger(config.knowledgeTopK) || config.knowledgeTopK < 1 || config.knowledgeTopK > 32)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert knowledge retrieval count must be between 1 and 32.');
+  }
+  if (config.knowledgeMinScore !== null && (!Number.isFinite(config.knowledgeMinScore) || config.knowledgeMinScore < 0 || config.knowledgeMinScore > 1)) {
+    throw new EnterpriseAdminExpertsValidationError('The expert knowledge minimum relevance must be between 0 and 1.');
+  }
+  const suggestedPrompts = config.suggestedPrompts
+    .map((prompt) => prompt.trim())
+    .filter((prompt) => prompt.length > 0);
+  return { name, divisionCode, suggestedPrompts };
 }
 
 export function createEnterpriseAdminExpertsService(
@@ -1867,6 +2391,13 @@ export function createEnterpriseAdminExpertsService(
       requestedAt: nowIso(),
     };
     await apis.managedAgents.update(id, body);
+  };
+
+  const readFeaturedShelfCodes = async (): Promise<ReadonlySet<string>> => {
+    const shelves = await readCatalogPages<unknown>('expert featured shelf', (page, pageSize) => (
+      apis.featuredShelves.list({ scope: 'expert', page, pageSize })
+    ));
+    return new Set(shelves.map((row) => parseEnterpriseExpertShelf(row).shelfCode));
   };
 
   const readCatalogDivisions = async (signal?: AbortSignal): Promise<readonly EnterpriseExpertDivision[]> => {
@@ -2166,9 +2697,40 @@ export function createEnterpriseAdminExpertsService(
 
     async upsertFeaturedShelf(command) {
       return requestExperts(async () => {
-        const shelfCode = validatedShelfCode(command.shelfCode);
-        const record = await apis.featuredShelves.update('expert', shelfCode, expertShelfUpsertCommand(command, shelfCode));
-        return parseEnterpriseExpertShelf(record);
+        const providedCode = command.shelfCode?.trim() ?? '';
+        if (providedCode.length > 0) {
+          const shelfCode = validatedShelfCode(providedCode);
+          const previousCode = command.previousShelfCode?.trim() ?? '';
+          if (previousCode.length > 0 && previousCode !== shelfCode) {
+            const previousShelfCode = validatedShelfCode(previousCode);
+            const existingCodes = await readFeaturedShelfCodes();
+            if (existingCodes.has(shelfCode)) {
+              throw new EnterpriseAdminExpertsValidationError('The shelfCode already exists.');
+            }
+            const record = await apis.featuredShelves.update('expert', shelfCode, expertShelfUpsertCommand(command, shelfCode));
+            await apis.featuredShelves.delete('expert', previousShelfCode);
+            return parseEnterpriseExpertShelf(record);
+          }
+          const record = await apis.featuredShelves.update('expert', shelfCode, expertShelfUpsertCommand(command, shelfCode));
+          return parseEnterpriseExpertShelf(record);
+        }
+        // Validate the full command before reading the live shelf codes.
+        let shelfCode = generateExpertShelfCode(command.title);
+        let body = expertShelfUpsertCommand(command, shelfCode);
+        const existingCodes = await readFeaturedShelfCodes();
+        for (let attempt = 1; attempt <= EXPERT_SHELF_CODE_ATTEMPTS; attempt += 1) {
+          if (!existingCodes.has(shelfCode)) {
+            try {
+              const record = await apis.featuredShelves.update('expert', shelfCode, body);
+              return parseEnterpriseExpertShelf(record);
+            } catch (reason) {
+              if (attempt === EXPERT_SHELF_CODE_ATTEMPTS || !isBackendConflict(reason)) throw reason;
+            }
+          }
+          shelfCode = generateExpertShelfCode(command.title);
+          body = expertShelfUpsertCommand(command, shelfCode);
+        }
+        throw new EnterpriseAdminExpertsValidationError('The expert shelf could not be created with a unique code.');
       });
     },
 
@@ -2387,7 +2949,7 @@ export function createEnterpriseAdminExpertsService(
             created = await apis.managedAgents.create(createBody(slug));
             break;
           } catch (reason) {
-            if (attempt === EXPERT_SLUG_CREATE_ATTEMPTS || !isExpertSlugConflict(reason)) throw reason;
+            if (attempt === EXPERT_SLUG_CREATE_ATTEMPTS || !isBackendConflict(reason)) throw reason;
           }
         }
         if (created === undefined) {
@@ -2417,6 +2979,176 @@ export function createEnterpriseAdminExpertsService(
         const uri = commandText(avatarUri, 'avatar');
         await patchManagedAgent(agentId, (current) => ({
           managementProfile: { ...(current.managementProfile ?? {}), avatar: uri },
+        }));
+      });
+    },
+
+    async retrieveExpertEditor(agentId, signal) {
+      return requestExperts(async () => {
+        const id = requiredText(agentId, 'agentId').trim();
+        const record = await apis.managedAgents.retrieve(id, requestOptions(signal));
+        const slots = await projectExpertSlotsForAgent(apis.managedAgents.compositionSlots, id);
+        return parseExpertEditorRecord(record, slots);
+      });
+    },
+
+    async updateExpertEditor(agentId, command) {
+      return requestExperts(async () => {
+        const id = requiredText(agentId, 'agentId').trim();
+        const expectedVersion = commandText(command.expectedVersion, 'expectedVersion');
+        const config = command.config;
+        const validated = validateExpertEditorConfig(config);
+        const categoryCode = `expert-${validated.divisionCode}`;
+        const current = await apis.managedAgents.retrieve(id);
+        const currentManifest = isObject(current.manifest) ? current.manifest : {};
+        const currentProfile = isObject(current.managementProfile) ? current.managementProfile : {};
+        const currentExpert = isObject(currentManifest.expert) ? currentManifest.expert : {};
+        const currentDivisionSource = textValue(currentExpert.division_code)
+          || textValue(currentProfile.categoryId)
+          || textValue(currentManifest.category_code);
+        const currentDivision = currentDivisionSource.length > 0 ? bareCodeOf(currentDivisionSource) : '';
+        const currentCategory = textValue(currentManifest.category_code) || textValue(currentProfile.categoryId);
+        const currentSlug = textValue(currentExpert.slug)
+          || (current.agentId.startsWith('agent.expert.') ? current.agentId.slice('agent.expert.'.length) : current.agentId);
+        const kind = textValue(currentManifest.agent_kind) || 'conversation';
+        const manifest = {
+          ...currentManifest,
+          agent_id: current.agentId,
+          name: current.agentId,
+          display_name: validated.name,
+          description: config.description.trim(),
+          agent_kind: kind,
+          category_code: categoryCode,
+          expert: {
+            ...currentExpert,
+            slug: currentSlug,
+            division_code: validated.divisionCode,
+          },
+          enterprise_admin: config.advanced,
+        };
+        const currentAvatar = config.avatar.trim();
+        const profile: AgentManagementProfile = {
+          ...(current.managementProfile ?? {}),
+          ...(currentAvatar.length > 0 ? { avatar: currentAvatar } : {}),
+          categoryId: categoryCode,
+          model: config.model.trim(),
+          systemPrompt: config.systemPrompt,
+          temperature: config.temperature,
+          knowledgeBaseIds: [...config.knowledgeBaseIds],
+          toolIds: [...config.toolIds],
+          skillIds: [...config.skillIds],
+          voiceIds: [...config.voiceIds],
+          welcomeMessage: config.welcomeMessage,
+          suggestedPrompts: [...validated.suggestedPrompts],
+          executionRoute: kind === 'local-execution' ? 'host' : config.executionRoute,
+          memoryEnabled: config.memoryEnabled,
+          debugMode: config.debugMode,
+          jsonMode: config.jsonMode,
+        };
+        if (currentAvatar.length === 0) delete profile.avatar;
+        const tags = [...new Set([
+          ...stringList(current.tags).filter((tag) => (
+            tag !== currentDivision
+            && tag !== currentCategory
+            && tag !== `expert-${currentDivision}`
+          )),
+          ...(validated.divisionCode.length > 0 ? [validated.divisionCode] : []),
+        ])];
+        const body: UpdateAgentRequest = {
+          displayName: validated.name,
+          description: config.description.trim().length > 0 ? config.description.trim() : null,
+          manifest,
+          managementProfile: profile,
+          tags,
+          allowedRoleCodes: [...(roleCodesCommand(config.allowedRoleCodes) ?? [])],
+          expectedVersion,
+          requestedAt: nowIso(),
+        };
+        const updated = await apis.managedAgents.update(id, body);
+        const memorySpaceId = apis.managedAgents.compositionSlots === undefined
+          ? config.memorySpaceId.trim()
+          : await syncExpertCompositionSlots(apis.managedAgents.compositionSlots, id, config);
+        const record = { ...current, ...updated };
+        return parseExpertEditorRecord(record, {
+          memorySpaceId,
+          mcpServerKeys: [...config.mcpServerKeys],
+          knowledgeTopK: config.knowledgeTopK,
+          knowledgeMinScore: config.knowledgeMinScore,
+        });
+      });
+    },
+
+    async publishExpertEditor(agentId, expectedVersion) {
+      return requestExperts(async () => {
+        const id = requiredText(agentId, 'agentId').trim();
+        const version = commandText(expectedVersion, 'expectedVersion');
+        const updated = await apis.managedAgents.status.create(id, {
+          targetStatus: 'active',
+          expectedVersion: version,
+          requestedAt: nowIso(),
+        });
+        const slots = await projectExpertSlotsForAgent(apis.managedAgents.compositionSlots, id);
+        return parseExpertEditorRecord(updated, slots);
+      });
+    },
+
+    async previewExpert(agentId, content, sessionId, signal) {
+      return requestExperts(async () => {
+        const id = requiredText(agentId, 'agentId').trim();
+        const message = requiredText(content, 'content');
+        const sessions = apis.managedAgents.sessions;
+        const turns = apis.managedAgents.turns;
+        if (sessions === undefined || turns === undefined) {
+          throw new EnterpriseAdminExpertsServiceError(
+            'SERVER_FAILED',
+            'The agents preview capability is unavailable.',
+            new Error('Missing managed-agent sessions/turns capability'),
+          );
+        }
+        const resolvedSessionId = sessionId ?? await (async () => {
+          const idempotencyKey = crypto.randomUUID();
+          const session = await sessions.create(id, {
+            sessionKind: 'assistant',
+            entrySurface: 'api',
+            sourceModule: 'enterprise-admin',
+            title: 'Expert preview',
+            idempotencyKey,
+            payloadHash: await sha256Text(id),
+            requestedAt: nowIso(),
+          }, signal ? { signal } : undefined);
+          return requiredText(session.sessionId, 'sessionId');
+        })();
+        const idempotencyKey = crypto.randomUUID();
+        const stream = await turns.stream(id, resolvedSessionId, {
+          content: message,
+          contentType: 'text/plain',
+          turnMode: 'interactive',
+          idempotencyKey,
+          payloadHash: await sha256Text(message),
+          requestedAt: nowIso(),
+        }, { stream: false }, signal ? { signal } : undefined);
+        let text = '';
+        for await (const event of stream) {
+          if (event.delta) text += event.delta;
+          if (event.eventType === 'completion' && !text) {
+            text = event.response?.data.item.items
+              .filter((item) => item.kind === 'assistant_output')
+              .map((item) => item.content ?? '')
+              .join('') ?? '';
+          }
+        }
+        return { sessionId: resolvedSessionId, text };
+      });
+    },
+
+    async listMediaTools(signal) {
+      return requestExperts(async () => {
+        if (apis.managedAgents.tools === undefined) return [];
+        const entries = await apis.managedAgents.tools.list(requestOptions(signal));
+        return entries.map((tool) => ({
+          id: tool.toolId,
+          label: tool.displayName,
+          ...(tool.description ? { description: tool.description } : {}),
         }));
       });
     },
@@ -2465,6 +3197,22 @@ export function createEnterpriseAdminExpertsService(
           throw new EnterpriseAdminExpertsValidationError('Local-execution experts only accept non-empty ZIP packages up to 512 MiB.');
         }
         const id = requiredText(agentId, 'agentId').trim();
+        const current = await apis.managedAgents.retrieve(id);
+        const currentManifest = isObject(current.manifest) ? current.manifest : {};
+        const currentDistribution = isObject(currentManifest.distribution) ? currentManifest.distribution : {};
+        const currentRuntime = isObject(currentManifest.runtime) ? currentManifest.runtime : {};
+        const engine = findExpertLocalAgentEngine(textValue(currentRuntime.engine) || undefined);
+        const entrypoint = textValue(currentDistribution.entrypoint) || engine.entrypoint;
+        const archiveRef = textValue(currentDistribution.archiveRef) || engine.archiveRef;
+        let parsed: EnterpriseExpertPackageParseResult;
+        try {
+          parsed = await parseEnterpriseExpertPackage(file, entrypoint);
+        } catch (reason) {
+          if (reason instanceof EnterpriseExpertPackageValidationError) {
+            throw new EnterpriseAdminExpertsValidationError(reason.message);
+          }
+          throw reason;
+        }
         const result = await uploadPort.uploadAttachment({
           file,
           fileName: file.name,
@@ -2485,27 +3233,140 @@ export function createEnterpriseAdminExpertsService(
         return {
           kind: 'archive' as const,
           format: 'zip' as const,
+          archiveRef,
           driveUri: `drive://spaces/${result.spaceId}/nodes/${result.nodeId}`,
           fileName: file.name,
           sizeBytes: String(file.size),
           checksum: await sha256(file),
-          version: '1.0.0',
+          version: parsed.version,
+          entrypoint: parsed.entrypoint,
           installMode: 'extract' as const,
+          parsed,
         };
       });
     },
 
     async attachExpertPackage(agentId, localPackage) {
       await requestExperts(async () => {
-        await patchManagedAgent(agentId, (current) => {
-          const existing = isObject(current.manifest?.distribution) ? current.manifest.distribution : {};
-          return {
-            manifest: {
-              ...current.manifest,
-              distribution: { ...existing, ...localPackage },
-            },
+        const id = requiredText(agentId, 'agentId').trim();
+        const current = await apis.managedAgents.retrieve(id);
+        const currentManifest = isObject(current.manifest) ? current.manifest : {};
+        const currentProfile = isObject(current.managementProfile) ? current.managementProfile : {};
+        const currentExpert = isObject(currentManifest.expert) ? currentManifest.expert : {};
+        const existingDistribution = isObject(currentManifest.distribution) ? currentManifest.distribution : {};
+        const parsed = localPackage.parsed;
+        const version = (localPackage.version ?? '').trim() || parsed?.version || '1.0.0';
+        if (!isValidEnterpriseExpertPackageVersion(version)) {
+          throw new EnterpriseAdminExpertsValidationError(`The expert package version is not semantic: ${version}.`);
+        }
+        const entrypoint = (localPackage.entrypoint ?? '').trim() || textValue(existingDistribution.entrypoint);
+        const archiveRef = (localPackage.archiveRef ?? '').trim() || textValue(existingDistribution.archiveRef);
+        const distribution: Record<string, unknown> = {
+          ...existingDistribution,
+          kind: 'archive',
+          format: 'zip',
+          ...(archiveRef.length > 0 ? { archiveRef } : {}),
+          driveUri: localPackage.driveUri,
+          fileName: localPackage.fileName,
+          sizeBytes: localPackage.sizeBytes,
+          checksum: localPackage.checksum,
+          version,
+          ...(entrypoint.length > 0 ? { entrypoint } : {}),
+          installMode: 'extract',
+        };
+        const packageMetadata = parsed === undefined
+          ? undefined
+          : {
+              schemaVersion: parsed.format,
+              version: parsed.version,
+              entrypoint: parsed.entrypoint,
+              instructionsFile: parsed.instructionsFile,
+            };
+        const baseManifest: Record<string, unknown> = {
+          ...currentManifest,
+          distribution,
+          ...(packageMetadata === undefined ? {} : { expert_package: packageMetadata }),
+        };
+        if (parsed === undefined) {
+          const body: UpdateAgentRequest = {
+            displayName: current.displayName,
+            description: current.description ?? null,
+            manifest: baseManifest,
+            expectedVersion: managedAgentVersion(current),
+            requestedAt: nowIso(),
           };
-        });
+          await apis.managedAgents.update(id, body);
+          return;
+        }
+        const slots = await projectExpertSlotsForAgent(apis.managedAgents.compositionSlots, id);
+        const currentRecord = parseExpertEditorRecord(current, slots);
+        const mergedConfig = mergeEnterpriseExpertPackageIntoConfig(currentRecord.config, parsed);
+        const validated = validateExpertEditorConfig(mergedConfig);
+        const categoryCode = `expert-${validated.divisionCode}`;
+        const currentDivisionSource = textValue(currentExpert.division_code)
+          || textValue(currentProfile.categoryId)
+          || textValue(currentManifest.category_code);
+        const currentDivision = currentDivisionSource.length > 0 ? bareCodeOf(currentDivisionSource) : '';
+        const currentCategory = textValue(currentManifest.category_code) || textValue(currentProfile.categoryId);
+        const currentSlug = textValue(currentExpert.slug)
+          || (current.agentId.startsWith('agent.expert.') ? current.agentId.slice('agent.expert.'.length) : current.agentId);
+        const manifest: Record<string, unknown> = {
+          ...baseManifest,
+          agent_id: current.agentId,
+          name: current.agentId,
+          display_name: validated.name,
+          description: mergedConfig.description.trim(),
+          agent_kind: textValue(currentManifest.agent_kind) || 'local-execution',
+          category_code: categoryCode,
+          expert: {
+            ...currentExpert,
+            slug: currentSlug,
+            division_code: validated.divisionCode,
+          },
+          enterprise_admin: mergedConfig.advanced,
+        };
+        const packageAvatar = mergedConfig.avatar.trim();
+        const profile: AgentManagementProfile = {
+          ...(current.managementProfile ?? {}),
+          ...(packageAvatar.length > 0 ? { avatar: packageAvatar } : {}),
+          categoryId: categoryCode,
+          model: mergedConfig.model.trim(),
+          systemPrompt: mergedConfig.systemPrompt,
+          temperature: mergedConfig.temperature,
+          knowledgeBaseIds: [...mergedConfig.knowledgeBaseIds],
+          toolIds: [...mergedConfig.toolIds],
+          skillIds: [...mergedConfig.skillIds],
+          voiceIds: [...mergedConfig.voiceIds],
+          welcomeMessage: mergedConfig.welcomeMessage,
+          suggestedPrompts: [...validated.suggestedPrompts],
+          executionRoute: 'host',
+          memoryEnabled: mergedConfig.memoryEnabled,
+          debugMode: mergedConfig.debugMode,
+          jsonMode: mergedConfig.jsonMode,
+        };
+        if (packageAvatar.length === 0) delete profile.avatar;
+        const tags = [...new Set([
+          ...stringList(current.tags).filter((tag) => (
+            tag !== currentDivision
+            && tag !== currentCategory
+            && tag !== `expert-${currentDivision}`
+          )),
+          ...(validated.divisionCode.length > 0 ? [validated.divisionCode] : []),
+        ])];
+        const body: UpdateAgentRequest = {
+          displayName: validated.name,
+          description: mergedConfig.description.trim().length > 0 ? mergedConfig.description.trim() : null,
+          manifest,
+          managementProfile: profile,
+          tags,
+          allowedRoleCodes: [...(roleCodesCommand(mergedConfig.allowedRoleCodes) ?? [])],
+          expectedVersion: managedAgentVersion(current),
+          requestedAt: nowIso(),
+        };
+        await apis.managedAgents.update(id, body);
+        if (apis.managedAgents.compositionSlots !== undefined) {
+          await syncExpertCompositionSlots(apis.managedAgents.compositionSlots, id, mergedConfig);
+        }
       });
     },
 

@@ -278,7 +278,7 @@ export const connectorsZhCn = {
   deleteFeaturedShelfTitle: '删除推荐专区',
   deleteFeaturedShelfHint: '删除后该专区将不再展示，此操作不可撤销。',
   shelfCode: '专区编码',
-  shelfCodeHint: '创建后不可修改，使用小写字母、数字、下划线或连字符。',
+  shelfCodeHint: '由系统自动生成；编辑时可自定义，使用小写字母、数字、下划线或连字符。',
   shelfKind: '专区类型',
   shelfKindItem: '单品专区',
   shelfKindCollection: '合集专区',

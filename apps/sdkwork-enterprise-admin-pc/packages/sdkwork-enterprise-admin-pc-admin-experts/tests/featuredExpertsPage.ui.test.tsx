@@ -13,7 +13,7 @@ const expert: EnterpriseExpert = {
 const growth: EnterpriseExpert = { ...expert, slug: 'growth-coach', agentId: 'agent.expert.growth-coach', name: '增长教练', nameEn: 'Growth coach', emoji: '📈' };
 const sales: EnterpriseExpert = { ...expert, slug: 'sales-coach', agentId: 'agent.expert.sales-coach', name: '销售教练', nameEn: 'Sales coach', emoji: '📊' };
 const seed: EnterpriseExpertShelf = {
-  shelfCode: 'featured-main', scope: 'expert', kind: 'collection', title: 'Featured main', description: '', artworkUrl: null,
+  shelfCode: 'collection-main', scope: 'expert', kind: 'collection', title: 'Featured main', description: '', artworkUrl: null,
   sortOrder: 1, visibility: 'organization', allowedRoleCodes: [], version: '1',
   items: [{ itemKey: expert.agentId, sortOrder: 0, installWithCollection: true, displayName: null, displayDescription: null }],
 };
@@ -71,7 +71,8 @@ describe('featured-expert admin workflow', () => {
     expect(removalButtons(form)).toHaveLength(0);
     expect(form.querySelector('select[name="shelf-kind"]')).toBeNull();
     fireEvent.click(form.querySelector<HTMLButtonElement>('button[type="submit"]')!);
-    expect(await waitFor(() => expect(form.querySelector('[role="alert"]')?.textContent).toBe(expertsZhCn.requiredShelfCode))).toBeTruthy();
+    expect(await waitFor(() => expect(form.querySelector('[role="alert"]')?.textContent).toBe(expertsZhCn.requiredShelfTitle))).toBeTruthy();
+    expect(form.querySelector('details.ea-drawer-advanced')?.hasAttribute('open')).toBe(false);
   });
   it('keeps form fields and saves the confirmed multi-selection order after filtering and chip removal', async () => {
     const { service } = fakeService();
@@ -85,8 +86,7 @@ describe('featured-expert admin workflow', () => {
     await waitFor(() => expect(document.querySelector('.ea-overlay section.ea-drawer')).toBeTruthy());
     const form = document.querySelector('.ea-overlay section.ea-drawer') as HTMLElement;
     const fields = Array.from(form.querySelectorAll<HTMLInputElement>('input:not([type="checkbox"]):not([type="radio"])'));
-    fireEvent.change(fields[0]!, { target: { value: 'featured-new' } });
-    fireEvent.change(fields[1]!, { target: { value: 'Developer picks' } });
+    fireEvent.change(fields[0]!, { target: { value: 'Developer picks' } });
     const picker = await pick();
     expect(form.getAttribute('aria-hidden')).toBe('true');
     const before = Array.from(picker.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
@@ -100,7 +100,7 @@ describe('featured-expert admin workflow', () => {
     fireEvent.click(picker.querySelector<HTMLButtonElement>('.sdkwork-selection-footer button.is-primary')!);
     await waitFor(() => expect(document.querySelector('[data-agent-selection-backdrop]')).toBeNull());
     expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Sales coach', 'Remove expert Growth coach']);
-    expect(fields[1]!.value).toBe('Developer picks');
+    expect(fields[0]!.value).toBe('Developer picks');
     const reopened = await pick();
     expect(Array.from(reopened.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).map((input) => input.checked)).toEqual([false, true, true]);
     const chip = Array.from(reopened.querySelectorAll<HTMLButtonElement>('[data-selection-remove]'))
@@ -111,10 +111,10 @@ describe('featured-expert admin workflow', () => {
     expect(document.activeElement).not.toBe(document.body);
     fireEvent.click(reopened.querySelector<HTMLButtonElement>('button[type="submit"]')!);
     await waitFor(() => expect(removalButtons(form).map((button) => button.getAttribute('aria-label'))).toEqual(['Remove expert Growth coach']));
-    expect(fields[1]!.value).toBe('Developer picks');
+    expect(fields[0]!.value).toBe('Developer picks');
   });
   it('switches to a single radio selection and preserves the install toggle on an existing shelf', async () => {
-    const shelves = [{ ...seed, shelfCode: 'featured-single', kind: 'item' as const, title: 'One pick', sortOrder: 5, items: [{ ...seed.items[0]!, sortOrder: 1 }] }];
+    const shelves = [{ ...seed, shelfCode: 'collection-single', kind: 'item' as const, title: 'One pick', sortOrder: 5, items: [{ ...seed.items[0]!, sortOrder: 1 }] }];
     const { service } = fakeService({ shelves });
     await open({ service, locale: 'en-US' });
     const edit = await waitFor(() => {
@@ -152,7 +152,7 @@ describe('featured-expert admin workflow', () => {
     expect(form.querySelector<HTMLInputElement>('input[inputmode="numeric"]')?.value).toBe('5');
   });
   it('retains an existing shelf and member when expert lookup fails, then retries without losing it', async () => {
-    const shelves = [{ ...seed, shelfCode: 'featured-existing', title: 'Existing featured shelf', items: [{ itemKey: 'removed.expert', sortOrder: 0, installWithCollection: true, displayName: null, displayDescription: null }] }];
+    const shelves = [{ ...seed, shelfCode: 'collection-existing', title: 'Existing featured shelf', items: [{ itemKey: 'removed.expert', sortOrder: 0, installWithCollection: true, displayName: null, displayDescription: null }] }];
     const { service, listExperts } = fakeService({ shelves });
     listExperts.mockReset();
     listExperts.mockRejectedValue(new Error('catalog unavailable'));

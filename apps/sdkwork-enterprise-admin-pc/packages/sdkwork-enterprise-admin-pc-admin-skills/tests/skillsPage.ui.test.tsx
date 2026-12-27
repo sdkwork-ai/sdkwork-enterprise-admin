@@ -257,7 +257,7 @@ function createService(
   const retrieveCategory = vi.fn(async (): Promise<EnterpriseSkillCategory> => category);
   const listCapabilities = vi.fn(async (): Promise<readonly EnterpriseSkillCapability[]> => initialCapabilities);
   const retrieveCapability = vi.fn(async (): Promise<EnterpriseSkillCapability> => capability);
-  const createCapability = vi.fn(async (): Promise<EnterpriseSkillCapability> => capability);
+  const createCapability = vi.fn(async (_command: Parameters<EnterpriseAdminSkillsService['createCapability']>[0]): Promise<EnterpriseSkillCapability> => capability);
   const updateCapability = vi.fn(async (): Promise<EnterpriseSkillCapability> => capability);
   const createArtifact = vi.fn(async (_packageId: string, _command: Parameters<EnterpriseAdminSkillsService['createArtifact']>[1]): Promise<EnterpriseSkillArtifact> => ({
     id: 'artifact-2',
@@ -268,6 +268,17 @@ function createService(
     status: 'draft',
     capabilityKeys: [],
     publishedAt: null,
+    createdAt: '2026-12-01T09:00:00.000Z',
+  }));
+  const updateArtifact = vi.fn(async (_packageId: string, _artifactId: string, _command: Parameters<EnterpriseAdminSkillsService['updateArtifact']>[2]): Promise<EnterpriseSkillArtifact> => ({
+    id: 'artifact-1',
+    versionLabel: '1.0.1',
+    source: { kind: 'drive_file', driveUri: 'drive://spaces/space-1/nodes/archive-1', checksumSha256: 'a'.repeat(64), sizeBytes: '2048' },
+    invocationKind: 'local-workflow',
+    entrypoint: 'main.skill.md',
+    status: 'published',
+    capabilityKeys: ['search.web'],
+    publishedAt: '2026-12-02T09:00:00.000Z',
     createdAt: '2026-12-01T09:00:00.000Z',
   }));
   const setPackagesStatus = vi.fn(async (): Promise<{ updatedCount: number; sourceStatus: string; targetStatus: string }> => ({ updatedCount: 3, sourceStatus: 'disabled', targetStatus: 'active' }));
@@ -405,6 +416,7 @@ function createService(
     updateCapability,
     listArtifacts,
     createArtifact,
+    updateArtifact,
     updatePackageStatus,
     deletePackage,
     setPackagesStatus,
@@ -442,6 +454,7 @@ function createService(
     createCapability,
     updateCapability,
     createArtifact,
+    updateArtifact,
     setPackagesStatus,
     listFeaturedShelves,
     upsertFeaturedShelf,
@@ -806,8 +819,8 @@ describe('skill packages page', () => {
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
     fireEvent.click(await screen.findByRole('button', { name: 'Fill in manually' }));
     const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
-    fireEvent.change(within(dialog).getByLabelText(/Skill key/u), { target: { value: 'skill.new-one' } });
-    fireEvent.change(within(dialog).getByLabelText(/^Code\b/u), { target: { value: 'new-one' } });
+    expect(within(dialog).queryByLabelText(/Skill key/u)).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Code\b/u)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'New one' } });
     fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.0.0' } });
     fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
@@ -820,7 +833,10 @@ describe('skill packages page', () => {
 
     await waitFor(() => expect(createPackage).toHaveBeenCalledTimes(1));
     const command = createPackage.mock.calls[0]?.[0];
-    expect(command).toMatchObject({ skillKey: 'skill.new-one', code: 'new-one' });
+    expect(command).toMatchObject({
+      skillKey: expect.stringMatching(/^skill\.new-one-[a-z0-9]{16}$/u),
+      code: expect.stringMatching(/^new-one-[a-z0-9]{16}$/u),
+    });
     expect(command?.initialArtifact.source).toMatchObject({ kind: 'drive_directory' });
     expect(await screen.findByText('Skill package created.')).toBeTruthy();
   });
@@ -833,8 +849,6 @@ describe('skill packages page', () => {
     fireEvent.click(screen.getByRole('button', { name: /New skill package/u }));
     fireEvent.click(await screen.findByRole('button', { name: 'Fill in manually' }));
     const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
-    fireEvent.change(within(dialog).getByLabelText(/Skill key/u), { target: { value: 'skill.multi-source' } });
-    fireEvent.change(within(dialog).getByLabelText(/^Code\b/u), { target: { value: 'multi-source' } });
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'Multi source' } });
     fireEvent.change(within(dialog).getByLabelText(/Version label/u), { target: { value: '1.0.0' } });
     fireEvent.change(within(dialog).getByLabelText(/Entrypoint/u), { target: { value: 'main.skill.md' } });
@@ -913,13 +927,17 @@ describe('skill packages page', () => {
     // Frontmatter name/description and the detected entrypoint fill empty fields.
     expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('uploaded-workflow');
     expect((within(dialog).getByLabelText(/Entrypoint/u) as HTMLInputElement).value).toBe('SKILL.md');
-    expect((within(dialog).getByLabelText(/Skill key/u) as HTMLInputElement).value).toBe('skill.uploaded-workflow');
-    expect((within(dialog).getByLabelText(/^Code\b/u) as HTMLInputElement).value).toBe('uploaded-workflow');
+    expect(within(dialog).queryByLabelText(/Skill key/u)).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Code\b/u)).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(createPackage).toHaveBeenCalledTimes(1));
     const command = createPackage.mock.calls[0]?.[0];
-    expect(command).toMatchObject({ skillKey: 'skill.uploaded-workflow', code: 'uploaded-workflow', displayName: 'uploaded-workflow' });
+    expect(command).toMatchObject({
+      skillKey: expect.stringMatching(/^skill\.uploaded-workflow-[a-z0-9]{16}$/u),
+      code: expect.stringMatching(/^uploaded-workflow-[a-z0-9]{16}$/u),
+      displayName: 'uploaded-workflow',
+    });
     expect(command?.initialArtifact.entrypoint).toBe('SKILL.md');
     expect(command?.initialArtifact.source).toEqual({
       kind: 'drive_file',
@@ -972,11 +990,10 @@ describe('skill packages page', () => {
     const dialog = await screen.findByRole('dialog', { name: /New skill package/u });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    // The summary alert and the inline field error both carry the message.
-    expect((await within(dialog).findAllByText('Enter a skill key.')).length).toBeGreaterThan(0);
-    expect(document.getElementById(within(dialog).getByLabelText(/Skill key/u).getAttribute('aria-describedby')?.split(' ').pop() ?? '')?.textContent).toBe('Enter a skill key.');
-    expect(document.activeElement).toBe(within(dialog).getByLabelText(/Skill key/u));
-    expect(within(dialog).getByLabelText(/Skill key/u).getAttribute('aria-invalid')).toBe('true');
+    // The summary alert carries the required artifact message; identities are system-generated.
+    expect((await within(dialog).findAllByText('Enter an artifact version label.')).length).toBeGreaterThan(0);
+    expect(within(dialog).queryByLabelText(/Skill key/u)).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Code\b/u)).toBeNull();
     expect(createPackage).not.toHaveBeenCalled();
   });
 
@@ -994,6 +1011,91 @@ describe('skill packages page', () => {
     expect(updatePackage.mock.calls[0]?.[0]).toBe('package-1');
     expect(updatePackage.mock.calls[0]?.[1]).toMatchObject({ displayName: 'Workflow assistant v2' });
     expect(await screen.findByText('Skill package updated.')).toBeTruthy();
+  });
+
+  it('updates the package and its corresponding artifact together from the edit dialog', async () => {
+    const artifact: EnterpriseSkillArtifact = {
+      id: 'artifact-1',
+      versionLabel: '1.0.0',
+      source: { kind: 'drive_file', driveUri: 'drive://spaces/space-1/nodes/archive-1', checksumSha256: 'a'.repeat(64), sizeBytes: '2048' },
+      invocationKind: 'local-workflow',
+      entrypoint: 'SKILL.md',
+      status: 'draft',
+      capabilityKeys: ['search.web'],
+      publishedAt: null,
+      createdAt: '2026-12-01T09:00:00.000Z',
+    };
+    const { service, updatePackage, updateArtifact } = createService([skillPackage], [artifact]);
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: /Edit skill package/u });
+    const versionInput = await within(dialog).findByLabelText(/Version label/u) as HTMLInputElement;
+    expect(versionInput.value).toBe('1.0.0');
+    const statusSelect = within(dialog).getByLabelText(/Publication status/u) as HTMLSelectElement;
+    expect(statusSelect.value).toBe('draft');
+    expect(within(dialog).getAllByText('drive://spaces/space-1/nodes/archive-1').length).toBeGreaterThan(0);
+    fireEvent.change(versionInput, { target: { value: '1.0.1' } });
+    fireEvent.change(statusSelect, { target: { value: 'published' } });
+    fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'Workflow assistant v2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateArtifact).toHaveBeenCalledTimes(1));
+    expect(updateArtifact.mock.calls[0]?.[0]).toBe('package-1');
+    expect(updateArtifact.mock.calls[0]?.[1]).toBe('artifact-1');
+    expect(updateArtifact.mock.calls[0]?.[2]).toMatchObject({
+      versionLabel: '1.0.1',
+      status: 'published',
+      entrypoint: 'SKILL.md',
+      invocationKind: 'local-workflow',
+      source: {
+        kind: 'drive_file',
+        driveUri: 'drive://spaces/space-1/nodes/archive-1',
+        checksumSha256: 'a'.repeat(64),
+        sizeBytes: '2048',
+      },
+    });
+    await waitFor(() => expect(updatePackage).toHaveBeenCalledTimes(1));
+    expect(updatePackage.mock.calls[0]?.[1]).toMatchObject({ displayName: 'Workflow assistant v2' });
+    expect(await screen.findByText('Skill package updated.')).toBeTruthy();
+  });
+
+  it('opens an artifact edit dialog from the more-actions menu prefilled like creation', async () => {
+    const artifact: EnterpriseSkillArtifact = {
+      id: 'artifact-1',
+      versionLabel: '1.0.0',
+      source: { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' },
+      invocationKind: 'local-workflow',
+      entrypoint: 'main.skill.md',
+      status: 'draft',
+      capabilityKeys: [],
+      publishedAt: null,
+      createdAt: '2026-12-01T09:00:00.000Z',
+    };
+    const { service, updateArtifact } = createService([skillPackage], [artifact]);
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /More actions/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit artifact' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit artifact' });
+    const versionInput = await within(dialog).findByLabelText(/Version label/u) as HTMLInputElement;
+    expect(versionInput.value).toBe('1.0.0');
+    expect((within(dialog).getByLabelText(/Entrypoint/u) as HTMLInputElement).value).toBe('main.skill.md');
+    expect((within(dialog).getByRole('radio', { name: /Drive directory/u }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText(/Publication status/u), { target: { value: 'published' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateArtifact).toHaveBeenCalledTimes(1));
+    expect(updateArtifact.mock.calls[0]?.[0]).toBe('package-1');
+    expect(updateArtifact.mock.calls[0]?.[1]).toBe('artifact-1');
+    expect(updateArtifact.mock.calls[0]?.[2]).toMatchObject({
+      versionLabel: '1.0.0',
+      status: 'published',
+      source: { kind: 'drive_directory', driveUri: 'drive://spaces/space-1/nodes/folder-1' },
+    });
+    expect(await screen.findByText('Artifact updated.')).toBeTruthy();
   });
 
   it('keeps the opened detail drawer in sync after editing the package', async () => {
@@ -1082,8 +1184,8 @@ describe('skill packages page', () => {
     expect(uploadPort.uploadAttachment).toHaveBeenCalledTimes(1);
     expect(uploadPort.uploadAttachment.mock.calls[0]?.[0].fileName).toBe('uploaded-workflow.zip');
     expect((within(dialog).getByLabelText(/Display name/u) as HTMLInputElement).value).toBe('uploaded-workflow');
-    expect((within(dialog).getByLabelText(/Skill key/u) as HTMLInputElement).value).toBe('skill.uploaded-workflow');
-    expect((within(dialog).getByLabelText(/^Code\b/u) as HTMLInputElement).value).toBe('uploaded-workflow');
+    expect(within(dialog).queryByLabelText(/Skill key/u)).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Code\b/u)).toBeNull();
     expect((within(dialog).getByLabelText(/Summary/u) as HTMLInputElement).value).toBe('Does uploaded things.');
     expect(await within(dialog).findByText('Archive stored')).toBeTruthy();
   });
@@ -1316,10 +1418,14 @@ describe('skill packages page', () => {
 
     fireEvent.click(within(manager).getByRole('button', { name: /New capability/u }));
     const form = await screen.findByRole('dialog', { name: /New capability/u });
-    fireEvent.change(within(form).getByLabelText(/Capability key/u), { target: { value: 'search.web' } });
+    expect(within(form).queryByLabelText(/Capability key/u)).toBeNull();
     fireEvent.change(within(form).getByLabelText(/Display name/u), { target: { value: 'Web search' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(createCapability).toHaveBeenCalledTimes(1));
+    expect(createCapability.mock.calls[0]?.[0]).toMatchObject({
+      capabilityKey: expect.stringMatching(/^capability\.web-search-[a-z0-9]{16}$/u),
+      displayName: 'Web search',
+    });
     expect(await screen.findByText('Skill capability created.')).toBeTruthy();
   });
 
@@ -1336,16 +1442,43 @@ describe('skill packages page', () => {
 
     fireEvent.click(within(manager).getByRole('button', { name: /New shelf/u }));
     const form = await screen.findByRole('dialog', { name: /New shelf/u });
-    fireEvent.change(within(form).getByLabelText(/Shelf code/u), { target: { value: 'featured-main' } });
+    expect(within(form).queryByLabelText(/Shelf code/u)).toBeNull();
     fireEvent.change(within(form).getByLabelText(/Shelf title/u), { target: { value: 'Featured main' } });
     fireEvent.change(within(form).getByLabelText(/Member skill package/u), { target: { value: 'workflow-assistant' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(upsertFeaturedShelf).toHaveBeenCalledTimes(1));
     const command = upsertFeaturedShelf.mock.calls[0]?.[0];
-    expect(command).toMatchObject({ shelfCode: 'featured-main', title: 'Featured main' });
+    expect(command).toMatchObject({ title: 'Featured main' });
+    expect(command).not.toHaveProperty('shelfCode');
     expect(command?.members).toEqual([expect.objectContaining({ itemKey: 'workflow-assistant' })]);
     expect(await screen.findByText('Featured shelf created.')).toBeTruthy();
+  });
+
+  it('allows personalizing a skill shelf code from the edit drawer', async () => {
+    const { service, upsertFeaturedShelf } = createService();
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Featured skills' }));
+    const featuredPanel = await screen.findByRole('tabpanel', { name: 'Featured skills' });
+    fireEvent.click(within(featuredPanel).getByRole('button', { name: 'Featured shelves' }));
+    const manager = await screen.findByRole('dialog', { name: /Featured shelves/u });
+    await within(manager).findByText('Featured main');
+    fireEvent.click(within(manager).getByRole('button', { name: 'Edit' }));
+    const form = await screen.findByRole('dialog', { name: 'Edit shelf' });
+    const codeInput = within(form).getByLabelText(/^Shelf code/u) as HTMLInputElement;
+    expect(codeInput.value).toBe('featured-main');
+    fireEvent.change(codeInput, { target: { value: 'featured-team-picks' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(upsertFeaturedShelf).toHaveBeenCalledTimes(1));
+    expect(upsertFeaturedShelf.mock.calls[0]?.[0]).toMatchObject({
+      shelfCode: 'featured-team-picks',
+      previousShelfCode: 'featured-main',
+      title: 'Featured main',
+    });
+    expect(await screen.findByText('Featured shelf updated.')).toBeTruthy();
   });
 
   it('saves the visibility policy through the service', async () => {
@@ -1565,7 +1698,8 @@ describe('skill packages page', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
     fireEvent.click(await screen.findByRole('button', { name: /New category/u }));
     const dialog = await screen.findByRole('dialog', { name: /New category/u });
-    fireEvent.change(within(dialog).getByLabelText(/Category code/u), { target: { value: 'data-analysis' } });
+    expect(within(dialog).queryByLabelText(/Category code/u)).toBeNull();
+    expect(within(dialog).queryByLabelText(/Permission code/u)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/Display name/u), { target: { value: 'Data analysis' } });
     fireEvent.change(within(dialog).getByLabelText(/Description/u), { target: { value: 'Data skills' } });
     const firstTagField = within(dialog).getByLabelText('Tags 1');
@@ -1579,7 +1713,7 @@ describe('skill packages page', () => {
 
     await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1));
     expect(createCategory.mock.calls[0]?.[0]).toMatchObject({
-      code: 'data-analysis',
+      code: expect.stringMatching(/^data-analysis-[a-z0-9]{16}$/u),
       name: 'Data analysis',
       categoryType: 'skill_market',
       description: 'Data skills',
@@ -1633,7 +1767,7 @@ describe('skill packages page', () => {
     const dialog = await screen.findByRole('dialog', { name: /New category/u });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(await within(dialog).findByText('Enter a category code.')).toBeTruthy();
+    expect(await within(dialog).findByText('Enter a category name.')).toBeTruthy();
     expect(createCategory).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,17 @@
 export { messagesFor } from './i18n/manifest.ts';
 export type { ExpertsLocale, ExpertsMessages } from './i18n/manifest.ts';
 export {
+  compareEnterpriseExpertPackageVersions,
+  EnterpriseExpertPackageValidationError,
+  isValidEnterpriseExpertPackageVersion,
+  mergeEnterpriseExpertPackageIntoConfig,
+  parseEnterpriseExpertPackage,
+} from './services/enterpriseExpertPackage.ts';
+export type {
+  EnterpriseExpertPackageAttributes,
+  EnterpriseExpertPackageParseResult,
+} from './services/enterpriseExpertPackage.ts';
+export {
   createEnterpriseAdminExpertsService,
   ENTERPRISE_EXPERT_ARCHIVE_MAX_BYTES,
   ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS,
@@ -30,6 +41,15 @@ export type {
   EnterpriseAdminExpertsServiceErrorCode,
   EnterpriseCreatedExpert,
   EnterpriseExpert,
+  EnterpriseExpertAdvancedConfig,
+  EnterpriseExpertEditorCatalogOption,
+  EnterpriseExpertEditorCatalogs,
+  EnterpriseExpertEditorConfig,
+  EnterpriseExpertEditorRecord,
+  EnterpriseExpertEditorStatus,
+  EnterpriseExpertEditorUpdateCommand,
+  EnterpriseExpertExecutionRoute,
+  EnterpriseExpertPreviewResult,
   EnterpriseExpertCollection,
   EnterpriseExpertCollectionMember,
   EnterpriseExpertCreateCommand,

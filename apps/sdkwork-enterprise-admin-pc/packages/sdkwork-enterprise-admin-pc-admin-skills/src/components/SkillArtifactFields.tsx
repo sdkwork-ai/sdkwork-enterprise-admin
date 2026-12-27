@@ -129,6 +129,7 @@ export function SkillArtifactFields({
       uploadSkillFilePath: '',
       uploadDetectedName: '',
       uploadDetectedDescription: '',
+      legacyUploadStorageKey: '',
       checksumSha256: '',
       sizeBytes: '',
     });
@@ -362,6 +363,7 @@ export function SkillArtifactFields({
                 uploadSkillFilePath: '',
                 uploadDetectedName: '',
                 uploadDetectedDescription: '',
+                legacyUploadStorageKey: '',
                 checksumSha256: '',
                 sizeBytes: '',
               });

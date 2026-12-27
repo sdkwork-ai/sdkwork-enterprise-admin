@@ -3,6 +3,9 @@ import type {
   McpServerCategory,
   McpWritableLifecycleStatus,
 } from '../services/enterpriseAdminConnectorsService.ts';
+import {
+  generateUniqueEntityCode,
+} from '@sdkwork/enterprise-admin-pc-core';
 import { TagsInput } from '@sdkwork/enterprise-admin-pc-ui';
 import type { ConnectorsMessages } from '../i18n.ts';
 import { lifecycleLabel } from '../connectorsView.ts';
@@ -127,12 +130,22 @@ export function CategoryFormDialog({
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    const validation = categoryFormValidationError(values, messages, editing);
+    const nextValues = editing
+      ? values
+      : {
+          ...values,
+          categoryCode: generateUniqueEntityCode(
+            values.name,
+            categories.map((entry) => entry.categoryCode),
+            { fallback: 'category', maxBaseLength: 40 },
+          ),
+        };
+    const validation = categoryFormValidationError(nextValues, messages, editing);
     if (validation !== null) {
       setFormError(validation);
       return;
     }
-    onSubmit(values);
+    onSubmit(nextValues);
   };
   const excluded = editing ? descendantIds(categories, category) : new Set<string>();
   const parentOptions = categories.filter((entry) => !excluded.has(entry.id));
@@ -155,13 +168,6 @@ export function CategoryFormDialog({
         <div className="ea-drawer-body">
           <p className="ea-drawer-hint">{messages.categoryFormHint}</p>
           {combinedError.length > 0 ? <div className="ea-message is-error" role="alert" id={errorId}><p>{combinedError}</p></div> : null}
-          {!editing ? (
-            <label className="ea-form-field">
-              <span>{messages.categoryCode}</span>
-              <input value={values.categoryCode} maxLength={128} required disabled={busy} onChange={(event) => update({ categoryCode: event.target.value })} />
-              <small>{messages.categoryCodeHint}</small>
-            </label>
-          ) : null}
           <label className="ea-form-field">
             <span>{messages.name}</span>
             <input value={values.name} maxLength={200} required disabled={busy} onChange={(event) => update({ name: event.target.value })} />

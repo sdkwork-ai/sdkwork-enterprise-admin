@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  generateEntityCode,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
   validateRoleVisibilitySelection,
@@ -37,6 +38,7 @@ import {
   ENTERPRISE_EXPERT_FEATURED_MAX_MEMBERS,
   ENTERPRISE_EXPERT_LOCAL_ENGINES,
   EnterpriseAdminExpertsServiceError,
+  EnterpriseAdminExpertsValidationError,
   isEnterpriseExpertArchiveFile,
   type EnterpriseAdminExpertsListQuery,
   type EnterpriseAdminExpertsPage,
@@ -99,6 +101,12 @@ export interface AdminExpertsPageProps {
   readonly uploadPort?: DriveUploadPort;
   /** IAM role directory for the visibility pickers; absent means stored codes only. */
   readonly roleOptionsPort?: RoleOptionsPort;
+  /**
+   * Opens the dedicated expert settings page. Creation of a conversation
+   * expert enters that page after the basic record persists; a host without
+   * the route may omit it and keeps the inline completion feedback.
+   */
+  readonly onOpenExpertEditor?: (agentId: string) => void;
 }
 
 /** Morphology sub-tabs inside the expert list: single experts vs expert teams as wholes. */
@@ -432,7 +440,7 @@ function formatDate(value: string, locale: string): string {
     : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
 }
 
-export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort }: AdminExpertsPageProps) {
+export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort, onOpenExpertEditor }: AdminExpertsPageProps) {
   const messages = messagesFor(locale);
   const formatNumber = useCallback((value: number): string => new Intl.NumberFormat(locale).format(value), [locale]);
   const [keyword, setKeyword] = useState('');
@@ -518,6 +526,11 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
     // The new expert must be pickable for teams right away.
     invalidateExpertOptions();
     refresh();
+    // Both delivery shapes continue to the dedicated settings page. A
+    // local-execution expert enters it after the uploaded package attributes
+    // are parsed and persisted (or directly when the package step is skipped,
+    // so the operator can upload or configure the package there).
+    onOpenExpertEditor?.(created.agentId);
   };
 
   const runPublicMarketPublication = (expert: EnterpriseExpert): void => {
@@ -996,6 +1009,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
                   <td className="ea-action-cell">
                     <div className="ea-experts-row-actions">
                       <button type="button" onClick={() => openExpertDetail(expert)}>{messages.open}</button>
+                      <button type="button" disabled={onOpenExpertEditor === undefined} onClick={() => onOpenExpertEditor?.(expert.agentId)}>{messages.editExpert}</button>
                       <button type="button" onClick={() => setRolesExpert(expert)}>{messages.setVisibleRoles}</button>
                       <DropdownMenu
                         label={messages.moreActions}
@@ -1183,6 +1197,7 @@ export function AdminExpertsPage({ service, locale, uploadPort, roleOptionsPort 
           messages={messages}
           locale={locale}
           {...(roleOptionsPort === undefined ? {} : { roleOptionsPort })}
+          {...(onOpenExpertEditor === undefined ? {} : { onOpenExpertEditor })}
           onClose={() => setDetailTarget(null)}
           onRetryTeams={retryCatalog}
           onRolesSaved={() => showSuccessToast(messages.updatedExpertRolesSuccess)}
@@ -1670,8 +1685,8 @@ function CreateExpertDialog({ service, locale, uploadPort, divisions, divisionsL
       const uploaded = await service.uploadExpertPackage(created.agentId, packageFile, (ratio) => setPackageProgress(ratio));
       await service.attachExpertPackage(created.agentId, uploaded);
       finish(created);
-    } catch {
-      setFormError({ key: 'packageUploadFailed' });
+    } catch (reason) {
+      setFormError({ key: reason instanceof EnterpriseAdminExpertsValidationError ? 'packageInvalid' : 'packageUploadFailed' });
       setBusy(null);
     }
   };
@@ -1865,7 +1880,7 @@ function expertDisplayName(expert: EnterpriseExpert | null, locale: ExpertsLocal
   return expert === null ? fallback : expertLocalizedName(expert, locale);
 }
 
-function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, teamsError, messages, locale, roleOptionsPort, onClose, onRetryTeams, onRolesSaved }: {
+function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, teamsError, messages, locale, roleOptionsPort, onOpenExpertEditor, onClose, onRetryTeams, onRolesSaved }: {
   readonly target: ExpertDetailTarget;
   readonly service: EnterpriseAdminExpertsService;
   readonly divisions: readonly EnterpriseExpertDivision[];
@@ -1875,6 +1890,7 @@ function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, t
   readonly messages: ExpertsMessages;
   readonly locale: ExpertsLocale;
   readonly roleOptionsPort?: RoleOptionsPort;
+  readonly onOpenExpertEditor?: (agentId: string) => void;
   readonly onClose: () => void;
   readonly onRetryTeams: () => void;
   readonly onRolesSaved: () => void;
@@ -2010,6 +2026,16 @@ function ExpertDetailDrawer({ target, service, divisions, teams, teamsLoading, t
         </div>
         <footer className="ea-drawer-footer">
           <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+          {onOpenExpertEditor === undefined ? null : (
+            <button
+              className="ea-button"
+              type="button"
+              disabled={summary === null || summary.agentId.length === 0}
+              onClick={() => {
+                if (summary !== null && summary.agentId.length > 0) onOpenExpertEditor(summary.agentId);
+              }}
+            >{messages.editExpert}</button>
+          )}
           <button className="ea-button" type="button" disabled={summary === null || summary.agentId.length === 0} onClick={() => setRolesOpen(true)}>{messages.setVisibleRoles}</button>
         </footer>
       </aside>
@@ -2123,7 +2149,6 @@ function ExpertRolesDialog({ expert, service, messages, locale, roleOptionsPort,
   );
 }
 
-const TEAM_ID_PATTERN = /^team-[a-z][a-z0-9-]{0,63}$/u;
 const COORDINATOR_TEMPLATES: readonly EnterpriseExpertCoordinatorTemplateId[] = [
   'general',
   'product',
@@ -2134,7 +2159,6 @@ const COORDINATOR_TEMPLATES: readonly EnterpriseExpertCoordinatorTemplateId[] = 
 ];
 
 interface ExpertTeamFormValues {
-  readonly teamId: string;
   readonly divisionCode: string;
   readonly name: string;
   readonly description: string;
@@ -2204,7 +2228,6 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
   const closeRef = useRef<HTMLButtonElement>(null);
   const editing = team !== null;
   const [values, setValues] = useState<ExpertTeamFormValues>(() => ({
-    teamId: team?.teamId ?? '',
     divisionCode: team?.divisionCode ?? '',
     name: team?.name ?? '',
     description: team?.description ?? '',
@@ -2309,11 +2332,6 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     if (busy) return;
-    if (!editing) {
-      const teamId = values.teamId.trim();
-      if (teamId.length === 0) { setFormError(messages.requiredTeamId); return; }
-      if (!TEAM_ID_PATTERN.test(teamId)) { setFormError(messages.invalidTeamId); return; }
-    }
     if (values.name.trim().length === 0) { setFormError(messages.requiredTeamName); return; }
     if (values.goal.trim().length === 0) { setFormError(messages.requiredGoal); return; }
     if (values.deliveryRequirements.trim().length === 0) { setFormError(messages.requiredDelivery); return; }
@@ -2324,15 +2342,19 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
     if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
     if (validateRoleVisibilitySelection(values.roleVisibilityMode, values.allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     // The avatar uploads against the team id (known before the first save:
-    // entered on create, stored on edit), so the upsert below still carries
-    // it in the same command and a failed upload saves nothing. A retried
-    // submit reuses the cached Drive locator instead of uploading twice.
+    // generated for a new team, stored on edit), so the upsert below still
+    // carries it in the same command and a failed upload saves nothing. A
+    // retried submit reuses the cached Drive locator instead of uploading
+    // twice.
+    const teamId = editing && team !== null
+      ? team.teamId
+      : generateEntityCode(values.name, { prefix: 'team-', fallback: 'team', maxBaseLength: 40 });
     let avatarUri: string | undefined;
     if (avatarFile !== null) {
       if (uploadPort === undefined) { setFormError(messages.avatarUnavailable); return; }
       setUploadingAvatar(true);
       try {
-        avatarUri = await persistAvatar(editing && team !== null ? team.teamId : values.teamId.trim());
+        avatarUri = await persistAvatar(teamId);
       } catch {
         setFormError(messages.teamAvatarFailed);
         setUploadingAvatar(false);
@@ -2343,7 +2365,7 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
       avatarUri = '';
     }
     onSubmit({
-      ...(editing ? {} : { teamId: values.teamId.trim() }),
+      ...(editing ? {} : { teamId }),
       ...(values.divisionCode.length > 0 ? { divisionCode: values.divisionCode } : {}),
       ...(avatarUri !== undefined ? { avatarUri } : {}),
       name: values.name.trim(),
@@ -2415,13 +2437,6 @@ function ExpertTeamFormDialog({ team, locale, divisions, expertOptions, expertOp
               <small>{messages.avatarFormatHint}</small>
               <input ref={avatarFileRef} className="ea-experts-visually-hidden" type="file" accept="image/png,image/jpeg,image/svg+xml,.png,.jpg,.jpeg,.svg" tabIndex={-1} onChange={(event) => { selectAvatar(event.target.files?.[0]); event.target.value = ''; }} />
             </div>
-            {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.teamId}</span>
-                <input value={values.teamId} disabled={busy} onChange={(event) => update({ teamId: event.target.value })} />
-                <small>{messages.teamIdHint}</small>
-              </label>
-            ) : null}
             <label className="ea-form-field">
               <span>{messages.teamName}</span>
               <input value={values.name} disabled={busy} onChange={(event) => update({ name: event.target.value })} />
@@ -2941,19 +2956,30 @@ function PreviewCollectionShelf({ collections, locale, messages, expertBySlug, o
                 </span>
                 <h3 className="ea-experts-preview-collection-title">{collectionName}</h3>
                 <ul className="ea-experts-preview-collection-list">
-                  {collection.experts.slice(0, EXPERTS_PREVIEW_FEATURED_EXPERTS).map((item) => (
-                    <li key={item.expertAgentId}>
-                      <button
-                        type="button"
-                        className="ea-experts-preview-collection-link"
-                        disabled={!expertBySlug.has(item.expertSlug)}
-                        onClick={() => { onOpenExpertBySlug(item.expertSlug); }}
-                      >
-                        <span>{expertLocalizedName({ name: item.label, nameEn: item.labelEn }, locale)}</span>
-                        <span className="ea-experts-preview-collection-arrow" aria-hidden="true">↗</span>
-                      </button>
-                    </li>
-                  ))}
+                  {collection.experts.slice(0, EXPERTS_PREVIEW_FEATURED_EXPERTS).map((item) => {
+                    const expert = expertBySlug.get(item.expertSlug);
+                    // A collection member's served label defaults to its agent
+                    // id when the shelf was saved without a display name; the
+                    // catalog expert row is the name authority whenever it is
+                    // loaded, with the served label as fallback.
+                    const servedLabel = expertLocalizedName({ name: item.label, nameEn: item.labelEn }, locale);
+                    const name = expert !== undefined
+                      ? expertLocalizedName(expert, locale)
+                      : servedLabel.trim().length > 0 ? servedLabel : item.expertSlug;
+                    return (
+                      <li key={item.expertAgentId}>
+                        <button
+                          type="button"
+                          className="ea-experts-preview-collection-link"
+                          disabled={expert === undefined}
+                          onClick={() => { onOpenExpertBySlug(item.expertSlug); }}
+                        >
+                          <span>{name}</span>
+                          <span className="ea-experts-preview-collection-arrow" aria-hidden="true">↗</span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </article>
             );
@@ -3432,7 +3458,6 @@ function divisionStatusLabel(status: EnterpriseExpertDivisionStatus, messages: E
 }
 
 const DIVISION_STATUSES: readonly EnterpriseExpertDivisionStatus[] = ['draft', 'active', 'disabled', 'archived'];
-const BARE_DIVISION_CODE_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 
 /**
  * Full division administration over the merged catalog/tenant category
@@ -3721,15 +3746,13 @@ function DivisionCategoryFormDialog({ category, busy, error, messages, onClose, 
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (!editing) {
-      const code = values.code.trim().replace(/^expert-/u, '');
-      if (code.length === 0) { setLocalError(messages.requiredCategoryCode); return; }
-      if (!BARE_DIVISION_CODE_PATTERN.test(code)) { setLocalError(messages.invalidCategoryCode); return; }
-    }
     if (values.name.trim().length === 0) { setLocalError(messages.divisionRequired); return; }
     const sortOrder = values.sortOrder.trim();
     if (sortOrder.length > 0 && !/^[0-9]+$/u.test(sortOrder)) { setLocalError(messages.invalidCategorySortOrder); return; }
-    onSubmit(values);
+    onSubmit({
+      ...values,
+      code: editing ? values.code : generateEntityCode(values.name, { fallback: 'division', maxBaseLength: 40 }),
+    });
   };
   const combinedError = localError.length > 0 ? localError : error;
   return (
@@ -3743,12 +3766,6 @@ function DivisionCategoryFormDialog({ category, busy, error, messages, onClose, 
           <div className="ea-drawer-body">
             <p className="ea-drawer-hint">{messages.categoryFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-            {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.categoryCode}</span>
-                <input value={values.code} maxLength={128} required disabled={busy} onChange={(event) => update({ code: event.target.value })} />
-              </label>
-            ) : null}
             <label className="ea-form-field">
               <span>{messages.division}</span>
               <input value={values.name} maxLength={255} required disabled={busy} onChange={(event) => update({ name: event.target.value })} />
@@ -4149,9 +4166,9 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const code = shelfCode.trim();
-    if (!editing) {
+    if (editing) {
       if (code.length === 0) { setFormError(messages.requiredShelfCode); return; }
-      if (!/^[a-z0-9][a-z0-9_-]{0,127}$/u.test(code)) { setFormError(messages.invalidShelfCode); return; }
+      if (!/^collection-[a-z][a-z0-9-]{0,63}$/u.test(code)) { setFormError(messages.invalidShelfCode); return; }
     }
     if (title.trim().length === 0) { setFormError(messages.requiredShelfTitle); return; }
     if (members.length === 0) { setFormError(messages.requiredShelfMember); return; }
@@ -4159,7 +4176,7 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
     if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
     if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     onSubmit({
-      shelfCode: code,
+      ...(editing && shelf !== null ? { shelfCode: code, previousShelfCode: shelf.shelfCode } : {}),
       kind,
       title: title.trim(),
       ...(description.trim().length > 0 ? { description: description.trim() } : {}),
@@ -4185,16 +4202,22 @@ function ExpertFeaturedShelfFormDialog({ shelf, locale, expertOptions, expertOpt
             <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
             {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
             {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.shelfCode}</span>
-                <input value={shelfCode} disabled={busy} onChange={(event) => { setFormError(null); setShelfCode(event.target.value); }} />
-                <small>{messages.shelfCodeHint}</small>
-              </label>
+              <details className="ea-drawer-advanced">
+                <summary>{messages.shelfAdvancedSettings}</summary>
+                <p className="ea-drawer-hint">{messages.shelfCodeAutoHint}</p>
+              </details>
             ) : null}
             <label className="ea-form-field">
               <span>{messages.shelfTitle}</span>
               <input value={title} disabled={busy} onChange={(event) => { setFormError(null); setTitle(event.target.value); }} />
             </label>
+            {editing ? (
+              <label className="ea-form-field">
+                <span>{messages.shelfCode}</span>
+                <input value={shelfCode} disabled={busy} onChange={(event) => { setFormError(null); setShelfCode(event.target.value); }} />
+                <small>{messages.shelfCodeEditHint}</small>
+              </label>
+            ) : null}
             <label className="ea-form-field">
               <span>{messages.shelfDescription}</span>
               <textarea value={description} rows={3} disabled={busy} onChange={(event) => setDescription(event.target.value)} />

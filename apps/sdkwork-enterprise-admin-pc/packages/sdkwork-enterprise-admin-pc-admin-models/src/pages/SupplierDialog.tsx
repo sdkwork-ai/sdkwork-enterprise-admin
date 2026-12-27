@@ -236,13 +236,11 @@ export function SupplierDialog({
   const officialVendorRef = useRef<HTMLButtonElement>(null);
   const supplier = request.mode === 'edit' ? request.supplier : null;
   const fixedSupplierType = request.mode === 'create' ? request.supplierType : null;
-  const isCreate = supplier === null;
   const [supplierName, setSupplierName] = useState(supplier?.supplierName ?? '');
   const [supplierType, setSupplierType] = useState<EnterpriseAdminUpstreamSupplier['supplierType']>(
     () => supplier?.supplierType ?? fixedSupplierType ?? 'official',
   );
   const [adapterCode, setAdapterCode] = useState(supplier?.adapterCode ?? '');
-  const [supplierCode, setSupplierCode] = useState(supplier?.supplierCode ?? '');
   const [displayName, setDisplayName] = useState(supplier?.displayName ?? '');
   const [defaultVendorCode, setDefaultVendorCode] = useState(supplier?.defaultVendorCode ?? '');
   // Relay suppliers declare every vendor they can serve (multi-select). Rows
@@ -308,7 +306,6 @@ export function SupplierDialog({
   // and is left alone on the next vendor/region change.
   const autoSupplierNameRef = useRef('');
   const autoDisplayNameRef = useRef('');
-  const autoSupplierCodeRef = useRef('');
   const autoWebsiteUrlRef = useRef('');
   const autoDocsUrlRef = useRef('');
 
@@ -413,11 +410,6 @@ export function SupplierDialog({
         autoSupplierNameRef.current = suggestedName;
         setDisplayName((current) => (current.trim().length === 0 || current === autoDisplayNameRef.current ? vendor.name : current));
         autoDisplayNameRef.current = vendor.name;
-        if (isCreate) {
-          const suggestedCode = `${nextVendorCode}-official`;
-          setSupplierCode((current) => (current.trim().length === 0 || current === autoSupplierCodeRef.current ? suggestedCode : current));
-          autoSupplierCodeRef.current = suggestedCode;
-        }
         if (vendor.description.trim().length > 0) {
           setDescription((current) => (current.trim().length === 0 ? vendor.description : current));
         }
@@ -534,7 +526,6 @@ export function SupplierDialog({
       supplierType,
       adapterCode: adapterCode.trim(),
       protocols: sortedProtocols.map((protocol) => ({ protocolCode: protocol.protocolCode, baseUrl: protocol.baseUrl.trim() })),
-      ...(supplier === null && supplierCode.trim().length > 0 ? { supplierCode: supplierCode.trim() } : {}),
       ...(displayName.trim().length > 0 ? { displayName: displayName.trim() } : {}),
       ...(defaultVendorCode.trim().length > 0 ? { defaultVendorCode: defaultVendorCode.trim() } : {}),
       // Official declarations are derived from the selected vendor by the
@@ -685,13 +676,6 @@ export function SupplierDialog({
             <input value={adapterCode} maxLength={64} disabled={busy || supplierType === 'official'} placeholder="openai" onChange={(event) => setAdapterCode(event.target.value)} />
             <small>{supplierType === 'official' ? messages.adapterCodeAutoHint : messages.adapterCodeHint}</small>
           </label>
-          {supplier === null ? (
-            <label className="ea-form-field">
-              <span>{messages.supplierCodeLabel}</span>
-              <input value={supplierCode} maxLength={64} disabled={busy} onChange={(event) => setSupplierCode(event.target.value)} />
-              <small>{messages.supplierCodeHint}</small>
-            </label>
-          ) : null}
           <label className="ea-form-field">
             <span>{messages.displayNameLabel}</span>
             <input value={displayName} maxLength={128} disabled={busy} onChange={(event) => setDisplayName(event.target.value)} />

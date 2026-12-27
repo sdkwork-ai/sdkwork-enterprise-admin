@@ -123,7 +123,6 @@ function AccountEditorDialog({
         ? `${account.accountName}${messages.accountCopyNameSuffix}`
         : account.accountName
   ));
-  const [accountCode, setAccountCode] = useState('');
   const [supplierId, setSupplierId] = useState(account?.supplierId ?? suppliers[0]?.id ?? '');
   const [authMethods, setAuthMethods] = useState<readonly EnterpriseAdminSupplierAuthMethod[]>([]);
   const [authMethodCode, setAuthMethodCode] = useState(account?.authMethodCode ?? '');
@@ -220,7 +219,7 @@ function AccountEditorDialog({
       return;
     }
     const command = commandFromForm({
-      accountName, accountCode, supplierId, authMethodCode, contractCostMultiplier, quotaLimit,
+      accountName, accountCode: '', supplierId, authMethodCode, contractCostMultiplier, quotaLimit,
       rpmLimit, timeoutMs, status, mockEnabled, defaultBaseUrl, apiKey,
     }, mode, messages);
     if (command === null) {
@@ -280,13 +279,6 @@ function AccountEditorDialog({
               <span>{messages.accountNameLabel} <em aria-hidden="true">*</em></span>
               <input ref={nameRef} value={accountName} required disabled={busy} onChange={(event) => setAccountName(event.target.value)} />
             </label>
-            {!editing ? (
-              <label className="ea-form-field">
-                <span>{messages.accountCodeLabel}</span>
-                <input value={accountCode} disabled={busy} onChange={(event) => setAccountCode(event.target.value)} />
-                <small>{messages.accountCodeHint}</small>
-              </label>
-            ) : null}
             <div className="ea-form-field">
               <span id={supplierFieldLabelId}>{messages.accountSupplierLabel} <em aria-hidden="true">*</em></span>
               <SearchableSelect

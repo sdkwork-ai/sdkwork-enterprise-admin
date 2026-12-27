@@ -55,6 +55,7 @@ const EXPECTED_FILE_INPUT_FILES = [
   'packages/sdkwork-enterprise-admin-pc-admin-agents/src/pages/AgentPackageUpload.tsx',
   'packages/sdkwork-enterprise-admin-pc-admin-agents/src/pages/AgentsPage.tsx',
   'packages/sdkwork-enterprise-admin-pc-admin-experts/src/pages/AdminExpertsPage.tsx',
+  'packages/sdkwork-enterprise-admin-pc-admin-experts/src/pages/ExpertEditorPage.tsx',
   'packages/sdkwork-enterprise-admin-pc-admin-payment-config/src/components/PaymentAccountWizard.tsx',
   'packages/sdkwork-enterprise-admin-pc-admin-plugins/src/components/PluginArchiveUploadField.tsx',
   'packages/sdkwork-enterprise-admin-pc-admin-plugins/src/pages/AdminPluginsPage.tsx',

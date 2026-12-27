@@ -6,6 +6,8 @@ export {
   ENTERPRISE_ADMIN_OVERVIEW_TREND_GRANULARITIES,
   ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_MAX_PAGES,
   ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_PAGE_SIZE,
+  ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_MAX_PAGES,
+  ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_PAGE_SIZE,
   EnterpriseAdminOverviewServiceError,
   EnterpriseAdminOverviewValidationError,
   enterpriseAdminOverviewTrendBucketWindows,
@@ -46,6 +48,8 @@ export type {
   EnterpriseAdminOverviewTrendGranularity,
   EnterpriseAdminOverviewTrends,
   EnterpriseAdminOverviewUsagePort,
+  EnterpriseAdminOverviewUsageRecordPage,
+  EnterpriseAdminOverviewUsageSummary,
   EnterpriseAdminOverviewUsageTrendPoint,
 } from './services/enterpriseAdminOverviewService.ts';
 export { formatOverviewMessage, overviewMessagesFor } from './i18n.ts';

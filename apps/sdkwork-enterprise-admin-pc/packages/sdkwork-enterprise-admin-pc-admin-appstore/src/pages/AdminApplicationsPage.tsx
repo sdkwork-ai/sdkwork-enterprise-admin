@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import './applications.css';
 import {
+  generateEntityCode,
   roleVisibilityCodesForMode,
   roleVisibilityModeForCodes,
   validateRoleVisibilitySelection,
@@ -2405,7 +2406,6 @@ function FeaturedSlotDialog({ messages, slot, options, optionsError, busy, error
   }) => void;
 }) {
   const titleId = useId();
-  const [slotCode, setSlotCode] = useState(slot?.slotCode ?? '');
   const [listingId, setListingId] = useState(slot?.listingId ?? '');
   const [slotStatus, setSlotStatus] = useState(slot?.status || 'active');
   const [startsAt, setStartsAt] = useState(slot ? toDateTimeLocalValue(slot.startsAt) : '');
@@ -2421,7 +2421,6 @@ function FeaturedSlotDialog({ messages, slot, options, optionsError, busy, error
       onClose={onClose}
       onSubmit={(event) => {
         event.preventDefault();
-        if (slotCode.trim().length === 0) { setLocalError(messages.requiredSlotCode); return; }
         if (listingId.length === 0) { setLocalError(messages.requiredListing); return; }
         const startDate = new Date(startsAt);
         const endDate = new Date(endsAt);
@@ -2430,8 +2429,16 @@ function FeaturedSlotDialog({ messages, slot, options, optionsError, busy, error
           return;
         }
         setLocalError('');
+        const listing = options?.find((app) => app.id === listingId);
+        const slotCode = editing && slot !== null
+          ? slot.slotCode
+          : generateEntityCode(listing?.displayName ?? listing?.appKey ?? listingId, {
+              prefix: 'slot-',
+              fallback: 'slot',
+              maxBaseLength: 32,
+            });
         onSubmit({
-          slotCode: slotCode.trim(),
+          slotCode,
           listingId,
           startsAt: startDate.toISOString(),
           endsAt: endDate.toISOString(),
@@ -2439,11 +2446,6 @@ function FeaturedSlotDialog({ messages, slot, options, optionsError, busy, error
         });
       }}
     >
-      <label className="ea-applications-field">
-        <span>{messages.slotCode} *</span>
-        <input value={slotCode} onChange={(event) => setSlotCode(event.target.value)} disabled={busy || editing} required />
-        <small>{messages.slotCodeHint}</small>
-      </label>
       <label className="ea-applications-field">
         <span>{messages.slotListing} *</span>
         {optionsError.length > 0 ? (
@@ -2496,7 +2498,6 @@ function CollectionFormDialog({ messages, collection, busy, error, onClose, onSu
 }) {
   const titleId = useId();
   const creating = collection === null;
-  const [code, setCode] = useState(collection?.collectionCode ?? '');
   const [type, setType] = useState(collection?.collectionType || 'editorial');
   const [audience, setAudience] = useState(collection?.audienceScope || 'public');
   const [status, setStatus] = useState(collection?.status || 'draft');
@@ -2539,9 +2540,12 @@ function CollectionFormDialog({ messages, collection, busy, error, onClose, onSu
       onSubmit={(event) => {
         event.preventDefault();
         if (creating) {
-          if (code.trim().length === 0) { setLocalError(messages.requiredCollectionCode); return; }
           if (type.length === 0) { setLocalError(messages.requiredCollectionType); return; }
-          onSubmitCreate({ collectionCode: code.trim(), collectionType: type, audienceScope: audience });
+          onSubmitCreate({
+            collectionCode: generateEntityCode(type, { prefix: 'collection-', fallback: 'collection', maxBaseLength: 32 }),
+            collectionType: type,
+            audienceScope: audience,
+          });
           return;
         }
         onSubmitUpdate({ collectionStatus: status, sortOrder: Number.isSafeInteger(sortOrder) ? sortOrder : 0 });
@@ -2549,10 +2553,6 @@ function CollectionFormDialog({ messages, collection, busy, error, onClose, onSu
     >
       {creating ? (
         <>
-          <label className="ea-applications-field">
-            <span>{messages.collectionCode} *</span>
-            <input value={code} onChange={(event) => setCode(event.target.value)} disabled={busy} required />
-          </label>
           <label className="ea-applications-field">
             <span>{messages.collectionType} *</span>
             <select value={type} onChange={(event) => setType(event.target.value)} disabled={busy}>
@@ -2681,7 +2681,6 @@ function CategoryDialog({ service, messages, locale, category, busy, error, onCl
 }) {
   const titleId = useId();
   const creating = category === null;
-  const [code, setCode] = useState('');
   const [parentCategoryId, setParentCategoryId] = useState(category?.parentCategoryId ?? '');
   const [sortOrder, setSortOrder] = useState(category?.sortOrder ?? 0);
   const [status, setStatus] = useState<ApplicationCategory['status']>(category?.status ?? 'active');
@@ -2735,7 +2734,6 @@ function CategoryDialog({ service, messages, locale, category, busy, error, onCl
         setLocalError('');
         if (creating) {
           onSubmitCreate({
-            ...(code.trim() ? { categoryCode: code.trim() } : {}),
             ...(parentCategoryId ? { parentCategoryId } : {}),
             sortOrder: Number.isSafeInteger(sortOrder) ? sortOrder : 0,
             ...(iconMediaResourceId.trim() ? { iconMediaResourceId: iconMediaResourceId.trim() } : {}),
@@ -2753,12 +2751,6 @@ function CategoryDialog({ service, messages, locale, category, busy, error, onCl
         });
       }}
     >
-      {creating ? (
-        <label className="ea-applications-field">
-          <span>{messages.categoryCode}</span>
-          <input value={code} onChange={(event) => setCode(event.target.value)} disabled={busy} placeholder={messages.categoryCodeHint} />
-        </label>
-      ) : null}
       <label className="ea-applications-field">
         <span>{messages.categoryNameZh} *</span>
         <input value={nameZh} onChange={(event) => setNameZh(event.target.value)} disabled={busy} aria-label={`${messages.categoryNameZh}（${currentLocaleNameHint}）`} />

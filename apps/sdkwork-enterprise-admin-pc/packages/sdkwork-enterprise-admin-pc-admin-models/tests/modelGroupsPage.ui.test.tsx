@@ -820,7 +820,7 @@ describe('admin models page with account groups', () => {
     expect((form.getByLabelText(/Upstream supplier name/u) as HTMLInputElement).value).toBe('OpenAI Official');
     expect((form.getByLabelText(/Adapter code/u) as HTMLInputElement).value).toBe('openai');
     expect((form.getByLabelText(/Adapter code/u) as HTMLInputElement).disabled).toBe(true);
-    expect((form.getByLabelText(/Upstream supplier code/u) as HTMLInputElement).value).toBe('openai-official');
+    expect(form.queryByLabelText(/Upstream supplier code/u)).toBeNull();
     expect((form.getByRole('checkbox', { name: 'OpenAI Chat Completions' }) as HTMLInputElement).checked).toBe(true);
     expect((form.getByRole('checkbox', { name: 'OpenAI Responses' }) as HTMLInputElement).checked).toBe(true);
     expect((form.getByRole('checkbox', { name: 'Anthropic Messages' }) as HTMLInputElement).disabled).toBe(true);
@@ -836,13 +836,13 @@ describe('admin models page with account groups', () => {
       supplierName: 'OpenAI Official',
       supplierType: 'official',
       adapterCode: 'openai',
-      supplierCode: 'openai-official',
       defaultVendorCode: 'openai',
       protocols: [
         { protocolCode: 'openai_chat_completions', baseUrl: 'https://proxy.example/v1' },
         { protocolCode: 'openai_responses', baseUrl: 'https://api.openai.com/v1' },
       ],
     })));
+    expect((groupsService.createSupplier as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0]).not.toHaveProperty('supplierCode');
     expect(await screen.findByText('Upstream supplier created.')).toBeTruthy();
   });
 
@@ -1631,16 +1631,16 @@ describe('admin models page with account groups', () => {
     expect(screen.queryByRole('option', { name: /OpenAI/u })).toBeNull();
     fireEvent.click(screen.getByRole('option', { name: /Anthropic \(anthropic\)/u }));
     expect((createForm.getByLabelText(/Upstream supplier name/u) as HTMLInputElement).value).toBe('Anthropic Official');
-    expect((createForm.getByLabelText(/Upstream supplier code/u) as HTMLInputElement).value).toBe('anthropic-official');
+    expect(createForm.queryByLabelText(/Upstream supplier code/u)).toBeNull();
     fireEvent.click(createForm.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(groupsService.createSupplier).toHaveBeenCalledWith(expect.objectContaining({
       supplierName: 'Anthropic Official',
       supplierType: 'official',
       adapterCode: 'anthropic',
-      supplierCode: 'anthropic-official',
       defaultVendorCode: 'anthropic',
     })));
+    expect((groupsService.createSupplier as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0]).not.toHaveProperty('supplierCode');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add official upstream supplier' })).toBeNull());
     const pickerAfter = screen.getByRole('dialog', { name: 'Select an upstream supplier' });
     const pickerAfterScope = within(pickerAfter);

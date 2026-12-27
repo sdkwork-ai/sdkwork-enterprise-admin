@@ -11,7 +11,7 @@ import type {
   IamOauthClient,
 } from '../services/enterpriseAdminIamCommerceService.ts';
 import type { IamPageResult } from '../services/enterpriseAdminIamService.ts';
-import { showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
+import { generateEntityCode, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 
 export interface OpenPlatformPageProps {
   readonly service: EnterpriseAdminIamCommerceService;
@@ -63,7 +63,6 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
   };
   const [integrationId, setIntegrationId] = useState('');
   const [providerCode, setProviderCode] = useState('');
-  const [clientCode, setClientCode] = useState('');
   const [clientDisplayName, setClientDisplayName] = useState('');
   const [providerClientId, setProviderClientId] = useState('');
   const [providerTenantId, setProviderTenantId] = useState('');
@@ -143,7 +142,6 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
     if (next.kind === 'createClient') {
       setIntegrationId('');
       setProviderCode('');
-      setClientCode('');
       setClientDisplayName('');
       setProviderClientId('');
       setProviderTenantId('');
@@ -175,13 +173,13 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
 
   const submitCreateClient = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if ([integrationId, providerCode, clientCode, clientDisplayName, providerClientId].some((value) => value.trim().length === 0)) return;
+    if ([integrationId, providerCode, clientDisplayName, providerClientId].some((value) => value.trim().length === 0)) return;
     const tenant = providerTenantId.trim();
     void runAction(async () => {
       await service.createOauthClient({
         integrationId: integrationId.trim(),
         providerCode: providerCode.trim(),
-        clientCode: clientCode.trim(),
+        clientCode: generateEntityCode(clientDisplayName, { prefix: 'client-', fallback: 'client', maxBaseLength: 32 }),
         displayName: clientDisplayName.trim(),
         providerClientId: providerClientId.trim(),
         ...(tenant.length > 0 ? { providerTenantId: tenant } : {}),
@@ -407,7 +405,6 @@ export function OpenPlatformPage({ service, locale }: OpenPlatformPageProps) {
           <form onSubmit={submitCreateClient}>
             <label className="ea-form-field"><span>{messages.integrationId}</span><input value={integrationId} onChange={(event) => setIntegrationId(event.target.value)} required /><small>{messages.integrationIdHint}</small></label>
             <label className="ea-form-field"><span>{messages.providerCode}</span><input value={providerCode} onChange={(event) => setProviderCode(event.target.value)} required /><small>{messages.providerCodeHint}</small></label>
-            <label className="ea-form-field"><span>{messages.clientCode}</span><input value={clientCode} onChange={(event) => setClientCode(event.target.value)} required /><small>{messages.clientCodeHint}</small></label>
             <label className="ea-form-field"><span>{messages.displayName}</span><input value={clientDisplayName} onChange={(event) => setClientDisplayName(event.target.value)} required /></label>
             <label className="ea-form-field"><span>{messages.providerClientId}</span><input value={providerClientId} onChange={(event) => setProviderClientId(event.target.value)} required /><small>{messages.providerClientIdHint}</small></label>
             <label className="ea-form-field"><span>{messages.providerTenantId}</span><input value={providerTenantId} onChange={(event) => setProviderTenantId(event.target.value)} /><small>{messages.providerTenantIdHint}</small></label>

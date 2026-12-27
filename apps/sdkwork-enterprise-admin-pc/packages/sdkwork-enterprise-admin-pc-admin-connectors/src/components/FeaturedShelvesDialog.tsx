@@ -167,7 +167,7 @@ export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error,
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const code = shelfCode.trim();
-    if (!editing) {
+    if (editing) {
       if (code.length === 0) { setFormError(messages.requiredShelfCode); return; }
       if (!/^[a-z0-9][a-z0-9_-]{0,127}$/u.test(code)) { setFormError(messages.invalidShelfCode); return; }
     }
@@ -177,7 +177,7 @@ export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error,
     if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'SELECTION_REQUIRED') { setFormError(messages.roleVisibilitySelectRequired); return; }
     if (validateRoleVisibilitySelection(roleVisibilityMode, allowedRoleCodes) === 'TOO_MANY_CODES') { setFormError(messages.validationFailed); return; }
     onSubmit({
-      shelfCode: code,
+      ...(editing && shelf !== null ? { shelfCode: code, previousShelfCode: shelf.shelfCode } : {}),
       kind,
       title: title.trim(),
       ...(description.trim().length > 0 ? { description: description.trim() } : {}),
@@ -211,17 +211,17 @@ export function FeaturedShelfFormDialog({ shelf, service, messages, busy, error,
         <div className="ea-drawer-body">
           <p className="ea-drawer-hint">{messages.shelfFormHint}</p>
           {combinedError.length > 0 ? <div className="ea-message is-error" role="alert"><p>{combinedError}</p></div> : null}
-          {!editing ? (
-            <label className="ea-form-field">
-              <span>{messages.shelfCode}</span>
-              <input value={shelfCode} disabled={busy} onChange={(event) => { setFormError(null); setShelfCode(event.target.value); }} />
-              <small>{messages.shelfCodeHint}</small>
-            </label>
-          ) : null}
           <label className="ea-form-field">
             <span>{messages.shelfTitle}</span>
             <input value={title} disabled={busy} onChange={(event) => { setFormError(null); setTitle(event.target.value); }} />
           </label>
+          {editing ? (
+            <label className="ea-form-field">
+              <span>{messages.shelfCode}</span>
+              <input value={shelfCode} maxLength={128} disabled={busy} onChange={(event) => { setFormError(null); setShelfCode(event.target.value); }} />
+              <small>{messages.shelfCodeHint}</small>
+            </label>
+          ) : null}
           <label className="ea-form-field">
             <span>{messages.shelfDescription}</span>
             <textarea value={description} rows={3} disabled={busy} onChange={(event) => setDescription(event.target.value)} />

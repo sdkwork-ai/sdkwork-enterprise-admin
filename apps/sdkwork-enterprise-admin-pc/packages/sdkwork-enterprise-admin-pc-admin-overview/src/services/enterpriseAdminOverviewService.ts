@@ -88,35 +88,65 @@ export interface EnterpriseAdminOverviewModelUsageEntry {
   };
 }
 
+/** Shared usage summary shape projected from `agents.usage.summary.retrieve`. */
+export interface EnterpriseAdminOverviewUsageSummary {
+  readonly turns: number;
+  readonly sessionCount: number | null;
+  readonly tokens: {
+    readonly input: number;
+    readonly output: number;
+    readonly cached: number | null;
+    readonly total: number;
+  };
+  readonly cost: number | null;
+}
+
+/** Bounded usage-record page projected from `agents.usage.records.list`. */
+export interface EnterpriseAdminOverviewUsageRecordPage {
+  readonly items: readonly {
+    readonly occurredAt: string;
+    readonly turns: number;
+    readonly tokens: {
+      readonly total: number;
+    };
+  }[];
+  readonly total: number | null;
+  readonly page?: number | null;
+  readonly pageSize?: number;
+  readonly nextCursor?: string | null;
+}
+
 /**
- * AI usage summary port. The composition root passes the console usage service
- * (`@sdkwork/enterprise-admin-pc-admin-usage`), whose `retrieveSummary` already
- * projects `agents.usage.summary.retrieve` into these exact fields; this package
- * defines the shape structurally so it does not import that package.
+ * AI usage port. The composition root passes the console usage service
+ * (`@sdkwork/enterprise-admin-pc-admin-usage`), whose methods already project
+ * `agents.usage.summary.retrieve` / `agents.usage.records.list` into these exact
+ * fields; this package defines the shapes structurally so it does not import
+ * that package.
  *
  * `buildAnalytics` is optional: when present, its `topModels` leaderboard
- * (aggregated by the usage service from `agents.usage.records.list`) powers the
- * homepage model ranking. Absent yields a limitation, never a fabricated ranking.
+ * powers the homepage model ranking and its `summary` (the same summary the
+ * analytics snapshot already reads) is reused for the AI usage metric so the
+ * homepage does not request the summary twice. `listRecords` powers the trend
+ * chart through one bounded record scan instead of one summary request per
+ * bucket. Absent ports yield a limitation, never fabricated values.
  */
 export interface EnterpriseAdminOverviewUsagePort {
   retrieveSummary(query: {
     readonly from?: string;
     readonly to?: string;
-  }): Promise<{
-    readonly turns: number;
-    readonly sessionCount: number | null;
-    readonly tokens: {
-      readonly input: number;
-      readonly output: number;
-      readonly cached: number | null;
-      readonly total: number;
-    };
-    readonly cost: number | null;
-  }>;
+  }): Promise<EnterpriseAdminOverviewUsageSummary>;
+  listRecords?(query: {
+    readonly from?: string;
+    readonly to?: string;
+    readonly cursor?: string;
+    readonly page?: number;
+    readonly pageSize?: number;
+  }): Promise<EnterpriseAdminOverviewUsageRecordPage>;
   buildAnalytics?(query: {
     readonly from?: string;
     readonly to?: string;
   }): Promise<{
+    readonly summary?: EnterpriseAdminOverviewUsageSummary;
     readonly topModels: readonly EnterpriseAdminOverviewModelUsageEntry[];
     readonly truncated: boolean;
   }>;
@@ -431,8 +461,9 @@ export interface EnterpriseAdminOverviewTrendBucketWindow {
 }
 
 /**
- * One usage bucket from a per-bucket `agents.usage.summary.retrieve` call. `tokens`/`calls`
- * are `null` when that bucket's summary failed, so the chart renders a gap instead of a zero.
+ * One usage bucket summed client-side from the bounded `agents.usage.records.list` window.
+ * `tokens`/`calls` are `null` only when a bucket's value is unknown, so the chart renders a gap
+ * instead of a fabricated zero.
  */
 export interface EnterpriseAdminOverviewUsageTrendPoint {
   readonly bucketStart: string;
@@ -452,10 +483,11 @@ export interface EnterpriseAdminOverviewOrderTrendPoint {
 }
 
 /**
- * Trend series for one granularity window. `usage` is `null` when the usage port is absent;
- * `orders` is `null` when the commerce port is absent. The `complete` flags state whether every
- * bucket was read (`usage`) or the bounded order scan covered the server-reported total
- * (`orders`); incomplete windows carry an explicit limitation instead of silent zeros.
+ * Trend series for one granularity window. `usage` is `null` when the usage port is absent or
+ * fails; `orders` is `null` when the commerce port is absent. The `complete` flags state whether
+ * the bounded usage record window covered every matching record (`usage`) or the bounded order
+ * scan covered the server-reported total (`orders`); incomplete windows carry an explicit
+ * limitation instead of silent zeros.
  */
 export interface EnterpriseAdminOverviewTrends {
   readonly granularity: EnterpriseAdminOverviewTrendGranularity;
@@ -574,6 +606,9 @@ const MAX_AUDIT_LIMIT = 50;
 /** Bounded order scan for trend bucketing; `ordersComplete` flags when the bound truncates the window. */
 export const ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_PAGE_SIZE = 100;
 export const ENTERPRISE_ADMIN_OVERVIEW_TREND_ORDER_MAX_PAGES = 10;
+/** Bounded usage-record scan for trend bucketing; `usageComplete` flags when the bound truncates. */
+export const ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_PAGE_SIZE = 100;
+export const ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_MAX_PAGES = 5;
 const TREND_BUCKET_COUNTS: Readonly<Record<EnterpriseAdminOverviewTrendGranularity, number>> = {
   hour: 24,
   day: 30,
@@ -603,6 +638,35 @@ type OptionalMetric<T> =
 interface UsageTrendLoad {
   readonly points: readonly EnterpriseAdminOverviewUsageTrendPoint[];
   readonly complete: boolean;
+}
+
+interface UsageAnalyticsSnapshot {
+  readonly summary?: EnterpriseAdminOverviewUsageSummary;
+  readonly topModels: readonly EnterpriseAdminOverviewModelUsageEntry[];
+  readonly truncated: boolean;
+}
+
+function projectAiUsage(summary: EnterpriseAdminOverviewUsageSummary): EnterpriseAdminOverviewAiUsage {
+  const { turns, tokens } = summary;
+  if (!Number.isSafeInteger(turns) || turns < 0
+    || !Number.isSafeInteger(tokens.input) || tokens.input < 0
+    || !Number.isSafeInteger(tokens.output) || tokens.output < 0
+    || !Number.isSafeInteger(tokens.total) || tokens.total < 0
+    || (tokens.cached !== null && (!Number.isSafeInteger(tokens.cached) || tokens.cached < 0))
+    || (summary.sessionCount !== null && (!Number.isSafeInteger(summary.sessionCount) || summary.sessionCount < 0))
+    || (summary.cost !== null && (!Number.isFinite(summary.cost) || summary.cost < 0))) {
+    throw new EnterpriseAdminOverviewValidationError('The AI usage summary is malformed.');
+  }
+  return {
+    turns: summary.turns,
+    sessionCount: summary.sessionCount,
+    inputTokens: summary.tokens.input,
+    outputTokens: summary.tokens.output,
+    cachedTokens: summary.tokens.cached,
+    totalTokens: summary.tokens.total,
+    cost: summary.cost,
+    source: 'ai.agents.usage.summary.retrieve',
+  };
 }
 
 interface OrderTrendLoad {
@@ -946,21 +1010,7 @@ export function createEnterpriseAdminOverviewService(
   const loadAiUsage = async (): Promise<EnterpriseAdminOverviewAiUsage> => {
     const usage = apis.usage;
     if (usage === undefined) throw new EnterpriseAdminOverviewValidationError('The AI usage port is not wired.');
-    const summary = await usage.retrieveSummary({});
-    if (!Number.isSafeInteger(summary.turns) || summary.turns < 0
-      || !Number.isSafeInteger(summary.tokens.total) || summary.tokens.total < 0) {
-      throw new EnterpriseAdminOverviewValidationError('The AI usage summary is malformed.');
-    }
-    return {
-      turns: summary.turns,
-      sessionCount: summary.sessionCount,
-      inputTokens: summary.tokens.input,
-      outputTokens: summary.tokens.output,
-      cachedTokens: summary.tokens.cached,
-      totalTokens: summary.tokens.total,
-      cost: summary.cost,
-      source: 'ai.agents.usage.summary.retrieve',
-    };
+    return projectAiUsage(await usage.retrieveSummary({}));
   };
 
   const loadRequests = async (signal: AbortSignal | undefined): Promise<EnterpriseAdminOverviewRequestSummary> => {
@@ -995,17 +1045,15 @@ export function createEnterpriseAdminOverviewService(
   };
 
   /**
-   * Loads the per-model usage ranking through the usage port analytics
+   * Projects the per-model usage ranking from the shared usage analytics
    * snapshot and resolves catalog display names best-effort through the
    * models port. A models lookup failure only falls back to usage keys; the
    * ranking itself is never fabricated.
    */
-  const loadModelRanking = async (signal: AbortSignal | undefined): Promise<EnterpriseAdminOverviewModelRanking> => {
-    const usage = apis.usage;
-    if (usage?.buildAnalytics === undefined) {
-      throw new EnterpriseAdminOverviewValidationError('The AI usage analytics port is not wired.');
-    }
-    const snapshot = await usage.buildAnalytics({});
+  const projectModelRanking = async (
+    snapshot: UsageAnalyticsSnapshot,
+    signal: AbortSignal | undefined,
+  ): Promise<EnterpriseAdminOverviewModelRanking> => {
     const names = new Map<string, string>();
     const modelsPort = apis.models;
     if (modelsPort !== undefined) {
@@ -1108,35 +1156,93 @@ export function createEnterpriseAdminOverviewService(
   };
 
   /**
-   * Reads one summary per bucket from the owning agents usage operation, so each point is an
-   * exact server-side aggregate for its window. A failed bucket becomes a `null` gap point and
-   * flips `complete` off; it is never rendered as a fabricated zero.
+   * Reads one bounded usage-record window covering the whole trend range and sums it into the
+   * requested UTC buckets client-side. This replaces the former one-summary-per-bucket fan-out:
+   * a 30-day chart issues one bounded page walk instead of 30 summary requests. Hitting the page
+   * bound flips `complete` off so the page discloses the partial window; malformed rows fail the
+   * section instead of fabricating zeros.
    */
   const loadUsageTrend = async (
     buckets: readonly EnterpriseAdminOverviewTrendBucketWindow[],
   ): Promise<UsageTrendLoad> => {
-    const usage = apis.usage;
-    if (usage === undefined) throw new EnterpriseAdminOverviewValidationError('The AI usage port is not wired.');
-    const settled = await Promise.all(buckets.map(async (bucket) => {
-      try {
-        const summary = await usage.retrieveSummary({ from: bucket.start, to: bucket.end });
-        if (!Number.isSafeInteger(summary.turns) || summary.turns < 0
-          || !Number.isSafeInteger(summary.tokens.total) || summary.tokens.total < 0) {
-          throw new EnterpriseAdminOverviewValidationError('The AI usage summary is malformed.');
-        }
-        return { tokens: summary.tokens.total, calls: summary.turns };
-      } catch {
-        return null;
-      }
-    }));
+    const listRecords = apis.usage?.listRecords;
+    if (listRecords === undefined) {
+      throw new EnterpriseAdminOverviewValidationError('The AI usage records port is not wired.');
+    }
+    const firstBucket = buckets[0];
+    const lastBucket = buckets[buckets.length - 1];
+    if (firstBucket === undefined || lastBucket === undefined) {
+      throw new EnterpriseAdminOverviewValidationError('The trend window is empty.');
+    }
+    type UsageTrendRecord = EnterpriseAdminOverviewUsageRecordPage['items'][number];
+    const records: UsageTrendRecord[] = [];
     let complete = true;
+    let cursor: string | undefined;
+    let page = 1;
+    for (let index = 0; index < ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_MAX_PAGES; index += 1) {
+      const result = await listRecords({
+        from: firstBucket.start,
+        to: lastBucket.end,
+        pageSize: ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_PAGE_SIZE,
+        ...(cursor === undefined ? { page } : { cursor }),
+      });
+      if (result.total !== null && (!Number.isSafeInteger(result.total) || result.total < 0)) {
+        throw new EnterpriseAdminOverviewValidationError('The AI usage record total is malformed.');
+      }
+      for (const record of result.items) {
+        if (!Number.isFinite(Date.parse(record.occurredAt))
+          || !Number.isSafeInteger(record.turns) || record.turns < 0
+          || !Number.isSafeInteger(record.tokens.total) || record.tokens.total < 0) {
+          throw new EnterpriseAdminOverviewValidationError('The AI usage records are malformed.');
+        }
+      }
+      records.push(...result.items);
+      const nextCursor = result.nextCursor === undefined || result.nextCursor === null || result.nextCursor.length === 0
+        ? null
+        : result.nextCursor;
+      const hasMore = result.total !== null
+        ? records.length < result.total
+        : nextCursor !== null || result.items.length >= ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_PAGE_SIZE;
+      if (!hasMore) break;
+      if (index === ENTERPRISE_ADMIN_OVERVIEW_TREND_USAGE_MAX_PAGES - 1) {
+        complete = false;
+        break;
+      }
+      if (result.items.length === 0) {
+        complete = false;
+        break;
+      }
+      if (nextCursor !== null) {
+        cursor = nextCursor;
+      } else {
+        cursor = undefined;
+        page = (result.page ?? page) + 1;
+      }
+    }
+
+    const ranges = buckets.map((bucket) => ({
+      start: Date.parse(bucket.start),
+      end: Date.parse(bucket.end),
+    }));
+    const states = buckets.map(() => ({ tokens: 0, calls: 0 }));
+    for (const record of records) {
+      const occurredMs = Date.parse(record.occurredAt);
+      const bucketIndex = ranges.findIndex((range, index) => occurredMs >= range.start
+        && (index === ranges.length - 1 ? occurredMs <= range.end : occurredMs < range.end));
+      const state = bucketIndex < 0 ? undefined : states[bucketIndex];
+      if (state === undefined) {
+        complete = false;
+        continue;
+      }
+      state.tokens += record.tokens.total;
+      state.calls += record.turns;
+    }
     const points = buckets.map((bucket, index): EnterpriseAdminOverviewUsageTrendPoint => {
-      const value = settled[index] ?? null;
-      if (value === null) complete = false;
+      const state = states[index] ?? { tokens: 0, calls: 0 };
       return {
         bucketStart: bucket.start,
-        tokens: value?.tokens ?? null,
-        calls: value?.calls ?? null,
+        tokens: state.tokens,
+        calls: state.calls,
       };
     });
     return { points, complete };
@@ -1289,9 +1395,27 @@ export function createEnterpriseAdminOverviewService(
       const publisherMetric = publisherApi === undefined || tenantId === null
         ? Promise.resolve<OptionalMetric<PortfolioLoad>>({ kind: 'absent' })
         : settleOptional(() => loadPortfolio(publisherApi.list.bind(publisherApi), 'iam.publisherEnterpriseOrders.list', tenantId, signal));
-      const usageMetric = apis.usage === undefined
-        ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAiUsage>>({ kind: 'absent' })
-        : settleOptional(() => loadAiUsage());
+      const usagePort = apis.usage;
+      const buildAnalytics = usagePort?.buildAnalytics?.bind(usagePort);
+      // Request the analytics snapshot once and share its summary with the AI usage
+      // metric; the dedicated summary operation is only a fallback when the snapshot
+      // is unavailable, failed, or omitted its summary.
+      const analyticsMetric: Promise<OptionalMetric<UsageAnalyticsSnapshot>> = buildAnalytics === undefined
+        ? Promise.resolve({ kind: 'absent' })
+        : settleOptional(() => buildAnalytics({}));
+      const usageMetric: Promise<OptionalMetric<EnterpriseAdminOverviewAiUsage>> = usagePort === undefined
+        ? Promise.resolve({ kind: 'absent' })
+        : settleOptional(async () => {
+            const analytics = await analyticsMetric;
+            if (analytics.kind === 'ok' && analytics.value.summary !== undefined) {
+              try {
+                return projectAiUsage(analytics.value.summary);
+              } catch {
+                // Fall through to the dedicated summary operation for a malformed snapshot.
+              }
+            }
+            return loadAiUsage();
+          });
       const requestsMetric = apis.requests === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewRequestSummary>>({ kind: 'absent' })
         : settleOptional(() => loadRequests(signal));
@@ -1314,9 +1438,15 @@ export function createEnterpriseAdminOverviewService(
       const financeMetric = apis.commerce === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewFinance>>({ kind: 'absent' })
         : settleOptional(() => loadFinance(signal));
-      const modelRankingMetric = apis.usage?.buildAnalytics === undefined
+      const modelRankingMetric = buildAnalytics === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewModelRanking>>({ kind: 'absent' })
-        : settleOptional(() => loadModelRanking(signal));
+        : settleOptional(async () => {
+            const analytics = await analyticsMetric;
+            if (analytics.kind !== 'ok') {
+              throw new EnterpriseAdminOverviewValidationError('The AI usage analytics snapshot is unavailable.');
+            }
+            return projectModelRanking(analytics.value, signal);
+          });
 
       const [
         organizationRaw, agentRows, auditEvents, membersResult, ordersResult,
@@ -1518,9 +1648,9 @@ export function createEnterpriseAdminOverviewService(
       if (usageResult.kind === 'ok') {
         usage = usageResult.value.points;
         usageComplete = usageResult.value.complete;
-        if (!usageComplete) limitations.push({ code: 'usageTrendPartial', source: 'ai.agents.usage.summary.retrieve' });
+        if (!usageComplete) limitations.push({ code: 'usageTrendPartial', source: 'ai.agents.usage.records.list' });
       } else {
-        limitations.push({ code: 'usageTrendUnavailable', source: 'ai.agents.usage.summary.retrieve' });
+        limitations.push({ code: 'usageTrendUnavailable', source: 'ai.agents.usage.records.list' });
       }
 
       let orders: EnterpriseAdminOverviewTrends['orders'] = null;
