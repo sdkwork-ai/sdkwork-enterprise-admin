@@ -129,7 +129,7 @@ Both `dist/cloud/prod` directories contain zero `.map` files and verified
 | `pnpm --dir apps/sdkwork-enterprise-admin-pc audit:bundle` | pass |
 | `pnpm --dir apps/sdkwork-enterprise-admin-h5 audit:bundle` | pass |
 | `node ../sdkwork-specs/tools/check-tailwind-integration.mjs --root .` | pass |
-| `node ../sdkwork-specs/tools/check-i18n-standard.mjs --root .` | pass (1118 files) |
+| `node ../sdkwork-specs/tools/check-i18n-standard.mjs --root .` | pass (1139 files) |
 | `node ../sdkwork-specs/tools/verify-repo.mjs --root .` | pass |
 | `node ../sdkwork-specs/tools/check-locale-gate-wiring.mjs --root .` | wired (1/1) |
 | `node ../sdkwork-specs/tools/check-pnpm-script-standard.mjs --root .` | pass |
@@ -141,6 +141,15 @@ Both `dist/cloud/prod` directories contain zero `.map` files and verified
 | `node ../sdkwork-specs/tools/oem-build-context.mjs --root . --oem-domain sdkwork.com --check` | pass |
 | `pnpm --dir apps/sdkwork-enterprise-admin-h5 typecheck` | pass (own=0) |
 | `pnpm --dir apps/sdkwork-enterprise-admin-h5 test` | pass 96/96 |
+| `pnpm --dir apps/sdkwork-enterprise-admin-mini-program test` | pass 90/90 |
+| `node ../sdkwork-specs/tools/check-theme-conformance.mjs --root .` | pass (794 files) |
+| `node ../sdkwork-specs/tools/check-workspace-path-portability.mjs --root .` | pass (1447 files, 8 exemptions) |
+| `node ../sdkwork-specs/tools/check-shell-portability.mjs --root . --no-bash-n` | pass (12 files) |
+| `node ../sdkwork-specs/tools/check-script-placement.mjs --root .` | pass (56 scripts) |
+| `node ../sdkwork-specs/tools/check-agent-workflow-standard.mjs --root .` | pass |
+| `node ../sdkwork-specs/tools/check-agent-skills.mjs --root .` | pass |
+| `node ../sdkwork-specs/tools/check-doc-tool-invocation-contract.mjs --root .` | pass (112 invocations) |
+| `node ../sdkwork-specs/tools/check-application-cloud-gateway-boundary.mjs --root .` | pass |
 | PC touched-package node tests (experts/plugins/skills/ui) | pass 176/176 |
 | PC `admin-plugins` service tests | pass 23/23 |
 | PC `admin-plugins` UI tests | pass 42/42 |
@@ -166,7 +175,7 @@ Both `dist/cloud/prod` directories contain zero `.map` files and verified
 - **Theme ownership**: moved `prefers-color-scheme` observation into the
   allowlisted theme owner `packages/...-shell/src/theme.ts`, with
   `useConsoleTheme` consuming `readSystemDarkMode`/`subscribeSystemDarkMode`;
-  `check-theme-conformance` passes (779 files).
+  `check-theme-conformance` passes (794 files).
 - **PC auth lazy boundary / bundle optimization**: split the auth runtime into
   `src/EnterpriseAdminAuthApp.tsx` and made it a `React.lazy` boundary from
   `src/App.tsx`, so the initial HTML paints the localized connecting state before
@@ -174,7 +183,7 @@ Both `dist/cloud/prod` directories contain zero `.map` files and verified
   `core/locale` and `shell/appearance` subpaths so the shell barrel no longer
   enters the entry graph. Lazy-loaded the Appbase error-recovery page only after
   a caught error (`AppErrorBoundary` keeps an immediate accessible fallback).
-  PC initial JS dropped from 317.7 KiB to 88.6 KiB gzip (4 initial assets, CSS
+  PC initial JS dropped from 314.7 KiB to 88.6 KiB gzip (4 initial assets, CSS
   17.7 KiB gzip, largest 67.3 KiB gzip, 89 lazy chunks).
 - **TypeScript federation strictness**: raised `tsconfig.base.json` to the full
   strictness floor (`exactOptionalPropertyTypes`, `noUnusedLocals`,
@@ -248,6 +257,7 @@ alignment scope; they require owner-module contract or product decisions:
    `yaml`; if the deployment validator is expected to resolve its parser from
    the sibling `sdkwork-deployments` install instead, that is an environment
    packaging decision rather than a test failure.
-5. `check-workspace-path-portability.mjs` reports pre-existing absolute paths
-   in review docs, local `.run/` / `.tmp*` audit artifacts, and the Windows
-   fixture paths in `tests/production-dev.test.mjs`; none are production code.
+5. `check-shell-portability.mjs` passes with `--no-bash-n`; the default Windows
+   invocation fails only because the shell tool passes a Windows path to
+   `/bin/bash -n`. `check-workspace-path-portability.mjs` passes (1447 files,
+   8 declared line exemptions, 1 fixture-exempt test file).
