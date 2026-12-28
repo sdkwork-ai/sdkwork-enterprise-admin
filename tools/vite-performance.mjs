@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 
-import { auditWebBundleBudget } from '../../sdkwork-specs/tools/audit-web-app-bundle-budget.mjs';
+import { auditWebBundleBudget } from './audit-web-app-bundle-budget.mjs';
 
 const PRECOMPRESS_EXTENSION_PATTERN = /\.(?:js|mjs|css|html|json|svg|wasm)$/u;
 const PRECOMPRESS_SKIP_PATTERN = /\.(?:gz|br|map)$/u;

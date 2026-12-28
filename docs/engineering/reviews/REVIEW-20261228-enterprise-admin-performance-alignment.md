@@ -261,3 +261,22 @@ alignment scope; they require owner-module contract or product decisions:
    invocation fails only because the shell tool passes a Windows path to
    `/bin/bash -n`. `check-workspace-path-portability.mjs` passes (1447 files,
    8 declared line exemptions, 1 fixture-exempt test file).
+
+## 2026-12-29 cloud.production re-measurement
+
+The latest `sdkwork-specs` checkout does not contain the previously referenced
+`tools/audit-web-app-bundle-budget.mjs`, and the original imports in
+`tools/vite-performance.mjs` and both app audit scripts resolved outside the
+repository. The delivery gate now uses the repository-local
+`tools/audit-web-app-bundle-budget.mjs`, which computes the static HTML entry
+graph, verifies `.gz`/`.br` sidecars, rejects shipped source maps, and enforces
+the admin-dense/web-mobile budgets.
+
+Measured after the 2026-12-29 dependency sync:
+
+- PC `cloud.production` (`aidaxuesheng.com`): 5 initial assets, JS 275.2 KiB
+  raw / 89.1 KiB gzip, CSS 113.9 KiB raw / 17.7 KiB gzip, largest initial chunk
+  216.7 KiB raw / 67.3 KiB gzip, 89 lazy route chunks; gate passed.
+- H5 `cloud.production` (`aidaxuesheng.com`): 7 initial assets, JS 354.4 KiB
+  raw / 103.0 KiB gzip, CSS 9.0 KiB raw / 2.6 KiB gzip, largest initial chunk
+  216.5 KiB raw / 67.2 KiB gzip, 5 lazy chunks; gate passed.

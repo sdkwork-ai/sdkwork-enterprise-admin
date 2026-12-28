@@ -12,7 +12,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { auditWebBundleBudget } from '../../../../sdkwork-specs/tools/audit-web-app-bundle-budget.mjs';
+import { auditWebBundleBudget } from '../../../tools/audit-web-app-bundle-budget.mjs';
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE_CLASS = 'web-mobile';
