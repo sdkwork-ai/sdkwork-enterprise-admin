@@ -22,7 +22,60 @@ with enterprise-admin-scoped variable names and install roots. `/healthz`
 and `/readyz` answer `200 ok` at the static edge itself: no gateway process
 listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
 
-## Release being served
+## Current deployment — 2026-12-29
+
+- Source: `sdkwork-enterprise-admin` `main` at commit `aca6266`, pushed to
+  `origin/main` before build. All `sdkwork-space` child repositories were
+  fetched; `sdkwork-cloudrouter` and the parent workspace pointers were
+  fast-forwarded/synchronized and pushed. `sdkwork-daxuedazi` retained its
+  pre-existing nested plugin gitlink worktree state.
+- Build commands (OEM domain explicit; profile `cloud.production`):
+
+  ```bash
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:pc:prod:cloud --oem-domain aidaxuesheng.com
+  SDKWORK_OEM_DOMAIN=aidaxuesheng.com pnpm build:h5:prod:cloud --oem-domain aidaxuesheng.com
+  ```
+
+- Deployed stamp: `20261228T171547Z` (2026-12-29 01:15 CST). PC entry
+  `assets/index-BlGwL006.js`; H5 entry `assets/index-BXsmmWQG.js`; both
+  runtime documents declare `cloud.production`, `cross-origin`,
+  `https://api.aidaxuesheng.com`, `SDKWORK_OEM=aidaxuesheng`,
+  `SDKWORK_BRAND_NAME=AI学伴`, and binding digest
+  `31e9762d1e950db65885b5c5a9250948dd4e628a2d22be70c53b765edddec7ce`.
+- Installed roots: `/usr/share/sdkwork/enterprise-admin/web/pc/` (305
+  files at build time including precompressed sidecars) and
+  `/usr/share/sdkwork/enterprise-admin/web/h5/` (39 files).
+  Nginx configs/snippets were backed up to
+  `/opt/deploy/sdkwork-enterprise-admin/rollback/web-pre-20261228T171547Z/`;
+  no previous enterprise-admin static roots existed on the host.
+- Bundle gates passed: PC 5 initial assets, 89.1 KiB JS gzip,
+  17.7 KiB CSS gzip, largest initial chunk 67.3 KiB gzip, 89 lazy chunks;
+  H5 7 initial assets, 103.0 KiB JS gzip, 2.6 KiB CSS gzip, largest initial
+  chunk 67.2 KiB gzip, 5 lazy chunks. Both have zero `.map` files and
+  verified `.gz`/`.br` sidecars.
+- Remote verification `DEPLOY_REGRESSION_OK` (`2026-12-29`):
+  `http://` and `https://` return `200` for `admin.aidaxuesheng.com` and
+  `h5.aidaxuesheng.com`; adaptive dispatch verified desktop→PC,
+  mobile→H5, iPad→PC, `Sec-CH-UA-Mobile: ?1`→H5, `h5.*`→H5; SPA deep links,
+  `/healthz`, `/readyz`, all entry assets over HTTP and HTTPS, gzip,
+  CSP/HSTS/nosniff/referrer/permissions headers, and `nginx -t` passed.
+  `nginx` is active.
+- Certificate inventory verified on the host: Let's Encrypt wildcard
+  `*.aidaxuesheng.com`, issuer `YE2`, notAfter `2027-03-28 14:25:51 GMT`,
+  generation `20261228T152424Z-af70fba4`, stored at
+  `/etc/sdkwork/certs/aidaxuesheng.com/`, shared by `admin`, `h5`, and
+  `api`; no new certificate issuance was required. The
+  `sdkwork-certificate-renew@aidaxuesheng.com.timer` timer is present.
+- Scope boundary: `sdkwork-api-cloud-gateway` was explicitly NOT deployed,
+  restarted, or reconfigured. The existing `api.aidaxuesheng.com` vhost and
+  its certificate were untouched; only the static PC/H5 bundles and their
+  nginx site/snippets were installed. API availability depends on the
+  separately operated gateway and was not claimed by this deployment.
+
+## Historical release records (superseded)
+
+> The entries below preserve earlier release history. They are superseded by
+> the 2026-12-29 record above and must not be read as current host state.
 
 - Built locally with the OEM-domain build (new OEM deployment standard):
   `node ../sdkwork-specs/tools/build-browser-client.mjs --root . --architecture pc|h5
@@ -111,7 +164,15 @@ coverage key `aidaxuesheng.com` is the wildcard suffix of
 (`current -> versions/<gen>/` with `cert.pem`, `chain.pem`, `fullchain.pem`,
 `privkey.pem`).
 
-State deployed 2026-12-14 (wildcard unification): the shared Let's
+Current inventory verified 2026-12-29: Let's Encrypt wildcard
+`*.aidaxuesheng.com` (issuer `YE2`, ECDSA P-256), notAfter
+`2027-03-28 14:25:51 GMT`, generation `20261228T152424Z-af70fba4`,
+fingerprint `af70fba4762f5214d1716c54bd9a0c2307539ce3bc32c510ab98632c1f15f722`,
+renewAfter `2027-02-26 14:25:51 GMT`. The SAN set is
+`DNS:*.aidaxuesheng.com` (the apex is not in this generation). The host
+systemd timer `sdkwork-certificate-renew@aidaxuesheng.com.timer` is present.
+
+Historical state (superseded): state deployed 2026-12-14 (wildcard unification): the shared Let's
 Encrypt wildcard certificate `*.aidaxuesheng.com` (plus the apex SAN
 `aidaxuesheng.com`; certbot name `aidaxuesheng-com-wildcard`, issuer
 YE2, ECDSA P-256, expires 2027-03-14) was issued via DNS-01 and
