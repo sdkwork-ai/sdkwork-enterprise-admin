@@ -98,7 +98,7 @@
   font-size: 11px;
 }
 
-.ea-app-center-bindings-section {
+.ea-app-center-payment-section {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -107,97 +107,21 @@
   border-top: 1px solid var(--ea-line);
 }
 
-.ea-app-center-bindings-section h3 {
+.ea-app-center-payment-section h3 {
   margin: 0;
   color: var(--ea-text);
   font-size: 14px;
   letter-spacing: -0.01em;
 }
 
-.ea-app-center-bindings-section h4 {
-  margin: 8px 0 0;
-  color: var(--ea-text);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.ea-app-center-bindings-section > p {
+.ea-app-center-payment-section > p {
   margin: 0;
   color: var(--ea-text-secondary);
   font-size: 12px;
   line-height: 1.65;
 }
 
-.ea-app-center-binding-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ea-app-center-binding-list > li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--ea-line);
-  border-radius: 10px;
-  background: var(--ea-surface);
-}
-
-.ea-app-center-binding-identity {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.ea-app-center-binding-identity strong {
-  color: var(--ea-text);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.ea-app-center-binding-identity small {
-  color: var(--ea-muted);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-.ea-app-center-binding-actions {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.ea-app-center-binding-actions .ea-button {
-  min-height: 30px;
-  padding: 5px 10px;
-  font-size: 12px;
-}
-
-.ea-app-center-checkbox {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ea-text-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-  cursor: pointer;
-}
-
-.ea-app-center-checkbox input {
-  width: 13px;
-  height: 13px;
-  accent-color: var(--ea-accent);
-}
-
-.ea-app-center-bindings-section > .ea-button.is-primary {
+.ea-app-center-payment-section > .ea-button {
   align-self: flex-start;
 }
 
@@ -206,7 +130,4 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .ea-app-center-binding-list > li {
-    flex-wrap: wrap;
-  }
 }

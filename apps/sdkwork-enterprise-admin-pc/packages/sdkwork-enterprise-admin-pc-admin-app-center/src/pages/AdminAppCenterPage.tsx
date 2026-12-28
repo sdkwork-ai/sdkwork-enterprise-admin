@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { showSuccessToast, type ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
+import { type ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   AppKind,
   AppOwnerType,
@@ -21,10 +21,7 @@ import {
   ENTERPRISE_ADMIN_APP_ENVIRONMENTS,
   EnterpriseAdminAppCenterServiceError,
   EnterpriseAdminAppCenterValidationError,
-  type EnterpriseAdminAppCenterEnvironment,
-  type EnterpriseAdminAppCenterLink,
   type EnterpriseAdminAppCenterPage as EnterpriseAdminAppCenterListPage,
-  type EnterpriseAdminAppCenterPaymentAccount,
   type EnterpriseAdminAppCenterQuery,
   type EnterpriseAdminAppCenterService,
 } from '../services/enterpriseAdminAppCenterService.ts';
@@ -45,6 +42,8 @@ const APP_KINDS: readonly AppKind[] = [
   'ANDROID_APP',
   'HARMONYOS_APP',
   'DESKTOP_APP',
+  'PAD_APP',
+  'DOCKER_APP',
   'API_SERVICE',
   'STATIC_WEB',
   'SPA_WEB',
@@ -101,6 +100,8 @@ const KIND_LABEL_KEYS: Readonly<Record<AppKind, keyof AppCenterMessages>> = {
   HARMONYOS_APP: 'kindHarmonyosApp',
   FLUTTER_APP: 'kindFlutterApp',
   DESKTOP_APP: 'kindDesktopApp',
+  PAD_APP: 'kindPadApp',
+  DOCKER_APP: 'kindDockerApp',
 };
 
 const STATUS_LABEL_KEYS: Readonly<Record<AppStatus, keyof AppCenterMessages>> = {
@@ -136,26 +137,6 @@ const APP_ENVIRONMENT_LABEL_KEYS: Readonly<Record<AppPublishEnvironment, keyof A
   production: 'envProduction',
 };
 
-const PAYMENT_ENVIRONMENT_LABEL_KEYS: Readonly<Record<string, keyof AppCenterMessages>> = {
-  development: 'payEnvDevelopment',
-  sandbox: 'payEnvSandbox',
-  production: 'payEnvProduction',
-};
-
-const PAYMENT_STATUS_LABEL_KEYS: Readonly<Record<string, keyof AppCenterMessages>> = {
-  active: 'payStatusActive',
-  inactive: 'payStatusInactive',
-  suspended: 'payStatusSuspended',
-  deprecated: 'payStatusDeprecated',
-};
-
-const PROVIDER_LABEL_KEYS: Readonly<Record<string, keyof AppCenterMessages>> = {
-  stripe: 'providerStripe',
-  alipay: 'providerAlipay',
-  wechat_pay: 'providerWechatPay',
-  sandbox: 'providerSandbox',
-};
-
 function appKindLabel(kind: AppKind, messages: AppCenterMessages): string {
   const key = KIND_LABEL_KEYS[kind];
   return key === undefined ? messages.kindUnknown : messages[key];
@@ -176,65 +157,11 @@ function appEnvironmentLabel(value: string, messages: AppCenterMessages): string
   return key === undefined ? value : messages[key];
 }
 
-function paymentEnvironmentLabel(value: string, messages: AppCenterMessages): string {
-  const key = PAYMENT_ENVIRONMENT_LABEL_KEYS[value];
-  return key === undefined ? value : messages[key];
-}
-
-function paymentStatusLabel(value: string, messages: AppCenterMessages): string {
-  const key = PAYMENT_STATUS_LABEL_KEYS[value];
-  return key === undefined ? value : messages[key];
-}
-
-function providerLabel(value: string | undefined, messages: AppCenterMessages): string {
-  if (value === undefined) return messages.providerUnknown;
-  const key = PROVIDER_LABEL_KEYS[value];
-  return key === undefined ? value : messages[key];
-}
-
-function paymentAccountName(account: EnterpriseAdminAppCenterPaymentAccount): string {
-  const name = account.accountName?.trim() ?? '';
-  return name.length > 0 ? name : account.accountNo;
-}
-
-function paymentAccountOptionLabel(account: EnterpriseAdminAppCenterPaymentAccount, messages: AppCenterMessages): string {
-  return [
-    paymentAccountName(account),
-    account.accountNo,
-    providerLabel(account.providerCode, messages),
-    paymentEnvironmentLabel(account.environment, messages),
-  ].join(' · ');
-}
-
 function formatDateTime(value: string | undefined, locale: ConsoleLocale): string {
   if (value === undefined || value.trim().length === 0) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
-
-function metadataString(metadata: Record<string, unknown> | undefined, field: string): string | undefined {
-  const value = metadata?.[field];
-  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
-}
-
-/** Resolve the enterprise payment account a resource link refers to, when it is still configured. */
-function resolveLinkedAccount(
-  link: EnterpriseAdminAppCenterLink,
-  accounts: readonly EnterpriseAdminAppCenterPaymentAccount[],
-): EnterpriseAdminAppCenterPaymentAccount | undefined {
-  const accountId = metadataString(link.metadata, 'accountId');
-  if (accountId !== undefined) {
-    const byId = accounts.find((account) => account.id === accountId);
-    if (byId !== undefined) return byId;
-  }
-  return accounts.find((account) => account.accountNo === link.resourceRef
-    && (link.providerCode === undefined || account.providerCode === link.providerCode));
-}
-
-function linkAlreadyBound(link: EnterpriseAdminAppCenterLink, account: EnterpriseAdminAppCenterPaymentAccount): boolean {
-  return link.resourceRef === account.accountNo
-    && (link.providerCode === undefined || link.providerCode === account.providerCode);
 }
 
 function useDialogFocus(
@@ -325,153 +252,25 @@ function Dialog({ labelledBy, busy = false, className = 'ea-modal', children, on
   );
 }
 
-interface LoadState<T> {
-  readonly status: 'loading' | 'ready' | 'error';
-  readonly items: readonly T[];
-  readonly error: unknown;
-}
-
-const LOADING_ENVIRONMENTS: LoadState<EnterpriseAdminAppCenterEnvironment> = { status: 'loading', items: [], error: null };
-const LOADING_LINKS: LoadState<EnterpriseAdminAppCenterLink> = { status: 'loading', items: [], error: null };
-const LOADING_ACCOUNTS: LoadState<EnterpriseAdminAppCenterPaymentAccount> = { status: 'loading', items: [], error: null };
-
 interface AppDetailDialogProps {
   readonly app: AppResponse;
-  readonly service: EnterpriseAdminAppCenterService;
   readonly messages: AppCenterMessages;
   readonly locale: ConsoleLocale;
   readonly onOpenPaymentConfig?: () => void;
   readonly onClose: () => void;
 }
 
-function AppDetailDialog({ app, service, messages, locale, onOpenPaymentConfig, onClose }: AppDetailDialogProps) {
+function AppDetailDialog({ app, messages, locale, onOpenPaymentConfig, onClose }: AppDetailDialogProps) {
   const titleId = useId();
-  const [environments, setEnvironments] = useState<LoadState<EnterpriseAdminAppCenterEnvironment>>(LOADING_ENVIRONMENTS);
-  const [links, setLinks] = useState<LoadState<EnterpriseAdminAppCenterLink>>(LOADING_LINKS);
-  const [accounts, setAccounts] = useState<LoadState<EnterpriseAdminAppCenterPaymentAccount>>(LOADING_ACCOUNTS);
-  const [accountsTruncated, setAccountsTruncated] = useState(false);
-  const [environmentReload, setEnvironmentReload] = useState(0);
-  const [linkReload, setLinkReload] = useState(0);
-  const [accountReload, setAccountReload] = useState(0);
-  const [selectedEnvironment, setSelectedEnvironment] = useState<AppPublishEnvironment | ''>('');
-  const [selectedAccountId, setSelectedAccountId] = useState('');
-  const [makeDefault, setMakeDefault] = useState(false);
-  const [binding, setBinding] = useState(false);
-  const [bindError, setBindError] = useState('');
-  const [unbindingId, setUnbindingId] = useState<string | null>(null);
-  const [linkError, setLinkError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    setEnvironments(LOADING_ENVIRONMENTS);
-    void service.listEnvironments(app.id, app.defaultEnvironment)
-      .then((items) => {
-        if (!active) return;
-        setEnvironments({ status: 'ready', items, error: null });
-        const fallback = app.defaultEnvironment.trim().toLowerCase();
-        setSelectedEnvironment((current) => (
-          current !== '' && items.some((entry) => entry.key === current)
-            ? current
-            : items.find((entry) => entry.key === fallback)?.key ?? items[0]?.key ?? ''
-        ));
-      })
-      .catch((reason: unknown) => {
-        if (active) setEnvironments({ status: 'error', items: [], error: reason });
-      });
-    return () => {
-      active = false;
-    };
-  }, [app.id, app.defaultEnvironment, service, environmentReload]);
-
-  useEffect(() => {
-    let active = true;
-    setLinks(LOADING_LINKS);
-    void service.listPaymentLinks(app.id)
-      .then((items) => {
-        if (active) setLinks({ status: 'ready', items, error: null });
-      })
-      .catch((reason: unknown) => {
-        if (active) setLinks({ status: 'error', items: [], error: reason });
-      });
-    return () => {
-      active = false;
-    };
-  }, [app.id, service, linkReload]);
-
-  useEffect(() => {
-    let active = true;
-    setAccounts(LOADING_ACCOUNTS);
-    void service.listPaymentAccounts()
-      .then((result) => {
-        if (!active) return;
-        setAccounts({ status: 'ready', items: result.items, error: null });
-        setAccountsTruncated(result.truncated);
-      })
-      .catch((reason: unknown) => {
-        if (active) setAccounts({ status: 'error', items: [], error: reason });
-      });
-    return () => {
-      active = false;
-    };
-  }, [service, accountReload]);
-
-  const boundLinks = useMemo(
-    () => links.items.filter((link) => link.environment === selectedEnvironment),
-    [links.items, selectedEnvironment],
-  );
-  const activeAccounts = useMemo(
-    () => accounts.items.filter((account) => account.status === 'active'),
-    [accounts.items],
-  );
-  const availableAccounts = useMemo(
-    () => activeAccounts.filter((account) => !boundLinks.some((link) => linkAlreadyBound(link, account))),
-    [activeAccounts, boundLinks],
-  );
-  const selectedAccount = availableAccounts.find((account) => account.id === selectedAccountId) ?? null;
-
-  const handleBind = (): void => {
-    if (selectedEnvironment === '' || binding) return;
-    if (selectedAccount === null) {
-      setBindError(messages.bindRequiresAccount);
-      return;
-    }
-    setBindError('');
-    setBinding(true);
-    void service.bindPaymentAccount(app.id, selectedEnvironment, selectedAccount, makeDefault)
-      .then(() => {
-        showSuccessToast(messages.bindSuccess);
-        setSelectedAccountId('');
-        setMakeDefault(false);
-        setLinkReload((value) => value + 1);
-      })
-      .catch((reason: unknown) => setBindError(appCenterErrorMessage(reason, messages)))
-      .finally(() => setBinding(false));
-  };
-
-  const handleUnbind = (link: EnterpriseAdminAppCenterLink): void => {
-    if (unbindingId !== null || binding) return;
-    setLinkError('');
-    setUnbindingId(link.id);
-    void service.unbindPaymentAccount(app.id, link.id)
-      .then(() => {
-        showSuccessToast(messages.unbindSuccess);
-        setLinkReload((value) => value + 1);
-      })
-      .catch((reason: unknown) => setLinkError(appCenterErrorMessage(reason, messages)))
-      .finally(() => setUnbindingId(null));
-  };
-
-  const busy = binding || unbindingId !== null;
-  const environmentOptions = environments.items;
 
   return (
-    <Dialog labelledBy={titleId} busy={busy} className="ea-modal is-wide" onClose={onClose}>
+    <Dialog labelledBy={titleId} className="ea-modal is-wide" onClose={onClose}>
       <div className="ea-modal-header">
         <div>
           <h2 id={titleId}>{app.name}</h2>
           <p className="ea-drawer-hint">{app.slug} · {app.id}</p>
         </div>
-        <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>
+        <button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>
           ×
         </button>
       </div>
@@ -504,172 +303,18 @@ function AppDetailDialog({ app, service, messages, locale, onOpenPaymentConfig, 
           <div><dt>{messages.detailUpdatedAt}</dt><dd>{formatDateTime(app.updatedAt, locale)}</dd></div>
         </dl>
 
-        <section className="ea-app-center-bindings-section" aria-label={messages.bindingsTitle}>
-          <h3>{messages.bindingsTitle}</h3>
-          <p className="ea-drawer-hint">{messages.bindingsIntro}</p>
-          {environments.status === 'loading' ? (
-            <p role="status">{messages.bindingsLoading}</p>
-          ) : environments.status === 'error' ? (
-            <div className="ea-message is-error" role="alert">
-              <strong>{messages.bindingsLoadFailed}</strong>
-              <p>{appCenterErrorMessage(environments.error, messages)}</p>
-              <button className="ea-button" type="button" onClick={() => setEnvironmentReload((value) => value + 1)}>
-                {messages.retry}
-              </button>
-            </div>
-          ) : environmentOptions.length === 0 ? (
-            <p>{messages.noLifecycleEnvironment}</p>
-          ) : (
-            <>
-              <label className="ea-form-field">
-                <span>{messages.environmentSelectLabel}</span>
-                <select
-                  value={selectedEnvironment}
-                  disabled={busy}
-                  onChange={(event) => setSelectedEnvironment(event.target.value as AppPublishEnvironment)}
-                >
-                  {environmentOptions.map((entry) => (
-                    <option key={entry.key} value={entry.key}>{appEnvironmentLabel(entry.key, messages)}</option>
-                  ))}
-                </select>
-              </label>
-
-              <h4>{messages.boundTitle}</h4>
-              {links.status === 'loading' ? (
-                <p role="status">{messages.bindingsLoading}</p>
-              ) : links.status === 'error' ? (
-                <div className="ea-message is-error" role="alert">
-                  <strong>{messages.bindingsLoadFailed}</strong>
-                  <p>{appCenterErrorMessage(links.error, messages)}</p>
-                  <button className="ea-button" type="button" onClick={() => setLinkReload((value) => value + 1)}>
-                    {messages.retry}
-                  </button>
-                </div>
-              ) : boundLinks.length === 0 ? (
-                <p>{messages.boundEmpty}</p>
-              ) : (
-                <ul className="ea-app-center-binding-list">
-                  {boundLinks.map((link) => {
-                    const account = resolveLinkedAccount(link, accounts.items);
-                    const metadataName = metadataString(link.metadata, 'accountName');
-                    return (
-                      <li key={link.id}>
-                        <div className="ea-app-center-binding-identity">
-                          <strong>
-                            {account !== undefined
-                              ? paymentAccountName(account)
-                              : metadataName ?? link.resourceRef}
-                          </strong>
-                          <small>
-                            {link.resourceRef} · {providerLabel(link.providerCode ?? account?.providerCode, messages)}
-                            {account !== undefined ? ` · ${paymentEnvironmentLabel(account.environment, messages)}` : ''}
-                          </small>
-                          {account !== undefined ? (
-                            <small>{paymentStatusLabel(account.status, messages)}</small>
-                          ) : accounts.status === 'ready' ? (
-                            <small>{messages.linkedAccountUnknown}</small>
-                          ) : null}
-                        </div>
-                        <div className="ea-app-center-binding-actions">
-                          {link.isDefault ? (
-                            <span className="ea-status-badge is-active"><i />{messages.defaultBadge}</span>
-                          ) : null}
-                          <button
-                            className="ea-button"
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleUnbind(link)}
-                          >
-                            {unbindingId === link.id ? messages.unbinding : messages.unbindAction}
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {linkError.length > 0 ? (
-                <div className="ea-message is-error" role="alert">
-                  <strong>{messages.operationFailed}</strong>
-                  <p>{linkError}</p>
-                </div>
-              ) : null}
-
-              <h4>{messages.availableTitle}</h4>
-              {accounts.status === 'loading' ? (
-                <p role="status">{messages.paymentAccountsLoading}</p>
-              ) : accounts.status === 'error' ? (
-                <div className="ea-message is-error" role="alert">
-                  <strong>{messages.paymentAccountsLoadFailed}</strong>
-                  <p>{appCenterErrorMessage(accounts.error, messages)}</p>
-                  <button className="ea-button" type="button" onClick={() => setAccountReload((value) => value + 1)}>
-                    {messages.retry}
-                  </button>
-                </div>
-              ) : accounts.items.length === 0 ? (
-                <div className="ea-message is-warning" role="status">
-                  <strong>{messages.paymentAccountsEmpty}</strong>
-                  {onOpenPaymentConfig !== undefined ? (
-                    <button className="ea-button" type="button" onClick={onOpenPaymentConfig}>
-                      {messages.openPaymentConfig}
-                    </button>
-                  ) : null}
-                </div>
-              ) : activeAccounts.length === 0 ? (
-                <div className="ea-message is-warning" role="status">
-                  <strong>{messages.availableNoActive}</strong>
-                  {onOpenPaymentConfig !== undefined ? (
-                    <button className="ea-button" type="button" onClick={onOpenPaymentConfig}>
-                      {messages.openPaymentConfig}
-                    </button>
-                  ) : null}
-                </div>
-              ) : availableAccounts.length === 0 ? (
-                <p>{messages.availableEmpty}</p>
-              ) : (
-                <>
-                  {accountsTruncated ? <p className="ea-drawer-hint">{messages.paymentAccountsTruncated}</p> : null}
-                  <label className="ea-form-field">
-                    <span>{messages.bindAccountLabel}</span>
-                    <select
-                      value={selectedAccountId}
-                      disabled={binding}
-                      onChange={(event) => setSelectedAccountId(event.target.value)}
-                    >
-                      <option value="">{messages.bindAccountPlaceholder}</option>
-                      {availableAccounts.map((account) => (
-                        <option key={account.id} value={account.id}>
-                          {paymentAccountOptionLabel(account, messages)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="ea-app-center-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={makeDefault}
-                      disabled={binding}
-                      onChange={(event) => setMakeDefault(event.target.checked)}
-                    />
-                    <span>{messages.bindDefaultLabel}</span>
-                  </label>
-                  {bindError.length > 0 ? (
-                    <div className="ea-message is-error" role="alert">
-                      <strong>{messages.operationFailed}</strong>
-                      <p>{bindError}</p>
-                    </div>
-                  ) : null}
-                  <button className="ea-button is-primary" type="button" disabled={binding} onClick={handleBind}>
-                    {binding ? messages.binding : messages.bindAction}
-                  </button>
-                </>
-              )}
-            </>
-          )}
+        <section className="ea-app-center-payment-section" aria-label={messages.paymentSectionTitle}>
+          <h3>{messages.paymentSectionTitle}</h3>
+          <p className="ea-drawer-hint">{messages.paymentSectionIntro}</p>
+          {onOpenPaymentConfig !== undefined ? (
+            <button className="ea-button" type="button" onClick={onOpenPaymentConfig}>
+              {messages.openPaymentConfig}
+            </button>
+          ) : null}
         </section>
       </div>
       <div className="ea-modal-footer">
-        <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.close}</button>
+        <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
       </div>
     </Dialog>
   );
@@ -875,7 +520,6 @@ export function AdminAppCenterPage({ service, locale, onOpenPaymentConfig }: Adm
         <AppDetailDialog
           key={detailTarget.id}
           app={detailTarget}
-          service={service}
           messages={messages}
           locale={locale}
           {...(onOpenPaymentConfig === undefined ? {} : { onOpenPaymentConfig })}

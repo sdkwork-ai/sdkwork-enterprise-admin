@@ -12,12 +12,8 @@ export {
 } from './services/enterpriseAdminAppCenterService.ts';
 export type {
   EnterpriseAdminAppCenterApis,
-  EnterpriseAdminAppCenterEnvironment,
-  EnterpriseAdminAppCenterLink,
   EnterpriseAdminAppCenterPage,
   EnterpriseAdminAppCenterPage as EnterpriseAdminAppCenterListPage,
-  EnterpriseAdminAppCenterPaymentAccount,
-  EnterpriseAdminAppCenterPaymentAccountsResult,
   EnterpriseAdminAppCenterQuery,
   EnterpriseAdminAppCenterService,
   EnterpriseAdminAppCenterServiceErrorCode,

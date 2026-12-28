@@ -51,6 +51,8 @@ export interface AppCenterMessages {
   readonly kindHarmonyosApp: string;
   readonly kindFlutterApp: string;
   readonly kindDesktopApp: string;
+  readonly kindPadApp: string;
+  readonly kindDockerApp: string;
   readonly kindUnknown: string;
   readonly appStatusDraft: string;
   readonly appStatusReady: string;
@@ -77,53 +79,15 @@ export interface AppCenterMessages {
   readonly detailUpdatedAt: string;
   readonly detailSlug: string;
   readonly detailDescriptionEmpty: string;
-  readonly bindingsTitle: string;
-  readonly bindingsIntro: string;
-  readonly bindingsLoading: string;
-  readonly bindingsLoadFailed: string;
-  readonly bindingsEmpty: string;
-  readonly environmentSelectLabel: string;
-  readonly noLifecycleEnvironment: string;
-  readonly boundTitle: string;
-  readonly boundEmpty: string;
-  readonly defaultBadge: string;
-  readonly unbindAction: string;
-  readonly unbinding: string;
-  readonly availableTitle: string;
-  readonly availableEmpty: string;
-  readonly availableNoActive: string;
-  readonly bindAction: string;
-  readonly binding: string;
-  readonly bindAccountLabel: string;
-  readonly bindAccountPlaceholder: string;
-  readonly bindDefaultLabel: string;
-  readonly bindRequiresAccount: string;
-  readonly paymentAccountsLoading: string;
-  readonly paymentAccountsLoadFailed: string;
-  readonly paymentAccountsTruncated: string;
+  readonly paymentSectionTitle: string;
+  readonly paymentSectionIntro: string;
   readonly openPaymentConfig: string;
-  readonly paymentAccountsEmpty: string;
-  readonly bindSuccess: string;
-  readonly unbindSuccess: string;
-  readonly payEnvDevelopment: string;
-  readonly payEnvSandbox: string;
-  readonly payEnvProduction: string;
-  readonly payStatusActive: string;
-  readonly payStatusInactive: string;
-  readonly payStatusSuspended: string;
-  readonly payStatusDeprecated: string;
-  readonly linkedAccountUnknown: string;
-  readonly providerStripe: string;
-  readonly providerAlipay: string;
-  readonly providerWechatPay: string;
-  readonly providerSandbox: string;
-  readonly providerUnknown: string;
 }
 
 export const appCenterZhCn: AppCenterMessages = {
   locale: 'zh-CN',
   title: '部署应用',
-  subtitle: '管理组织自己部署的应用，并为每个部署环境关联企业支付配置中的支付账号（收款账户）。',
+  subtitle: '管理组织自己部署的应用。',
   search: '搜索',
   searchPlaceholder: '搜索应用名称或 slug',
   kindFilter: '应用类型',
@@ -133,7 +97,7 @@ export const appCenterZhCn: AppCenterMessages = {
   loadFailed: '部署应用加载失败',
   retry: '重试',
   empty: '暂无已部署的应用',
-  emptyHint: '该组织尚未部署任何应用。部署应用后会显示在这里，并可关联支付账号。',
+  emptyHint: '该组织尚未部署任何应用。部署应用后会显示在这里。',
   noResults: '没有符合条件的应用',
   resetFilters: '重置筛选',
   colApplication: '应用',
@@ -143,7 +107,7 @@ export const appCenterZhCn: AppCenterMessages = {
   colDomain: '访问域名',
   colUpdatedAt: '更新时间',
   colActions: '操作',
-  actionManage: '管理支付账号',
+  actionManage: '查看详情',
   totalCount: '共 {count} 个应用',
   loadedCount: '当前页 {count} 个应用',
   pageSizeLabel: '每页',
@@ -152,9 +116,9 @@ export const appCenterZhCn: AppCenterMessages = {
   operationFailed: '操作失败',
   authRequired: '当前登录已失效，请重新登录。',
   permissionDenied: '当前账号没有部署应用管理权限。',
-  notFound: '部署应用或支付账号不存在。',
+  notFound: '部署应用不存在。',
   validationFailed: '请求内容不合法，请检查后重试。',
-  conflict: '应用绑定已被其他操作修改，请刷新后重试。',
+  conflict: '部署应用已被其他操作修改，请刷新后重试。',
   networkFailed: '无法连接部署服务，请检查网络后重试。',
   timeout: '部署服务响应超时，请稍后重试。',
   serverFailed: '部署服务暂时不可用，请稍后重试。',
@@ -173,6 +137,8 @@ export const appCenterZhCn: AppCenterMessages = {
   kindHarmonyosApp: 'HarmonyOS 应用',
   kindFlutterApp: 'Flutter 应用',
   kindDesktopApp: '桌面应用',
+  kindPadApp: 'Pad 应用',
+  kindDockerApp: 'Docker 应用',
   kindUnknown: '未知类型',
   appStatusDraft: '草稿',
   appStatusReady: '就绪',
@@ -199,45 +165,7 @@ export const appCenterZhCn: AppCenterMessages = {
   detailUpdatedAt: '更新时间',
   detailSlug: 'Slug',
   detailDescriptionEmpty: '该应用没有填写描述。',
-  bindingsTitle: '支付账号绑定',
-  bindingsIntro: '按部署环境管理应用可用的支付账号；同一服务商在一个环境内只能有一个默认账号。',
-  bindingsLoading: '正在加载支付账号绑定…',
-  bindingsLoadFailed: '支付账号绑定加载失败',
-  bindingsEmpty: '该应用尚未绑定任何支付账号。',
-  environmentSelectLabel: '部署环境',
-  noLifecycleEnvironment: '该应用没有可绑定的生命周期环境。',
-  boundTitle: '已绑定支付账号',
-  boundEmpty: '当前环境尚未绑定支付账号。',
-  defaultBadge: '默认',
-  unbindAction: '解绑',
-  unbinding: '解绑中…',
-  availableTitle: '可添加的支付账号',
-  availableEmpty: '当前环境已绑定全部可用支付账号。',
-  availableNoActive: '没有已启用的支付账号。请先在支付配置中创建并启用账号。',
-  bindAction: '绑定',
-  binding: '绑定中…',
-  bindAccountLabel: '选择支付账号',
-  bindAccountPlaceholder: '请选择支付账号',
-  bindDefaultLabel: '设为该服务商在当前环境的默认账号',
-  bindRequiresAccount: '请选择要绑定的支付账号。',
-  paymentAccountsLoading: '正在加载支付账号…',
-  paymentAccountsLoadFailed: '支付账号加载失败',
-  paymentAccountsTruncated: '仅显示前 200 个支付账号。',
+  paymentSectionTitle: '支付账号',
+  paymentSectionIntro: '支付账号及其与应用的绑定由支付域在支付配置中管理。',
   openPaymentConfig: '前往支付配置',
-  paymentAccountsEmpty: '尚未配置支付账号。请先在支付配置中创建账号。',
-  bindSuccess: '支付账号已绑定到应用。',
-  unbindSuccess: '支付账号已解绑。',
-  payEnvDevelopment: '开发',
-  payEnvSandbox: '沙箱',
-  payEnvProduction: '生产',
-  payStatusActive: '已启用',
-  payStatusInactive: '未启用',
-  payStatusSuspended: '已暂停',
-  payStatusDeprecated: '已弃用',
-  linkedAccountUnknown: '该绑定引用的支付账号已不在当前支付配置中。',
-  providerStripe: 'Stripe',
-  providerAlipay: '支付宝',
-  providerWechatPay: '微信支付',
-  providerSandbox: '沙箱',
-  providerUnknown: '未知服务商',
 };
