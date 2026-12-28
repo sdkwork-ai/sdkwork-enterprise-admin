@@ -251,6 +251,8 @@ export const modelsPageZhCn = {
   permissionDenied: '当前账号没有管理模型目录的权限。',
   notFound: '模型不存在或已被删除，请刷新后重试。',
   conflict: '模型状态已变化，请刷新后重试。',
+  groupsNotFound: '上游供应商、分组或账号不存在或已被删除，请刷新后重试。',
+  groupsConflict: '上游供应商、分组或账号状态已变化，请刷新后重试。',
   validationFailed: '填写内容无效，请检查后重试。',
   networkFailed: '无法连接模型服务，请检查网络后重试。',
   timeout: '模型服务响应超时，请稍后重试。',

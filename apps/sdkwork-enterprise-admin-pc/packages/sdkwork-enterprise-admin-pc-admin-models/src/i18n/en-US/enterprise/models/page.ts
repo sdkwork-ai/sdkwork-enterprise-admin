@@ -253,6 +253,8 @@ export const modelsPageEnUs: ModelsPageMessages = {
   permissionDenied: 'Your account does not have permission to manage the model catalog.',
   notFound: 'The model does not exist or was removed. Refresh and retry.',
   conflict: 'The model changed since it was loaded. Refresh and retry.',
+  groupsNotFound: 'The upstream supplier, account group, or account does not exist or was removed. Refresh and retry.',
+  groupsConflict: 'The upstream supplier, account group, or account changed since it was loaded. Refresh and retry.',
   validationFailed: 'The submitted values are invalid. Check the form and retry.',
   networkFailed: 'Could not connect to the model service. Check your network and retry.',
   timeout: 'The model service timed out. Please try again.',

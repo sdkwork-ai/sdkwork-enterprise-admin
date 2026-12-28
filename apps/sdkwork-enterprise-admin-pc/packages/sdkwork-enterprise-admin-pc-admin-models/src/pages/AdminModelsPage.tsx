@@ -115,9 +115,9 @@ export function modelGroupsFailureMessage(reason: unknown, messages: ModelsPageM
     const messagesByCode: Readonly<Record<EnterpriseAdminModelGroupsServiceError['code'], string>> = {
       AUTH_REQUIRED: messages.authRequired,
       PERMISSION_DENIED: messages.permissionDenied,
-      NOT_FOUND: messages.notFound,
+      NOT_FOUND: messages.groupsNotFound,
       VALIDATION_FAILED: messages.validationFailed,
-      CONFLICT: messages.conflict,
+      CONFLICT: messages.groupsConflict,
       UPSTREAM_FAILED: messages.upstreamRequestFailed,
       NETWORK_FAILED: messages.networkFailed,
       TIMEOUT: messages.timeout,
