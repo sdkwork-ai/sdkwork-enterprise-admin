@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { type ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
+import { showSuccessToast, type ConsoleLocale } from '@sdkwork/enterprise-admin-pc-core';
 import type {
   AppKind,
   AppOwnerType,
@@ -316,13 +316,14 @@ interface LoadState<T> {
 
 interface AppDetailDialogProps {
   readonly app: AppResponse;
+  readonly service: EnterpriseAdminAppCenterService;
   readonly messages: AppCenterMessages;
   readonly locale: ConsoleLocale;
   readonly onOpenPaymentConfig?: () => void;
   readonly onClose: () => void;
 }
 
-function AppDetailDialog({ app, messages, locale, onOpenPaymentConfig, onClose }: AppDetailDialogProps) {
+function AppDetailDialog({ app, service, messages, locale, onOpenPaymentConfig, onClose }: AppDetailDialogProps) {
   const titleId = useId();
   const [appsState, setAppsState] = useState<LoadState<EnterpriseAdminAppCenterPaymentApp>>({
     status: 'loading',
@@ -540,13 +541,13 @@ function AppDetailDialog({ app, messages, locale, onOpenPaymentConfig, onClose }
   const providerDataError = merchantsState.status === 'error' ? merchantsState.error : null;
 
   return (
-    <Dialog labelledBy={titleId} className="ea-modal is-wide" onClose={onClose}>
+    <Dialog labelledBy={titleId} busy={busy} className="ea-modal is-wide" onClose={onClose}>
       <div className="ea-modal-header">
         <div>
           <h2 id={titleId}>{app.name}</h2>
           <p className="ea-drawer-hint">{app.slug} · {app.id}</p>
         </div>
-        <button className="ea-icon-button" type="button" aria-label={messages.close} onClick={onClose}>
+        <button className="ea-icon-button" type="button" aria-label={messages.close} disabled={busy} onClick={onClose}>
           ×
         </button>
       </div>
@@ -865,7 +866,7 @@ function AppDetailDialog({ app, messages, locale, onOpenPaymentConfig, onClose }
         </section>
       </div>
       <div className="ea-modal-footer">
-        <button className="ea-button" type="button" onClick={onClose}>{messages.close}</button>
+        <button className="ea-button" type="button" disabled={busy} onClick={onClose}>{messages.close}</button>
       </div>
     </Dialog>
   );
@@ -1071,6 +1072,7 @@ export function AdminAppCenterPage({ service, locale, onOpenPaymentConfig }: Adm
         <AppDetailDialog
           key={detailTarget.id}
           app={detailTarget}
+          service={service}
           messages={messages}
           locale={locale}
           {...(onOpenPaymentConfig === undefined ? {} : { onOpenPaymentConfig })}

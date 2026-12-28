@@ -26,7 +26,8 @@
   },
   "dependencies": {
     "@sdkwork/deployments-app-sdk": "workspace:*",
-    "@sdkwork/enterprise-admin-pc-core": "workspace:*"
+    "@sdkwork/enterprise-admin-pc-core": "workspace:*",
+    "@sdkwork/payment-backend-sdk": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.2.0"

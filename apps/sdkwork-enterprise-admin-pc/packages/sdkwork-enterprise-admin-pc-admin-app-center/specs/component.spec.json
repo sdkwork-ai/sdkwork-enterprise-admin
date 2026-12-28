@@ -82,6 +82,11 @@
         "provider": "@sdkwork/deployments-app-sdk"
       },
       {
+        "name": "payment-backend-sdk",
+        "export": "@sdkwork/payment-backend-sdk",
+        "provider": "@sdkwork/payment-backend-sdk"
+      },
+      {
         "name": "enterprise-admin-pc-core",
         "export": "@sdkwork/enterprise-admin-pc-core",
         "provider": "@sdkwork/enterprise-admin-pc-core"
@@ -99,6 +104,14 @@
         "packageName": "@sdkwork/deployments-app-sdk",
         "architecture": "pc"
       },
+      {
+        "workspace": "sdkwork-payment-backend-sdk",
+        "permissionModuleId": "payment",
+        "surface": "backend-api",
+        "credentialMode": "dual-token",
+        "packageName": "@sdkwork/payment-backend-sdk",
+        "architecture": "pc"
+      }
     ],
     "events": [],
     "configKeys": ["package.json#sdkwork"]

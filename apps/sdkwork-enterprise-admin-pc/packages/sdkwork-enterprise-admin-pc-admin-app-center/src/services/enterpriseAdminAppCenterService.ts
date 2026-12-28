@@ -18,7 +18,7 @@ import type {
 /**
  * Enterprise application center service.
  *
- * Owning module:
+ * Owning modules:
  * - `sdkwork-deployments` (`@sdkwork/deployments-app-sdk`) owns the deployed
  *   application ledger (`app.list`).
  * - `sdkwork-payment` (`@sdkwork/payment-backend-sdk`) owns the application
@@ -26,19 +26,8 @@ import type {
  *   (`paymentMerchants`), the payment methods (`methods`) and the
  *   many-to-many merchant bindings (`merchantBindings`).
  *
- * Payment-account-to-application bindings are no longer a deployments
- * resource-link capability: the owning module removed the `payment_account`
- * resource kind (its contract and database constraint now admit only
- * `official_account` and `mini_program` channel links), and payment
- * merchants are related to payment application identities inside the
- * payment domain (`merchant_bindings`). This service therefore exposes the
- * application ledger only; the console navigates to the Payment
- * Configuration page for payment-domain configuration instead of presenting
- * a binding command the owning contract no longer admits.
- *
- * The owning server scopes rows from the verified credential. The console
- * never sends its own tenant/organization id and never constructs raw HTTP
- * requests.
+ * Both owning servers scope rows from the verified credential. The console never
+ * sends its own tenant/organization id and never constructs raw HTTP requests.
  */
 
 /** Canonical lifecycle environments a deploy application may target. */
@@ -197,6 +186,13 @@ async function request<T>(operation: () => Promise<T>): Promise<T> {
   } catch (reason) {
     throw toAppCenterError(reason);
   }
+}
+
+function requiredText(value: string | undefined, field: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new EnterpriseAdminAppCenterValidationError(`${field} is required.`);
+  }
+  return value.trim();
 }
 
 function optionalPositiveInteger(value: unknown, fallback: number): number {
