@@ -59,7 +59,8 @@ export function vendorOnePointZeroGroups(
   const code = vendor.trim().toLowerCase();
   if (code.length === 0) return [];
   return groups.filter((group) => (
-    saleMultiplierIsOne(group.saleMultiplier)
+    group.status === 'active'
+    && saleMultiplierIsOne(group.saleMultiplier)
     && group.supportedVendors.some((entry) => entry.trim().toLowerCase() === code)
   )).slice().sort((left, right) => {
     // Prefer the vendor's LLM 1.0x group as the default pick when the vendor
@@ -78,7 +79,8 @@ export function relayOnePointZeroGroups(
   const prefix = `relay.${brand.trim().toLowerCase()}.`;
   if (prefix === 'relay..') return [];
   return groups.filter((group) => (
-    saleMultiplierIsOne(group.saleMultiplier)
+    group.status === 'active'
+    && saleMultiplierIsOne(group.saleMultiplier)
     && group.groupCode.trim().toLowerCase().startsWith(prefix)
   )).slice().sort((left, right) => left.groupCode.localeCompare(right.groupCode));
 }
@@ -161,7 +163,7 @@ export function defaultVendorCreateCandidates(
   const seen = new Set<string>();
   const candidates: DefaultVendorCreateCandidate[] = [];
   for (const supplier of suppliers) {
-    if (supplier.supplierType !== 'official') continue;
+    if (supplier.status !== 'active' || supplier.supplierType !== 'official') continue;
     const vendor = (supplier.defaultVendorCode ?? '').trim();
     const key = vendor.toLowerCase();
     if (vendor.length === 0 || existing.has(key) || seen.has(key)) continue;

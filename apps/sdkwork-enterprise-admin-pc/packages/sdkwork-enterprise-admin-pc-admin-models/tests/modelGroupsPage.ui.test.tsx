@@ -20,7 +20,9 @@ import type {
 import { AdminModelsPage } from '../src/pages/AdminModelsPage.tsx';
 import {
   buildDefaultVendorAccountRows,
+  defaultVendorCreateCandidates,
   relayOnePointZeroGroups,
+  vendorOnePointZeroGroups,
 } from '../src/pages/DefaultVendorAccountsView.tsx';
 
 const model: EnterpriseAdminModel = {
@@ -402,8 +404,14 @@ describe('admin models page with account groups', () => {
       id: 'grp-birdcoder-llm',
       groupCode: 'relay.birdcoder.llm.1x',
     };
+    const disabledRelayLlm: EnterpriseAdminUpstreamAccountGroup = {
+      ...relayLlm,
+      id: 'grp-relay-disabled',
+      groupCode: 'relay.sdkwork.disabled.1x',
+      status: 'inactive',
+    };
     const matched = relayOnePointZeroGroups(
-      [birdcoder, relayPremium, relayLlm, relayAudio],
+      [disabledRelayLlm, birdcoder, relayPremium, relayLlm, relayAudio],
       'sdkwork',
     );
     expect(matched.map((entry) => entry.groupCode)).toEqual([
@@ -411,6 +419,31 @@ describe('admin models page with account groups', () => {
       'relay.sdkwork.llm.1x',
     ]);
     expect(relayOnePointZeroGroups([relayLlm], '')).toEqual([]);
+
+    const inactiveOfficialSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-anthropic-inactive',
+      supplierCode: 'anthropic',
+      defaultVendorCode: 'anthropic',
+      status: 'inactive',
+    };
+    expect(defaultVendorCreateCandidates([inactiveOfficialSupplier], [])).toEqual([]);
+
+    const disabledOfficialGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-official-disabled',
+      groupCode: 'official.openai.llm.1x',
+      saleMultiplier: '1.0',
+      supportedVendors: ['openai'],
+      status: 'inactive',
+    };
+    const activeOfficialGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...disabledOfficialGroup,
+      id: 'grp-official-active',
+      status: 'active',
+    };
+    expect(vendorOnePointZeroGroups([disabledOfficialGroup, activeOfficialGroup], 'openai')
+      .map((entry) => entry.id)).toEqual(['grp-official-active']);
   });
 
   it('runs the backend-owned one-click default configuration initialization from the default accounts tab', async () => {
