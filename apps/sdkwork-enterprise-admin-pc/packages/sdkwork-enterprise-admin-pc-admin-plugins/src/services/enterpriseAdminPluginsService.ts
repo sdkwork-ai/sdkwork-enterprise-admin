@@ -339,36 +339,36 @@ export interface EnterprisePublicMarketFeaturedShelvesPage {
 type PluginsAdminClient = SdkworkBackendClient['pluginsAdmin'];
 
 export interface EnterpriseAdminPluginsApis {
-  readonly pluginsAdmin: {
-    readonly plugins: Pick<
-      PluginsAdminClient['plugins'],
-      'list' | 'create' | 'update' | 'delete' | 'bulkStatus'
-    > & {
-      readonly summary: Pick<PluginsAdminClient['plugins']['summary'], 'retrieve'>;
-    };
-    readonly pluginCategories: Pick<
-      PluginsAdminClient['pluginCategories'],
-      'list' | 'create' | 'update' | 'delete' | 'moveCategory' | 'bulkStatus'
-    > & {
-      readonly templates: Pick<PluginsAdminClient['pluginCategories']['templates'], 'retrieve' | 'apply'>;
-      readonly public: Pick<PluginsAdminClient['pluginCategories']['public'], 'list' | 'import'>;
-    };
+  readonly pluginsAdmin: Pick<
+    PluginsAdminClient,
+    | 'listPlugins'
+    | 'createPlugin'
+    | 'updatePlugin'
+    | 'deletePlugin'
+    | 'summarizePlugins'
+    | 'setPluginsStatus'
+    | 'listCategories'
+    | 'createCategory'
+    | 'updateCategory'
+    | 'deleteCategory'
+    | 'moveCategory'
+    | 'setCategoriesStatus'
+    | 'getVisibilityPolicy'
+    | 'updateVisibilityPolicy'
+    | 'listPublicPlugins'
+    | 'importPublicPlugin'
+    | 'publishPublicPlugin'
+    | 'unpublishPublicPlugin'
+    | 'listPublicPluginPublications'
+    | 'listPublicCategories'
+    | 'importPublicCategory'
+  > & {
+    readonly categoryTemplates: Pick<PluginsAdminClient['categoryTemplates'], 'retrieve' | 'apply'>;
+    readonly dataTemplates: Pick<PluginsAdminClient['dataTemplates'], 'retrieve' | 'apply'>;
     readonly featuredShelves: Pick<
       PluginsAdminClient['featuredShelves'],
-      'list' | 'update' | 'delete'
-    > & {
-      readonly public: Pick<PluginsAdminClient['featuredShelves']['public'], 'list' | 'import'>;
-    };
-    readonly visibilityPolicy: Pick<PluginsAdminClient['visibilityPolicy'], 'retrieve' | 'update'>;
-    readonly marketplace: {
-      readonly public: Pick<
-        PluginsAdminClient['marketplace']['public'],
-        'list' | 'import' | 'publish' | 'unpublish'
-      > & {
-        readonly publications: Pick<PluginsAdminClient['marketplace']['public']['publications'], 'list'>;
-      };
-    };
-    readonly dataTemplates: Pick<PluginsAdminClient['dataTemplates'], 'retrieve' | 'apply'>;
+      'list' | 'upsert' | 'delete' | 'listPublic' | 'importPublic'
+    >;
   };
 }
 
@@ -1222,7 +1222,7 @@ export function createEnterpriseAdminPluginsService(
     async listPlugins(query) {
       return requestPlugins(async () => {
         const keyword = query.keyword?.trim() ?? '';
-        const result = await apis.pluginsAdmin.plugins.list({
+        const result = await apis.pluginsAdmin.listPlugins({
           page: query.page,
           pageSize: query.pageSize,
           ...(keyword.length > 0 ? { q: keyword } : {}),
@@ -1241,7 +1241,7 @@ export function createEnterpriseAdminPluginsService(
     async listPublicMarketPlugins(query) {
       return requestPlugins(async () => {
         const keyword = query.keyword?.trim() ?? '';
-        const result = await apis.pluginsAdmin.marketplace.public.list({
+        const result = await apis.pluginsAdmin.listPublicPlugins({
           page: query.page,
           pageSize: query.pageSize,
           ...(keyword.length > 0 ? { q: keyword } : {}),
@@ -1260,27 +1260,27 @@ export function createEnterpriseAdminPluginsService(
     async importPublicMarketPlugin(pluginKey) {
       return requestPlugins(async () => {
         const key = validatedPluginKey(pluginKey);
-        return parseEnterprisePlugin(await apis.pluginsAdmin.marketplace.public.import(key));
+        return parseEnterprisePlugin(await apis.pluginsAdmin.importPublicPlugin(key));
       });
     },
 
     async publishPluginToPublicMarket(pluginKey) {
       await requestPlugins(async () => {
         const key = validatedPluginKey(pluginKey);
-        await apis.pluginsAdmin.marketplace.public.publish(key);
+        await apis.pluginsAdmin.publishPublicPlugin(key);
       });
     },
 
     async unpublishPluginFromPublicMarket(pluginKey) {
       await requestPlugins(async () => {
         const key = validatedPluginKey(pluginKey);
-        await apis.pluginsAdmin.marketplace.public.unpublish(key);
+        await apis.pluginsAdmin.unpublishPublicPlugin(key);
       });
     },
 
     async listPublishedPublicMarketPluginKeys(signal) {
       return requestPlugins(async () => {
-        const result = await apis.pluginsAdmin.marketplace.public.publications.list(
+        const result = await apis.pluginsAdmin.listPublicPluginPublications(
           requestOptions(signal),
         );
         return parsePublicMarketPublicationKeys(result);
@@ -1290,7 +1290,7 @@ export function createEnterpriseAdminPluginsService(
     async listPublicMarketCategories(query) {
       return requestPlugins(async () => {
         const keyword = query.keyword?.trim() ?? '';
-        const result = await apis.pluginsAdmin.pluginCategories.public.list({
+        const result = await apis.pluginsAdmin.listPublicCategories({
           page: query.page,
           pageSize: query.pageSize,
           ...(keyword.length > 0 ? { q: keyword } : {}),
@@ -1309,14 +1309,14 @@ export function createEnterpriseAdminPluginsService(
     async importPublicMarketCategory(categoryCode) {
       return requestPlugins(async () => {
         const code = validatedCategoryCode(categoryCode);
-        return parseEnterprisePluginCategory(await apis.pluginsAdmin.pluginCategories.public.import(code));
+        return parseEnterprisePluginCategory(await apis.pluginsAdmin.importPublicCategory(code));
       });
     },
 
     async retrievePluginSummary(query) {
       return requestPlugins(async () => {
         const keyword = query.keyword?.trim() ?? '';
-        const result = await apis.pluginsAdmin.plugins.summary.retrieve({
+        const result = await apis.pluginsAdmin.summarizePlugins({
           ...(keyword.length > 0 ? { q: keyword } : {}),
           ...(query.categoryCode ? { categoryCode: query.categoryCode } : {}),
         }, requestOptions(query.signal));
@@ -1325,19 +1325,19 @@ export function createEnterpriseAdminPluginsService(
     },
 
     async createPlugin(command) {
-      return requestPlugins(async () => parseEnterprisePlugin(await apis.pluginsAdmin.plugins.create(pluginCreateCommand(command))));
+      return requestPlugins(async () => parseEnterprisePlugin(await apis.pluginsAdmin.createPlugin(pluginCreateCommand(command))));
     },
 
     async updatePlugin(pluginKey, command) {
       return requestPlugins(async () => {
         const key = validatedPluginKey(pluginKey);
-        return parseEnterprisePlugin(await apis.pluginsAdmin.plugins.update(key, pluginUpdateCommand(command)));
+        return parseEnterprisePlugin(await apis.pluginsAdmin.updatePlugin(key, pluginUpdateCommand(command)));
       });
     },
 
     async deletePlugin(pluginKey) {
       await requestPlugins(async () => {
-        await apis.pluginsAdmin.plugins.delete(validatedPluginKey(pluginKey));
+        await apis.pluginsAdmin.deletePlugin(validatedPluginKey(pluginKey));
       });
     },
 
@@ -1345,7 +1345,7 @@ export function createEnterpriseAdminPluginsService(
       return requestPlugins(async () => {
         const categories: EnterprisePluginCategory[] = [];
         for (let page = 1; page <= 100; page += 1) {
-          const result = await apis.pluginsAdmin.pluginCategories.list({ page, pageSize: 200 }, requestOptions(signal));
+          const result = await apis.pluginsAdmin.listCategories({ page, pageSize: 200 }, requestOptions(signal));
           categories.push(...result.items.map(parseEnterprisePluginCategory));
           const total = Number(result.pageInfo.totalItems ?? result.items.length);
           if (!Number.isSafeInteger(total) || total < 0) {
@@ -1360,7 +1360,7 @@ export function createEnterpriseAdminPluginsService(
     },
 
     async listCategoryTemplates(signal) {
-      return requestPlugins(async () => apis.pluginsAdmin.pluginCategories.templates.retrieve(requestOptions(signal)));
+      return requestPlugins(async () => apis.pluginsAdmin.categoryTemplates.retrieve(requestOptions(signal)));
     },
 
     async applyCategoryTemplate(templateCode, locale) {
@@ -1369,7 +1369,7 @@ export function createEnterpriseAdminPluginsService(
         if (locale !== 'zh-CN' && locale !== 'en-US') {
           throw new EnterpriseAdminPluginsValidationError('The category template locale is not supported.');
         }
-        const result = await apis.pluginsAdmin.pluginCategories.templates.apply(code, { locale });
+        const result = await apis.pluginsAdmin.categoryTemplates.apply(code, { locale });
         return {
           templateCode: result.templateCode,
           templateVersion: result.templateVersion,
@@ -1404,19 +1404,19 @@ export function createEnterpriseAdminPluginsService(
     },
 
     async createCategory(command) {
-      return requestPlugins(async () => parseEnterprisePluginCategory(await apis.pluginsAdmin.pluginCategories.create(categoryCreateCommand(command))));
+      return requestPlugins(async () => parseEnterprisePluginCategory(await apis.pluginsAdmin.createCategory(categoryCreateCommand(command))));
     },
 
     async updateCategory(categoryCode, command) {
       return requestPlugins(async () => {
         const code = validatedCategoryCode(categoryCode);
-        return parseEnterprisePluginCategory(await apis.pluginsAdmin.pluginCategories.update(code, categoryUpdateCommand(command)));
+        return parseEnterprisePluginCategory(await apis.pluginsAdmin.updateCategory(code, categoryUpdateCommand(command)));
       });
     },
 
     async deleteCategory(categoryCode) {
       await requestPlugins(async () => {
-        await apis.pluginsAdmin.pluginCategories.delete(validatedCategoryCode(categoryCode));
+        await apis.pluginsAdmin.deleteCategory(validatedCategoryCode(categoryCode));
       });
     },
 
@@ -1426,7 +1426,7 @@ export function createEnterpriseAdminPluginsService(
           throw new EnterpriseAdminPluginsValidationError('The category move direction is not supported.');
         }
         const body: MovePluginCategoryCommand = { direction };
-        await apis.pluginsAdmin.pluginCategories.moveCategory(validatedCategoryCode(categoryCode), body);
+        await apis.pluginsAdmin.moveCategory(validatedCategoryCode(categoryCode), body);
       });
     },
 
@@ -1436,7 +1436,7 @@ export function createEnterpriseAdminPluginsService(
           throw new EnterpriseAdminPluginsValidationError('The bulk category target status is not supported.');
         }
         const body: SetPluginCategoriesStatusCommand = { lifecycleStatus: status };
-        return parseEnterpriseBulkSetStatusResult(await apis.pluginsAdmin.pluginCategories.bulkStatus(body));
+        return parseEnterpriseBulkSetStatusResult(await apis.pluginsAdmin.setCategoriesStatus(body));
       });
     },
 
@@ -1448,7 +1448,7 @@ export function createEnterpriseAdminPluginsService(
         const body: SetPluginsStatusCommand = { lifecycleStatus: status };
         const narrowed = commandText(categoryCode);
         if (narrowed !== undefined) body.categoryCode = narrowed;
-        return parseEnterpriseBulkSetStatusResult(await apis.pluginsAdmin.plugins.bulkStatus(body));
+        return parseEnterpriseBulkSetStatusResult(await apis.pluginsAdmin.setPluginsStatus(body));
       });
     },
 
@@ -1463,7 +1463,7 @@ export function createEnterpriseAdminPluginsService(
     async listPublicMarketFeaturedShelves(query) {
       return requestPlugins(async () => {
         const keyword = query.keyword?.trim() ?? '';
-        const result = await apis.pluginsAdmin.featuredShelves.public.list({
+        const result = await apis.pluginsAdmin.featuredShelves.listPublic({
           scope: 'plugin',
           page: query.page,
           pageSize: query.pageSize,
@@ -1482,7 +1482,7 @@ export function createEnterpriseAdminPluginsService(
     async importPublicMarketFeaturedShelf(shelfCode) {
       return requestPlugins(async () => {
         const code = validatedShelfCode(shelfCode);
-        const result = await apis.pluginsAdmin.featuredShelves.public.import(code);
+        const result = await apis.pluginsAdmin.featuredShelves.importPublic(code);
         if (result.item === undefined) {
           throw new EnterpriseAdminPluginsValidationError('The imported featured shelf response is missing the item.');
         }
@@ -1508,7 +1508,7 @@ export function createEnterpriseAdminPluginsService(
               maxBaseLength: 40,
             });
         const body = featuredShelfUpsertCommand(command, shelfCode);
-        const result = await apis.pluginsAdmin.featuredShelves.update('plugin', shelfCode, body);
+        const result = await apis.pluginsAdmin.featuredShelves.upsert('plugin', shelfCode, body);
         const shelf = result.item !== undefined
           ? parseEnterpriseFeaturedShelf(result.item)
           : {
@@ -1541,7 +1541,7 @@ export function createEnterpriseAdminPluginsService(
     },
 
     async retrieveVisibilityPolicy(signal) {
-      return requestPlugins(async () => parseEnterpriseVisibilityPolicy(await apis.pluginsAdmin.visibilityPolicy.retrieve(requestOptions(signal))));
+      return requestPlugins(async () => parseEnterpriseVisibilityPolicy(await apis.pluginsAdmin.getVisibilityPolicy(requestOptions(signal))));
     },
 
     async updateVisibilityPolicy(roleRestrictionEnabled) {
@@ -1549,12 +1549,12 @@ export function createEnterpriseAdminPluginsService(
         if (typeof roleRestrictionEnabled !== 'boolean') {
           throw new EnterpriseAdminPluginsValidationError('The role restriction flag must be a boolean.');
         }
-        const current = parseEnterpriseVisibilityPolicy(await apis.pluginsAdmin.visibilityPolicy.retrieve());
+        const current = parseEnterpriseVisibilityPolicy(await apis.pluginsAdmin.getVisibilityPolicy());
         const body: UpdateVisibilityPolicyCommand = {
           roleRestrictionEnabled,
           expectedVersion: current.version,
         };
-        return parseEnterpriseVisibilityPolicy(await apis.pluginsAdmin.visibilityPolicy.update(body));
+        return parseEnterpriseVisibilityPolicy(await apis.pluginsAdmin.updateVisibilityPolicy(body));
       });
     },
   };

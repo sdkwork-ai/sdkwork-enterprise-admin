@@ -267,14 +267,17 @@ class _RecordingTokens implements SessionTokenSynchronizer {
   void clearSession() {}
 }
 
-SessionCredentials _credentials({required String organizationId}) {
+SessionCredentials _credentials({
+  required String organizationId,
+  String loginScope = 'ORGANIZATION',
+}) {
   final String encoded = base64Url
       .encode(
         utf8.encode(
           jsonEncode(<String, Object?>{
             'tenant_id': 'tenant-1',
             'organization_id': organizationId,
-            'login_scope': 'ORGANIZATION',
+            'login_scope': loginScope,
             'user_id': 'user-1',
             'session_id': 'session-1',
           }),
@@ -287,7 +290,7 @@ SessionCredentials _credentials({required String organizationId}) {
     tenantId: 'tenant-1',
     userId: 'user-1',
     organizationId: organizationId,
-    loginScope: 'ORGANIZATION',
+    loginScope: loginScope,
     sessionId: 'session-1',
   );
 }

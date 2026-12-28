@@ -113,34 +113,54 @@ export function createEnterpriseAdminOrganizationPort(
     const userIds = normalizeUserIds(query.userIds);
     const rosterParams = {
       organizationId,
-      page,
-      pageSize,
       ...(query.departmentId === null ? {} : { departmentId: query.departmentId }),
       ...(query.departmentId === null ? {} : { includeDescendants: query.includeDescendants }),
       ...(query.keyword.trim().length === 0 ? {} : { q: query.keyword.trim() }),
-      ...(query.status === 'all' ? {} : { status: query.status }),
-      ...(query.excludeDepartmentId === undefined || query.excludeDepartmentId === null
-        ? {}
-        : { excludeDepartmentId: query.excludeDepartmentId }),
-      ...(userIds.length === 0 ? {} : { userIds }),
     };
-    const result = await apis.organizationMemberships.roster.list(rosterParams);
+    const needsClientFiltering = query.status !== 'all'
+      || (query.excludeDepartmentId !== undefined && query.excludeDepartmentId !== null)
+      || userIds.length > 0;
+    if (!needsClientFiltering) {
+      const result = await apis.organizationMemberships.roster.list({ ...rosterParams, page, pageSize });
+      return {
+        items: result.items.map((item) => toMember(item)),
+        total: totalItems(result),
+        page: result.pageInfo.page ?? page,
+        pageSize: result.pageInfo.pageSize ?? pageSize,
+      };
+    }
+    // The current IAM contract exposes server-side organization, department,
+    // and keyword filters. Exact identity batches, lifecycle status, and a
+    // candidate department exclusion remain console projections over bounded
+    // live pages; never forward unsupported query keys that the generated SDK
+    // would silently drop.
+    const visible = (await readAllPages((requestedPage) => (
+      apis.organizationMemberships.roster.list({ ...rosterParams, page: requestedPage, pageSize: PAGE_SIZE })
+    )))
+      .map((item) => toMember(item))
+      .filter((member) => query.status === 'all' || member.status === query.status)
+      .filter((member) => (
+        query.excludeDepartmentId === undefined
+        || query.excludeDepartmentId === null
+        || !member.departmentIds.includes(query.excludeDepartmentId)
+      ))
+      .filter((member) => userIds.length === 0 || userIds.includes(member.id));
+    const offset = (page - 1) * pageSize;
     return {
-      items: result.items.map((item) => toMember(item)),
-      total: totalItems(result),
-      page: result.pageInfo.page ?? page,
-      pageSize: result.pageInfo.pageSize ?? pageSize,
+      items: visible.slice(offset, offset + pageSize),
+      total: visible.length,
+      page,
+      pageSize,
     };
   };
 
   const findMembership = async (organizationId: string, userId: string): Promise<MembershipRecord> => {
-    const result = await apis.organizationMemberships.list({
+    const memberships = await readAllPages((page) => apis.organizationMemberships.list({
       organizationId,
-      userId,
-      page: 1,
-      pageSize: 1,
-    });
-    const membership = result.items.map(parseMembership).find((item) => item.userId === userId);
+      page,
+      pageSize: PAGE_SIZE,
+    }));
+    const membership = memberships.map(parseMembership).find((item) => item.userId === userId);
     if (membership === undefined) {
       throw new EnterpriseAdminOrganizationError('The member does not belong to the current organization. Refresh and retry.');
     }
@@ -155,13 +175,12 @@ export function createEnterpriseAdminOrganizationPort(
   };
 
   const fetchRosterItem = async (organizationId: string, userId: string): Promise<Record<string, unknown>> => {
-    const result = await apis.organizationMemberships.roster.list({
+    const items = await readAllPages((page) => apis.organizationMemberships.roster.list({
       organizationId,
-      userId,
-      page: 1,
-      pageSize: 1,
-    });
-    const item = result.items.find((entry) => text(entry, 'userId') === userId);
+      page,
+      pageSize: PAGE_SIZE,
+    }));
+    const item = items.find((entry) => text(entry, 'userId') === userId);
     if (item === undefined) throw new EnterpriseAdminOrganizationError('The member does not exist or has been removed from the organization.');
     return item;
   };

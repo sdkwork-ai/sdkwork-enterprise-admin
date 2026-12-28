@@ -108,7 +108,7 @@ function createPage(items, pageInfo) {
 function createPluginsApis(handlers = {}) {
   const calls = [];
   const call = (operation, ...args) => calls.push([operation, ...args]);
-  const pluginsAdmin = {
+  const grouped = {
     plugins: {
       async list(params, options) {
         call('pluginsAdmin.listPlugins', params, options);
@@ -370,6 +370,38 @@ function createPluginsApis(handlers = {}) {
         },
       },
     },
+  };
+  const pluginsAdmin = {
+    listPlugins: grouped.plugins.list,
+    createPlugin: grouped.plugins.create,
+    updatePlugin: grouped.plugins.update,
+    deletePlugin: grouped.plugins.delete,
+    summarizePlugins: grouped.plugins.summary.retrieve,
+    setPluginsStatus: grouped.plugins.bulkStatus,
+    listCategories: grouped.pluginCategories.list,
+    createCategory: grouped.pluginCategories.create,
+    updateCategory: grouped.pluginCategories.update,
+    deleteCategory: grouped.pluginCategories.delete,
+    moveCategory: grouped.pluginCategories.moveCategory,
+    setCategoriesStatus: grouped.pluginCategories.bulkStatus,
+    categoryTemplates: grouped.pluginCategories.templates,
+    listPublicCategories: grouped.pluginCategories.public.list,
+    importPublicCategory: grouped.pluginCategories.public.import,
+    dataTemplates: grouped.dataTemplates,
+    featuredShelves: {
+      list: grouped.featuredShelves.list,
+      upsert: grouped.featuredShelves.update,
+      delete: grouped.featuredShelves.delete,
+      listPublic: grouped.featuredShelves.public.list,
+      importPublic: grouped.featuredShelves.public.import,
+    },
+    getVisibilityPolicy: grouped.visibilityPolicy.retrieve,
+    updateVisibilityPolicy: grouped.visibilityPolicy.update,
+    listPublicPlugins: grouped.marketplace.public.list,
+    importPublicPlugin: grouped.marketplace.public.import,
+    publishPublicPlugin: grouped.marketplace.public.publish,
+    unpublishPublicPlugin: grouped.marketplace.public.unpublish,
+    listPublicPluginPublications: grouped.marketplace.public.publications.list,
   };
   return { apis: { pluginsAdmin }, calls };
 }

@@ -828,7 +828,7 @@ experts/agents, then implementation of every operator-facing one:
 | Domain | Operations wired | Semantics preserved |
 | --- | --- | --- |
 | Skills | `featuredShelves.list/update/delete`, `visibilityPolicy.retrieve/update`, `skillPackages.bulkStatus`, `skillCategories.bulkStatus`, `skillCategories.move` | Bulk flips are **tenant-wide** (every disabled↔active row; drafts/archived never move) — the UI labels the scope and confirm dialog says so, and reports the server `updatedCount`. Visibility update reads the current version first (optimistic concurrency). Shelf members are skill `packageKey`s picked from the live package list. |
-| Plugins | `pluginsAdmin.featuredShelves.list/update/delete`, `getVisibilityPolicy/updateVisibilityPolicy`, `setPluginsStatus`, `setCategoriesStatus`, `moveCategory` | Same tenant-wide flip semantics; the shelves list operation publishes no pagination parameters and is served in one read. |
+| Plugins | `featuredShelves.list/upsert/delete`, `getVisibilityPolicy/updateVisibilityPolicy`, `setPluginsStatus`, `setCategoriesStatus`, `moveCategory` | Same tenant-wide flip semantics; the shelves list operation publishes no pagination parameters and is served in one read. |
 | MCP | `mcpAdmin.listFeaturedShelves/upsertFeaturedShelf/deleteFeaturedShelf`, `getVisibilityPolicy/updateVisibilityPolicy`, `setServersStatus` (optional current-category narrowing), `setCategoriesStatus`, `moveCategory` | Snake-case command/record fields per the owning contract; shelf members are MCP `serverKey`s. `appendInvocation` deliberately not exposed (runtime audit append, not an operator action). |
 | Experts + agents | `agents.featuredShelves.list/update/delete` on the experts page (members are expert agent ids); `agents.visibilityPolicy.retrieve/update` dialog on the agents page | Agent-category administration (`agentCategories.update/delete/move/bulkStatus`) remains unwired: the agents page only lists categories for filtering today; recorded as the remaining owning-module gap in matrix §8.2. |
 | Agents categories (2026-12-12, third round) | `agentCategories.list/update/delete/move` + `agentCategories.bulkStatus.update` wired in the agents-page category manager (upsert by code with `expectedVersion` from the loaded row on edit; delete retires only subtree-free, unreferenced categories per the owning contract; bulk flip is tenant-wide with the same honest-scope confirm copy) | `EnterpriseAgentCategory` projection extended with description/tags/status/version; existing category fixtures updated to the full owning record shape. This closes the last operator-facing gap from §8.2; `mcpAdmin.appendInvocation` remains intentionally unexposed (server-internal audit append). |
@@ -1222,7 +1222,7 @@ subscription sources (untouched sibling drift).
   the list (no widening, no analytics exception):
   - `skillPackages.summary.retrieve` → `total` / `active` / `disabled` / `featured`
     (`GET /backend/v3/api/skill_packages/summary`)
-  - `pluginsAdmin.plugins.summary.retrieve` → `total` / `active` / `draft` / `featured`
+  - `pluginsAdmin.summarizePlugins` → `total` / `active` / `draft` / `featured`
     (`GET /backend/v3/api/plugins/summary`)
   - `mcpAdmin.servers.summary.retrieve` → `total` / `active` / `disabled`
     (`GET /backend/v3/api/mcp/servers/summary`)
@@ -1394,7 +1394,7 @@ untouched.
 
 Backend authorities: `sdkwork-skills` (`skillCategories.templates.retrieve/apply`, embedded
 `category_templates.json` in `sdkwork-skills-contract`), `sdkwork-plugins`
-(`pluginsAdmin.pluginCategories.templates.retrieve/apply`, embedded contract JSON), `sdkwork-mcp`
+(`categoryTemplates.retrieve/apply`, embedded contract JSON), `sdkwork-mcp`
 (`mcpAdmin.categories.templates.retrieve/apply`, embedded contract JSON with shared service
 helpers) and `sdkwork-agents` (`agentCategories.templates.retrieve/apply`, embedded catalog in
 `sdkwork-intelligence-agents-service`). Each catalog is `{ catalogVersion, updatedAt, industries,
@@ -1536,3 +1536,28 @@ tests retain WIP `models.css`/`DefaultVendorAccountsView.tsx` issues.
   searches its member picker on the server (`sessionManagementPage.ui.test.tsx` 7/7, service
   9/9). Remaining `DefaultVendorAccountsView` client page slice and option-catalog walks are
   recorded in `REVIEW-20261228-enterprise-admin-list-query-n1-regression.md` §3.3/§5.
+
+## 2026-12-29 latest-dependency reconciliation
+
+- The pulled `@sdkwork/plugins-backend-sdk` now publishes a flat `PluginsAdminApi`; the
+  `plugins` service and its generated-SDK-compatible fake were aligned to
+  `listPlugins/createPlugin/updatePlugin/deletePlugin`,
+  `summarizePlugins`, `listCategories/createCategory/updateCategory/deleteCategory/moveCategory`,
+  `setPluginsStatus`, `setCategoriesStatus`, `categoryTemplates.retrieve/apply`,
+  `dataTemplates.retrieve/apply`, `listPublicPlugins/importPublicPlugin`,
+  `listPublicCategories/importPublicCategory`,
+  `publishPublicPlugin/unpublishPublicPlugin/listPublicPluginPublications`,
+  `featuredShelves.list/upsert/delete/listPublic/importPublic`, and
+  `getVisibilityPolicy/updateVisibilityPolicy`. `admin-plugins` service tests pass 23/23.
+- The pulled IAM generated contract exposes organization, department, and keyword filters on
+  `organizationMemberships.roster.list`/`organizationMemberships.list`. The `accounts` and
+  `session-management` rows therefore keep only those supported parameters on the request and
+  apply status, candidate-department exclusion, and exact `userId` sets in the service over
+  bounded live roster pages; `findMembership`/`fetchRosterItem` resolve by bounded live-page
+  walks. This supersedes the earlier wording that claimed server-side `status`/`user_id`/
+  `user_ids` filters. `admin-iam` Node tests pass 111/111.
+- Both browser roots now resolve the performance gate through the repository-local
+  `tools/audit-web-app-bundle-budget.mjs`; the shared specs checkout currently has no
+  `audit-web-app-bundle-budget.mjs`, and the upstream import depths were invalid. PC/H5
+  `cloud.production` builds and `audit:bundle` pass under OEM `aidaxuesheng.com` with
+  `https://api.aidaxuesheng.com` materialized as the cross-origin API base.
