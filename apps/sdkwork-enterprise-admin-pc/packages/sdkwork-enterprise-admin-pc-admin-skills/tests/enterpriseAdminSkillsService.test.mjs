@@ -286,6 +286,14 @@ function createSkillsApis(handlers = {}) {
               });
         },
       },
+      artifactContent: {
+        async retrieve(packageId, artifactId, options) {
+          call('packages.artifactContent.retrieve', packageId, artifactId, options);
+          return handlers.downloadArtifact
+            ? handlers.downloadArtifact(packageId, artifactId, options)
+            : new Blob(['zip-bytes'], { type: 'application/zip' });
+        },
+      },
       templates: {
         async retrieve(options) {
           call('packages.templates.retrieve', options);
@@ -1586,6 +1594,29 @@ test('updateArtifact maps the edit command and publishes the current status', as
     },
   });
   assert.equal(result.versionLabel, '1.4.0');
+});
+
+test('downloadArtifact fetches the uploaded ZIP archive through the generated download operation', async () => {
+  const { apis, calls } = createSkillsApis({});
+  const service = createEnterpriseAdminSkillsService(apis);
+  const archive = await service.downloadArtifact(' package-1 ', ' artifact-1 ');
+
+  assert.equal(calls[0][0], 'packages.artifactContent.retrieve');
+  assert.equal(calls[0][1], 'package-1');
+  assert.equal(calls[0][2], 'artifact-1');
+  assert.equal(archive.type, 'application/zip');
+  assert.equal(await archive.text(), 'zip-bytes');
+});
+
+test('downloadArtifact rejects a non-archive SDK response', async () => {
+  const { apis } = createSkillsApis({
+    downloadArtifact: async () => 'not-a-blob',
+  });
+  const service = createEnterpriseAdminSkillsService(apis);
+  await assert.rejects(
+    () => service.downloadArtifact('package-1', 'artifact-1'),
+    (error) => error instanceof EnterpriseAdminSkillsValidationError,
+  );
 });
 
 test('category create, versioned update, delete, move, and bulk status dispatch through the generated namespaces', async () => {

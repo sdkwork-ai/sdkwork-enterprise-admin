@@ -250,6 +250,10 @@ export interface SkillsMessages {
   readonly editArtifact: string;
   readonly editArtifactFormHint: string;
   readonly editArtifactSuccess: string;
+  readonly downloadArtifact: string;
+  readonly artifactDownloadStarted: string;
+  readonly artifactDownloadFailed: string;
+  readonly artifactNotDownloadable: string;
   readonly selectArtifactVersion: string;
   readonly artifactEditSectionHint: string;
   readonly activePackageRequiresPublishedArtifact: string;

@@ -208,6 +208,35 @@ function formatDate(value: string, locale: string): string {
     : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+/** ZIP archives are downloadable whether stored by the upload API or uploaded to Drive. */
+function artifactDownloadMode(
+  source: EnterpriseSkillArtifactSourceInput,
+  uploadPort?: DriveUploadPort,
+): 'blob' | 'drive' | null {
+  if (source.kind === 'upload') return 'blob';
+  if (source.kind === 'drive_file' && uploadPort?.resolveDownloadUrl !== undefined) return 'drive';
+  return null;
+}
+
+function artifactDownloadFileName(skillPackage: EnterpriseSkillPackage, artifact: EnterpriseSkillArtifact): string {
+  const stem = `${skillPackage.code || skillPackage.name || 'skill'}-${artifact.versionLabel}`
+    .replace(/[^A-Za-z0-9._-]+/gu, '-')
+    .replace(/^-+|-+$/gu, '');
+  return `${stem.length > 0 ? stem : `artifact-${artifact.id}`}.zip`;
+}
+
+function triggerArchiveBlobDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 /**
  * Stable avatar hue for one skill, hashed from its package key so the same
  * skill always renders in the same tint while different skills get
@@ -423,6 +452,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
     readonly artifactId?: string;
   } | null>(null);
   const [formBusy, setFormBusy] = useState(false);
+  const [artifactDownloadBusy, setArtifactDownloadBusy] = useState<string | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
   const [activeTopTab, setActiveTopTab] = useState<SkillsTopTab>('list');
   const [featuredShelves, setFeaturedShelves] = useState<readonly EnterpriseFeaturedShelf[]>([]);
@@ -822,6 +852,64 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
       name: inspection.name ?? null,
       description: inspection.description ?? null,
     };
+  };
+
+  const performArtifactDownload = async (
+    skillPackage: EnterpriseSkillPackage,
+    artifact: EnterpriseSkillArtifact,
+  ): Promise<boolean> => {
+    const source = artifact.source;
+    if (source.kind === 'drive_file') {
+      const resolveDownloadUrl = uploadPort?.resolveDownloadUrl;
+      if (resolveDownloadUrl === undefined) return false;
+      const url = await resolveDownloadUrl(source.driveUri);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return true;
+    }
+    if (source.kind === 'upload') {
+      const archive = await service.downloadArtifact(skillPackage.id, artifact.id);
+      triggerArchiveBlobDownload(archive, artifactDownloadFileName(skillPackage, artifact));
+      return true;
+    }
+    return false;
+  };
+
+  const downloadSkillArtifact = async (
+    skillPackage: EnterpriseSkillPackage,
+    artifact: EnterpriseSkillArtifact,
+  ): Promise<void> => {
+    if (artifactDownloadBusy !== null) return;
+    setArtifactDownloadBusy(`${skillPackage.id}:${artifact.id}`);
+    try {
+      const started = await performArtifactDownload(skillPackage, artifact);
+      if (started) showSuccessToast(messages.artifactDownloadStarted);
+      else showErrorToast(messages.artifactDownloadFailed, messages.artifactNotDownloadable);
+    } catch (reason) {
+      showErrorToast(messages.artifactDownloadFailed, issueMessage({ reason }, messages));
+    } finally {
+      setArtifactDownloadBusy(null);
+    }
+  };
+
+  /** Row-level quick download: picks the newest uploaded (ZIP-backed) artifact version. */
+  const downloadPackageArtifact = async (skillPackage: EnterpriseSkillPackage): Promise<void> => {
+    if (artifactDownloadBusy !== null) return;
+    setArtifactDownloadBusy(`${skillPackage.id}:list`);
+    try {
+      const artifacts = await service.listArtifacts(skillPackage.id);
+      const candidate = artifacts.find((artifact) => artifactDownloadMode(artifact.source, uploadPort) !== null);
+      if (candidate === undefined) {
+        showErrorToast(messages.artifactDownloadFailed, messages.artifactNotDownloadable);
+        return;
+      }
+      const started = await performArtifactDownload(skillPackage, candidate);
+      if (started) showSuccessToast(messages.artifactDownloadStarted);
+      else showErrorToast(messages.artifactDownloadFailed, messages.artifactNotDownloadable);
+    } catch (reason) {
+      showErrorToast(messages.artifactDownloadFailed, issueMessage({ reason }, messages));
+    } finally {
+      setArtifactDownloadBusy(null);
+    }
   };
 
   const submitArtifactForm = (values: ArtifactFormValues): void => {
@@ -1309,6 +1397,7 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
                               onSelect: () => { void runStatus(skillPackage, skillPackage.status === 'active' ? 'disabled' : 'active'); },
                             },
                             { id: 'edit-artifact', label: messages.editArtifact, disabled: actionBusy, onSelect: () => setArtifactEditTarget({ skillPackage }) },
+                            { id: 'download-artifact', label: messages.downloadArtifact, disabled: actionBusy || artifactDownloadBusy !== null, onSelect: () => { void downloadPackageArtifact(skillPackage); } },
                             { id: 'classification', label: messages.classificationAndTags, disabled: actionBusy, onSelect: () => setClassificationTarget(skillPackage) },
                             { id: 'publish', label: messages.publishingSettings, disabled: actionBusy, onSelect: () => setPublishTarget(skillPackage) },
                             publishedPackageIds.has(skillPackage.id)
@@ -1446,6 +1535,9 @@ export function AdminSkillsPage({ service, locale, roleOptionsPort, drivePickerP
           onClassification={(skillPackage) => { setClassificationTarget(skillPackage); }}
           onAddArtifact={(skillPackage) => { setArtifactFor(skillPackage); }}
           onEditArtifact={(skillPackage, artifactId) => { setArtifactEditTarget({ skillPackage, ...(artifactId === undefined ? {} : { artifactId }) }); }}
+          onDownloadArtifact={(skillPackage, artifact) => { void downloadSkillArtifact(skillPackage, artifact); }}
+          downloadBusy={artifactDownloadBusy !== null}
+          {...(uploadPort === undefined ? {} : { uploadPort })}
         />
       ) : null}
       {packageDialog !== null ? (
@@ -3071,7 +3163,7 @@ function ArtifactSourceSummary({ source, messages, locale }: {
   );
 }
 
-function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact, onEditArtifact, onSetRoles, onPublishSettings, onClassification }: {
+function PackageDetailDrawer({ skillPackage, service, categoryName, messages, locale, onClose, onEdit, onAddArtifact, onEditArtifact, onDownloadArtifact, downloadBusy, uploadPort, onSetRoles, onPublishSettings, onClassification }: {
   readonly skillPackage: EnterpriseSkillPackage;
   readonly service: EnterpriseAdminSkillsService;
   readonly categoryName: (code: string) => string;
@@ -3081,6 +3173,9 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
   readonly onEdit: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onAddArtifact: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onEditArtifact: (skillPackage: EnterpriseSkillPackage, artifactId?: string) => void;
+  readonly onDownloadArtifact: (skillPackage: EnterpriseSkillPackage, artifact: EnterpriseSkillArtifact) => void;
+  readonly downloadBusy: boolean;
+  readonly uploadPort?: DriveUploadPort;
   readonly onSetRoles: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onPublishSettings: (skillPackage: EnterpriseSkillPackage) => void;
   readonly onClassification: (skillPackage: EnterpriseSkillPackage) => void;
@@ -3228,7 +3323,24 @@ function PackageDetailDrawer({ skillPackage, service, categoryName, messages, lo
               </div>
               <div className="ea-page-actions">
                 {selectedArtifact !== null ? (
-                  <button className="ea-button" type="button" onClick={() => onEditArtifact(skillPackage, selectedArtifact.id)}>{messages.editArtifact}</button>
+                  <DropdownMenu
+                    label={messages.moreActions}
+                    disabled={downloadBusy}
+                    items={[
+                      {
+                        id: 'edit-artifact',
+                        label: messages.editArtifact,
+                        disabled: downloadBusy,
+                        onSelect: () => onEditArtifact(skillPackage, selectedArtifact.id),
+                      },
+                      {
+                        id: 'download-artifact',
+                        label: messages.downloadArtifact,
+                        disabled: downloadBusy || artifactDownloadMode(selectedArtifact.source, uploadPort) === null,
+                        onSelect: () => onDownloadArtifact(skillPackage, selectedArtifact),
+                      },
+                    ]}
+                  />
                 ) : null}
                 <button className="ea-button" type="button" onClick={() => onAddArtifact(skillPackage)}>+ {messages.addArtifact}</button>
               </div>

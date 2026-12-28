@@ -124,6 +124,7 @@ function createFakeDriveUploadPort() {
       _input: Parameters<DriveUploadPort['uploadAttachment']>[0],
       _options?: Parameters<DriveUploadPort['uploadAttachment']>[1],
     ) => uploadedArchiveNode),
+    resolveDownloadUrl: vi.fn(async (_uri: string) => 'https://drive.example.test/artifact.zip'),
   } satisfies DriveUploadPort;
 }
 
@@ -281,6 +282,7 @@ function createService(
     publishedAt: '2026-12-02T09:00:00.000Z',
     createdAt: '2026-12-01T09:00:00.000Z',
   }));
+  const downloadArtifact = vi.fn(async (_packageId: string, _artifactId: string): Promise<Blob> => new Blob(['zip'], { type: 'application/zip' }));
   const setPackagesStatus = vi.fn(async (): Promise<{ updatedCount: number; sourceStatus: string; targetStatus: string }> => ({ updatedCount: 3, sourceStatus: 'disabled', targetStatus: 'active' }));
   const listFeaturedShelves = vi.fn(async (): Promise<readonly EnterpriseFeaturedShelf[]> => initialShelves);
   const upsertFeaturedShelf = vi.fn(async (_command: Parameters<EnterpriseAdminSkillsService['upsertFeaturedShelf']>[0]): Promise<EnterpriseFeaturedShelf> => ({
@@ -417,6 +419,7 @@ function createService(
     listArtifacts,
     createArtifact,
     updateArtifact,
+    downloadArtifact,
     updatePackageStatus,
     deletePackage,
     setPackagesStatus,
@@ -455,6 +458,7 @@ function createService(
     updateCapability,
     createArtifact,
     updateArtifact,
+    downloadArtifact,
     setPackagesStatus,
     listFeaturedShelves,
     upsertFeaturedShelf,
@@ -1131,7 +1135,8 @@ describe('skill packages page', () => {
     const drawer = await screen.findByRole('dialog', { name: /Workflow assistant/u });
     await within(drawer).findByText('main.skill.md');
     fireEvent.click(within(drawer).getByRole('tab', { name: /2\.0\.0/u }));
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Edit artifact' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit artifact' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Edit artifact' });
     const versionInput = await within(dialog).findByLabelText(/Version label/u) as HTMLInputElement;
@@ -1496,6 +1501,101 @@ describe('skill packages page', () => {
     expect(within(within(drawer).getByRole('tabpanel')).getByText('main.skill.md')).toBeTruthy();
     fireEvent.keyDown(within(drawer).getByRole('tab', { name: /1\.2\.0 · Local workflow/u }), { key: 'ArrowLeft' });
     expect(within(within(drawer).getByRole('tabpanel')).getByText('run.sh')).toBeTruthy();
+  });
+
+  it('downloads an uploaded ZIP artifact from the detail drawer artifact actions menu', async () => {
+    const artifact: EnterpriseSkillArtifact = {
+      id: 'artifact-1',
+      versionLabel: '1.2.0',
+      source: { kind: 'drive_file', driveUri: 'drive://spaces/space-1/nodes/archive-1', checksumSha256: 'a'.repeat(64), sizeBytes: '1048576' },
+      invocationKind: 'local-workflow',
+      entrypoint: 'main.skill.md',
+      status: 'published',
+      capabilityKeys: [],
+      publishedAt: '2026-12-01T09:00:00.000Z',
+      createdAt: '2026-11-30T09:00:00.000Z',
+    };
+    const { service } = createService([skillPackage], [artifact]);
+    const uploadPort = createFakeDriveUploadPort();
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /Workflow assistant/u }));
+    const drawer = await screen.findByRole('dialog', { name: /Workflow assistant/u });
+    await within(drawer).findByText('main.skill.md');
+    fireEvent.click(within(drawer).getByRole('button', { name: 'More actions' }));
+    const downloadItem = screen.getByRole('menuitem', { name: 'Download artifact' }) as HTMLButtonElement;
+    expect(downloadItem.disabled).toBe(false);
+    fireEvent.click(downloadItem);
+
+    await waitFor(() => expect(uploadPort.resolveDownloadUrl).toHaveBeenCalledWith('drive://spaces/space-1/nodes/archive-1'));
+    expect(openSpy).toHaveBeenCalledWith('https://drive.example.test/artifact.zip', '_blank', 'noopener,noreferrer');
+    expect(await screen.findByText('Artifact download started.')).toBeTruthy();
+    openSpy.mockRestore();
+  });
+
+  it('downloads the newest uploaded ZIP artifact from the package row more-actions menu', async () => {
+    const artifacts: readonly EnterpriseSkillArtifact[] = [
+      {
+        id: 'artifact-git',
+        versionLabel: '1.0.0',
+        source: { kind: 'git', repositoryUrl: 'https://git.example.com/team/skills.git', repositoryPath: '.', gitRef: 'main' },
+        invocationKind: 'local-workflow',
+        entrypoint: 'SKILL.md',
+        status: 'published',
+        capabilityKeys: [],
+        publishedAt: '2026-12-01T09:00:00.000Z',
+        createdAt: '2026-12-02T09:00:00.000Z',
+      },
+      {
+        id: 'artifact-upload',
+        versionLabel: '1.1.0',
+        source: { kind: 'drive_file', driveUri: 'drive://spaces/space-1/nodes/archive-1', checksumSha256: 'a'.repeat(64), sizeBytes: '2048' },
+        invocationKind: 'local-workflow',
+        entrypoint: 'SKILL.md',
+        status: 'published',
+        capabilityKeys: [],
+        publishedAt: '2026-12-01T09:00:00.000Z',
+        createdAt: '2026-12-01T09:00:00.000Z',
+      },
+    ];
+    const { service, listArtifacts } = createService([skillPackage], artifacts);
+    const uploadPort = createFakeDriveUploadPort();
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    render(<AdminSkillsPage service={service} locale="en-US" uploadPort={uploadPort} />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Download artifact' }));
+
+    await waitFor(() => expect(listArtifacts).toHaveBeenCalledWith('package-1'));
+    await waitFor(() => expect(uploadPort.resolveDownloadUrl).toHaveBeenCalledWith('drive://spaces/space-1/nodes/archive-1'));
+    expect(openSpy).toHaveBeenCalledWith('https://drive.example.test/artifact.zip', '_blank', 'noopener,noreferrer');
+    openSpy.mockRestore();
+  });
+
+  it('disables artifact download in the detail drawer when the artifact has no ZIP archive', async () => {
+    const artifact: EnterpriseSkillArtifact = {
+      id: 'artifact-git',
+      versionLabel: '1.0.0',
+      source: { kind: 'git', repositoryUrl: 'https://git.example.com/team/skills.git', repositoryPath: '.', gitRef: 'main' },
+      invocationKind: 'local-workflow',
+      entrypoint: 'SKILL.md',
+      status: 'published',
+      capabilityKeys: [],
+      publishedAt: '2026-12-01T09:00:00.000Z',
+      createdAt: '2026-12-01T09:00:00.000Z',
+    };
+    const { service } = createService([skillPackage], [artifact]);
+    render(<AdminSkillsPage service={service} locale="en-US" />);
+    await screen.findByText('Workflow assistant');
+
+    fireEvent.click(screen.getByRole('button', { name: /Workflow assistant/u }));
+    const drawer = await screen.findByRole('dialog', { name: /Workflow assistant/u });
+    await within(drawer).findByText('SKILL.md');
+    fireEvent.click(within(drawer).getByRole('button', { name: 'More actions' }));
+    expect((screen.getByRole('menuitem', { name: 'Download artifact' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('manages capabilities through the capabilities dialog', async () => {

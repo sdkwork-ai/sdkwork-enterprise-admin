@@ -466,6 +466,7 @@ export interface EnterpriseAdminSkillsApis {
     'list' | 'retrieve' | 'create' | 'update' | 'delete'
   > & {
     readonly artifacts: Pick<SdkworkBackendClient['skills']['skillPackages']['artifacts'], 'list' | 'create' | 'update'>;
+    readonly artifactContent: Pick<SdkworkBackendClient['skills']['skillPackages']['artifactContent'], 'retrieve'>;
     readonly bulkStatus: SdkworkBackendClient['skills']['skillPackages']['bulkStatus'];
     readonly summary: Pick<SdkworkBackendClient['skills']['skillPackages']['summary'], 'retrieve'>;
     readonly templates: Pick<
@@ -577,6 +578,8 @@ export interface EnterpriseAdminSkillsService {
   listArtifacts(packageId: string, signal?: AbortSignal): Promise<readonly EnterpriseSkillArtifact[]>;
   createArtifact(packageId: string, command: EnterpriseSkillArtifactCreateCommand): Promise<EnterpriseSkillArtifact>;
   updateArtifact(packageId: string, artifactId: string, command: EnterpriseSkillArtifactUpdateCommand): Promise<EnterpriseSkillArtifact>;
+  /** Raw ZIP bytes of one uploaded (`upload` source) artifact stored by the Skills service. */
+  downloadArtifact(packageId: string, artifactId: string, signal?: AbortSignal): Promise<Blob>;
   updatePackageStatus(packageId: string, status: EnterpriseSkillPackageStatus): Promise<EnterpriseSkillPackage>;
   deletePackage(packageId: string): Promise<void>;
   /** Tenant-wide flip: `active` enables every disabled package; `disabled` disables every active one. */
@@ -1963,6 +1966,18 @@ export function createEnterpriseAdminSkillsService(
         const id = requiredText(packageId, 'packageId').trim();
         const artifact = requiredText(artifactId, 'artifactId').trim();
         return parseEnterpriseSkillArtifact(await apis.packages.artifacts.update(id, artifact, artifactUpdateCommand(command)));
+      });
+    },
+
+    async downloadArtifact(packageId, artifactId, signal) {
+      return requestSkills(async () => {
+        const id = requiredText(packageId, 'packageId').trim();
+        const artifact = requiredText(artifactId, 'artifactId').trim();
+        const archive = await apis.packages.artifactContent.retrieve(id, artifact, requestOptions(signal));
+        if (!(archive instanceof Blob)) {
+          throw new EnterpriseAdminSkillsValidationError('The downloaded skill artifact is not a ZIP archive.');
+        }
+        return archive;
       });
     },
 
