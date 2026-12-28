@@ -20,8 +20,8 @@ binding digest in the resolved profile.
 | Key | Status | Base domain | Notes |
 | --- | --- | --- | --- |
 | `sdkwork` (default) | release-enabled | `sdkwork.com` | Existing SDKWork brand; four surface anchors registered |
-| `birdcoder` | staged | `birdcoder.com` | Draft brand; entry hosts `admin{envSuffix}`, `h5{envSuffix}`, `mp{envSuffix}`, `app{envSuffix}` |
-| `aidaxuesheng` | staged | `aidaxuesheng.com` | Draft brand; same entry-host formula |
+| `birdcoder` | release-enabled | `birdcoder.com` | Registered brand; entry hosts `admin{envSuffix}`, `h5{envSuffix}`, `mp{envSuffix}`, `app{envSuffix}` |
+| `aidaxuesheng` | release-enabled | `aidaxuesheng.com` | Registered brand; same entry-host formula |
 
 A **staged** binding (`release.enabled: false`) carries the brand, the registrable base domain, the
 five lifecycle origins, the tenant, and the planned surface domains, but no deploy-application
