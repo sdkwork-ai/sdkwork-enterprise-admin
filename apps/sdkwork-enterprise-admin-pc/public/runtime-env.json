@@ -1,16 +1,19 @@
 {
-  "deploymentProfile": "standalone",
-  "environment": "development",
-  "profileId": "standalone.development",
+  "deploymentProfile": "cloud",
+  "environment": "production",
+  "profileId": "cloud.production",
   "runtimeTarget": "browser",
-  "browserOriginMode": "same-origin",
-  "appApiBaseUrl": "/",
-  "backendApiBaseUrl": "/",
-  "driveAppApiBaseUrl": "/",
-  "appbaseAppApiBaseUrl": "/",
-  "VITE_SDKWORK_API_BASE_URL": "/",
-  "VITE_SDKWORK_BACKEND_API_BASE_URL": "/",
-  "SDKWORK_OEM": "sdkwork",
-  "SDKWORK_OEM_BINDING_SHA256": "8aca44289d6d6bdfa7301a87f0f1c3e84a2d44e80f4fb4de159dcac979beed5d",
-  "SDKWORK_BRAND_NAME": "SDKWork"
+  "browserOriginMode": "cross-origin",
+  "appApiBaseUrl": "https://api.birdcoder.com",
+  "backendApiBaseUrl": "https://api.birdcoder.com",
+  "driveAppApiBaseUrl": "https://api.birdcoder.com",
+  "appbaseAppApiBaseUrl": "https://api.birdcoder.com",
+  "VITE_SDKWORK_API_BASE_URL": "https://api.birdcoder.com",
+  "VITE_SDKWORK_BACKEND_API_BASE_URL": "https://api.birdcoder.com",
+  "cloudApiBaseUrls": [
+    "https://api.birdcoder.com"
+  ],
+  "SDKWORK_OEM": "birdcoder",
+  "SDKWORK_OEM_BINDING_SHA256": "8e53daff50dcc8bf3c9ce3f985c65e9f743f610d87840a01b7066faaf269367b",
+  "SDKWORK_BRAND_NAME": "BirdCoder"
 }
