@@ -159,6 +159,7 @@ Both `dist/cloud/prod` directories contain zero `.map` files and verified
 | PC `admin-models` model group + models UI tests | pass 56/56 |
 | PC `tests/toastFeedback.contract.test.mjs` | pass 3/3 |
 | PC `pnpm --dir apps/sdkwork-enterprise-admin-pc typecheck` | pass (25 projects, own=0) |
+| PC `pnpm --dir apps/sdkwork-enterprise-admin-pc test` | pass 913 node + 960 Vitest (66 files) |
 | PC `tests/tableAdaptive.contract.test.mjs` | pass 5/5 |
 | PC `tests/visualPolish.contract.test.mjs` | pass |
 | `tests/oem-generic-branding.test.mjs` | pass |

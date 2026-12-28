@@ -396,4 +396,40 @@ describe('admin models page', () => {
     expect(screen.getByRole('tab', { name: '向量嵌入' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: '音效' })).toBeTruthy();
   });
+
+  it('filters models by status and runs enable-all and selected batch actions', async () => {
+    const inactiveModel: EnterpriseAdminModel = {
+      ...model,
+      id: '21',
+      displayName: 'DALL-E 3',
+      model: 'dall-e-3',
+      status: 'inactive',
+    };
+    const all = [model, inactiveModel];
+    const updateModel = vi.fn(async (modelId: string, command: EnterpriseAdminModelUpdateCommand): Promise<EnterpriseAdminModel> => ({
+      ...((all.find((entry) => entry.id === modelId) ?? model) as EnterpriseAdminModel),
+      ...(command.status === undefined ? {} : { status: command.status }),
+    }));
+    const service = createService({
+      listModels: vi.fn(async (): Promise<EnterpriseAdminModelsPage> => pageOf(all)),
+      updateModel,
+    });
+    render(<AdminModelsPage service={service} locale="en-US" />);
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    const statusGroup = screen.getByRole('group', { name: 'Status' });
+    fireEvent.click(within(statusGroup).getByRole('radio', { name: 'Inactive' }));
+    expect(await screen.findByRole('button', { name: 'DALL-E 3' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'GPT-4o mini' })).toBeNull();
+    fireEvent.click(within(statusGroup).getByRole('radio', { name: 'All' }));
+    await screen.findByRole('button', { name: 'GPT-4o mini' });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select GPT-4o mini' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Disable selected' }));
+    await waitFor(() => expect(updateModel).toHaveBeenCalledWith('11', { status: 'inactive' }));
+
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Enable all' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Enable all' }));
+    await waitFor(() => expect(updateModel).toHaveBeenCalledWith('21', { status: 'active' }));
+  });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-core'
 import type { ModelsPageMessages } from '../i18n/index.ts'
 import {
@@ -9,6 +9,8 @@ import {
   type EnterpriseAdminUpstreamSupplier,
 } from '../services/enterpriseAdminModelGroupsService.ts'
 import { formatModelEntryLines, parseModelEntryLines } from '../services/modelEntryLines.ts'
+import { runBulkStatusChange } from '../services/bulkOperations.ts'
+import { BulkActionBar } from './BulkActions.tsx'
 
 type RowAction = 'toggle' | 'discover' | 'save'
 
@@ -71,6 +73,12 @@ export function ModelSystemPanel({
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState<{ readonly id: string; readonly action: RowAction } | null>(null)
   const [rowErrors, setRowErrors] = useState<Readonly<Record<string, string>>>({})
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const bulkBusyRef = useRef(false)
+  const selectAllRef = useRef<HTMLInputElement>(null)
+  const statusFilterName = useId()
   const refresh = useCallback((): void => setRevision((value) => value + 1), [])
 
   useEffect(() => {
@@ -121,6 +129,24 @@ export function ModelSystemPanel({
     return map
   }, [accounts])
 
+  const visibleSuppliers = useMemo(
+    () => statusFilter === 'all' ? suppliers : suppliers.filter((supplier) => supplier.status === statusFilter),
+    [statusFilter, suppliers],
+  )
+  const allPageSelected = visibleSuppliers.length > 0 && visibleSuppliers.every((supplier) => selectedIds.has(supplier.id))
+  const somePageSelected = visibleSuppliers.some((supplier) => selectedIds.has(supplier.id))
+  const selectedSuppliers = visibleSuppliers.filter((supplier) => selectedIds.has(supplier.id))
+
+  useEffect(() => {
+    setSelectedIds(new Set())
+  }, [revision, statusFilter])
+
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = somePageSelected && !allPageSelected
+    }
+  }, [allPageSelected, somePageSelected])
+
   const setRowError = (id: string, message: string | null): void => {
     setRowErrors((previous) => {
       const next = { ...previous }
@@ -130,8 +156,58 @@ export function ModelSystemPanel({
     })
   }
 
+  const toggleSupplierSelection = (id: string, checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  const togglePageSelection = (checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      for (const supplier of visibleSuppliers) {
+        if (checked) next.add(supplier.id)
+        else next.delete(supplier.id)
+      }
+      return next
+    })
+  }
+
+  const runBulkStatus = async (
+    targets: readonly EnterpriseAdminUpstreamSupplier[],
+    targetStatus: 'active' | 'inactive',
+  ): Promise<void> => {
+    if (bulkBusyRef.current || targets.length === 0) return
+    bulkBusyRef.current = true
+    setBulkBusy(true)
+    try {
+      const result = await runBulkStatusChange(
+        targets,
+        targetStatus,
+        (supplier) => supplier.status,
+        (supplier) => service.updateSupplier(supplier.id, supplier.version, { status: targetStatus }),
+      )
+      setSelectedIds(new Set())
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }))
+      } else {
+        showSuccessToast(formatMessage(messages.bulkStatusSuccess, { count: result.succeeded.length }))
+      }
+      refresh()
+    } finally {
+      bulkBusyRef.current = false
+      setBulkBusy(false)
+    }
+  }
+
   const toggleSupplier = async (supplier: EnterpriseAdminUpstreamSupplier): Promise<void> => {
-    if (busy !== null) return
+    if (busy !== null || bulkBusyRef.current) return
     setBusy({ id: supplier.id, action: 'toggle' })
     setRowError(supplier.id, null)
     try {
@@ -150,7 +226,7 @@ export function ModelSystemPanel({
   }
 
   const discoverSupplierModels = async (supplier: EnterpriseAdminUpstreamSupplier): Promise<void> => {
-    if (busy !== null) return
+    if (busy !== null || bulkBusyRef.current) return
     const account = activeAccountBySupplier.get(supplier.id)
     if (account === undefined) {
       setRowError(supplier.id, messages.modelSystemNoAccount)
@@ -191,7 +267,7 @@ export function ModelSystemPanel({
   }
 
   const saveSupplierModels = async (supplier: EnterpriseAdminUpstreamSupplier): Promise<void> => {
-    if (busy !== null) return
+    if (busy !== null || bulkBusyRef.current) return
     const entries = parseModelEntryLines(drafts[supplier.id] ?? '')
     if (entries === null) {
       setRowError(supplier.id, messages.modelSystemInvalidModels)
@@ -239,11 +315,69 @@ export function ModelSystemPanel({
     <section className="ea-panel ea-table-panel">
       <div className="ea-table-toolbar">
         <p className="ea-muted">{messages.modelSystemHint}</p>
+        <fieldset className="ea-models-supplier-type-filter" aria-label={messages.statusFilterLabel}>
+          {([
+            { value: 'all', label: messages.statusFilterAll, ariaLabel: messages.tabAll },
+            { value: 'active', label: messages.statusFilterActive, ariaLabel: messages.statusActive },
+            { value: 'inactive', label: messages.statusFilterInactive, ariaLabel: messages.statusInactive },
+          ] as const).map((option) => (
+            <label
+              key={option.value}
+              className={`ea-models-supplier-type-option${statusFilter === option.value ? ' is-selected' : ''}`}
+            >
+              <input
+                type="radio"
+                name={statusFilterName}
+                value={option.value}
+                aria-label={option.ariaLabel}
+                checked={statusFilter === option.value}
+                onChange={() => setStatusFilter(option.value)}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </fieldset>
+        <span className="ea-toolbar-spacer" />
+        <button
+          className="ea-button"
+          type="button"
+          disabled={bulkBusy || busy !== null || visibleSuppliers.length === 0}
+          onClick={() => void runBulkStatus(visibleSuppliers, 'active')}
+        >
+          {messages.enableAll}
+        </button>
+        <button
+          className="ea-button"
+          type="button"
+          disabled={bulkBusy || busy !== null || visibleSuppliers.length === 0}
+          onClick={() => void runBulkStatus(visibleSuppliers, 'inactive')}
+        >
+          {messages.disableAll}
+        </button>
       </div>
+      {visibleSuppliers.length > 0 ? (
+        <BulkActionBar
+          selectedCount={selectedSuppliers.length}
+          busy={bulkBusy || busy !== null}
+          messages={messages}
+          onEnable={() => void runBulkStatus(selectedSuppliers, 'active')}
+          onDisable={() => void runBulkStatus(selectedSuppliers, 'inactive')}
+        />
+      ) : null}
       <div className="ea-table-scroll">
         <table className="ea-table ea-models-model-system-table">
           <thead>
             <tr>
+              <th className="ea-check-cell">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  aria-label={messages.selectAllRows}
+                  checked={allPageSelected}
+                  disabled={visibleSuppliers.length === 0 || bulkBusy || busy !== null}
+                  onChange={(event) => togglePageSelection(event.currentTarget.checked)}
+                />
+              </th>
               <th>{messages.modelSystemColumnProvider}</th>
               <th>{messages.modelSystemColumnStatus}</th>
               <th>{messages.modelSystemColumnProtocol}</th>
@@ -252,21 +386,34 @@ export function ModelSystemPanel({
             </tr>
           </thead>
           <tbody>
-            {suppliers.length === 0 ? (
+            {visibleSuppliers.length === 0 ? (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <div className="ea-table-state">
-                    <strong>{messages.modelSystemEmpty}</strong>
-                    <p>{messages.modelSystemEmptyHint}</p>
+                    <strong>{suppliers.length === 0 ? messages.modelSystemEmpty : messages.noResults}</strong>
+                    <p>{suppliers.length === 0 ? messages.modelSystemEmptyHint : messages.noResultsHint}</p>
+                    {suppliers.length > 0 ? (
+                      <button className="ea-button" type="button" onClick={() => setStatusFilter('all')}>{messages.resetFilters}</button>
+                    ) : null}
                   </div>
                 </td>
               </tr>
-            ) : suppliers.map((supplier) => {
+            ) : visibleSuppliers.map((supplier) => {
               const name = supplierLabel(supplier)
               const rowBusy = busy?.id === supplier.id ? busy.action : null
+              const rowDisabled = bulkBusy || busy !== null
               const rowError = rowErrors[supplier.id] ?? ''
               return (
                 <tr key={supplier.id}>
+                  <td className="ea-check-cell">
+                    <input
+                      type="checkbox"
+                      aria-label={formatMessage(messages.selectRow, { name })}
+                      checked={selectedIds.has(supplier.id)}
+                      disabled={bulkBusy}
+                      onChange={(event) => toggleSupplierSelection(supplier.id, event.currentTarget.checked)}
+                    />
+                  </td>
                   <td>
                     <strong>{name}</strong>
                     <br />
@@ -286,7 +433,7 @@ export function ModelSystemPanel({
                       rows={3}
                       value={drafts[supplier.id] ?? ''}
                       placeholder={messages.modelSystemModelsPlaceholder}
-                      disabled={rowBusy !== null}
+                      disabled={rowBusy !== null || rowDisabled}
                       onChange={(event) => {
                         const value = event.currentTarget.value
                         setDrafts((previous) => ({ ...previous, [supplier.id]: value }))
@@ -299,7 +446,7 @@ export function ModelSystemPanel({
                       <button
                         className="ea-button"
                         type="button"
-                        disabled={busy !== null}
+                        disabled={rowDisabled}
                         onClick={() => void toggleSupplier(supplier)}
                       >
                         {rowBusy === 'toggle'
@@ -309,7 +456,7 @@ export function ModelSystemPanel({
                       <button
                         className="ea-button"
                         type="button"
-                        disabled={busy !== null}
+                        disabled={rowDisabled}
                         onClick={() => void discoverSupplierModels(supplier)}
                       >
                         {rowBusy === 'discover' ? messages.modelSystemLoadingModels : messages.modelSystemLoadModels}
@@ -317,7 +464,7 @@ export function ModelSystemPanel({
                       <button
                         className="ea-button is-primary"
                         type="button"
-                        disabled={busy !== null}
+                        disabled={rowDisabled}
                         onClick={() => void saveSupplierModels(supplier)}
                       >
                         {rowBusy === 'save' ? messages.modelSystemSaving : messages.modelSystemSaveModels}

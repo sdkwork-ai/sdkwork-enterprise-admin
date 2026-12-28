@@ -3,9 +3,11 @@ import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-c
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 import { AccountsWorkspace } from './AccountsWorkspace.tsx';
+import { BulkActionBar, BulkDeleteConfirmDialog } from './BulkActions.tsx';
 import { DefaultVendorAccountsView } from './DefaultVendorAccountsView.tsx';
 import { ModelSystemPanel } from './ModelSystemPanel.tsx';
 import { SupplierDialog, supplierTypeLabel, type SupplierDialogRequest } from './SupplierDialog.tsx';
+import { runBulkOperations, runBulkStatusChange } from '../services/bulkOperations.ts';
 import { modelsMessagesFor, type ModelsPageMessages } from '../i18n/index.ts';
 import {
   ENTERPRISE_ADMIN_MODEL_CREATE_TYPES,
@@ -315,6 +317,32 @@ function Pagination({
   );
 }
 
+async function loadAllModelsForAction(
+  service: EnterpriseAdminModelsService,
+  query: {
+    readonly keyword: string;
+    readonly type: ModelTypeTab;
+    readonly status: 'all' | 'active' | 'inactive';
+  },
+  signal?: AbortSignal,
+): Promise<readonly EnterpriseAdminModel[]> {
+  const collected: EnterpriseAdminModel[] = [];
+  for (let page = 1; page <= 20; page += 1) {
+    const result = await service.listModels({
+      page,
+      pageSize: 200,
+      ...(signal === undefined ? {} : { signal }),
+      ...(query.keyword.length > 0 ? { keyword: query.keyword } : {}),
+      ...(query.type !== 'all' ? { type: query.type } : {}),
+    });
+    collected.push(...result.items);
+    if (result.items.length === 0 || collected.length >= result.total) break;
+  }
+  return query.status === 'all'
+    ? collected
+    : collected.filter((entry) => entry.status === query.status);
+}
+
 function ModelCatalogView({ service, locale }: {
   readonly service: EnterpriseAdminModelsService;
   readonly locale: 'zh-CN' | 'en-US';
@@ -324,6 +352,13 @@ function ModelCatalogView({ service, locale }: {
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [activeType, setActiveType] = useState<ModelTypeTab>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const statusFilterName = useId();
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const bulkBusyRef = useRef(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const tabsId = useId();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -346,6 +381,9 @@ function ModelCatalogView({ service, locale }: {
   };
   const models = result?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
+  const allPageSelected = models.length > 0 && models.every((entry) => selectedIds.has(entry.id));
+  const somePageSelected = models.some((entry) => selectedIds.has(entry.id));
+  const selectedModels = models.filter((entry) => selectedIds.has(entry.id));
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
 
   const vendorName = useCallback((model: EnterpriseAdminModel): string => {
@@ -383,14 +421,36 @@ function ModelCatalogView({ service, locale }: {
     const request = ++requestRevision.current;
     setLoading(true);
     setError(null);
-    const query: EnterpriseAdminModelsListQuery = {
-      page,
-      pageSize,
-      signal: controller.signal,
-      ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
-      ...(activeType !== 'all' ? { type: activeType } : {}),
+    const load = async (): Promise<EnterpriseAdminModelsPage> => {
+      if (statusFilter === 'all') {
+        const query: EnterpriseAdminModelsListQuery = {
+          page,
+          pageSize,
+          signal: controller.signal,
+          ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
+          ...(activeType !== 'all' ? { type: activeType } : {}),
+        };
+        return service.listModels(query);
+      }
+      // The models list contract has no status query parameter, so a status
+      // filter reads the bounded catalog window and paginates it locally.
+      const all = await loadAllModelsForAction(service, {
+        keyword: debouncedKeyword,
+        type: activeType,
+        status: statusFilter,
+      }, controller.signal);
+      const lastPage = Math.max(1, Math.ceil(all.length / pageSize));
+      const effectivePage = Math.min(page, lastPage);
+      if (effectivePage !== page) setPage(effectivePage);
+      const offset = (effectivePage - 1) * pageSize;
+      return {
+        items: all.slice(offset, offset + pageSize),
+        total: all.length,
+        page: effectivePage,
+        pageSize,
+      };
     };
-    void service.listModels(query).then((next) => {
+    void load().then((next) => {
       if (request !== requestRevision.current || controller.signal.aborted) return;
       setResult(next);
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
@@ -403,7 +463,17 @@ function ModelCatalogView({ service, locale }: {
     return () => {
       controller.abort();
     };
-  }, [activeType, debouncedKeyword, page, pageSize, revision, service]);
+  }, [activeType, debouncedKeyword, page, pageSize, revision, service, statusFilter]);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [activeType, debouncedKeyword, page, pageSize, statusFilter]);
+
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = somePageSelected && !allPageSelected;
+    }
+  }, [allPageSelected, somePageSelected]);
 
   const openEdit = (model: EnterpriseAdminModel): void => {
     setDetail(null);
@@ -412,7 +482,116 @@ function ModelCatalogView({ service, locale }: {
 
   const resetFilters = (): void => {
     setKeyword('');
+    setStatusFilter('all');
+    setSelectedIds(new Set());
     setPage(1);
+  };
+
+  const togglePageSelection = (checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      for (const entry of models) {
+        if (checked) next.add(entry.id);
+        else next.delete(entry.id);
+      }
+      return next;
+    });
+  };
+
+  const toggleModelSelection = (id: string, checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const runBulkStatusUpdate = async (
+    targets: readonly EnterpriseAdminModel[],
+    targetStatus: EnterpriseAdminModelStatus,
+  ): Promise<void> => {
+    if (bulkBusyRef.current || targets.length === 0) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const result = await runBulkStatusChange(
+        targets,
+        targetStatus,
+        (entry) => entry.status,
+        (entry) => service.updateModel(entry.id, { status: targetStatus }),
+      );
+      setSelectedIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        showSuccessToast(formatMessage(messages.bulkStatusSuccess, { count: result.succeeded.length }));
+      }
+      refresh();
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
+  };
+
+  const runBulkDelete = async (targets: readonly EnterpriseAdminModel[]): Promise<void> => {
+    if (bulkBusyRef.current || targets.length === 0) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const result = await runBulkOperations(targets, (entry) => service.deleteModel(entry.id));
+      setBulkDeleteOpen(false);
+      setSelectedIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        showSuccessToast(formatMessage(messages.bulkDeleteSuccess, { count: result.succeeded.length }));
+      }
+      refresh();
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
+  };
+
+  const runAllStatusUpdate = async (targetStatus: EnterpriseAdminModelStatus): Promise<void> => {
+    if (bulkBusyRef.current) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const targets = await loadAllModelsForAction(service, {
+        keyword: debouncedKeyword,
+        type: activeType,
+        status: statusFilter,
+      });
+      const result = await runBulkStatusChange(
+        targets,
+        targetStatus,
+        (entry) => entry.status,
+        (entry) => service.updateModel(entry.id, { status: targetStatus }),
+      );
+      setSelectedIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        showSuccessToast(formatMessage(messages.bulkStatusSuccess, { count: result.succeeded.length }));
+      }
+      refresh();
+    } catch (reason) {
+      showErrorToast(messages.operationFailed, issueMessage({ reason }, messages));
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
   };
 
   const typeTabs: readonly { readonly value: ModelTypeTab; readonly label: string }[] = [
@@ -507,13 +686,76 @@ function ModelCatalogView({ service, locale }: {
           {vendorsState === 'failed' ? (
             <button className="ea-button" type="button" onClick={() => setVendorRevision((value) => value + 1)}>{messages.retry}</button>
           ) : null}
+          <fieldset className="ea-models-supplier-type-filter" aria-label={messages.statusFilterLabel}>
+            {([
+              { value: 'all', label: messages.statusFilterAll, ariaLabel: messages.tabAll },
+              { value: 'active', label: messages.statusFilterActive, ariaLabel: messages.statusActive },
+              { value: 'inactive', label: messages.statusFilterInactive, ariaLabel: messages.statusInactive },
+            ] as const).map((option) => (
+              <label
+                key={option.value}
+                className={`ea-models-supplier-type-option${statusFilter === option.value ? ' is-selected' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name={statusFilterName}
+                  value={option.value}
+                  aria-label={option.ariaLabel}
+                  checked={statusFilter === option.value}
+                  disabled={loading}
+                  onChange={() => {
+                    setStatusFilter(option.value);
+                    setSelectedIds(new Set());
+                    setPage(1);
+                  }}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </fieldset>
           <span className="ea-toolbar-spacer" />
+          <button
+            className="ea-button"
+            type="button"
+            disabled={loading || bulkBusy || models.length === 0}
+            onClick={() => void runAllStatusUpdate('active')}
+          >
+            {messages.enableAll}
+          </button>
+          <button
+            className="ea-button"
+            type="button"
+            disabled={loading || bulkBusy || models.length === 0}
+            onClick={() => void runAllStatusUpdate('inactive')}
+          >
+            {messages.disableAll}
+          </button>
           <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
         </div>
+        {!loading && errorMessage.length === 0 && models.length > 0 ? (
+          <BulkActionBar
+            selectedCount={selectedModels.length}
+            busy={bulkBusy}
+            messages={messages}
+            onEnable={() => void runBulkStatusUpdate(selectedModels, 'active')}
+            onDisable={() => void runBulkStatusUpdate(selectedModels, 'inactive')}
+            onDelete={() => setBulkDeleteOpen(true)}
+          />
+        ) : null}
         <div className="ea-table-scroll">
           <table className="ea-table ea-models-table">
             <thead>
               <tr>
+                <th className="ea-check-cell">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    aria-label={messages.selectAllRows}
+                    checked={allPageSelected}
+                    disabled={loading || models.length === 0 || bulkBusy}
+                    onChange={(event) => togglePageSelection(event.currentTarget.checked)}
+                  />
+                </th>
                 <th>{messages.name}</th>
                 <th>{messages.vendor}</th>
                 <th>{messages.type}</th>
@@ -524,11 +766,20 @@ function ModelCatalogView({ service, locale }: {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={6}><TableState title={messages.loading} loading /></td></tr>
+                <tr><td colSpan={7}><TableState title={messages.loading} loading /></td></tr>
               ) : errorMessage.length > 0 ? (
-                <tr><td colSpan={6}><TableState alert title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
+                <tr><td colSpan={7}><TableState alert title={messages.loadFailed} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
               ) : models.length > 0 ? models.map((model) => (
                 <tr key={model.id}>
+                  <td className="ea-check-cell">
+                    <input
+                      type="checkbox"
+                      aria-label={formatMessage(messages.selectRow, { name: model.displayName })}
+                      checked={selectedIds.has(model.id)}
+                      disabled={bulkBusy}
+                      onChange={(event) => toggleModelSelection(model.id, event.currentTarget.checked)}
+                    />
+                  </td>
                   <td>
                     <button className="ea-text-button" type="button" onClick={() => setDetail(model)}><strong>{model.displayName}</strong></button>
                     <br />
@@ -543,16 +794,16 @@ function ModelCatalogView({ service, locale }: {
                   </td>
                   <td>{model.contextTokens === null ? messages.notProvided : formatNumber(model.contextTokens)}</td>
                   <td className="ea-action-cell">
-                    <button type="button" disabled={statusBusyId !== null} onClick={() => setDetail(model)}>{messages.view}</button>
-                    <button type="button" disabled={statusBusyId !== null} onClick={() => openEdit(model)}>{messages.edit}</button>
-                    <button type="button" disabled={statusBusyId !== null} onClick={() => void runStatusToggle(model)}>{model.status === 'active' ? messages.disableModel : messages.enableModel}</button>
-                    <button type="button" disabled={statusBusyId !== null} onClick={() => setPendingDelete(model)}>{messages.delete}</button>
+                    <button type="button" disabled={statusBusyId !== null || bulkBusy} onClick={() => setDetail(model)}>{messages.view}</button>
+                    <button type="button" disabled={statusBusyId !== null || bulkBusy} onClick={() => openEdit(model)}>{messages.edit}</button>
+                    <button type="button" disabled={statusBusyId !== null || bulkBusy} onClick={() => void runStatusToggle(model)}>{model.status === 'active' ? messages.disableModel : messages.enableModel}</button>
+                    <button type="button" disabled={statusBusyId !== null || bulkBusy} onClick={() => setPendingDelete(model)}>{messages.delete}</button>
                   </td>
                 </tr>
               )) : (
                 <tr>
-                  <td colSpan={6}>
-                    {debouncedKeyword.length > 0 ? (
+                  <td colSpan={7}>
+                    {debouncedKeyword.length > 0 || statusFilter !== 'all' ? (
                       <TableState
                         title={messages.noResults}
                         description={messages.noResultsHint}
@@ -611,6 +862,16 @@ function ModelCatalogView({ service, locale }: {
             showNoticeToast('updatedSuccess');
             refresh();
           }}
+        />
+      ) : null}
+
+      {bulkDeleteOpen && selectedModels.length > 0 ? (
+        <BulkDeleteConfirmDialog
+          count={selectedModels.length}
+          busy={bulkBusy}
+          messages={messages}
+          onClose={() => { if (!bulkBusy) setBulkDeleteOpen(false); }}
+          onConfirm={() => void runBulkDelete(selectedModels)}
         />
       ) : null}
 
@@ -900,6 +1161,30 @@ function SupportedVendorCodesCell({
 }
 
 
+async function loadAllSuppliersForAction(
+  service: EnterpriseAdminModelGroupsService,
+  query: {
+    readonly keyword: string;
+    readonly supplierType: 'all' | EnterpriseAdminSupplierType;
+    readonly status: 'all' | 'active' | 'inactive';
+  },
+): Promise<readonly EnterpriseAdminUpstreamSupplier[]> {
+  const collected: EnterpriseAdminUpstreamSupplier[] = [];
+  for (let page = 1; page <= 10; page += 1) {
+    const result = await service.listSuppliers({
+      page,
+      pageSize: 200,
+      ...(query.keyword.length > 0 ? { keyword: query.keyword } : {}),
+      ...(query.supplierType !== 'all' ? { supplierType: query.supplierType } : {}),
+    });
+    collected.push(...result.items);
+    if (result.items.length === 0 || collected.length >= result.total) break;
+  }
+  return query.status === 'all'
+    ? collected
+    : collected.filter((supplier) => supplier.status === query.status);
+}
+
 function SuppliersPanel({
   service,
   modelsService,
@@ -917,6 +1202,14 @@ function SuppliersPanel({
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [supplierType, setSupplierType] = useState<'' | EnterpriseAdminSupplierType>('');
   const supplierTypeFilterName = useId();
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const statusFilterName = useId();
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const bulkBusyRef = useRef(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  const [rowBusyId, setRowBusyId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [result, setResult] = useState<Awaited<ReturnType<EnterpriseAdminModelGroupsService['listSuppliers']>> | null>(null);
@@ -934,6 +1227,9 @@ function SuppliersPanel({
   const errorMessage = groupsIssueMessage(error, messages);
   const suppliers = result?.items ?? [];
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.pageSize ?? pageSize)));
+  const allPageSelected = suppliers.length > 0 && suppliers.every((supplier) => selectedIds.has(supplier.id));
+  const somePageSelected = suppliers.some((supplier) => selectedIds.has(supplier.id));
+  const selectedSuppliers = suppliers.filter((supplier) => selectedIds.has(supplier.id));
   const refresh = useCallback((): void => setRevision((value) => value + 1), []);
 
   useEffect(() => {
@@ -969,13 +1265,44 @@ function SuppliersPanel({
     const request = ++requestRevision.current;
     setLoading(true);
     setError(null);
-    void service.listSuppliers({
-      page,
-      pageSize,
-      signal: controller.signal,
-      ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
-      ...(supplierType !== '' ? { supplierType } : {}),
-    }).then((next) => {
+    const load = async (): Promise<Awaited<ReturnType<EnterpriseAdminModelGroupsService['listSuppliers']>>> => {
+      if (statusFilter === 'all') {
+        return service.listSuppliers({
+          page,
+          pageSize,
+          signal: controller.signal,
+          ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
+          ...(supplierType !== '' ? { supplierType } : {}),
+        });
+      }
+      // The upstream supplier list contract has no status query parameter yet,
+      // so a status filter reads the bounded supplier set and paginates it
+      // locally instead of filtering only the current server page.
+      const all: EnterpriseAdminUpstreamSupplier[] = [];
+      for (let sourcePage = 1; sourcePage <= 10; sourcePage += 1) {
+        const source = await service.listSuppliers({
+          page: sourcePage,
+          pageSize: 200,
+          signal: controller.signal,
+          ...(debouncedKeyword.length > 0 ? { keyword: debouncedKeyword } : {}),
+          ...(supplierType !== '' ? { supplierType } : {}),
+        });
+        all.push(...source.items);
+        if (source.items.length === 0 || all.length >= source.total) break;
+      }
+      const matching = all.filter((supplier) => supplier.status === statusFilter);
+      const lastPage = Math.max(1, Math.ceil(matching.length / pageSize));
+      const effectivePage = Math.min(page, lastPage);
+      if (effectivePage !== page) setPage(effectivePage);
+      const offset = (effectivePage - 1) * pageSize;
+      return {
+        items: matching.slice(offset, offset + pageSize),
+        total: matching.length,
+        page: effectivePage,
+        pageSize,
+      };
+    };
+    void load().then((next) => {
       if (request !== requestRevision.current || controller.signal.aborted) return;
       setResult(next);
       const lastPage = Math.max(1, Math.ceil(next.total / next.pageSize));
@@ -986,12 +1313,149 @@ function SuppliersPanel({
       if (request === requestRevision.current && !controller.signal.aborted) setLoading(false);
     });
     return () => { controller.abort(); };
-  }, [debouncedKeyword, page, pageSize, revision, service, supplierType]);
+  }, [debouncedKeyword, page, pageSize, revision, service, statusFilter, supplierType]);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [debouncedKeyword, page, pageSize, statusFilter, supplierType]);
+
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = somePageSelected && !allPageSelected;
+    }
+  }, [allPageSelected, somePageSelected]);
 
   const resetFilters = (): void => {
     setKeyword('');
     setSupplierType('');
+    setStatusFilter('all');
+    setSelectedIds(new Set());
     setPage(1);
+  };
+
+  const togglePageSelection = (checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      for (const supplier of suppliers) {
+        if (checked) next.add(supplier.id);
+        else next.delete(supplier.id);
+      }
+      return next;
+    });
+  };
+
+  const toggleSupplierSelection = (id: string, checked: boolean): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const toggleSupplierStatus = async (supplier: EnterpriseAdminUpstreamSupplier): Promise<void> => {
+    if (rowBusyId !== null || bulkBusyRef.current) return;
+    setRowBusyId(supplier.id);
+    try {
+      const nextStatus = supplier.status === 'active' ? 'inactive' : 'active';
+      await service.updateSupplier(supplier.id, supplier.version, { status: nextStatus });
+      showSuccessToast(messages.modelSystemStatusUpdated);
+      refresh();
+    } catch (reason) {
+      onError(reason);
+    } finally {
+      setRowBusyId(null);
+    }
+  };
+
+  const runSupplierBulkStatus = async (
+    targets: readonly EnterpriseAdminUpstreamSupplier[],
+    targetStatus: 'active' | 'inactive',
+  ): Promise<void> => {
+    if (bulkBusyRef.current || targets.length === 0) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const result = await runBulkStatusChange(
+        targets,
+        targetStatus,
+        (supplier) => supplier.status,
+        (supplier) => service.updateSupplier(supplier.id, supplier.version, { status: targetStatus }),
+      );
+      setSelectedIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        showSuccessToast(formatMessage(messages.bulkStatusSuccess, { count: result.succeeded.length }));
+      }
+      refresh();
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
+  };
+
+  const runSupplierBulkDelete = async (targets: readonly EnterpriseAdminUpstreamSupplier[]): Promise<void> => {
+    if (bulkBusyRef.current || targets.length === 0) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const result = await runBulkOperations(
+        targets,
+        (supplier) => service.deleteSupplier(supplier.id, supplier.version),
+      );
+      setBulkDeleteOpen(false);
+      setSelectedIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        showSuccessToast(formatMessage(messages.bulkDeleteSuccess, { count: result.succeeded.length }));
+      }
+      refresh();
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
+  };
+
+  const runSupplierAllStatus = async (targetStatus: 'active' | 'inactive'): Promise<void> => {
+    if (bulkBusyRef.current) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const targets = await loadAllSuppliersForAction(service, {
+        keyword: debouncedKeyword,
+        supplierType: supplierType === '' ? 'all' : supplierType,
+        status: statusFilter,
+      });
+      const result = await runBulkStatusChange(
+        targets,
+        targetStatus,
+        (supplier) => supplier.status,
+        (supplier) => service.updateSupplier(supplier.id, supplier.version, { status: targetStatus }),
+      );
+      setSelectedIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, formatMessage(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        showSuccessToast(formatMessage(messages.bulkStatusSuccess, { count: result.succeeded.length }));
+      }
+      refresh();
+    } catch (reason) {
+      onError(reason);
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
   };
 
   const initializeSuppliers = async (): Promise<void> => {
@@ -1066,7 +1530,50 @@ function SuppliersPanel({
             </label>
           ))}
         </fieldset>
+        <fieldset className="ea-models-supplier-type-filter" aria-label={messages.statusFilterLabel}>
+          {([
+            { value: 'all', label: messages.statusFilterAll, ariaLabel: messages.tabAll },
+            { value: 'active', label: messages.statusFilterActive, ariaLabel: messages.statusActive },
+            { value: 'inactive', label: messages.statusFilterInactive, ariaLabel: messages.statusInactive },
+          ] as const).map((option) => (
+            <label
+              key={option.value}
+              className={`ea-models-supplier-type-option${statusFilter === option.value ? ' is-selected' : ''}`}
+            >
+              <input
+                type="radio"
+                name={statusFilterName}
+                value={option.value}
+                aria-label={option.ariaLabel}
+                checked={statusFilter === option.value}
+                disabled={loading}
+                onChange={() => {
+                  setStatusFilter(option.value);
+                  setSelectedIds(new Set());
+                  setPage(1);
+                }}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </fieldset>
         <span className="ea-toolbar-spacer" />
+        <button
+          className="ea-button"
+          type="button"
+          disabled={loading || bulkBusy || suppliers.length === 0}
+          onClick={() => void runSupplierAllStatus('active')}
+        >
+          {messages.enableAll}
+        </button>
+        <button
+          className="ea-button"
+          type="button"
+          disabled={loading || bulkBusy || suppliers.length === 0}
+          onClick={() => void runSupplierAllStatus('inactive')}
+        >
+          {messages.disableAll}
+        </button>
         <button className="ea-button" type="button" disabled={loading} onClick={refresh}>{messages.retry}</button>
         <button className="ea-button" type="button" disabled={loading || initializeBusy} onClick={() => void initializeSuppliers()}>
           {initializeBusy ? messages.initializingSuppliers : messages.initializeSuppliers}
@@ -1118,10 +1625,30 @@ function SuppliersPanel({
           ) : null}
         </div>
       </div>
+      {!loading && errorMessage.length === 0 && suppliers.length > 0 ? (
+        <BulkActionBar
+          selectedCount={selectedSuppliers.length}
+          busy={bulkBusy}
+          messages={messages}
+          onEnable={() => void runSupplierBulkStatus(selectedSuppliers, 'active')}
+          onDisable={() => void runSupplierBulkStatus(selectedSuppliers, 'inactive')}
+          onDelete={() => setBulkDeleteOpen(true)}
+        />
+      ) : null}
       <div className="ea-table-scroll">
         <table className="ea-table ea-models-suppliers-table">
           <thead>
             <tr>
+              <th className="ea-check-cell">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  aria-label={messages.selectAllRows}
+                  checked={allPageSelected}
+                  disabled={loading || suppliers.length === 0 || bulkBusy}
+                  onChange={(event) => togglePageSelection(event.currentTarget.checked)}
+                />
+              </th>
               <th>{messages.supplierNameLabel}</th>
               <th>{messages.supplierTypeLabel}</th>
               <th>{messages.adapterCodeLabel}</th>
@@ -1133,11 +1660,22 @@ function SuppliersPanel({
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7}><TableState title={messages.suppliersLoading} loading /></td></tr>
+              <tr><td colSpan={8}><TableState title={messages.suppliersLoading} loading /></td></tr>
             ) : errorMessage.length > 0 ? (
-              <tr><td colSpan={7}><TableState alert title={messages.suppliersLoadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
-            ) : suppliers.length > 0 ? suppliers.map((supplier) => (
+              <tr><td colSpan={8}><TableState alert title={messages.suppliersLoadFailed} description={errorMessage} action={<button className="ea-button" type="button" onClick={refresh}>{messages.retry}</button>} /></td></tr>
+            ) : suppliers.length > 0 ? suppliers.map((supplier) => {
+              const rowBusy = rowBusyId === supplier.id || bulkBusy;
+              return (
               <tr key={supplier.id}>
+                <td className="ea-check-cell">
+                  <input
+                    type="checkbox"
+                    aria-label={formatMessage(messages.selectRow, { name: supplier.displayName.length > 0 ? supplier.displayName : supplier.supplierName })}
+                    checked={selectedIds.has(supplier.id)}
+                    disabled={bulkBusy}
+                    onChange={(event) => toggleSupplierSelection(supplier.id, event.currentTarget.checked)}
+                  />
+                </td>
                 <td>
                   <strong>{supplier.displayName.length > 0 ? supplier.displayName : supplier.supplierName}</strong>
                   <br />
@@ -1155,17 +1693,21 @@ function SuppliersPanel({
                   </span>
                 </td>
                 <td className="ea-action-cell">
-                  <button type="button" onClick={() => setDialog({ mode: 'edit', supplier })}>{messages.edit}</button>
-                  <button type="button" onClick={() => setPendingDelete(supplier)}>{messages.delete}</button>
+                  <button type="button" disabled={rowBusy} onClick={() => void toggleSupplierStatus(supplier)}>
+                    {supplier.status === 'active' ? messages.defaultAccountsDisableAction : messages.defaultAccountsEnableAction}
+                  </button>
+                  <button type="button" disabled={rowBusy} onClick={() => setDialog({ mode: 'edit', supplier })}>{messages.edit}</button>
+                  <button type="button" disabled={rowBusy} onClick={() => setPendingDelete(supplier)}>{messages.delete}</button>
                 </td>
               </tr>
-            )) : (
+              );
+            }) : (
               <tr>
-                <td colSpan={7}>
+                <td colSpan={8}>
                   <TableState
-                    title={debouncedKeyword.length > 0 || supplierType.length > 0 ? messages.noResults : messages.suppliersEmpty}
-                    description={debouncedKeyword.length > 0 || supplierType.length > 0 ? messages.noResultsHint : messages.suppliersEmptyHint}
-                    action={debouncedKeyword.length > 0 || supplierType.length > 0
+                    title={debouncedKeyword.length > 0 || supplierType.length > 0 || statusFilter !== 'all' ? messages.noResults : messages.suppliersEmpty}
+                    description={debouncedKeyword.length > 0 || supplierType.length > 0 || statusFilter !== 'all' ? messages.noResultsHint : messages.suppliersEmptyHint}
+                    action={debouncedKeyword.length > 0 || supplierType.length > 0 || statusFilter !== 'all'
                       ? <button className="ea-button" type="button" onClick={resetFilters}>{messages.resetFilters}</button>
                       : undefined}
                   />
@@ -1201,6 +1743,15 @@ function SuppliersPanel({
             onNotice(notice);
             refresh();
           }}
+        />
+      ) : null}
+      {bulkDeleteOpen && selectedSuppliers.length > 0 ? (
+        <BulkDeleteConfirmDialog
+          count={selectedSuppliers.length}
+          busy={bulkBusy}
+          messages={messages}
+          onClose={() => { if (!bulkBusy) setBulkDeleteOpen(false); }}
+          onConfirm={() => void runSupplierBulkDelete(selectedSuppliers)}
         />
       ) : null}
       {pendingDelete !== null ? (

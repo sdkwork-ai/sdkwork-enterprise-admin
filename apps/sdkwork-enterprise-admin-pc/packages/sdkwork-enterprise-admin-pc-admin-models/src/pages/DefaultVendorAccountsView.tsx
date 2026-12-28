@@ -28,7 +28,9 @@ import { formatCostMultiplier, normalizeCostMultiplierInput } from '../services/
 import { enterpriseAdminVendorDefaultBaseUrl } from '../services/enterpriseAdminVendorCatalog.ts';
 import { formatModelEntryLines } from '../services/modelEntryLines.ts';
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
+import { runBulkOperations, runBulkStatusChange } from '../services/bulkOperations.ts';
 import { AccountGroupMultiSelect } from './AccountGroupMultiSelect.tsx';
+import { BulkActionBar, BulkDeleteConfirmDialog } from './BulkActions.tsx';
 import {
   RelayCouponRedeemDialog,
   RelayRechargeDialog,
@@ -210,9 +212,12 @@ function accountModalityLabel(
 
 export type DefaultVendorAccountKindFilter = 'all' | 'official' | 'relay';
 export type DefaultVendorAccountModelConfigFilter = 'all' | 'configured' | 'unconfigured';
+export type DefaultVendorAccountStatusFilter = 'all' | 'active' | 'inactive';
 
 export interface DefaultVendorAccountFilters {
   readonly keyword: string;
+  /** Omitted means every status (kept optional for existing filter callers). */
+  readonly status?: DefaultVendorAccountStatusFilter;
   readonly kind: DefaultVendorAccountKindFilter;
   readonly groupId: string;
   /** Supported-model declaration state: explicit membership override vs inherited. */
@@ -243,6 +248,7 @@ export function filterDefaultVendorAccountRows(
   const keyword = filters.keyword.trim().toLowerCase();
   const groupById = new Map(groups.map((group) => [group.id, group]));
   return rows.filter((row) => {
+    if (filters.status !== undefined && filters.status !== 'all' && row.account.status !== filters.status) return false;
     if (filters.kind !== 'all' && row.kind !== filters.kind) return false;
     if (filters.groupId !== '' && !row.account.groupIds.includes(filters.groupId)) return false;
     if (filters.modelConfig !== 'all') {
@@ -1928,12 +1934,19 @@ export function DefaultVendorAccountsView({
   const [costTargetKey, setCostTargetKey] = useState<string | null>(null);
   const [resourcesTargetKey, setResourcesTargetKey] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState<DefaultVendorAccountStatusFilter>('all');
   const [kindFilter, setKindFilter] = useState<DefaultVendorAccountKindFilter>('all');
   const [groupConfigFilter, setGroupConfigFilter] = useState<DefaultVendorAccountModelConfigFilter>('all');
   const [groupIdFilter, setGroupIdFilter] = useState('');
   const [modalityFilters, setModalityFilters] = useState<readonly EnterpriseAdminAccountGroupModality[]>([]);
+  const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const bulkBusyRef = useRef(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_VENDOR_PAGE_SIZE);
+  const statusFilterName = useId();
   const kindFilterName = useId();
   const configFilterName = useId();
   const createMenuRef = useRef<HTMLDivElement>(null);
@@ -1985,6 +1998,60 @@ export function DefaultVendorAccountsView({
       refresh();
       onSaved(nextStatus === 'active' ? 'enabled' : 'disabled');
     });
+  };
+  const runBulkStatusUpdate = async (
+    targetRows: readonly DefaultVendorAccountRow[],
+    targetStatus: 'active' | 'inactive',
+  ): Promise<void> => {
+    if (bulkBusyRef.current || targetRows.length === 0) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const result = await runBulkStatusChange(
+        targetRows,
+        targetStatus,
+        (row) => row.account.status,
+        (row) => service.updateAccount(row.account.id, row.account.version, { status: targetStatus }),
+      );
+      setSelectedKeys(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, interpolateSupportedModels(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        showSuccessToast(interpolateSupportedModels(messages.bulkStatusSuccess, { count: result.succeeded.length }));
+      }
+      refresh();
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
+  };
+  const runBulkDelete = async (targetRows: readonly DefaultVendorAccountRow[]): Promise<void> => {
+    if (bulkBusyRef.current || targetRows.length === 0) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const result = await runBulkOperations(
+        targetRows,
+        (row) => service.deleteAccount(row.account.id, row.account.version),
+      );
+      setBulkDeleteOpen(false);
+      setSelectedKeys(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, interpolateSupportedModels(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        showSuccessToast(interpolateSupportedModels(messages.bulkDeleteSuccess, { count: result.succeeded.length }));
+      }
+      refresh();
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
   };
   const verifyRow = (row: DefaultVendorAccountRow): void => {
     void runRowAction(row.key, async () => {
@@ -2110,17 +2177,31 @@ export function DefaultVendorAccountsView({
   const filteredRows = useMemo(
     () => filterDefaultVendorAccountRows(rows, groups, {
       keyword,
+      status: statusFilter,
       kind: kindFilter,
       groupId: groupIdFilter,
       modelConfig: groupConfigFilter,
       modalities: modalityFilters,
     }),
-    [groupIdFilter, groupConfigFilter, groups, keyword, kindFilter, modalityFilters, rows],
+    [groupIdFilter, groupConfigFilter, groups, keyword, kindFilter, modalityFilters, rows, statusFilter],
   );
 
   useEffect(() => {
     setPage(1);
-  }, [groupConfigFilter, groupIdFilter, keyword, kindFilter, modalityFilters]);
+  }, [groupConfigFilter, groupIdFilter, keyword, kindFilter, modalityFilters, statusFilter]);
+
+  useEffect(() => {
+    setSelectedKeys((current) => {
+      if (current.size === 0) return current;
+      const validKeys = new Set(rows.map((row) => row.key));
+      const next = new Set([...current].filter((key) => validKeys.has(key)));
+      return next.size === current.size ? current : next;
+    });
+  }, [rows]);
+
+  useEffect(() => {
+    setSelectedKeys(new Set());
+  }, [groupConfigFilter, groupIdFilter, keyword, kindFilter, modalityFilters, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -2128,21 +2209,50 @@ export function DefaultVendorAccountsView({
   const pagedRows = filteredRows.slice(pageStartIndex, pageStartIndex + pageSize);
   const pageFrom = filteredRows.length === 0 ? 0 : pageStartIndex + 1;
   const pageTo = Math.min(filteredRows.length, pageStartIndex + pagedRows.length);
+  const allPageSelected = pagedRows.length > 0 && pagedRows.every((row) => selectedKeys.has(row.key));
+  const somePageSelected = pagedRows.some((row) => selectedKeys.has(row.key));
+  const selectedRows = rows.filter((row) => selectedKeys.has(row.key));
+
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = somePageSelected && !allPageSelected;
+    }
+  }, [allPageSelected, somePageSelected]);
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
   const filtersActive = keyword.trim() !== ''
+    || statusFilter !== 'all'
     || kindFilter !== 'all'
     || groupConfigFilter !== 'all'
     || groupIdFilter !== ''
     || modalityFilters.length > 0;
   const resetAccountFilters = (): void => {
     setKeyword('');
+    setStatusFilter('all');
     setKindFilter('all');
     setGroupConfigFilter('all');
     setGroupIdFilter('');
     setModalityFilters([]);
+  };
+  const togglePageSelection = (checked: boolean): void => {
+    setSelectedKeys((current) => {
+      const next = new Set(current);
+      for (const row of pagedRows) {
+        if (checked) next.add(row.key);
+        else next.delete(row.key);
+      }
+      return next;
+    });
+  };
+  const toggleRowSelection = (key: string, checked: boolean): void => {
+    setSelectedKeys((current) => {
+      const next = new Set(current);
+      if (checked) next.add(key);
+      else next.delete(key);
+      return next;
+    });
   };
   const toggleModalityFilter = (modality: EnterpriseAdminAccountGroupModality, checked: boolean): void => {
     setModalityFilters((current) => ENTERPRISE_ADMIN_ACCOUNT_GROUP_MODALITIES.filter((entry) => (
@@ -2150,7 +2260,7 @@ export function DefaultVendorAccountsView({
     )));
   };
 
-  const columns = 7;
+  const columns = 8;
   const deleteTargetRow = deleteTargetKey === null
     ? null
     : rows.find((row) => row.key === deleteTargetKey) ?? null;
@@ -2168,6 +2278,22 @@ export function DefaultVendorAccountsView({
       <div className="ea-table-toolbar">
         <span>{messages.defaultAccountsDescription}</span>
         <span className="ea-toolbar-spacer" />
+        <button
+          className="ea-button"
+          type="button"
+          disabled={state !== 'ready' || bulkBusy || filteredRows.length === 0}
+          onClick={() => void runBulkStatusUpdate(filteredRows, 'active')}
+        >
+          {messages.enableAll}
+        </button>
+        <button
+          className="ea-button"
+          type="button"
+          disabled={state !== 'ready' || bulkBusy || filteredRows.length === 0}
+          onClick={() => void runBulkStatusUpdate(filteredRows, 'inactive')}
+        >
+          {messages.disableAll}
+        </button>
         <button className="ea-button" type="button" disabled={state === 'loading'} onClick={refresh}>{messages.refresh}</button>
         <button
           className="ea-button"
@@ -2244,6 +2370,32 @@ export function DefaultVendorAccountsView({
             <button type="button" aria-label={messages.resetFilters} onClick={() => setKeyword('')}>×</button>
           ) : null}
         </label>
+        <fieldset className="ea-models-supplier-type-filter" aria-label={messages.statusFilterLabel}>
+          <span className="ea-default-vendor-filter-caption" aria-hidden="true">
+            {messages.statusFilterLabel}
+          </span>
+          {([
+            { value: 'all', label: messages.statusFilterAll, ariaLabel: messages.tabAll },
+            { value: 'active', label: messages.statusFilterActive, ariaLabel: messages.statusActive },
+            { value: 'inactive', label: messages.statusFilterInactive, ariaLabel: messages.statusInactive },
+          ] as const).map((option) => (
+            <label
+              key={option.value}
+              className={`ea-models-supplier-type-option${statusFilter === option.value ? ' is-selected' : ''}`}
+            >
+              <input
+                type="radio"
+                name={statusFilterName}
+                value={option.value}
+                aria-label={option.ariaLabel}
+                checked={statusFilter === option.value}
+                disabled={state === 'loading'}
+                onChange={() => setStatusFilter(option.value)}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </fieldset>
         <fieldset className="ea-models-supplier-type-filter" aria-label={messages.defaultAccountsFilterKindLabel}>
           <span className="ea-default-vendor-filter-caption" aria-hidden="true">
             {messages.defaultAccountsFilterKindLabel}
@@ -2344,10 +2496,30 @@ export function DefaultVendorAccountsView({
           {messages.defaultAccountsFilterReset}
         </button>
       </div>
+      {state === 'ready' && filteredRows.length > 0 ? (
+        <BulkActionBar
+          selectedCount={selectedRows.length}
+          busy={bulkBusy}
+          messages={messages}
+          onEnable={() => void runBulkStatusUpdate(selectedRows, 'active')}
+          onDisable={() => void runBulkStatusUpdate(selectedRows, 'inactive')}
+          onDelete={() => setBulkDeleteOpen(true)}
+        />
+      ) : null}
       <div className="ea-table-scroll">
         <table className="ea-table ea-models-default-vendor-table">
           <thead>
             <tr>
+              <th className="ea-check-cell">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  aria-label={messages.selectAllRows}
+                  checked={allPageSelected}
+                  disabled={pagedRows.length === 0 || bulkBusy}
+                  onChange={(event) => togglePageSelection(event.currentTarget.checked)}
+                />
+              </th>
               <th>{messages.vendor}</th>
               <th>{messages.defaultAccountsAccountLabel}</th>
               <th>{messages.defaultAccountsGroupLabel}</th>
@@ -2382,6 +2554,15 @@ export function DefaultVendorAccountsView({
               const baseUrl = row.account.defaultBaseUrl ?? row.supplier?.defaultBaseUrl ?? '';
               return (
                 <tr key={row.key}>
+                  <td className="ea-check-cell">
+                    <input
+                      type="checkbox"
+                      aria-label={interpolateSupportedModels(messages.selectRow, { name: row.account.accountName })}
+                      checked={selectedKeys.has(row.key)}
+                      disabled={bulkBusy}
+                      onChange={(event) => toggleRowSelection(row.key, event.currentTarget.checked)}
+                    />
+                  </td>
                   <td>
                     <strong title={row.vendorLabel}>{row.vendorLabel}</strong>
                     {row.kind === 'relay' ? (
@@ -2450,6 +2631,15 @@ export function DefaultVendorAccountsView({
             setPageSize(size);
             setPage(1);
           }}
+        />
+      ) : null}
+      {bulkDeleteOpen && selectedRows.length > 0 ? (
+        <BulkDeleteConfirmDialog
+          count={selectedRows.length}
+          busy={bulkBusy}
+          messages={messages}
+          onClose={() => { if (!bulkBusy) setBulkDeleteOpen(false); }}
+          onConfirm={() => void runBulkDelete(selectedRows)}
         />
       ) : null}
       {deleteTargetRow !== null ? (

@@ -801,6 +801,7 @@ describe('AdminApplicationsPage', () => {
     expect(await screen.findByText(en.updatedCategorySuccess)).toBeTruthy();
 
     // Delete asks for confirmation, then soft-deletes through the same field.
+    await waitFor(() => expect((screen.getByRole('button', { name: en.deleteCategory }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: en.deleteCategory }));
     const dialog = await screen.findByRole('dialog', { name: new RegExp(en.deleteCategoryTitle, 'u') });
     fireEvent.click(within(dialog).getByRole('button', { name: en.deleteCategory }));

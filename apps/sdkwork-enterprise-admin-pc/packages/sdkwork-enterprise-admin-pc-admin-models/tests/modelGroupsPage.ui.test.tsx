@@ -2848,4 +2848,102 @@ describe('admin models page with account groups', () => {
       { modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o', 'gpt-4o-mini'] }] },
     ));
   });
+
+  it('filters default accounts and suppliers by status and runs enable-all and selected batch actions', async () => {
+    const inactiveSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-inactive',
+      supplierCode: 'anthropic-official',
+      supplierName: 'Anthropic Official',
+      displayName: 'Anthropic',
+      defaultVendorCode: 'anthropic',
+      supportedVendorCodes: ['anthropic'],
+      status: 'inactive',
+    };
+    const activeDefault: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-active-default',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      status: 'active',
+      groupIds: [],
+      memberships: [],
+    };
+    const inactiveDefault: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-inactive-default',
+      accountCode: 'anthropic-default',
+      accountName: 'Anthropic Default',
+      supplierId: inactiveSupplier.id,
+      supplierCode: inactiveSupplier.supplierCode,
+      status: 'inactive',
+      groupIds: [],
+      memberships: [],
+    };
+    const updateAccount = vi.fn(async () => activeDefault);
+    const updateSupplier = vi.fn(async () => supplier);
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({
+        items: [supplier, inactiveSupplier],
+        total: 2,
+        page: 1,
+        pageSize: 200,
+      })),
+      listAccounts: vi.fn(async () => ({
+        items: [activeDefault, inactiveDefault],
+        total: 2,
+        page: 1,
+        pageSize: 200,
+      })),
+      listAccountGroups: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 200 })),
+      updateAccount,
+      updateSupplier,
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByText('openai-default');
+
+    const filters = screen.getByRole('group', { name: 'Filter default vendor accounts' });
+    const statusGroup = within(filters).getByRole('group', { name: 'Status' });
+    fireEvent.click(within(statusGroup).getByRole('radio', { name: 'Inactive' }));
+    expect(screen.getByText('anthropic-default')).toBeTruthy();
+    expect(screen.queryByText('openai-default')).toBeNull();
+    fireEvent.click(within(statusGroup).getByRole('radio', { name: 'Active' }));
+    expect(screen.getByText('openai-default')).toBeTruthy();
+    expect(screen.queryByText('anthropic-default')).toBeNull();
+    fireEvent.click(within(statusGroup).getByRole('radio', { name: 'All' }));
+
+    const table = screen.getByRole('table');
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select OpenAI Default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Disable selected' }));
+    await waitFor(() => expect(updateAccount).toHaveBeenCalledWith(
+      'acc-active-default',
+      '3',
+      { status: 'inactive' },
+    ));
+
+    await waitFor(() => expect((groupsService.listAccounts as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Enable all' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Enable all' }));
+    await waitFor(() => expect(updateAccount).toHaveBeenCalledWith(
+      'acc-inactive-default',
+      '3',
+      { status: 'active' },
+    ));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Upstream suppliers' }));
+    await screen.findByText('openai-official');
+    const supplierStatusGroup = screen.getByRole('group', { name: 'Status' });
+    fireEvent.click(within(supplierStatusGroup).getByRole('radio', { name: 'Inactive' }));
+    expect(await screen.findByText('anthropic-official')).toBeTruthy();
+    expect(screen.queryByText('openai-official')).toBeNull();
+    fireEvent.click(within(supplierStatusGroup).getByRole('radio', { name: 'All' }));
+    await screen.findByText('openai-official');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Anthropic' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enable selected' }));
+    await waitFor(() => expect(updateSupplier).toHaveBeenCalledWith(
+      'sup-inactive',
+      '7',
+      { status: 'active' },
+    ));
+  });
 });

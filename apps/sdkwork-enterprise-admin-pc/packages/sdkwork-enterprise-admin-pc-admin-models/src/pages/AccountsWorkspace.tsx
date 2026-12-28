@@ -14,8 +14,10 @@ import {
 } from '../services/enterpriseAdminModelGroupsService.ts';
 import { formatCostMultiplier, normalizeCostMultiplierInput } from '../services/costMultiplierFormat.ts';
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
+import { runBulkOperations, runBulkStatusChange } from '../services/bulkOperations.ts';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 import { AccountGroupMultiSelect } from './AccountGroupMultiSelect.tsx';
+import { BulkActionBar, BulkDeleteConfirmDialog } from './BulkActions.tsx';
 import { SearchableSelect } from './SearchableSelect.tsx';
 
 type AccountEditorMode = 'create' | 'edit' | 'copy';
@@ -498,10 +500,24 @@ export function AccountsWorkspace({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const statusFilterName = useId();
+  const [selectedAccountIds, setSelectedAccountIds] = useState<ReadonlySet<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const bulkBusyRef = useRef(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(20);
   const [selectedKey, setSelectedKey] = useState<SelectionKey>(ALL_ACCOUNTS);
   const [groupQuery, setGroupQuery] = useState('');
+  const [groupStatusFilter, setGroupStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const groupStatusFilterName = useId();
+  const [selectedGroupIds, setSelectedGroupIds] = useState<ReadonlySet<string>>(new Set());
+  const [groupBulkBusy, setGroupBulkBusy] = useState(false);
+  const groupBulkBusyRef = useRef(false);
+  const [groupBulkDeleteOpen, setGroupBulkDeleteOpen] = useState(false);
+  const groupSelectAllRef = useRef<HTMLInputElement>(null);
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<AccountEditorState | null>(null);
   const [groupEditor, setGroupEditor] = useState<EnterpriseAdminUpstreamAccountGroup | null | undefined>(undefined);
@@ -524,13 +540,42 @@ export function AccountsWorkspace({
     let current = true;
     setLoading(true);
     setLoadError(null);
-    void Promise.all([
-      service.listAccounts({
-        page,
+    const loadAccounts = async (): Promise<Awaited<ReturnType<EnterpriseAdminModelGroupsService['listAccounts']>>> => {
+      if (statusFilter === 'all') {
+        return service.listAccounts({
+          page,
+          pageSize,
+          ...(appliedQuery.trim() === '' ? {} : { keyword: appliedQuery.trim() }),
+          signal: controller.signal,
+        });
+      }
+      // The accounts list contract has no status query parameter, so a status
+      // filter reads the bounded account set and paginates it locally.
+      const collected: EnterpriseAdminUpstreamAccount[] = [];
+      for (let sourcePage = 1; sourcePage <= 20; sourcePage += 1) {
+        const source = await service.listAccounts({
+          page: sourcePage,
+          pageSize: 200,
+          ...(appliedQuery.trim() === '' ? {} : { keyword: appliedQuery.trim() }),
+          signal: controller.signal,
+        });
+        collected.push(...source.items);
+        if (source.items.length === 0 || collected.length >= source.total) break;
+      }
+      const matching = collected.filter((account) => account.status === statusFilter);
+      const lastPage = Math.max(1, Math.ceil(matching.length / pageSize));
+      const effectivePage = Math.min(page, lastPage);
+      if (effectivePage !== page) setPage(effectivePage);
+      const offset = (effectivePage - 1) * pageSize;
+      return {
+        items: matching.slice(offset, offset + pageSize),
+        total: matching.length,
+        page: effectivePage,
         pageSize,
-        ...(appliedQuery.trim() === '' ? {} : { keyword: appliedQuery.trim() }),
-        signal: controller.signal,
-      }),
+      };
+    };
+    void Promise.all([
+      loadAccounts(),
       service.listSuppliers({ page: 1, pageSize: 200 }),
     ]).then(([accountPage, supplierPage]) => {
       if (!current || controller.signal.aborted) return;
@@ -547,7 +592,7 @@ export function AccountsWorkspace({
       current = false;
       controller.abort();
     };
-  }, [appliedQuery, messages.operationFailed, page, pageSize, revision, service]);
+  }, [appliedQuery, messages.operationFailed, page, pageSize, revision, service, statusFilter]);
 
   useEffect(() => {
     setPage(1);
@@ -559,16 +604,50 @@ export function AccountsWorkspace({
   );
 
   const visibleAccounts = useMemo(() => {
-    if (selectedKey === ALL_ACCOUNTS) return accounts;
-    if (selectedKey === UNGROUPED_ACCOUNTS) return accounts.filter((account) => account.groupIds.length === 0);
-    return accounts.filter((account) => account.groupIds.includes(selectedKey));
-  }, [accounts, selectedKey]);
+    const statusFiltered = statusFilter === 'all'
+      ? accounts
+      : accounts.filter((account) => account.status === statusFilter);
+    if (selectedKey === ALL_ACCOUNTS) return statusFiltered;
+    if (selectedKey === UNGROUPED_ACCOUNTS) return statusFiltered.filter((account) => account.groupIds.length === 0);
+    return statusFiltered.filter((account) => account.groupIds.includes(selectedKey));
+  }, [accounts, selectedKey, statusFilter]);
+
+  const allPageSelected = visibleAccounts.length > 0 && visibleAccounts.every((account) => selectedAccountIds.has(account.id));
+  const somePageSelected = visibleAccounts.some((account) => selectedAccountIds.has(account.id));
+  const selectedAccounts = visibleAccounts.filter((account) => selectedAccountIds.has(account.id));
+
+  useEffect(() => {
+    setSelectedAccountIds(new Set());
+  }, [appliedQuery, page, pageSize, selectedKey, statusFilter]);
+
+  useEffect(() => {
+    if (selectAllRef.current !== null) {
+      selectAllRef.current.indeterminate = somePageSelected && !allPageSelected;
+    }
+  }, [allPageSelected, somePageSelected]);
 
   const filteredGroups = useMemo(() => {
     const keyword = groupQuery.trim().toLowerCase();
-    if (keyword === '') return groups;
-    return groups.filter((group) => group.groupName.toLowerCase().includes(keyword) || group.groupCode.toLowerCase().includes(keyword));
-  }, [groupQuery, groups]);
+    const statusFiltered = groupStatusFilter === 'all'
+      ? groups
+      : groups.filter((group) => group.status === groupStatusFilter);
+    if (keyword === '') return statusFiltered;
+    return statusFiltered.filter((group) => group.groupName.toLowerCase().includes(keyword) || group.groupCode.toLowerCase().includes(keyword));
+  }, [groupQuery, groupStatusFilter, groups]);
+
+  const selectedGroups = filteredGroups.filter((group) => selectedGroupIds.has(group.id));
+  const allGroupsSelected = filteredGroups.length > 0 && filteredGroups.every((group) => selectedGroupIds.has(group.id));
+  const someGroupsSelected = filteredGroups.some((group) => selectedGroupIds.has(group.id));
+
+  useEffect(() => {
+    setSelectedGroupIds(new Set());
+  }, [groupQuery, groupStatusFilter, groups]);
+
+  useEffect(() => {
+    if (groupSelectAllRef.current !== null) {
+      groupSelectAllRef.current.indeterminate = someGroupsSelected && !allGroupsSelected;
+    }
+  }, [allGroupsSelected, someGroupsSelected]);
 
   const selectedGroup = selectedKey !== ALL_ACCOUNTS && selectedKey !== UNGROUPED_ACCOUNTS
     ? groups.find((group) => group.id === selectedKey) ?? null
@@ -578,7 +657,7 @@ export function AccountsWorkspace({
     : selectedKey === UNGROUPED_ACCOUNTS
       ? messages.ungroupedAccounts
       : selectedGroup?.groupName ?? messages.allAccounts;
-  const visibleCount = selectedKey === ALL_ACCOUNTS ? total : visibleAccounts.length;
+  const visibleCount = selectedKey === ALL_ACCOUNTS && statusFilter === 'all' ? total : visibleAccounts.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const pageStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const pageEnd = total === 0 ? 0 : Math.min(total, page * pageSize);
@@ -593,7 +672,7 @@ export function AccountsWorkspace({
   };
 
   const toggleStatus = async (account: EnterpriseAdminUpstreamAccount): Promise<void> => {
-    if (busyId !== null) return;
+    if (busyId !== null || bulkBusyRef.current) return;
     setBusyId(account.id);
     try {
       await service.updateAccount(account.id, account.version, { status: account.status === 'active' ? 'inactive' : 'active' });
@@ -603,6 +682,133 @@ export function AccountsWorkspace({
       notifyError(reason);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const toggleAccountSelection = (id: string, checked: boolean): void => {
+    setSelectedAccountIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const togglePageSelection = (checked: boolean): void => {
+    setSelectedAccountIds((current) => {
+      const next = new Set(current);
+      for (const account of visibleAccounts) {
+        if (checked) next.add(account.id);
+        else next.delete(account.id);
+      }
+      return next;
+    });
+  };
+
+  const runBulkStatus = async (
+    targets: readonly EnterpriseAdminUpstreamAccount[],
+    targetStatus: 'active' | 'inactive',
+  ): Promise<void> => {
+    if (bulkBusyRef.current || targets.length === 0) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const result = await runBulkStatusChange(
+        targets,
+        targetStatus,
+        (account) => account.status,
+        (account) => service.updateAccount(account.id, account.version, { status: targetStatus }),
+      );
+      setSelectedAccountIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, format(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        notify(format(messages.bulkStatusSuccess, { count: result.succeeded.length }));
+      }
+      refreshAll();
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
+  };
+
+  const runBulkDelete = async (targets: readonly EnterpriseAdminUpstreamAccount[]): Promise<void> => {
+    if (bulkBusyRef.current || targets.length === 0) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const result = await runBulkOperations(targets, async (account) => {
+        const current = account.groupIds.length > 0
+          ? await service.updateAccount(account.id, account.version, { memberships: [] })
+          : account;
+        await service.deleteAccount(current.id, current.version);
+      });
+      setBulkDeleteOpen(false);
+      setSelectedAccountIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, format(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        notify(format(messages.bulkDeleteSuccess, { count: result.succeeded.length }));
+      }
+      refreshAll();
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
+    }
+  };
+
+  const loadTargetAccountsForAll = async (): Promise<readonly EnterpriseAdminUpstreamAccount[]> => {
+    const collected: EnterpriseAdminUpstreamAccount[] = [];
+    for (let sourcePage = 1; sourcePage <= 20; sourcePage += 1) {
+      const source = await service.listAccounts({
+        page: sourcePage,
+        pageSize: 200,
+        ...(appliedQuery.trim() === '' ? {} : { keyword: appliedQuery.trim() }),
+      });
+      collected.push(...source.items);
+      if (source.items.length === 0 || collected.length >= source.total) break;
+    }
+    return collected.filter((account) => {
+      if (statusFilter !== 'all' && account.status !== statusFilter) return false;
+      if (selectedKey === UNGROUPED_ACCOUNTS) return account.groupIds.length === 0;
+      if (selectedKey !== ALL_ACCOUNTS) return account.groupIds.includes(selectedKey);
+      return true;
+    });
+  };
+
+  const runAllStatus = async (targetStatus: 'active' | 'inactive'): Promise<void> => {
+    if (bulkBusyRef.current) return;
+    bulkBusyRef.current = true;
+    setBulkBusy(true);
+    try {
+      const targets = await loadTargetAccountsForAll();
+      const result = await runBulkStatusChange(
+        targets,
+        targetStatus,
+        (account) => account.status,
+        (account) => service.updateAccount(account.id, account.version, { status: targetStatus }),
+      );
+      setSelectedAccountIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, format(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        notify(format(messages.bulkStatusSuccess, { count: result.succeeded.length }));
+      }
+      refreshAll();
+    } catch (reason) {
+      notifyError(reason);
+    } finally {
+      bulkBusyRef.current = false;
+      setBulkBusy(false);
     }
   };
 
@@ -637,6 +843,82 @@ export function AccountsWorkspace({
       setDeleteTarget(null);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const toggleGroupSelection = (id: string, checked: boolean): void => {
+    setSelectedGroupIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const togglePageGroupSelection = (checked: boolean): void => {
+    setSelectedGroupIds((current) => {
+      const next = new Set(current);
+      for (const group of filteredGroups) {
+        if (checked) next.add(group.id);
+        else next.delete(group.id);
+      }
+      return next;
+    });
+  };
+
+  const runGroupBulkStatus = async (
+    targets: readonly EnterpriseAdminUpstreamAccountGroup[],
+    targetStatus: 'active' | 'inactive',
+  ): Promise<void> => {
+    if (groupBulkBusyRef.current || targets.length === 0) return;
+    groupBulkBusyRef.current = true;
+    setGroupBulkBusy(true);
+    try {
+      const result = await runBulkStatusChange(
+        targets,
+        targetStatus,
+        (group) => group.status,
+        (group) => service.updateAccountGroup(group.id, group.version, { status: targetStatus }),
+      );
+      setSelectedGroupIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, format(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        notify(format(messages.bulkStatusSuccess, { count: result.succeeded.length }));
+      }
+      refreshAll();
+    } finally {
+      groupBulkBusyRef.current = false;
+      setGroupBulkBusy(false);
+    }
+  };
+
+  const runGroupBulkDelete = async (targets: readonly EnterpriseAdminUpstreamAccountGroup[]): Promise<void> => {
+    if (groupBulkBusyRef.current || targets.length === 0) return;
+    groupBulkBusyRef.current = true;
+    setGroupBulkBusy(true);
+    try {
+      const result = await runBulkOperations(
+        targets,
+        (group) => service.deleteAccountGroup(group.id, group.version),
+      );
+      setGroupBulkDeleteOpen(false);
+      setSelectedGroupIds(new Set());
+      if (result.failed.length > 0) {
+        showErrorToast(messages.operationFailed, format(messages.bulkPartialFailure, {
+          success: result.succeeded.length,
+          failed: result.failed.length,
+        }));
+      } else {
+        notify(format(messages.bulkDeleteSuccess, { count: result.succeeded.length }));
+      }
+      refreshAll();
+    } finally {
+      groupBulkBusyRef.current = false;
+      setGroupBulkBusy(false);
     }
   };
 
@@ -697,6 +979,74 @@ export function AccountsWorkspace({
         <label className="ea-search-field">
           <input value={groupQuery} aria-label={messages.groupSearchTitle} placeholder={messages.groupSearchTitle} onChange={(event) => setGroupQuery(event.target.value)} />
         </label>
+        <fieldset
+          className="ea-models-supplier-type-filter ea-account-group-status-filter"
+          aria-label={`${messages.accountsPanelTitle} ${messages.statusFilterLabel}`}
+        >
+          {([
+            { value: 'all', label: messages.statusFilterAll, ariaLabel: messages.tabAll },
+            { value: 'active', label: messages.statusFilterActive, ariaLabel: messages.statusActive },
+            { value: 'inactive', label: messages.statusFilterInactive, ariaLabel: messages.statusInactive },
+          ] as const).map((option) => (
+            <label
+              key={option.value}
+              className={`ea-models-supplier-type-option${groupStatusFilter === option.value ? ' is-selected' : ''}`}
+            >
+              <input
+                type="radio"
+                name={groupStatusFilterName}
+                value={option.value}
+                aria-label={option.ariaLabel}
+                checked={groupStatusFilter === option.value}
+                disabled={groupsState === 'loading'}
+                onChange={() => {
+                  setGroupStatusFilter(option.value);
+                  setSelectedGroupIds(new Set());
+                }}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="ea-account-group-bulk-toolbar">
+          <label className="ea-account-group-select-all">
+            <input
+              ref={groupSelectAllRef}
+              type="checkbox"
+              aria-label={`${messages.accountsPanelTitle} ${messages.selectAllRows}`}
+              checked={allGroupsSelected}
+              disabled={groupsState !== 'ready' || filteredGroups.length === 0 || groupBulkBusy}
+              onChange={(event) => togglePageGroupSelection(event.currentTarget.checked)}
+            />
+            <span>{messages.selectAllRows}</span>
+          </label>
+          <button
+            type="button"
+            className="ea-button"
+            disabled={groupsState !== 'ready' || groupBulkBusy || filteredGroups.length === 0}
+            onClick={() => void runGroupBulkStatus(filteredGroups, 'active')}
+          >
+            {messages.enableAll}
+          </button>
+          <button
+            type="button"
+            className="ea-button"
+            disabled={groupsState !== 'ready' || groupBulkBusy || filteredGroups.length === 0}
+            onClick={() => void runGroupBulkStatus(filteredGroups, 'inactive')}
+          >
+            {messages.disableAll}
+          </button>
+        </div>
+        {filteredGroups.length > 0 ? (
+          <BulkActionBar
+            selectedCount={selectedGroups.length}
+            busy={groupBulkBusy}
+            messages={messages}
+            onEnable={() => void runGroupBulkStatus(selectedGroups, 'active')}
+            onDisable={() => void runGroupBulkStatus(selectedGroups, 'inactive')}
+            onDelete={() => setGroupBulkDeleteOpen(true)}
+          />
+        ) : null}
         <div className="ea-account-group-list">
           <button type="button" className={`ea-account-group-item${selectedKey === ALL_ACCOUNTS ? ' is-active' : ''}`} aria-pressed={selectedKey === ALL_ACCOUNTS} onClick={() => setSelectedKey(ALL_ACCOUNTS)}>
             <strong>{messages.allAccounts}</strong>
@@ -711,9 +1061,18 @@ export function AccountsWorkspace({
           ) : groupsState === 'failed' ? (
             <div className="ea-table-state" role="alert"><strong>{messages.groupsLoadFailed}</strong><button className="ea-button" type="button" onClick={onRetryGroups}>{messages.retry}</button></div>
           ) : filteredGroups.length === 0 ? (
-            <div className="ea-table-state"><strong>{groupQuery.trim() === '' ? messages.groupsEmpty : messages.noResults}</strong></div>
+            <div className="ea-table-state"><strong>{groupQuery.trim() === '' && groupStatusFilter === 'all' ? messages.groupsEmpty : messages.noResults}</strong></div>
           ) : filteredGroups.map((group) => (
             <div className="ea-account-group-card-wrap" key={group.id}>
+              <label className="ea-account-group-check">
+                <input
+                  type="checkbox"
+                  aria-label={format(messages.selectRow, { name: group.groupCode })}
+                  checked={selectedGroupIds.has(group.id)}
+                  disabled={groupBulkBusy}
+                  onChange={(event) => toggleGroupSelection(group.id, event.currentTarget.checked)}
+                />
+              </label>
               <button type="button" className={`ea-account-group-item is-card${selectedKey === group.id ? ' is-active' : ''}`} aria-pressed={selectedKey === group.id} onClick={() => setSelectedKey(group.id)}>
                 <span className="ea-account-group-card-main">
                   <strong>{group.groupName}</strong>
@@ -729,6 +1088,7 @@ export function AccountsWorkspace({
                 className="ea-account-group-edit-button"
                 title={messages.editGroupAction}
                 aria-label={`${messages.editGroupAction} ${group.groupName}`}
+                disabled={groupBulkBusy}
                 onClick={() => setGroupEditor(group)}
               >
                 ✎
@@ -743,7 +1103,50 @@ export function AccountsWorkspace({
             <input value={query} aria-label={messages.accountSearchPlaceholder} placeholder={messages.accountSearchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
             <button type="submit" className="ea-button is-primary" aria-label={messages.search}>{messages.search}</button>
           </form>
+          <fieldset className="ea-models-supplier-type-filter" aria-label={messages.statusFilterLabel}>
+            {([
+              { value: 'all', label: messages.statusFilterAll, ariaLabel: messages.tabAll },
+              { value: 'active', label: messages.statusFilterActive, ariaLabel: messages.statusActive },
+              { value: 'inactive', label: messages.statusFilterInactive, ariaLabel: messages.statusInactive },
+            ] as const).map((option) => (
+              <label
+                key={option.value}
+                className={`ea-models-supplier-type-option${statusFilter === option.value ? ' is-selected' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name={statusFilterName}
+                  value={option.value}
+                  aria-label={option.ariaLabel}
+                  checked={statusFilter === option.value}
+                  disabled={loading}
+                  onChange={() => {
+                    setStatusFilter(option.value);
+                    setSelectedAccountIds(new Set());
+                    setPage(1);
+                  }}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </fieldset>
           <span className="ea-toolbar-spacer" />
+          <button
+            type="button"
+            className="ea-button"
+            disabled={loading || bulkBusy || visibleAccounts.length === 0}
+            onClick={() => void runAllStatus('active')}
+          >
+            {messages.enableAll}
+          </button>
+          <button
+            type="button"
+            className="ea-button"
+            disabled={loading || bulkBusy || visibleAccounts.length === 0}
+            onClick={() => void runAllStatus('inactive')}
+          >
+            {messages.disableAll}
+          </button>
           <button type="button" className="ea-button" disabled={loading} onClick={refreshAll}>{loading ? messages.loading : messages.refresh}</button>
           <button type="button" className="ea-button is-primary" disabled={groups.length === 0 || groupsState === 'loading' || suppliers.length === 0} onClick={() => setEditor({ mode: 'create', account: null })}>+ {messages.createAccount}</button>
         </div>
@@ -753,11 +1156,31 @@ export function AccountsWorkspace({
           <strong>{selectedLabel}</strong>
           <span>{format(messages.accountCount, { count: visibleCount })}</span>
         </div>
+        {!loading && loadError === null && visibleAccounts.length > 0 ? (
+          <BulkActionBar
+            selectedCount={selectedAccounts.length}
+            busy={bulkBusy}
+            messages={messages}
+            onEnable={() => void runBulkStatus(selectedAccounts, 'active')}
+            onDisable={() => void runBulkStatus(selectedAccounts, 'inactive')}
+            onDelete={() => setBulkDeleteOpen(true)}
+          />
+        ) : null}
         {loadError !== null ? <div className="ea-message is-error" role="alert">{loadError}</div> : null}
         <div className="ea-table-scroll ea-accounts-table-wrap">
           <table className="ea-table ea-accounts-table">
             <thead>
               <tr>
+                <th className="ea-check-cell">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    aria-label={messages.selectAllRows}
+                    checked={allPageSelected}
+                    disabled={loading || visibleAccounts.length === 0 || bulkBusy}
+                    onChange={(event) => togglePageSelection(event.currentTarget.checked)}
+                  />
+                </th>
                 <th>{messages.accountColumn}</th>
                 <th>{messages.supplierColumn}</th>
                 <th>{messages.authMethodColumn}</th>
@@ -769,16 +1192,25 @@ export function AccountsWorkspace({
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={7}><div className="ea-table-state is-loading"><strong>{messages.accountsLoading}</strong></div></td></tr>
+                <tr><td colSpan={8}><div className="ea-table-state is-loading"><strong>{messages.accountsLoading}</strong></div></td></tr>
               ) : loadError !== null ? (
-                <tr><td colSpan={7}><div className="ea-table-state" role="alert"><strong>{messages.accountsLoadFailed}</strong><button type="button" className="ea-button" onClick={reload}>{messages.retry}</button></div></td></tr>
+                <tr><td colSpan={8}><div className="ea-table-state" role="alert"><strong>{messages.accountsLoadFailed}</strong><button type="button" className="ea-button" onClick={reload}>{messages.retry}</button></div></td></tr>
               ) : visibleAccounts.length === 0 ? (
-                <tr><td colSpan={7}><div className="ea-table-state"><strong>{appliedQuery === '' && selectedKey === ALL_ACCOUNTS ? messages.accountsEmptyTitle : messages.accountNoMatch}</strong><p>{appliedQuery === '' && selectedKey === ALL_ACCOUNTS ? messages.accountsEmptyHint : messages.accountNoMatchHint}</p></div></td></tr>
+                <tr><td colSpan={8}><div className="ea-table-state"><strong>{appliedQuery === '' && selectedKey === ALL_ACCOUNTS && statusFilter === 'all' ? messages.accountsEmptyTitle : messages.accountNoMatch}</strong><p>{appliedQuery === '' && selectedKey === ALL_ACCOUNTS && statusFilter === 'all' ? messages.accountsEmptyHint : messages.accountNoMatchHint}</p></div></td></tr>
               ) : visibleAccounts.map((account) => {
                 const supplier = suppliers.find((item) => item.id === account.supplierId);
-                const rowBusy = busy || busyId === account.id;
+                const rowBusy = busy || bulkBusy || busyId === account.id;
                 return (
                   <tr key={account.id}>
+                    <td className="ea-check-cell">
+                      <input
+                        type="checkbox"
+                        aria-label={format(messages.selectRow, { name: account.accountName })}
+                        checked={selectedAccountIds.has(account.id)}
+                        disabled={bulkBusy}
+                        onChange={(event) => toggleAccountSelection(account.id, event.currentTarget.checked)}
+                      />
+                    </td>
                     <td>
                       <button type="button" className="ea-account-name" disabled={rowBusy} onClick={() => setEditor({ mode: 'edit', account })}>
                         <strong>{account.accountName}</strong>
@@ -848,6 +1280,24 @@ export function AccountsWorkspace({
             notify(messages.costMultiplierUpdatedSuccess);
             refreshAll();
           }}
+        />
+      ) : null}
+      {groupBulkDeleteOpen && selectedGroups.length > 0 ? (
+        <BulkDeleteConfirmDialog
+          count={selectedGroups.length}
+          busy={groupBulkBusy}
+          messages={messages}
+          onClose={() => { if (!groupBulkBusy) setGroupBulkDeleteOpen(false); }}
+          onConfirm={() => void runGroupBulkDelete(selectedGroups)}
+        />
+      ) : null}
+      {bulkDeleteOpen && selectedAccounts.length > 0 ? (
+        <BulkDeleteConfirmDialog
+          count={selectedAccounts.length}
+          busy={bulkBusy}
+          messages={messages}
+          onClose={() => { if (!bulkBusy) setBulkDeleteOpen(false); }}
+          onConfirm={() => void runBulkDelete(selectedAccounts)}
         />
       ) : null}
       {deleteTarget !== null ? (
