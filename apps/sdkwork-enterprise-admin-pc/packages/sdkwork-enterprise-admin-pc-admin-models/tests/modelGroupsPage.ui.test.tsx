@@ -453,6 +453,16 @@ describe('admin models page with account groups', () => {
     };
     expect(vendorOnePointZeroGroups([activeOfficialGroup, modelDeclaredGroup], 'openai')
       .map((entry) => entry.id)).toEqual(['grp-official-active', 'grp-model-declared']);
+
+    const googleGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...activeOfficialGroup,
+      id: 'grp-google',
+      groupCode: 'official.google.llm.1x',
+      supportedVendors: ['google'],
+      supportedModels: [],
+    };
+    expect(vendorOnePointZeroGroups([googleGroup], 'gemini').map((entry) => entry.id))
+      .toEqual(['grp-google']);
   });
 
   it('runs the backend-owned one-click default configuration initialization from the default accounts tab', async () => {

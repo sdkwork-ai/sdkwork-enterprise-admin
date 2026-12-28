@@ -51,10 +51,24 @@ function saleMultiplierIsOne(value: string): boolean {
   return Number.isFinite(parsed) && parsed === 1;
 }
 
+/** Surface vendor aliases that share a catalog vendor's official model groups. */
+const CATALOG_VENDOR_FOR_SURFACE: Readonly<Record<string, string>> = {
+  kling: 'kuaishou',
+  jimeng: 'bytedance',
+  volcengine: 'bytedance',
+  gemini: 'google',
+  nano_banana: 'google',
+};
+
 function groupDeclaresVendor(group: EnterpriseAdminUpstreamAccountGroup, code: string): boolean {
-  return group.supportedVendors.some((entry) => entry.trim().toLowerCase() === code)
-    || group.supportedModels.some((entry) => entry.vendorCode.trim().toLowerCase() === code)
-    || group.modelWhitelist.some((entry) => entry.vendorCode.trim().toLowerCase() === code);
+  const catalogCode = CATALOG_VENDOR_FOR_SURFACE[code] ?? code;
+  const matches = (entry: string): boolean => {
+    const normalized = entry.trim().toLowerCase();
+    return normalized === code || normalized === catalogCode;
+  };
+  return group.supportedVendors.some(matches)
+    || group.supportedModels.some((entry) => matches(entry.vendorCode))
+    || group.modelWhitelist.some((entry) => matches(entry.vendorCode));
 }
 
 /** Groups of the vendor at 1.0x (the vendor's official rate groups). */
