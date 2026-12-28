@@ -51,6 +51,12 @@ function saleMultiplierIsOne(value: string): boolean {
   return Number.isFinite(parsed) && parsed === 1;
 }
 
+function groupDeclaresVendor(group: EnterpriseAdminUpstreamAccountGroup, code: string): boolean {
+  return group.supportedVendors.some((entry) => entry.trim().toLowerCase() === code)
+    || group.supportedModels.some((entry) => entry.vendorCode.trim().toLowerCase() === code)
+    || group.modelWhitelist.some((entry) => entry.vendorCode.trim().toLowerCase() === code);
+}
+
 /** Groups of the vendor at 1.0x (the vendor's official rate groups). */
 export function vendorOnePointZeroGroups(
   groups: readonly EnterpriseAdminUpstreamAccountGroup[],
@@ -61,7 +67,7 @@ export function vendorOnePointZeroGroups(
   return groups.filter((group) => (
     group.status === 'active'
     && saleMultiplierIsOne(group.saleMultiplier)
-    && group.supportedVendors.some((entry) => entry.trim().toLowerCase() === code)
+    && groupDeclaresVendor(group, code)
   )).slice().sort((left, right) => {
     // Prefer the vendor's LLM 1.0x group as the default pick when the vendor
     // publishes several modality groups.

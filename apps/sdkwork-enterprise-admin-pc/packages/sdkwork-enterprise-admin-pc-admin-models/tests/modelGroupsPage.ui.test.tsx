@@ -444,6 +444,15 @@ describe('admin models page with account groups', () => {
     };
     expect(vendorOnePointZeroGroups([disabledOfficialGroup, activeOfficialGroup], 'openai')
       .map((entry) => entry.id)).toEqual(['grp-official-active']);
+
+    const modelDeclaredGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...activeOfficialGroup,
+      id: 'grp-model-declared',
+      supportedVendors: [],
+      supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+    };
+    expect(vendorOnePointZeroGroups([activeOfficialGroup, modelDeclaredGroup], 'openai')
+      .map((entry) => entry.id)).toEqual(['grp-official-active', 'grp-model-declared']);
   });
 
   it('runs the backend-owned one-click default configuration initialization from the default accounts tab', async () => {
