@@ -115,7 +115,8 @@
               "browser"
             ],
             "clientArchitectures": [
-              "pc-web"
+              "pc-web",
+              "h5"
             ],
             "required": true
           }
@@ -125,22 +126,31 @@
         ],
         "browserDeliveries": [
           {
-            "id": "enterprise-admin-pc-web",
+            "id": "enterprise-admin-adaptive-web",
             "applicationRoot": "apps/sdkwork-enterprise-admin-pc",
             "clientArchitectures": [
-              "pc-web"
+              "pc-web",
+              "h5"
             ],
             "originMode": "same-origin",
             "deliveryMode": "dev-server-proxy",
-            "clientProcessId": "enterprise-admin-browser",
             "apiSurfaceId": "platform.api-gateway",
+            "clientProcessId": "enterprise-admin-browser",
             "preserveCanonicalPaths": true,
+            "tabletArchitecture": "pc-web",
             "renderers": {
               "pc-web": {
                 "applicationRoot": "apps/sdkwork-enterprise-admin-pc",
                 "script": "prod",
                 "defaultPort": 4173,
                 "portEnv": "SDKWORK_ENTERPRISE_ADMIN_PC_INTERNAL_DEV_PORT",
+                "env": {}
+              },
+              "h5": {
+                "applicationRoot": "apps/sdkwork-enterprise-admin-h5",
+                "script": "prod",
+                "defaultPort": 4174,
+                "portEnv": "SDKWORK_ENTERPRISE_ADMIN_H5_INTERNAL_DEV_PORT",
                 "env": {}
               }
             }

@@ -16,12 +16,17 @@ import type {
   AppResponse,
   AppStatus,
 } from '@sdkwork/deployments-app-sdk';
+import type { PaymentApp } from '@sdkwork/payment-backend-sdk';
 import { appCenterMessagesFor, type AppCenterMessages } from '../i18n/index.ts';
 import {
   ENTERPRISE_ADMIN_APP_ENVIRONMENTS,
   EnterpriseAdminAppCenterServiceError,
   EnterpriseAdminAppCenterValidationError,
+  type EnterpriseAdminAppCenterMerchantBinding,
   type EnterpriseAdminAppCenterPage as EnterpriseAdminAppCenterListPage,
+  type EnterpriseAdminAppCenterPaymentApp,
+  type EnterpriseAdminAppCenterPaymentMerchant,
+  type EnterpriseAdminAppCenterPaymentMethod,
   type EnterpriseAdminAppCenterQuery,
   type EnterpriseAdminAppCenterService,
 } from '../services/enterpriseAdminAppCenterService.ts';
@@ -30,6 +35,7 @@ import './appCenter.css';
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZES = [10, 20, 50, 100] as const;
 const SEARCH_DEBOUNCE_MS = 250;
+const PAYMENT_PROVIDERS: readonly string[] = ['wechat_pay', 'alipay', 'stripe', 'sandbox'];
 
 /** Every application kind published by the Deploy app contract. */
 const APP_KINDS: readonly AppKind[] = [
@@ -52,15 +58,10 @@ const APP_KINDS: readonly AppKind[] = [
 export interface AdminAppCenterPageProps {
   readonly service: EnterpriseAdminAppCenterService;
   readonly locale: ConsoleLocale;
-  /** Optional console navigation hook: jumps to the payment configuration page. */
   readonly onOpenPaymentConfig?: () => void;
 }
 
-/** Fill `{name}`-style placeholders with the values a message declares. */
-export function formatAppCenterMessage(
-  template: string,
-  values: Readonly<Record<string, string | number>>,
-): string {
+export function formatAppCenterMessage(template: string, values: Readonly<Record<string, string | number>>): string {
   return Object.entries(values).reduce(
     (text, [key, value]) => text.replaceAll(`{${key}}`, String(value)),
     template,
@@ -137,6 +138,19 @@ const APP_ENVIRONMENT_LABEL_KEYS: Readonly<Record<AppPublishEnvironment, keyof A
   production: 'envProduction',
 };
 
+const PAYMENT_ENVIRONMENT_LABEL_KEYS: Readonly<Record<string, keyof AppCenterMessages>> = {
+  development: 'payEnvDevelopment',
+  sandbox: 'payEnvSandbox',
+  production: 'payEnvProduction',
+};
+
+const PROVIDER_LABEL_KEYS: Readonly<Record<string, keyof AppCenterMessages>> = {
+  stripe: 'providerStripe',
+  alipay: 'providerAlipay',
+  wechat_pay: 'providerWechatPay',
+  sandbox: 'providerSandbox',
+};
+
 function appKindLabel(kind: AppKind, messages: AppCenterMessages): string {
   const key = KIND_LABEL_KEYS[kind];
   return key === undefined ? messages.kindUnknown : messages[key];
@@ -157,11 +171,53 @@ function appEnvironmentLabel(value: string, messages: AppCenterMessages): string
   return key === undefined ? value : messages[key];
 }
 
+function paymentEnvironmentLabel(value: string, messages: AppCenterMessages): string {
+  const key = PAYMENT_ENVIRONMENT_LABEL_KEYS[value];
+  return key === undefined ? value : messages[key];
+}
+
+function providerLabel(value: string | undefined, messages: AppCenterMessages): string {
+  if (value === undefined) return messages.providerUnknown;
+  const key = PROVIDER_LABEL_KEYS[value];
+  return key === undefined ? value : messages[key];
+}
+
 function formatDateTime(value: string | undefined, locale: ConsoleLocale): string {
   if (value === undefined || value.trim().length === 0) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function newIdempotencyKey(prefix: string): string {
+  return `${prefix}-${globalThis.crypto.randomUUID()}`;
+}
+
+function payKindForApp(appKind: AppKind): PaymentApp['appKind'] {
+  const kind = appKind.toLowerCase();
+  if (
+    kind.includes('ios')
+    || kind.includes('android')
+    || kind.includes('harmony')
+    || kind.includes('flutter')
+    || kind.includes('mobile')
+  ) {
+    return 'mobile_app';
+  }
+  if (kind.includes('pc') || kind.includes('desktop')) return 'desktop_app';
+  return 'web_app';
+}
+
+function providerAppIdPlaceholder(provider: string, messages: AppCenterMessages): string {
+  if (provider === 'alipay') return messages.identityAppIdPlaceholderAlipay;
+  if (provider === 'wechat_pay') return messages.identityAppIdPlaceholderWechat;
+  return messages.identityAppIdPlaceholderGeneric;
+}
+
+function paymentMethodLabel(method: EnterpriseAdminAppCenterPaymentMethod): string {
+  if (method.displayName !== undefined && method.displayName.trim().length > 0) return method.displayName;
+  if (method.methodKey !== undefined && method.methodKey.trim().length > 0) return method.methodKey;
+  return method.id ?? '';
 }
 
 function useDialogFocus(
@@ -252,6 +308,12 @@ function Dialog({ labelledBy, busy = false, className = 'ea-modal', children, on
   );
 }
 
+interface LoadState<T> {
+  readonly status: 'loading' | 'ready' | 'error';
+  readonly items: readonly T[];
+  readonly error: unknown;
+}
+
 interface AppDetailDialogProps {
   readonly app: AppResponse;
   readonly messages: AppCenterMessages;
@@ -262,6 +324,220 @@ interface AppDetailDialogProps {
 
 function AppDetailDialog({ app, messages, locale, onOpenPaymentConfig, onClose }: AppDetailDialogProps) {
   const titleId = useId();
+  const [appsState, setAppsState] = useState<LoadState<EnterpriseAdminAppCenterPaymentApp>>({
+    status: 'loading',
+    items: [],
+    error: null,
+  });
+  const [merchantsState, setMerchantsState] = useState<LoadState<EnterpriseAdminAppCenterPaymentMerchant>>({
+    status: 'loading',
+    items: [],
+    error: null,
+  });
+  const [methodsState, setMethodsState] = useState<LoadState<EnterpriseAdminAppCenterPaymentMethod>>({
+    status: 'loading',
+    items: [],
+    error: null,
+  });
+  const [bindingsState, setBindingsState] = useState<LoadState<EnterpriseAdminAppCenterMerchantBinding>>({
+    status: 'loading',
+    items: [],
+    error: null,
+  });
+  const [provider, setProvider] = useState<string>('wechat_pay');
+  const [appsReload, setAppsReload] = useState(0);
+  const [providerReload, setProviderReload] = useState(0);
+  const [bindingsReload, setBindingsReload] = useState(0);
+  const [providerAppId, setProviderAppId] = useState('');
+  const [identityError, setIdentityError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [merchantId, setMerchantId] = useState('');
+  const [products, setProducts] = useState<readonly string[]>([]);
+  const [confirmed, setConfirmed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setAppsState({ status: 'loading', items: [], error: null });
+    void service.listPaymentApps(app.deployApplicationId)
+      .then((items) => {
+        if (active) setAppsState({ status: 'ready', items, error: null });
+      })
+      .catch((reason: unknown) => {
+        if (active) setAppsState({ status: 'error', items: [], error: reason });
+      });
+    return () => {
+      active = false;
+    };
+  }, [app.deployApplicationId, service, appsReload]);
+
+  useEffect(() => {
+    let active = true;
+    setMerchantsState({ status: 'loading', items: [], error: null });
+    setMethodsState({ status: 'loading', items: [], error: null });
+    void Promise.all([
+      service.listPaymentMerchants(provider),
+      service.listPaymentMethods(),
+    ])
+      .then(([merchants, methods]) => {
+        if (!active) return;
+        setMerchantsState({ status: 'ready', items: merchants, error: null });
+        setMethodsState({ status: 'ready', items: methods, error: null });
+      })
+      .catch((reason: unknown) => {
+        if (!active) return;
+        setMerchantsState({ status: 'error', items: [], error: reason });
+        setMethodsState({ status: 'error', items: [], error: reason });
+      });
+    return () => {
+      active = false;
+    };
+  }, [provider, providerReload, service]);
+
+  const current = useMemo(
+    () => appsState.items.find((item) => item.providerCode === provider && item.status === 'active') ?? null,
+    [appsState.items, provider],
+  );
+
+  useEffect(() => {
+    if (current === null) {
+      setBindingsState({ status: 'ready', items: [], error: null });
+      return;
+    }
+    let active = true;
+    setBindingsState({ status: 'loading', items: [], error: null });
+    void service.listMerchantBindings(current.id)
+      .then((items) => {
+        if (active) setBindingsState({ status: 'ready', items, error: null });
+      })
+      .catch((reason: unknown) => {
+        if (active) setBindingsState({ status: 'error', items: [], error: reason });
+      });
+    return () => {
+      active = false;
+    };
+  }, [bindingsReload, current, service]);
+
+  const availableMerchants = useMemo(
+    () => merchantsState.items.filter((merchant) => merchant.providerCode === provider && merchant.status === 'active'),
+    [merchantsState.items, provider],
+  );
+  const availableMethods = useMemo(
+    () => methodsState.items.filter((method) => (
+      method.methodKey !== undefined
+      && method.methodKey.trim().length > 0
+      && method.status === 'active'
+      && method.providerCode === provider
+    )),
+    [methodsState.items, provider],
+  );
+
+  const busy = busyAction !== null;
+
+  const handleProviderChange = (next: string): void => {
+    setProvider(next);
+    setAdding(false);
+    setActionError('');
+    setIdentityError('');
+  };
+
+  const handleCreateIdentity = (): void => {
+    const value = providerAppId.trim();
+    if (value.length === 0) {
+      setIdentityError(messages.identityRequired);
+      return;
+    }
+    setIdentityError('');
+    setActionError('');
+    setBusyAction('identity');
+    void service.createPaymentApp({
+      providerCode: provider,
+      providerAppId: value,
+      appKind: payKindForApp(app.appKind),
+      sourceKind: 'deploy_application',
+      sourceId: app.deployApplicationId,
+      displayName: app.name,
+    }, newIdempotencyKey('ea-app-payment-identity'))
+      .then(() => {
+        showSuccessToast(messages.identityRegisterSuccess);
+        setProviderAppId('');
+        setAppsReload((valueCount) => valueCount + 1);
+      })
+      .catch((reason: unknown) => setIdentityError(appCenterErrorMessage(reason, messages)))
+      .finally(() => setBusyAction(null));
+  };
+
+  const openAddBinding = (): void => {
+    setAdding(true);
+    setActionError('');
+    setMerchantId(availableMerchants[0]?.id ?? '');
+    const firstMethod = availableMethods[0]?.methodKey;
+    setProducts(firstMethod === undefined ? [] : [firstMethod]);
+    setConfirmed(false);
+  };
+
+  const handleAddBinding = (): void => {
+    if (current === null) return;
+    if (merchantId.length === 0 || products.length === 0) {
+      setActionError(
+        merchantId.length === 0 ? messages.bindMerchantRequires : messages.bindProductsRequired,
+      );
+      return;
+    }
+    setActionError('');
+    setBusyAction('bind');
+    void service.createMerchantBinding({
+      paymentAppId: current.id,
+      merchantId,
+      productCodes: [...products],
+      confirmed,
+    }, newIdempotencyKey('ea-app-merchant-binding'))
+      .then(() => {
+        showSuccessToast(confirmed ? messages.bindConfirmedSuccess : messages.bindPendingSuccess);
+        setAdding(false);
+        setBindingsReload((value) => value + 1);
+      })
+      .catch((reason: unknown) => setActionError(appCenterErrorMessage(reason, messages)))
+      .finally(() => setBusyAction(null));
+  };
+
+  const handleUpdateBinding = (
+    binding: EnterpriseAdminAppCenterMerchantBinding,
+    body: { readonly confirmed?: boolean; readonly status?: 'active' | 'inactive' },
+    successMessage: string,
+  ): void => {
+    setActionError('');
+    setBusyAction(`binding:${binding.id}`);
+    void service.updateMerchantBinding(
+      binding.id,
+      body,
+      newIdempotencyKey('ea-app-merchant-binding-update'),
+    )
+      .then(() => {
+        showSuccessToast(successMessage);
+        setBindingsReload((value) => value + 1);
+      })
+      .catch((reason: unknown) => setActionError(appCenterErrorMessage(reason, messages)))
+      .finally(() => setBusyAction(null));
+  };
+
+  const handleDeleteBinding = (binding: EnterpriseAdminAppCenterMerchantBinding): void => {
+    setActionError('');
+    setBusyAction(`binding:${binding.id}`);
+    void service.deleteMerchantBinding(binding.id)
+      .then(() => {
+        showSuccessToast(messages.bindingDeletedSuccess);
+        setBindingsReload((value) => value + 1);
+      })
+      .catch((reason: unknown) => setActionError(appCenterErrorMessage(reason, messages)))
+      .finally(() => setBusyAction(null));
+  };
+
+  const appsLoading = appsState.status === 'loading';
+  const bindingsLoading = bindingsState.status === 'loading';
+  const providerDataLoading = merchantsState.status === 'loading' || methodsState.status === 'loading';
+  const providerDataError = merchantsState.status === 'error' ? merchantsState.error : null;
 
   return (
     <Dialog labelledBy={titleId} className="ea-modal is-wide" onClose={onClose}>
@@ -303,14 +579,289 @@ function AppDetailDialog({ app, messages, locale, onOpenPaymentConfig, onClose }
           <div><dt>{messages.detailUpdatedAt}</dt><dd>{formatDateTime(app.updatedAt, locale)}</dd></div>
         </dl>
 
-        <section className="ea-app-center-payment-section" aria-label={messages.paymentSectionTitle}>
-          <h3>{messages.paymentSectionTitle}</h3>
-          <p className="ea-drawer-hint">{messages.paymentSectionIntro}</p>
-          {onOpenPaymentConfig !== undefined ? (
-            <button className="ea-button" type="button" onClick={onOpenPaymentConfig}>
-              {messages.openPaymentConfig}
-            </button>
-          ) : null}
+        <section className="ea-app-center-bindings-section" aria-label={messages.bindingsTitle}>
+          <h3>{messages.bindingsTitle}</h3>
+          <p className="ea-drawer-hint">{messages.bindingsIntro}</p>
+          <label className="ea-form-field">
+            <span>{messages.providerSelectLabel}</span>
+            <select
+              value={provider}
+              disabled={busy}
+              onChange={(event) => handleProviderChange(event.target.value)}
+            >
+              {PAYMENT_PROVIDERS.map((code) => (
+                <option key={code} value={code}>{providerLabel(code, messages)}</option>
+              ))}
+            </select>
+          </label>
+
+          {appsLoading ? (
+            <p role="status">{messages.bindingsLoading}</p>
+          ) : appsState.status === 'error' ? (
+            <div className="ea-message is-error" role="alert">
+              <strong>{messages.bindingsLoadFailed}</strong>
+              <p>{appCenterErrorMessage(appsState.error, messages)}</p>
+              <button className="ea-button" type="button" onClick={() => setAppsReload((value) => value + 1)}>
+                {messages.retry}
+              </button>
+            </div>
+          ) : current === null ? (
+            <section className="ea-app-center-identity-card" aria-label={messages.identityRegisterTitle}>
+              <h4>{messages.identityRegisterTitle}</h4>
+              <p>{messages.identityRegisterHint}</p>
+              <label className="ea-form-field">
+                <span>{messages.identityAppIdInputLabel}</span>
+                <input
+                  value={providerAppId}
+                  disabled={busy}
+                  placeholder={providerAppIdPlaceholder(provider, messages)}
+                  onChange={(event) => {
+                    setProviderAppId(event.target.value);
+                    setIdentityError('');
+                  }}
+                />
+              </label>
+              {identityError.length > 0 ? (
+                <div className="ea-message is-error" role="alert">
+                  <strong>{messages.operationFailed}</strong>
+                  <p>{identityError}</p>
+                </div>
+              ) : null}
+              <div className="ea-app-center-binding-actions">
+                <button className="ea-button is-primary" type="button" disabled={busy} onClick={handleCreateIdentity}>
+                  {busyAction === 'identity' ? messages.identityRegistering : messages.identityRegisterAction}
+                </button>
+                {onOpenPaymentConfig !== undefined ? (
+                  <button className="ea-button" type="button" disabled={busy} onClick={onOpenPaymentConfig}>
+                    {messages.openPaymentConfig}
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ) : (
+            <>
+              <section className="ea-app-center-identity-card" aria-label={messages.identityTitle}>
+                <h4>{messages.identityTitle}</h4>
+                <dl className="ea-app-center-detail-grid">
+                  <div>
+                    <dt>{messages.identityAppIdLabel}</dt>
+                    <dd><code>{current.providerAppId}</code></dd>
+                  </div>
+                  <div>
+                    <dt>{messages.providerSelectLabel}</dt>
+                    <dd>{providerLabel(current.providerCode, messages)}</dd>
+                  </div>
+                </dl>
+                <p className="ea-drawer-hint">
+                  {formatAppCenterMessage(messages.identityIdHint, { id: current.id })}
+                </p>
+              </section>
+
+              <h4>{messages.boundTitle}</h4>
+              {bindingsLoading ? (
+                <p role="status">{messages.bindingLoading}</p>
+              ) : bindingsState.status === 'error' ? (
+                <div className="ea-message is-error" role="alert">
+                  <strong>{messages.bindingLoadFailed}</strong>
+                  <p>{appCenterErrorMessage(bindingsState.error, messages)}</p>
+                  <button className="ea-button" type="button" onClick={() => setBindingsReload((value) => value + 1)}>
+                    {messages.retry}
+                  </button>
+                </div>
+              ) : bindingsState.items.length === 0 ? (
+                <p>{messages.boundEmpty}</p>
+              ) : (
+                <ul className="ea-app-center-binding-list">
+                  {bindingsState.items.map((binding) => {
+                    const bindingBusy = busyAction === `binding:${binding.id}`;
+                    const isConfirmed = binding.confirmationStatus === 'confirmed';
+                    const isActive = binding.status === 'active';
+                    return (
+                      <li key={binding.id}>
+                        <div className="ea-app-center-binding-identity">
+                          <strong>{binding.merchantName ?? binding.merchantNo}</strong>
+                          <small>
+                            {formatAppCenterMessage(messages.merchantNoLine, {
+                              merchantNo: binding.merchantNo,
+                              environment: paymentEnvironmentLabel(binding.environment, messages),
+                            })}
+                          </small>
+                          <small>
+                            {formatAppCenterMessage(messages.bindingProductsLine, {
+                              products: binding.products.map((product) => product.productCode).join(' / '),
+                            })}
+                          </small>
+                          <small>
+                            {isConfirmed ? messages.bindingConfirmedBadge : messages.bindingPendingBadge}
+                            {' · '}
+                            {isActive ? messages.bindingStatusActive : messages.bindingStatusInactive}
+                          </small>
+                        </div>
+                        <div className="ea-app-center-binding-actions">
+                          {!isConfirmed ? (
+                            <>
+                              <button
+                                className="ea-button"
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleUpdateBinding(
+                                  binding,
+                                  { confirmed: true, status: 'active' },
+                                  messages.bindingConfirmedSuccess,
+                                )}
+                              >
+                                {messages.confirmEnableAction}
+                              </button>
+                              <button
+                                className="ea-button"
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleDeleteBinding(binding)}
+                              >
+                                {bindingBusy ? messages.savingBinding : messages.deleteAction}
+                              </button>
+                            </>
+                          ) : isActive ? (
+                            <button
+                              className="ea-button"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleUpdateBinding(
+                                binding,
+                                { status: 'inactive' },
+                                messages.bindingDisabledSuccess,
+                              )}
+                            >
+                              {messages.disableAction}
+                            </button>
+                          ) : (
+                            <button
+                              className="ea-button"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleUpdateBinding(
+                                binding,
+                                { status: 'active' },
+                                messages.bindingEnabledSuccess,
+                              )}
+                            >
+                              {messages.enableAction}
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {providerDataError !== null ? (
+                <div className="ea-message is-error" role="alert">
+                  <strong>{messages.operationFailed}</strong>
+                  <p>{appCenterErrorMessage(providerDataError, messages)}</p>
+                  <button className="ea-button" type="button" onClick={() => setProviderReload((value) => value + 1)}>
+                    {messages.retry}
+                  </button>
+                </div>
+              ) : null}
+
+              {actionError.length > 0 ? (
+                <div className="ea-message is-error" role="alert">
+                  <strong>{messages.operationFailed}</strong>
+                  <p>{actionError}</p>
+                </div>
+              ) : null}
+
+              {adding ? (
+                <section className="ea-app-center-identity-card" aria-label={messages.bindMerchantAction}>
+                  <h4>{messages.bindMerchantAction}</h4>
+                  <label className="ea-form-field">
+                    <span>{messages.bindMerchantLabel}</span>
+                    <select
+                      value={merchantId}
+                      disabled={busy}
+                      onChange={(event) => setMerchantId(event.target.value)}
+                    >
+                      <option value="">{messages.bindMerchantPlaceholder}</option>
+                      {availableMerchants.map((merchant) => (
+                        <option key={merchant.id} value={merchant.id}>
+                          {[
+                            merchant.displayName ?? merchant.merchantNo,
+                            merchant.merchantNo,
+                            paymentEnvironmentLabel(merchant.environment, messages),
+                          ].join(' · ')}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <fieldset className="ea-app-center-products">
+                    <legend>{messages.bindProductsLabel}</legend>
+                    {availableMethods.map((method) => {
+                      const code = method.methodKey as string;
+                      return (
+                        <label className="ea-app-center-checkbox" key={code}>
+                          <input
+                            type="checkbox"
+                            checked={products.includes(code)}
+                            disabled={busy}
+                            onChange={() => setProducts((list) => (
+                              list.includes(code) ? list.filter((item) => item !== code) : [...list, code]
+                            ))}
+                          />
+                          <span>{paymentMethodLabel(method)}</span>
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                  <label className="ea-app-center-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      disabled={busy}
+                      onChange={(event) => setConfirmed(event.target.checked)}
+                    />
+                    <span>{messages.bindConfirmedLabel}</span>
+                  </label>
+                  <div className="ea-app-center-binding-actions">
+                    <button className="ea-button is-primary" type="button" disabled={busy} onClick={handleAddBinding}>
+                      {busyAction === 'bind' ? messages.savingBinding : messages.saveBindingAction}
+                    </button>
+                    <button className="ea-button" type="button" disabled={busy} onClick={() => setAdding(false)}>
+                      {messages.cancel}
+                    </button>
+                  </div>
+                </section>
+              ) : (
+                <>
+                  {providerDataLoading ? (
+                    <p role="status">{messages.bindingsLoading}</p>
+                  ) : availableMerchants.length === 0 ? (
+                    <>
+                      <p>{messages.noAvailableMerchants}</p>
+                      {onOpenPaymentConfig !== undefined ? (
+                        <button className="ea-button" type="button" disabled={busy} onClick={onOpenPaymentConfig}>
+                          {messages.openPaymentConfig}
+                        </button>
+                      ) : null}
+                    </>
+                  ) : availableMethods.length === 0 ? (
+                    <p>{messages.noPaymentMethods}</p>
+                  ) : (
+                    <div className="ea-app-center-binding-actions">
+                      <button className="ea-button is-primary" type="button" disabled={busy} onClick={openAddBinding}>
+                        {messages.bindMerchantAction}
+                      </button>
+                      {onOpenPaymentConfig !== undefined ? (
+                        <button className="ea-button" type="button" disabled={busy} onClick={onOpenPaymentConfig}>
+                          {messages.openPaymentConfig}
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
         </section>
       </div>
       <div className="ea-modal-footer">

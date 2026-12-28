@@ -1,5 +1,4 @@
 import type {
-  AgentRecord,
   AgentStatus,
   SdkworkBackendClient as AgentsBackendClient,
 } from '@sdkwork/agents-backend-sdk';
@@ -20,13 +19,17 @@ export type EnterpriseAdminOverviewSource =
   | 'iam.enterpriseSeats.list'
   | 'iam.enterpriseOrders.list'
   | 'ai.agents.list'
+  | 'ai.agents.summary.retrieve'
   | 'iam.auditEvents.list'
   | 'ai.agents.usage.summary.retrieve'
   | 'ai.agents.usage.records.list'
   | 'log.requestLogs.statusSummary.retrieve'
   | 'skills.skillPackages.list'
+  | 'skills.skillPackages.summary.retrieve'
   | 'plugins.pluginsAdmin.listPlugins'
+  | 'plugins.pluginsAdmin.summarizePlugins'
   | 'mcp.servers.list'
+  | 'mcp.servers.summary.retrieve'
   | 'ai.models.list'
   | 'order.orders.admin.list'
   | 'payment.payments.refunds.list'
@@ -171,27 +174,39 @@ export interface EnterpriseAdminOverviewRequestsPort {
   }>;
 }
 
-/** Skill catalog port (console skills service over `skillPackages.list`). */
+/** Skill catalog port (console skills service over `skillPackages.list/summary`). */
 export interface EnterpriseAdminOverviewSkillsPort {
   listPackages(query: EnterpriseAdminOverviewListQuery): Promise<{
     readonly items: readonly { readonly status: string }[];
     readonly total: number;
   }>;
+  retrievePackageSummary?(query: { readonly signal?: AbortSignal }): Promise<{
+    readonly total: number;
+    readonly active: number;
+  }>;
 }
 
-/** Plugin catalog port (console plugins service over `pluginsAdmin.listPlugins`). */
+/** Plugin catalog port (console plugins service over `pluginsAdmin.listPlugins/summarizePlugins`). */
 export interface EnterpriseAdminOverviewPluginsPort {
   listPlugins(query: EnterpriseAdminOverviewListQuery): Promise<{
     readonly items: readonly { readonly status: string }[];
     readonly total: number;
   }>;
+  retrievePluginSummary?(query: { readonly signal?: AbortSignal }): Promise<{
+    readonly total: number;
+    readonly active: number;
+  }>;
 }
 
-/** Connector (MCP server) catalog port (console connectors service over `servers.list`). */
+/** Connector (MCP server) catalog port (console connectors service over `servers.list/summary`). */
 export interface EnterpriseAdminOverviewConnectorsPort {
   listServers(query: EnterpriseAdminOverviewListQuery): Promise<{
     readonly items: readonly { readonly lifecycleStatus: string }[];
     readonly total: number;
+  }>;
+  retrieveServerSummary?(query: { readonly signal?: AbortSignal }): Promise<{
+    readonly total: number;
+    readonly active: number;
   }>;
 }
 
@@ -270,7 +285,7 @@ export interface EnterpriseAdminOverviewApis {
    * overview reports order/seat counts and never invents revenue currency.
    */
   readonly publisherOrders?: Pick<IamBackendClient['iam']['publisherEnterpriseOrders'], 'list'>;
-  readonly agents: Pick<AgentsBackendClient['ai']['agents'], 'list'>;
+  readonly agents: Pick<AgentsBackendClient['ai']['agents'], 'list' | 'summary'>;
   readonly auditEvents: Pick<IamBackendClient['iam']['auditEvents'], 'list'>;
   /** Optional AI usage summary (console usage service); absent yields a limitation, never a zero. */
   readonly usage?: EnterpriseAdminOverviewUsagePort;
@@ -615,8 +630,6 @@ const TREND_BUCKET_COUNTS: Readonly<Record<EnterpriseAdminOverviewTrendGranulari
   month: 12,
 };
 const MEMBER_PAGE_SIZE = 1;
-const AGENT_PAGE_SIZE = 100;
-const MAX_AGENT_PAGES = 20;
 const ORDER_PAGE_SIZE = 20;
 /** Bounded first window for asset, portfolio and finance aggregates; `complete` flags truncation. */
 const AGGREGATE_PAGE_SIZE = 100;
@@ -625,8 +638,8 @@ export const ENTERPRISE_ADMIN_OVERVIEW_REQUEST_STATUS_CLASSES = ['2xx', '3xx', '
 export type EnterpriseAdminOverviewRequestStatusClass = (typeof ENTERPRISE_ADMIN_OVERVIEW_REQUEST_STATUS_CLASSES)[number];
 
 interface OverviewAgentRows {
-  readonly rows: readonly AgentRecord[];
-  readonly totalHint: number | null;
+  readonly total: number;
+  readonly countsByStatus: Record<EnterpriseAdminOverviewAgentStatus, number>;
   readonly complete: boolean;
 }
 
@@ -862,15 +875,15 @@ export function enterpriseAdminOverviewTrendBucketWindows(
   return windows;
 }
 
-function emptyAgentStatusCounts(): Record<EnterpriseAdminOverviewAgentStatus, number> {
-  const counts: Record<EnterpriseAdminOverviewAgentStatus, number> = {
-    draft: 0,
-    active: 0,
-    disabled: 0,
-    archived: 0,
-    deleted: 0,
-  };
-  return counts;
+function agentSummaryCount(value: unknown, field: string): number {
+  if (typeof value !== 'string' || !/^[0-9]+$/u.test(value)) {
+    throw new EnterpriseAdminOverviewValidationError(`The agent summary ${field} count is malformed.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new EnterpriseAdminOverviewValidationError(`The agent summary ${field} count exceeds the supported range.`);
+  }
+  return parsed;
 }
 
 export function createEnterpriseAdminOverviewService(
@@ -899,35 +912,29 @@ export function createEnterpriseAdminOverviewService(
   };
 
   const loadAgents = async (signal: AbortSignal | undefined): Promise<OverviewAgentRows> => {
-    const rows: AgentRecord[] = [];
-    let totalHint: number | null = null;
-    let complete = false;
-    for (let page = 1; page <= MAX_AGENT_PAGES; page += 1) {
-      const result = await apis.agents.list(
-        { page, pageSize: AGENT_PAGE_SIZE },
-        signal === undefined ? undefined : { signal },
-      );
-      rows.push(...result.items);
-      if (totalHint === null) totalHint = readTotalItems(result.pageInfo);
-      const totalPages = result.pageInfo.totalPages;
-      if (totalPages !== undefined) {
-        if (page >= totalPages) {
-          complete = true;
-          break;
-        }
-        continue;
-      }
-      if (result.pageInfo.hasMore === false) {
-        complete = true;
-        break;
-      }
-      if (result.pageInfo.hasMore !== true && result.items.length < AGENT_PAGE_SIZE) {
-        complete = true;
-        break;
-      }
-      if (result.items.length === 0) break;
+    const requestOptions = signal === undefined ? undefined : { signal };
+    // The owning agents module publishes server-side counters for the whole
+    // tenant (`agents.summary.retrieve`) plus status-filtered list totals.
+    // Three fixed requests replace the previous up-to-20-page full scan.
+    const [summary, draftPage, disabledPage] = await Promise.all([
+      apis.agents.summary.retrieve({}, requestOptions),
+      apis.agents.list({ page: 1, pageSize: 1, status: 'draft' }, requestOptions),
+      apis.agents.list({ page: 1, pageSize: 1, status: 'disabled' }, requestOptions),
+    ]);
+    const total = agentSummaryCount(summary.total, 'total');
+    const active = agentSummaryCount(summary.active, 'active');
+    const archived = agentSummaryCount(summary.archived, 'archived');
+    const draft = readTotalItems(draftPage.pageInfo);
+    const disabled = readTotalItems(disabledPage.pageInfo);
+    if (draft === null || disabled === null) {
+      throw new EnterpriseAdminOverviewValidationError('The agent status count total is malformed.');
     }
-    return { rows, totalHint, complete };
+    const deleted = Math.max(0, total - active - archived - draft - disabled);
+    return {
+      total,
+      countsByStatus: { draft, active, disabled, archived, deleted },
+      complete: true,
+    };
   };
 
   const loadSeats = async (
@@ -1041,6 +1048,34 @@ export function createEnterpriseAdminOverviewService(
       active: page.items.filter(isActive).length,
       complete: page.items.length >= page.total,
       source,
+    };
+  };
+
+  const loadAssetSummary = async (
+    retrieveSummary: ((query: { readonly signal?: AbortSignal }) => Promise<{
+      readonly total: number;
+      readonly active: number;
+    }>) | undefined,
+    fallback: () => Promise<EnterpriseAdminOverviewAssetSummary>,
+    summarySource: EnterpriseAdminOverviewSource,
+    signal: AbortSignal | undefined,
+  ): Promise<EnterpriseAdminOverviewAssetSummary> => {
+    if (retrieveSummary === undefined) return fallback();
+    const summary = await retrieveSummary(signal === undefined ? {} : { signal });
+    if (
+      !Number.isSafeInteger(summary.total)
+      || summary.total < 0
+      || !Number.isSafeInteger(summary.active)
+      || summary.active < 0
+      || summary.active > summary.total
+    ) {
+      throw new EnterpriseAdminOverviewValidationError('The catalog summary total is malformed.');
+    }
+    return {
+      total: summary.total,
+      active: summary.active,
+      complete: true,
+      source: summarySource,
     };
   };
 
@@ -1420,17 +1455,35 @@ export function createEnterpriseAdminOverviewService(
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewRequestSummary>>({ kind: 'absent' })
         : settleOptional(() => loadRequests(signal));
       const skillsPort = apis.skills;
+      const skillsSummary = skillsPort?.retrievePackageSummary;
       const skillsMetric = skillsPort === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
-        : settleOptional(() => loadAsset((query) => skillsPort.listPackages(query), (item) => item.status === 'active', 'skills.skillPackages.list', signal));
+        : settleOptional(() => loadAssetSummary(
+            skillsSummary === undefined ? undefined : (query) => skillsSummary.call(skillsPort, query),
+            () => loadAsset((query) => skillsPort.listPackages(query), (item) => item.status === 'active', 'skills.skillPackages.list', signal),
+            'skills.skillPackages.summary.retrieve',
+            signal,
+          ));
       const pluginsPort = apis.plugins;
+      const pluginsSummary = pluginsPort?.retrievePluginSummary;
       const pluginsMetric = pluginsPort === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
-        : settleOptional(() => loadAsset((query) => pluginsPort.listPlugins(query), (item) => item.status === 'active', 'plugins.pluginsAdmin.listPlugins', signal));
+        : settleOptional(() => loadAssetSummary(
+            pluginsSummary === undefined ? undefined : (query) => pluginsSummary.call(pluginsPort, query),
+            () => loadAsset((query) => pluginsPort.listPlugins(query), (item) => item.status === 'active', 'plugins.pluginsAdmin.listPlugins', signal),
+            'plugins.pluginsAdmin.summarizePlugins',
+            signal,
+          ));
       const connectorsPort = apis.connectors;
+      const connectorsSummary = connectorsPort?.retrieveServerSummary;
       const connectorsMetric = connectorsPort === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
-        : settleOptional(() => loadAsset((query) => connectorsPort.listServers(query), (item) => item.lifecycleStatus === 'active', 'mcp.servers.list', signal));
+        : settleOptional(() => loadAssetSummary(
+            connectorsSummary === undefined ? undefined : (query) => connectorsSummary.call(connectorsPort, query),
+            () => loadAsset((query) => connectorsPort.listServers(query), (item) => item.lifecycleStatus === 'active', 'mcp.servers.list', signal),
+            'mcp.servers.summary.retrieve',
+            signal,
+          ));
       const modelsPort = apis.models;
       const modelsMetric = modelsPort === undefined
         ? Promise.resolve<OptionalMetric<EnterpriseAdminOverviewAssetSummary>>({ kind: 'absent' })
@@ -1535,14 +1588,10 @@ export function createEnterpriseAdminOverviewService(
       if (!agentRows.complete) {
         limitations.push({ code: 'agentsPartial', source: 'ai.agents.list' });
       }
-      const countsByStatus = emptyAgentStatusCounts();
-      for (const agent of agentRows.rows) {
-        countsByStatus[agent.status] += 1;
-      }
       const agents: EnterpriseAdminOverviewAgentSummary = {
-        total: agentRows.totalHint ?? agentRows.rows.length,
-        countsByStatus,
-        source: 'ai.agents.list',
+        total: agentRows.total,
+        countsByStatus: agentRows.countsByStatus,
+        source: 'ai.agents.summary.retrieve',
         complete: agentRows.complete,
       };
 

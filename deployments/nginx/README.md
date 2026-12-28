@@ -10,6 +10,7 @@ Files in this directory are the exact sources installed on the server:
 | --- | --- |
 | `deployments/nginx/enterprise-admin.conf` | `/etc/nginx/conf.d/enterprise-admin.conf` |
 | `deployments/nginx/snippets/sdkwork-enterprise-admin/h5.named-locations.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/h5.named-locations.conf` |
+| `deployments/nginx/snippets/sdkwork-enterprise-admin/security-headers.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/security-headers.conf` |
 
 The remaining snippets and maps already live on the server and are unchanged
 by this deployment: `/etc/nginx/conf.d/00-sdkwork-enterprise-admin-adaptive.conf`
@@ -42,7 +43,9 @@ and `/etc/nginx/snippets/sdkwork-enterprise-admin/{edge-performance,adaptive-web
 | `h5.birdcoder.com`, `h5.sdkwork.com`, `h5.birdcoder.cn`, `h5.sdkwork.cn` | Always the H5 bundle, any User-Agent |
 
 Plain HTTP (:80) and HTTPS (:443) are both served on every name; there is no
-redirect and no HSTS.
+HTTP->HTTPS redirect. HTTPS responses carry HSTS plus the CSP/nosniff/referrer/
+permissions headers from `snippets/sdkwork-enterprise-admin/security-headers.conf`
+(SECURITY_SPEC.md §4).
 
 ## Certificates
 

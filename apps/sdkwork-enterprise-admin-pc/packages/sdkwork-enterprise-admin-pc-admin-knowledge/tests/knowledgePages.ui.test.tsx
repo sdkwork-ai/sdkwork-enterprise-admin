@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { KnowledgeBasesPage } from '../src/pages/KnowledgeBasesPage.tsx';
 import { MemoriesPage } from '../src/pages/MemoriesPage.tsx';
@@ -41,6 +41,71 @@ function knowledgeService(handlers: Partial<EnterpriseAdminKnowledgeService> = {
       status: 'active' as const,
       okfBundleInitialized: false,
       scope: input.scope ?? 'personal',
+    })),
+    getProviderDefault: vi.fn(async () => ({
+      implementationId: 'engine.knowledge.okf.native',
+      knowledgeMode: 'okf_bundle' as const,
+      credentialReferenceId: null,
+      configured: false,
+      updatedBy: null,
+      updatedAt: null,
+      version: '0',
+    })),
+    listProviderCatalog: vi.fn(async () => [
+      {
+        implementationId: 'engine.knowledge.external.ragflow',
+        displayName: 'RAGFlow (external adapter)',
+        knowledgeMode: 'external' as const,
+        agentProviderId: 'provider.knowledge.external.ragflow',
+        native: false,
+        capabilities: ['health', 'search'],
+      },
+      {
+        implementationId: 'engine.knowledge.external.dify',
+        displayName: 'Dify (external adapter)',
+        knowledgeMode: 'external' as const,
+        agentProviderId: 'provider.knowledge.external.dify',
+        native: false,
+        capabilities: ['health', 'search'],
+      },
+    ]),
+    updateProviderDefault: vi.fn(async (input: { implementationId: string; credentialReferenceId?: string | null; clearCredentialReference?: boolean }) => ({
+      implementationId: input.implementationId,
+      knowledgeMode: 'external' as const,
+      credentialReferenceId: input.clearCredentialReference ? null : input.credentialReferenceId ?? null,
+      configured: true,
+      updatedBy: 'operator',
+      updatedAt: '2026-12-28T00:00:00.000Z',
+      version: '1',
+    })),
+    listProviderCredentials: vi.fn(async (query: { implementationId?: string }) => ({
+      items: query.implementationId === 'engine.knowledge.external.ragflow' ? [
+        {
+          id: 'cred-1',
+          implementationId: 'engine.knowledge.external.ragflow',
+          displayName: 'Production RAGFlow',
+          rotationState: 'current' as const,
+          lastRotatedAt: null,
+          version: '2',
+        },
+      ] : [],
+      nextCursor: null,
+      hasMore: false,
+    })),
+    createProviderCredential: vi.fn(async (input: { implementationId: string; displayName: string }) => ({
+      id: 'cred-new',
+      implementationId: input.implementationId,
+      displayName: input.displayName,
+      rotationState: 'current' as const,
+      lastRotatedAt: null,
+      version: '1',
+    })),
+    rotateProviderCredential: vi.fn(async () => undefined),
+    revokeProviderCredential: vi.fn(async () => undefined),
+    retrieveProviderHealth: vi.fn(async () => ({
+      status: 'ok',
+      providerId: 'engine.knowledge.okf.native,engine.knowledge.rag.native',
+      checkedAt: '2026-12-28T00:00:00.000Z',
     })),
     ...handlers,
   };
@@ -231,6 +296,357 @@ describe('KnowledgeBasesPage', () => {
     if (first === undefined) throw new Error('retry missing');
     fireEvent.click(first);
     expect(await screen.findByText('Support KB')).toBeTruthy();
+  });
+
+  it('adds a knowledge base settings tab that defaults the provider selector to RAGFlow', async () => {
+    const service = knowledgeService();
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    const selector = await screen.findByRole('combobox', { name: 'Default provider' });
+    expect((selector as HTMLSelectElement).value).toBe('engine.knowledge.external.ragflow');
+    expect(within(selector).getByRole('option', { name: /RAGFlow/u })).toBeTruthy();
+    expect(within(selector).getByRole('option', { name: /Dify/u })).toBeTruthy();
+    expect(screen.getByText(/System default/u)).toBeTruthy();
+    expect(service.getProviderDefault).toHaveBeenCalledTimes(1);
+    expect(service.listProviderCatalog).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /New knowledge base/u })).toBeNull();
+  });
+
+  it('saves the default provider with the loaded version fence and reports success', async () => {
+    const service = knowledgeService();
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    const selector = await screen.findByRole('combobox', { name: 'Default provider' });
+    fireEvent.change(selector, { target: { value: 'engine.knowledge.external.dify' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save default provider' }));
+    expect(await screen.findByText('Default provider saved.')).toBeTruthy();
+    expect(service.updateProviderDefault).toHaveBeenCalledWith({
+      implementationId: 'engine.knowledge.external.dify',
+      expectedVersion: '0',
+      clearCredentialReference: true,
+    });
+    expect((screen.getByRole('combobox', { name: 'Default provider' }) as HTMLSelectElement).value)
+      .toBe('engine.knowledge.external.dify');
+  });
+
+  it('keeps the selected provider and shows the mapped error when saving fails', async () => {
+    const updateProviderDefault = vi.fn(async () => {
+      throw new EnterpriseAdminKnowledgeServiceError('PERMISSION_DENIED', 'denied');
+    });
+    const service = knowledgeService({ updateProviderDefault });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    await screen.findByRole('combobox', { name: 'Default provider' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save default provider' }));
+    expect(await screen.findByText('You do not have knowledge governance permission.')).toBeTruthy();
+    expect((screen.getByRole('combobox', { name: 'Default provider' }) as HTMLSelectElement).value)
+      .toBe('engine.knowledge.external.ragflow');
+    expect(updateProviderDefault).toHaveBeenCalledWith({
+      implementationId: 'engine.knowledge.external.ragflow',
+      expectedVersion: '0',
+      clearCredentialReference: true,
+    });
+  });
+
+  it('shows a settings load failure with retry and recovers', async () => {
+    const getProviderDefault = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({
+        implementationId: 'engine.knowledge.okf.native',
+        knowledgeMode: 'okf_bundle' as const,
+        credentialReferenceId: null,
+        configured: false,
+        updatedBy: null,
+        updatedAt: null,
+        version: '0',
+      });
+    const service = knowledgeService({ getProviderDefault });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('combobox', { name: 'Default provider' })).toBeTruthy();
+    expect(getProviderDefault).toHaveBeenCalledTimes(2);
+  });
+
+  it('saves the default provider with the selected credential reference', async () => {
+    const service = knowledgeService();
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    expect(await screen.findByRole('option', { name: /Production RAGFlow/u })).toBeTruthy();
+    const credentialSelect = screen.getByRole('combobox', { name: 'Default credential' });
+    fireEvent.change(credentialSelect, { target: { value: 'cred-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save default provider' }));
+    expect(await screen.findByText('Default provider saved.')).toBeTruthy();
+    expect(service.updateProviderDefault).toHaveBeenCalledWith({
+      implementationId: 'engine.knowledge.external.ragflow',
+      expectedVersion: '0',
+      credentialReferenceId: 'cred-1',
+      clearCredentialReference: false,
+    });
+  });
+
+  it('creates and selects a credential for a different external provider before saving', async () => {
+    let created = false;
+    const service = knowledgeService({
+      listProviderCredentials: vi.fn(async (query: { implementationId?: string }) => ({
+        items: created && query.implementationId === 'engine.knowledge.external.dify'
+          ? [{
+              id: 'cred-dify',
+              implementationId: 'engine.knowledge.external.dify',
+              displayName: 'Production Dify',
+              rotationState: 'current' as const,
+              lastRotatedAt: null,
+              version: '1',
+            }]
+          : [],
+        nextCursor: null,
+        hasMore: false,
+      })),
+      createProviderCredential: vi.fn(async (input: { implementationId: string; displayName: string }) => {
+        created = true;
+        return {
+          id: 'cred-dify',
+          implementationId: input.implementationId,
+          displayName: input.displayName,
+          rotationState: 'current' as const,
+          lastRotatedAt: null,
+          version: '1',
+        };
+      }),
+    });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    const providerSelect = await screen.findByRole('combobox', { name: 'Default provider' });
+    fireEvent.change(providerSelect, { target: { value: 'engine.knowledge.external.dify' } });
+    expect(await screen.findByText('No credentials recorded for this provider.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Credential name' }), {
+      target: { value: ' Production Dify ' },
+    });
+    fireEvent.change(screen.getByLabelText('Credential reference locator'), {
+      target: { value: ' env://SDKWORK_KNOWLEDGEBASE_PROVIDER_SECRET_DIFY_API_KEY ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add credential' }));
+    expect(await screen.findByText('Credential added.')).toBeTruthy();
+    expect(service.createProviderCredential).toHaveBeenCalledWith({
+      implementationId: 'engine.knowledge.external.dify',
+      displayName: 'Production Dify',
+      referenceLocator: 'env://SDKWORK_KNOWLEDGEBASE_PROVIDER_SECRET_DIFY_API_KEY',
+    });
+    await waitFor(() => {
+      expect((screen.getByRole('combobox', { name: 'Default credential' }) as HTMLSelectElement).value)
+        .toBe('cred-dify');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save default provider' }));
+    expect(await screen.findByText('Default provider saved.')).toBeTruthy();
+    expect(service.updateProviderDefault).toHaveBeenCalledWith({
+      implementationId: 'engine.knowledge.external.dify',
+      expectedVersion: '0',
+      credentialReferenceId: 'cred-dify',
+      clearCredentialReference: false,
+    });
+  });
+
+  it('validates credential input before calling the service', async () => {
+    const service = knowledgeService({
+      listProviderCredentials: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
+    });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    expect(await screen.findByText('No credentials recorded for this provider.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add credential' }));
+    expect(await screen.findByText('Enter a credential name.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Credential name' }), {
+      target: { value: 'Production RAGFlow' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add credential' }));
+    expect(await screen.findByText('Enter a credential reference locator.')).toBeTruthy();
+    expect(service.createProviderCredential).not.toHaveBeenCalled();
+  });
+
+  it('updates and revokes a provider credential with its version fence', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const service = knowledgeService();
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    expect(await screen.findByRole('option', { name: /Production RAGFlow/u })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Update credential' }));
+    fireEvent.change(await screen.findByLabelText('New reference locator'), {
+      target: { value: ' env://SDKWORK_KNOWLEDGEBASE_PROVIDER_SECRET_RAGFLOW_API_KEY_V2 ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save credential' }));
+    expect(await screen.findByText('Credential updated.')).toBeTruthy();
+    expect(service.rotateProviderCredential).toHaveBeenCalledWith({
+      credentialReferenceId: 'cred-1',
+      referenceLocator: 'env://SDKWORK_KNOWLEDGEBASE_PROVIDER_SECRET_RAGFLOW_API_KEY_V2',
+      expectedVersion: '2',
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
+    expect(await screen.findByText('Credential revoked.')).toBeTruthy();
+    expect(confirmSpy).toHaveBeenCalledWith(
+      'Revoke this credential reference? Consumers will no longer be able to resolve it.',
+    );
+    expect(service.revokeProviderCredential).toHaveBeenCalledWith({
+      credentialReferenceId: 'cred-1',
+      expectedVersion: '2',
+    });
+    confirmSpy.mockRestore();
+  });
+
+  it('runs a provider health check and shows the backend result', async () => {
+    const service = knowledgeService();
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    await screen.findByRole('combobox', { name: 'Default provider' });
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    const health = await screen.findByText(/Health status: Healthy/u);
+    expect(health.textContent).toContain('engine.knowledge.okf.native,engine.knowledge.rag.native');
+    expect(health.textContent).toContain('2026-12-28T00:00:00.000Z');
+    expect(service.retrieveProviderHealth).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a credential list failure with retry and recovers', async () => {
+    const listProviderCredentials = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({
+        items: [{
+          id: 'cred-1',
+          implementationId: 'engine.knowledge.external.ragflow',
+          displayName: 'Production RAGFlow',
+          rotationState: 'current' as const,
+          lastRotatedAt: null,
+          version: '2',
+        }],
+        nextCursor: null,
+        hasMore: false,
+      });
+    const service = knowledgeService({ listProviderCredentials });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    expect(await screen.findByText('Operation failed.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('option', { name: /Production RAGFlow/u })).toBeTruthy();
+    expect(listProviderCredentials).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides credential management for native providers', async () => {
+    const service = knowledgeService();
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    const providerSelect = await screen.findByRole('combobox', { name: 'Default provider' });
+    fireEvent.change(providerSelect, { target: { value: 'engine.knowledge.okf.native' } });
+    expect(screen.queryByRole('combobox', { name: 'Default credential' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add credential' })).toBeNull();
+  });
+
+  it('preserves the loaded default credential when saving the same provider', async () => {
+    const service = knowledgeService({
+      getProviderDefault: vi.fn(async () => ({
+        implementationId: 'engine.knowledge.external.ragflow',
+        knowledgeMode: 'external' as const,
+        credentialReferenceId: 'cred-1',
+        configured: true,
+        updatedBy: 'operator',
+        updatedAt: '2026-12-28T00:00:00.000Z',
+        version: '4',
+      })),
+    });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    await waitFor(() => {
+      expect((screen.getByRole('combobox', { name: 'Default credential' }) as HTMLSelectElement).value)
+        .toBe('cred-1');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save default provider' }));
+    expect(await screen.findByText('Default provider saved.')).toBeTruthy();
+    expect(service.updateProviderDefault).toHaveBeenCalledWith({
+      implementationId: 'engine.knowledge.external.ragflow',
+      expectedVersion: '4',
+      credentialReferenceId: 'cred-1',
+      clearCredentialReference: false,
+    });
+  });
+
+  it('shows mapped errors for credential create and health probe failures', async () => {
+    const createProviderCredential = vi.fn(async () => {
+      throw new EnterpriseAdminKnowledgeServiceError('VALIDATION_FAILED', 'invalid locator');
+    });
+    const retrieveProviderHealth = vi.fn(async () => {
+      throw new EnterpriseAdminKnowledgeServiceError('PERMISSION_DENIED', 'denied');
+    });
+    const service = knowledgeService({
+      listProviderCredentials: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
+      createProviderCredential,
+      retrieveProviderHealth,
+    });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    expect(await screen.findByText('No credentials recorded for this provider.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Credential name' }), {
+      target: { value: 'Production RAGFlow' },
+    });
+    fireEvent.change(screen.getByLabelText('Credential reference locator'), {
+      target: { value: 'env://SDKWORK_KNOWLEDGEBASE_PROVIDER_SECRET_RAGFLOW_API_KEY' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add credential' }));
+    expect(await screen.findByText('The request contained invalid values.')).toBeTruthy();
+    expect(createProviderCredential).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(await screen.findByText('You do not have knowledge governance permission.')).toBeTruthy();
+    expect(retrieveProviderHealth).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads more credential references through the cursor page', async () => {
+    const listProviderCredentials = vi.fn()
+      .mockResolvedValueOnce({
+        items: [{
+          id: 'cred-1',
+          implementationId: 'engine.knowledge.external.ragflow',
+          displayName: 'Production RAGFlow',
+          rotationState: 'current' as const,
+          lastRotatedAt: null,
+          version: '2',
+        }],
+        nextCursor: 'cursor-1',
+        hasMore: true,
+      })
+      .mockResolvedValueOnce({
+        items: [{
+          id: 'cred-2',
+          implementationId: 'engine.knowledge.external.ragflow',
+          displayName: 'Archive RAGFlow',
+          rotationState: 'rotation_due' as const,
+          lastRotatedAt: '2026-12-01T00:00:00.000Z',
+          version: '3',
+        }],
+        nextCursor: null,
+        hasMore: false,
+      });
+    const service = knowledgeService({ listProviderCredentials });
+    render(<KnowledgeBasesPage service={service} locale="en-US" />);
+    expect(await screen.findByText('My KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base settings' }));
+    expect(await screen.findByText('Production RAGFlow')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('Archive RAGFlow')).toBeTruthy();
+    expect(listProviderCredentials).toHaveBeenLastCalledWith({
+      implementationId: 'engine.knowledge.external.ragflow',
+      cursor: 'cursor-1',
+      pageSize: 50,
+    });
   });
 });
 

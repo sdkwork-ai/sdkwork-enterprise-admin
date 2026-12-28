@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { SkillsLocale, SkillsMessages } from '../i18n/manifest.ts';
-import { formatMessage } from '../i18n/format.ts';
+import { formatMessage } from '../formatMessage.ts';
 import {
   EnterpriseAdminSkillsServiceError,
   type EnterpriseAdminSkillsService,

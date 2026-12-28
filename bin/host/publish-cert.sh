@@ -4,6 +4,8 @@
 #
 # Usage (on the api.aidaxuesheng.com edge, as root via sudo):
 #   publish-cert.sh [lineage-dir]
+# Repository source: bin/host/publish-cert.sh (MODULE_BIN_SPEC.md §2.1); install as
+# /usr/local/bin/sdkwork-publish-aidaxuesheng-cert.sh on the edge host.
 # Default lineage: /etc/letsencrypt/live/enterprise-admin-aidaxuesheng-com
 #
 # Certbot deploy hook: /etc/letsencrypt/renewal-hooks/deploy/
@@ -31,6 +33,7 @@ cp -aL "$LINEAGE/privkey.pem" "$DIR/privkey.pem"
 chmod 0644 "$DIR/cert.pem" "$DIR/chain.pem" "$DIR/fullchain.pem"
 chmod 0640 "$DIR/privkey.pem"
 # CERTIFICATE_SPEC.md §2.3: inventory is root:sdkwork (0750 dirs, 0640 key).
+# PORTABILITY:target-linux — this publisher runs on the Linux edge host (install/systemctl).
 if getent group sdkwork >/dev/null; then
     chgrp sdkwork "$ROOT" "$ROOT/versions" "$DIR" \
         "$DIR/cert.pem" "$DIR/chain.pem" "$DIR/fullchain.pem" "$DIR/privkey.pem"

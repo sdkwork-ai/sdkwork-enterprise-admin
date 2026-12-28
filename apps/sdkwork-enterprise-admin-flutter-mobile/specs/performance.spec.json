@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../sdkwork-specs/schemas/sdkwork.performance.spec.schema.v1.json",
+  "schemaVersion": 1,
+  "applicationCode": "enterprise-admin-flutter-mobile",
+  "entries": [
+    {
+      "id": "flutter-mobile-admin-entry",
+      "kind": "flutter-route",
+      "pageClass": "native-mobile",
+      "runtimeTargets": [
+        "flutter-android",
+        "flutter-ios"
+      ],
+      "lazyBoundaries": [
+        "AuthGate resolves the session and renders LoginPage or MobileHome through named route builders",
+        "MobileHome constructs only the selected and visited tab pages, so unopened tabs are not built at startup"
+      ],
+      "gateCommand": "pnpm --dir apps/sdkwork-enterprise-admin-flutter-mobile check",
+      "evidence": [
+        "Flutter build commands pass --release, --tree-shake-icons, and --split-debug-info=build/symbols for AOT delivery with stripped debug symbols.",
+        "TLS trust is installed before bindings and SDK clients; list and detail work stays off widget build paths.",
+        "Device-baseline first-frame/transition/jank measurements are not yet captured in this source-only workspace; release preflight must record them before store submission."
+      ]
+    }
+  ]
+}

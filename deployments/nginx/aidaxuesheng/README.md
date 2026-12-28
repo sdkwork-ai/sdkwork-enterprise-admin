@@ -8,11 +8,12 @@ Operator artifact for the `cloud.production` deployment of
 | --- | --- |
 | `deployments/nginx/aidaxuesheng/enterprise-admin.conf` | `/etc/nginx/conf.d/enterprise-admin.conf` |
 | `deployments/nginx/aidaxuesheng/00-sdkwork-enterprise-admin-adaptive.conf` | `/etc/nginx/conf.d/00-sdkwork-enterprise-admin-adaptive.conf` |
-| `deployments/nginx/aidaxuesheng/publish-cert.sh` | `/usr/local/bin/sdkwork-publish-aidaxuesheng-cert.sh` (certbot deploy-hook target) |
+| `bin/host/publish-cert.sh` | `/usr/local/bin/sdkwork-publish-aidaxuesheng-cert.sh` (certbot deploy-hook target) |
 | `deployments/nginx/snippets/sdkwork-enterprise-admin/h5.named-locations.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/h5.named-locations.conf` |
 | `deployments/nginx/snippets/sdkwork-enterprise-admin/edge-performance.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/edge-performance.conf` |
 | `deployments/nginx/snippets/sdkwork-enterprise-admin/adaptive-web.dispatch.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/adaptive-web.dispatch.conf` |
 | `deployments/nginx/snippets/sdkwork-enterprise-admin/adaptive-web.named-locations.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/adaptive-web.named-locations.conf` |
+| `deployments/nginx/snippets/sdkwork-enterprise-admin/security-headers.conf` | `/etc/nginx/snippets/sdkwork-enterprise-admin/security-headers.conf` |
 
 The map/snippet shapes follow `NGINX_SPEC.md` §7.2 (http-level maps +
 `@pc`/`@h5` named locations, no variable includes) and mirror the
@@ -67,11 +68,9 @@ listens on this host (unlike the birdcoder edge's `127.0.0.1:3913` proxy).
   `SDKWORK_OEM_BINDING_SHA256=918b5465…`). This supersedes the 2026-12-14
   interim default-brand (`sdkwork`) bundles that pointed at
   `https://api.sdkwork.com`.
-- Gateway prerequisite verified on this host: the running
-  `sdkwork-api-cloud-gateway` container env contains both enterprise-admin
-  anchors in `GATEWAY_IAM_ALLOWED_AUDIENCES` (278 audiences in
-  `/opt/deploy/sdkwork-api-cloud-gateway/bundle/env/production.env`), and
-  CORS allows `https://admin.aidaxuesheng.com` /
+- Platform gateway prerequisite verified on this host: the deployed platform
+  API gateway environment contains both enterprise-admin anchors in its IAM
+  allowed-audiences setting, and CORS allows `https://admin.aidaxuesheng.com` /
   `https://h5.aidaxuesheng.com` (OPTIONS preflight verified 2026-12-15).
 
 ### OEM promotion status: complete (2026-12-15)
@@ -99,7 +98,9 @@ the API origin changes only through the build input (OEM_DEPLOYMENT_SPEC
 | `api.aidaxuesheng.com` | Existing gateway vhost — untouched by this deployment |
 
 Plain HTTP (:80) and HTTPS (:443) are both served on every name; there is no
-redirect and no HSTS.
+HTTP->HTTPS redirect. HTTPS responses carry HSTS plus the CSP/nosniff/referrer/
+permissions headers from `snippets/sdkwork-enterprise-admin/security-headers.conf`
+(SECURITY_SPEC.md §4).
 
 ## Certificates
 
@@ -115,11 +116,11 @@ Encrypt wildcard certificate `*.aidaxuesheng.com` (plus the apex SAN
 `aidaxuesheng.com`; certbot name `aidaxuesheng-com-wildcard`, issuer
 YE2, ECDSA P-256, expires 2027-03-14) was issued via DNS-01 and
 published into the canonical layout as generation
-`20261214T070619Z-406e753e` by `publish-cert.sh` (installed on the host
+`20261214T070619Z-406e753e` by `bin/host/publish-cert.sh` (installed on the host
 as `/usr/local/bin/sdkwork-publish-aidaxuesheng-cert.sh`). Per
 CERTIFICATE_SPEC §3.5 the wildcard is stored once under coverage key
 `aidaxuesheng.com` and reused by every vhost on this edge:
-`api.aidaxuesheng.com` (sdkwork-api-cloud-gateway), `admin`/`h5`
+`api.aidaxuesheng.com` (platform API gateway), `admin`/`h5`
 (sdkwork-enterprise-admin), `chat` (sdkwork-agents), `platform`
 (sdkwork-cloudrouter) and the apex site. The previous SAN generation
 (`20261213T195105Z-7c610b0e`) and the self-signed bootstrap generation
@@ -152,7 +153,7 @@ aidaxuesheng.com  CAA 0 issue "letsencrypt.org"
 
 ### Manual step 2 — interim Let's Encrypt SAN pair (HTTP-01, after step 1) — DONE 2026-12-14
 
-Issued and published with `publish-cert.sh` on the host (renewal hook
+Issued and published with `bin/host/publish-cert.sh` on the host (renewal hook
 installed); the commands below are kept as the reissue reference. The
 publisher supersedes the hand-copy steps: it writes a new
 `versions/<gen>/`, updates `meta.json`, flips `current`, tests and
@@ -200,7 +201,7 @@ DNSPod nameservers until the value is visible before certbot triggers
 validation. The wildcard authorization was satisfied by the TXT value
 published by the operator; issuance wrote
 `/etc/letsencrypt/live/aidaxuesheng-com-wildcard/` and
-`publish-cert.sh` published it as generation
+`bin/host/publish-cert.sh` published it as generation
 `20261214T070619Z-406e753e` (see above). Publishing the wildcard
 generation replaces the SAN pair for `admin`/`h5` and covers every
 other one-label host on this edge (§3.5) — coordinate flips across

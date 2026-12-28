@@ -104,8 +104,29 @@ function createApis(overrides = {}) {
       },
     },
     agents: {
+      summary: {
+        async retrieve(params, requestOptions) {
+          calls.push(['agents.summary.retrieve', params, requestOptions]);
+          return {
+            total: String(agentRecords.length),
+            active: String(agentRecords.filter((record) => record.status === 'active').length),
+            archived: String(agentRecords.filter((record) => record.status === 'archived').length),
+            localExecution: '0',
+          };
+        },
+      },
       async list(params, requestOptions) {
         calls.push(['agents.list', params, requestOptions]);
+        if (params?.status === 'draft' || params?.status === 'disabled') {
+          const count = agentRecords.filter((record) => record.status === params.status).length;
+          return page([], {
+            page: 1,
+            pageSize: params?.pageSize ?? 1,
+            totalItems: String(count),
+            totalPages: count > 0 ? 1 : 0,
+            hasMore: false,
+          });
+        }
         return page(agentRecords, { page: params?.page ?? 1, pageSize: params?.pageSize ?? 100 });
       },
     },
@@ -291,6 +312,48 @@ test('maps organization, member, seat, order and agent totals from live SDK oper
   assert.ok(!calls.some(([, , , params]) => params !== null && typeof params === 'object' && 'tenantId' in params));
 });
 
+test('uses owning catalog summary counters instead of sampling first list pages', async () => {
+  const { apis, calls } = createApis({
+    skills: {
+      async retrievePackageSummary(query) {
+        calls.push(['skills.retrievePackageSummary', query]);
+        return { total: 250, active: 180, disabled: 70, featured: 3 };
+      },
+      async listPackages() { throw new Error('skills list must not be called when summary exists'); },
+    },
+    plugins: {
+      async retrievePluginSummary(query) {
+        calls.push(['plugins.retrievePluginSummary', query]);
+        return { total: 30, active: 20, draft: 10, featured: 2 };
+      },
+      async listPlugins() { throw new Error('plugins list must not be called when summary exists'); },
+    },
+    connectors: {
+      async retrieveServerSummary(query) {
+        calls.push(['connectors.retrieveServerSummary', query]);
+        return { total: 40, active: 35, disabled: 5 };
+      },
+      async listServers() { throw new Error('connectors list must not be called when summary exists'); },
+    },
+  });
+  const overview = await createEnterpriseAdminOverviewService(apis, context).loadOverview();
+
+  assert.deepEqual(overview.skills, {
+    total: 250, active: 180, complete: true, source: 'skills.skillPackages.summary.retrieve',
+  });
+  assert.deepEqual(overview.plugins, {
+    total: 30, active: 20, complete: true, source: 'plugins.pluginsAdmin.summarizePlugins',
+  });
+  assert.deepEqual(overview.connectors, {
+    total: 40, active: 35, complete: true, source: 'mcp.servers.summary.retrieve',
+  });
+  assert.equal(calls.filter(([name]) => [
+    'skills.retrievePackageSummary',
+    'plugins.retrievePluginSummary',
+    'connectors.retrieveServerSummary',
+  ].includes(name)).length, 3);
+});
+
 test('forwards the caller abort signal to every SDK operation', async () => {
   const { apis, calls } = createApis();
   const controller = new AbortController();
@@ -418,10 +481,10 @@ test('reports unavailable totals when the SDK omits page totals', async () => {
 test('normalizes required SDK failures into typed overview errors', async () => {
   const cases = [
     [{ organization: { async retrieve() { throw { code: 'FORBIDDEN' }; } } }, 'PERMISSION_DENIED'],
-    [{ agents: { async list() { throw { httpStatus: 401 }; } } }, 'AUTH_REQUIRED'],
+    [{ agents: { summary: { async retrieve() { throw { httpStatus: 401 }; } }, async list() { throw { httpStatus: 401 }; } } }, 'AUTH_REQUIRED'],
     [{ auditEvents: { async list() { throw new Error('backend exploded'); } } }, 'SERVER_FAILED'],
     [{ organization: { async retrieve() { throw { code: 'NETWORK_ERROR' }; } } }, 'NETWORK_FAILED'],
-    [{ agents: { async list() { throw { code: 'TIMEOUT' }; } } }, 'TIMEOUT'],
+    [{ agents: { summary: { async retrieve() { throw { code: 'TIMEOUT' }; } }, async list() { throw { code: 'TIMEOUT' }; } } }, 'TIMEOUT'],
     [{ auditEvents: { async list() { throw { code: 'VALIDATION_ERROR' }; } } }, 'VALIDATION_FAILED'],
   ];
 
@@ -464,16 +527,25 @@ test('resolves a lazy tenant id on every load', async () => {
   assert.equal(seatCalls[2][1], 'tenant-2');
 });
 
-test('marks the agent breakdown incomplete when pagination reaches the safety cap', async () => {
-  const fullPage = Array.from({ length: 100 }, (_, index) => ({ agentId: `agent-${index}`, status: 'active' }));
+test('reads the agent breakdown from the server summary with a constant request count', async () => {
+  const calls = [];
   const { apis } = createApis({
     agents: {
-      async list(params) {
+      summary: {
+        async retrieve(params, requestOptions) {
+          calls.push(['agents.summary.retrieve', params, requestOptions]);
+          return { total: '5000', active: '3000', archived: '200', localExecution: '0' };
+        },
+      },
+      async list(params, requestOptions) {
+        calls.push(['agents.list', params, requestOptions]);
+        const totals = { draft: '1000', disabled: '800' };
+        const total = totals[params?.status] ?? '0';
         return {
-          items: fullPage,
+          items: [],
           pageInfo: {
-            mode: 'offset', page: params?.page ?? 1, pageSize: 100,
-            totalItems: '5000', totalPages: 50, hasMore: true,
+            mode: 'offset', page: 1, pageSize: params?.pageSize ?? 1,
+            totalItems: total, totalPages: 1, hasMore: false,
           },
         };
       },
@@ -483,9 +555,12 @@ test('marks the agent breakdown incomplete when pagination reaches the safety ca
   const overview = await service.loadOverview();
 
   assert.equal(overview.agents.total, 5000);
-  assert.equal(overview.agents.complete, false);
-  assert.equal(overview.agents.countsByStatus.active, 2000);
-  assert.ok(overview.limitations.some((limitation) => limitation.code === 'agentsPartial'));
+  assert.equal(overview.agents.complete, true);
+  assert.deepEqual(overview.agents.countsByStatus, {
+    draft: 1000, active: 3000, disabled: 800, archived: 200, deleted: 0,
+  });
+  assert.equal(calls.filter(([name]) => name.startsWith('agents.')).length, 3);
+  assert.ok(!overview.limitations.some((limitation) => limitation.code === 'agentsPartial'));
 });
 
 test('derives the seat order from the first active grant when no order id is injected', async () => {

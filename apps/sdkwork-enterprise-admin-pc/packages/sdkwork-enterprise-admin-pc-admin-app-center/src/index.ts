@@ -12,8 +12,12 @@ export {
 } from './services/enterpriseAdminAppCenterService.ts';
 export type {
   EnterpriseAdminAppCenterApis,
+  EnterpriseAdminAppCenterMerchantBinding,
   EnterpriseAdminAppCenterPage,
   EnterpriseAdminAppCenterPage as EnterpriseAdminAppCenterListPage,
+  EnterpriseAdminAppCenterPaymentApp,
+  EnterpriseAdminAppCenterPaymentMerchant,
+  EnterpriseAdminAppCenterPaymentMethod,
   EnterpriseAdminAppCenterQuery,
   EnterpriseAdminAppCenterService,
   EnterpriseAdminAppCenterServiceErrorCode,

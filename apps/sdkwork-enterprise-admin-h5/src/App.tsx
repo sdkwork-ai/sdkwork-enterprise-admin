@@ -15,9 +15,8 @@ export function EnterpriseAdminH5App({ runtime }: { readonly runtime: Enterprise
     >
       <EnterpriseAdminShell
         config={runtime.config}
-        filesPort={runtime.filesPort}
+        ensureDriveRuntime={runtime.ensureDriveRuntime}
         sessionService={runtime.sessionService}
-        uploadPort={runtime.uploadPort}
         {...(brandLogoUrl === undefined ? {} : { brandLogoUrl })}
       />
     </SdkworkMobileAppErrorBoundary>

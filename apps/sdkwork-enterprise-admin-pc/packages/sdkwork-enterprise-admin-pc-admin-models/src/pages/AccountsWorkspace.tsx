@@ -3,7 +3,7 @@ import { showErrorToast, showSuccessToast } from '@sdkwork/enterprise-admin-pc-c
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import type { ModelsPageMessages } from '../i18n/index.ts';
 import {
-  type EnterpriseAdminAccountGroupMember,
+  type EnterpriseAdminAccountMembership,
   type EnterpriseAdminModelGroupsService,
   type EnterpriseAdminOfficialGroupInitialization,
   type EnterpriseAdminSupplierAuthMethod,
@@ -12,6 +12,7 @@ import {
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
 } from '../services/enterpriseAdminModelGroupsService.ts';
+import { formatCostMultiplier, normalizeCostMultiplierInput } from '../services/costMultiplierFormat.ts';
 import { formatSaleMultiplier } from '../services/saleMultiplierFormat.ts';
 import { AccountGroupDialog } from './AccountGroupEditor.tsx';
 import { AccountGroupMultiSelect } from './AccountGroupMultiSelect.tsx';
@@ -30,14 +31,6 @@ function format(template: string, values: Readonly<Record<string, string | numbe
     const value = values[key];
     return value === undefined ? match : String(value);
   });
-}
-
-function displayDecimal(value: string | null | undefined, fallback = '1'): string {
-  const raw = value?.trim() ?? '';
-  if (raw === '') return fallback;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) return raw;
-  return String(parsed);
 }
 
 function accountQuota(account: EnterpriseAdminUpstreamAccount): string {
@@ -70,8 +63,8 @@ function commandFromForm(
   if (form.accountName.trim() === '') return null;
   if (form.supplierId.trim() === '') return null;
   if (form.authMethodCode.trim() === '') return null;
-  const multiplier = Number(form.contractCostMultiplier);
-  if (!Number.isFinite(multiplier) || multiplier <= 0) return null;
+  const contractCostMultiplier = normalizeCostMultiplierInput(form.contractCostMultiplier);
+  if (contractCostMultiplier === null) return null;
   const timeout = form.timeoutMs.trim();
   const parsedTimeout = timeout === '' ? undefined : Number(timeout);
   if (parsedTimeout !== undefined && (!Number.isSafeInteger(parsedTimeout) || parsedTimeout < 0)) return null;
@@ -80,7 +73,7 @@ function commandFromForm(
     ...(mode !== 'edit' && form.accountCode.trim() !== '' ? { accountCode: form.accountCode.trim() } : {}),
     supplierId: form.supplierId,
     authMethodCode: form.authMethodCode,
-    contractCostMultiplier: form.contractCostMultiplier.trim(),
+    contractCostMultiplier,
     quotaLimit: form.quotaLimit.trim() === '' ? null : form.quotaLimit.trim(),
     rpmLimit: form.rpmLimit.trim() === '' ? null : form.rpmLimit.trim(),
     ...(parsedTimeout !== undefined ? { timeoutMs: parsedTimeout } : {}),
@@ -126,7 +119,7 @@ function AccountEditorDialog({
   const [supplierId, setSupplierId] = useState(account?.supplierId ?? suppliers[0]?.id ?? '');
   const [authMethods, setAuthMethods] = useState<readonly EnterpriseAdminSupplierAuthMethod[]>([]);
   const [authMethodCode, setAuthMethodCode] = useState(account?.authMethodCode ?? '');
-  const [contractCostMultiplier, setContractCostMultiplier] = useState(() => displayDecimal(account?.contractCostMultiplier));
+  const [contractCostMultiplier, setContractCostMultiplier] = useState(() => formatCostMultiplier(account?.contractCostMultiplier));
   const [quotaLimit, setQuotaLimit] = useState(account?.quotaLimit ?? '');
   const [rpmLimit, setRpmLimit] = useState(account?.rpmLimit ?? '');
   const [timeoutMs, setTimeoutMs] = useState(account?.timeoutMs === null || account?.timeoutMs === undefined ? '120000' : String(account.timeoutMs));
@@ -141,7 +134,7 @@ function AccountEditorDialog({
     const defaults = groups.filter((group) => group.isDefault).map((group) => group.id);
     return defaults.length > 0 ? defaults : (groups[0] === undefined ? [] : [groups[0].id]);
   });
-  const [membershipByGroup, setMembershipByGroup] = useState<Readonly<Record<string, EnterpriseAdminAccountGroupMember>>>({});
+  const [membershipByGroup, setMembershipByGroup] = useState<Readonly<Record<string, EnterpriseAdminAccountMembership>>>({});
   const [membershipsLoading, setMembershipsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,31 +177,21 @@ function AccountEditorDialog({
     if (account === null || account.groupIds.length === 0) {
       setMembershipByGroup({});
       setMembershipsLoading(false);
-      return undefined;
+      return;
     }
-    let cancelled = false;
-    setMembershipsLoading(true);
-    void Promise.all(account.groupIds.map((groupId) => service.listMembers(groupId))).then((results) => {
-      if (cancelled) return;
-      const next: Record<string, EnterpriseAdminAccountGroupMember> = {};
-      results.forEach((members, index) => {
-        const groupId = account.groupIds[index];
-        if (groupId === undefined) return;
-        const member = members.find((entry) => entry.accountId === account.id);
-        if (member !== undefined) next[groupId] = member;
-      });
-      setMembershipByGroup(next);
-    }).catch((reason: unknown) => {
-      if (!cancelled) {
-        setError(reason instanceof Error && reason.message.trim() !== ''
-          ? reason.message
-          : messages.operationFailed);
-      }
-    }).finally(() => {
-      if (!cancelled) setMembershipsLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [account, messages.operationFailed, service]);
+    // Account list/detail reads embed membership configuration, so the editor
+    // never fans out one group-member request per group.
+    const embeddedByGroup = new Map(
+      account.memberships.map((membership) => [membership.accountGroupId, membership]),
+    );
+    const loaded: Record<string, EnterpriseAdminAccountMembership> = {};
+    for (const groupId of account.groupIds) {
+      const membership = embeddedByGroup.get(groupId);
+      if (membership !== undefined) loaded[groupId] = membership;
+    }
+    setMembershipByGroup(loaded);
+    setMembershipsLoading(false);
+  }, [account]);
 
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -331,7 +314,21 @@ function AccountEditorDialog({
             </div>
             <label className="ea-form-field">
               <span>{messages.accountCostMultiplierLabel} <em aria-hidden="true">*</em></span>
-              <input type="number" min="0" step="0.000001" value={contractCostMultiplier} required disabled={busy} onChange={(event) => setContractCostMultiplier(event.target.value)} />
+              <input
+                type="number"
+                min="0"
+                step="any"
+                inputMode="decimal"
+                value={contractCostMultiplier}
+                required
+                disabled={busy}
+                onChange={(event) => setContractCostMultiplier(event.target.value)}
+                onBlur={() => {
+                  if (normalizeCostMultiplierInput(contractCostMultiplier) !== null) {
+                    setContractCostMultiplier(formatCostMultiplier(contractCostMultiplier));
+                  }
+                }}
+              />
             </label>
             <label className="ea-form-field">
               <span>{messages.quotaLimitLabel}</span>
@@ -390,21 +387,21 @@ function CostMultiplierDialog({
   readonly onSaved: () => void;
 }) {
   const titleId = useId();
-  const [value, setValue] = useState(() => displayDecimal(account.contractCostMultiplier));
+  const [value, setValue] = useState(() => formatCostMultiplier(account.contractCostMultiplier));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (busy) return;
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    const normalized = normalizeCostMultiplierInput(value);
+    if (normalized === null) {
       setError(messages.accountCostRequired);
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await service.updateAccount(account.id, account.version, { contractCostMultiplier: value.trim() });
+      await service.updateAccount(account.id, account.version, { contractCostMultiplier: normalized });
       onSaved();
     } catch (reason: unknown) {
       setError(reason instanceof Error && reason.message.trim() !== '' ? reason.message : messages.operationFailed);
@@ -424,7 +421,18 @@ function CostMultiplierDialog({
           {error !== null ? <div className="ea-message is-error" role="alert">{error}</div> : null}
           <label className="ea-form-field">
             <span>{messages.accountCostMultiplierLabel}</span>
-            <input type="number" min="0" step="0.000001" value={value} disabled={busy} onChange={(event) => setValue(event.target.value)} />
+            <input
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              value={value}
+              disabled={busy}
+              onChange={(event) => setValue(event.target.value)}
+              onBlur={() => {
+                if (normalizeCostMultiplierInput(value) !== null) setValue(formatCostMultiplier(value));
+              }}
+            />
           </label>
         </div>
         <footer className="ea-drawer-footer">
@@ -780,7 +788,7 @@ export function AccountsWorkspace({
                     </td>
                     <td><strong>{supplier?.displayName || supplier?.supplierName || account.supplierCode}</strong><small>{account.supplierCode}</small></td>
                     <td>{account.authMethodCode}</td>
-                    <td>{displayDecimal(account.contractCostMultiplier)}</td>
+                    <td>{formatCostMultiplier(account.contractCostMultiplier)}</td>
                     <td><strong>{format(messages.accountQuotaValue, { used: accountQuota(account), limit: account.quotaLimit ?? '-' })}</strong><small>{format(messages.rpmValue, { rpm: account.rpmLimit ?? '-' })}</small></td>
                     <td>
                       <span className={`ea-status-badge is-${account.status === 'active' ? 'active' : 'inactive'}${account.status === 'active' && account.healthStatus === 1 ? ' is-healthy' : ''}`}>

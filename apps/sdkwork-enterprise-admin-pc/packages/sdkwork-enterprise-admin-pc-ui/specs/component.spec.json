@@ -59,7 +59,7 @@
     }
   ],
   "contracts": {
-    "layerRole": "frontend-shared-ui",
+    "layerRole": "frontend-commons",
     "publicExports": ["."],
     "providedPorts": [
       { "name": "role-visibility-field", "export": "." },

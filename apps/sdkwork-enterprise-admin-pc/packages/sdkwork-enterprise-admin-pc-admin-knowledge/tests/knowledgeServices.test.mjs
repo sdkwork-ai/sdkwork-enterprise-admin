@@ -32,6 +32,87 @@ function createKnowledgeApis(handlers = {}) {
           status: 'active', okfBundleInitialized: false, scope: body.scope ?? 'personal',
         })),
       },
+      providerCatalog: {
+        retrieve: record('providerCatalog.retrieve', handlers.providerCatalogRetrieve, async () => ({
+          providers: [
+            {
+              implementationId: 'engine.knowledge.external.ragflow',
+              knowledgeMode: 'external',
+              displayName: 'RAGFlow (external adapter)',
+              agentProviderId: 'provider.knowledge.external.ragflow',
+              native: false,
+              capabilities: ['health', 'search', 'read_document'],
+            },
+          ],
+        })),
+      },
+      providerDefault: {
+        retrieve: record('providerDefault.retrieve', handlers.providerDefaultRetrieve, async () => ({
+          implementationId: 'engine.knowledge.okf.native',
+          knowledgeMode: 'okf_bundle',
+          credentialReferenceId: null,
+          configured: false,
+          updatedBy: null,
+          updatedAt: null,
+          version: '0',
+        })),
+        update: record('providerDefault.update', handlers.providerDefaultUpdate, async (body) => ({
+          implementationId: body.implementationId,
+          knowledgeMode: 'external',
+          credentialReferenceId: body.clearCredentialReference ? null : body.credentialReferenceId,
+          configured: true,
+          updatedBy: 'operator',
+          updatedAt: '2026-12-28T00:00:00.000Z',
+          version: '1',
+        })),
+      },
+      providerCredentialReferences: {
+        list: record('providerCredentialReferences.list', handlers.providerCredentialsList, async (params) => cursorPage([
+          {
+            id: 'cred-1',
+            uuid: 'uuid-1',
+            tenantId: '1',
+            organizationId: '1',
+            implementationId: params?.implementationId ?? 'engine.knowledge.external.ragflow',
+            displayName: 'Production RAGFlow',
+            rotationState: 'current',
+            lastRotatedAt: null,
+            createdBy: 'operator',
+            updatedBy: 'operator',
+            createdAt: '2026-12-28T00:00:00.000Z',
+            updatedAt: '2026-12-28T00:00:00.000Z',
+            version: '2',
+          },
+        ])),
+        create: record('providerCredentialReferences.create', handlers.providerCredentialsCreate, async (body) => ({
+          id: 'cred-new',
+          uuid: 'uuid-new',
+          tenantId: '1',
+          organizationId: '1',
+          implementationId: body.implementationId,
+          displayName: body.displayName,
+          rotationState: 'current',
+          lastRotatedAt: null,
+          createdBy: 'operator',
+          updatedBy: 'operator',
+          createdAt: '2026-12-28T00:00:00.000Z',
+          updatedAt: '2026-12-28T00:00:00.000Z',
+          version: '1',
+        })),
+        rotate: record('providerCredentialReferences.rotate', handlers.providerCredentialsRotate, async () => ({
+          operationId: 'op-1',
+        })),
+        revoke: record('providerCredentialReferences.revoke', handlers.providerCredentialsRevoke, async () => ({
+          operationId: 'op-2',
+        })),
+      },
+      providerHealth: {
+        list: record('providerHealth.list', handlers.providerHealthList, async () => ({
+          status: 'ok',
+          providerId: 'engine.knowledge.okf.native,engine.knowledge.rag.native',
+          checkedAt: '2026-12-28T00:00:00.000Z',
+        })),
+      },
     },
   };
 }
@@ -172,6 +253,206 @@ test('knowledge service rejects a blank space name before dispatch and maps 403 
   await assert.rejects(
     createEnterpriseAdminKnowledgeService(forbidden.apis).createSpace({ name: 'Team KB', scope: 'team' }),
     (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'PERMISSION_DENIED',
+  );
+});
+
+test('knowledge service projects provider catalog and default provider over the generated SDK', async () => {
+  const { apis, calls } = createKnowledgeApis({
+    providerDefaultRetrieve: async () => ({
+      implementationId: 'engine.knowledge.external.ragflow',
+      knowledgeMode: 'external',
+      credentialReferenceId: '42',
+      configured: true,
+      updatedBy: 'operator',
+      updatedAt: '2026-12-28T00:00:00.000Z',
+      version: '7',
+    }),
+  });
+  const service = createEnterpriseAdminKnowledgeService(apis);
+  const providers = await service.listProviderCatalog();
+  assert.equal(providers.length, 1);
+  assert.equal(providers[0].implementationId, 'engine.knowledge.external.ragflow');
+  assert.equal(providers[0].displayName, 'RAGFlow (external adapter)');
+  assert.deepEqual(providers[0].capabilities, ['health', 'search', 'read_document']);
+  const providerDefault = await service.getProviderDefault();
+  assert.equal(providerDefault.implementationId, 'engine.knowledge.external.ragflow');
+  assert.equal(providerDefault.credentialReferenceId, '42');
+  assert.equal(providerDefault.version, '7');
+  assert.equal(providerDefault.configured, true);
+  assert.deepEqual(calls.map((call) => call[0]), ['providerCatalog.retrieve', 'providerDefault.retrieve']);
+});
+
+test('knowledge service updates the default provider with the version fence and no tenant identity', async () => {
+  const { apis, calls } = createKnowledgeApis();
+  const service = createEnterpriseAdminKnowledgeService(apis);
+  const updated = await service.updateProviderDefault({
+    implementationId: '  engine.knowledge.external.ragflow  ',
+    expectedVersion: ' 0 ',
+    clearCredentialReference: true,
+  });
+  assert.equal(updated.implementationId, 'engine.knowledge.external.ragflow');
+  assert.equal(updated.version, '1');
+  assert.deepEqual(calls.map((call) => call[0]), ['providerDefault.update']);
+  const body = calls[0][1];
+  assert.deepEqual(body, {
+    implementationId: 'engine.knowledge.external.ragflow',
+    expectedVersion: '0',
+    clearCredentialReference: true,
+  });
+  assert.equal('tenantId' in body, false);
+  assert.equal('organizationId' in body, false);
+});
+
+test('knowledge service rejects invalid provider default updates before dispatch and rejects malformed responses', async () => {
+  const { apis, calls } = createKnowledgeApis();
+  const service = createEnterpriseAdminKnowledgeService(apis);
+  await assert.rejects(
+    service.updateProviderDefault({ implementationId: '   ', expectedVersion: '0' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+  await assert.rejects(
+    service.updateProviderDefault({ implementationId: 'engine.knowledge.external.ragflow', expectedVersion: '' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+  await assert.rejects(
+    service.updateProviderDefault({
+      implementationId: 'engine.knowledge.external.ragflow',
+      expectedVersion: '0',
+      clearCredentialReference: false,
+    }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+  assert.equal(calls.length, 0);
+
+  const malformed = createKnowledgeApis({
+    providerDefaultRetrieve: async () => ({
+      implementationId: 'engine.knowledge.external.ragflow',
+      knowledgeMode: 'external',
+      configured: true,
+      version: 0,
+    }),
+  });
+  await assert.rejects(
+    createEnterpriseAdminKnowledgeService(malformed.apis).getProviderDefault(),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'INVALID_RESPONSE',
+  );
+});
+
+test('knowledge service lists and creates provider credential references without tenant identity', async () => {
+  const { apis, calls } = createKnowledgeApis();
+  const service = createEnterpriseAdminKnowledgeService(apis);
+  const page = await service.listProviderCredentials({
+    implementationId: ' engine.knowledge.external.ragflow ',
+    rotationState: 'current',
+    cursor: 'c-1',
+    pageSize: 50,
+  });
+  assert.equal(page.items.length, 1);
+  assert.equal(page.items[0].id, 'cred-1');
+  assert.equal(page.items[0].displayName, 'Production RAGFlow');
+  assert.equal(page.items[0].rotationState, 'current');
+  assert.equal(page.items[0].version, '2');
+  const listParams = calls[0][1];
+  assert.equal(listParams.implementationId, 'engine.knowledge.external.ragflow');
+  assert.equal(listParams.rotationState, 'current');
+  assert.equal(listParams.cursor, 'c-1');
+  assert.equal(listParams.pageSize, 50);
+  assert.equal('tenantId' in listParams, false);
+  assert.equal('organizationId' in listParams, false);
+
+  const created = await service.createProviderCredential({
+    implementationId: ' engine.knowledge.external.ragflow ',
+    displayName: ' Staging RAGFlow ',
+    referenceLocator: ' env://SDKWORK_KNOWLEDGEBASE_PROVIDER_SECRET_RAGFLOW_API_KEY ',
+  });
+  assert.equal(created.id, 'cred-new');
+  assert.equal(created.displayName, 'Staging RAGFlow');
+  assert.deepEqual(calls[1][1], {
+    implementationId: 'engine.knowledge.external.ragflow',
+    displayName: 'Staging RAGFlow',
+    referenceLocator: 'env://SDKWORK_KNOWLEDGEBASE_PROVIDER_SECRET_RAGFLOW_API_KEY',
+  });
+  assert.equal('tenantId' in calls[1][1], false);
+  assert.equal('organizationId' in calls[1][1], false);
+});
+
+test('knowledge service rotates and revokes provider credentials with version fences', async () => {
+  const { apis, calls } = createKnowledgeApis();
+  const service = createEnterpriseAdminKnowledgeService(apis);
+  await service.rotateProviderCredential({
+    credentialReferenceId: ' 7 ',
+    referenceLocator: ' env://SDKWORK_KNOWLEDGEBASE_PROVIDER_SECRET_RAGFLOW_API_KEY ',
+    expectedVersion: ' 2 ',
+  });
+  assert.deepEqual(calls[0].slice(0, 3), [
+    'providerCredentialReferences.rotate',
+    '7',
+    { referenceLocator: 'env://SDKWORK_KNOWLEDGEBASE_PROVIDER_SECRET_RAGFLOW_API_KEY', expectedVersion: '2' },
+  ]);
+  await service.revokeProviderCredential({ credentialReferenceId: '7', expectedVersion: '3' });
+  assert.deepEqual(calls[1].slice(0, 3), [
+    'providerCredentialReferences.revoke',
+    '7',
+    { expectedVersion: '3' },
+  ]);
+});
+
+test('knowledge service validates credential commands before dispatch and maps errors', async () => {
+  const { apis, calls } = createKnowledgeApis({
+    providerCredentialsCreate: async () => { throw Object.assign(new Error('bad request'), { httpStatus: 400 }); },
+  });
+  const service = createEnterpriseAdminKnowledgeService(apis);
+  await assert.rejects(
+    service.createProviderCredential({ implementationId: 'engine.knowledge.external.ragflow', displayName: '   ', referenceLocator: 'env://X' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+  await assert.rejects(
+    service.createProviderCredential({ implementationId: 'engine.knowledge.external.ragflow', displayName: 'X', referenceLocator: '   ' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+  await assert.rejects(
+    service.rotateProviderCredential({ credentialReferenceId: '', referenceLocator: 'env://X', expectedVersion: '1' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+  await assert.rejects(
+    service.revokeProviderCredential({ credentialReferenceId: '7', expectedVersion: '' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+  assert.equal(calls.length, 0);
+  await assert.rejects(
+    service.createProviderCredential({ implementationId: 'engine.knowledge.external.ragflow', displayName: 'X', referenceLocator: 'env://X' }),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'VALIDATION_FAILED',
+  );
+
+  const malformed = createKnowledgeApis({
+    providerCredentialsList: async () => cursorPage([
+      {
+        id: 'cred-bad', implementationId: 'engine.knowledge.external.ragflow', displayName: 'Bad',
+        rotationState: 'unknown', version: '1',
+      },
+    ]),
+  });
+  await assert.rejects(
+    createEnterpriseAdminKnowledgeService(malformed.apis).listProviderCredentials({}),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'INVALID_RESPONSE',
+  );
+});
+
+test('knowledge service retrieves provider health and rejects malformed health payloads', async () => {
+  const { apis, calls } = createKnowledgeApis();
+  const service = createEnterpriseAdminKnowledgeService(apis);
+  const health = await service.retrieveProviderHealth();
+  assert.equal(health.status, 'ok');
+  assert.equal(health.providerId, 'engine.knowledge.okf.native,engine.knowledge.rag.native');
+  assert.equal(health.checkedAt, '2026-12-28T00:00:00.000Z');
+  assert.deepEqual(calls.map((call) => call[0]), ['providerHealth.list']);
+
+  const malformed = createKnowledgeApis({
+    providerHealthList: async () => ({ status: '', providerId: 'x' }),
+  });
+  await assert.rejects(
+    createEnterpriseAdminKnowledgeService(malformed.apis).retrieveProviderHealth(),
+    (reason) => reason instanceof EnterpriseAdminKnowledgeServiceError && reason.code === 'INVALID_RESPONSE',
   );
 });
 

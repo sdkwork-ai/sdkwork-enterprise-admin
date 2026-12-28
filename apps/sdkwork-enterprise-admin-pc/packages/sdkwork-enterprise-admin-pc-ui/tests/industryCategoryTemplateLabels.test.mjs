@@ -5,7 +5,7 @@ import {
   createIndustryCategoryTemplateLabels,
   formatIndustryCategoryTemplateMessage,
   industryCategoryTemplateChromeLabels,
-} from '../src/i18n/industryCategoryTemplateLabels.ts';
+} from '../src/labels/industryCategoryTemplateLabels.ts';
 
 const host = {
   title: 'Category template library',

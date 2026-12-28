@@ -4,7 +4,6 @@ This directory is source-controlled repository/application development metadata.
 
 ## Layout
 
-- `skills/` — repository-local agent skills.
 - `plugins/` — repository-local agent plugins.
 - `local/` — ignored local-only state.
 - `tmp/` — ignored disposable scratch state.

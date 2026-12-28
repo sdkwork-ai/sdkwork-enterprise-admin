@@ -5,7 +5,7 @@ import {
   createRoleVisibilityLabels,
   formatRoleVisibilityMessage,
   roleVisibilityChromeLabels,
-} from '../src/i18n/roleVisibilityLabels.ts';
+} from '../src/labels/roleVisibilityLabels.ts';
 
 const host = {
   groupLabel: 'Visible roles',

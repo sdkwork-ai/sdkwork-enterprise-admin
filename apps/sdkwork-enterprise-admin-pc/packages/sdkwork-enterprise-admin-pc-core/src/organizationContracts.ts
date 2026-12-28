@@ -137,6 +137,8 @@ export interface OrganizationMemberQuery {
   readonly departmentId: string | null;
   readonly includeDescendants: boolean;
   readonly excludeDepartmentId?: string | null;
+  /** Exact member user ids to resolve in one batch (at most 200). */
+  readonly userIds?: readonly string[];
   readonly keyword: string;
   readonly status: OrganizationMemberStatus | 'all';
   readonly page: number;

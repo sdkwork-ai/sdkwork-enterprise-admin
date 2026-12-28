@@ -76,7 +76,7 @@ runs under the existing `node --test tests/*.test.mjs` gate.
 | --- | --- |
 | `node --test tests/spacingLayout.contract.test.mjs` (PC app) | 6/6 pass |
 | `node --test tests/*.test.mjs packages/*/tests/*.test.mjs` (PC app) | 628/628 pass |
-| `pnpm vitest run` (PC app) | 553/554 pass; `agentsCreateFlow.ui.test.tsx` failed once on a busy-flag wait under parallel load and passed 9/9 standalone on re-run — CSS-only changes cannot affect its role queries |
+| `pnpm exec vitest run` (PC app) | 553/554 pass; `agentsCreateFlow.ui.test.tsx` failed once on a busy-flag wait under parallel load and passed 9/9 standalone on re-run — CSS-only changes cannot affect its role queries |
 | `pnpm typecheck` (PC app) | own projects 0 errors (230 external sibling errors reported as out-of-scope by the gate) |
 | `pnpm build` (PC app) | PASS (`dist/cloud/prod`); built CSS verified to contain the new intro/preview/shell rules and to no longer contain `.ea-agents-page` padding |
 | `node --test tests/repository-contract.test.mjs` (repo root) | 40/40 pass |

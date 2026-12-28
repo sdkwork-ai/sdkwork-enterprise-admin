@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import {
   formatIndustryDataTemplateMessage,
   type IndustryDataTemplateLabels,
-} from './i18n/industryDataTemplateLabels.ts';
+} from './labels/industryDataTemplateLabels.ts';
 import type { IndustryCategoryTemplateApplyResult } from './industryCategoryTemplateView.ts';
 import {
   categoryTemplateDisplayDescription,

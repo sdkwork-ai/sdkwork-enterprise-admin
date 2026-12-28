@@ -81,7 +81,7 @@ function renderBlocks(text: string, messages: SessionManagementMessages): ReactN
         index += 1;
       }
       blocks.push(
-        <div key={nextKey('table-wrap')} className="ea-session-md-table-wrap">
+        <div key={nextKey('table-wrap')} className="ea-table-scroll ea-session-md-table-wrap">
           <table className="ea-session-md-table">
             <thead>
               <tr>{headerCells.map((cell, cellIndex) => <th key={`${cellIndex}-${cell}`}>{renderInline(cell, nextKey('th'))}</th>)}</tr>

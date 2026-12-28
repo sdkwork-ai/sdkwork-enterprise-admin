@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  createSdkworkCredentialEntryBootstrapVitePlugin,
   createSdkworkPublicApplicationAccessTokenVitePlugin,
   type PublicApplicationAccessTokenVitePlugin,
 } from '@sdkwork/iam-credential-entry/vite';
@@ -9,6 +10,11 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { resolveBrowserDistOutDir } from '../../../sdkwork-specs/tools/browser-dist-layout.mjs';
 import { resolveViteRuntimeProfile } from '../../../sdkwork-specs/tools/vite-runtime-profile.mjs';
 import { createOemBrandingVitePlugin } from '../../tools/oem-branding.mjs';
+import {
+  createHtmlBootPlugin,
+  createPerformanceDeliveryGatePlugin,
+  createStaticChunkCycleGuardPlugin,
+} from '../../tools/vite-performance.mjs';
 
 const ENV_DIR = fileURLToPath(new URL('.', import.meta.url));
 const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -132,23 +138,44 @@ export default defineConfig(({ mode, command }) => {
         '/backend/v3/api': proxyOptions,
       }
     : undefined;
+  const outDir = resolveBrowserDistOutDir(environment, deploymentProfile);
+  const developmentBootstrapPlugin = command === 'serve' && environment === 'development'
+    ? createSdkworkCredentialEntryBootstrapVitePlugin({
+        ...(env.SDKWORK_ACCESS_TOKEN === undefined ? {} : { accessToken: env.SDKWORK_ACCESS_TOKEN }),
+        environment,
+      })
+    : undefined;
+  const credentialEntryPlugins: Plugin[] = developmentBootstrapPlugin !== undefined
+    ? [developmentBootstrapPlugin as Plugin]
+    : command === 'serve' && environment === 'development'
+      ? []
+      : [
+          adaptPublicTokenPlugin(createSdkworkPublicApplicationAccessTokenVitePlugin({
+            ...(env.SDKWORK_ACCESS_TOKEN !== undefined
+              ? { accessToken: env.SDKWORK_ACCESS_TOKEN }
+              : {}),
+            ...(deploymentApplicationId
+              ? { applicationId: deploymentApplicationId }
+              : { applicationId: 'sdkwork-enterprise-admin' }),
+            environment,
+            profileId,
+          })),
+        ];
 
   return {
     base: '/',
     envDir: ENV_DIR,
     plugins: [
       createOemBrandingVitePlugin({ rootDir: REPOSITORY_ROOT, oemKey: brandingOemKey }),
-      adaptPublicTokenPlugin(createSdkworkPublicApplicationAccessTokenVitePlugin({
-        ...(env.SDKWORK_ACCESS_TOKEN !== undefined
-          ? { accessToken: env.SDKWORK_ACCESS_TOKEN }
-          : {}),
-        ...(deploymentApplicationId
-          ? { applicationId: deploymentApplicationId }
-          : { applicationId: 'sdkwork-enterprise-admin' }),
-        environment,
-        profileId,
-      })),
+      ...credentialEntryPlugins,
+      createHtmlBootPlugin(),
       react(),
+      createStaticChunkCycleGuardPlugin(),
+      createPerformanceDeliveryGatePlugin({
+        outDir,
+        html: 'index.html',
+        pageClass: 'web-mobile',
+      }),
     ],
     resolve: {
       dedupe: ['react', 'react-dom', '@sdkwork/sdk-common', '@sdkwork/utils'],
@@ -192,14 +219,16 @@ export default defineConfig(({ mode, command }) => {
       strictPort: true,
     },
     build: {
-      outDir: resolveBrowserDistOutDir(environment, deploymentProfile),
+      outDir,
       emptyOutDir: true,
-      sourcemap: true,
+      // Production static output must never publish source maps
+      // (APP_PERFORMANCE_ARCHITECTURE_SPEC.md section 5 / SECURITY_SPEC.md section 4).
+      sourcemap: false,
       rollupOptions: {
         output: {
           manualChunks(id) {
             const normalizedId = id.replaceAll('\\', '/');
-            if (/\/(?:react|react-dom|scheduler)\//u.test(normalizedId)) return 'react-vendor';
+            if (/\/(?:react|react-dom|scheduler)\//u.test(normalizedId)) return 'vendor-react';
             if (normalizedId.includes('/sdkwork-iam/')) return 'sdkwork-iam';
             if (normalizedId.includes('/sdkwork-drive/')) return 'sdkwork-drive';
             if (normalizedId.includes('/sdkwork-appbase/')) return 'sdkwork-appbase';

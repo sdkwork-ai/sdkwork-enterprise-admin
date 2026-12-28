@@ -5,7 +5,7 @@ import {
   catalogItemPickerChromeLabels,
   createCatalogItemPickerLabels,
   formatCatalogItemMessage,
-} from '../src/i18n/catalogItemPickerLabels.ts';
+} from '../src/labels/catalogItemPickerLabels.ts';
 
 const host = {
   searchPlaceholder: 'Search items',

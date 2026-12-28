@@ -41,8 +41,13 @@ test('shell mounts Drive through its public entry and retains only compatibility
     "export { useDriveUpload, type DriveUploadState } from '@sdkwork/enterprise-admin-h5-drive';",
   );
   const shellSource = readSource('src/EnterpriseAdminShell.tsx');
-  assert.match(shellSource, /import \{ FilesPage \} from '@sdkwork\/enterprise-admin-h5-drive'/u);
-  assert.match(shellSource, /<FilesPage uploadPort=\{uploadPort\} filesPort=\{filesPort\} \/>/u);
+  assert.doesNotMatch(shellSource, /import \{ FilesPage \} from '@sdkwork\/enterprise-admin-h5-drive'/u);
+  assert.match(shellSource, /lazy\(\(\) => import\('@sdkwork\/enterprise-admin-h5-drive'\)/u);
+  assert.match(shellSource, /lazy\(\(\) => import\('\.\/pages\/OverviewPage\.js'\)/u);
+  assert.match(shellSource, /lazy\(\(\) => import\('\.\/pages\/ComponentsPage\.js'\)/u);
+  assert.match(shellSource, /lazy\(\(\) => import\('\.\/pages\/LoginPage\.js'\)/u);
+  assert.match(shellSource, /ensureDriveRuntime/u);
+  assert.match(shellSource, /<FilesPage uploadPort=\{drivePorts\.uploadPort\} filesPort=\{drivePorts\.filesPort\} \/>/u);
   assert.match(shellSource, /type DriveFilesPort/u);
   assert.doesNotMatch(shellSource, /appResourceType|appResourceId|enterprise-admin-attachment/u);
   const indexSource = readSource('src/index.ts');

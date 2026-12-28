@@ -173,3 +173,5 @@
     width: 100%;
   }
 }
+
+.ea-kb-provider-credentials-table { min-width: 940px; }

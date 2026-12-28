@@ -63,7 +63,7 @@ The production gateway only accepts application audiences present in
 appended to
 `/opt/deploy/sdkwork-api-cloud-gateway/bundle/env/production.env` and the production gateway was
 recreated from the existing bundle with
-`/home/ubuntu/sdkwork-ops/recreate-gateway-production.sh`. The pre-change file is preserved as
+`/home/ubuntu/sdkwork-ops/recreate-gateway-production.sh`. <!-- WORKSPACE-PATH:allow --> The pre-change file is preserved as
 `production.env.bak-enterprise-admin-20261129T122851Z` (sha256
 `153f0c44f30f48834a49b3dd7d8f69614def73a435c5eec77e9b7a3bb2d7a701`).
 
@@ -122,7 +122,7 @@ route still refuses to create a session without user credentials, as required by
 
 Registration used a temporary operator password that a prior run had left on the tenant
 `operator` account, with the original credential hash preserved in
-`D:\sdkwork-space\.local-pg\reg-prod\operator-credential.backup.json`. The original hash was
+`D:\sdkwork-space\.local-pg\reg-prod\operator-credential.backup.json`. <!-- WORKSPACE-PATH:allow --> The original hash was
 restored and the failure counters cleared after registration. No operator password, session token,
 or signed credential was written to the repository; `.run/` is gitignored.
 

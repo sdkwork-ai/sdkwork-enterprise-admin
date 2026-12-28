@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { showSuccessToast } from '@sdkwork/enterprise-admin-pc-core';
 import { EnterpriseAdminModal } from '../components/EnterpriseAdminModal.tsx';
 import type { ModelsPageMessages } from '../i18n/index.ts';
 import type {
@@ -139,7 +140,6 @@ export function RelayRechargeDialog({
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<EnterpriseAdminRelayRechargeOrder | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
-  const [paidNotice, setPaidNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -149,7 +149,6 @@ export function RelayRechargeDialog({
       setOverview(value);
       setSelectedPackageId(value.options[0]?.packageId ?? null);
       setOrder(null);
-      setPaidNotice(null);
       setAgreed(false);
       setCustomAmount('');
     } catch (reason) {
@@ -198,7 +197,7 @@ export function RelayRechargeDialog({
       setOrderError(null);
       if (!orderIsOpen(next.status)) {
         if (next.status.trim().toLowerCase() === 'paid') {
-          setPaidNotice(messages.relayRechargePaidSuccess);
+          showSuccessToast(messages.relayRechargePaidSuccess);
           onCompleted();
           void service.getRelayRechargeOverview(supplier.id).then(setOverview).catch(() => undefined);
         }
@@ -261,7 +260,6 @@ export function RelayRechargeDialog({
               <div><span>{messages.relayCommerceAccountLabel}</span><strong>{accountLabel}</strong></div>
               <div><span>{messages.relayCommerceBalanceLabel}</span><strong>{formatBalance(overview.balance.amount, pointsUnit)}</strong></div>
             </div>
-            {paidNotice !== null ? <div className="ea-message is-success" role="status">{paidNotice}</div> : null}
             <div className="ea-commerce-layout">
               <div className="ea-commerce-main">
                 <h3>{messages.relayRechargePackagesTitle}</h3>
@@ -503,7 +501,6 @@ export function RelaySubscriptionDialog({
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState<EnterpriseAdminRelaySubscriptionOrder | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
-  const [paidNotice, setPaidNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -513,7 +510,6 @@ export function RelaySubscriptionDialog({
       setPlans(result.items);
       setSelectedPackageId(result.items[0]?.packageId ?? null);
       setOrder(null);
-      setPaidNotice(null);
     } catch (reason) {
       setError(reasonMessage(reason, messages.relaySubscriptionErrorLoad));
     } finally {
@@ -535,7 +531,7 @@ export function RelaySubscriptionDialog({
       setOrder({ ...next, action: next.action || order.action, packageId: next.packageId || order.packageId, packageName: next.packageName || order.packageName });
       setOrderError(null);
       if (!orderIsOpen(next.status) && next.status.trim().toLowerCase() === 'paid') {
-        setPaidNotice(messages.relaySubscriptionPaidSuccess);
+        showSuccessToast(messages.relaySubscriptionPaidSuccess);
         onCompleted();
       }
     } catch (reason) {
@@ -599,7 +595,6 @@ export function RelaySubscriptionDialog({
               <div><span>{messages.relayCommerceAccountLabel}</span><strong>{accountLabel}</strong></div>
               <div><span>{messages.relaySubscriptionSelected}</span><strong>{selectedDisplay || '-'}</strong></div>
             </div>
-            {paidNotice !== null ? <div className="ea-message is-success" role="status">{paidNotice}</div> : null}
             <div className="ea-commerce-layout">
               <div className="ea-commerce-main">
                 <h3>{messages.relaySubscriptionPlansTitle}</h3>

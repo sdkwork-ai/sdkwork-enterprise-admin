@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AppResourceLinkResponse, AppResponse } from '@sdkwork/deployments-app-sdk';
-import type { ProviderAccount } from '@sdkwork/payment-backend-sdk';
+import type { AppResponse } from '@sdkwork/deployments-app-sdk';
+import type {
+  CreateMerchantBindingCommand,
+  CreatePaymentAppCommand,
+  MerchantBinding,
+  PaymentApp,
+  PaymentMerchant,
+  PaymentMethod,
+  UpdateMerchantBindingCommand,
+} from '@sdkwork/payment-backend-sdk';
 import {
   EnterpriseAdminAppCenterServiceError,
-  type EnterpriseAdminAppCenterEnvironment,
   type EnterpriseAdminAppCenterPage,
-  type EnterpriseAdminAppCenterPaymentAccountsResult,
   type EnterpriseAdminAppCenterQuery,
   type EnterpriseAdminAppCenterService,
 } from '../src/services/enterpriseAdminAppCenterService.ts';
@@ -34,51 +40,88 @@ const app: AppResponse = {
   version: '1',
 };
 
-const environment = (key: string): EnterpriseAdminAppCenterEnvironment => ({ key: key as EnterpriseAdminAppCenterEnvironment['key'], name: key, level: '' });
-
-const link: AppResourceLinkResponse = {
-  id: 'link-1',
-  appId: 'app-uuid-1',
-  environment: 'production',
-  resourceKind: 'payment_account',
-  resourceRef: 'alipay-production-abc123',
-  providerCode: 'alipay',
-  isDefault: true,
-  bindingStatus: 'ACTIVE',
-  metadata: { accountId: 'pa-1', accountName: 'Enterprise Alipay' },
-  createdAt: '2026-12-16T10:00:00Z',
-  updatedAt: '2026-12-16T10:00:00Z',
-  version: '1',
-};
-
-const account: ProviderAccount = {
-  id: 'pa-1',
-  accountNo: 'alipay-production-abc123',
-  providerCode: 'alipay',
-  merchantId: '2088000000000001',
-  accountName: 'Enterprise Alipay',
-  accountMode: 'direct',
-  environment: 'production',
-  countryCode: 'CN',
-  settlementCurrency: 'CNY',
-  hasPrimarySecret: true,
-  hasWebhookSecret: false,
-  hasCertificate: false,
-  credentialStorage: 'database_encrypted',
-  capabilities: {},
-  status: 'active',
-  metadata: {},
-  createdAt: '2026-12-16T10:00:00Z',
-  updatedAt: '2026-12-16T10:00:00Z',
-};
-
-const secondAccount: ProviderAccount = {
-  ...account,
-  id: 'pa-2',
-  accountNo: 'wechat-production-xyz',
+const paymentApp: PaymentApp = {
+  id: 'pay-app-1',
   providerCode: 'wechat_pay',
-  merchantId: '1900000001',
-  accountName: 'Enterprise WeChat',
+  providerAppId: 'wx-app-1',
+  appKind: 'web_app',
+  sourceKind: 'deploy_application',
+  sourceId: '390908567244247040',
+  displayName: 'Enterprise Portal',
+  status: 'active',
+  bindingCount: 1,
+  version: '1',
+  createdAt: '2026-12-27T00:00:00Z',
+  updatedAt: '2026-12-27T00:00:00Z',
+};
+
+const wechatMerchant: PaymentMerchant = {
+  id: 'merchant-1',
+  providerCode: 'wechat_pay',
+  providerAccountId: 'pa-1',
+  merchantNo: 'mch-1',
+  accountMode: 'direct',
+  displayName: 'WeChat Production',
+  environment: 'production',
+  settlementCurrency: 'CNY',
+  status: 'active',
+  accountNo: 'wechat-production',
+  accountName: 'WeChat Production',
+  version: '1',
+  createdAt: '2026-12-27T00:00:00Z',
+  updatedAt: '2026-12-27T00:00:00Z',
+};
+
+const sandboxMerchant: PaymentMerchant = {
+  ...wechatMerchant,
+  id: 'merchant-2',
+  merchantNo: 'mch-2',
+  displayName: 'WeChat Sandbox',
+  environment: 'sandbox',
+  accountNo: 'wechat-sandbox',
+  accountName: 'WeChat Sandbox',
+};
+
+const wechatJsapi: PaymentMethod = {
+  id: 'method-1',
+  methodKey: 'wechat_jsapi',
+  displayName: 'WeChat JSAPI',
+  providerCode: 'wechat_pay',
+  status: 'active',
+};
+
+const wechatH5: PaymentMethod = {
+  id: 'method-2',
+  methodKey: 'wechat_h5',
+  displayName: 'WeChat H5',
+  providerCode: 'wechat_pay',
+  status: 'active',
+};
+
+const alipayQr: PaymentMethod = {
+  id: 'method-3',
+  methodKey: 'alipay_qr',
+  displayName: 'Alipay QR',
+  providerCode: 'alipay',
+  status: 'active',
+};
+
+const binding: MerchantBinding = {
+  id: 'binding-1',
+  paymentAppId: 'pay-app-1',
+  merchantId: 'merchant-1',
+  status: 'active',
+  confirmationStatus: 'confirmed',
+  products: [{ productCode: 'wechat_jsapi', priority: 1, status: 'active' }],
+  version: '1',
+  createdAt: '2026-12-27T00:00:00Z',
+  updatedAt: '2026-12-27T00:00:00Z',
+  providerCode: 'wechat_pay',
+  merchantNo: 'mch-1',
+  merchantName: 'WeChat Production',
+  environment: 'production',
+  merchantStatus: 'active',
+  providerAccountId: 'pa-1',
 };
 
 function pageOf(items: readonly AppResponse[] = [app]): EnterpriseAdminAppCenterPage {
@@ -88,17 +131,38 @@ function pageOf(items: readonly AppResponse[] = [app]): EnterpriseAdminAppCenter
 function createService(overrides: Partial<EnterpriseAdminAppCenterService> = {}): EnterpriseAdminAppCenterService {
   const service: EnterpriseAdminAppCenterService = {
     listApps: vi.fn(async (_query: EnterpriseAdminAppCenterQuery): Promise<EnterpriseAdminAppCenterPage> => pageOf()),
-    listEnvironments: vi.fn(async (): Promise<readonly EnterpriseAdminAppCenterEnvironment[]> => [
-      environment('development'),
-      environment('production'),
-    ]),
-    listPaymentLinks: vi.fn(async (): Promise<readonly AppResourceLinkResponse[]> => [link]),
-    listPaymentAccounts: vi.fn(async (): Promise<EnterpriseAdminAppCenterPaymentAccountsResult> => ({
-      items: [account, secondAccount],
-      truncated: false,
+    listPaymentApps: vi.fn(async (): Promise<readonly PaymentApp[]> => [paymentApp]),
+    listPaymentMerchants: vi.fn(async (): Promise<readonly PaymentMerchant[]> => [wechatMerchant, sandboxMerchant]),
+    listPaymentMethods: vi.fn(async (): Promise<readonly PaymentMethod[]> => [wechatJsapi, wechatH5, alipayQr]),
+    listMerchantBindings: vi.fn(async (): Promise<readonly MerchantBinding[]> => [binding]),
+    createPaymentApp: vi.fn(async (command: CreatePaymentAppCommand): Promise<PaymentApp> => ({
+      ...paymentApp,
+      id: 'pay-app-created',
+      providerCode: command.providerCode,
+      providerAppId: command.providerAppId,
+      appKind: command.appKind,
+      sourceId: command.sourceId,
     })),
-    bindPaymentAccount: vi.fn(async (): Promise<AppResourceLinkResponse> => link),
-    unbindPaymentAccount: vi.fn(async (): Promise<void> => undefined),
+    createMerchantBinding: vi.fn(async (command: CreateMerchantBindingCommand): Promise<MerchantBinding> => ({
+      ...binding,
+      id: 'binding-created',
+      merchantId: command.merchantId,
+      merchantNo: command.merchantId === 'merchant-2' ? 'mch-2' : 'mch-1',
+      merchantName: command.merchantId === 'merchant-2' ? 'WeChat Sandbox' : 'WeChat Production',
+      environment: command.merchantId === 'merchant-2' ? 'sandbox' : 'production',
+      confirmationStatus: command.confirmed ? 'confirmed' : 'pending',
+      products: command.productCodes.map((productCode) => ({ productCode, priority: 1, status: 'active' })),
+    })),
+    updateMerchantBinding: vi.fn(async (
+      bindingId: string,
+      command: UpdateMerchantBindingCommand,
+    ): Promise<MerchantBinding> => ({
+      ...binding,
+      id: bindingId,
+      ...(command.status === undefined ? {} : { status: command.status }),
+      ...(command.confirmed === undefined ? {} : { confirmationStatus: command.confirmed ? 'confirmed' : 'pending' }),
+    })),
+    deleteMerchantBinding: vi.fn(async (): Promise<void> => undefined),
   };
   return { ...service, ...overrides };
 }
@@ -129,7 +193,7 @@ describe('admin application center page', () => {
     render(<AdminAppCenterPage service={service} locale="en-US" />);
 
     expect(await screen.findByText('No deployed applications yet')).toBeTruthy();
-    expect(screen.getByText('This organization has not deployed any application. Deployed applications appear here and can be bound to payment accounts.')).toBeTruthy();
+    expect(screen.getByText('This organization has not deployed any application. Deployed applications appear here and can be configured with payment associations.')).toBeTruthy();
   });
 
   it('renders the error state and retries the list', async () => {
@@ -160,104 +224,210 @@ describe('admin application center page', () => {
     });
   });
 
-  it('opens the detail dialog, shows bound accounts and binds an available payment account', async () => {
-    const bindPaymentAccount = vi.fn(async (): Promise<AppResourceLinkResponse> => link);
-    const service = createService({ bindPaymentAccount });
+  it('opens the payment settings dialog and shows the payment identity and bound merchants', async () => {
+    const service = createService();
     render(<AdminAppCenterPage service={service} locale="en-US" />);
     await screen.findByText('Enterprise Portal');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Manage payment accounts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('Enterprise Alipay')).toBeTruthy();
-    expect(within(dialog).getByText('Default')).toBeTruthy();
+    expect(await within(dialog).findByText('wx-app-1')).toBeTruthy();
+    expect(within(dialog).getByText('Payment application identity')).toBeTruthy();
+    expect(within(dialog).getByText('Payment application identity ID (pass as paymentAppId at checkout): pay-app-1')).toBeTruthy();
+    expect(await within(dialog).findByText('WeChat Production')).toBeTruthy();
+    expect(within(dialog).getByText(/Merchant No\. mch-1 · Production/u)).toBeTruthy();
+    expect(within(dialog).getByText('Products: wechat_jsapi')).toBeTruthy();
+    expect(within(dialog).getByText('Confirmed · Enabled')).toBeTruthy();
     expect(within(dialog).getByText('Customer portal')).toBeTruthy();
-
-    const accountSelect = within(dialog).getByLabelText('Payment account');
-    fireEvent.change(accountSelect, { target: { value: 'pa-2' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Bind' }));
-
-    await waitFor(() => expect(bindPaymentAccount).toHaveBeenCalledTimes(1));
-    expect(bindPaymentAccount).toHaveBeenCalledWith('app-uuid-1', 'production', secondAccount, false);
-    expect(await screen.findByText('Payment account bound to the application.')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Disable' })).toBeTruthy();
   });
 
-  it('requires a payment account selection before binding', async () => {
-    const bindPaymentAccount = vi.fn(async (): Promise<AppResourceLinkResponse> => link);
-    const service = createService({ bindPaymentAccount });
-    render(<AdminAppCenterPage service={service} locale="en-US" />);
-    await screen.findByText('Enterprise Portal');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Manage payment accounts' }));
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('Enterprise Alipay');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Bind' }));
-
-    expect(await within(dialog).findByText('Select a payment account to bind.')).toBeTruthy();
-    expect(bindPaymentAccount).not.toHaveBeenCalled();
-  });
-
-  it('unbinds a payment account from the selected environment', async () => {
-    const unbindPaymentAccount = vi.fn(async (): Promise<void> => undefined);
-    const service = createService({ unbindPaymentAccount });
-    render(<AdminAppCenterPage service={service} locale="en-US" />);
-    await screen.findByText('Enterprise Portal');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Manage payment accounts' }));
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('Enterprise Alipay');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Unbind' }));
-
-    await waitFor(() => expect(unbindPaymentAccount).toHaveBeenCalledWith('app-uuid-1', 'link-1'));
-    expect(await screen.findByText('Payment account unbound.')).toBeTruthy();
-  });
-
-  it('switches the bound account list with the deployment environment', async () => {
-    const developmentLink: AppResourceLinkResponse = {
-      ...link,
-      id: 'link-dev',
-      environment: 'development',
-      resourceRef: 'wechat-development-1',
-      providerCode: 'wechat_pay',
-      metadata: { accountId: 'pa-2', accountName: 'Enterprise WeChat' },
-    };
+  it('registers a missing payment application identity with app kind mapping and idempotency', async () => {
+    const createPaymentApp = vi.fn(async (command: CreatePaymentAppCommand, _idempotencyKey: string): Promise<PaymentApp> => ({
+      ...paymentApp,
+      id: 'pay-app-created',
+      providerCode: command.providerCode,
+      providerAppId: command.providerAppId,
+      appKind: command.appKind,
+    }));
     const service = createService({
-      listPaymentLinks: vi.fn(async () => [link, developmentLink]),
+      listPaymentApps: vi.fn(async () => []),
+      createPaymentApp,
     });
     render(<AdminAppCenterPage service={service} locale="en-US" />);
     await screen.findByText('Enterprise Portal');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Manage payment accounts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
     const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('Enterprise Alipay');
-    fireEvent.change(within(dialog).getByLabelText(/^Deployment environment/), { target: { value: 'development' } });
+    expect(await within(dialog).findByText('Register the application payment identity')).toBeTruthy();
 
-    await waitFor(() => expect(within(dialog).getByText('Enterprise WeChat')).toBeTruthy());
-    expect(within(dialog).queryByText('Enterprise Alipay')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Register payment identity' }));
+    expect(await within(dialog).findByText('Enter the payment application AppID.')).toBeTruthy();
+    expect(createPaymentApp).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('Payment application AppID'), { target: { value: ' wx-app-new ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Register payment identity' }));
+
+    await waitFor(() => expect(createPaymentApp).toHaveBeenCalledTimes(1));
+    expect(createPaymentApp.mock.calls[0]?.[0]).toEqual({
+      providerCode: 'wechat_pay',
+      providerAppId: 'wx-app-new',
+      appKind: 'web_app',
+      sourceKind: 'deploy_application',
+      sourceId: '390908567244247040',
+      displayName: 'Enterprise Portal',
+    });
+    expect(createPaymentApp.mock.calls[0]?.[1]).toMatch(/^ea-app-payment-identity-/u);
+    expect(await screen.findByText('Application payment identity registered. You can now link payment merchants.')).toBeTruthy();
   });
 
-  it('honestly reports a bound account that is no longer in the payment configuration', async () => {
-    const missingLink: AppResourceLinkResponse = {
-      ...link,
-      id: 'link-missing',
-      resourceRef: 'gone-account',
-      providerCode: 'stripe',
-      metadata: { accountId: 'pa-missing', accountName: 'Gone Stripe' },
-    };
-    const service = createService({ listPaymentLinks: vi.fn(async () => [missingLink]) });
+  it('links a payment merchant with selected products and confirmation state', async () => {
+    const createMerchantBinding = vi.fn(async (command: CreateMerchantBindingCommand, _idempotencyKey: string): Promise<MerchantBinding> => ({
+      ...binding,
+      id: 'binding-created',
+      merchantId: command.merchantId,
+      products: command.productCodes.map((productCode) => ({ productCode, priority: 1, status: 'active' })),
+      confirmationStatus: command.confirmed ? 'confirmed' : 'pending',
+    }));
+    const service = createService({ createMerchantBinding });
     render(<AdminAppCenterPage service={service} locale="en-US" />);
     await screen.findByText('Enterprise Portal');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Manage payment accounts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('Gone Stripe')).toBeTruthy();
-    expect(await within(dialog).findByText('The payment account referenced by this binding is no longer in the payment configuration.')).toBeTruthy();
+    await within(dialog).findByText('wx-app-1');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link payment account' }));
+    fireEvent.change(within(dialog).getByLabelText('Payment merchant'), { target: { value: 'merchant-2' } });
+    fireEvent.click(within(dialog).getByLabelText('WeChat H5'));
+    fireEvent.click(within(dialog).getByLabelText(/I have confirmed this merchant number/u));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save link' }));
+
+    await waitFor(() => expect(createMerchantBinding).toHaveBeenCalledTimes(1));
+    expect(createMerchantBinding.mock.calls[0]?.[0]).toEqual({
+      paymentAppId: 'pay-app-1',
+      merchantId: 'merchant-2',
+      productCodes: ['wechat_jsapi', 'wechat_h5'],
+      confirmed: true,
+    });
+    expect(createMerchantBinding.mock.calls[0]?.[1]).toMatch(/^ea-app-merchant-binding-/u);
+    expect(await screen.findByText('Payment merchant link saved and enabled.')).toBeTruthy();
   });
 
-  it('shows the empty payment state and navigates to payment configuration', async () => {
+  it('requires a merchant and at least one payment product before linking', async () => {
+    const createMerchantBinding = vi.fn();
+    const service = createService({ createMerchantBinding });
+    render(<AdminAppCenterPage service={service} locale="en-US" />);
+    await screen.findByText('Enterprise Portal');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('wx-app-1');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link payment account' }));
+    fireEvent.click(within(dialog).getByLabelText('WeChat JSAPI'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save link' }));
+
+    expect(await within(dialog).findByText('Select at least one payment product.')).toBeTruthy();
+    expect(createMerchantBinding).not.toHaveBeenCalled();
+  });
+
+  it('confirms a pending merchant link and enables it', async () => {
+    const pendingBinding: MerchantBinding = {
+      ...binding,
+      id: 'binding-pending',
+      confirmationStatus: 'pending',
+      status: 'inactive',
+    };
+    const updateMerchantBinding = vi.fn(async (): Promise<MerchantBinding> => ({
+      ...pendingBinding,
+      confirmationStatus: 'confirmed',
+      status: 'active',
+    }));
+    const service = createService({
+      listMerchantBindings: vi.fn(async () => [pendingBinding]),
+      updateMerchantBinding,
+    });
+    render(<AdminAppCenterPage service={service} locale="en-US" />);
+    await screen.findByText('Enterprise Portal');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Pending · Disabled')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm and enable' }));
+
+    await waitFor(() => expect(updateMerchantBinding).toHaveBeenCalledTimes(1));
+    expect(updateMerchantBinding.mock.calls[0]).toEqual([
+      'binding-pending',
+      { confirmed: true, status: 'active' },
+      expect.stringMatching(/^ea-app-merchant-binding-update-/u),
+    ]);
+    expect(await screen.findByText('Payment merchant link confirmed and enabled.')).toBeTruthy();
+  });
+
+  it('disables and re-enables a confirmed merchant link', async () => {
+    const updateMerchantBinding = vi.fn(async (): Promise<MerchantBinding> => ({ ...binding, status: 'inactive' }));
+    const service = createService({ updateMerchantBinding });
+    render(<AdminAppCenterPage service={service} locale="en-US" />);
+    await screen.findByText('Enterprise Portal');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Confirmed · Enabled');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Disable' }));
+
+    await waitFor(() => expect(updateMerchantBinding).toHaveBeenCalledTimes(1));
+    expect(updateMerchantBinding.mock.calls[0]).toEqual([
+      'binding-1',
+      { status: 'inactive' },
+      expect.stringMatching(/^ea-app-merchant-binding-update-/u),
+    ]);
+    expect(await screen.findByText('Payment merchant link disabled.')).toBeTruthy();
+  });
+
+  it('deletes a pending merchant link', async () => {
+    const pendingBinding: MerchantBinding = {
+      ...binding,
+      id: 'binding-pending',
+      confirmationStatus: 'pending',
+      status: 'inactive',
+    };
+    const deleteMerchantBinding = vi.fn(async (): Promise<void> => undefined);
+    const service = createService({
+      listMerchantBindings: vi.fn(async () => [pendingBinding]),
+      deleteMerchantBinding,
+    });
+    render(<AdminAppCenterPage service={service} locale="en-US" />);
+    await screen.findByText('Enterprise Portal');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Pending · Disabled');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(deleteMerchantBinding).toHaveBeenCalledWith('binding-pending'));
+    expect(await screen.findByText('Payment merchant link deleted.')).toBeTruthy();
+  });
+
+  it('switches provider and offers identity registration for an unregistered provider', async () => {
+    const service = createService();
+    render(<AdminAppCenterPage service={service} locale="en-US" />);
+    await screen.findByText('Enterprise Portal');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('wx-app-1');
+
+    fireEvent.change(within(dialog).getByLabelText('Payment provider'), { target: { value: 'alipay' } });
+
+    expect(await within(dialog).findByText('Register the application payment identity')).toBeTruthy();
+    expect(within(dialog).getByPlaceholderText('Alipay Open Platform App ID')).toBeTruthy();
+  });
+
+  it('shows the empty merchant state and navigates to payment configuration', async () => {
     const onOpenPaymentConfig = vi.fn();
     const service = createService({
-      listPaymentLinks: vi.fn(async () => []),
-      listPaymentAccounts: vi.fn(async () => ({ items: [], truncated: false })),
+      listPaymentMerchants: vi.fn(async () => []),
     });
     render(
       <AdminAppCenterPage
@@ -268,11 +438,29 @@ describe('admin application center page', () => {
     );
     await screen.findByText('Enterprise Portal');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Manage payment accounts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('No payment accounts yet. Create one in Payment configuration first.')).toBeTruthy();
-    expect(within(dialog).getByText('No payment account is bound to this environment yet.')).toBeTruthy();
+    await within(dialog).findByText('wx-app-1');
+
+    expect(await within(dialog).findByText('No active payment merchant is available for this provider. Create and activate one in Payment configuration first.')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open payment configuration' }));
     expect(onOpenPaymentConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows payment settings load failure with retry', async () => {
+    const listPaymentApps = vi.fn()
+      .mockRejectedValueOnce(new EnterpriseAdminAppCenterServiceError('SERVER_FAILED', 'failed', undefined))
+      .mockResolvedValueOnce([paymentApp]);
+    const service = createService({ listPaymentApps });
+    render(<AdminAppCenterPage service={service} locale="en-US" />);
+    await screen.findByText('Enterprise Portal');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Failed to load payment settings')).toBeTruthy();
+    expect(within(dialog).getByText('The deployment or payment service is temporarily unavailable. Try again later.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+    expect(await within(dialog).findByText('wx-app-1')).toBeTruthy();
+    expect(listPaymentApps).toHaveBeenCalledTimes(2);
   });
 });

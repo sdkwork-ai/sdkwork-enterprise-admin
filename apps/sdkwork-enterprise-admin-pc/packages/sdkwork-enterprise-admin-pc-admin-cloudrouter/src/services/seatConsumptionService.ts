@@ -31,13 +31,28 @@ export interface SeatConsumptionSummary {
   readonly unresolvedSeatRequestCount: string;
 }
 
+export interface SeatConsumptionBatchQuery {
+  /** Membership team seat-assignment ids; at most 100 distinct ids per batch. */
+  readonly membershipSeatAssignmentIds: readonly string[];
+  readonly enterpriseOrderId?: string;
+  readonly signal?: AbortSignal;
+}
+
 export interface EnterpriseAdminSeatConsumptionApis {
-  readonly records: Pick<SdkworkBackendClient['system']['records'], 'summary'>;
+  readonly records: Pick<SdkworkBackendClient['system']['records'], 'summary' | 'seatSummaries'>;
 }
 
 export interface EnterpriseAdminSeatConsumptionService {
   fetchSeatSummary(query: SeatConsumptionQuery): Promise<SeatConsumptionSummary>;
+  fetchSeatSummaries(
+    query: SeatConsumptionBatchQuery,
+  ): Promise<readonly SeatConsumptionSummary[]>;
 }
+
+export type SeatConsumptionSummaryReader = Pick<
+  EnterpriseAdminSeatConsumptionService,
+  'fetchSeatSummary'
+>;
 
 export type SeatConsumptionErrorCode = 'VALIDATION_FAILED' | 'REQUEST_FAILED' | 'INVALID_RESPONSE';
 
@@ -57,6 +72,7 @@ const DECIMAL = /^[0-9]+(?:\.[0-9]{1,6})?$/u;
 const UINT64 = /^\d+$/u;
 const MAX_ID_LENGTH = 64;
 const MAX_USER_LENGTH = 128;
+const MAX_BATCH_SEAT_ASSIGNMENTS = 100;
 
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -168,6 +184,74 @@ export function createEnterpriseAdminSeatConsumptionService(
           query.signal === undefined ? undefined : { signal: query.signal },
         );
         return parseSeatConsumptionSummary(result);
+      } catch (reason) {
+        if (reason instanceof EnterpriseAdminSeatConsumptionError) throw reason;
+        throw new EnterpriseAdminSeatConsumptionError('REQUEST_FAILED', 'Seat summary request failed', reason);
+      }
+    },
+    async fetchSeatSummaries(query) {
+      if (!Array.isArray(query.membershipSeatAssignmentIds)) {
+        throw new EnterpriseAdminSeatConsumptionError('VALIDATION_FAILED', 'membershipSeatAssignmentIds must be an array');
+      }
+      const ids: string[] = [];
+      for (const raw of query.membershipSeatAssignmentIds) {
+        const id = filter(raw, 'membershipSeatAssignmentIds', MAX_ID_LENGTH);
+        if (id !== undefined && !ids.includes(id)) ids.push(id);
+      }
+      if (ids.length === 0) {
+        throw new EnterpriseAdminSeatConsumptionError('VALIDATION_FAILED', 'membershipSeatAssignmentIds is required');
+      }
+      if (ids.length > MAX_BATCH_SEAT_ASSIGNMENTS) {
+        throw new EnterpriseAdminSeatConsumptionError(
+          'VALIDATION_FAILED',
+          `membershipSeatAssignmentIds accepts at most ${MAX_BATCH_SEAT_ASSIGNMENTS} ids`,
+        );
+      }
+      const enterpriseOrderId = filter(query.enterpriseOrderId, 'enterpriseOrderId', MAX_ID_LENGTH);
+      try {
+        const result = await apis.records.seatSummaries.list(
+          {
+            membershipSeatAssignmentIds: ids,
+            ...(enterpriseOrderId === undefined ? {} : { enterpriseOrderId }),
+          },
+          query.signal === undefined ? undefined : { signal: query.signal },
+        );
+        if (!isRecord(result) || !Array.isArray(result.items)) {
+          throw new EnterpriseAdminSeatConsumptionError(
+            'INVALID_RESPONSE',
+            'Seat summary batch items are missing',
+          );
+        }
+        const requested = new Set(ids);
+        const bySeat = new Map<string, SeatConsumptionSummary>();
+        for (const value of result.items) {
+          const summary = parseSeatConsumptionSummary(value);
+          if (!requested.has(summary.seatId) || bySeat.has(summary.seatId)) {
+            throw new EnterpriseAdminSeatConsumptionError(
+              'INVALID_RESPONSE',
+              'Seat summary batch does not match the requested seats',
+            );
+          }
+          bySeat.set(summary.seatId, summary);
+        }
+        if (bySeat.size !== requested.size) {
+          throw new EnterpriseAdminSeatConsumptionError(
+            'INVALID_RESPONSE',
+            'Seat summary batch is incomplete',
+          );
+        }
+        const ordered: SeatConsumptionSummary[] = [];
+        for (const seatId of ids) {
+          const summary = bySeat.get(seatId);
+          if (summary === undefined) {
+            throw new EnterpriseAdminSeatConsumptionError(
+              'INVALID_RESPONSE',
+              'Seat summary batch is incomplete',
+            );
+          }
+          ordered.push(summary);
+        }
+        return ordered;
       } catch (reason) {
         if (reason instanceof EnterpriseAdminSeatConsumptionError) throw reason;
         throw new EnterpriseAdminSeatConsumptionError('REQUEST_FAILED', 'Seat summary request failed', reason);

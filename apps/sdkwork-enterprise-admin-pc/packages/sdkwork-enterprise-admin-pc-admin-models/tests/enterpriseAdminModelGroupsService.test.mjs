@@ -78,6 +78,26 @@ const accountItem = {
   healthStatus: 1,
   version: '3',
   groupIds: ['grp-1', 'grp-2'],
+  memberships: [
+    {
+      id: 'mem-1',
+      accountGroupId: 'grp-1',
+      enabled: true,
+      priority: 2,
+      routingWeight: 80,
+      status: 1,
+      supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+    },
+    {
+      id: 'mem-2',
+      accountGroupId: 'grp-2',
+      enabled: false,
+      priority: 20,
+      routingWeight: 100,
+      status: 1,
+      supportedModels: [],
+    },
+  ],
 };
 
 const memberItem = {
@@ -161,11 +181,11 @@ function createApis() {
       },
       async create(body, params) {
         calls.push(['accounts.create', body, params]);
-        return { ...accountItem, ...body, id: 'acc-2', accountCode: body.accountCode ?? 'generated-account', version: '1' };
+        return { ...accountItem, ...body, memberships: accountItem.memberships, id: 'acc-2', accountCode: body.accountCode ?? 'generated-account', version: '1' };
       },
       async update(id, body, params) {
         calls.push(['accounts.update', id, body, params]);
-        return { ...accountItem, ...body, id };
+        return { ...accountItem, ...body, memberships: accountItem.memberships, id };
       },
       async delete(id, params) {
         calls.push(['accounts.delete', id, params]);
@@ -183,6 +203,21 @@ function createApis() {
           statusCode: 200,
           latencyMs: '42',
           discoveredAt: '2026-12-24T00:00:00Z',
+        };
+      },
+      async verify(accountId, body, params) {
+        calls.push(['accounts.verify', accountId, body, params]);
+        return {
+          id: 'verify-1',
+          accountId,
+          supplierCode: 'openai-official',
+          endpointId: 'ep-1',
+          credentialId: 'cred-1',
+          success: true,
+          statusCode: 200,
+          latencyMs: '42',
+          message: 'OK',
+          verifiedAt: '2026-12-28T00:00:00Z',
         };
       },
       async initializeDefaults(body) {
@@ -223,9 +258,88 @@ function createApis() {
       },
     },
     accountCredentials: {
+      async list(accountId, params, requestOptions) {
+        calls.push(['accountCredentials.list', accountId, params, requestOptions]);
+        return {
+          items: [
+            {
+              id: 'cred-1',
+              credentialName: 'primary',
+              authMethodCode: 'api_key',
+              credentialVersion: '1',
+              maskedLabel: 'sk-***',
+              priority: 100,
+              isActive: true,
+              status: 1,
+              expiresAt: null,
+              lastRotatedAt: null,
+              lastVerifiedAt: null,
+              lastUsedAt: null,
+            },
+          ],
+        };
+      },
       async create(accountId, body, params) {
         calls.push(['accountCredentials.create', accountId, body, params]);
-        return { id: 'cred-1', credentialName: body.credentialName, priority: body.priority ?? 100 };
+        return {
+          id: 'cred-1',
+          credentialName: body.credentialName,
+          authMethodCode: 'api_key',
+          credentialVersion: '1',
+          maskedLabel: 'sk-***',
+          priority: body.priority ?? 100,
+          isActive: true,
+          status: 1,
+          expiresAt: body.expiresAt ?? null,
+          lastRotatedAt: null,
+          lastVerifiedAt: null,
+          lastUsedAt: null,
+        };
+      },
+      async delete(accountId, credentialId) {
+        calls.push(['accountCredentials.delete', accountId, credentialId]);
+        return undefined;
+      },
+      async reactivate(accountId, credentialId, body, params) {
+        calls.push(['accountCredentials.reactivate', accountId, credentialId, body, params]);
+        return {
+          id: 'cred-2',
+          credentialName: body.credentialName,
+          authMethodCode: 'api_key',
+          credentialVersion: '1',
+          maskedLabel: 'sk-***',
+          priority: body.priority ?? 100,
+          isActive: true,
+          status: 1,
+          expiresAt: null,
+          lastRotatedAt: null,
+          lastVerifiedAt: null,
+          lastUsedAt: null,
+        };
+      },
+    },
+    accountResources: {
+      async list(accountId, requestOptions) {
+        calls.push(['accountResources.list', accountId, requestOptions]);
+        return {
+          items: [
+            { id: 'ent-1', resourceCode: 'vendor.openai', resourceGroupCode: '', grantType: 'allow', priority: 10, status: 1 },
+          ],
+        };
+      },
+      async update(accountId, body, params) {
+        calls.push(['accountResources.update', accountId, body, params]);
+        return {
+          id: accountId,
+          items: body.items.map((item, index) => ({
+            id: `ent-${index + 1}`,
+            resourceCode: item.resourceCode ?? '',
+            resourceGroupCode: item.resourceGroupCode ?? '',
+            grantType: item.grantType ?? 'allow',
+            priority: item.priority ?? 100,
+            status: item.status ?? 1,
+          })),
+        };
       },
     },
     supplierAuthMethods: {
@@ -277,9 +391,17 @@ function createApis() {
       },
     },
     resourceCatalog: {
-      async retrieve() {
-        calls.push(['resourceCatalog.retrieve']);
-        return { resources: [{ resourceType: 'vendor', vendorCode: 'openai', displayName: 'OpenAI' }, { resourceType: 'model', vendorCode: 'anthropic' }], resourceGroups: [] };
+      async retrieve(requestOptions) {
+        calls.push(requestOptions === undefined ? ['resourceCatalog.retrieve'] : ['resourceCatalog.retrieve', requestOptions]);
+        return {
+          resources: [
+            { resourceType: 'vendor', vendorCode: 'openai', displayName: 'OpenAI', resourceCode: 'vendor.openai' },
+            { resourceType: 'model', vendorCode: 'anthropic', displayName: 'Claude', resourceCode: 'model.claude' },
+          ],
+          resourceGroups: [
+            { groupCode: 'group.openai', groupName: 'OpenAI Group', groupType: 'vendor', vendorCodes: ['openai'] },
+          ],
+        };
       },
     },
     supplierRecharge: {
@@ -581,6 +703,61 @@ test('account list mutations and credential rotation use generated SDK contracts
   ]);
 });
 
+test('account verification, credentials, resources and catalog use generated SDK contracts', async () => {
+  const { apis, calls } = createApis();
+  const service = createEnterpriseAdminModelGroupsService(apis);
+
+  const verification = await service.verifyAccount('acc-1');
+  assert.equal(verification.success, true);
+  assert.equal(verification.statusCode, 200);
+  assert.equal(verification.latencyMs, '42');
+
+  const credentials = await service.listAccountCredentials('acc-1');
+  assert.equal(credentials[0].credentialName, 'primary');
+  assert.equal(credentials[0].maskedLabel, 'sk-***');
+
+  const created = await service.createAccountCredential('acc-1', {
+    credentialName: 'backup',
+    secret: 'sk-new',
+    priority: 10,
+    expiresAt: '2027-01-01T00:00:00.000Z',
+  });
+  assert.equal(created.credentialName, 'backup');
+  await service.deleteAccountCredential('acc-1', 'cred-1');
+  const reactivated = await service.reactivateAccountCredential('acc-1', 'cred-1', {
+    credentialName: 'Reactivated',
+    priority: 20,
+  });
+  assert.equal(reactivated.credentialName, 'Reactivated');
+
+  const resources = await service.listAccountResources('acc-1');
+  assert.equal(resources[0].resourceCode, 'vendor.openai');
+  const updated = await service.replaceAccountResources('acc-1', '3', [
+    { resourceCode: 'vendor.openai', grantType: 'allow', priority: 10, status: 1 },
+  ]);
+  assert.equal(updated[0].resourceCode, 'vendor.openai');
+
+  const catalog = await service.getResourceCatalog();
+  assert.equal(catalog.resources.length, 2);
+  assert.equal(catalog.resourceGroups[0].groupCode, 'group.openai');
+
+  assert.deepEqual(calls[0], ['accounts.verify', 'acc-1', {}, undefined]);
+  assert.deepEqual(calls[1], ['accountCredentials.list', 'acc-1', { page: 1, pageSize: 200 }, undefined]);
+  assert.match(String(calls[2][3].idempotencyKey), /^create-upstream-account-credential-/u);
+  assert.ok(calls.some((call) => call[0] === 'accountCredentials.delete' && call[1] === 'acc-1' && call[2] === 'cred-1'));
+  const reactivateCall = calls.find((call) => call[0] === 'accountCredentials.reactivate');
+  assert.ok(reactivateCall !== undefined);
+  assert.match(String(reactivateCall[4].idempotencyKey), /^reactivate-upstream-account-credential-/u);
+  assert.ok(calls.some((call) => call[0] === 'accountResources.update' && call[1] === 'acc-1' && call[3]?.ifMatch === '3'));
+
+  const before = calls.length;
+  await assert.rejects(
+    service.createAccountCredential('acc-1', { credentialName: 'missing-secret', secret: '   ' }),
+    EnterpriseAdminModelGroupsValidationError,
+  );
+  assert.equal(calls.length, before);
+});
+
 test('official group initialization previews and applies through the backend contract', async () => {
   const { apis, calls } = createApis();
   const service = createEnterpriseAdminModelGroupsService(apis);
@@ -609,6 +786,26 @@ test('listAccounts and listMembers map pool candidates and members', async () =>
 
   assert.equal(accounts.items[0].supplierCode, 'openai-official');
   assert.deepEqual(accounts.items[0].groupIds, ['grp-1', 'grp-2']);
+  assert.deepEqual(accounts.items[0].memberships, [
+    {
+      id: 'mem-1',
+      accountGroupId: 'grp-1',
+      enabled: true,
+      priority: 2,
+      routingWeight: 80,
+      status: 1,
+      supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+    },
+    {
+      id: 'mem-2',
+      accountGroupId: 'grp-2',
+      enabled: false,
+      priority: 20,
+      routingWeight: 100,
+      status: 1,
+      supportedModels: [],
+    },
+  ]);
   assert.equal(members[0].accountId, 'acc-1');
   assert.equal(members[0].routingWeight, 80);
   assert.deepEqual(members[0].supportedModels, [{ vendorCode: 'openai', models: ['gpt-4o'] }]);
@@ -616,6 +813,23 @@ test('listAccounts and listMembers map pool candidates and members', async () =>
     ['accounts.list', { page: 1, pageSize: 100, q: 'openai' }],
     ['members.list', 'grp-1'],
   ]);
+});
+
+test('listAccounts derives groupIds from embedded memberships and rejects malformed memberships', async () => {
+  const accountWithoutGroupIds = { ...accountItem };
+  delete accountWithoutGroupIds.groupIds;
+  accountWithoutGroupIds.memberships = accountItem.memberships.slice(0, 1);
+  const { apis } = createApis();
+  apis.accounts.list = async () => ({ items: [accountWithoutGroupIds], pageInfo });
+  const service = createEnterpriseAdminModelGroupsService(apis);
+  const accounts = await service.listAccounts({ page: 1, pageSize: 20 });
+  assert.deepEqual(accounts.items[0].groupIds, ['grp-1']);
+
+  apis.accounts.list = async () => ({ items: [{ ...accountItem, memberships: [{ id: 'mem-1' }] }], pageInfo });
+  await assert.rejects(
+    service.listAccounts({ page: 1, pageSize: 20 }),
+    EnterpriseAdminModelGroupsValidationError,
+  );
 });
 
 test('updateAccount sends a complete membership replacement with If-Match', async () => {

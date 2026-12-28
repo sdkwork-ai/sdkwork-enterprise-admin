@@ -39,6 +39,7 @@ class MobileHome extends StatefulWidget {
 
 class _MobileHomeState extends State<MobileHome> {
   late int _index = widget.initialTab.clamp(0, 2);
+  late final Set<int> _visitedTabs = <int>{_index};
   late final AttachmentUploadController _uploadController =
       AttachmentUploadController(
         picker: widget.picker,
@@ -82,7 +83,22 @@ class _MobileHomeState extends State<MobileHome> {
 
   void _selectTab(int index) {
     if (_index == index) return;
-    setState(() => _index = index);
+    setState(() {
+      _index = index;
+      _visitedTabs.add(index);
+    });
+  }
+
+  Widget _buildTab(int index) {
+    return switch (index) {
+      0 => OverviewPage(
+          overview: widget.overview,
+          onOpenComponents: () => _selectTab(1),
+          onOpenFiles: () => _selectTab(2),
+        ),
+      1 => ComponentsPage(registry: widget.componentRegistry),
+      _ => FilesPage(controller: _uploadController),
+    };
   }
 
   @override
@@ -90,15 +106,12 @@ class _MobileHomeState extends State<MobileHome> {
     final ShellMessages messages = EnterpriseAdminLocalizations.of(
       context,
     ).messages;
-    final List<Widget> pages = <Widget>[
-      OverviewPage(
-        overview: widget.overview,
-        onOpenComponents: () => _selectTab(1),
-        onOpenFiles: () => _selectTab(2),
-      ),
-      ComponentsPage(registry: widget.componentRegistry),
-      FilesPage(controller: _uploadController),
-    ];
+    final List<Widget> pages = List<Widget>.generate(
+      3,
+      (int index) => _visitedTabs.contains(index)
+          ? _buildTab(index)
+          : const SizedBox.shrink(),
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(switch (_index) {

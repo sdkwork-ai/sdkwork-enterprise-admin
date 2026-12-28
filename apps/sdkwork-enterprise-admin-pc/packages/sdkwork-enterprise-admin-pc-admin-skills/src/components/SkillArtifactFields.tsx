@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import type { DrivePickerPort } from '@sdkwork/enterprise-admin-pc-core';
 import { createDriveUriFieldLabels, DriveUriField } from '@sdkwork/enterprise-admin-pc-ui';
 import type { SkillsMessages } from '../i18n/manifest.ts';
-import { formatMessage } from '../i18n/format.ts';
+import { formatMessage } from '../formatMessage.ts';
 import {
   SHA256_PATTERN,
   artifactSourceKindLabel,

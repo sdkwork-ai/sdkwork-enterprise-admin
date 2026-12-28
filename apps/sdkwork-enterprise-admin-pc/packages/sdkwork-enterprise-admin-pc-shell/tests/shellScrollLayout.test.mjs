@@ -19,7 +19,7 @@ const agentsStylesSource = readFileSync(
   'utf8',
 );
 const rootStylesSource = readFileSync(
-  new URL('../../../src/styles.css', import.meta.url),
+  new URL('../../../src/index.css', import.meta.url),
   'utf8',
 );
 

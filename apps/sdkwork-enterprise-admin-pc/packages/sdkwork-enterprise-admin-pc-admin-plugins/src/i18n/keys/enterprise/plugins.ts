@@ -332,7 +332,7 @@ export interface PluginsMessages {
   readonly statsLoadedPlugins: string;
   readonly statsActivePlugins: string;
   readonly statsFeaturedPlugins: string;
-  readonly statsTotalUsage: string;
+  readonly statsDraftPlugins: string;
   readonly statsEmpty: string;
   readonly statsFailed: string;
   readonly statsLoadedHint: string;

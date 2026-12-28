@@ -72,7 +72,7 @@ allowlisted base-data fallbacks (`specs/organization-global-fallback.json` in
 
 ## 4. Verification
 
-Commands were run from `D:\sdkwork-space\sdkwork-enterprise-admin` unless noted.
+Commands were run from `D:\sdkwork-space\sdkwork-enterprise-admin` <!-- WORKSPACE-PATH:allow --> unless noted.
 
 | Command | Result |
 | --- | --- |

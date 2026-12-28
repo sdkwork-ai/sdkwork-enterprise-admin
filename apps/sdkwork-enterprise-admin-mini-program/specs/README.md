@@ -4,6 +4,7 @@ Local contracts for `sdkwork-enterprise-admin-mini-program`.
 
 - `component.spec.json` — native WeChat application identity, package ports, SDK surfaces, permission composition, runtime configuration, and verification.
 - `upload.declaration.json` — authored Drive upload identity bound to the mini program uploader at the composition root.
+- `performance.spec.json` — mini program root-package budget, lazy boundaries, and first-screen evidence.
 - `../config/components/appbase.json` — selected Appbase mini-program runtime integration.
 - `../config/components/drive.json` — selected Drive app SDK integration.
 - `../config/components/iam.json` — selected IAM app SDK integration with the WeChat storage projection.

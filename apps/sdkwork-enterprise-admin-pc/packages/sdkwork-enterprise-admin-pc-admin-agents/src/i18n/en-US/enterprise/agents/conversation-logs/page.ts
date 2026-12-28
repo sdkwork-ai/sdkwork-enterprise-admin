@@ -44,6 +44,7 @@ export const conversationLogsEnUs: ConversationLogsMessages = {
   noResultsHint: 'Adjust the keyword or status filter and retry.',
   records: '{total} sessions',
   pageSummary: 'Page {page} of {pages}',
+  pageIndicator: 'Page {page}',
   previousPage: 'Previous page',
   nextPage: 'Next page',
   perPage: '/ page',

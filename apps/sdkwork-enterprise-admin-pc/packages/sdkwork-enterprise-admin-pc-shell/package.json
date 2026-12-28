@@ -14,6 +14,11 @@
       "types": "./src/providers.ts",
       "import": "./src/providers.ts",
       "default": "./src/providers.ts"
+    },
+    "./appearance": {
+      "types": "./src/appearance.ts",
+      "import": "./src/appearance.ts",
+      "default": "./src/appearance.ts"
     }
   },
   "files": [

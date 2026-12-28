@@ -1,3 +1,6 @@
+// Windows drive-rooted WeChat DevTools CLI fixtures are intentionally asserted
+// in this test to pin platform-specific CLI lookup behavior.
+// WORKSPACE-PATH:allow-fixture
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';

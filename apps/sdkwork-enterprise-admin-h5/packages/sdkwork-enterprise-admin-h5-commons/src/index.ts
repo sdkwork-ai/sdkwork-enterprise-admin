@@ -74,6 +74,7 @@ export const ENTERPRISE_ADMIN_H5_MESSAGES = {
   'enterprise.admin.h5.auth.forgot.passwordRequired': 'Enter a new password.',
   'enterprise.admin.h5.common.close': 'Close',
   'enterprise.admin.h5.common.composed': 'SDK composed',
+  'enterprise.admin.h5.common.loading': 'Loading…',
   'enterprise.admin.h5.common.unavailable': 'Unavailable',
 } as const;
 

@@ -1533,6 +1533,7 @@ span[role="alert"]::before { display: inline-grid; width: 15px; height: 15px; ma
 .ea-permission-column > header span { color: var(--ea-muted); font-size: 12px; }
 .ea-permission-column > .ea-search-field { flex: 0 0 auto; margin: 12px; }
 .ea-permission-scroll { min-height: 0; flex: 1; }
+.ea-permission-table { min-width: 520px; }
 .ea-permission-table .ea-action-cell { width: 84px; }
 .ea-permission-row { display: grid; min-width: 0; gap: 6px; }
 .ea-permission-row-meta { display: flex; min-width: 0; flex-wrap: wrap; gap: 4px; }

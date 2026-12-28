@@ -7,7 +7,7 @@ import {
   type DrivePickerSelection,
   type DrivePickerSpace,
 } from '@sdkwork/enterprise-admin-pc-core';
-import type { DriveUriFieldLabels } from './i18n/drivePickerLabels.ts';
+import type { DriveUriFieldLabels } from './labels/drivePickerLabels.ts';
 
 export interface DriveUriFieldProps {
   readonly labels: DriveUriFieldLabels;

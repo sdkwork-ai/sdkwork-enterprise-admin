@@ -5,11 +5,11 @@ import {
   parseConsoleAppearance,
   persistConsoleAppearance,
   readConsoleAppearance,
-  readSystemDarkMode,
   resolveConsoleThemeMode,
   type ConsoleAppearance,
   type ConsoleThemeMode,
 } from '../appearance.js';
+import { readSystemDarkMode, subscribeSystemDarkMode } from '../theme.js';
 
 export type { ConsoleThemeMode } from '../appearance.js';
 
@@ -43,12 +43,7 @@ export function useConsoleTheme(): ConsoleThemeController {
     applyConsoleAppearance(document.documentElement, appliedAppearance, systemDark);
   }, [appliedAppearance, systemDark]);
 
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = (event: MediaQueryListEvent): void => setSystemDark(event.matches);
-    media.addEventListener('change', handleChange);
-    return () => media.removeEventListener('change', handleChange);
-  }, []);
+  useEffect(() => subscribeSystemDarkMode(setSystemDark), []);
 
   const saveAppearance = useCallback((next: ConsoleAppearance): void => {
     const normalized = parseConsoleAppearance(next);

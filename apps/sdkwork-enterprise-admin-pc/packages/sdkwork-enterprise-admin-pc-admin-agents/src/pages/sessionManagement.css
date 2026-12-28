@@ -386,7 +386,7 @@
 }
 .ea-session-item.is-selected .ea-session-item-title { color: var(--ea-accent-strong); }
 .ea-session-item-agent { overflow: hidden; color: var(--ea-text-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.ea-session-item-agent::before { margin-right: 5px; color: var(--ea-accent); content: "◆"; font-size: 8px; vertical-align: 1px; }
+.ea-session-item-agent::before { margin-right: 5px; color: var(--ea-accent); content: "◆"; font-size: 11px; vertical-align: 1px; }
 .ea-session-item-member { display: flex; align-items: center; gap: 6px; color: var(--ea-muted); font-size: 11px; }
 .ea-session-mini-avatar {
   display: grid;
@@ -397,7 +397,7 @@
   border-radius: 6px;
   background: var(--ea-accent-soft);
   color: var(--ea-accent-strong);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 750;
 }
 .ea-session-mini-avatar.tone-0 { background: #e8f1ff; color: #2359a8; }
@@ -677,7 +677,7 @@
 }
 .ea-session-drive-ref.is-deleted,
 .ea-session-drive-ref.is-unavailable { opacity: 0.65; }
-.ea-session-drive-ref-glyph { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 7px; background: var(--ea-accent-soft); color: var(--ea-accent-strong); font-size: 8px; font-weight: 750; }
+.ea-session-drive-ref-glyph { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 7px; background: var(--ea-accent-soft); color: var(--ea-accent-strong); font-size: 11px; font-weight: 750; }
 .ea-session-drive-ref-main { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
 .ea-session-drive-ref-main strong { overflow: hidden; max-width: 220px; font-size: 11px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
 .ea-session-drive-ref-main small { overflow: hidden; max-width: 220px; color: var(--ea-muted); font-family: var(--ea-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
@@ -712,7 +712,7 @@
 .ea-session-md-code pre { max-height: 420px; margin: 0; padding: 11px 12px; overflow: auto; color: inherit; font-family: var(--ea-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: 12px; line-height: 1.65; white-space: pre; }
 .ea-session-md-code code { font: inherit; }
 .ea-session-md-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--ea-line); border-radius: 9px; }
-.ea-session-md-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ea-session-md-table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 12px; }
 .ea-session-md-table th,
 .ea-session-md-table td { padding: 7px 9px; border-bottom: 1px solid var(--ea-line); text-align: left; vertical-align: top; }
 .ea-session-md-table th { background: var(--ea-surface-soft); color: var(--ea-text-secondary); font-weight: 650; white-space: nowrap; }

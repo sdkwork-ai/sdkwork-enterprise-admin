@@ -46,7 +46,6 @@ const MESSAGE_PAGE_SIZE = 50;
 const KEYWORD_DEBOUNCE_MS = 280;
 const SESSION_STATUSES: readonly EnterpriseAdminSessionStatus[] = ['active', 'idle', 'closed', 'archived'];
 const MEMBER_PAGE_SIZE = 100;
-const MEMBER_MAX_PAGES = 50;
 
 type Issue = { readonly reason: unknown };
 
@@ -95,12 +94,14 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
   const messages = sessionManagementMessagesFor(locale);
 
   // --- Organization members -------------------------------------------------
-  const [members, setMembers] = useState<readonly OrganizationMember[]>([]);
   const [departments, setDepartments] = useState<readonly OrganizationDepartment[]>([]);
-  const [membersLoading, setMembersLoading] = useState(true);
+  const [memberOptions, setMemberOptions] = useState<readonly OrganizationMember[]>([]);
+  const [ownerNames, setOwnerNames] = useState<ReadonlyMap<string, OrganizationMember>>(new Map());
+  const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState<Issue | null>(null);
   const [membersRevision, setMembersRevision] = useState(0);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [selectedMember, setSelectedMember] = useState<OrganizationMember | null>(null);
   const [memberPickerOpen, setMemberPickerOpen] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
   const memberPickerRef = useRef<HTMLDivElement>(null);
@@ -110,42 +111,45 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
 
   useEffect(() => {
     let active = true;
-    setMembersLoading(true);
-    setMembersError(null);
-    void (async () => {
-      try {
-        const collected: OrganizationMember[] = [];
-        for (let page = 1; page <= MEMBER_MAX_PAGES; page += 1) {
-          const result = await organizationPort.listMembers({
-            departmentId: null,
-            includeDescendants: true,
-            keyword: '',
-            status: 'all',
-            page,
-            pageSize: MEMBER_PAGE_SIZE,
-          });
-          collected.push(...result.items);
-          if (result.items.length === 0 || page * result.pageSize >= result.total) break;
-        }
-        let departmentList: readonly OrganizationDepartment[] = [];
-        try {
-          departmentList = await organizationPort.listDepartments();
-        } catch {
-          departmentList = [];
-        }
-        if (!active) return;
-        const unique = new Map<string, OrganizationMember>();
-        for (const member of collected) unique.set(member.id, member);
-        setMembers([...unique.values()].sort((left, right) => left.name.localeCompare(right.name)));
-        setDepartments(departmentList);
-      } catch (reason: unknown) {
-        if (active) setMembersError({ reason });
-      } finally {
-        if (active) setMembersLoading(false);
-      }
-    })();
+    void organizationPort.listDepartments().then((departmentList) => {
+      if (active) setDepartments(departmentList);
+    }).catch(() => {
+      if (active) setDepartments([]);
+    });
     return () => { active = false; };
-  }, [organizationPort, membersRevision]);
+  }, [organizationPort]);
+
+  // The member picker searches and pages on the server; it never walks the
+  // whole roster to narrow choices in the browser.
+  useEffect(() => {
+    if (!memberPickerOpen) return undefined;
+    let active = true;
+    const handle = window.setTimeout(() => {
+      setMembersLoading(true);
+      setMembersError(null);
+      void organizationPort.listMembers({
+        departmentId: null,
+        includeDescendants: true,
+        keyword: memberSearch.trim(),
+        status: 'all',
+        page: 1,
+        pageSize: MEMBER_PAGE_SIZE,
+      }).then((result) => {
+        if (active) setMemberOptions(result.items);
+      }).catch((reason: unknown) => {
+        if (active) {
+          setMemberOptions([]);
+          setMembersError({ reason });
+        }
+      }).finally(() => {
+        if (active) setMembersLoading(false);
+      });
+    }, memberSearch.trim().length === 0 ? 0 : KEYWORD_DEBOUNCE_MS);
+    return () => {
+      active = false;
+      window.clearTimeout(handle);
+    };
+  }, [memberPickerOpen, memberSearch, membersRevision, organizationPort]);
 
   useEffect(() => {
     if (!memberPickerOpen) return;
@@ -172,20 +176,6 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
     () => new Map(departments.map((department) => [department.id, department.name])),
     [departments],
   );
-  const membersById = useMemo(
-    () => new Map(members.map((member) => [member.id, member])),
-    [members],
-  );
-  const filteredMembers = useMemo(() => {
-    const needle = memberSearch.trim().toLowerCase();
-    if (needle.length === 0) return members;
-    return members.filter((member) =>
-      member.name.toLowerCase().includes(needle)
-      || member.username.toLowerCase().includes(needle)
-      || member.email.toLowerCase().includes(needle));
-  }, [memberSearch, members]);
-
-  const selectedMember = selectedMemberId === null ? null : membersById.get(selectedMemberId) ?? null;
   const memberSubtitle = (member: OrganizationMember): string => {
     const departmentId = member.primaryDepartmentId ?? member.departmentIds[0] ?? null;
     const department = departmentId === null ? undefined : departmentNames.get(departmentId);
@@ -196,11 +186,14 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
   };
   const memberName = useCallback((userId: string | null): string => {
     if (userId === null) return messages.memberUnknown;
-    return membersById.get(userId)?.name ?? messages.memberUnknown;
-  }, [membersById, messages.memberUnknown]);
+    return ownerNames.get(userId)?.name
+      ?? (selectedMember?.id === userId ? selectedMember.name : undefined)
+      ?? messages.memberUnknown;
+  }, [messages.memberUnknown, ownerNames, selectedMember]);
 
-  const chooseMember = (memberId: string | null): void => {
-    setSelectedMemberId(memberId);
+  const chooseMember = (member: OrganizationMember | null): void => {
+    setSelectedMemberId(member?.id ?? null);
+    setSelectedMember(member);
     setMemberPickerOpen(false);
     setMemberSearch('');
   };
@@ -325,6 +318,38 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
       controller.abort();
     };
   }, [debouncedKeyword, includeArchived, selectedMemberId, service, sessionsRevision, statusFilter]);
+
+  // Resolve display names only for the owners present in the loaded session
+  // rows (constant batches of at most 200), never by walking the whole roster.
+  useEffect(() => {
+    const ids = [...new Set(
+      sessions
+        .map((session) => session.ownerUserId)
+        .filter((id): id is string => id !== null && id.trim().length > 0 && !ownerNames.has(id)),
+    )];
+    if (ids.length === 0) return undefined;
+    let active = true;
+    void (async () => {
+      const collected = new Map<string, OrganizationMember>();
+      for (let index = 0; index < ids.length; index += 200) {
+        const chunk = ids.slice(index, index + 200);
+        const result = await organizationPort.listMembers({
+          departmentId: null,
+          includeDescendants: false,
+          keyword: '',
+          status: 'all',
+          userIds: chunk,
+          page: 1,
+          pageSize: chunk.length,
+        });
+        for (const member of result.items) collected.set(member.id, member);
+      }
+      if (active && collected.size > 0) {
+        setOwnerNames((current) => new Map([...current, ...collected]));
+      }
+    })().catch(() => undefined);
+    return () => { active = false; };
+  }, [organizationPort, ownerNames, sessions]);
 
   const loadMoreSessions = (): void => {
     if (sessionsLoadingMore || sessionsLoading || !sessionsHasMore || sessionsNextCursor === null) return;
@@ -592,7 +617,7 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
                           </span>
                         </button>
                       </li>
-                      {membersLoading && members.length === 0 ? (
+                      {membersLoading && memberOptions.length === 0 ? (
                         <li className="ea-session-member-state">{messages.membersLoading}</li>
                       ) : null}
                       {!membersLoading && membersError !== null ? (
@@ -603,20 +628,17 @@ export function SessionManagementPage({ locale, service, organizationPort }: Ses
                           </button>
                         </li>
                       ) : null}
-                      {!membersLoading && membersError === null && members.length === 0 ? (
+                      {!membersLoading && membersError === null && memberOptions.length === 0 ? (
                         <li className="ea-session-member-state">{messages.membersEmpty}</li>
                       ) : null}
-                      {!membersLoading && membersError === null && members.length > 0 && filteredMembers.length === 0 ? (
-                        <li className="ea-session-member-state">{messages.membersEmpty}</li>
-                      ) : null}
-                      {filteredMembers.map((member) => (
+                      {memberOptions.map((member) => (
                         <li key={member.id}>
                           <button
                             type="button"
                             role="option"
                             aria-selected={selectedMemberId === member.id}
                             className={`ea-session-member-option${selectedMemberId === member.id ? ' is-selected' : ''}`}
-                            onClick={() => chooseMember(member.id)}
+                            onClick={() => chooseMember(member)}
                           >
                             <span className={`ea-session-avatar ${avatarTone(member.id)}`} aria-hidden="true">{initialGlyph(member.name, '?')}</span>
                             <span>

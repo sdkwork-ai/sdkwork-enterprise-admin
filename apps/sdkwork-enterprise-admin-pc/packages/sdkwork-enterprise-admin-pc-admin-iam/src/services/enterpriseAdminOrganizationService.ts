@@ -51,6 +51,7 @@ interface DepartmentRecord {
   readonly name: string;
   readonly parentId: string | null;
   readonly sortOrder: number;
+  readonly memberCount: number;
 }
 
 interface MembershipRecord {
@@ -96,115 +97,50 @@ export function createEnterpriseAdminOrganizationPort(
     throw new EnterpriseAdminOrganizationError('The current session has no valid organization context. Select an organization and sign in again.');
   }
   const resolveOrganizationId = async (): Promise<string> => selectedOrganizationId;
-  // The users directory is only needed to overlay account status/last-login
-  // onto roster rows, so it is loaded once per port instance instead of
-  // paging through every user on each member query (search keystrokes,
-  // paging, uniqueness probes). Mutations through this port invalidate it.
-  let usersCache: ReadonlyMap<string, UserRecord> | null = null;
-  const loadUsers = async (): Promise<ReadonlyMap<string, UserRecord>> => {
-    if (usersCache !== null) return usersCache;
-    usersCache = new Map((await readAllPages((page) => apis.users.list({ page, pageSize: PAGE_SIZE })))
-      .map(parseUser)
-      .map((user) => [user.id, user]));
-    return usersCache;
-  };
-  const invalidateUsers = (): void => { usersCache = null; };
   const listDepartments = async (): Promise<readonly OrganizationDepartment[]> => {
     const organizationId = await resolveOrganizationId();
-    const [departments, members] = await Promise.all([
-      readAllPages((page) => apis.departments.list({ organizationId, page, pageSize: PAGE_SIZE })),
-      readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE })),
-    ]);
-    const parsedDepartments = departments.map(parseDepartment);
-    const childIdsByParent = new Map<string, string[]>();
-    for (const department of parsedDepartments) {
-      const parentId = department.parentId;
-      if (parentId !== null && parentId.length > 0) {
-        const siblings = childIdsByParent.get(parentId) ?? [];
-        siblings.push(department.id);
-        childIdsByParent.set(parentId, siblings);
-      }
-    }
-    const subtreeIdsCache = new Map<string, ReadonlySet<string>>();
-    const subtreeIds = (departmentId: string, trail: ReadonlySet<string>): ReadonlySet<string> => {
-      const cached = subtreeIdsCache.get(departmentId);
-      if (cached !== undefined) return cached;
-      const ids = new Set<string>([departmentId]);
-      if (!trail.has(departmentId)) {
-        const nextTrail = new Set(trail);
-        nextTrail.add(departmentId);
-        for (const childId of childIdsByParent.get(departmentId) ?? []) {
-          for (const id of subtreeIds(childId, nextTrail)) ids.add(id);
-        }
-      }
-      subtreeIdsCache.set(departmentId, ids);
-      return ids;
-    };
-    const memberDepartmentIds = members.map((member) => new Set(readDepartmentIds(member)));
-    return parsedDepartments.map((department) => {
-      const scope = subtreeIds(department.id, new Set());
-      return {
-        ...department,
-        // Counts aggregate the whole subtree (unique members) from the
-        // already-fetched roster pages, matching the aggregated member
-        // list shown for a selected parent department.
-        memberCount: memberDepartmentIds.filter((ids) => [...scope].some((id) => ids.has(id))).length,
-        updatedAt: '',
-      };
-    });
+    const departments = await readAllPages((page) => apis.departments.list({ organizationId, page, pageSize: PAGE_SIZE }));
+    return departments.map((department) => ({
+      ...parseDepartment(department),
+      updatedAt: '',
+    }));
   };
 
   const listMembers = async (query: OrganizationMemberQuery): Promise<OrganizationListResult<OrganizationMember>> => {
     const organizationId = await resolveOrganizationId();
-    const users = await loadUsers();
+    const page = Math.max(1, Math.floor(query.page));
+    const pageSize = Math.min(PAGE_SIZE, Math.max(1, Math.floor(query.pageSize)));
+    const userIds = normalizeUserIds(query.userIds);
     const rosterParams = {
       organizationId,
-      page: query.page,
-      pageSize: query.pageSize,
+      page,
+      pageSize,
       ...(query.departmentId === null ? {} : { departmentId: query.departmentId }),
       ...(query.departmentId === null ? {} : { includeDescendants: query.includeDescendants }),
       ...(query.keyword.trim().length === 0 ? {} : { q: query.keyword.trim() }),
+      ...(query.status === 'all' ? {} : { status: query.status }),
+      ...(query.excludeDepartmentId === undefined || query.excludeDepartmentId === null
+        ? {}
+        : { excludeDepartmentId: query.excludeDepartmentId }),
+      ...(userIds.length === 0 ? {} : { userIds }),
     };
-
-    if (query.status === 'all' && (query.excludeDepartmentId === undefined || query.excludeDepartmentId === null)) {
-      const result = await apis.organizationMemberships.roster.list(rosterParams);
-      return {
-        items: result.items.map((item) => toMember(item, users.get(text(item, 'userId')))).map((member) => ({
-          ...member,
-          status: users.get(member.id)?.status ?? member.status,
-        })),
-        total: totalItems(result),
-        page: result.pageInfo.page ?? query.page,
-        pageSize: result.pageInfo.pageSize ?? query.pageSize,
-      };
-    }
-
-    const roster = await readAllPages((page) => apis.organizationMemberships.roster.list({
-      ...rosterParams,
-      page,
-      pageSize: PAGE_SIZE,
-    }));
-    const filtered = roster
-      .map((item) => {
-        const user = users.get(text(item, 'userId'));
-        return {
-          ...toMember(item, user),
-          status: user?.status ?? toMember(item, user).status,
-        };
-      })
-      .filter((member) => query.status === 'all' || member.status === query.status)
-      .filter((member) => query.excludeDepartmentId === undefined
-        || query.excludeDepartmentId === null
-        || !member.departmentIds.includes(query.excludeDepartmentId));
-    const pageSize = Math.min(PAGE_SIZE, Math.max(1, Math.floor(query.pageSize)));
-    const page = Math.max(1, Math.floor(query.page));
-    const start = (page - 1) * pageSize;
-    return { items: filtered.slice(start, start + pageSize), total: filtered.length, page, pageSize };
+    const result = await apis.organizationMemberships.roster.list(rosterParams);
+    return {
+      items: result.items.map((item) => toMember(item)),
+      total: totalItems(result),
+      page: result.pageInfo.page ?? page,
+      pageSize: result.pageInfo.pageSize ?? pageSize,
+    };
   };
 
   const findMembership = async (organizationId: string, userId: string): Promise<MembershipRecord> => {
-    const memberships = await readAllPages((page) => apis.organizationMemberships.list({ organizationId, page, pageSize: PAGE_SIZE }));
-    const membership = memberships.map(parseMembership).find((item) => item.userId === userId);
+    const result = await apis.organizationMemberships.list({
+      organizationId,
+      userId,
+      page: 1,
+      pageSize: 1,
+    });
+    const membership = result.items.map(parseMembership).find((item) => item.userId === userId);
     if (membership === undefined) {
       throw new EnterpriseAdminOrganizationError('The member does not belong to the current organization. Refresh and retry.');
     }
@@ -219,24 +155,23 @@ export function createEnterpriseAdminOrganizationPort(
   };
 
   const fetchRosterItem = async (organizationId: string, userId: string): Promise<Record<string, unknown>> => {
-    const roster = await readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE }));
-    const item = roster.find((entry) => text(entry, 'userId') === userId);
+    const result = await apis.organizationMemberships.roster.list({
+      organizationId,
+      userId,
+      page: 1,
+      pageSize: 1,
+    });
+    const item = result.items.find((entry) => text(entry, 'userId') === userId);
     if (item === undefined) throw new EnterpriseAdminOrganizationError('The member does not exist or has been removed from the organization.');
     return item;
   };
 
   const fetchMember = async (organizationId: string, userId: string): Promise<OrganizationMember> => {
-    const [item, users] = await Promise.all([
-      fetchRosterItem(organizationId, userId),
-      readAllPages((page) => apis.users.list({ page, pageSize: PAGE_SIZE })),
-    ]);
-    const user = users.map(parseUser).find((candidate) => candidate.id === userId);
-    const member = toMember(item, user);
-    return { ...member, status: user?.status ?? member.status };
+    const item = await fetchRosterItem(organizationId, userId);
+    return toMember(item);
   };
 
   const createMember = async (input: OrganizationMemberInput): Promise<OrganizationMember> => {
-    invalidateUsers();
     const organizationId = await resolveOrganizationId();
     const command = memberCommand(input, true);
     const created = parseUser(await apis.users.create(command));
@@ -272,7 +207,6 @@ export function createEnterpriseAdminOrganizationPort(
   };
 
   const updateMember = async (id: string, input: OrganizationMemberInput): Promise<OrganizationMember> => {
-    invalidateUsers();
     const organizationId = await resolveOrganizationId();
     const membership = await findMembership(organizationId, id);
     const updated = parseUser(await apis.users.update(id, memberCommand(input, false)));
@@ -341,35 +275,31 @@ export function createEnterpriseAdminOrganizationPort(
     },
     async removeDepartment(id): Promise<void> {
       const organizationId = await resolveOrganizationId();
-      const departments = await readAllPages((page) => apis.departments.list({ organizationId, page, pageSize: PAGE_SIZE }));
+      const departments = (await readAllPages((page) => apis.departments.list({ organizationId, page, pageSize: PAGE_SIZE })))
+        .map(parseDepartment);
       const parentById = new Map<string, string | null>();
       const childrenByParent = new Map<string | null, string[]>();
       for (const department of departments) {
-        const departmentId = text(department, 'departmentId') || text(department, 'id');
-        if (departmentId.length === 0) continue;
-        const parentId = text(department, 'parentDepartmentId') || null;
-        parentById.set(departmentId, parentId);
-        const siblings = childrenByParent.get(parentId) ?? [];
-        siblings.push(departmentId);
-        childrenByParent.set(parentId, siblings);
+        parentById.set(department.id, department.parentId);
+        const siblings = childrenByParent.get(department.parentId) ?? [];
+        siblings.push(department.id);
+        childrenByParent.set(department.parentId, siblings);
       }
-      if (!parentById.has(id)) {
+      const target = departments.find((department) => department.id === id);
+      if (target === undefined) {
         throw Object.assign(new EnterpriseAdminOrganizationError('The department does not exist or was already removed.'), { code: 'not_found' as const });
       }
-      // The whole subtree is deleted together, so the member gate runs over
-      // every descendant before anything is removed: one remaining member
-      // anywhere in the subtree blocks the deletion with nothing deleted.
+      // The department list projects the unique active-member count of each
+      // subtree, so the whole subtree is gated without scanning the roster.
+      if (target.memberCount > 0) {
+        throw Object.assign(new EnterpriseAdminOrganizationError('The department or one of its sub-departments still has members.'), { code: 'department_has_members' as const });
+      }
       const subtreeIds: string[] = [];
       const collect = (departmentId: string): void => {
         subtreeIds.push(departmentId);
         for (const childId of childrenByParent.get(departmentId) ?? []) collect(childId);
       };
       collect(id);
-      const subtree = new Set(subtreeIds);
-      const roster = await readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE }));
-      if (roster.some((item) => readDepartmentIds(item).some((departmentId) => subtree.has(departmentId)))) {
-        throw Object.assign(new EnterpriseAdminOrganizationError('The department or one of its sub-departments still has members.'), { code: 'department_has_members' as const });
-      }
       const depthOf = (departmentId: string): number => {
         let depth = 0;
         let current: string | null = parentById.get(departmentId) ?? null;
@@ -409,9 +339,7 @@ export function createEnterpriseAdminOrganizationPort(
     async addMemberToDepartment(departmentId, memberId): Promise<OrganizationMember> {
       const organizationId = await resolveOrganizationId();
       const membership = await findMembership(organizationId, memberId);
-      const current = await readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE }));
-      const item = current.find((entry) => text(entry, 'userId') === memberId);
-      if (item === undefined) throw new EnterpriseAdminOrganizationError('The member does not exist or has been removed.');
+      const item = await fetchRosterItem(organizationId, memberId);
       const nextIds = [...new Set([...readDepartmentIds(item), departmentId])];
       await replaceDepartments(organizationId, membership.id, nextIds);
       return toMember({ ...item, departments: nextIds.map((id) => ({ departmentId: id })) });
@@ -419,15 +347,12 @@ export function createEnterpriseAdminOrganizationPort(
     async removeMemberFromDepartment(departmentId, memberId): Promise<OrganizationMember> {
       const organizationId = await resolveOrganizationId();
       const membership = await findMembership(organizationId, memberId);
-      const current = await readAllPages((page) => apis.organizationMemberships.roster.list({ organizationId, page, pageSize: PAGE_SIZE }));
-      const item = current.find((entry) => text(entry, 'userId') === memberId);
-      if (item === undefined) throw new EnterpriseAdminOrganizationError('The member does not exist or has been removed.');
+      const item = await fetchRosterItem(organizationId, memberId);
       const nextIds = readDepartmentIds(item).filter((id) => id !== departmentId);
       await replaceDepartments(organizationId, membership.id, nextIds);
       return toMember({ ...item, departments: nextIds.map((id) => ({ departmentId: id })) });
     },
     async setMemberStatus(memberId, status): Promise<OrganizationMember> {
-      invalidateUsers();
       const organizationId = await resolveOrganizationId();
       await findMembership(organizationId, memberId);
       parseUser(await apis.users.update(memberId, { status: userStatusCommand(status) }));
@@ -620,7 +545,35 @@ function parseDepartment(value: unknown): DepartmentRecord {
     name: requiredText(value, 'name'),
     parentId: text(value, 'parentDepartmentId') || null,
     sortOrder: sortOrderValue,
+    memberCount: nonNegativeInteger(isRecord(value) ? value.memberCount : undefined),
   };
+}
+
+function normalizeUserIds(values: readonly string[] | undefined): string[] {
+  if (values === undefined) return [];
+  const unique: string[] = [];
+  for (const value of values) {
+    const id = value.trim();
+    if (id.length === 0 || unique.includes(id)) continue;
+    if (unique.length >= 200) {
+      throw new EnterpriseAdminOrganizationError('The member user id filter accepts at most 200 ids.');
+    }
+    unique.push(id);
+  }
+  return unique;
+}
+
+function nonNegativeInteger(value: unknown): number {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value;
+  if (typeof value === 'string' && /^\d+$/u.test(value.trim())) {
+    const parsed = Number(value.trim());
+    return Number.isSafeInteger(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+function memberStatus(raw: string): OrganizationMemberStatus {
+  return raw === 'locked' ? 'locked' : raw === 'active' ? 'active' : 'inactive';
 }
 
 function parseTemplateNode(value: unknown): OrganizationDepartmentTemplateNode {
@@ -665,12 +618,11 @@ function parseMembership(value: unknown): MembershipRecord {
 }
 
 function parseUser(value: unknown): UserRecord {
-  const status = text(value, 'status');
   return {
     id: requiredTextOr(value, 'id', 'userId'),
     username: requiredText(value, 'username'),
     displayName: requiredText(value, 'displayName'),
-    status: status === 'locked' ? 'locked' : status === 'active' ? 'active' : 'inactive',
+    status: memberStatus(text(value, 'status')),
     email: text(value, 'email'),
     phone: text(value, 'phone'),
     lastLoginAt: text(value, 'lastLoginAt'),
@@ -733,13 +685,13 @@ function toMember(value: unknown, user?: UserRecord): OrganizationMember {
     username: text(value, 'username') || user?.username || '',
     email: text(value, 'email') || user?.email || '',
     phone: text(value, 'phone') || user?.phone || '',
-    status: user?.status ?? 'inactive',
+    status: memberStatus(text(value, 'userStatus') || text(value, 'status') || user?.status || ''),
     departmentIds: readDepartmentIds(value),
     primaryDepartmentId: primary === undefined ? null : text(primary, 'departmentId') || null,
     positions,
     roles,
     employeeNo: text(value, 'employeeNo'),
-    lastActiveAt: user?.lastLoginAt ?? '',
+    lastActiveAt: text(value, 'lastLoginAt') || user?.lastLoginAt || '',
     updatedAt: '',
   };
 }

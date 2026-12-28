@@ -1,0 +1,27 @@
+import type { IndustryCategoryTemplateChromeLabels } from '../../../../labels/industryCategoryTemplateLabels.ts';
+
+export const industryCategoryTemplateChromeEnUs: IndustryCategoryTemplateChromeLabels = {
+  allIndustries: 'All industries',
+  searchPlaceholder: 'Search template or industry',
+  clearSearch: 'Clear search',
+  loading: 'Loading category templates…',
+  loadFailed: 'Category templates failed to load.',
+  retry: 'Retry',
+  noTemplates: 'No category templates are available yet.',
+  noMatches: 'No matching templates.',
+  noMatchesHint: 'Try another industry or a different keyword.',
+  structurePreview: 'Structure preview',
+  quickStart: 'Quick start',
+  recommended: 'Recommended',
+  countsSummary: '{count} categories · {depth} levels',
+  templateVersion: 'Template v{version}',
+  catalogVersion: 'Catalog v{version}',
+  updatedAt: 'Updated {date}',
+  existingHint: 'Existing categories with the same code are reused untouched; nothing is overwritten.',
+  apply: 'Apply template',
+  applying: 'Applying…',
+  cancel: 'Cancel',
+  close: 'Close',
+  applyFailed: 'The template could not be applied.',
+  selectTemplate: 'Select a template to preview its structure.',
+};

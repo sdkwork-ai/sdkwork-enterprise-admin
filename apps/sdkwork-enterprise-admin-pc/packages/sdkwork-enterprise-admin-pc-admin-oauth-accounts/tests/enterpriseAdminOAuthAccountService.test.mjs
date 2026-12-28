@@ -115,16 +115,21 @@ test('normalizes raw resource account records tolerantly (camelCase / snake_case
   assert.equal(account.lastVerifiedAt, '2026-12-16T10:00:00Z');
 });
 
-test('lists resource accounts filtered by kind and enabled, reading bounded server pages', async () => {
-  const pages = {
-    1: page([officialAccount(), officialAccount({ id: 'ora-off', enabled: 0 }), miniProgram()], true),
-    2: page([officialAccount({ id: 'ora-3' })], false),
-  };
+test('lists one server-filtered resource-account page for kind, keyword and enabled', async () => {
   const { apis, calls } = createApis({
     resourceAccounts: {
       list: async (params) => {
         calls.push(['resourceAccounts.list', params]);
-        return pages[params.page];
+        if (params.page === 2) {
+          return {
+            items: [officialAccount({ id: 'ora-3' })],
+            pageInfo: { mode: 'offset', page: 2, pageSize: params.pageSize, totalItems: '3', hasMore: false },
+          };
+        }
+        return {
+          items: [officialAccount(), officialAccount({ id: 'ora-off', enabled: 0 })],
+          pageInfo: { mode: 'offset', page: 1, pageSize: params.pageSize, totalItems: '3', hasMore: true },
+        };
       },
       create: async () => officialAccount(),
       update: async () => officialAccount(),
@@ -133,32 +138,53 @@ test('lists resource accounts filtered by kind and enabled, reading bounded serv
   });
   const service = createEnterpriseAdminOAuthAccountService(apis);
   const result = await service.listAccounts({ kind: 'official_account', page: 1, pageSize: 2, q: ' enterprise ', enabled: true });
-  assert.equal(calls[0][1].q, 'enterprise');
-  assert.equal(calls[0][1].pageSize, 200);
-  assert.equal(result.total, 2);
-  assert.deepEqual(result.items.map((item) => item.id), ['ora-1', 'ora-3']);
-  assert.equal(result.hasMore, false);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0][1], {
+    page: 1,
+    pageSize: 2,
+    resourceAccountKind: 'official_account',
+    q: 'enterprise',
+    enabled: '1',
+  });
+  assert.equal(result.total, 3);
+  assert.deepEqual(result.items.map((item) => item.id), ['ora-1', 'ora-off']);
+  assert.equal(result.hasMore, true);
   assert.equal(result.truncated, false);
 
   const secondPage = await service.listAccounts({ kind: 'official_account', page: 2, pageSize: 1 });
+  assert.deepEqual(calls[1][1], {
+    page: 2,
+    pageSize: 1,
+    resourceAccountKind: 'official_account',
+  });
   assert.equal(secondPage.total, 3);
-  assert.deepEqual(secondPage.items.map((item) => item.id), ['ora-off']);
-  assert.equal(secondPage.hasMore, true);
+  assert.deepEqual(secondPage.items.map((item) => item.id), ['ora-3']);
+  assert.equal(secondPage.hasMore, false);
 });
 
-test('reports a truncated scan when the server keeps reporting more pages', async () => {
+test('reports server pagination metadata without walking extra pages', async () => {
+  const calls = [];
   const { apis } = createApis({
     resourceAccounts: {
-      list: async (params) => page([officialAccount({ id: `ora-${params.page}` })], true),
+      list: async (params) => {
+        calls.push(params);
+        return {
+          items: [miniProgram({ id: `ora-${params.page}` })],
+          pageInfo: { mode: 'offset', page: params.page, pageSize: params.pageSize, totalItems: '150', hasMore: true },
+        };
+      },
       create: async () => officialAccount(),
       update: async () => officialAccount(),
       delete: async () => undefined,
     },
   });
   const service = createEnterpriseAdminOAuthAccountService(apis);
-  const result = await service.listAccounts({ kind: 'official_account', page: 1, pageSize: 20 });
-  assert.equal(result.truncated, true);
-  assert.equal(result.total, 10);
+  const result = await service.listAccounts({ kind: 'mini_program', page: 3, pageSize: 20 });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { page: 3, pageSize: 20, resourceAccountKind: 'mini_program' });
+  assert.equal(result.total, 150);
+  assert.equal(result.hasMore, true);
+  assert.equal(result.truncated, false);
 });
 
 test('creates the matching WeChat integration and resource account when none exists', async () => {

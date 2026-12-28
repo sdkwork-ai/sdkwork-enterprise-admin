@@ -52,3 +52,16 @@ declare module '*oem-branding.mjs' {
     readonly oemKey?: string;
   }): import('vite').Plugin;
 }
+
+declare module '*vite-performance.mjs' {
+  export function precompressStaticOutput(outDir: string): number;
+  export function createStaticChunkCycleGuardPlugin(): import('vite').Plugin;
+  export function createHtmlBootPlugin(options?: {
+    readonly runtimeEnvPath?: string;
+  }): import('vite').Plugin;
+  export function createPerformanceDeliveryGatePlugin(options: {
+    readonly outDir: string;
+    readonly html?: string;
+    readonly pageClass: string;
+  }): import('vite').Plugin;
+}

@@ -155,7 +155,7 @@ describe('createEnterpriseAdminTeamSubscriptionPort', () => {
     const assignments = await port.listSeatAssignments(10);
     expect(assignments).toHaveLength(1);
     expect(assignments[0]!.userId).toBe('user-1');
-    expect(service.listSeats).toHaveBeenCalledWith({ page: 1, pageSize: 100 });
+    expect(service.listSeats).toHaveBeenCalledWith({ page: 1, pageSize: 10 });
 
     const rosterPage = await port.listRosterPage({ organizationId: 'org-1', page: 2, pageSize: 50, q: ' ali ' });
     expect(rosterPage.items[0]!).toEqual({

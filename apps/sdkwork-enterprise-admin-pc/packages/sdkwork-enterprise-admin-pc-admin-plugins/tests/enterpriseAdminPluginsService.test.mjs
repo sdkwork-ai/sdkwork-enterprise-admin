@@ -109,123 +109,132 @@ function createPluginsApis(handlers = {}) {
   const calls = [];
   const call = (operation, ...args) => calls.push([operation, ...args]);
   const pluginsAdmin = {
-    async listPlugins(params, options) {
-      call('pluginsAdmin.listPlugins', params, options);
-      return handlers.listPlugins
-        ? handlers.listPlugins(params, options)
-        : createPage([createPluginRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
-    },
-    async listPublicPlugins(params, options) {
-      call('pluginsAdmin.listPublicPlugins', params, options);
-      return handlers.listPublicPlugins
-        ? handlers.listPublicPlugins(params, options)
-        : createPage([createPluginRecord({ pluginKey: 'public-plugin' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
-    },
-    async importPublicPlugin(pluginKey, options) {
-      call('pluginsAdmin.importPublicPlugin', pluginKey, options);
-      return handlers.importPublicPlugin
-        ? handlers.importPublicPlugin(pluginKey, options)
-        : createPluginRecord({ id: 'plugin-imported', pluginKey, name: 'Imported plugin' });
-    },
-    async publishPublicPlugin(pluginKey, options) {
-      call('pluginsAdmin.publishPublicPlugin', pluginKey, options);
-      return handlers.publishPublicPlugin
-        ? handlers.publishPublicPlugin(pluginKey, options)
-        : { sourceId: 'plugin-1', sourceKey: pluginKey, publicId: 'plugin-public-1' };
-    },
-    async unpublishPublicPlugin(pluginKey, options) {
-      call('pluginsAdmin.unpublishPublicPlugin', pluginKey, options);
-      return handlers.unpublishPublicPlugin ? handlers.unpublishPublicPlugin(pluginKey, options) : undefined;
-    },
-    async listPublicPluginPublications(options) {
-      call('pluginsAdmin.listPublicPluginPublications', options);
-      return handlers.listPublicPluginPublications
-        ? handlers.listPublicPluginPublications(options)
-        : {
-          items: [{ sourceId: 'plugin-1', sourceKey: 'workflow-assistant', publicId: 'plugin-public-1' }],
-          pageInfo: { page: 1, pageSize: 20, totalItems: '1' },
-        };
-    },
-    async summarizePlugins(params, options) {
-      call('pluginsAdmin.summarizePlugins', params, options);
-      return handlers.summarizePlugins
-        ? handlers.summarizePlugins(params, options)
-        : { total: '57', active: '31', draft: '4', featured: '9' };
-    },
-    async createPlugin(body, options) {
-      call('pluginsAdmin.createPlugin', body, options);
-      return handlers.createPlugin
-        ? handlers.createPlugin(body, options)
-        : createPluginRecord({ pluginKey: body.pluginKey, name: body.name, implementationType: body.implementationType, visibility: body.visibility ?? 'tenant', ...(body.source !== undefined ? { source: body.source } : {}) });
-    },
-    async updatePlugin(pluginKey, body, options) {
-      call('pluginsAdmin.updatePlugin', pluginKey, body, options);
-      return handlers.updatePlugin
-        ? handlers.updatePlugin(pluginKey, body, options)
-        : createPluginRecord({ pluginKey, name: body.name ?? 'Workflow assistant' });
-    },
-    async deletePlugin(pluginKey, options) {
-      call('pluginsAdmin.deletePlugin', pluginKey, options);
-      return handlers.deletePlugin ? handlers.deletePlugin(pluginKey, options) : undefined;
-    },
-    async listCategories(params, options) {
-      call('pluginsAdmin.listCategories', params, options);
-      return handlers.listCategories
-        ? handlers.listCategories(params, options)
-        : createPage([createCategoryRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
-    },
-    async listPublicCategories(params, options) {
-      call('pluginsAdmin.listPublicCategories', params, options);
-      return handlers.listPublicCategories
-        ? handlers.listPublicCategories(params, options)
-        : createPage([createCategoryRecord({ categoryCode: 'public-category' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
-    },
-    async importPublicCategory(categoryCode, options) {
-      call('pluginsAdmin.importPublicCategory', categoryCode, options);
-      return handlers.importPublicCategory
-        ? handlers.importPublicCategory(categoryCode, options)
-        : createCategoryRecord({ categoryCode, name: 'Imported category' });
-    },
-    categoryTemplates: {
-      async retrieve(options) {
-        call('pluginsAdmin.categoryTemplates.retrieve', options);
-        return handlers.retrieveCategoryTemplates
-          ? handlers.retrieveCategoryTemplates(options)
-          : {
-              catalogVersion: '2026.12.1',
-              updatedAt: '2026-12-25T00:00:00Z',
-              industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
-              templates: [{
-                templateCode: 'plugins-general',
-                industryCode: 'general',
-                industryName: '通用企业',
-                industryNameEn: 'General Enterprise',
-                name: '通用企业插件分类模板',
-                nameEn: 'General Enterprise Plugin Taxonomy',
-                description: 'Plugins taxonomy.',
-                descriptionEn: 'Plugins taxonomy.',
-                version: '1.0.0',
-                sortOrder: 10,
-                quickStart: false,
-                nodeCount: 1,
-                maxDepth: 1,
-                nodes: [{ code: 'plugin-general-office', parentCode: null, name: '办公', nameEn: 'Office', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] }],
-              }],
-            };
+    plugins: {
+      async list(params, options) {
+        call('pluginsAdmin.listPlugins', params, options);
+        return handlers.listPlugins
+          ? handlers.listPlugins(params, options)
+          : createPage([createPluginRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
       },
-      async apply(templateCode, body, options) {
-        call('pluginsAdmin.categoryTemplates.apply', templateCode, body, options);
-        return handlers.applyCategoryTemplate
-          ? handlers.applyCategoryTemplate(templateCode, body, options)
-          : {
-              templateCode,
-              templateVersion: '1.0.0',
-              industryCode: 'general',
-              createdCount: 1,
-              reusedCount: 0,
-              totalCount: 1,
-              items: [],
-            };
+      async create(body, options) {
+        call('pluginsAdmin.createPlugin', body, options);
+        return handlers.createPlugin
+          ? handlers.createPlugin(body, options)
+          : createPluginRecord({ pluginKey: body.pluginKey, name: body.name, implementationType: body.implementationType, visibility: body.visibility ?? 'tenant', ...(body.source !== undefined ? { source: body.source } : {}) });
+      },
+      async update(pluginKey, body, options) {
+        call('pluginsAdmin.updatePlugin', pluginKey, body, options);
+        return handlers.updatePlugin
+          ? handlers.updatePlugin(pluginKey, body, options)
+          : createPluginRecord({ pluginKey, name: body.name ?? 'Workflow assistant' });
+      },
+      async delete(pluginKey, options) {
+        call('pluginsAdmin.deletePlugin', pluginKey, options);
+        return handlers.deletePlugin ? handlers.deletePlugin(pluginKey, options) : undefined;
+      },
+      async bulkStatus(body, options) {
+        call('pluginsAdmin.setPluginsStatus', body, options);
+        return handlers.setPluginsStatus
+          ? handlers.setPluginsStatus(body, options)
+          : { updated_count: 4, source_status: body.lifecycleStatus === 'active' ? 'disabled' : 'active', target_status: body.lifecycleStatus };
+      },
+      summary: {
+        async retrieve(params, options) {
+          call('pluginsAdmin.summarizePlugins', params, options);
+          return handlers.summarizePlugins
+            ? handlers.summarizePlugins(params, options)
+            : { total: '57', active: '31', draft: '4', featured: '9' };
+        },
+      },
+    },
+    pluginCategories: {
+      async list(params, options) {
+        call('pluginsAdmin.listCategories', params, options);
+        return handlers.listCategories
+          ? handlers.listCategories(params, options)
+          : createPage([createCategoryRecord()], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+      },
+      async create(body, options) {
+        call('pluginsAdmin.createCategory', body, options);
+        return handlers.createCategory
+          ? handlers.createCategory(body, options)
+          : createCategoryRecord({ categoryCode: body.categoryCode, name: body.name });
+      },
+      async update(categoryCode, body, options) {
+        call('pluginsAdmin.updateCategory', categoryCode, body, options);
+        return handlers.updateCategory
+          ? handlers.updateCategory(categoryCode, body, options)
+          : createCategoryRecord({ categoryCode, name: body.name ?? 'Productivity' });
+      },
+      async delete(categoryCode, options) {
+        call('pluginsAdmin.deleteCategory', categoryCode, options);
+        return handlers.deleteCategory ? handlers.deleteCategory(categoryCode, options) : undefined;
+      },
+      async moveCategory(categoryCode, body, options) {
+        call('pluginsAdmin.moveCategory', categoryCode, body, options);
+        return handlers.moveCategory ? handlers.moveCategory(categoryCode, body, options) : { code: 0 };
+      },
+      async bulkStatus(body, options) {
+        call('pluginsAdmin.setCategoriesStatus', body, options);
+        return handlers.setCategoriesStatus
+          ? handlers.setCategoriesStatus(body, options)
+          : { updated_count: 2, source_status: body.lifecycleStatus === 'active' ? 'disabled' : 'active', target_status: body.lifecycleStatus };
+      },
+      templates: {
+        async retrieve(options) {
+          call('pluginsAdmin.categoryTemplates.retrieve', options);
+          return handlers.retrieveCategoryTemplates
+            ? handlers.retrieveCategoryTemplates(options)
+            : {
+                catalogVersion: '2026.12.1',
+                updatedAt: '2026-12-25T00:00:00Z',
+                industries: [{ industryCode: 'general', name: '通用企业', nameEn: 'General Enterprise', sortOrder: 10 }],
+                templates: [{
+                  templateCode: 'plugins-general',
+                  industryCode: 'general',
+                  industryName: '通用企业',
+                  industryNameEn: 'General Enterprise',
+                  name: '通用企业插件分类模板',
+                  nameEn: 'General Enterprise Plugin Taxonomy',
+                  description: 'Plugins taxonomy.',
+                  descriptionEn: 'Plugins taxonomy.',
+                  version: '1.0.0',
+                  sortOrder: 10,
+                  quickStart: false,
+                  nodeCount: 1,
+                  maxDepth: 1,
+                  nodes: [{ code: 'plugin-general-office', parentCode: null, name: '办公', nameEn: 'Office', description: null, descriptionEn: null, sortOrder: 10, iconRef: null, tags: [] }],
+                }],
+              };
+        },
+        async apply(templateCode, body, options) {
+          call('pluginsAdmin.categoryTemplates.apply', templateCode, body, options);
+          return handlers.applyCategoryTemplate
+            ? handlers.applyCategoryTemplate(templateCode, body, options)
+            : {
+                templateCode,
+                templateVersion: '1.0.0',
+                industryCode: 'general',
+                createdCount: 1,
+                reusedCount: 0,
+                totalCount: 1,
+                items: [],
+              };
+        },
+      },
+      public: {
+        async list(params, options) {
+          call('pluginsAdmin.listPublicCategories', params, options);
+          return handlers.listPublicCategories
+            ? handlers.listPublicCategories(params, options)
+            : createPage([createCategoryRecord({ categoryCode: 'public-category' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+        },
+        async import(categoryCode, options) {
+          call('pluginsAdmin.importPublicCategory', categoryCode, options);
+          return handlers.importPublicCategory
+            ? handlers.importPublicCategory(categoryCode, options)
+            : createCategoryRecord({ categoryCode, name: 'Imported category' });
+        },
       },
     },
     dataTemplates: {
@@ -278,84 +287,92 @@ function createPluginsApis(handlers = {}) {
             };
       },
     },
-    async createCategory(body, options) {
-      call('pluginsAdmin.createCategory', body, options);
-      return handlers.createCategory
-        ? handlers.createCategory(body, options)
-        : createCategoryRecord({ categoryCode: body.categoryCode, name: body.name });
+    featuredShelves: {
+      async list(params, options) {
+        call('featuredShelves.list', params, options);
+        return handlers.listFeaturedShelves
+          ? handlers.listFeaturedShelves(params, options)
+          : { items: [createShelfRecord()], pageInfo: { page: 1, pageSize: 200, totalItems: '1' } };
+      },
+      async update(scope, shelfCode, body, options) {
+        call('featuredShelves.upsert', scope, shelfCode, body, options);
+        return handlers.upsertFeaturedShelf
+          ? handlers.upsertFeaturedShelf(scope, shelfCode, body, options)
+          : { item: createShelfRecord({ shelfCode, title: body.title, kind: body.kind }) };
+      },
+      async delete(scope, shelfCode, options) {
+        call('featuredShelves.delete', scope, shelfCode, options);
+        return handlers.deleteFeaturedShelf ? handlers.deleteFeaturedShelf(scope, shelfCode, options) : undefined;
+      },
+      public: {
+        async list(params, options) {
+          call('featuredShelves.listPublic', params, options);
+          return handlers.listPublicFeaturedShelves
+            ? handlers.listPublicFeaturedShelves(params, options)
+            : { items: [createShelfRecord({ shelfCode: 'public-shelf' })], pageInfo: { page: params.page, pageSize: params.pageSize, totalItems: '1' } };
+        },
+        async import(shelfCode, options) {
+          call('featuredShelves.importPublic', shelfCode, options);
+          return handlers.importPublicFeaturedShelf
+            ? handlers.importPublicFeaturedShelf(shelfCode, options)
+            : { item: createShelfRecord({ shelfCode, title: 'Imported shelf' }) };
+        },
+      },
     },
-    async updateCategory(categoryCode, body, options) {
-      call('pluginsAdmin.updateCategory', categoryCode, body, options);
-      return handlers.updateCategory
-        ? handlers.updateCategory(categoryCode, body, options)
-        : createCategoryRecord({ categoryCode, name: body.name ?? 'Productivity' });
+    visibilityPolicy: {
+      async retrieve(options) {
+        call('pluginsAdmin.getVisibilityPolicy', options);
+        return handlers.getVisibilityPolicy
+          ? handlers.getVisibilityPolicy(options)
+          : { roleRestrictionEnabled: false, version: '7', updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'admin-1' };
+      },
+      async update(body, options) {
+        call('pluginsAdmin.updateVisibilityPolicy', body, options);
+        return handlers.updateVisibilityPolicy
+          ? handlers.updateVisibilityPolicy(body, options)
+          : { roleRestrictionEnabled: body.roleRestrictionEnabled, version: '8', updatedAt: '2026-12-02T09:00:00.000Z', updatedBy: 'admin-1' };
+      },
     },
-    async deleteCategory(categoryCode, options) {
-      call('pluginsAdmin.deleteCategory', categoryCode, options);
-      return handlers.deleteCategory ? handlers.deleteCategory(categoryCode, options) : undefined;
-    },
-    async moveCategory(categoryCode, body, options) {
-      call('pluginsAdmin.moveCategory', categoryCode, body, options);
-      return handlers.moveCategory ? handlers.moveCategory(categoryCode, body, options) : { code: 0 };
-    },
-    async setPluginsStatus(body, options) {
-      call('pluginsAdmin.setPluginsStatus', body, options);
-      return handlers.setPluginsStatus
-        ? handlers.setPluginsStatus(body, options)
-        : { updated_count: 4, source_status: body.lifecycleStatus === 'active' ? 'disabled' : 'active', target_status: body.lifecycleStatus };
-    },
-    async setCategoriesStatus(body, options) {
-      call('pluginsAdmin.setCategoriesStatus', body, options);
-      return handlers.setCategoriesStatus
-        ? handlers.setCategoriesStatus(body, options)
-        : { updated_count: 2, source_status: body.lifecycleStatus === 'active' ? 'disabled' : 'active', target_status: body.lifecycleStatus };
-    },
-    async getVisibilityPolicy(options) {
-      call('pluginsAdmin.getVisibilityPolicy', options);
-      return handlers.getVisibilityPolicy
-        ? handlers.getVisibilityPolicy(options)
-        : { roleRestrictionEnabled: false, version: '7', updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'admin-1' };
-    },
-    async updateVisibilityPolicy(body, options) {
-      call('pluginsAdmin.updateVisibilityPolicy', body, options);
-      return handlers.updateVisibilityPolicy
-        ? handlers.updateVisibilityPolicy(body, options)
-        : { roleRestrictionEnabled: body.roleRestrictionEnabled, version: '8', updatedAt: '2026-12-02T09:00:00.000Z', updatedBy: 'admin-1' };
+    marketplace: {
+      public: {
+        async list(params, options) {
+          call('pluginsAdmin.listPublicPlugins', params, options);
+          return handlers.listPublicPlugins
+            ? handlers.listPublicPlugins(params, options)
+            : createPage([createPluginRecord({ pluginKey: 'public-plugin' })], { page: params.page, pageSize: params.pageSize, totalItems: '1' });
+        },
+        async import(pluginKey, options) {
+          call('pluginsAdmin.importPublicPlugin', pluginKey, options);
+          return handlers.importPublicPlugin
+            ? handlers.importPublicPlugin(pluginKey, options)
+            : createPluginRecord({ id: 'plugin-imported', pluginKey, name: 'Imported plugin' });
+        },
+        async publish(pluginKey, options) {
+          call('pluginsAdmin.publishPublicPlugin', pluginKey, options);
+          return handlers.publishPublicPlugin
+            ? handlers.publishPublicPlugin(pluginKey, options)
+            : { sourceId: 'plugin-1', sourceKey: pluginKey, publicId: 'plugin-public-1' };
+        },
+        async unpublish(pluginKey, options) {
+          call('pluginsAdmin.unpublishPublicPlugin', pluginKey, options);
+          return handlers.unpublishPublicPlugin ? handlers.unpublishPublicPlugin(pluginKey, options) : undefined;
+        },
+        publications: {
+          async list(options) {
+            call('pluginsAdmin.listPublicPluginPublications', options);
+            return handlers.listPublicPluginPublications
+              ? handlers.listPublicPluginPublications(options)
+              : {
+                items: [{ sourceId: 'plugin-1', sourceKey: 'workflow-assistant', publicId: 'plugin-public-1' }],
+                pageInfo: { page: 1, pageSize: 20, totalItems: '1' },
+              };
+          },
+        },
+      },
     },
   };
-  const featuredShelves = {
-    async list(params, options) {
-      call('featuredShelves.list', params, options);
-      return handlers.listFeaturedShelves
-        ? handlers.listFeaturedShelves(params, options)
-        : { items: [createShelfRecord()], pageInfo: { page: 1, pageSize: 200, totalItems: '1' } };
-    },
-    async listPublic(params, options) {
-      call('featuredShelves.listPublic', params, options);
-      return handlers.listPublicFeaturedShelves
-        ? handlers.listPublicFeaturedShelves(params, options)
-        : { items: [createShelfRecord({ shelfCode: 'public-shelf' })], pageInfo: { page: params.page, pageSize: params.pageSize, totalItems: '1' } };
-    },
-    async importPublic(shelfCode, options) {
-      call('featuredShelves.importPublic', shelfCode, options);
-      return handlers.importPublicFeaturedShelf
-        ? handlers.importPublicFeaturedShelf(shelfCode, options)
-        : { item: createShelfRecord({ shelfCode, title: 'Imported shelf' }) };
-    },
-    async upsert(scope, shelfCode, body, options) {
-      call('featuredShelves.upsert', scope, shelfCode, body, options);
-      return handlers.upsertFeaturedShelf
-        ? handlers.upsertFeaturedShelf(scope, shelfCode, body, options)
-        : { item: createShelfRecord({ shelfCode, title: body.title, kind: body.kind }) };
-    },
-    async delete(scope, shelfCode, options) {
-      call('featuredShelves.delete', scope, shelfCode, options);
-      return handlers.deleteFeaturedShelf ? handlers.deleteFeaturedShelf(scope, shelfCode, options) : undefined;
-    },
-  };
-  return { apis: { pluginsAdmin, featuredShelves }, calls };
+  return { apis: { pluginsAdmin }, calls };
 }
-
 test('listPlugins maps keyword, category, abort signal, and server pagination', async () => {
   const { apis, calls } = createPluginsApis({});
   const service = createEnterpriseAdminPluginsService(apis);

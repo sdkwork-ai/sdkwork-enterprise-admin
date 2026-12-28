@@ -44,7 +44,7 @@
   },
   "integration": {
     "authority": "CloudRouter owns seat attribution, request facts, token and cost aggregation.",
-    "dependencyPolicy": "Inject Pick<SdkworkBackendClient['system']['records'], 'summary'>; validate and project the complete aggregate without pagination-derived totals.",
+    "dependencyPolicy": "Inject Pick<SdkworkBackendClient['system']['records'], 'summary' | 'seatSummaries'>: single-seat detail uses records.summary.retrieve, while the seat roster batches the visible page through records.seatSummaries.list (bounded at 100 ids, one request independent of row count); validate and project the complete aggregate without pagination-derived totals.",
     "sdkPolicy": "No raw HTTP, credentials, local business persistence, mocks, or fabricated usage records."
   },
   "verification": { "commands": ["pnpm --filter @sdkwork/enterprise-admin-pc-admin-cloudrouter typecheck", "pnpm --filter @sdkwork/enterprise-admin-pc-admin-cloudrouter test"] },

@@ -1,3 +1,6 @@
+import { catalogItemPickerChromeEnUs } from '../i18n/en-US/enterprise/ui/catalog-item-picker.ts';
+import { catalogItemPickerChromeZhCn } from '../i18n/zh-CN/enterprise/ui/catalog-item-picker.ts';
+
 /**
  * Label contract for the generic catalog-item picker.
  *
@@ -41,29 +44,10 @@ export interface CatalogItemPickerLabels extends CatalogItemPickerHostLabels, Ca
   readonly locale: string;
 }
 
-const chromeEnUs: CatalogItemPickerChromeLabels = {
-  confirm: 'Confirm',
-  cancel: 'Cancel',
-  close: 'Close',
-  retry: 'Retry',
-  selectedCount: '{count} selected',
-  noResults: 'No matching options.',
-  clearSearch: 'Clear search',
-};
-
-const chromeZhCn: CatalogItemPickerChromeLabels = {
-  confirm: '确定',
-  cancel: '取消',
-  close: '关闭',
-  retry: '重试',
-  selectedCount: '已选 {count} 个',
-  noResults: '没有匹配的选项。',
-  clearSearch: '清除搜索',
-};
 
 /** Built-in picker chrome for `locale` (`zh-*` resolves to zh-CN, else en-US). */
 export function catalogItemPickerChromeLabels(locale: string): CatalogItemPickerChromeLabels {
-  return locale.toLowerCase().startsWith('zh') ? chromeZhCn : chromeEnUs;
+  return locale.toLowerCase().startsWith('zh') ? catalogItemPickerChromeZhCn : catalogItemPickerChromeEnUs;
 }
 
 /**

@@ -3,12 +3,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EnterpriseAdminModelGroupsServiceError,
+  type EnterpriseAdminAccountCredential,
   type EnterpriseAdminAccountGroupMember,
+  type EnterpriseAdminAccountResource,
+  type EnterpriseAdminAccountResourceInput,
   type EnterpriseAdminDefaultAccountInitialization,
   type EnterpriseAdminGroupOfficialRate,
   type EnterpriseAdminModelGroupsService,
   type EnterpriseAdminOfficialGroupInitialization,
   type EnterpriseAdminUpstreamAccount,
+  type EnterpriseAdminUpstreamAccountCommand,
   type EnterpriseAdminUpstreamAccountGroup,
   type EnterpriseAdminUpstreamSupplier,
 } from '../src/services/enterpriseAdminModelGroupsService.ts';
@@ -20,9 +24,13 @@ import type {
 import { AdminModelsPage } from '../src/pages/AdminModelsPage.tsx';
 import {
   buildDefaultVendorAccountRows,
+  defaultVendorAccountModalities,
   defaultVendorCreateCandidates,
+  defaultVendorGroupModalities,
+  filterDefaultVendorAccountRows,
   relayOnePointZeroGroups,
   vendorOnePointZeroGroups,
+  type DefaultVendorAccountRow,
 } from '../src/pages/DefaultVendorAccountsView.tsx';
 
 const model: EnterpriseAdminModel = {
@@ -115,6 +123,15 @@ const account: EnterpriseAdminUpstreamAccount = {
   healthStatus: 1,
   version: '3',
   groupIds: ['grp-1'],
+  memberships: [{
+    id: 'mem-1',
+    accountGroupId: 'grp-1',
+    enabled: true,
+    priority: 2,
+    routingWeight: 80,
+    status: 1,
+    supportedModels: [],
+  }],
 };
 
 const member: EnterpriseAdminAccountGroupMember = {
@@ -193,6 +210,51 @@ function createGroupsService(overrides: Partial<EnterpriseAdminModelGroupsServic
     })),
     updateAccount: vi.fn(async () => account),
     deleteAccount: vi.fn(async () => undefined),
+    verifyAccount: vi.fn(async () => ({
+      id: 'verify-1',
+      accountId: 'acc-1',
+      supplierCode: 'openai-official',
+      endpointId: 'ep-1',
+      credentialId: 'cred-1',
+      success: true,
+      statusCode: 200,
+      latencyMs: '42',
+      message: 'OK',
+      verifiedAt: '2026-12-28T00:00:00Z',
+    })),
+    listAccountCredentials: vi.fn(async () => []),
+    createAccountCredential: vi.fn(async (_accountId, command) => ({
+      id: 'cred-created',
+      credentialName: command.credentialName,
+      authMethodCode: 'api_key',
+      credentialVersion: '1',
+      maskedLabel: 'sk-***',
+      priority: command.priority ?? 100,
+      isActive: true,
+      status: 1,
+      expiresAt: command.expiresAt ?? null,
+      lastRotatedAt: null,
+      lastVerifiedAt: null,
+      lastUsedAt: null,
+    })),
+    deleteAccountCredential: vi.fn(async () => undefined),
+    reactivateAccountCredential: vi.fn(async (_accountId, credentialId, command) => ({
+      id: `${credentialId}-reactivated`,
+      credentialName: command.credentialName,
+      authMethodCode: 'api_key',
+      credentialVersion: '1',
+      maskedLabel: 'sk-***',
+      priority: command.priority ?? 100,
+      isActive: true,
+      status: 1,
+      expiresAt: null,
+      lastRotatedAt: null,
+      lastVerifiedAt: null,
+      lastUsedAt: null,
+    })),
+    listAccountResources: vi.fn(async () => []),
+    replaceAccountResources: vi.fn(async () => []),
+    getResourceCatalog: vi.fn(async () => ({ resources: [], resourceGroups: [] })),
     listSupplierAuthMethods: vi.fn(async () => [{ id: 'auth-1', code: 'api_key', name: 'API Key', type: 'api_key' as const, status: 1 }]),
     discoverModels: vi.fn(async () => ({
       supplierId: 'sup-1',
@@ -428,6 +490,19 @@ describe('admin models page with account groups', () => {
       status: 'inactive',
     };
     expect(defaultVendorCreateCandidates([inactiveOfficialSupplier], [])).toEqual([]);
+    const officialDefaultAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-default',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+    };
+    const officialDefaultRows = buildDefaultVendorAccountRows([officialDefaultAccount], [supplier]);
+    expect(defaultVendorCreateCandidates([supplier], [])).toEqual([
+      { vendor: 'openai', supplier, existingRow: undefined },
+    ]);
+    expect(defaultVendorCreateCandidates([supplier], officialDefaultRows)).toEqual([
+      { vendor: 'openai', supplier, existingRow: officialDefaultRows[0] },
+    ]);
 
     const disabledOfficialGroup: EnterpriseAdminUpstreamAccountGroup = {
       ...group,
@@ -463,6 +538,99 @@ describe('admin models page with account groups', () => {
     };
     expect(vendorOnePointZeroGroups([googleGroup], 'gemini').map((entry) => entry.id))
       .toEqual(['grp-google']);
+  });
+
+  it('derives account modalities from group declarations with group-type fallback and filters with AND semantics', () => {
+    const row: DefaultVendorAccountRow = {
+      key: 'official:openai',
+      vendor: 'openai',
+      vendorLabel: 'OpenAI',
+      vendorCode: 'openai',
+      relayBrand: null,
+      kind: 'official',
+      account: {
+        ...account,
+        id: 'acc-modalities',
+        accountCode: 'openai-default',
+        accountName: 'OpenAI Default',
+        groupIds: ['grp-fallback-image', 'grp-declared-text'],
+      },
+      supplier,
+    };
+    const fallbackGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-fallback-image',
+      groupType: 'image',
+      modalities: [],
+    };
+    const declaredGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-declared-text',
+      groupType: 'llm',
+      modalities: ['text'],
+    };
+    expect(defaultVendorGroupModalities(fallbackGroup)).toEqual(['image']);
+    const groupById = new Map([fallbackGroup, declaredGroup].map((entry) => [entry.id, entry]));
+    expect([...defaultVendorAccountModalities(row, groupById)].sort()).toEqual(['image', 'text']);
+
+    const matching = filterDefaultVendorAccountRows([row], [fallbackGroup, declaredGroup], {
+      keyword: 'openai-default',
+      kind: 'official',
+      groupId: 'grp-fallback-image',
+      modelConfig: 'all',
+      modalities: ['text', 'image'],
+    });
+    expect(matching).toHaveLength(1);
+    expect(filterDefaultVendorAccountRows([row], [fallbackGroup, declaredGroup], {
+      keyword: '',
+      kind: 'official',
+      groupId: '',
+      modelConfig: 'unconfigured',
+      modalities: ['video'],
+    })).toEqual([]);
+    expect(filterDefaultVendorAccountRows([row], [fallbackGroup, declaredGroup], {
+      keyword: '',
+      kind: 'relay',
+      groupId: '',
+      modelConfig: 'all',
+      modalities: [],
+    })).toEqual([]);
+    const configuredRow: DefaultVendorAccountRow = {
+      ...row,
+      account: {
+        ...row.account,
+        memberships: [{
+          id: 'mem-configured',
+          accountGroupId: 'grp-fallback-image',
+          enabled: true,
+          priority: 100,
+          routingWeight: 100,
+          status: 1,
+          supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+        }],
+      },
+    };
+    expect(filterDefaultVendorAccountRows([configuredRow], [fallbackGroup, declaredGroup], {
+      keyword: '',
+      kind: 'all',
+      groupId: '',
+      modelConfig: 'configured',
+      modalities: [],
+    })).toHaveLength(1);
+    expect(filterDefaultVendorAccountRows([configuredRow], [fallbackGroup, declaredGroup], {
+      keyword: '',
+      kind: 'all',
+      groupId: '',
+      modelConfig: 'unconfigured',
+      modalities: [],
+    })).toEqual([]);
+    expect(filterDefaultVendorAccountRows([row], [fallbackGroup, declaredGroup], {
+      keyword: '',
+      kind: 'all',
+      groupId: '',
+      modelConfig: 'unconfigured',
+      modalities: [],
+    })).toHaveLength(1);
   });
 
   it('runs the backend-owned one-click default configuration initialization from the default accounts tab', async () => {
@@ -544,6 +712,15 @@ describe('admin models page with account groups', () => {
       supplierCode: 'sdkwork-global',
       defaultBaseUrl: 'https://api.sdkwork.com/v1',
       groupIds: ['grp-relay-llm'],
+      memberships: [{
+        id: 'mem-relay',
+        accountGroupId: 'grp-relay-llm',
+        enabled: true,
+        priority: 2,
+        routingWeight: 80,
+        status: 1,
+        supportedModels: [],
+      }],
     };
     const relayLlmGroup: EnterpriseAdminUpstreamAccountGroup = {
       ...group,
@@ -664,7 +841,509 @@ describe('admin models page with account groups', () => {
 
     expect(await screen.findByText('sdkwork-global-default')).toBeTruthy();
     expect(screen.getByText('SDKWork Relay (Global)')).toBeTruthy();
-    expect(screen.getByText(/SDKWork Relay LLM 1\.0x Group/)).toBeTruthy();
+    expect(within(screen.getByRole('table')).getByText(/SDKWork Relay LLM 1\.0x Group/)).toBeTruthy();
+  });
+
+  it('collapses long default-account group lists and expands them on click', async () => {
+    const groups: EnterpriseAdminUpstreamAccountGroup[] = [
+      {
+        ...group,
+        id: 'grp-openai-llm',
+        groupCode: 'official.openai.llm.1x',
+        groupName: 'OpenAI LLM Group',
+        groupType: 'llm',
+        modalities: ['text'],
+        saleMultiplier: '1.00',
+      },
+      {
+        ...group,
+        id: 'grp-openai-image',
+        groupCode: 'official.openai.image.1x',
+        groupName: 'OpenAI Image Group',
+        groupType: 'image',
+        modalities: ['image'],
+        saleMultiplier: '1.00',
+      },
+      {
+        ...group,
+        id: 'grp-openai-video',
+        groupCode: 'official.openai.video.1x',
+        groupName: 'OpenAI Video Group',
+        groupType: 'video',
+        modalities: ['video'],
+        saleMultiplier: '1.00',
+      },
+      {
+        ...group,
+        id: 'grp-openai-audio',
+        groupCode: 'official.openai.audio.1x',
+        groupName: 'OpenAI Audio Group',
+        groupType: 'audio',
+        modalities: ['audio'],
+        saleMultiplier: '1.00',
+      },
+    ];
+    const defaultAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-openai',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      groupIds: groups.map((entry) => entry.id),
+    };
+    const groupsService = createGroupsService({
+      listAccounts: vi.fn(async () => ({ items: [defaultAccount], total: 1, page: 1, pageSize: 100 })),
+      listAccountGroups: vi.fn(async () => ({ items: groups, total: groups.length, page: 1, pageSize: 100 })),
+      listMembers: vi.fn(async () => []),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    await screen.findByText('openai-default');
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('OpenAI LLM Group ×1.0')).toBeTruthy();
+    expect(within(table).getByText('OpenAI Image Group ×1.0')).toBeTruthy();
+    expect(within(table).queryByText(/OpenAI Video Group/u)).toBeNull();
+    expect(within(table).queryByText(/OpenAI Audio Group/u)).toBeNull();
+
+    const toggle = within(table).getByRole('button', { name: 'Show more' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('+2');
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.textContent).toBe('Show less');
+    expect(within(table).getByText('OpenAI Video Group ×1.0')).toBeTruthy();
+    expect(within(table).getByText('OpenAI Audio Group ×1.0')).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(within(table).queryByText(/OpenAI Video Group/u)).toBeNull();
+  });
+
+  it('uses account-embedded memberships without per-group member reads', async () => {
+    const llmGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-embedded-llm',
+      groupCode: 'official.openai.llm.1x',
+      groupName: 'OpenAI Embedded LLM 1.0x Group',
+      groupType: 'llm',
+      modalities: ['text'],
+      saleMultiplier: '1.00',
+    };
+    const imageGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...llmGroup,
+      id: 'grp-embedded-image',
+      groupCode: 'official.openai.image.1x',
+      groupName: 'OpenAI Embedded Image 1.0x Group',
+      groupType: 'image',
+      modalities: ['image'],
+    };
+    const embeddedAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-embedded',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      groupIds: [llmGroup.id, imageGroup.id],
+      memberships: [
+        {
+          id: 'mem-embedded-llm',
+          accountGroupId: llmGroup.id,
+          enabled: true,
+          priority: 2,
+          routingWeight: 80,
+          status: 1,
+          supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+        },
+        {
+          id: 'mem-embedded-image',
+          accountGroupId: imageGroup.id,
+          enabled: true,
+          priority: 5,
+          routingWeight: 60,
+          status: 1,
+          supportedModels: [],
+        },
+      ],
+      defaultBaseUrl: 'https://api.openai.com/v1',
+    };
+    const listMembers = vi.fn(async () => []);
+    const listAccounts = vi.fn(async () => ({ items: [embeddedAccount], total: 1, page: 1, pageSize: 200 }));
+    const groupsService = createGroupsService({
+      listAccounts,
+      listAccountGroups: vi.fn(async () => ({
+        items: [llmGroup, imageGroup],
+        total: 2,
+        page: 1,
+        pageSize: 200,
+      })),
+      listMembers,
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    await screen.findByText('openai-default');
+    expect(listAccounts).toHaveBeenCalledWith(expect.objectContaining({
+      page: 1,
+      pageSize: 200,
+      keyword: 'default',
+    }));
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('openai=gpt-4o')).toBeTruthy();
+    await waitFor(() => expect(within(table).getByText(/Not configured \(inherits the group\)/u)).toBeTruthy());
+    expect(listMembers).not.toHaveBeenCalled();
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    const form = within(dialog);
+    await waitFor(() => expect((form.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false));
+    const groupTrigger = form.getByRole('button', { name: /1\.0x rate groups/u });
+    expect(groupTrigger.textContent).toContain('OpenAI Embedded LLM 1.0x Group ×1.0');
+    expect(groupTrigger.textContent).toContain('OpenAI Embedded Image 1.0x Group ×1.0');
+    fireEvent.click(groupTrigger);
+    fireEvent.click(screen.getByRole('checkbox', { name: /OpenAI Embedded Image 1\.0x Group/u }));
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(groupsService.updateAccount).toHaveBeenCalledWith(
+      'acc-embedded',
+      '3',
+      {
+        defaultBaseUrl: 'https://api.openai.com/v1',
+        memberships: [
+          expect.objectContaining({
+            groupId: llmGroup.id,
+            enabled: true,
+            priority: 2,
+            routingWeight: 80,
+            supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+          }),
+        ],
+      },
+    ));
+    expect(listMembers).not.toHaveBeenCalled();
+  });
+
+  it('filters default vendor accounts by keyword, kind, group, and multi-select modality', async () => {
+    const anthropicSupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-anthropic',
+      supplierCode: 'anthropic-official',
+      supplierName: 'Anthropic Official',
+      displayName: 'Anthropic',
+      defaultBaseUrl: 'https://api.anthropic.com/v1',
+      defaultVendorCode: 'anthropic',
+      supportedVendorCodes: ['anthropic'],
+    };
+    const relaySupplier: EnterpriseAdminUpstreamSupplier = {
+      ...supplier,
+      id: 'sup-sdkwork',
+      supplierCode: 'sdkwork-global',
+      supplierName: 'SDKWork Relay (Global)',
+      displayName: 'SDKWork Relay (Global)',
+      supplierType: 'relay',
+      adapterCode: 'openai-compatible',
+      defaultBaseUrl: 'https://relay.sdkwork.example/v1',
+      defaultVendorCode: null,
+      supportedVendorCodes: ['openai', 'anthropic'],
+    };
+    const openaiLlmGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-openai-llm',
+      groupCode: 'official.openai.llm.1x',
+      groupName: 'OpenAI LLM Group',
+      groupType: 'llm',
+      modalities: ['text'],
+      saleMultiplier: '1.00',
+      supportedVendors: ['openai'],
+    };
+    const openaiImageGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...openaiLlmGroup,
+      id: 'grp-openai-image',
+      groupCode: 'official.openai.image.1x',
+      groupName: 'OpenAI Image Group',
+      groupType: 'image',
+      modalities: ['image'],
+    };
+    const anthropicLlmGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...openaiLlmGroup,
+      id: 'grp-anthropic-llm',
+      groupCode: 'official.anthropic.llm.1x',
+      groupName: 'Anthropic LLM Group',
+      modalities: ['text'],
+      supportedVendors: ['anthropic'],
+    };
+    const relayVideoGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...openaiLlmGroup,
+      id: 'grp-relay-video',
+      groupCode: 'relay.sdkwork.video.1x',
+      groupName: 'Relay Video Group',
+      groupType: 'video',
+      modalities: ['video'],
+      supportedVendors: ['openai', 'anthropic'],
+    };
+    const openaiDefault: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-openai',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      groupIds: [openaiLlmGroup.id, openaiImageGroup.id],
+      memberships: [{
+        id: 'mem-openai-llm',
+        accountGroupId: openaiLlmGroup.id,
+        enabled: true,
+        priority: 100,
+        routingWeight: 100,
+        status: 1,
+        supportedModels: [{ vendorCode: 'openai', models: ['gpt-4o'] }],
+      }],
+      defaultBaseUrl: 'https://api.openai.com/v1',
+    };
+    const anthropicDefault: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-anthropic',
+      accountCode: 'anthropic-default',
+      accountName: 'Anthropic Default',
+      supplierId: anthropicSupplier.id,
+      supplierCode: anthropicSupplier.supplierCode,
+      groupIds: [anthropicLlmGroup.id],
+      defaultBaseUrl: 'https://api.anthropic.com/v1',
+    };
+    const relayDefault: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-relay',
+      accountCode: 'sdkwork-global-default',
+      accountName: 'SDKWork Relay Default',
+      supplierId: relaySupplier.id,
+      supplierCode: relaySupplier.supplierCode,
+      groupIds: [relayVideoGroup.id],
+      defaultBaseUrl: 'https://relay.sdkwork.example/v1',
+    };
+    const allGroups = [openaiLlmGroup, openaiImageGroup, anthropicLlmGroup, relayVideoGroup];
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({
+        items: [supplier, anthropicSupplier, relaySupplier],
+        total: 3,
+        page: 1,
+        pageSize: 100,
+      })),
+      listAccounts: vi.fn(async () => ({
+        items: [openaiDefault, anthropicDefault, relayDefault],
+        total: 3,
+        page: 1,
+        pageSize: 100,
+      })),
+      listAccountGroups: vi.fn(async () => ({
+        items: allGroups,
+        total: allGroups.length,
+        page: 1,
+        pageSize: 100,
+      })),
+      listMembers: vi.fn(async () => []),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    await screen.findByText('openai-default');
+    const table = screen.getByRole('table');
+    const filters = screen.getByRole('group', { name: 'Filter default vendor accounts' });
+    const accountTypeGroup = within(filters).getByRole('group', { name: 'Account type' });
+    const configGroup = within(filters).getByRole('group', { name: 'Model configuration' });
+    const search = within(filters).getByRole('textbox', { name: 'Search default vendor accounts' });
+    const radios = within(accountTypeGroup).getAllByRole('radio');
+    expect(radios.map((radio) => (radio as HTMLInputElement).value)).toEqual(['all', 'official', 'relay']);
+    expect((within(accountTypeGroup).getByRole('radio', { name: 'All' }) as HTMLInputElement).checked).toBe(true);
+    expect(within(configGroup).getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value)).toEqual([
+      'all', 'configured', 'unconfigured',
+    ]);
+    expect((within(configGroup).getByRole('radio', { name: 'All' }) as HTMLInputElement).checked).toBe(true);
+    expect(within(filters).getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
+      'Text', 'Audio', 'Image', 'Video', 'Music',
+    ]);
+
+    // Keyword search matches vendor/account/base URL and leaves other rows hidden.
+    fireEvent.change(search, { target: { value: 'relay.sdkwork.example' } });
+    expect(within(table).getByText('sdkwork-global-default')).toBeTruthy();
+    expect(within(table).queryByText('openai-default')).toBeNull();
+    expect(within(table).queryByText('anthropic-default')).toBeNull();
+    fireEvent.change(search, { target: { value: '' } });
+
+    // Kind radio narrows official vs relay rows.
+    fireEvent.click(within(accountTypeGroup).getByRole('radio', { name: 'Official' }));
+    expect(within(table).getByText('openai-default')).toBeTruthy();
+    expect(within(table).getByText('anthropic-default')).toBeTruthy();
+    expect(within(table).queryByText('sdkwork-global-default')).toBeNull();
+    fireEvent.click(within(accountTypeGroup).getByRole('radio', { name: 'Relay' }));
+    expect(within(table).getByText('sdkwork-global-default')).toBeTruthy();
+    expect(within(table).queryByText('openai-default')).toBeNull();
+    fireEvent.click(within(accountTypeGroup).getByRole('radio', { name: 'All' }));
+    expect(within(table).getByText('openai-default')).toBeTruthy();
+
+    // Model configuration radio filters explicit supported-model overrides vs inherited rows.
+    fireEvent.click(within(configGroup).getByRole('radio', { name: 'Configured' }));
+    expect(within(table).getByText('openai-default')).toBeTruthy();
+    expect(within(table).queryByText('anthropic-default')).toBeNull();
+    expect(within(table).queryByText('sdkwork-global-default')).toBeNull();
+    fireEvent.click(within(configGroup).getByRole('radio', { name: 'Unconfigured' }));
+    expect(within(table).queryByText('openai-default')).toBeNull();
+    expect(within(table).getByText('anthropic-default')).toBeTruthy();
+    expect(within(table).getByText('sdkwork-global-default')).toBeTruthy();
+    fireEvent.click(within(configGroup).getByRole('radio', { name: 'All' }));
+    expect(within(table).getByText('openai-default')).toBeTruthy();
+
+    // Group dropdown keeps only rows belonging to the selected group.
+    const groupSelect = within(filters).getByLabelText('Group') as HTMLSelectElement;
+    expect(within(groupSelect).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All groups', 'Anthropic LLM Group', 'OpenAI Image Group', 'OpenAI LLM Group', 'Relay Video Group',
+    ]);
+    fireEvent.change(groupSelect, { target: { value: openaiImageGroup.id } });
+    expect(within(table).getByText('openai-default')).toBeTruthy();
+    expect(within(table).queryByText('anthropic-default')).toBeNull();
+    expect(within(table).queryByText('sdkwork-global-default')).toBeNull();
+    fireEvent.change(groupSelect, { target: { value: '' } });
+
+    // Modality multi-select uses AND semantics: the account must support every selected modality.
+    const textBox = within(filters).getByRole('checkbox', { name: 'Text' }) as HTMLInputElement;
+    const imageBox = within(filters).getByRole('checkbox', { name: 'Image' }) as HTMLInputElement;
+    const videoBox = within(filters).getByRole('checkbox', { name: 'Video' }) as HTMLInputElement;
+    fireEvent.click(textBox);
+    expect(within(table).getByText('openai-default')).toBeTruthy();
+    expect(within(table).getByText('anthropic-default')).toBeTruthy();
+    expect(within(table).queryByText('sdkwork-global-default')).toBeNull();
+    fireEvent.click(imageBox);
+    expect(within(table).getByText('openai-default')).toBeTruthy();
+    expect(within(table).queryByText('anthropic-default')).toBeNull();
+    fireEvent.click(textBox);
+    expect(within(table).getByText('openai-default')).toBeTruthy();
+    fireEvent.click(videoBox);
+    expect(within(table).queryByText('openai-default')).toBeNull();
+    expect(within(table).getByText('No default vendor accounts match the filters')).toBeTruthy();
+
+    // Reset from the filtered-empty state restores every row and clears all controls.
+    fireEvent.click(within(table).getByRole('button', { name: 'Reset filters' }));
+    expect(within(table).getByText('openai-default')).toBeTruthy();
+    expect(within(table).getByText('anthropic-default')).toBeTruthy();
+    expect(within(table).getByText('sdkwork-global-default')).toBeTruthy();
+    expect((within(filters).getByRole('textbox', { name: 'Search default vendor accounts' }) as HTMLInputElement).value).toBe('');
+    expect((within(accountTypeGroup).getByRole('radio', { name: 'All' }) as HTMLInputElement).checked).toBe(true);
+    expect((within(configGroup).getByRole('radio', { name: 'All' }) as HTMLInputElement).checked).toBe(true);
+    expect((within(filters).getByLabelText('Group') as HTMLSelectElement).value).toBe('');
+    expect((within(filters).getByRole('checkbox', { name: 'Image' }) as HTMLInputElement).checked).toBe(false);
+    expect((within(filters).getByRole('checkbox', { name: 'Video' }) as HTMLInputElement).checked).toBe(false);
+    expect((within(filters).getByRole('button', { name: 'Reset filters' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('paginates default vendor accounts with page numbers, page size, jump and filter reset', async () => {
+    const suppliers = Array.from({ length: 25 }, (_, index) => {
+      const suffix = String(index).padStart(2, '0');
+      return {
+        ...supplier,
+        id: `sup-${suffix}`,
+        supplierCode: `vendor${suffix}-official`,
+        supplierName: `Vendor ${suffix} Official`,
+        displayName: `Vendor ${suffix}`,
+        defaultVendorCode: `vendor${suffix}`,
+        supportedVendorCodes: [`vendor${suffix}`],
+      };
+    });
+    const accounts = suppliers.map((entry, index) => {
+      const suffix = String(index).padStart(2, '0');
+      return {
+        ...account,
+        id: `acc-${suffix}`,
+        accountCode: `vendor${suffix}-default`,
+        accountName: `Vendor ${suffix} Default`,
+        supplierId: entry.id,
+        supplierCode: entry.supplierCode,
+        groupIds: [],
+        memberships: [],
+      };
+    });
+    const groupsService = createGroupsService({
+      listSuppliers: vi.fn(async () => ({ items: suppliers, total: 25, page: 1, pageSize: 200 })),
+      listAccounts: vi.fn(async () => ({ items: accounts, total: 25, page: 1, pageSize: 200 })),
+      listAccountGroups: vi.fn(async () => ({ items: [], total: 0, page: 1, pageSize: 200 })),
+      listMembers: vi.fn(async () => []),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    await screen.findByText('vendor00-default');
+    expect(screen.getByText('Showing 1 - 20 of 25 accounts')).toBeTruthy();
+    expect(screen.getByText('Page 1 of 2')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText('vendor20-default')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('vendor20-default')).toBeTruthy();
+    expect(screen.queryByText('vendor00-default')).toBeNull();
+    expect(screen.getByText('Showing 21 - 25 of 25 accounts')).toBeTruthy();
+    expect(screen.getByText('Page 2 of 2')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '1' }));
+    expect(await screen.findByText('vendor00-default')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Jump to page'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(await screen.findByText('vendor20-default')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('per page'), { target: { value: '10' } });
+    expect(await screen.findByText('Showing 1 - 10 of 25 accounts')).toBeTruthy();
+    expect(screen.getByText('Page 1 of 3')).toBeTruthy();
+    expect(screen.getByText('vendor00-default')).toBeTruthy();
+    expect(screen.queryByText('vendor10-default')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('vendor10-default')).toBeTruthy();
+    expect(screen.getByText('Showing 11 - 20 of 25 accounts')).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search default vendor accounts' }), {
+      target: { value: 'Vendor 24' },
+    });
+    expect(await screen.findByText('Showing 1 - 1 of 1 accounts')).toBeTruthy();
+    expect(screen.getByText('vendor24-default')).toBeTruthy();
+  });
+
+  it('renders default-account filters and group expansion in zh-CN', async () => {
+    const groups: EnterpriseAdminUpstreamAccountGroup[] = [
+      { ...group, id: 'grp-zh-1', groupCode: 'official.openai.llm.1x', groupName: 'OpenAI LLM 分组', modalities: ['text'], saleMultiplier: '1.00' },
+      { ...group, id: 'grp-zh-2', groupCode: 'official.openai.image.1x', groupName: 'OpenAI 图片分组', groupType: 'image', modalities: ['image'], saleMultiplier: '1.00' },
+      { ...group, id: 'grp-zh-3', groupCode: 'official.openai.video.1x', groupName: 'OpenAI 视频分组', groupType: 'video', modalities: ['video'], saleMultiplier: '1.00' },
+    ];
+    const defaultAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-zh',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI 默认账号',
+      groupIds: groups.map((entry) => entry.id),
+    };
+    const groupsService = createGroupsService({
+      listAccounts: vi.fn(async () => ({ items: [defaultAccount], total: 1, page: 1, pageSize: 100 })),
+      listAccountGroups: vi.fn(async () => ({ items: groups, total: groups.length, page: 1, pageSize: 100 })),
+      listMembers: vi.fn(async () => []),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="zh-CN" />);
+
+    await screen.findByText('openai-default');
+    const filters = screen.getByRole('group', { name: '筛选默认供应商账号' });
+    const accountTypeGroup = within(filters).getByRole('group', { name: '账号类型' });
+    const configGroup = within(filters).getByRole('group', { name: '模型配置' });
+    expect(within(filters).getByRole('textbox', { name: '搜索默认供应商账号' })).toBeTruthy();
+    expect(within(accountTypeGroup).getByRole('radio', { name: '全部' })).toBeTruthy();
+    expect(within(accountTypeGroup).getByRole('radio', { name: '官方' })).toBeTruthy();
+    expect(within(accountTypeGroup).getByRole('radio', { name: '中转站' })).toBeTruthy();
+    expect(within(configGroup).getByRole('radio', { name: '全部' })).toBeTruthy();
+    expect(within(configGroup).getByRole('radio', { name: '已配置' })).toBeTruthy();
+    expect(within(configGroup).getByRole('radio', { name: '未配置' })).toBeTruthy();
+    expect(within(filters).getByLabelText('分组')).toBeTruthy();
+    expect(within(filters).getByRole('checkbox', { name: '文本' })).toBeTruthy();
+    expect(within(filters).getByRole('checkbox', { name: '图像' })).toBeTruthy();
+    expect(within(filters).getByRole('checkbox', { name: '视频' })).toBeTruthy();
+    expect(within(filters).getByRole('button', { name: '重置筛选' })).toBeTruthy();
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('状态')).toBeTruthy();
+    expect(within(table).getAllByText('启用').length).toBeGreaterThanOrEqual(1);
+    expect(within(table).getByRole('button', { name: '关闭' })).toBeTruthy();
+    expect(within(table).getByRole('button', { name: '编辑' })).toBeTruthy();
+    expect(within(table).getByRole('button', { name: '更多操作' })).toBeTruthy();
+    const toggle = within(table).getByRole('button', { name: '展开查看更多' });
+    expect(toggle.textContent).toContain('+1');
+    fireEvent.click(toggle);
+    expect(within(table).getByRole('button', { name: '收起' })).toBeTruthy();
+    expect(within(table).getByText('OpenAI 视频分组 ×1.0')).toBeTruthy();
   });
 
   it('adds points recharge, coupon redemption and subscription purchase actions to relay default accounts', async () => {
@@ -704,9 +1383,11 @@ describe('admin models page with account groups', () => {
     render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
     await screen.findByText('sdkwork-global-default');
 
+    expect(screen.getByRole('button', { name: 'Disable' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Points recharge' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Redeem coupon' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Buy subscription' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Redeem coupon' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Points recharge' }));
     const rechargeDialog = await screen.findByRole('dialog', { name: 'Relay points recharge' });
@@ -723,7 +1404,13 @@ describe('admin models page with account groups', () => {
     fireEvent.click(recharge.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Relay points recharge' })).toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Redeem coupon' }));
+    const moreActions = screen.getByRole('button', { name: 'More actions' });
+    fireEvent.click(moreActions);
+    const actionMenu = screen.getByRole('menu', { name: 'More actions' });
+    expect(within(actionMenu).getByRole('menuitem', { name: 'Redeem coupon' })).toBeTruthy();
+    expect(within(actionMenu).getByRole('menuitem', { name: 'Delete' })).toBeTruthy();
+    fireEvent.click(within(actionMenu).getByRole('menuitem', { name: 'Redeem coupon' }));
+    expect(screen.queryByRole('menu', { name: 'More actions' })).toBeNull();
     const couponDialog = await screen.findByRole('dialog', { name: 'Redeem relay coupon' });
     const coupon = within(couponDialog);
     fireEvent.click(coupon.getByRole('button', { name: 'Redeem now' }));
@@ -749,6 +1436,266 @@ describe('admin models page with account groups', () => {
       { packageId: '101', action: 'purchase' },
     ));
     expect(await subscription.findByRole('link', { name: 'Open cashier' })).toBeTruthy();
+  });
+
+  it('toggles default account status and deletes through confirmation', async () => {
+    const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-action',
+      groupCode: 'official.openai.llm.1x',
+      groupName: 'OpenAI Official LLM 1.0x Group',
+      saleMultiplier: '1.00',
+    };
+    let current: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-action',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      status: 'active',
+      defaultBaseUrl: 'https://api.openai.com/v1',
+      groupIds: [officialGroup.id],
+    };
+    const updateAccount = vi.fn(async (
+      _id: string,
+      _version: string,
+      command: EnterpriseAdminUpstreamAccountCommand,
+    ) => {
+      current = { ...current, ...(command.status !== undefined ? { status: command.status } : {}) };
+      return current;
+    });
+    const groupsService = createGroupsService({
+      listAccounts: vi.fn(async () => ({ items: [current], total: 1, page: 1, pageSize: 200 })),
+      listAccountGroups: vi.fn(async () => ({ items: [officialGroup], total: 1, page: 1, pageSize: 200 })),
+      listMembers: vi.fn(async () => []),
+      updateAccount,
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+
+    await screen.findByText('openai-default');
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Status')).toBeTruthy();
+    const initialRow = within(table).getByText('openai-default').closest('tr') as HTMLElement;
+    expect(within(initialRow).getByText('Active')).toBeTruthy();
+    expect(within(table).getByRole('button', { name: 'Disable' })).toBeTruthy();
+    expect(within(table).getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(within(table).queryByRole('button', { name: 'Points recharge' })).toBeNull();
+    expect(within(table).queryByRole('button', { name: 'Buy subscription' })).toBeNull();
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Disable' }));
+    await waitFor(() => expect(updateAccount).toHaveBeenCalledWith('acc-action', '3', { status: 'inactive' }));
+    expect(await within(table).findByRole('button', { name: 'Enable' })).toBeTruthy();
+    const disabledRow = within(table).getByText('openai-default').closest('tr') as HTMLElement;
+    expect(within(disabledRow).getByText('Inactive')).toBeTruthy();
+    expect(await screen.findByText('Default vendor account disabled.')).toBeTruthy();
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Enable' }));
+    await waitFor(() => expect(updateAccount).toHaveBeenLastCalledWith('acc-action', '3', { status: 'active' }));
+    await waitFor(() => expect(within(table).getByRole('button', { name: 'Disable' })).toBeTruthy());
+    const enabledRow = within(table).getByText('openai-default').closest('tr') as HTMLElement;
+    expect(within(enabledRow).getByText('Active')).toBeTruthy();
+
+    fireEvent.click(within(table).getByRole('button', { name: 'More actions' }));
+    const menu = screen.getByRole('menu', { name: 'More actions' });
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Verify connection',
+      'Manage credentials',
+      'Restrict resources',
+      'Edit cost multiplier',
+      'Delete',
+    ]);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete account' });
+    expect(within(dialog).getByText('Delete OpenAI Default? The account will be removed from every group. This cannot be undone.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(groupsService.deleteAccount).toHaveBeenCalledWith('acc-action', '3'));
+    expect(await screen.findByText('Account deleted.')).toBeTruthy();
+  });
+
+  it('supports verify, credentials, cost multiplier and resource actions from the default-account menu', async () => {
+    const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
+      ...group,
+      id: 'grp-ext',
+      groupCode: 'official.openai.llm.1x',
+      groupName: 'OpenAI Official LLM 1.0x Group',
+      saleMultiplier: '1.00',
+    };
+    const defaultAccount: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-ext',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      status: 'active',
+      contractCostMultiplier: '1.000000000000',
+      defaultBaseUrl: 'https://api.openai.com/v1',
+      groupIds: [officialGroup.id],
+    };
+    const activeCredential: EnterpriseAdminAccountCredential = {
+      id: 'cred-active',
+      credentialName: 'primary',
+      authMethodCode: 'api_key',
+      credentialVersion: '1',
+      maskedLabel: 'sk-***1',
+      priority: 100,
+      isActive: true,
+      status: 1,
+      expiresAt: null,
+      lastRotatedAt: null,
+      lastVerifiedAt: null,
+      lastUsedAt: null,
+    };
+    const inactiveCredential: EnterpriseAdminAccountCredential = {
+      ...activeCredential,
+      id: 'cred-old',
+      credentialName: 'old',
+      maskedLabel: 'sk-***2',
+      priority: 50,
+      isActive: false,
+      status: 0,
+    };
+    const verifyAccount = vi.fn(async () => ({
+      id: 'verify-1',
+      accountId: 'acc-ext',
+      supplierCode: 'openai-official',
+      endpointId: '',
+      credentialId: 'cred-active',
+      success: true,
+      statusCode: 200,
+      latencyMs: '37',
+      message: 'OK',
+      verifiedAt: '2026-12-28T00:00:00Z',
+    }));
+    const listAccountCredentials = vi.fn(async () => [activeCredential, inactiveCredential]);
+    const createAccountCredential = vi.fn(async (
+      _accountId: string,
+      command: { credentialName: string; secret: string; priority?: number | null },
+    ) => ({ ...activeCredential, id: 'cred-new', credentialName: command.credentialName }));
+    const deleteAccountCredential = vi.fn(async () => undefined);
+    const reactivateAccountCredential = vi.fn(async (
+      _accountId: string,
+      _credentialId: string,
+      command: { credentialName: string; priority?: number | null },
+    ) => ({ ...activeCredential, id: 'cred-reactivated', credentialName: command.credentialName }));
+    const getResourceCatalog = vi.fn(async () => ({
+      resources: [
+        { resourceCode: 'vendor.openai', displayName: 'OpenAI', resourceType: 'vendor', vendorCode: 'openai' },
+        { resourceCode: 'model.gpt', displayName: 'GPT-4o', resourceType: 'model', vendorCode: 'openai' },
+      ],
+      resourceGroups: [
+        { groupCode: 'group.openai', groupName: 'OpenAI Group', groupType: 'vendor', vendorCodes: ['openai'] },
+      ],
+    }));
+    const listAccountResources = vi.fn(async (): Promise<readonly EnterpriseAdminAccountResource[]> => [
+      { id: 'ent-1', resourceCode: 'vendor.openai', resourceGroupCode: '', grantType: 'allow', priority: 10, status: 1 },
+      { id: 'ent-deny', resourceCode: '', resourceGroupCode: 'group.blocked', grantType: 'deny', priority: 5, status: 1 },
+    ]);
+    const replaceAccountResources = vi.fn(async (
+      _accountId: string,
+      _version: string,
+      items: readonly EnterpriseAdminAccountResourceInput[],
+    ): Promise<readonly EnterpriseAdminAccountResource[]> => items.map((item, index) => ({
+      id: `res-${index}`,
+      resourceCode: item.resourceCode ?? '',
+      resourceGroupCode: item.resourceGroupCode ?? '',
+      grantType: item.grantType ?? 'allow',
+      priority: item.priority ?? 100,
+      status: item.status ?? 1,
+    })));
+    const updateAccount = vi.fn(async () => defaultAccount);
+    const listAccounts = vi.fn(async () => ({ items: [defaultAccount], total: 1, page: 1, pageSize: 200 }));
+    const groupsService = createGroupsService({
+      listAccounts,
+      listAccountGroups: vi.fn(async () => ({ items: [officialGroup], total: 1, page: 1, pageSize: 200 })),
+      listMembers: vi.fn(async () => []),
+      updateAccount,
+      verifyAccount,
+      listAccountCredentials,
+      createAccountCredential,
+      deleteAccountCredential,
+      reactivateAccountCredential,
+      getResourceCatalog,
+      listAccountResources,
+      replaceAccountResources,
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByText('openai-default');
+
+    const openRowMenu = async (): Promise<HTMLElement> => {
+      const trigger = await screen.findByRole('button', { name: 'More actions' });
+      fireEvent.click(trigger);
+      return screen.getByRole('menu', { name: 'More actions' });
+    };
+
+    let menu = await openRowMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Verify connection' }));
+    await waitFor(() => expect(verifyAccount).toHaveBeenCalledWith('acc-ext'));
+    expect(await screen.findByText('Connection verified')).toBeTruthy();
+    expect(screen.getByText('HTTP 200 · 37 ms · OK')).toBeTruthy();
+    await waitFor(() => expect(listAccounts).toHaveBeenCalledTimes(2));
+
+    menu = await openRowMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Manage credentials' }));
+    const credentialsDialog = await screen.findByRole('dialog', { name: 'Manage credentials' });
+    const credentials = within(credentialsDialog);
+    expect(await credentials.findByText('primary')).toBeTruthy();
+    expect(credentials.getByText('old')).toBeTruthy();
+    fireEvent.click(credentials.getByRole('button', { name: /Add credential/u }));
+    fireEvent.change(credentials.getByLabelText('Credential name'), { target: { value: 'secondary' } });
+    fireEvent.change(credentials.getByLabelText('API Key / Credential secret'), { target: { value: 'sk-new-secret' } });
+    fireEvent.change(credentials.getByLabelText('Priority'), { target: { value: '10' } });
+    fireEvent.click(credentials.getByRole('button', { name: 'Save credential' }));
+    await waitFor(() => expect(createAccountCredential).toHaveBeenCalledWith('acc-ext', expect.objectContaining({
+      credentialName: 'secondary',
+      secret: 'sk-new-secret',
+      priority: 10,
+    })));
+    expect(await screen.findByText('Credential added.')).toBeTruthy();
+    fireEvent.click(await credentials.findByRole('button', { name: 'Deactivate' }));
+    fireEvent.click(credentials.getByRole('button', { name: 'Confirm deactivate' }));
+    await waitFor(() => expect(deleteAccountCredential).toHaveBeenCalledWith('acc-ext', 'cred-active'));
+    expect(await screen.findByText('Credential deactivated.')).toBeTruthy();
+    fireEvent.click(await credentials.findByRole('button', { name: 'Reactivate' }));
+    fireEvent.click(credentials.getByRole('button', { name: 'Confirm reactivate' }));
+    await waitFor(() => expect(reactivateAccountCredential).toHaveBeenCalledWith('acc-ext', 'cred-old', expect.objectContaining({
+      credentialName: 'Reactivated',
+      priority: 50,
+    })));
+    expect(await screen.findByText('Credential reactivated.')).toBeTruthy();
+    const credentialCloseButtons = credentials.getAllByRole('button', { name: 'Close' });
+    fireEvent.click(credentialCloseButtons[credentialCloseButtons.length - 1] as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Manage credentials' })).toBeNull());
+
+    menu = await openRowMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit cost multiplier' }));
+    const costDialog = await screen.findByRole('dialog', { name: 'Edit cost multiplier' });
+    const cost = within(costDialog);
+    const costInput = cost.getByLabelText('Cost multiplier') as HTMLInputElement;
+    expect(costInput.value).toBe('1.0000');
+    fireEvent.change(costInput, { target: { value: '1.23456' } });
+    fireEvent.click(cost.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateAccount).toHaveBeenCalledWith('acc-ext', '3', { contractCostMultiplier: '1.2346' }));
+    expect(await screen.findByText('Cost multiplier updated.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit cost multiplier' })).toBeNull());
+    await waitFor(() => expect(listAccounts).toHaveBeenCalledTimes(3));
+
+    menu = await openRowMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Restrict resources' }));
+    const resourcesDialog = await screen.findByRole('dialog', { name: 'Restrict resources' });
+    const resources = within(resourcesDialog);
+    const groupCheckbox = await resources.findByRole('checkbox', { name: /OpenAI Group/u }) as HTMLInputElement;
+    const openAiCheckbox = resources.getByRole('checkbox', { name: /vendor\.openai/u }) as HTMLInputElement;
+    expect(openAiCheckbox.checked).toBe(true);
+    expect(groupCheckbox.checked).toBe(false);
+    fireEvent.click(groupCheckbox);
+    fireEvent.click(resources.getByRole('checkbox', { name: /GPT-4o/u }));
+    fireEvent.click(resources.getByRole('button', { name: 'Save resources' }));
+    await waitFor(() => expect(replaceAccountResources).toHaveBeenCalledWith('acc-ext', '3', expect.any(Array)));
+    expect(replaceAccountResources.mock.calls[0]?.[2]).toEqual(expect.arrayContaining([
+      expect.objectContaining({ resourceCode: 'vendor.openai', grantType: 'allow', priority: 10, status: 1 }),
+      expect.objectContaining({ resourceGroupCode: 'group.openai', grantType: 'allow', priority: 100, status: 1 }),
+      expect.objectContaining({ resourceCode: 'model.gpt', grantType: 'allow', priority: 100, status: 1 }),
+      expect.objectContaining({ resourceGroupCode: 'group.blocked', grantType: 'deny', priority: 5, status: 1 }),
+    ]));
+    expect(await screen.findByText('Account resources updated.')).toBeTruthy();
   });
 
   it('renders the Groups & accounts tab with group counts and the account table', async () => {
@@ -969,6 +1916,7 @@ describe('admin models page with account groups', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit cost multiplier' }));
     const dialog = await screen.findByRole('dialog');
     const form = within(dialog);
+    expect((form.getByLabelText('Cost multiplier') as HTMLInputElement).value).toBe('1.0000');
     fireEvent.change(form.getByLabelText('Cost multiplier'), { target: { value: '1.25' } });
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
 
@@ -1246,6 +2194,26 @@ describe('admin models page with account groups', () => {
       accountName: 'OpenAI Default',
       defaultBaseUrl: 'https://api.openai.com/v1',
       groupIds: ['grp-official', 'grp-official-image'],
+      memberships: [
+        {
+          id: 'mem-default-llm',
+          accountGroupId: 'grp-official',
+          enabled: true,
+          priority: 2,
+          routingWeight: 80,
+          status: 1,
+          supportedModels: [],
+        },
+        {
+          id: 'mem-default-image',
+          accountGroupId: 'grp-official-image',
+          enabled: true,
+          priority: 2,
+          routingWeight: 80,
+          status: 1,
+          supportedModels: [],
+        },
+      ],
     };
     const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
       ...group,
@@ -1479,6 +2447,39 @@ describe('admin models page with account groups', () => {
     expect(await screen.findByText('Default vendor account created.')).toBeTruthy();
   });
 
+  it('keeps initialized official suppliers visible in the picker and opens an existing default account for editing', async () => {
+    const existingDefault: EnterpriseAdminUpstreamAccount = {
+      ...account,
+      id: 'acc-default',
+      accountCode: 'openai-default',
+      accountName: 'OpenAI Default',
+      defaultBaseUrl: 'https://api.openai.com/v1',
+    };
+    const groupsService = createGroupsService({
+      listAccounts: vi.fn(async () => ({ items: [existingDefault], total: 1, page: 1, pageSize: 200 })),
+    });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('tab', { name: 'Default vendor accounts' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Default vendor accounts' }));
+    expect(await screen.findByText('openai-default')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /New account & models/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New official direct' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(
+      'Every official upstream supplier already has a default account; each vendor has one default account. Select an existing supplier to edit it, or create a new official upstream supplier.',
+    )).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Upstream supplier/u }));
+    const picker = await screen.findByRole('dialog', { name: 'Select an upstream supplier' });
+    const pickerScope = within(picker);
+    expect(pickerScope.getByRole('radio', { name: /OpenAI/u })).toBeTruthy();
+    expect(pickerScope.getByText('Default account exists')).toBeTruthy();
+    fireEvent.click(pickerScope.getByRole('radio', { name: /OpenAI/u }));
+    fireEvent.click(pickerScope.getByRole('button', { name: 'Select' }));
+    const editDialog = await screen.findByRole('dialog', { name: 'Configure default vendor account' });
+    expect(within(editDialog).getByRole('button', { name: /Upstream supplier/u }).textContent).toContain('OpenAI');
+  });
+
   it('opens the create menu on hover and closes it on mouse leave', async () => {
     render(<AdminModelsPage service={createModelsService()} groupsService={createGroupsService()} locale="en-US" />);
     await screen.findByRole('tab', { name: 'Default vendor accounts' });
@@ -1710,6 +2711,15 @@ describe('admin models page with account groups', () => {
       accountName: 'OpenAI Default',
       defaultBaseUrl: 'https://api.openai.com/v1',
       groupIds: ['grp-official'],
+      memberships: [{
+        id: 'mem-default',
+        accountGroupId: 'grp-official',
+        enabled: true,
+        priority: 2,
+        routingWeight: 80,
+        status: 1,
+        supportedModels: [{ vendorCode: 'openai', models: ['custom-model'] }],
+      }],
     };
     const officialGroup: EnterpriseAdminUpstreamAccountGroup = {
       ...group,
@@ -1809,5 +2819,33 @@ describe('admin models page with account groups', () => {
     fireEvent.change(form.getByLabelText('Model ID'), { target: { value: 'manual-model' } });
     fireEvent.click(form.getByRole('button', { name: /Add model/u }));
     expect(await form.findByText('manual-model')).toBeTruthy();
+  });
+
+  it('loads upstream models for an enabled upstream and saves the vendor model whitelist', async () => {
+    const updateSupplier = vi.fn(async () => supplier);
+    const discoverModels = vi.fn(async () => ({
+      supplierId: 'sup-1',
+      supplierCode: 'openai-official',
+      accountId: 'acc-1',
+      authMethodCode: 'api_key',
+      baseUrl: 'https://api.openai.com/v1',
+      models: ['gpt-4o', 'gpt-4o-mini'],
+      statusCode: 200,
+      latencyMs: '25',
+      discoveredAt: '2026-12-28T00:00:00Z',
+    }));
+    const groupsService = createGroupsService({ updateSupplier, discoverModels });
+    render(<AdminModelsPage service={createModelsService()} groupsService={groupsService} locale="en-US" />);
+    await screen.findByRole('tab', { name: 'Model system' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Model system' }));
+    const draft = await screen.findByLabelText('Model list for OpenAI');
+    fireEvent.click(screen.getByRole('button', { name: 'Load from /v1/models' }));
+    await waitFor(() => expect((draft as HTMLTextAreaElement).value).toBe('openai=gpt-4o,gpt-4o-mini'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save models' }));
+    await waitFor(() => expect(updateSupplier).toHaveBeenCalledWith(
+      'sup-1',
+      '7',
+      { modelWhitelist: [{ vendorCode: 'openai', models: ['gpt-4o', 'gpt-4o-mini'] }] },
+    ));
   });
 });

@@ -53,13 +53,13 @@
 
 ## 验证记录
 
-在 `D:\sdkwork-space\sdkwork-enterprise-admin`：
+在 `D:\sdkwork-space\sdkwork-enterprise-admin` <!-- WORKSPACE-PATH:allow --> ：
 
 - `pnpm --dir apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-models typecheck` → `own=0`
 - `pnpm --dir apps/sdkwork-enterprise-admin-pc/packages/sdkwork-enterprise-admin-pc-admin-models test` → 50 passed
 - `pnpm --dir apps/sdkwork-enterprise-admin-pc exec vitest run packages/sdkwork-enterprise-admin-pc-admin-models/tests/modelGroupsPage.ui.test.tsx` → 29 passed
 
-在 `D:\sdkwork-space\sdkwork-cloudrouter`（使用本地 Rust 1.100.1 工具链与 MSVC Build Tools；`AR` 指向 GNU `ar` 以规避 Windows 下 msbuild `lib.exe` 追加归档的 LNK1104 环境问题）：
+在 `D:\sdkwork-space\sdkwork-cloudrouter` <!-- WORKSPACE-PATH:allow -->（使用本地 Rust 1.100.1 工具链与 MSVC Build Tools；`AR` 指向 GNU `ar` 以规避 Windows 下 msbuild `lib.exe` 追加归档的 LNK1104 环境问题）：
 
 - `cargo check -p sdkwork-cloudrouter-upstream-recharge -p sdkwork-cloudrouter-open-recharge-repository-sqlx -p sdkwork-routes-cloudrouter-backend-api` → 通过（本仓库改动零警告）
 - `cargo test -p sdkwork-cloudrouter-upstream-recharge -p sdkwork-cloudrouter-open-recharge-repository-sqlx` → 6 + 7 + 4 passed（含新增契约与 HTTP 客户端测试）
@@ -69,7 +69,7 @@
 - `python -B -m unittest tests.test_cloudrouter_gateway_openapi_generator` → 98 tests OK
 - `pnpm --dir apps/sdkwork-cloudrouter-pc/packages/sdkwork-cloudrouter-pc-admin-upstream exec tsc --noEmit`（跳过 pnpm 依赖重装校验）→ exit 0
 
-在 `D:\sdkwork-space\sdkwork-order`：
+在 `D:\sdkwork-space\sdkwork-order` <!-- WORKSPACE-PATH:allow --> ：
 
 - `cargo check -p sdkwork-order-repository-sqlx -p sdkwork-order-integration-promotion -p sdkwork-order-integration-membership` → 通过
 
